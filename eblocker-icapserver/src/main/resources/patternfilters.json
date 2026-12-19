@@ -54,14 +54,14 @@
         "id": 3,
         "name": "Ad Blocker",
         "category": "ADS",
-        "version": 2,
+        "version": 3,
         "builtin": true,
         "resources": [
             "/opt/eblocker-icap/conf/easylist/easylist.txt",
             "/opt/eblocker-icap/conf/easylist/easylistgermany.txt",
             "/opt/eblocker-icap/conf/easylist/adguard-base.txt",
             "/opt/eblocker-icap/conf/easylist/adguard-german.txt",
-            "/opt/eblocker-icap/conf/easylist/peterlowe.txt"
+            "/opt/eblocker-icap/conf/easylist/hagezi-pro.txt"
         ],
         "learningMode": "ASYNCHRONOUS",
         "format": "EASYLIST",
@@ -126,10 +126,11 @@
         "id": 7,
         "name": "Malware & Badware",
         "category": "MALWARE",
-        "version": 1,
+        "version": 2,
         "builtin": true,
         "resources": [
-            "/opt/eblocker-icap/conf/easylist/ubofilters-badware.txt"
+            "/opt/eblocker-icap/conf/easylist/ubofilters-badware.txt",
+            "/opt/eblocker-icap/conf/easylist/hagezi-tif-mini.txt"
         ],
         "learningMode": "ASYNCHRONOUS",
         "format": "EASYLIST",

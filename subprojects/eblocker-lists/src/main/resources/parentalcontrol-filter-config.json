@@ -198,7 +198,7 @@
         {
           "provider": "list",
           "sourceParameters": {
-            "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/popupads-onlydomains.txt"
+            "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt"
           }
         },
         {
@@ -209,23 +209,10 @@
           }
         },
         {
-          "provider": "list",
-          "sourceParameters": {
-            "url": "https://justdomains.github.io/blocklists/lists/easylist-justdomains.txt"
-          }
-        },
-        {
           "provider": "targz",
           "sourceParameters": {
             "url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz",
             "path": "blacklists/publicite/domains"
-          }
-        },
-        {
-          "provider": "list",
-          "exclude": true,
-          "sourceParameters": {
-            "url": "https://justdomains.github.io/blocklists/lists/easyprivacy-justdomains.txt"
           }
         },
         {
@@ -239,18 +226,6 @@
           "exclude": true,
           "sourceParameters": {
             "resource": "classpath:eBlocker-ads-whitelist.txt"
-          }
-        },
-        {
-          "provider": "localList",
-          "sourceParameters": {
-            "resource": "classpath:umbrella-easylist.txt"
-          }
-        },
-        {
-          "provider": "localList",
-          "sourceParameters": {
-            "resource": "classpath:umbrella-easylistgermany.txt"
           }
         }
       ]
@@ -275,22 +250,16 @@
       "contentType": "string",
       "providers": [
         {
+          "provider": "list",
+          "sourceParameters": {
+            "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt"
+          }
+        },
+        {
           "provider": "disconnect.me",
           "sourceParameters": {
             "url": "https://raw.githubusercontent.com/disconnectme/disconnect-tracking-protection/master/services.json",
             "categories": ["Analytics", "FingerprintingInvasive", "FingerprintingGeneral", "Cryptomining", "Social"]
-          }
-        },
-        {
-          "provider": "list",
-          "sourceParameters": {
-            "url": "https://justdomains.github.io/blocklists/lists/easyprivacy-justdomains.txt"
-          }
-        },
-        {
-          "provider": "localList",
-          "sourceParameters": {
-            "resource": "classpath:umbrella-easyprivacy.txt"
           }
         },
         {

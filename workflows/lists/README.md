@@ -19,24 +19,29 @@ installs the daily 01:30 cron job.
 
 Included public lists: EasyList, EasyList Germany, EasyPrivacy, EasyList
 Cookie, DuckDuckGo Tracker Radar, uBlock Origin filters, AdGuard Base/German/
-Annoyances (optimized), uBlock Origin Badware Risks and Privacy, Peter Lowe's
-Ad and tracking server list, eBlocker CSV rules, parental-control domain
-filters (misc, gambling, gaming, music, porn, social media, video, piracy,
-fragFINN, ads, trackers, top-level bloom filters, malware) with **14 metadata
-entries**, malware URLs + IPv4/IPv6 port lists, intermediate CAs, scriptlets,
-app modules and search-engine metadata.
+Annoyances (optimized), uBlock Origin Badware Risks and Privacy, HaGeZi Multi
+PRO and Threat Intelligence Feeds mini (adblock format), eBlocker CSV rules,
+parental-control domain filters (misc, gambling, gaming, music, porn, social
+media, video, piracy, fragFINN, ads, trackers, top-level bloom filters,
+malware) with **14 metadata entries**, malware URLs + IPv4/IPv6 port lists,
+intermediate CAs, scriptlets, app modules and search-engine metadata.
 
 Free public domain/DNS blocklists are combined with the existing sources:
-HaGeZi DNS blocklists (Threat Intelligence mini, NSFW, Gambling mini,
-Anti-Piracy, Pop-Up Ads), Phishing Army extended, The Block List Project
-(Phishing and Scam), Spam404 main blacklist and Disconnect.me services.json
-(Advertising into the ads list; Analytics, FingerprintingInvasive,
-FingerprintingGeneral, Cryptomining and Social into the trackers list; the
-Disconnect list is published under CC BY-NC-SA 4.0, review before commercial
-redistribution). Malware URL feeds use the public OpenPhish community feed,
-DigitalSide Threat-Intel latest URLs and PhishTank. No API-key or paid list
-providers are configured anymore: the proprietary BPjM, MalwarePatrol and
-URLhaus integrations were removed from the active build and package.
+HaGeZi DNS blocklists (Multi PRO in both the ads and trackers lists; Multi PRO
+is an all-in-one list duplicated across both DNS categories and deduplicated
+in the combined top-level ADS/TRACKERS bloom filter; Threat Intelligence mini,
+NSFW, Gambling mini, Anti-Piracy), Phishing Army extended, The Block List
+Project (Phishing and Scam), Spam404 main blacklist and Disconnect.me
+services.json (Advertising into the ads list; Analytics,
+FingerprintingInvasive, FingerprintingGeneral, Cryptomining and Social into
+the trackers list; the Disconnect list is published under CC BY-NC-SA 4.0,
+review before commercial redistribution). The static justdomains lists,
+umbrella snapshots, the separate popupads-onlydomains list and Peter Lowe's
+list were removed: HaGeZi Multi PRO covers the former ads/tracker domain
+feeds and pop-up ads. Malware URL feeds use the public OpenPhish community
+feed, DigitalSide Threat-Intel latest URLs and PhishTank. No API-key or paid
+list providers are configured anymore: the proprietary BPjM, MalwarePatrol
+and URLhaus integrations were removed from the active build and package.
 
 Verified on VM 106 and the rebuilt VM image before this list refresh (see
 `docs/VM_IMAGE.md`, `docs/APT_SERVER.md`, `evidence/proxmox-vm-106/`):

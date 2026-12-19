@@ -23,17 +23,25 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class PublicListConfigurationTest {
+
+    private static final String HAGEZI_PRO_DOMAINS_URL =
+            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt";
 
     @Test
     public void testParentalControlConfigHasOnlyPublicProviders() throws IOException {
@@ -45,16 +53,26 @@ public class PublicListConfigurationTest {
 
         assertEquals(14, config.size());
         Set<Integer> ids = new HashSet<>();
+        Set<Integer> idsUsingHageziProDomains = new HashSet<>();
         Set<String> providers = new HashSet<>();
         Set<String> urls = new HashSet<>();
+        Set<String> resources = new HashSet<>();
         for (JsonNode filter : config) {
-            ids.add(filter.get("id").asInt());
+            int id = filter.get("id").asInt();
+            ids.add(id);
             JsonNode providerList = filter.path("providerParameters").path("providers");
             for (JsonNode provider : providerList) {
                 providers.add(provider.get("provider").asText());
                 String url = provider.path("sourceParameters").path("url").asText("");
                 if (!url.isEmpty()) {
                     urls.add(url);
+                    if (HAGEZI_PRO_DOMAINS_URL.equals(url)) {
+                        idsUsingHageziProDomains.add(id);
+                    }
+                }
+                String resource = provider.path("sourceParameters").path("resource").asText("");
+                if (!resource.isEmpty()) {
+                    resources.add(resource);
                 }
             }
         }
@@ -67,34 +85,86 @@ public class PublicListConfigurationTest {
         assertTrue(providers.contains("phishtank"));
         assertTrue(providers.contains("disconnect.me"));
         assertTrue(urls.contains("https://raw.githubusercontent.com/disconnectme/disconnect-tracking-protection/master/services.json"));
+        assertTrue(urls.contains(HAGEZI_PRO_DOMAINS_URL));
+        assertEquals(new HashSet<>(Arrays.asList(8, 9)), idsUsingHageziProDomains);
         assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/gambling.mini-onlydomains.txt")));
         assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/nsfw-onlydomains.txt")));
-        assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/popupads-onlydomains.txt")));
         assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/anti.piracy-onlydomains.txt")));
         assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/tif.mini-onlydomains.txt")));
         assertTrue(urls.contains("https://phishing.army/download/phishing_army_blocklist_extended.txt"));
         assertTrue(urls.contains("https://raw.githubusercontent.com/blocklistproject/Lists/main/phishing.txt"));
         assertTrue(urls.contains("https://raw.githubusercontent.com/Spam404/lists/master/main-blacklist.txt"));
         assertTrue(urls.contains("https://raw.githubusercontent.com/blocklistproject/Lists/main/scam.txt"));
+        assertFalse(urls.stream().anyMatch(u -> u.contains("justdomains")));
+        assertFalse(urls.stream().anyMatch(u -> u.endsWith("/wildcard/popupads-onlydomains.txt")));
+        assertFalse(resources.stream().anyMatch(r -> r.contains("umbrella-")));
     }
 
     @Test
     public void testPatternListConfigIncludesPublicLists() throws IOException {
         Properties properties = new Properties();
-        try (InputStream in = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("src/main/resources/lists.properties"))) {
+        try (InputStream in = Files.newInputStream(Paths.get("src/main/resources/lists.properties"))) {
             properties.load(in);
         }
         List<String> lists = Arrays.asList(properties.getProperty("list.all").split("\\s+"));
         assertTrue(lists.containsAll(Arrays.asList(
                 "adguard-base", "adguard-german", "adguard-annoyances",
-                "ubofilters-badware", "ubofilters-privacy", "peterlowe")));
+                "ubofilters-badware", "ubofilters-privacy", "hagezi-pro", "hagezi-tif-mini")));
+        assertFalse(lists.contains("peterlowe"));
         for (String list : Arrays.asList(
                 "adguard-base", "adguard-german", "adguard-annoyances",
-                "ubofilters-badware", "ubofilters-privacy", "peterlowe")) {
+                "ubofilters-badware", "ubofilters-privacy", "hagezi-pro", "hagezi-tif-mini")) {
             assertTrue(properties.getProperty("list." + list + ".url").startsWith("https://"));
             assertTrue(properties.getProperty("list." + list + ".filename").endsWith(".txt_src"));
             assertEquals("false", properties.getProperty("list." + list + ".has_checksum"));
         }
+        assertEquals("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt",
+                properties.getProperty("list.hagezi-pro.url"));
+        assertEquals("hagezi-pro.txt_src", properties.getProperty("list.hagezi-pro.filename"));
+        assertEquals("0", properties.getProperty("list.hagezi-pro.minimum_bytes_json"));
+        assertEquals("3650", properties.getProperty("list.hagezi-pro.max_age_days"));
+        assertEquals("false", properties.getProperty("list.hagezi-pro.has_checksum"));
+        assertEquals("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.mini.txt",
+                properties.getProperty("list.hagezi-tif-mini.url"));
+        assertEquals("hagezi-tif-mini.txt_src", properties.getProperty("list.hagezi-tif-mini.filename"));
+        assertEquals("0", properties.getProperty("list.hagezi-tif-mini.minimum_bytes_json"));
+        assertEquals("3650", properties.getProperty("list.hagezi-tif-mini.max_age_days"));
+        assertEquals("false", properties.getProperty("list.hagezi-tif-mini.has_checksum"));
+        assertNull(properties.getProperty("list.peterlowe.url"));
+    }
+
+    @Test
+    public void testPatternFilterConfigUsesHaGeZiLists() throws IOException {
+        ObjectMapper objectMapper = new ObjectMapper();
+        JsonNode config;
+        try (InputStream in = Files.newInputStream(Paths.get("../../eblocker-icapserver/src/main/resources/patternfilters.json"))) {
+            config = objectMapper.readTree(in);
+        }
+        Map<Integer, JsonNode> groupsById = new HashMap<>();
+        for (JsonNode group : config) {
+            groupsById.put(group.get("id").asInt(), group);
+        }
+
+        JsonNode adBlocker = groupsById.get(3);
+        assertEquals("Ad Blocker", adBlocker.get("name").asText());
+        assertEquals(3, adBlocker.get("version").asInt());
+        Set<String> adResources = new HashSet<>();
+        adBlocker.get("resources").forEach(node -> adResources.add(node.asText()));
+        assertTrue(adResources.contains("/opt/eblocker-icap/conf/easylist/hagezi-pro.txt"));
+        assertFalse(adResources.stream().anyMatch(r -> r.endsWith("/peterlowe.txt")));
+        assertTrue(adResources.containsAll(Arrays.asList(
+                "/opt/eblocker-icap/conf/easylist/easylist.txt",
+                "/opt/eblocker-icap/conf/easylist/easylistgermany.txt",
+                "/opt/eblocker-icap/conf/easylist/adguard-base.txt",
+                "/opt/eblocker-icap/conf/easylist/adguard-german.txt")));
+
+        JsonNode malware = groupsById.get(7);
+        assertEquals("Malware & Badware", malware.get("name").asText());
+        assertEquals(2, malware.get("version").asInt());
+        Set<String> malwareResources = new HashSet<>();
+        malware.get("resources").forEach(node -> malwareResources.add(node.asText()));
+        assertTrue(malwareResources.contains("/opt/eblocker-icap/conf/easylist/ubofilters-badware.txt"));
+        assertTrue(malwareResources.contains("/opt/eblocker-icap/conf/easylist/hagezi-tif-mini.txt"));
     }
 
     @Test
