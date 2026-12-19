@@ -43,8 +43,12 @@ public class EasyListNormalizationIntegrationTest {
         source = directory.resolve("list.txt_src");
         Files.write(source, Arrays.asList(
                 "! Title: test",
-                "||example.com^$doc",
+                "||example.com^$doc,domain=example.org",
                 "@@||example.org^$generichide",
+                "*$doc,ipaddress=178.16.53.131",
+                "||com^$document,ipaddress=206.82.7.123",
+                "||web.*.top^$doc,to=top,ipaddress=206.119.188.100",
+                "! *$strict3p,ipaddress=::,domain=~localhost",
                 "||literal.example/$price",
                 "$script,redirect-rule=noop.js,domain=example.net"), StandardCharsets.UTF_8);
     }
@@ -61,12 +65,15 @@ public class EasyListNormalizationIntegrationTest {
         EasyListSyntaxValidator.verifyAndRepair(description);
 
         List<String> lines = Files.readAllLines(source, StandardCharsets.UTF_8);
-        assertTrue(lines.contains("||example.com^$document"));
+        assertTrue(lines.contains("||example.com^$document,domain=example.org"));
         assertTrue(lines.contains("||literal.example/$price"));
         assertFalse(lines.stream().anyMatch(line -> line.contains("generichide")));
         assertFalse(lines.stream().anyMatch(line -> line.contains("redirect-rule")));
+        assertFalse(lines.stream().anyMatch(line -> line.contains("ipaddress=")));
+        assertFalse(lines.stream().anyMatch(line -> line.contains("*$document")));
+        assertFalse(lines.stream().anyMatch(line -> line.startsWith("||com^$document")));
         assertFalse(lines.stream().anyMatch(line -> line.contains("$dummy")));
-        assertTrue(new EasyListLineParser().parseLine("||example.com^$document") != null);
+        assertTrue(new EasyListLineParser().parseLine("||example.com^$document,domain=example.org") != null);
         assertEquals(3, lines.size());
     }
 }

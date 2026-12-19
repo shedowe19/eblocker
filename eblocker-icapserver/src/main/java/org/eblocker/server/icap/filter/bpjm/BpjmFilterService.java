@@ -71,7 +71,7 @@ public class BpjmFilterService {
 
     private void update(Path path) {
         if (!Files.exists(path)) {
-            log.warn("Optional BPjM list does not exist");
+            log.debug("Optional BPjM list does not exist");
             return;
         }
         log.info("Loading bpjm filter");

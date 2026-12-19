@@ -51,8 +51,7 @@ public final class EasyListLineNormalizer {
             "3p", "1p", "strict3p", "strict1p", "doc", "xhr", "frame", "css"));
 
     private static final Set<String> CONDITION_OPTIONS = new HashSet<>(Arrays.asList(
-            "all", "csp", "domain", "from", "to", "denyallow", "header", "ipaddress",
-            "method", "redirect", "redirect-rule"));
+            "all", "csp", "domain", "from", "redirect", "redirect-rule"));
 
     private static final List<String> COSMETIC_MARKERS = Arrays.asList(
             "##", "#@#", "#?#", "#$#", "#%#", "#@?#", "#@$#", "#@%#");
@@ -65,8 +64,12 @@ public final class EasyListLineNormalizer {
      * be dropped because it cannot be represented safely by the parser.
      */
     public static String normalize(String line) {
-        if (line == null || line.isEmpty() || line.startsWith("!") || line.startsWith("[")) {
+        if (line == null || line.isEmpty() || line.startsWith("[")) {
             return line;
+        }
+        if (line.startsWith("!")) {
+            // Upstream lists occasionally document commented-out rules containing unsupported modifiers.
+            return line.contains("ipaddress=") ? null : line;
         }
         for (String marker : COSMETIC_MARKERS) {
             if (line.contains(marker)) {
@@ -74,51 +77,61 @@ public final class EasyListLineNormalizer {
             }
         }
 
-        int dollar = line.lastIndexOf('$');
+        int dollar = findOptionSeparator(line);
         if (dollar < 0) {
             return line;
         }
         String optionString = line.substring(dollar + 1);
-        if (!OPTION_LIST_PATTERN.matcher(optionString).matches()) {
-            return line;
-        }
         String pattern = line.substring(0, dollar);
         String[] rawOptions = optionString.split(",", -1);
         boolean knownOptionPresent = false;
+        boolean assignmentPresent = false;
         for (String rawOption : rawOptions) {
             String option = rawOption.trim();
             if (option.isEmpty()) {
                 return line;
             }
             knownOptionPresent |= isKnownOption(option);
+            assignmentPresent |= option.contains("=");
         }
-        if (!knownOptionPresent) {
+        if (!knownOptionPresent && !assignmentPresent) {
             return line;
         }
 
         List<String> options = new ArrayList<>();
         for (String rawOption : rawOptions) {
             String option = rawOption.trim();
-            String body = option.startsWith("~") ? option.substring(1) : option;
+            boolean negated = option.startsWith("~");
+            String body = negated ? option.substring(1) : option;
             String name = body.contains("=") ? body.substring(0, body.indexOf('=')) : body;
 
             if (UNSUPPORTED_RULE_OPTIONS.contains(name)) {
                 return null;
             }
-            if ("csp".equals(name) && !option.contains("=")) {
-                return null;
-            }
             if ("redirect".equals(name) || "redirect-rule".equals(name)) {
+                if (negated) {
+                    return null;
+                }
                 continue;
             }
             if ("all".equals(name)) {
+                if (negated) {
+                    return null;
+                }
                 continue;
             }
             if (METADATA_OPTIONS.contains(name)) {
+                if (negated) {
+                    return null;
+                }
                 continue;
             }
 
-            options.add(normalizeOption(option));
+            String normalized = normalizeOption(option);
+            if (!isParserSupportedOption(normalized)) {
+                return null;
+            }
+            options.add(normalized);
         }
 
         if (pattern.isEmpty()) {
@@ -131,22 +144,44 @@ public final class EasyListLineNormalizer {
         if (options.isEmpty()) {
             return pattern;
         }
-
-        int supportedIndex = -1;
-        for (int i = 0; i < options.size(); i++) {
-            if (isParserSupportedOption(options.get(i))) {
-                supportedIndex = i;
-                break;
-            }
-        }
-        if (supportedIndex < 0) {
+        if (isMatchAllDocumentRule(pattern, options)) {
             return null;
         }
-        if (supportedIndex > 0) {
-            String supported = options.remove(supportedIndex);
-            options.add(0, supported);
-        }
         return pattern + "$" + String.join(",", options);
+    }
+
+    private static boolean isMatchAllDocumentRule(String pattern, List<String> options) {
+        if (!"*".equals(pattern)) {
+            return false;
+        }
+        boolean blocksDocument = options.contains("document");
+        boolean restrictedToDomain = options.stream().anyMatch(option -> option.startsWith("domain="));
+        return blocksDocument && !restrictedToDomain;
+    }
+
+    private static int findOptionSeparator(String line) {
+        for (int i = line.indexOf('$'); i >= 0; i = line.indexOf('$', i + 1)) {
+            String suffix = line.substring(i + 1);
+            if (OPTION_LIST_PATTERN.matcher(suffix).matches() || looksLikeOptionListStart(suffix)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean looksLikeOptionListStart(String suffix) {
+        int comma = suffix.indexOf(',');
+        String first = comma >= 0 ? suffix.substring(0, comma) : suffix;
+        if (first.isEmpty() || first.startsWith("/") || first.startsWith("|")) {
+            return false;
+        }
+        boolean negated = first.startsWith("~");
+        String body = negated ? first.substring(1) : first;
+        if (body.contains("=")) {
+            String name = body.substring(0, body.indexOf('='));
+            return !name.isEmpty() && name.matches("[A-Za-z0-9_-]+");
+        }
+        return isKnownOption(first);
     }
 
     private static String escapeRegexBraces(String pattern) {
@@ -214,10 +249,10 @@ public final class EasyListLineNormalizer {
         boolean negated = option.startsWith("~");
         String body = negated ? option.substring(1) : option;
         if (body.startsWith("csp=")) {
-            return !negated;
+            return !negated && body.length() > "csp=".length();
         }
         if (body.startsWith("domain=")) {
-            return !negated;
+            return !negated && body.length() > "domain=".length();
         }
         if (body.contains("=")) {
             return false;

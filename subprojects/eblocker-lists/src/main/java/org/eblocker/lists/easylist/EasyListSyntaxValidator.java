@@ -64,13 +64,6 @@ public class EasyListSyntaxValidator {
                     continue;
                 }
 
-                // Parse rule to identify rules we are interested in. E.g. we skip CSS hiding rules.
-                if (line.startsWith("!")) {
-                    writer.write(line);
-                    writer.newLine();
-                    continue;
-                }
-
                 String normalized = EasyListLineNormalizer.normalize(line);
                 if (normalized == null) {
                     LOG.info("Dropping rule with unsupported options: [{}]", line);
@@ -81,6 +74,13 @@ public class EasyListSyntaxValidator {
                     LOG.debug("Normalized rule [{}] to [{}]", line, normalized);
                     line = normalized;
                     appliedFix = true;
+                }
+
+                // Comments and titles are copied unchanged; CSS hiding rules are skipped by the parser.
+                if (line.startsWith("!") || line.startsWith("[")) {
+                    writer.write(line);
+                    writer.newLine();
+                    continue;
                 }
 
                 Filter filter = new EasyListLineParser().parseLine(line);
