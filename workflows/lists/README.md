@@ -18,17 +18,29 @@ regenerates `SHA256SUMS` and publishes the signed repository via
 installs the daily 01:30 cron job.
 
 Included public lists: EasyList, EasyList Germany, EasyPrivacy, EasyList
-Cookie, DuckDuckGo Tracker Radar, uBlock Origin filters, eBlocker CSV rules,
-parental-control domain filters (misc, gambling, gaming, music, porn, social
-media, video, piracy, fragFINN, ads, trackers, top-level bloom filters) with
-15 metadata entries, malware URLs + IPv4/IPv6 port lists, intermediate CAs,
-scriptlets, app modules and search-engine metadata. Proprietary providers
-(Proteus/MalwarePatrol, BPjM, URLhaus) need API keys and are skipped
-(`includeProprietaryLists=false`); BPjM is an empty optional list.
+Cookie, DuckDuckGo Tracker Radar, uBlock Origin filters, AdGuard Base/German/
+Annoyances (optimized), uBlock Origin Badware Risks and Privacy, Peter Lowe's
+Ad and tracking server list, eBlocker CSV rules, parental-control domain
+filters (misc, gambling, gaming, music, porn, social media, video, piracy,
+fragFINN, ads, trackers, top-level bloom filters, malware) with **14 metadata
+entries**, malware URLs + IPv4/IPv6 port lists, intermediate CAs, scriptlets,
+app modules and search-engine metadata.
 
-Verified on VM 106 and the rebuilt VM image (see `docs/VM_IMAGE.md`,
-`docs/APT_SERVER.md`, `evidence/proxmox-vm-106/`): ads/trackers HTTP/HTTPS
-pattern blocking, Plug&Play DNS blocking, parental-control DNS blocking,
-video filter present (3,621 domains, ID 7), automatic `eblocker-lists`
-upgrade in an automatic update window, and >20 MB filter-cache reload after
-the eblocker-crypto 2.9.8 fix.
+Free public domain/DNS blocklists are combined with the existing sources:
+HaGeZi DNS blocklists (Threat Intelligence mini, NSFW, Gambling mini,
+Anti-Piracy, Pop-Up Ads), Phishing Army extended, The Block List Project
+(Phishing and Scam) and Spam404 main blacklist. Malware URL feeds use the
+public OpenPhish community feed, DigitalSide Threat-Intel latest URLs and
+PhishTank. No API-key or paid list providers are configured anymore: the
+proprietary BPjM, MalwarePatrol and URLhaus integrations were removed from the
+active build and package. The optional Disconnect.me services.json is not
+integrated because its download was not stable enough for the build.
+
+Verified on VM 106 and the rebuilt VM image before this list refresh (see
+`docs/VM_IMAGE.md`, `docs/APT_SERVER.md`, `evidence/proxmox-vm-106/`):
+ads/trackers HTTP/HTTPS pattern blocking, Plug&Play DNS blocking,
+parental-control DNS blocking, video filter present (3,621 domains, ID 7),
+automatic `eblocker-lists` upgrade in an automatic update window, and >20 MB
+filter-cache reload after the eblocker-crypto 2.9.8 fix. The refreshed lists
+are validated by the fresh package build and the `eblocker-lists` unit tests,
+not on a VM during this change.

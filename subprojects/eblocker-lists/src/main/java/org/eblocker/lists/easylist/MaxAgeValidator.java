@@ -65,7 +65,12 @@ public class MaxAgeValidator {
 		while (null != (line = reader.readLine())) {
 			Matcher matcher = lastModifiedPattern.matcher(line);
 			if (matcher.matches()) {
-				lastModified = parseDate(matcher.group(2));
+				try {
+					lastModified = parseDate(matcher.group(2));
+				} catch (ParseException e) {
+					// Upstream lists may use placeholders such as %timestamp%.
+					lastModified = null;
+				}
 			}
 			if (maxAge == null) {
 				matcher = expiresPattern.matcher(line);

@@ -37,8 +37,6 @@ public class EasyListSyntaxValidator {
 
     private static final Logger LOG = LoggerFactory.getLogger(EasyListSyntaxValidator.class);
 
-    private static final Pattern OPTIONS_PATTERN = Pattern.compile("~?[a-zA-Z0-9_-]+(=[^,]+)?(,~?[a-zA-Z0-9_-]+(=[^,]+)?)*");
-
     private static final String CHECKSUM_PREFIX = "! Checksum: ";
     private static final Pattern CHECKSUM_PATTERN = Pattern.compile(CHECKSUM_PREFIX + "(\\S+)");
 
@@ -67,27 +65,30 @@ public class EasyListSyntaxValidator {
                 }
 
                 // Parse rule to identify rules we are interested in. E.g. we skip CSS hiding rules.
-                if (line.startsWith("!") || new EasyListLineParser().parseLine(line) == null) {
+                if (line.startsWith("!")) {
                     writer.write(line);
                     writer.newLine();
                     continue;
                 }
 
-                // Repair rule with ambiguous dollar in pattern
-                int dollar = line.lastIndexOf('$');
-                if (dollar >= 0) {
-                    String potentialOptions = line.substring(dollar+1);
-                    if (!OPTIONS_PATTERN.matcher(potentialOptions).matches()) {
-                        LOG.info("Found rule with ambiguous dollar sign in rule: [{}] - masking the dollar with dummy option", line);
-                        line = line + "$dummy";
-                        appliedFix = true;
-                    }
+                String normalized = EasyListLineNormalizer.normalize(line);
+                if (normalized == null) {
+                    LOG.info("Dropping rule with unsupported options: [{}]", line);
+                    appliedFix = true;
+                    continue;
                 }
+                if (!normalized.equals(line)) {
+                    LOG.debug("Normalized rule [{}] to [{}]", line, normalized);
+                    line = normalized;
+                    appliedFix = true;
+                }
+
+                Filter filter = new EasyListLineParser().parseLine(line);
                 writer.write(line);
                 writer.newLine();
-
-                // Parse line again
-                Filter filter = new EasyListLineParser().parseLine(line);
+                if (filter == null) {
+                    continue;
+                }
 
                 // Run test set against this filter
                 for (EasyListRuleTest easyListRuleTest: list.getEasyListRuleTests()) {
@@ -99,6 +100,9 @@ public class EasyListSyntaxValidator {
                     }
                 }
             }
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(tmp);
+            throw e;
         }
 
         if (appliedFix) {

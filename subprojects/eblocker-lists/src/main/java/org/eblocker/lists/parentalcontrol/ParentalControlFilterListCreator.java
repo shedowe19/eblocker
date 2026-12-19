@@ -17,14 +17,8 @@
 package org.eblocker.lists.parentalcontrol;
 
 import org.apache.commons.lang3.StringUtils;
-import org.eblocker.lists.malware.MalwarePatrolDownloader;
-import org.eblocker.lists.malware.MalwarePatrolSquidGuardParser;
-import org.eblocker.lists.parentalcontrol.provider.MalwarePatrolDomainProvider;
-import org.eblocker.lists.util.ProprietaryConfigurationLoader;
 import org.eblocker.server.common.blacklist.BlacklistCompiler;
 import org.eblocker.server.common.data.parentalcontrol.ParentalControlFilterMetaData;
-import org.eblocker.lists.bpjm.BpjmModulZipReader;
-import org.eblocker.lists.parentalcontrol.provider.BpjmListProvider;
 import org.eblocker.lists.malware.PhishtankDownloader;
 import org.eblocker.lists.parentalcontrol.provider.DisconnectMeProvider;
 import org.eblocker.lists.parentalcontrol.provider.FragFinnProvider;
@@ -33,7 +27,6 @@ import org.eblocker.lists.parentalcontrol.provider.ListProvider;
 import org.eblocker.lists.parentalcontrol.provider.LocalListProvider;
 import org.eblocker.lists.parentalcontrol.provider.MalwareFileDomainProvider;
 import org.eblocker.lists.parentalcontrol.provider.PhishtankDomainProvider;
-import org.eblocker.lists.parentalcontrol.provider.SquidBlacklistProvider;
 import org.eblocker.lists.parentalcontrol.provider.TarGzProvider;
 import org.eblocker.lists.util.HttpClient;
 import org.eblocker.lists.util.HttpClientFactory;
@@ -57,9 +50,7 @@ import java.util.stream.Collectors;
 public class ParentalControlFilterListCreator {
     private static final Logger log = LoggerFactory.getLogger(ParentalControlFilterListCreator.class);
 
-    private static final String BPJM_PROPERTIES = "bpjm.properties";
     private static final String LISTS_PROPERTIES = "lists.properties";
-    private static final String SQUIDBLACKLISTS_PROPERTIES = "squidblacklists.properties";
     private static final String MALWARE_PROPERTIES = "malware.properties";
 
     private static final String INPUT_META_DATA_FILE = "parentalcontrol-filter-config.json";
@@ -78,31 +69,14 @@ public class ParentalControlFilterListCreator {
         ObjectMapper objectMapper = new ObjectMapper();
         HttpClient httpClient = HttpClientFactory.create();
         Properties malwareProperties = loadProperties(MALWARE_PROPERTIES);
-        Properties bpjmProperties = loadProperties(BPJM_PROPERTIES);
-
-        // MalwarePatrol and BPjM are not included by default
-        BlacklistProvider malwarePatrolProvider, bpjmProvider;
-        if (ProprietaryConfigurationLoader.addProprietaryConfiguration(malwareProperties)) {
-            malwarePatrolProvider = new MalwarePatrolDomainProvider(new MalwarePatrolDownloader(httpClient, new MalwarePatrolSquidGuardParser(), malwareProperties));
-        } else {
-            malwarePatrolProvider = new EmptyListProvider();
-        }
-        if (ProprietaryConfigurationLoader.addProprietaryConfiguration(bpjmProperties)) {
-            bpjmProvider = new BpjmListProvider(bpjmProperties, new BpjmModulZipReader(), httpClient);
-        } else {
-            bpjmProvider = new EmptyListProvider();
-        }
 
         Map<String, BlacklistProvider> blacklistProvidersByName = new HashMap<>();
         blacklistProvidersByName.put("fragFinn", new FragFinnProvider(httpClient));
         blacklistProvidersByName.put("hosts", new HostsFileProvider(httpClient));
         blacklistProvidersByName.put("list", new ListProvider(httpClient));
-        blacklistProvidersByName.put("squidblacklist.org", new SquidBlacklistProvider(httpClient, loadProperties(SQUIDBLACKLISTS_PROPERTIES)));
         blacklistProvidersByName.put("targz", new TarGzProvider(httpClient));
         blacklistProvidersByName.put("disconnect.me", new DisconnectMeProvider(httpClient));
         blacklistProvidersByName.put("localList", new LocalListProvider());
-        blacklistProvidersByName.put("bpjm", bpjmProvider);
-        blacklistProvidersByName.put("malwarepatrol", malwarePatrolProvider);
         blacklistProvidersByName.put("phishtank", new PhishtankDomainProvider(new PhishtankDownloader(malwareProperties, objectMapper, httpClient)));
         blacklistProvidersByName.put("malwareFile", new MalwareFileDomainProvider(objectMapper));
 

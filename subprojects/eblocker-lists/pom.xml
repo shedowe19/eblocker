@@ -13,8 +13,6 @@
       <java.release>11</java.release>
       <debTargetDir>${project.build.directory}</debTargetDir>
       <type>daily+</type>
-      <includeProprietaryLists>false</includeProprietaryLists>
-      <proprietaryProviderConfiguration></proprietaryProviderConfiguration>
       <version.slf4j>2.0.20</version.slf4j>
       <version.log4j2>2.26.1</version.log4j2>
     </properties>
@@ -177,7 +175,6 @@
                                     <filtering>false</filtering>
                                     <include>**/*.json</include>
                                     <include>**/*.bloom</include>
-                                    <include>**/*.ebpjm</include>
                                     <include>**/*.filter</include>
                                     <include>**/*.pem</include>
                                 </resource>
@@ -293,8 +290,6 @@
                                     <arguments>
                                         <argument>-classpath</argument>
                                         <classpath/>
-                                        <argument>-DincludeProprietaryLists=${includeProprietaryLists}</argument>
-                                        <argument>-DproprietaryProviderConfiguration=${proprietaryProviderConfiguration}</argument>
                                         <argument>org.eblocker.lists.parentalcontrol.ParentalControlFilterListCreator</argument>
                                     </arguments>
                                     <classpathScope>compile</classpathScope>
@@ -302,7 +297,7 @@
                                 </configuration>
                             </execution>
                             <execution>
-                                <id>download-malwarepatrol</id>
+                                <id>download-malware</id>
                                 <phase>generate-test-resources</phase>
                                 <goals>
                                     <goal>exec</goal>
@@ -312,28 +307,7 @@
                                     <arguments>
                                         <argument>-classpath</argument>
                                         <classpath/>
-                                        <argument>-DincludeProprietaryLists=${includeProprietaryLists}</argument>
-                                        <argument>-DproprietaryProviderConfiguration=${proprietaryProviderConfiguration}</argument>
                                         <argument>org.eblocker.lists.malware.MalwareListCreator</argument>
-                                    </arguments>
-                                    <classpathScope>compile</classpathScope>
-                                    <workingDirectory>${project.basedir}</workingDirectory>
-                                </configuration>
-                            </execution>
-                            <execution>
-                                <id>download-bpjm</id>
-                                <phase>generate-test-resources</phase>
-                                <goals>
-                                    <goal>exec</goal>
-                                </goals>
-                                <configuration>
-                                    <executable>java</executable>
-                                    <arguments>
-                                        <argument>-classpath</argument>
-                                        <classpath/>
-                                        <argument>-DincludeProprietaryLists=${includeProprietaryLists}</argument>
-                                        <argument>-DproprietaryProviderConfiguration=${proprietaryProviderConfiguration}</argument>
-                                        <argument>org.eblocker.lists.bpjm.BpjmPatternFilterCreator</argument>
                                     </arguments>
                                     <classpathScope>compile</classpathScope>
                                     <workingDirectory>${project.basedir}</workingDirectory>
@@ -402,14 +376,11 @@
                                     <arguments>
                                         <argument>-classpath</argument>
                                         <classpath/>
-                                        <argument>-DincludeProprietaryLists=${includeProprietaryLists}</argument>
-                                        <argument>-DproprietaryProviderConfiguration=${proprietaryProviderConfiguration}</argument>
                                         <argument>-Djdk.tls.maxCertificateChainLength=15</argument>
                                         <argument>org.eblocker.lists.tools.LazyMainRunner</argument>
                                         <argument>org.eblocker.lists.malware.MalwareListCreator</argument>
                                         <argument>org.eblocker.lists.easylist.DownloadLists</argument>
                                         <argument>org.eblocker.lists.parentalcontrol.ParentalControlFilterListCreator</argument>
-                                        <argument>org.eblocker.lists.bpjm.BpjmPatternFilterCreator</argument>
                                         <argument>org.eblocker.lists.scriptlets.ScriptletsDownloader</argument>
                                         <argument>org.eblocker.lists.tls.IntermediateCertificateListCreator</argument>
                                     </arguments>

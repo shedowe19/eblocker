@@ -4,5 +4,11 @@ easyprivacy.txt_src
 easylist-cookie.txt_src
 ddgtr.txt_src
 ubofilters.txt_src
+adguard-base.txt_src
+adguard-german.txt_src
+adguard-annoyances.txt_src
+ubofilters-badware.txt_src
+ubofilters-privacy.txt_src
+peterlowe.txt_src
 easylist.*.tmp
 easylist.recalculated.checksum.*.tmp

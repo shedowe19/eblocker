@@ -18,6 +18,7 @@ package org.eblocker.lists.util;
 
 import com.google.common.base.Strings;
 import org.apache.http.HttpResponse;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
@@ -33,12 +34,44 @@ import java.util.Base64;
 public class DefaultHttpClient implements HttpClient {
 
     private static final Logger log = LoggerFactory.getLogger(DefaultHttpClient.class);
+    private static final int CONNECT_TIMEOUT_MILLIS = 30000;
+    private static final int SOCKET_TIMEOUT_MILLIS = 60000;
+    private static final int MAX_ATTEMPTS = 3;
 
     @Override
     public InputStream download(String url, String username, String password) throws IOException {
+        IOException lastFailure = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                return downloadOnce(url, username, password);
+            } catch (HttpStatusException e) {
+                throw e;
+            } catch (IOException e) {
+                lastFailure = e;
+                if (attempt < MAX_ATTEMPTS) {
+                    log.warn("download attempt {} for {} failed ({}), retrying", attempt, url, e.toString());
+                    try {
+                        Thread.sleep(1000L * attempt);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
+                }
+            }
+        }
+        throw lastFailure;
+    }
+
+    private InputStream downloadOnce(String url, String username, String password) throws IOException {
         log.debug("downloading {}", url);
         try (CloseableHttpClient client = HttpClients.createDefault()) {
             HttpGet request = new HttpGet(url);
+            RequestConfig requestConfig = RequestConfig.custom()
+                    .setConnectTimeout(CONNECT_TIMEOUT_MILLIS)
+                    .setConnectionRequestTimeout(CONNECT_TIMEOUT_MILLIS)
+                    .setSocketTimeout(SOCKET_TIMEOUT_MILLIS)
+                    .build();
+            request.setConfig(requestConfig);
             request.setHeader("User-agent", "eBlockerLists/1.0");
             request.addHeader("Accept", "*/*");
             request.addHeader("Accept-Encoding", "gzip");
@@ -48,10 +81,16 @@ public class DefaultHttpClient implements HttpClient {
             HttpResponse response = client.execute(request);
             log.debug("downloaded {}: {} {}", url, response.getStatusLine().getStatusCode(), response.getStatusLine().getReasonPhrase());
             if (response.getStatusLine().getStatusCode() != 200) {
-                throw new IOException("Could not download " + url + ". Status " + response.getStatusLine().getStatusCode() + " returned");
+                throw new HttpStatusException("Could not download " + url + ". Status " + response.getStatusLine().getStatusCode() + " returned");
             }
 
             return new ByteArrayInputStream(EntityUtils.toByteArray(response.getEntity()));
+        }
+    }
+
+    private static class HttpStatusException extends IOException {
+        HttpStatusException(String message) {
+            super(message);
         }
     }
 

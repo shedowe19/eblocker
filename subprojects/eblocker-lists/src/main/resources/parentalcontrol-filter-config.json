@@ -54,7 +54,8 @@
       "contentType": "string",
       "providers": [
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/gambling/domains"}},
-        {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/arjel/domains"}}
+        {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/arjel/domains"}},
+        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/gambling.mini-onlydomains.txt"}}
       ]
     }
   },
@@ -121,7 +122,8 @@
       "contentType": "string",
       "providers": [
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/adult/domains"}},
-        {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/mixed_adult/domains"}}
+        {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/mixed_adult/domains"}},
+        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt"}}
       ]
     }
   },
@@ -193,6 +195,12 @@
     "providerParameters": {
       "contentType": "string",
       "providers": [
+        {
+          "provider": "list",
+          "sourceParameters": {
+            "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/popupads-onlydomains.txt"
+          }
+        },
         {
           "provider": "list",
           "sourceParameters": {
@@ -327,7 +335,8 @@
       "contentType": "string",
       "providers": [
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/filehosting/domains"}},
-        {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/warez/domains"}}
+        {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/warez/domains"}},
+        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/anti.piracy-onlydomains.txt"}}
       ]
     }
   },
@@ -359,39 +368,6 @@
     }
   },
   {
-    "id": 14,
-    "key": "bpjm",
-    "name": {
-      "de": "BPjM",
-      "en": "BPjM"
-    },
-    "description": {
-      "de": "Bundesprüfstelle für jugendgefährdende Medien",
-      "en": "Bundesprüfstelle für jugendgefährdende Medien"
-    },
-    "category": "PARENTAL_CONTROL",
-    "filterType": "blacklist",
-    "provider": "domain",
-    "queryTransformations": [
-      {
-        "regex": "^\\.?",
-        "replacement": "http://"
-      },
-      {
-        "regex": "^\\.?",
-        "replacement": "https://"
-      }
-    ],
-    "providerParameters": {
-      "contentType": "md5",
-      "providers": [
-        {
-          "provider": "bpjm"
-        }
-      ]
-    }
-  },
-  {
     "id": 15,
     "key": "malware",
     "name": {
@@ -399,8 +375,8 @@
       "en": "Malware"
     },
     "description": {
-      "de": "Dieser Kategorie-Filter blockiert Malware.",
-      "en": "This category filter blocks malware."
+      "de": "Dieser Kategorie-Filter blockiert Malware, Phishing- und Scam-Domains.",
+      "en": "This category filter blocks malware, phishing and scam domains."
     },
     "category": "MALWARE",
     "version": null,
@@ -410,9 +386,6 @@
       "contentType": "string",
       "providers": [
         {
-          "provider": "malwarepatrol"
-        },
-        {
           "provider": "phishtank"
         },
         {
@@ -421,6 +394,11 @@
             "fileName": "eblocker-malware.json"
           }
         },
+        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt"}},
+        {"provider": "list", "sourceParameters": {"url": "https://phishing.army/download/phishing_army_blocklist_extended.txt"}},
+        {"provider": "hosts", "sourceParameters": {"url": "https://raw.githubusercontent.com/blocklistproject/Lists/main/phishing.txt"}},
+        {"provider": "list", "sourceParameters": {"url": "https://raw.githubusercontent.com/Spam404/lists/master/main-blacklist.txt"}},
+        {"provider": "hosts", "sourceParameters": {"url": "https://raw.githubusercontent.com/blocklistproject/Lists/main/scam.txt"}},
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/malware/domains"}},
         {"provider": "targz", "sourceParameters": {"url": "https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz", "path": "blacklists/phishing/domains"}}
       ]

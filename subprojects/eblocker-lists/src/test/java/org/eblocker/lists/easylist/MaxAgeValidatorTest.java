@@ -111,6 +111,22 @@ public class MaxAgeValidatorTest {
 		assertEquals(MaxAgeValidationResult.LAST_MODIFIED_MISSING, validator.validate(input, now, 0));
 	}
 
+	@Test
+	public void testLastModifiedPlaceholderTreatedAsMissing() throws Exception {
+		String list = "! Last modified: %timestamp%\n" +
+			"! Expires: 5 days\n";
+		InputStream input = IOUtils.toInputStream(list, StandardCharsets.UTF_8);
+		assertEquals(MaxAgeValidationResult.LAST_MODIFIED_MISSING, validator.validate(input, new Date(), 3650));
+	}
+
+	@Test
+	public void testUnparseableLastModifiedIgnoredForOverride() throws Exception {
+		String list = "! Last modified: not-a-date\n" +
+			"! Expires: 5 days\n";
+		InputStream input = IOUtils.toInputStream(list, StandardCharsets.UTF_8);
+		assertEquals(MaxAgeValidationResult.LAST_MODIFIED_MISSING, validator.validate(input, new Date(), 0));
+	}
+
 	private Date getDate(String date) throws ParseException {
 		return new SimpleDateFormat("dd MMM yyyy HH:mm z", Locale.US).parse(date);
 	}

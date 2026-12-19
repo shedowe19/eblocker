@@ -21,6 +21,12 @@ The built package contains two directories, `lists` and `lists_src`. The former 
 | `lists_src/easylistgermany.txt_src`         | Easylist germany                                                    | Download  |
 | `lists_src/easylist.txt_src`                | Easylist                                                            | Download  |
 | `lists_src/easyprivacy.txt_src`             | Easylist Privacy                                                    | Download  |
+| `lists_src/adguard-base.txt_src`            | AdGuard Base filter (optimized)                                     | Download  |
+| `lists_src/adguard-german.txt_src`          | AdGuard German filter (optimized)                                   | Download  |
+| `lists_src/adguard-annoyances.txt_src`      | AdGuard Annoyances filter (optimized)                               | Download  |
+| `lists_src/ubofilters-badware.txt_src`      | uBlock Origin Badware risks                                         | Download  |
+| `lists_src/ubofilters-privacy.txt_src`      | uBlock Origin Privacy                                               | Download  |
+| `lists_src/peterlowe.txt_src`               | Peter Lowe's Ad and tracking server list                            | Download  |
 | `lists_src/eblocker-filter.txt_src`         | eBlocker Ads patterns                                               | Source    |
 | `lists_src/tracking-redirect.txt_src`       | eBlocker Tracking patterns                                          | Source    |
 | `lists`                                     | Ready to use filters                                                |           |
@@ -50,7 +56,6 @@ Configuration for downloaded /generated files and additional source files are lo
 | `src/main/resources/parentalcontrol-filter-config.json` | DNS              | DNS filters configuration (I18N)            |
 | `src/main/resources/rule_test_eblocker.csv`             | Pattern          | Test data for checking easylist on download |
 | `src/main/resources/rule_tests_alexa_top10_de.txt`      | Pattern          | Test data for checking easylist on download |
-| `src/main/resources/squidblacklists.properties`         | DNS              | squidblackist.org access configuration      |
 | `src/main/resources/tls.properties`                     | Intermediate CAs | Intermediate CA list download configuration |
 | `src/main/resources/umbrella-easylistgermany.txt`       | DNS              | Domains filtered by Easylist Germany (*)    |
 | `src/main/resources/umbrella-easylist.txt`              | DNS              | Domains filtered by Easylist (*)            |
