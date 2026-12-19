@@ -262,6 +262,9 @@ jobs:
               esac
             done < /tmp/existing-assets.txt
             gh release upload "${TAG}" release-assets/* --clobber
+            # Make the updated release latest so the APT server sync picks it up
+            # at its next run (daily lists releases otherwise hold the latest flag).
+            gh release edit "${TAG}" --latest
           else
             gh release create "${TAG}" release-assets/* \
               --target "${GITHUB_SHA}" \
