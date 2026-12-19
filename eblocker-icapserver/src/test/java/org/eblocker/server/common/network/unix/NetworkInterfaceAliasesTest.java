@@ -59,6 +59,16 @@ public class NetworkInterfaceAliasesTest {
                 .findFirst()
                 .map(Matcher::group)
                 .orElse(null);
+        if (networkInterfaceName == null) {
+            // CI runners may use an interface name outside the classic patterns
+            // (for example eno* or predictable names with a function suffix).
+            // The test only needs a real non-loopback interface name.
+            networkInterfaceName = networkInterfaces.stream()
+                    .filter(NetworkInterfaceAliasesTest::isNonLoopback)
+                    .map(NetworkInterface::getName)
+                    .findFirst()
+                    .orElse(null);
+        }
 
         Assertions.assertNotNull(networkInterfaceName, "Cannot find any network interface matching any of these patterns: " +
                 INTERFACE_NAME_PATTERNS.stream()
@@ -67,6 +77,14 @@ public class NetworkInterfaceAliasesTest {
 
         scriptRunner = Mockito.mock(ScriptRunner.class);
         networkInterfaceAliases = new NetworkInterfaceAliases(networkInterfaceName, ALIAS_MIN, ALIAS_MAX, SCRIPT_ALIAS_ADD, SCRIPT_ALIAS_REMOVE, scriptRunner);
+    }
+
+    private static boolean isNonLoopback(NetworkInterface networkInterface) {
+        try {
+            return !networkInterface.isLoopback();
+        } catch (SocketException e) {
+            return false;
+        }
     }
 
     @Test
