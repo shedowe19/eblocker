@@ -61,7 +61,7 @@
         <build.timestamp>${maven.build.timestamp}</build.timestamp>
         <debTargetDir>${project.build.directory}</debTargetDir>
         <version.syntaxe>0.4.9</version.syntaxe>
-        <version.jaxb>2.3.3</version.jaxb>
+        <version.jaxb>4.0.10</version.jaxb>
         <version.jaxws>2.3.3</version.jaxws>
         <version.brotli>0.1.2</version.brotli>
         <version.log4j2>2.26.1</version.log4j2>
