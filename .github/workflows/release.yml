@@ -122,6 +122,14 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:
+      # The debian:bookworm image has no git; actions/checkout needs it.
+      - name: Install git
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -131,9 +139,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential ca-certificates debhelper devscripts dpkg-dev equivs fakeroot \
+            build-essential debhelper devscripts dpkg-dev equivs fakeroot \
             libnet1-dev libpcap-dev libhiredis-dev
           groupadd --system icapd || true
           cd subprojects/eblocker-squid
