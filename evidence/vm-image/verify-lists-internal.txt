@@ -1,0 +1,130 @@
+=== identity ===
+ Static hostname: eblocker-vm
+       Icon name: computer-vm
+         Chassis: vm 🖴
+      Machine ID: ddf983e3f4dd4a08b76e13891a3ed3b8
+         Boot ID: 3eb6581d808a451b9b44aea2efb61e61
+  Virtualization: kvm
+ 16:42:16 up 0 min,  0 user,  load average: 1.70, 0.47, 0.16
+boot_id=3eb6581d-808a-451b-9b44-aea2efb61e61
+machine_id_bytes=33
+=== systemd ===
+running
+failed_units=0
+icapserver                     active
+certvalidator                  active
+eblocker-coredns               active
+eblocker-firstboot-keystore    active
+squid                          active
+tor@eblocker                   active
+qemu-guest-agent               active
+=== packages ===
+eblocker-baseconfig 4.1.2.20261218170058
+eblocker-certificate-validator 4.1.2.20261218170058
+eblocker-coredns 0.9-3
+eblocker-icapserver 4.1.2.20261218170058
+eblocker-lists 3.1.0~daily+20261219152326
+eblocker-squid 7.2-2
+eblocker-ui 4.1.2.20261218170058
+libexpat1 2.5.0-1+deb12u6
+qemu-guest-agent 1:7.2+dfsg-7+deb12u18+b3
+installed_count=402
+=== apt ===
+# eBlocker package repository via HTTPS reverse proxy on LAN IP 10.0.17.138.
+# Direct LAN IP avoids DNS/hairpin via OPNsense. TLS certificate is signed by
+# the local CA "eBlocker APT LAN CA 10.0.17.138" installed in the system trust store.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main
+
+127.0.0.1 localhost
+127.0.1.1 eblocker-vm
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+
+lrwxrwxrwx 1 root root   56 Dec 19 16:36 /etc/ssl/certs/eblocker-apt-lan-ca.pem -> /usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt
+
+/usr/local/share/ca-certificates/:
+total 12
+drwxr-xr-x 2 root root 4096 Dec 19 16:36 .
+drwxr-xr-x 7 root root 4096 Dec 19 16:35 ..
+-rw-r--r-- 1 root root 1887 Dec 19 16:36 eblocker-apt-lan-ca.crt
+Get:17 https://deb.debian.org/debian bookworm-backports/main Translation-en [252 kB]
+Get:18 https://deb.debian.org/debian-security bookworm-security/main Sources [328 kB]
+Get:19 https://deb.debian.org/debian-security bookworm-security/main amd64 Packages [395 kB]
+Get:20 https://deb.debian.org/debian-security bookworm-security/main Translation-en [249 kB]
+Fetched 26.6 MB in 1min 48s (246 kB/s)
+Reading package lists...
+eblocker-lists:
+  Installed: 3.1.0~daily+20261219152326
+  Candidate: 3.1.0~daily+20261219152326
+  Version table:
+ *** 3.1.0~daily+20261219152326 500
+        500 https://10.0.17.138/eblocker stable/main amd64 Packages
+Reading state information...
+Calculating upgrade...
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+=== lists ===
+redis lists-version: []
+161M	/opt/eblocker-lists
+6.4M	/opt/eblocker-icap/conf/easylist
+146M	/var/cache/eblocker-icap/domainblacklist
+total 96136
+drwxr-xr-x 2 icapd icapd     4096 Dec 19 16:44 .
+drwxr-xr-x 7 root  root      4096 Dec 19 16:35 ..
+-rw------- 1 icapd icapd     6079 Dec 19 16:43 0.json.enc
+-rw------- 1 icapd icapd     2727 Dec 19 16:43 1.json.enc
+-rw------- 1 icapd icapd    21671 Dec 19 16:43 2.json.enc
+-rw------- 1 icapd icapd 43442815 Dec 19 16:44 3.json.enc
+-rw------- 1 icapd icapd 39016359 Dec 19 16:44 4.json.enc
+-rw------- 1 icapd icapd 14109095 Dec 19 16:44 5.json.enc
+-rw------- 1 icapd icapd  1819647 Dec 19 16:44 6.json.enc
+total 6544
+drwxr-xr-x 2 icapd icapd    4096 Dec 19 16:36 .
+drwxr-xr-x 7 root  root     4096 Dec 19 16:35 ..
+-rw-r--r-- 1 root  root  1091274 Dec 19 16:36 ddgtr.txt
+-rw-r--r-- 1 root  root   909632 Dec 19 16:36 easylist-cookie.txt
+-rw-r--r-- 1 root  root  2181273 Dec 19 16:36 easylist.txt
+-rw-r--r-- 1 root  root   283633 Dec 19 16:36 easylistgermany.txt
+-rw-r--r-- 1 root  root  1457994 Dec 19 16:36 easyprivacy.txt
+-rw-r--r-- 1 root  root     1718 Dec 19 16:36 eblocker-filter.txt
+-rw-r--r-- 1 root  root      445 Dec 19 16:36 tracking-redirect.txt
+-rw-r--r-- 1 root  root   748157 Dec 19 16:36 ubofilters.txt
+28
+total 12
+drwxr-xr-x 2 root root 4096 Dec 19 16:36 .
+drwxr-xr-x 6 root root 4096 Dec 19 16:36 ..
+-rw-r--r-- 1 root root    3 Dec 19 16:36 daily-news.json
+=== security ===
+sshd=absent
+root:!*
+eblocker_user=absent
+total 28
+drwxr-x---  4 icapd proxy 4096 Dec 19 16:42 .
+drwxr-xr-x 12 root  root  4096 Dec 19 16:35 ..
+-rw-------  1 icapd icapd   65 Dec 19 16:42 jwt-signing.key
+-rw-r-----  1 icapd proxy  564 Dec 19 16:41 keystore-secrets.properties
+drwx------  2 icapd icapd 4096 Dec 19 16:38 mobile
+drwxr-s---  2 icapd proxy 4096 Dec 19 16:41 ssl
+-rw-r-----  1 icapd icapd  166 Dec 19 16:42 systemkey.properties
+authorized_keys=0
+=== logs ===
+system errors:
+      1 /etc/dhcp/dhclient-exit-hooks.d/updateIP returned non-zero exit status 1
+eblocker log errors/warns:
+2026-12-19T16:42:19,631 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-6] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-e
+2026-12-19T16:42:22,248 [WARN ]                   org.eblocker.server.common.data.messagecenter.provider.LocalDnsIsNotGatewayMessageProvider [pool-9-thread-1] - Cannot check whether local DNS is not gateway due to incomp
+2026-12-19T16:42:27,574 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-16] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-
+2026-12-19T16:42:32,736 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-15] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-
+2026-12-19T16:42:44,091 [WARN ]                   org.eblocker.server.common.data.messagecenter.provider.LocalDnsIsNotGatewayMessageProvider [pool-4-thread-2] - Cannot check whether local DNS is not gateway due to incomp
+2026-12-19T16:43:09,177 [ERROR]                   org.eblocker.server.common.data.RedisBackupService [pool-4-thread-2] - failed to backup redis snapshot: 
+2026-12-19T16:43:54,533 [WARN ]                   org.eblocker.server.common.network.unix.DnsGatewayNames [pool-4-thread-1] - Gateway is not known (yet). Cannot check DNS gateway names.
+2026-12-19T16:44:07,633 [ERROR]                   org.eblocker.server.common.data.RedisBackupService [pool-4-thread-1] - failed to backup redis snapshot: 
+2026-12-19T16:44:41,014 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - failed to load 3
+missing filter/malware:
+=== timing ===
+2026-12-19T16:42:01,081 [INFO ]                   STATUS [main] - Initializing eBlocker 4.1.2
+2026-12-19T16:44:40,906 [INFO ]                   STATUS [pool-10-thread-2] - ICAP_SERVER/FilterManager/init executed in 133954ms
+
+[exit 0]

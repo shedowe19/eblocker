@@ -1,0 +1,54 @@
+=== timestamp ===
+2026-12-18T21:08:04+01:00
+=== SSL enabled on disposable verify overlay only (shipped image: ssl/status=false) ===
+ssl_status=true
+ssl_certs_ready=true
+ssl/rootca/options={"distinguishedName":{"commonName":"My eBlocker"},"validityInMonths":36}
+=== HTTPS via device address (Host: 10.0.2.15:3443 over hostfwd 23420/23860) ===
+https_/settings/=200
+https_/setup/=200
+https_/dashboard/=200
+https_/advice/=200
+https_/controlbar/=200
+--- headers for https://10.0.2.15:3443/settings/ ---
+HTTP/1.1 200 OK
+Date: Fri, 18 Dec 2026 20:08:04 GMT
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+Strict-Transport-Security: max-age=31536000
+X-Frame-Options: SAMEORIGIN
+Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'
+Cache-Control: private,max-age=3600
+Date: Fri, 18 Dec 2026 20:08:04 GMT
+Expires: Fri, 18 Dec 2026 21:08:04 GMT
+Last-Modified: Fri, 18 Dec 2026 17:01:12 GMT
+=== HTTPS via eblocker.box (--resolve eblocker.box:23860:127.0.0.1) ===
+https_eblocker_box_/settings/=200
+https_eblocker_box_/setup/=200
+=== TLS certificate (SNI eblocker.box) ===
+subject=CN=controlbar.eblocker.org
+issuer=CN=eBlocker - My eBlocker - 2026/12/18
+serial=DE998154E861482B8BFF5704C4F56A30
+notBefore=Dec 18 20:06:07 2026 GMT
+notAfter=Mar 22 20:06:07 2029 GMT
+X509v3 Subject Alternative Name: 
+    DNS:controlbar.eblocker.org, DNS:eblocker.box, DNS:www.eblocker.box, DNS:dnscheck.eblocker.com, DNS:dnscheck.eblocker.org, DNS:10.0.2.15, IP Address:10.0.2.15, DNS:169.254.94.109, IP Address:169.254.94.109
+=== guest loopback direct HTTPS (real server port 3443, device IP 10.0.2.15) ===
+https://10.0.2.15:3443/settings/ -> 200
+https://10.0.2.15:3443/setup/ -> 200
+https://eblocker.box:3443/settings/ -> 200
+=== services after SSL enable ===
+active
+active
+active
+active
+total 32
+drwxr-s--- 2 icapd proxy 4096 Dec 18 21:06 .
+drwxr-x--- 4 icapd proxy 4096 Dec 18 21:00 ..
+-rw-r----- 1 icapd proxy 1200 Dec 18 21:06 eblocker.cert
+-rw-r----- 1 icapd proxy 2193 Dec 18 21:06 eblocker.jks
+-rw-r----- 1 icapd proxy 1704 Dec 18 21:06 eblocker.key
+-rw-r----- 1 icapd proxy 2358 Dec 18 21:06 icapserver.jks
+-rw-r----- 1 icapd proxy 2278 Dec 18 21:06 parentControlRedirect.jks
+-rw-r----- 1 icapd proxy 1884 Dec 18 20:59 registration-truststore.jks

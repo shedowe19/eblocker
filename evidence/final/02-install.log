@@ -1,0 +1,52 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following package was automatically installed and is no longer required:
+  python3-distro-info
+Use 'sudo apt autoremove' to remove it.
+The following packages will be upgraded:
+  eblocker-icapserver eblocker-ui
+2 upgraded, 0 newly installed, 2 reinstalled, 0 to remove and 0 not upgraded.
+Need to get 0 B/68.7 MB of archives.
+After this operation, 9216 B of additional disk space will be used.
+Get:1 /tmp/final-debs/eblocker-ui_4.1.2.20261218144426_all.deb eblocker-ui all 4.1.2 [2762 kB]
+Get:2 /tmp/final-debs/eblocker-icapserver_4.1.2.20261218144426_all.deb eblocker-icapserver all 4.1.2 [50.2 MB]
+Get:3 /tmp/final-debs/eblocker-baseconfig_4.1.2.20261218144426_all.deb eblocker-baseconfig all 4.1.2 [10.0 kB]
+Get:4 /tmp/final-debs/eblocker-certificate-validator_4.1.2.20261218144426_all.deb eblocker-certificate-validator all 4.1.2 [15.8 MB]
+apt-listchanges: Reading changelogs...
+debconf: unable to initialize frontend: Dialog
+debconf: (Dialog frontend will not work on a dumb terminal, an emacs shell buffer, or without a controlling terminal.)
+debconf: falling back to frontend: Readline
+debconf: unable to initialize frontend: Readline
+debconf: (This frontend requires a controlling tty.)
+debconf: falling back to frontend: Teletype
+dpkg-preconfigure: unable to re-open stdin: 
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 27943 files and directories currently installed.)
+Preparing to unpack .../eblocker-ui_4.1.2.20261218144426_all.deb ...
+removing compressed files ...
+Unpacking eblocker-ui (4.1.2) over (4.1.2) ...
+Preparing to unpack .../eblocker-icapserver_4.1.2.20261218144426_all.deb ...
+Unpacking eblocker-icapserver (4.1.2) over (4.1.2) ...
+Preparing to unpack .../eblocker-baseconfig_4.1.2.20261218144426_all.deb ...
+Unpacking eblocker-baseconfig (4.1.2) over (4.1.2) ...
+Preparing to unpack .../eblocker-certificate-validator_4.1.2.20261218144426_all.deb ...
+Unpacking eblocker-certificate-validator (4.1.2) over (4.1.2) ...
+Setting up eblocker-ui (4.1.2) ...
+compressing files ...
+Setting up eblocker-certificate-validator (4.1.2) ...
+Setting up eblocker-icapserver (4.1.2) ...
+(integer) 1
+(integer) 0
+(integer) 1
+Service eblocker-updater is not running. Restarting icapserver.
+Setting up eblocker-baseconfig (4.1.2) ...
+>>> Initializing IPv4 forwarding..
+net.ipv4.ip_forward = 1
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.eth0.send_redirects = 0
+>>> Configuring tor via systemd..
+>>> Stopping and disabling tor default instance via systemd..
+Synchronizing state of tor.service with SysV service script with /lib/systemd/systemd-sysv-install.
+Executing: /lib/systemd/systemd-sysv-install disable tor
+>>> Provide icapservers tor config
+>>> Start and enable eblocker tor instance

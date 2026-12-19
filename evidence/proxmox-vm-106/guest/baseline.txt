@@ -1,0 +1,187 @@
+== identity ==
+ Static hostname: eblocker-vm
+       Icon name: computer-vm
+         Chassis: vm ð´
+      Machine ID: 78341b8ddf28422698ccc83559dc010b
+         Boot ID: 99bbd40425474744970917a12ec84cb9
+  Virtualization: kvm
+Operating System: Debian GNU/Linux 12 (bookworm)
+          Kernel: Linux 6.1.0-59-cloud-amd64
+    Architecture: x86-64
+ Hardware Vendor: QEMU
+  Hardware Model: Standard PC _i440FX + PIIX, 1996_
+Firmware Version: rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org
+Sat Dec 19 15:40:26 CET 2026
+ 15:40:26 up 0 min,  0 user,  load average: 0.08, 0.02, 0.01
+99bbd404-2547-4744-9709-17a12ec84cb9
+machine-id_bytes=33
+== systemd ==
+running
+failed_units=0
+== eblocker units ==
+icapserver                       active=active     enabled=enabled
+certvalidator                    active=active     enabled=enabled
+eblocker-coredns                 active=active     enabled=enabled
+eblocker-firstboot-keystore      active=inactive   enabled=enabled
+eblocker-audit                   active=inactive   enabled=
+arpread                          active=active     enabled=enabled
+arpwrite                         active=active     enabled=enabled
+tor@eblocker                     active=active     enabled=enabled
+squid                            active=active     enabled=enabled
+isc-dhcp-server                  active=inactive   enabled=disabled
+qemu-guest-agent                 active=active     enabled=static
+networking                       active=active     enabled=enabled
+== packages ==
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-coredns 0.9-3 install ok installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-network-tools 2.4.4 install ok installed
+eblocker-squid 7.2-2 install ok installed
+eblocker-squid-common 7.2-2 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+qemu-guest-agent 1:7.2+dfsg-7+deb12u18+b3 install ok installed
+installed_count=401
+== apt ==
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 100
+        100 /var/lib/dpkg/status
+== network ==
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.17.90/24 169.254.94.109/16 169.254.93.109/32 fe80::be24:11ff:feeb:4c01/64 
+
+default via 10.0.17.254 dev eth0 onlink 
+10.0.17.0/24 dev eth0 proto kernel scope link src 10.0.17.90 
+169.254.0.0/16 dev eth0 proto kernel scope link src 169.254.94.109 
+
+nameserver 127.0.0.1
+
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet static
+	address 10.0.17.90
+	netmask 255.255.255.0
+	gateway 10.0.17.254
+
+auto eth0:0
+allow-hotplug eth0:0
+iface eth0:0 inet static
+	address 169.254.94.109
+	netmask 255.255.0.0
+
+127.0.0.1 localhost
+127.0.1.1 eblocker-vm
+
+# eBlocker APT repository reverse proxy (no public DNS A record).
+# Remove or adapt this line if apt-eblocker.clawsucht.eu resolves/changes
+# in your network (or replace the repository URL in
+# /etc/apt/sources.list.d/eblocker-apt.list).
+10.0.17.138 apt-eblocker.clawsucht.eu
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+== resources ==
+               total        used        free      shared  buff/cache   available
+Mem:            3927         761        3129           3         249        3166
+Swap:              0           0           0
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1       8.7G  1.3G  7.1G  15% /
+Filesystem     Inodes IUsed  IFree IUse% Mounted on
+/dev/sda1      581632 32916 548716    6% /
+
+0.08 0.02 0.01 1/234 858
+== security state ==
+sshd=absent
+ls: cannot access '/etc/ssh': No such file or directory
+drwx------ 2 root root 4096 Dec 19 15:26 /root/.ssh
+root shadow: root:!*
+eblocker user: absent
+ls: cannot access '/etc/cloud': No such file or directory
+ls: cannot access '/var/lib/cloud': No such file or directory
+ls: cannot access '/etc/netplan': No such file or directory
+cloud-init=absent
+ssh_host_keys: 0
+authorized_keys: 0
+== keys ==
+total 28
+drwxr-x---  4 icapd proxy 4096 Dec 19 15:26 .
+drwxr-xr-x 12 root  root  4096 Dec 18 20:55 ..
+-rw-------  1 icapd icapd   65 Dec 19 15:26 jwt-signing.key
+-rw-r-----  1 icapd proxy  564 Dec 19 15:26 keystore-secrets.properties
+drwx------  2 icapd icapd 4096 Dec 18 20:56 mobile
+drwxr-s---  2 icapd proxy 4096 Dec 19 15:26 ssl
+-rw-r-----  1 icapd icapd  166 Dec 19 15:26 systemkey.properties
+== console ==
+eBlocker OS 4.1.2.20261218170058
+
+Settings: http://\4{eth0}:3000/
+          https://\4{eth0}:3443/
+
+Console login is locked; SSH is disabled. Use the Web UI.
+== time ==
+               Local time: Sat 2026-12-19 15:40:26 CET
+           Universal time: Sat 2026-12-19 14:40:26 UTC
+                 RTC time: Sat 2026-12-19 14:40:26
+                Time zone: Europe/Berlin (CET, +0100)
+System clock synchronized: no
+              NTP service: active
+          RTC in local TZ: no
+== network services ==
+Local Peer
+0.0.0.0:12346 users:(("tor",pid=572,fd=8))
+127.0.0.1:6379 users:(("redis-server",pid=543,fd=6))
+127.0.0.1:9051 users:(("tor",pid=572,fd=10))
+*:3128 users:(("squid",pid=594,fd=21),("squid",pid=593,fd=21),("squid",pid=592,fd=11))
+*:5300 users:(("eblocker-coredn",pid=582,fd=8))
+*:1344 users:(("java",pid=600,fd=171))
+[::ffff:127.0.0.1]:7443 users:(("java",pid=538,fd=27))
+[::ffff:10.0.17.90]:40503 users:(("java",pid=600,fd=153))
+[::ffff:127.0.0.1]:7777 users:(("java",pid=600,fd=172))
+*:8080 users:(("squid",pid=594,fd=23),("squid",pid=593,fd=23),("squid",pid=592,fd=12))
+[::]:12346 users:(("tor",pid=572,fd=9))
+[::1]:6379 users:(("redis-server",pid=543,fd=7))
+*:3000 users:(("java",pid=600,fd=127))
+*:3003 users:(("java",pid=600,fd=158))
+== journal errors (this boot) ==
+== journal warnings containing missing/failed ==
+                                          echo "== journal errors (this boot) =="; journalctl -b -p err --no-pager -o cat 2>/dev/null | sort | uniq -c | sort -rn | head -20
+                                          echo "== journal warnings containing missing/failed =="; journalctl -b --no-pager 2>/dev/null | grep -iE "missing filter|failed to update malware|crashing too rapidly|error" | head -15
+== update check script ==
+Executing update-check ...
+Get:1 file:/etc/apt/mirrors/debian.list Mirrorlist [30 B]
+Get:4 file:/etc/apt/mirrors/debian-security.list Mirrorlist [39 B]
+Get:2 https://deb.debian.org/debian bookworm InRelease [151 kB]
+Get:7 https://apt-eblocker.clawsucht.eu/eblocker stable InRelease [2068 B]
+Get:3 https://deb.debian.org/debian bookworm-updates InRelease [55.4 kB]
+Get:5 https://deb.debian.org/debian bookworm-backports InRelease [59.4 kB]
+Get:6 https://deb.debian.org/debian-security bookworm-security InRelease [34.8 kB]
+Get:8 https://deb.debian.org/debian bookworm/main Sources [9492 kB]
+Get:11 https://apt-eblocker.clawsucht.eu/eblocker stable/main amd64 Packages [2197 B]
+Get:9 https://deb.debian.org/debian bookworm/main amd64 Packages [8790 kB]
+Get:10 https://deb.debian.org/debian bookworm/main Translation-en [6107 kB]
+Get:12 https://deb.debian.org/debian bookworm-updates/main Sources [3288 B]
+Get:13 https://deb.debian.org/debian bookworm-updates/main amd64 Packages [6924 B]
+Get:14 https://deb.debian.org/debian bookworm-updates/main Translation-en [5448 B]
+Get:15 https://deb.debian.org/debian bookworm-backports/main Sources [322 kB]
+Get:16 https://deb.debian.org/debian bookworm-backports/main amd64 Packages [300 kB]
+Get:17 https://deb.debian.org/debian bookworm-backports/main Translation-en [252 kB]
+Get:18 https://deb.debian.org/debian-security bookworm-security/main Sources [328 kB]
+Get:19 https://deb.debian.org/debian-security bookworm-security/main amd64 Packages [395 kB]
+Get:20 https://deb.debian.org/debian-security bookworm-security/main Translation-en [249 kB]
+Fetched 26.6 MB in 1s (18.4 MB/s)
+Reading package lists...
+Inst libexpat1 [2.5.0-1+deb12u5] (2.5.0-1+deb12u6 Debian-Security:12/oldstable-security [amd64])
+... returns:  0
+updates-check exit=0

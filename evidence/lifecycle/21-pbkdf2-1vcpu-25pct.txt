@@ -1,0 +1,27 @@
+PHASE 1vcpu-25pct current p3 next p4 reps 2
+cpu_count 1 epoch_start 14 pw_exists 1
+pbkdf2_python_ms [484.04, 411.26, 410.84, 492.35, 488.33]
+pbkdf2_openssl_ms [415.53, 489.59, 601.58, 509.3, 588.7] (includes process start)
+login_initial 200 ms 599.35 tv 14
+login 200 ms 499.98 tv 14
+login 200 ms 499.34 tv 14
+login 200 ms 506.51 tv 14
+login_wrong 401 ms 405.87 body error.credentials.invalid
+enable_change p3 -> p4 status 200 ms 834.65 body 
+poll_during_enable_count 12 max_ms 3.8 samples [(1.9, 200), (2.0, 200), (3.2, 200), (1.5, 200), (3.1, 200), (2.6, 200), (3.8, 200), (3.7, 200), (2.7, 200), (3.4, 200), (2.9, 200), (2.5, 200)]
+login_after_change 200 ms 451.53 tv 15
+enable_change p4 -> p3 status 200 ms 950.5 body 
+poll_during_enable_count 14 max_ms 5.4 samples [(1.9, 200), (4.5, 200), (4.5, 200), (5.4, 200), (2.0, 200), (2.4, 200), (3.5, 200), (4.2, 200), (2.5, 200), (2.5, 200), (3.9, 200), (4.2, 200), (3.7, 200), (2.7, 200)]
+login_after_change 200 ms 354.56 tv 16
+FINAL_PASSWORD p3 epoch_end 16 pw_exists 1
+--- cpu.stat after 25pct
+usage_usec 7204143
+user_usec 7135267
+system_usec 68875
+nice_usec 0
+core_sched.force_idle_usec 0
+nr_periods 302
+nr_throttled 177
+throttled_usec 13531988
+nr_bursts 0
+burst_usec 0

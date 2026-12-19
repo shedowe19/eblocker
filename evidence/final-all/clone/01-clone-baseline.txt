@@ -1,0 +1,9 @@
+SUDO_OK
+eblocker-baseconfig 4.1.2 install ok installed
+eblocker-certificate-validator 4.1.2 install ok installed
+eblocker-icapserver 4.1.2 install ok installed
+eblocker-ui 4.1.2 install ok installed
+-rw-r--r-- 1 root root 2507498 Dec 18 09:25 /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218082506_all.jar
+active
+activating
+active

@@ -1,0 +1,695 @@
+#!/usr/bin/env bash
+#
+# Copyright 2026 eBlocker Open Source GmbH
+#
+# Licensed under the EUPL, Version 1.2 or - as soon they will be
+# approved by the European Commission - subsequent versions of the EUPL
+# (the "License"); You may not use this work except in compliance with
+# the License. You may obtain a copy of the License at:
+#
+#   https://joinup.ec.europa.eu/page/eupl-text-11-12
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+# implied. See the License for the specific language governing
+# permissions and limitations under the License.
+#
+# Build a distributable eBlocker appliance VM image (qcow2, vdi, vmdk) from
+# a Debian 12 genericcloud base image and the local eBlocker APT repository.
+#
+# The build runs in a temporary disposable qcow2 overlay with a temporary
+# cloud-init NoCloud seed and SSH key, installs the eBlocker packages, applies
+# appliance configuration, removes cloud-init/SSH/build users/keys/secrets,
+# runs the eBlocker factory reset and powers the VM off. The finalized disk is
+# then converted into standalone qcow2/VDI/VMDK artifacts and checksummed.
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+set -euo pipefail
+umask 022
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+APT_SERVER_DIR="$(cd "$SCRIPT_DIR/../apt-server" && pwd)"
+
+VM_DIR="${EBLOCKER_VM_DIR:-/var/lib/eblocker-vm}"
+BASE_IMAGE="${EBLOCKER_BASE_IMAGE:-$VM_DIR/images/debian-12-genericcloud-amd64.qcow2}"
+OUTPUT_DIR="${EBLOCKER_IMAGE_OUTPUT_DIR:-$VM_DIR/images}"
+LAB_BASE="${EBLOCKER_BUILD_LAB_BASE:-$VM_DIR/labs}"
+DISK_SIZE="${EBLOCKER_VM_DISK_SIZE:-9G}"
+CPUS="${EBLOCKER_BUILD_CPUS:-2}"
+MEMORY_MB="${EBLOCKER_BUILD_MEMORY_MB:-3072}"
+SSH_PORT="${EBLOCKER_BUILD_SSH_PORT:-22430}"
+VM_MAC="${EBLOCKER_BUILD_MAC:-52:54:00:eb:20:10}"
+BUILD_APT_URL="${EBLOCKER_BUILD_APT_URL:-http://10.0.2.2:18090/eblocker}"
+FINAL_APT_URL="${EBLOCKER_FINAL_APT_URL:-https://10.0.17.138/eblocker}"
+APT_LAN_CA="${EBLOCKER_APT_LAN_CA:-$SCRIPT_DIR/eblocker-apt-lan-ca.crt}"
+EXPECTED_KEY_FPR="28196AD226A85F18512B06D26C9CD2931A932182"
+EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION:-4.1.2.20261219154847}"
+BUILD_SERIAL_COPY="${EBLOCKER_BUILD_SERIAL_COPY:-}"
+KEEP_LAB="${EBLOCKER_KEEP_LAB:-0}"
+PACKAGES=(
+    eblocker-baseconfig
+    eblocker-icapserver
+    eblocker-ui
+    eblocker-certificate-validator
+    eblocker-squid
+    eblocker-squid-common
+    eblocker-coredns
+    eblocker-network-tools
+    eblocker-lists
+    qemu-guest-agent
+)
+
+usage() {
+    cat <<EOF
+Usage: $(basename "$0")
+
+Build a distributable eBlocker KVM image (qcow2 + vdi + vmdk) from the local
+APT repository. Requires root (KVM, qemu-img, cloud-localds, ssh-keygen),
+the Debian 12 genericcloud base image and a running local APT server.
+
+Environment:
+  EBLOCKER_VM_DIR               Base VM directory (default: /var/lib/eblocker-vm)
+  EBLOCKER_BASE_IMAGE           Debian 12 genericcloud qcow2 base image
+  EBLOCKER_IMAGE_OUTPUT_DIR     Output directory (default: \$EBLOCKER_VM_DIR/images)
+  EBLOCKER_VM_DISK_SIZE         Virtual disk size (default: 9G)
+  EBLOCKER_BUILD_CPUS           vCPUs (default: 2)
+  EBLOCKER_BUILD_MEMORY_MB      RAM in MiB (default: 3072)
+  EBLOCKER_BUILD_SSH_PORT       Temporary SSH hostfwd port (default: 22430)
+  EBLOCKER_BUILD_MAC            Temporary build VM MAC
+  EBLOCKER_BUILD_APT_URL        Build-time eBlocker APT URL (default: http://10.0.2.2:18090/eblocker)
+  EBLOCKER_FINAL_APT_URL        Final eBlocker APT URL written to the image
+                                (default: https://10.0.17.138/eblocker)
+  EBLOCKER_APT_LAN_CA           Local CA certificate trusted for the final APT IP
+                                (default: tools/vm/eblocker-apt-lan-ca.crt)
+  EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default: $EXPECTED_VERSION)
+  EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
+  EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
+EOF
+}
+
+log() {
+    printf '[build-vm-image] %s\n' "$*"
+}
+
+die() {
+    printf '[build-vm-image] ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+case "${1:-}" in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    "")
+        ;;
+    *)
+        die "unexpected argument: $1 (see --help)"
+        ;;
+esac
+
+[[ "$(id -u)" -eq 0 ]] || die "must be run as root"
+[[ -c /dev/kvm ]] || die "/dev/kvm is not available"
+[[ -f "$BASE_IMAGE" ]] || die "base image not found: $BASE_IMAGE"
+[[ -r "$APT_SERVER_DIR/configure-client.sh" ]] || die "missing $APT_SERVER_DIR/configure-client.sh"
+[[ -r "$APT_LAN_CA" ]] || die "missing local APT CA certificate: $APT_LAN_CA (set EBLOCKER_APT_LAN_CA)"
+for tool in qemu-img qemu-nbd qemu-system-x86_64 cloud-localds ssh ssh-keygen curl ss; do
+    command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
+done
+if ss -lnt 2>/dev/null | grep -qE "[:.]${SSH_PORT}[[:space:]]"; then
+    die "build SSH port $SSH_PORT is already in use"
+fi
+
+mkdir -p "$OUTPUT_DIR" "$LAB_BASE"
+LAB_DIR="$(mktemp -d "$LAB_BASE/vm-image-build.XXXXXX")"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/eblocker-vm-image.XXXXXX")"
+SSH_KEY="$TMP_DIR/id_ed25519"
+QEMU_PID=""
+OFFLINE_NBD=""
+OFFLINE_MNT=""
+
+cleanup_offline_mount() {
+    if [[ -n "$OFFLINE_MNT" ]]; then
+        if mountpoint -q "$OFFLINE_MNT" 2>/dev/null; then
+            sync 2>/dev/null || true
+            umount "$OFFLINE_MNT" 2>/dev/null || umount -l "$OFFLINE_MNT" 2>/dev/null || true
+        fi
+        rmdir "$OFFLINE_MNT" 2>/dev/null || true
+        OFFLINE_MNT=""
+    fi
+    if [[ -n "$OFFLINE_NBD" ]]; then
+        qemu-nbd --disconnect "$OFFLINE_NBD" >/dev/null 2>&1 || true
+        OFFLINE_NBD=""
+    fi
+}
+
+cleanup() {
+    local rc=$?
+    cleanup_offline_mount
+    if [[ -n "$QEMU_PID" ]] && kill -0 "$QEMU_PID" 2>/dev/null; then
+        kill -TERM "$QEMU_PID" 2>/dev/null || true
+        sleep 2
+        kill -KILL "$QEMU_PID" 2>/dev/null || true
+    fi
+    if [[ -n "$BUILD_SERIAL_COPY" && -f "$LAB_DIR/serial-build.log" ]]; then
+        cp "$LAB_DIR/serial-build.log" "$BUILD_SERIAL_COPY" 2>/dev/null || true
+    fi
+    if [[ "$KEEP_LAB" != "1" ]]; then
+        rm -rf "$TMP_DIR" "$LAB_DIR"
+    else
+        log "keeping lab directory: $LAB_DIR and temp directory: $TMP_DIR"
+    fi
+    if [[ "$rc" -ne 0 ]]; then
+        log "build FAILED (exit $rc)"
+    fi
+}
+trap cleanup EXIT
+
+log "lab directory: $LAB_DIR"
+log "base image: $BASE_IMAGE"
+log "creating ${DISK_SIZE} disposable overlay"
+qemu-img create -f qcow2 -b "$BASE_IMAGE" -F qcow2 "$LAB_DIR/disk.qcow2" >/dev/null
+qemu-img resize "$LAB_DIR/disk.qcow2" "$DISK_SIZE" >/dev/null
+
+log "generating temporary build SSH key and NoCloud seed"
+ssh-keygen -q -t ed25519 -N '' -C 'eblocker-vm-image-build' -f "$SSH_KEY"
+cat > "$TMP_DIR/user-data" <<EOF
+#cloud-config
+users:
+  - name: eblocker
+    gecos: eBlocker image build
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - $(cat "$SSH_KEY.pub")
+ssh_pwauth: false
+disable_root: true
+package_update: false
+package_upgrade: false
+EOF
+cat > "$TMP_DIR/meta-data" <<EOF
+instance-id: eblocker-vm-image-build-$(date +%s)
+local-hostname: eblocker-vm
+EOF
+cloud-localds "$TMP_DIR/seed.iso" "$TMP_DIR/user-data" "$TMP_DIR/meta-data"
+
+log "starting build VM (${CPUS} vCPU, ${MEMORY_MB} MiB RAM, SSH 127.0.0.1:${SSH_PORT})"
+qemu-system-x86_64 \
+    -name eblocker-vm-image-build \
+    -enable-kvm -cpu host -smp "$CPUS" -m "$MEMORY_MB" \
+    -drive "file=$LAB_DIR/disk.qcow2,if=virtio,format=qcow2,cache=writeback" \
+    -drive "file=$TMP_DIR/seed.iso,media=cdrom,readonly=on,format=raw" \
+    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22" \
+    -device "virtio-net-pci,netdev=net0,mac=$VM_MAC" \
+    -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 \
+    -display none -vga none \
+    -chardev "file,id=ser0,path=$LAB_DIR/serial-build.log" \
+    -serial chardev:ser0 \
+    -device virtio-serial-pci \
+    -chardev "socket,id=qga0,path=$LAB_DIR/qga.sock,server=on,wait=off" \
+    -device "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0" \
+    -daemonize -pidfile "$LAB_DIR/qemu.pid"
+QEMU_PID="$(cat "$LAB_DIR/qemu.pid")"
+
+SSH_OPTS=(
+    -i "$SSH_KEY" -p "$SSH_PORT"
+    -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+    -o ConnectTimeout=5 -o LogLevel=ERROR
+)
+# The command string/arguments are intentionally expanded on the host side.
+# shellcheck disable=SC2029
+vm_ssh() {
+    ssh "${SSH_OPTS[@]}" eblocker@127.0.0.1 "$@"
+}
+
+log "waiting for build VM SSH"
+ready=0
+for _ in $(seq 1 240); do
+    if vm_ssh 'echo ready' 2>/dev/null | grep -qx ready; then
+        ready=1
+        break
+    fi
+    if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+        die "build VM exited during boot; serial log: $LAB_DIR/serial-build.log"
+    fi
+    sleep 1
+done
+[[ "$ready" -eq 1 ]] || die "timeout waiting for build VM SSH"
+log "build VM SSH ready"
+
+log "preparing Debian base (cloud-init wait, filesystem grow, base tools, eth0 + serial GRUB)"
+vm_ssh 'sudo -n bash -s' <<'EOS'
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+cloud-init status --wait >/dev/null 2>&1 || true
+root_src="$(findmnt -n -o SOURCE /)"
+if [ "$root_src" = "/dev/vda1" ]; then
+    growpart /dev/vda 1 >/dev/null 2>&1 || true
+    resize2fs /dev/vda1 >/dev/null 2>&1 || true
+fi
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends ifupdown ca-certificates curl gnupg qemu-guest-agent cron logrotate
+systemctl enable qemu-guest-agent >/dev/null 2>&1 || true
+systemctl start qemu-guest-agent
+# eth0 naming and serial console are applied by the reboot below; eblocker-baseconfig's
+# postinst requires eth0 to exist already, so reboot before installing eBlocker packages.
+sed -i 's|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX="net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0"|' /etc/default/grub
+sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' /etc/default/grub
+grep -q '^GRUB_TERMINAL=' /etc/default/grub || echo 'GRUB_TERMINAL="console serial"' >> /etc/default/grub
+grep -q '^GRUB_SERIAL_COMMAND=' /etc/default/grub || echo 'GRUB_SERIAL_COMMAND="serial --speed=115200"' >> /etc/default/grub
+update-grub >/dev/null
+cat > /etc/network/interfaces <<'IFACES'
+# Network configuration for the eBlocker VM
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet dhcp
+IFACES
+chmod 0644 /etc/network/interfaces
+systemctl enable serial-getty@ttyS0.service >/dev/null 2>&1 || true
+
+# Switch to ifupdown (eth0 DHCP) and remove cloud-init/netplan/networkd before reboot
+# so no netplan .link rule renames eth0 back to ens2.
+systemctl disable --now systemd-networkd systemd-resolved >/dev/null 2>&1 || true
+systemctl enable networking >/dev/null 2>&1 || true
+apt-get purge -y cloud-init cloud-initramfs-growroot netplan.io
+apt-get autoremove -y
+rm -rf /etc/cloud /var/lib/cloud /etc/netplan /run/systemd/network/* /etc/systemd/network/*
+rm -f /etc/resolv.conf
+: > /etc/resolv.conf
+chmod 0644 /etc/resolv.conf
+update-initramfs -u -k all >/dev/null 2>&1 || true
+systemctl daemon-reload
+EOS
+
+log "rebooting build VM to activate eth0 naming, ifupdown networking and serial console"
+vm_ssh 'sudo -n systemctl reboot' >/dev/null 2>&1 || true
+sleep 3
+eth0_ready=0
+for _ in $(seq 1 240); do
+    if vm_ssh 'test -e /sys/class/net/eth0 && ip -4 addr show eth0 | grep -q "inet " && echo eth0-ready' 2>/dev/null | grep -qx eth0-ready; then
+        eth0_ready=1
+        break
+    fi
+    if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+        die "build VM exited during eth0 reboot"
+    fi
+    sleep 1
+done
+[[ "$eth0_ready" -eq 1 ]] || die "timeout waiting for eth0 after build VM reboot"
+log "build VM rebooted with eth0, ifupdown DHCP and serial console"
+# Build-only resolver for the QEMU user-mode network; the final image
+# replaces /etc/resolv.conf during finalization/first boot.
+vm_ssh "sudo -n bash -c 'printf \"nameserver 8.8.8.8\\n\" > /etc/resolv.conf && chmod 644 /etc/resolv.conf'"
+log "build resolver check: $(vm_ssh "tr '\n' ' ' < /etc/resolv.conf; getent hosts deb.debian.org | head -1 || true")"
+
+log "configuring build-time eBlocker APT client: $BUILD_APT_URL"
+vm_ssh "sudo -n bash -s -- --url '$BUILD_APT_URL'" < "$APT_SERVER_DIR/configure-client.sh" >/dev/null
+
+log "installing eBlocker packages from local repository"
+vm_ssh 'sudo -n bash -s' <<EOS
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y ${PACKAGES[*]}
+systemctl enable qemu-guest-agent >/dev/null 2>&1 || true
+systemctl restart qemu-guest-agent
+EOS
+
+log "verifying eblocker-lists package installation and list provisioning"
+vm_ssh 'sudo -n bash -s' <<'EOS'
+set -euo pipefail
+LISTS_VERSION="$(dpkg-query -W -f='${Version}' eblocker-lists)"
+echo "$LISTS_VERSION" | grep -Eq '^3\.1\.0~daily\+[0-9]{14}$'
+echo "eblocker-lists version: $LISTS_VERSION"
+# eblocker-lists does not ship the daily-news placeholder; keep it empty.
+mkdir -p /opt/eblocker-lists/news
+printf '[]\n' > /opt/eblocker-lists/news/daily-news.json
+chown -R root:root /opt/eblocker-lists/news
+chmod 0755 /opt/eblocker-lists/news
+chmod 0644 /opt/eblocker-lists/news/daily-news.json
+# The package postinst copies lists-source/*.txt_src to the ICAP easylist dir.
+for f in easylist.txt easylistgermany.txt easyprivacy.txt easylist-cookie.txt ddgtr.txt \
+         tracking-redirect.txt eblocker-filter.txt ubofilters.txt; do
+    test -s "/opt/eblocker-icap/conf/easylist/$f"
+done
+for f in appModules.json parentalcontrol-search-engines.json parentalcontrol-filter.json \
+         malware-urls.json malware-ip-ports.json malware-ip6-ports.json intermediate.pem; do
+    test -s "/opt/eblocker-lists/lists/$f"
+done
+find /opt/eblocker-lists/lists/squidblacklist.org -maxdepth 1 -name '*.filter' -size +0c | grep -q .
+find /opt/eblocker-lists/lists/squidblacklist.org -maxdepth 1 -name '*.bloom' -size +0c | grep -q .
+test -d /opt/eblocker-lists/lists-source && test -s /opt/eblocker-lists/lists-source/easylist.txt_src
+test -d /opt/eblocker-lists/scriptlets && find /opt/eblocker-lists/scriptlets -maxdepth 1 -name '*.js' | grep -q .
+REDIS_VERSION="$(redis-cli GET lists-version | tr -d '\r')"
+echo "lists-version redis: $REDIS_VERSION"
+[[ "$REDIS_VERSION" =~ ^[0-9]{14}$ ]]
+EOS
+
+log "installing local APT LAN CA into the guest trust store"
+vm_ssh 'sudo -n tee /usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt >/dev/null && sudo -n chmod 0644 /usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt' < "$APT_LAN_CA"
+
+log "applying appliance configuration, final APT source, cloud-init removal"
+vm_ssh "sudo -n env EBLOCKER_FINAL_APT_URL='$FINAL_APT_URL' EBLOCKER_EXPECTED_KEY_FPR='$EXPECTED_KEY_FPR' bash -s" <<'EOS'
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+# Trust the local CA for the final LAN-IP APT reverse proxy.
+update-ca-certificates >/dev/null
+
+# Final APT source: HTTPS reverse proxy on the LAN IP (no lab source, no DNS/hairpin).
+cat > /etc/apt/sources.list.d/eblocker-apt.list <<LIST
+# eBlocker package repository via HTTPS reverse proxy on LAN IP 10.0.17.138.
+# Direct LAN IP avoids DNS/hairpin via OPNsense. TLS certificate is signed by
+# the local CA "eBlocker APT LAN CA 10.0.17.138" installed in the system trust store.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] $EBLOCKER_FINAL_APT_URL stable main
+LIST
+chmod 0644 /etc/apt/sources.list.d/eblocker-apt.list
+chmod 0644 /etc/apt/keyrings/eblocker-apt.gpg
+actual_fpr="$(gpg --batch --with-colons --show-keys /etc/apt/keyrings/eblocker-apt.gpg 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')"
+if [ "$actual_fpr" != "$EBLOCKER_EXPECTED_KEY_FPR" ]; then
+    echo "unexpected eBlocker APT key fingerprint: $actual_fpr" >&2
+    exit 1
+fi
+
+# Hostname, hosts and persistent ifupdown network configuration.
+echo eblocker-vm > /etc/hostname
+hostnamectl set-hostname eblocker-vm 2>/dev/null || true
+cat > /etc/hosts <<'HOSTS'
+127.0.0.1 localhost
+127.0.1.1 eblocker-vm
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+HOSTS
+chmod 0644 /etc/hosts
+cat > /etc/network/interfaces <<'IFACES'
+# Network configuration for the eBlocker VM
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet dhcp
+IFACES
+chmod 0644 /etc/network/interfaces
+
+# Device naming eth0 + serial console in GRUB.
+sed -i 's|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX="net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0"|' /etc/default/grub
+sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' /etc/default/grub
+grep -q '^GRUB_TERMINAL=' /etc/default/grub || echo 'GRUB_TERMINAL="console serial"' >> /etc/default/grub
+grep -q '^GRUB_SERIAL_COMMAND=' /etc/default/grub || echo 'GRUB_SERIAL_COMMAND="serial --speed=115200"' >> /etc/default/grub
+update-grub >/dev/null
+grep -q 'net.ifnames=0' /boot/grub/grub.cfg
+grep -q 'console=ttyS0,115200' /boot/grub/grub.cfg
+systemctl enable serial-getty@ttyS0.service >/dev/null 2>&1 || true
+
+# Versioned /etc/issue with IP hint (agetty \4{eth0}).
+VERSION="$(dpkg-query -W -f='${Version}' eblocker-icapserver)"
+printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\4{eth0}:3443/\n\nConsole login is locked; SSH is disabled. Use the Web UI.\n' "$VERSION" > /etc/issue
+chmod 0644 /etc/issue
+
+# Verify final HTTPS reverse-proxy APT source inside the build VM.
+# Apply pending Debian base/security upgrades (e.g. libexpat1 from
+# debian-security) so the shipped image is up to date, then verify that no
+# package (eBlocker or Debian) remains pending.
+apt-get update
+apt-cache policy eblocker-ui
+apt-get -y upgrade
+if apt-get --just-print dist-upgrade | grep -q '^Inst '; then
+    echo "unexpected pending upgrades after final repository configuration" >&2
+    apt-get --just-print dist-upgrade >&2
+    exit 1
+fi
+if grep -RIlE '10\.0\.2\.2|10\.0\.17\.83' /etc/apt /etc/hosts /etc/network /etc/issue 2>/dev/null; then
+    echo "lab repository address found in final configuration" >&2
+    exit 1
+fi
+
+# Remove cloud-init / netplan completely; final boot uses ifupdown only.
+apt-get purge -y cloud-init cloud-initramfs-growroot netplan.io
+apt-get autoremove -y
+rm -rf /etc/cloud /var/lib/cloud /etc/netplan
+update-initramfs -u -k all >/dev/null 2>&1 || true
+systemctl daemon-reload
+if systemctl list-unit-files 2>/dev/null | grep -qi '^cloud-init'; then
+    echo "cloud-init units still present" >&2
+    exit 1
+fi
+EOS
+
+VERSION="$(vm_ssh "dpkg-query -W -f='\${Version}' eblocker-icapserver" | tr -d '\r\n')"
+[[ "$VERSION" =~ ^4\.1\.2\.[0-9]{14}$ ]] || die "unexpected eblocker-icapserver version: $VERSION"
+if [[ -n "$EXPECTED_VERSION" && "$VERSION" != "$EXPECTED_VERSION" ]]; then
+    die "version mismatch: installed $VERSION, expected $EXPECTED_VERSION"
+fi
+log "installed eBlocker version: $VERSION"
+
+log "writing guest finalization script (cleanup + first-boot keystore unit + factory reset)"
+cat > "$TMP_DIR/finalize.sh" <<'EOS'
+#!/bin/bash
+set -u
+exec >/dev/console 2>&1
+export DEBIAN_FRONTEND=noninteractive
+
+echo "=== eBlocker VM image finalization start ==="
+
+# Keep the keystore secrets out of the distributed image: generate fresh
+# per-install secrets and the rekeyed registration truststore on first boot.
+rm -f /opt/eblocker-icap/keys/keystore-secrets.properties
+rm -f /opt/eblocker-icap/keys/jwt-signing.key
+rm -f /opt/eblocker-icap/keys/ssl/*
+rm -rf /opt/eblocker-icap/keys/mobile/*
+cat > /etc/systemd/system/eblocker-firstboot-keystore.service <<'UNIT'
+[Unit]
+Description=eBlocker first-boot keystore secret initialization
+ConditionPathExists=!/opt/eblocker-icap/keys/keystore-secrets.properties
+After=local-fs.target
+Before=icapserver.service certvalidator.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/eblocker-icap/scripts/migrate-keystore-secrets
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable eblocker-firstboot-keystore.service >/dev/null 2>&1 || true
+
+# Keep Redis lists-version in sync with the installed eblocker-lists package
+# (factory reset clears Redis, and the package postinst only runs on install).
+cat > /opt/eblocker-icap/scripts/sync-lists-version <<'SYNC'
+#!/bin/sh
+v="$(dpkg-query -W -f='${Version}' eblocker-lists 2>/dev/null || true)"
+ts="$(printf '%s\n' "$v" | sed -n 's/.*+\([0-9]\{14\}\)$/\1/p')"
+if [ -n "$ts" ]; then
+    redis-cli set lists-version "$ts" >/dev/null 2>&1 || true
+fi
+exit 0
+SYNC
+chmod 0755 /opt/eblocker-icap/scripts/sync-lists-version
+cat > /etc/systemd/system/eblocker-lists-version.service <<'UNIT'
+[Unit]
+Description=Sync installed eBlocker lists version to Redis
+After=redis-server.service
+Before=icapserver.service
+Wants=redis-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/eblocker-icap/scripts/sync-lists-version
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable eblocker-lists-version.service >/dev/null 2>&1 || true
+
+# Disable DHCP server; factory reset also does this.
+systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
+
+# Remove SSH server/host keys/build user and lock root.
+systemctl disable --now ssh >/dev/null 2>&1 || true
+apt-get purge -y openssh-server openssh-sftp-server >/dev/null 2>&1 || true
+rm -rf /etc/ssh /root/.ssh /home/eblocker
+loginctl terminate-user eblocker >/dev/null 2>&1 || true
+pkill -u eblocker >/dev/null 2>&1 || true
+sleep 1
+userdel -r eblocker >/dev/null 2>&1 || userdel -f -r eblocker >/dev/null 2>&1 || true
+if id eblocker >/dev/null 2>&1; then
+    pkill -9 -u eblocker >/dev/null 2>&1 || true
+    sleep 1
+    userdel -f -r eblocker >/dev/null 2>&1 || true
+fi
+rm -rf /home/eblocker /var/lib/openssh
+passwd -l root >/dev/null 2>&1 || true
+usermod -L root >/dev/null 2>&1 || true
+
+# Switch from cloud-init/networkd/resolved to ifupdown eth0 DHCP.
+systemctl disable systemd-networkd systemd-resolved >/dev/null 2>&1 || true
+systemctl enable networking >/dev/null 2>&1 || true
+rm -rf /etc/cloud /var/lib/cloud /etc/netplan /run/systemd/network/* /etc/systemd/network/*
+rm -f /etc/resolv.conf
+printf 'nameserver 127.0.0.1\n' > /etc/resolv.conf
+chmod 0644 /etc/resolv.conf
+cat > /etc/network/interfaces <<'IFACES'
+# Network configuration for the eBlocker VM
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet dhcp
+IFACES
+chmod 0644 /etc/network/interfaces
+
+# Empty machine-id -> systemd generates a unique one on first boot.
+truncate -s 0 /etc/machine-id
+if [ -d /var/lib/dbus ]; then
+    ln -sf /etc/machine-id /var/lib/dbus/machine-id
+fi
+
+# Clean history, logs and package caches.
+rm -f /root/.bash_history /home/*/.bash_history /root/.python_history /root/.wget-hsts
+rm -rf /tmp/* /tmp/.[!.]* /var/tmp/* /var/tmp/.[!.]* 2>/dev/null || true
+apt-get clean >/dev/null 2>&1 || true
+rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /var/cache/apt/pkgcache.bin /var/cache/apt/srcpkgcache.bin
+rm -rf /var/log/journal/* /run/log/journal/* 2>/dev/null || true
+find /var/log -type f -delete 2>/dev/null || true
+rm -f /root/finalize-image.sh /root/update-monitor.sh
+
+echo "=== starting eBlocker factory reset ==="
+exec /opt/eblocker-icap/scripts/factory_reset
+EOS
+
+log "uploading and starting guest finalization"
+vm_ssh 'sudo -n tee /root/finalize-image.sh >/dev/null && sudo -n chmod 700 /root/finalize-image.sh' < "$TMP_DIR/finalize.sh"
+vm_ssh "sudo -n bash -c 'nohup setsid /bin/bash /root/finalize-image.sh >/dev/null 2>&1 < /dev/null & echo started'" | grep -q started
+
+log "waiting for factory reset and poweroff"
+powered_off=0
+for _ in $(seq 1 360); do
+    if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+        powered_off=1
+        break
+    fi
+    sleep 1
+done
+if [[ "$powered_off" -ne 1 ]]; then
+    tail -80 "$LAB_DIR/serial-build.log" >&2 || true
+    die "build VM did not power off after factory reset"
+fi
+QEMU_PID=""
+log "build VM powered off cleanly"
+
+if ! grep -q 'STARTING EBLOCKER FACTORY RESET' "$LAB_DIR/serial-build.log"; then
+    tail -80 "$LAB_DIR/serial-build.log" >&2 || true
+    die "factory reset markers not found in serial log"
+fi
+if ! grep -q 'RESET DONE. Shutting down' "$LAB_DIR/serial-build.log"; then
+    tail -80 "$LAB_DIR/serial-build.log" >&2 || true
+    die "factory reset completion marker not found in serial log"
+fi
+
+# journald and dhclient write final entries after the factory reset and on
+# shutdown; remove those residual build-time files from the powered-off disk
+# so the delivered image contains no build logs, empty gpg home or build lease.
+log "removing residual build journal, gpg home and DHCP lease from finalized disk"
+modprobe nbd max_part=8 >/dev/null 2>&1 || true
+for candidate in /dev/nbd0 /dev/nbd1 /dev/nbd2 /dev/nbd3 /dev/nbd4 /dev/nbd5 /dev/nbd6 /dev/nbd7 \
+                 /dev/nbd8 /dev/nbd9 /dev/nbd10 /dev/nbd11 /dev/nbd12 /dev/nbd13 /dev/nbd14 /dev/nbd15; do
+    if [[ -b "$candidate" && ! -e "/sys/block/${candidate#/dev/}/pid" ]]; then
+        OFFLINE_NBD="$candidate"
+        break
+    fi
+done
+[[ -n "$OFFLINE_NBD" ]] || die "no free nbd device for offline image cleanup"
+qemu-nbd --connect="$OFFLINE_NBD" --format=qcow2 "$LAB_DIR/disk.qcow2"
+partprobe "$OFFLINE_NBD" >/dev/null 2>&1 || true
+udevadm settle >/dev/null 2>&1 || true
+offline_root_part=""
+for _ in $(seq 1 30); do
+    offline_root_part="$(lsblk -nr -o NAME,FSTYPE "$OFFLINE_NBD" | awk '$2 == "ext4" { print $1; exit }')"
+    [[ -n "$offline_root_part" ]] && break
+    sleep 0.5
+done
+[[ -n "$offline_root_part" ]] || die "root ext4 partition not found on $OFFLINE_NBD"
+OFFLINE_MNT="$(mktemp -d "$TMP_DIR/offline-root.XXXXXX")"
+mount -o rw "/dev/$offline_root_part" "$OFFLINE_MNT"
+find "$OFFLINE_MNT/var/log/journal" -mindepth 1 -delete 2>/dev/null || true
+rm -rf "$OFFLINE_MNT/root/.gnupg"
+rm -f "$OFFLINE_MNT/var/lib/dhcp/dhclient.eth0.leases" "$OFFLINE_MNT/var/lib/dhcp/dhclient.leases"
+if [[ -n "$(find "$OFFLINE_MNT/var/log" -type f -print -quit)" ]]; then
+    die "log files remain in finalized disk"
+fi
+if [[ -e "$OFFLINE_MNT/opt/eblocker-icap/keys/keystore-secrets.properties" || -e "$OFFLINE_MNT/opt/eblocker-icap/keys/jwt-signing.key" ]]; then
+    die "keystore secrets found in finalized disk"
+fi
+if [[ "$(stat -c %s "$OFFLINE_MNT/etc/machine-id")" -ne 0 ]]; then
+    die "/etc/machine-id is not empty in finalized disk"
+fi
+for list_path in opt/eblocker-icap/conf/easylist/easylist.txt \
+                 opt/eblocker-lists/lists/parentalcontrol-filter.json \
+                 opt/eblocker-lists/lists/malware-urls.json \
+                 opt/eblocker-lists/news/daily-news.json; do
+    [[ -s "$OFFLINE_MNT/$list_path" ]] || die "missing list data in finalized disk: /$list_path"
+done
+if [[ ! -s "$OFFLINE_MNT/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt" ]]; then
+    die "local APT CA certificate missing in finalized disk"
+fi
+sync
+cleanup_offline_mount
+
+OUT_QC_BASE="eblocker-vm-${VERSION}-amd64.qcow2"
+OUT_VDI_BASE="eblocker-vm-${VERSION}-amd64.vdi"
+OUT_VMDK_BASE="eblocker-vm-${VERSION}-amd64.vmdk"
+TMP_QC="$TMP_DIR/$OUT_QC_BASE"
+TMP_VDI="$TMP_DIR/$OUT_VDI_BASE"
+TMP_VMDK="$TMP_DIR/$OUT_VMDK_BASE"
+
+log "converting finalized disk to standalone compressed qcow2"
+qemu-img convert -c -O qcow2 "$LAB_DIR/disk.qcow2" "$TMP_QC"
+qemu-img check "$TMP_QC"
+qemu-img info "$TMP_QC"
+
+log "converting to VDI"
+qemu-img convert -O vdi "$TMP_QC" "$TMP_VDI"
+qemu-img info "$TMP_VDI"
+set +e
+qemu-img check "$TMP_VDI"
+vdi_check_rc=$?
+set -e
+log "qemu-img check VDI exit code: $vdi_check_rc"
+
+log "converting to VMDK (streamOptimized)"
+qemu-img convert -O vmdk -o subformat=streamOptimized "$TMP_QC" "$TMP_VMDK"
+qemu-img info "$TMP_VMDK"
+set +e
+qemu-img check "$TMP_VMDK"
+vmdk_check_rc=$?
+set -e
+log "qemu-img check VMDK exit code: $vmdk_check_rc"
+
+mv -f "$TMP_QC" "$OUTPUT_DIR/$OUT_QC_BASE"
+mv -f "$TMP_VDI" "$OUTPUT_DIR/$OUT_VDI_BASE"
+mv -f "$TMP_VMDK" "$OUTPUT_DIR/$OUT_VMDK_BASE"
+(
+    cd "$OUTPUT_DIR"
+    sha256sum "$OUT_QC_BASE" "$OUT_VDI_BASE" "$OUT_VMDK_BASE" > SHA256SUMS
+)
+log "wrote:"
+ls -lh "$OUTPUT_DIR/$OUT_QC_BASE" "$OUTPUT_DIR/$OUT_VDI_BASE" "$OUTPUT_DIR/$OUT_VMDK_BASE" "$OUTPUT_DIR/SHA256SUMS"
+cat "$OUTPUT_DIR/SHA256SUMS"
+
+log "build complete (version $VERSION)"

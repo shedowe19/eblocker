@@ -1,0 +1,17 @@
+18:2026-12-18T10:52:24,178 [INFO ]                   STATUS [pool-7-thread-2] - Checked device/user relation for 0 devices: OK
+115:2026-12-18T10:52:25,367 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+133:2026-12-18T11:52:32,725 [INFO ]                   STATUS [pool-7-thread-4] - Checked device/user relation for 3 devices: OK
+218:2026-12-18T11:52:33,991 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+236:2026-12-18T11:53:20,481 [INFO ]                   STATUS [pool-7-thread-2] - Checked device/user relation for 3 devices: OK
+320:2026-12-18T11:53:21,524 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+339:2026-12-18T11:53:31,481 [INFO ]                   STATUS [pool-7-thread-4] - Checked device/user relation for 3 devices: OK
+422:2026-12-18T11:53:32,277 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+721:2026-12-18T11:57:23,513 [INFO ]                   STATUS [pool-7-thread-4] - Checked device/user relation for 4 devices: OK
+805:2026-12-18T11:57:24,920 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+1433:2026-12-18T15:20:47,164 [INFO ]                   STATUS [pool-7-thread-2] - Checked device/user relation for 4 devices: OK
+1517:2026-12-18T15:20:48,978 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+1596:2026-12-18T15:22:30,043 [INFO ]                   STATUS [pool-7-thread-1] - Checked device/user relation for 16 devices: OK
+1679:2026-12-18T15:22:31,240 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+1680:2026-12-18T15:22:49,568 [WARN ]                   org.eblocker.server.upnp.UpnpPortForwardingDelete [eblocker-http-19] - Removing port mapping failed: (UpnpPortForwarding) Protocol: UDP, 1194 => 192.168.77.10, Reason: Error: Action Failed (HTTP response was: 500 Internal Server Error)
+1681:2026-12-18T15:22:49,631 [ERROR]                   org.eblocker.server.http.server.ExceptionLogger [eblocker-http-19] - Returning 500 Internal Server Error for POST https://192.168.77.10:3000/api/adminconsole/openvpn/status caused by org.eblocker.server.common.exceptions.UpnpPortForwardingException: Error: Action Failed (HTTP response was: 500 Internal Server Error)
+1742:2026-12-18T15:24:41,640 [WARN ]                   org.eblocker.server.upnp.UpnpPortForwardingDelete [eblocker-http-17] - Removing port mapping failed: (UpnpPortForwarding) Protocol: UDP, 1194 => 192.168.77.10, Reason: Error: Action Failed (HTTP response was: 500 Internal Server Error)

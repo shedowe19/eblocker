@@ -1,0 +1,9 @@
+boot_id 57329c02-7987-4d92-87da-c4a5462a4f90
+epoch 5 pw_exists 1
+token_tv5_before_reboot_on_devices_after_reboot 200 count 5
+device_after_reboot 200 Backup Marker Device False False
+ssl_after_reboot 200 True
+setup_info_after_reboot 200 {'setupRequired': False, 'registrationAvailable': True}
+registration_after_reboot 200 {'registrationState': 'OK_UNREGISTERED', 'deviceName': 'eBlocker VM', 'productInfo': {'productId': 'FAMLFT', 'productName': 'eBlocker Family Lifetime (Cube)', 'productFeatures': ['WOL', 'BAS', 'PRO', 'FAM']}}
+login_p1_after_reboot 200 time_s 0.248 {'claims': {'iss': 'https://10.0.2.15:3443', 'aud': 'https://10.0.2.15:3443', 'exp': 1797604722, 'iat': 1797601122, 'acx': 'ADMINCONSOLE', 'aut': True, 'tv': 5}, 'passwordRequired': True}
+login_p2_after_reboot 401 error.credentials.invalid

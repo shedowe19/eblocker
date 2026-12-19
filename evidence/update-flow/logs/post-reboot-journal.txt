@@ -1,0 +1,39 @@
+=== journal updater (current boot) ===
+-- No entries --
+=== journal reboot unit (current boot) ===
+-- No entries --
+=== journal icapserver errors/warnings/cloud since reboot ===
+=== journal icapserver start/restart lines ===
+Dec 18 18:27:58 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+=== journal system errors current boot (non-icap) ===
+Dec 18 18:27:49 eblocker-vm systemd[1]: sysinit.target: Job cloud-init.service/start deleted to break ordering cycle starting with sysinit.target/start
+Dec 18 18:27:55 eblocker-vm root[522]: /etc/dhcp/dhclient-exit-hooks.d/updateIP returned non-zero exit status 1
+Dec 18 18:27:55 eblocker-vm sshd[625]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:27:55 eblocker-vm squid[626]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:55 eblocker-vm squid[627]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:55 eblocker-vm squid[624]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[642]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[650]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[648]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[667]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[665]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm sshd[680]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:27:56 eblocker-vm squid[669]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[676]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[679]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[686]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[697]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[690]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[707]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 18:27:56 eblocker-vm squid[618]: Exiting due to repeated, frequent failures
+Dec 18 18:27:57 eblocker-vm sshd[712]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:27:57 eblocker-vm sshd[723]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:27:58 eblocker-vm sshd[733]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:27:58 eblocker-vm sshd[744]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:27:58 eblocker-vm sshd[746]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:27:59 eblocker-vm sshd[791]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:28:00 eblocker-vm sshd[808]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:28:00 eblocker-vm sshd[821]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:28:01 eblocker-vm sshd[866]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:28:02 eblocker-vm sshd[916]: error: kex_exchange_identification: Connection closed by remote host
+Dec 18 18:28:06 eblocker-vm sshd[1034]: error: kex_exchange_identification: Connection closed by remote host

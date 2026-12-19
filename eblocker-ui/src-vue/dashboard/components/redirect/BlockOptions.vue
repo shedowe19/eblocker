@@ -1,0 +1,74 @@
+<!--
+  Copyright 2026 eBlocker Open Source GmbH
+
+  Licensed under the EUPL, Version 1.2 or - as soon they will be
+  approved by the European Commission - subsequent versions of the EUPL
+  (the "License"); You may not use this work except in compliance with
+  the License. You may obtain a copy of the License at:
+
+    https://joinup.ec.europa.eu/page/eupl-text-11-12
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+  implied. See the License for the specific language governing
+  permissions and limitations under the License.
+-->
+<script setup lang="ts">
+import { browserNavigation } from '../../utils/navigation';
+import { computed, inject } from 'vue';
+import { dashboardContextKey } from '../../context';
+import WizardPage from '../WizardPage.vue';
+
+const ctx = inject(dashboardContextKey)!;
+const t = ctx.i18n.t;
+const route = ctx.route;
+const params = route.value.name === 'block-options'
+    ? route.value
+    : { txid: '', originalDomain: '' };
+
+const txid = params.txid;
+const originalDomain = params.originalDomain;
+const isHistoryDisabled = computed(() => window.history.length <= 1);
+
+function redirect(decision: string): void {
+    browserNavigation.replace(`/redirect/${decision}/${txid}`);
+}
+
+function back(): void {
+    browserNavigation.back();
+}
+</script>
+
+<template>
+    <WizardPage :title="t('REDIRECT.BLOCK_OPTIONS.TITLE')">
+        <div class="redirect-text-block">
+            <p>{{ t('REDIRECT.BLOCK_OPTIONS.TEXT_1') }}</p>
+            <p class="redirect-link">
+                <span>{{ t('REDIRECT.BLOCK_OPTIONS.TEXT_2A') }}</span>
+                <b>{{ originalDomain }}</b><span>{{ t('REDIRECT.BLOCK_OPTIONS.TEXT_2B') }}</span>
+            </p>
+            <p>{{ t('REDIRECT.BLOCK_OPTIONS.TEXT_3') }}</p>
+        </div>
+        <div class="wizard-actions-row wizard-actions-end">
+            <button type="button" class="eb-button eb-button-primary hide-xs" @click="redirect('PASS')">
+                {{ t('REDIRECT.BLOCK_OPTIONS.ACTION.CONTINUE') }}
+            </button>
+            <button type="button" class="eb-button eb-button-primary hide-gt-xs" @click="redirect('PASS')">
+                {{ t('REDIRECT.BLOCK_OPTIONS.ACTION.CONTINUE_XS') }}
+            </button>
+            <button
+                type="button"
+                class="eb-button eb-button-secondary hide-xs"
+                :disabled="isHistoryDisabled"
+                @click="back"
+            >{{ t('REDIRECT.BLOCK_OPTIONS.ACTION.BACK') }}</button>
+            <button
+                type="button"
+                class="eb-button eb-button-secondary hide-gt-xs"
+                :disabled="isHistoryDisabled"
+                @click="back"
+            >{{ t('REDIRECT.BLOCK_OPTIONS.ACTION.BACK_XS') }}</button>
+        </div>
+    </WizardPage>
+</template>

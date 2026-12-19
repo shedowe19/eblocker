@@ -1,0 +1,39 @@
+{
+  "capturedAt": "2026-12-18T14:36:38Z",
+  "setupInfo": {
+    "setupRequired": true,
+    "registrationAvailable": true
+  },
+  "publicSetupNetwork": {
+    "automatic": true,
+    "ipAddress": "10.0.2.15",
+    "gateway": "10.0.2.2",
+    "userIpAddress": "10.0.2.50",
+    "globalIp6AddressAvailable": false
+  },
+  "adminSetupNetwork": {
+    "automatic": true,
+    "ipAddress": "10.0.2.15",
+    "gateway": "10.0.2.2",
+    "userIpAddress": "10.0.2.50",
+    "globalIp6AddressAvailable": false
+  },
+  "adminNetwork": {
+    "automatic": true,
+    "expertMode": false,
+    "dhcp": false,
+    "dnsServer": true,
+    "globalIp6AddressAvailable": false,
+    "ipAddress": "10.0.2.15",
+    "networkMask": "255.255.255.0",
+    "gateway": "10.0.2.2",
+    "nameServerPrimary": "8.8.8.8",
+    "nameServerSecondary": "1.1.1.1",
+    "dhcpRangeFirst": "10.0.2.20",
+    "dhcpRangeLast": "10.0.2.200",
+    "ipFixedByDefault": false,
+    "rebootNecessary": false,
+    "advisedNameServer": "10.0.2.15",
+    "dhcpLeaseTime": 600
+  }
+}

@@ -1,0 +1,40 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== prepare clean filter cache ===
+first start complete after 7s
+--- cache after first start ---
+total 96136
+drwxr-xr-x 2 icapd icapd     4096 Dec 19 16:51 .
+drwxr-xr-x 7 root  root      4096 Dec 19 16:49 ..
+-rw------- 1 icapd icapd     6079 Dec 19 16:51 0.json.enc
+-rw------- 1 icapd icapd     2727 Dec 19 16:51 1.json.enc
+-rw------- 1 icapd icapd    21671 Dec 19 16:51 2.json.enc
+-rw------- 1 icapd icapd 43442815 Dec 19 16:51 3.json.enc
+-rw------- 1 icapd icapd 39016359 Dec 19 16:51 4.json.enc
+-rw------- 1 icapd icapd 14109095 Dec 19 16:51 5.json.enc
+-rw------- 1 icapd icapd  1819647 Dec 19 16:51 6.json.enc
+--- failed to load count ---
+0
+=== restart icapserver (load caches) ===
+second start complete after 8s
+--- FilterManager init lines (last 4) ---
+2026-12-19T16:48:13,493 [INFO ]                   STATUS [pool-10-thread-2] - ICAP_SERVER/FilterManager/init executed in 29ms
+2026-12-19T16:49:28,946 [INFO ]                   STATUS [pool-10-thread-2] - ICAP_SERVER/FilterManager/init executed in 32ms
+2026-12-19T16:51:21,241 [INFO ]                   STATUS [pool-11-thread-2] - ICAP_SERVER/FilterManager/init executed in 2118ms
+2026-12-19T16:51:30,141 [INFO ]                   STATUS [pool-10-thread-2] - ICAP_SERVER/FilterManager/init executed in 1692ms
+--- failed to load after second start ---
+--- cache after second start ---
+total 96136
+drwxr-xr-x 2 icapd icapd     4096 Dec 19 16:51 .
+drwxr-xr-x 7 root  root      4096 Dec 19 16:49 ..
+-rw------- 1 icapd icapd     6079 Dec 19 16:51 0.json.enc
+-rw------- 1 icapd icapd     2727 Dec 19 16:51 1.json.enc
+-rw------- 1 icapd icapd    21671 Dec 19 16:51 2.json.enc
+-rw------- 1 icapd icapd 43442815 Dec 19 16:51 3.json.enc
+-rw------- 1 icapd icapd 39016359 Dec 19 16:51 4.json.enc
+-rw------- 1 icapd icapd 14109095 Dec 19 16:51 5.json.enc
+-rw------- 1 icapd icapd  1819647 Dec 19 16:51 6.json.enc
+--- units ---
+failed=0
+icapserver=active certvalidator=active eblocker-coredns=active squid=active 
+
+ERR 

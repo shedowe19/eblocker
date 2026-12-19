@@ -1,0 +1,581 @@
+# eBlocker Operations Runbook
+
+This runbook covers troubleshooting and recovery for an eBlocker appliance
+running the packages built from this repository. Commands marked **[root]**
+need root (or `sudo`). Paths/ports reflect the target state of the
+modernization branch; verify on the specific appliance image where noted.
+
+## 1. Services, units and ports
+
+### Unit overview
+
+Check overall state first:
+
+```sh
+systemctl --failed
+systemctl status icapserver certvalidator squid eblocker-coredns redis-server
+```
+
+| Unit / process | Managed by | Notes |
+| --- | --- | --- |
+| `icapserver.service` | this repo (Debian package) | Java backend, user `icapd`, `Restart=on-failure`, `UMask=0027`; starts after `redis-server`, `arpread`, `arpwrite`. |
+| `certvalidator.service` | this repo | User `certvalidatord`, `UMask=0077`; reads `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`; port 7443. |
+| `eblocker-updater.service` | this repo | Root; runs `apt-get update` + `dist-upgrade`; `OnSuccess=eblocker-reboot.service`. |
+| `eblocker-reboot.service` | this repo | Reboots when `/run/reboot-required` exists. |
+| `eblocker-reset.service` | this repo | Oneshot USB reset/recovery/status handler (`eblocker-reset.sh`). |
+| `eblocker-network-config-import.service` | this repo | Network config import from USB backup before network starts. |
+| `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
+| `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure`. |
+| `eblocker-coredns` | eblocker-coredns package | DNS on 5300 (see `docs/ARCHITECTURE.md`). |
+| `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
+| `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
+| `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |
+| `isc-dhcp-server` | Debian package | Enabled only in local DHCP network mode. |
+| `arpread`/`arpwrite`/DHCP helpers (`eblocker-network-tools`) | eblocker-network-tools package | Exchange ARP/DHCP/IPv6 messages over Redis pub/sub. |
+| `eblocker-led` | external package | LED service on localhost:9000 (verify on image). |
+
+### Ports and quick health checks **[root]**
+
+```sh
+ss -lntup
+curl -sS http://127.0.0.1:3000/api/adminconsole/systemstatus | head
+nc -z 127.0.0.1 1344 && echo "ICAP up"
+nc -z 127.0.0.1 7443 && echo "certvalidator up"
+redis-cli ping
+redis-cli get version
+systemctl status squid --no-pager
+```
+
+Ports: HTTP 3000, HTTPS 3443, ICAP 1344, Squid 3128/3130, cert-validator
+7443, CoreDNS 5300, Redis 6379, domain blocking service 7777, plus optional
+internal listeners 3001/3002 (SSL tests), 3003/3004 (parental-control
+redirect), 9051/9053/12346 (Tor), 1194/udp (OpenVPN), 9000 (LED). See
+[ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.
+
+## 2. Logs and rotation
+
+| Path | Content | Rotation / evidence |
+| --- | --- | --- |
+| `/var/log/eblocker/eblocker-system.log` | Main backend log (log4j2), `STATUS`/application messages. | RollingFile, 1 MB, max 5 (`icapserver-log4j2.xml`). |
+| `/var/log/eblocker/eblocker-audit.log` | `FILTER_LOG` audit entries (blocking events). | RollingFile, 1 MB, max 5. |
+| `/var/log/eblocker/icapserver-optimize.log` | `OPTIMIZE` logger (processor timing when enabled). | RollingFile, 1 MB, max 5. |
+| `/var/log/eblocker/install-eblocker-updates.log` / `.errors.log` | stdout/stderr of updater service (truncated each run). | systemd `StandardOutput=truncate:` / `StandardError=truncate:`. |
+| `/var/log/eblocker/recover-eblocker-updates.log` / `.errors.log` | Update recovery run. | Truncated per recovery run. |
+| `/var/log/eblocker/lastreceived_dhcp_ip.log` | Last DHCP BOUND event on eth0. | Written by dhclient hook `updateIP`. |
+| `/var/log/certvalidator/certificate-validator.log` | Certificate validator log. | RollingFile, 1 MB, max 5. |
+| `/var/log/squid/cache.log` | Squid cache/error log; also source of SSL error detection. | Distribution logrotate (hourly rotation configured by eblocker-baseconfig postinst). |
+| `/var/log/openvpn.log`, `/var/log/openvpn-status.log` | OpenVPN server/client log and status. | Configured in `openvpn-server.conf`; packaged logrotate. |
+| `/var/log/sysstat/*` | `sysstat` history (enabled by postinst); copied into diagnostics. | Distribution sysstat rotation. |
+| `journalctl` | systemd journal for all services. | System journald policy. |
+| `/var/log/apt/` | apt history/term logs; copied into diagnostics. | Distribution rotation. |
+
+Useful commands:
+
+```sh
+tail -f /var/log/eblocker/eblocker-system.log
+journalctl -u icapserver -u certvalidator -u squid -u eblocker-coredns -n 200 --no-pager
+journalctl -u tor@eblocker -u openvpn@eblocker -n 200 --no-pager
+```
+
+To enable verbose HTTP controller stack traces temporarily, uncomment the
+`org.eblocker.server.http.server.ExceptionLogger` logger in
+`/opt/eblocker-icap/conf/icapserver-log4j2.xml` and restart `icapserver`.
+For Netty memory pool debugging, uncomment `PooledByteBufAllocator` in that
+file. Restore the file afterwards.
+
+## 3. Redis data, keys and migrations
+
+* Current schema version key: `redis-cli get version`.
+* Migrations live in
+  `eblocker-icapserver/src/main/java/org/eblocker/server/common/data/migrations/`
+  (`SchemaMigrationVersion1` … `SchemaMigrationVersion48`). They run
+  automatically at backend startup when `version` differs from the code's
+  target version. Migrations are forward-only and must handle skipped
+  releases; never edit `version` by hand to skip a migration.
+* Common keys/patterns (see `eblocker-docs/DataModel.md` and
+  [ARCHITECTURE.md](ARCHITECTURE.md)):
+  * devices: `device:<MAC>` hashes; `gateway`, `networkState`, `dhcpRange`,
+    `ssl_enabled`, `clean_shutdown`
+  * entities: `<ClassName>:<id>` JSON strings and `<ClassName>:sequence`
+    counters (e.g. `UserModule:`, `UserProfileModule:`,
+    `AppModuleDetails:`, `FilterStoreConfiguration:`)
+  * `ProductInfo:0`, `consolePassword`, `DnsServerConfig`,
+    `EblockerDnsServerState`, `DynDnsConfig`, `MessageContainer:<id>`
+  * `token_revocation_epoch` (JWT revocation epoch, see
+    `TokenRevocationService`; incremented on credential changes)
+  * stats: `dns_stats:...`, `pattern_stats:...`, `stats_total:...`
+  * events: `events`, `event_last_seen`
+* Pub/sub channels (constants in `Channels.java`):
+  `arp:in`, `arp:out`, `dhcp:in`, `dhcp_ip:in`, `ip6:in`, `ip6:out`,
+  `dns_config`, `features:in`, `vpn_address_update:in`,
+  `vpn_profile_status:<id>:in`.
+* Inspect safely:
+
+  ```sh
+  redis-cli DBSIZE
+  redis-cli get version
+  redis-cli keys 'FilterStoreConfiguration:*' | head
+  redis-cli get DnsServerConfig | head -c 500
+  ```
+
+  Avoid `KEYS *` on production appliances (blocks Redis); prefer `SCAN` or
+  targeted keys. Do not modify keys manually while `icapserver` is running.
+
+### Redis persistence and automatic backups
+
+* Redis snapshot directory: `/var/lib/redis` (`redis.snapshot.directory`);
+  dump file `dump.rdb`.
+* Backend `RedisBackupService`: checks Redis at startup (starts it via
+  `redis-service start` if needed); if `dump.rdb` is corrupt, restores the
+  newest valid `dump.rdb.N` or temporary snapshot and restarts dependent
+  services. Every 60 s it copies a changed `dump.rdb` to `dump.rdb.<id>`
+  and keeps the newest 5 (`redis.backup.max=5`), validating with
+  `redis-check-rdb`/`redis-check-dump`.
+* Helper scripts (run via `script_wrapper` as root, or directly as root):
+  `redis-service {start|stop|status|restart}`, `redis-backup backup|restore|delete <file>`,
+  `redis-check <file>`.
+
+**Restore manually from a backup:**
+
+```sh
+# [root] choose a valid backup first
+/opt/eblocker-icap/scripts/redis-check dump.rdb.3
+# inspect list in /var/lib/redis
+systemctl stop icapserver
+systemctl stop redis-server
+cp -a /var/lib/redis/dump.rdb /var/lib/redis/dump.rdb.before-restore
+/opt/eblocker-icap/scripts/redis-backup restore dump.rdb.3
+chown redis:redis /var/lib/redis/dump.rdb
+systemctl start redis-server
+/opt/eblocker-icap/scripts/redis-check dump.rdb
+systemctl start icapserver
+journalctl -u icapserver -n 100 --no-pager
+```
+
+If the database is lost entirely, the backend runs migrations from an empty
+database to schema 48 (appliance starts at the activation/first-run flow).
+Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
+
+## 4. Backup and restore
+
+### Configuration backup (`.eblcfg`)
+
+* UI: Settings → System → Backup → export/import ("Einstellungen
+  wiederherstellen"). `ConfigurationBackupController` /
+  `ConfigurationBackupService` produce a JAR (current export format **v7**;
+  v6 archives remain readable) containing:
+  HTTPS keys, app modules (trusted apps), users, blockers, Tor config,
+  OpenVPN server and client profiles, registration (device/license data),
+  DNS settings, general settings (including product info), network config.
+* Export requires a non-empty backup password. v7 derives random-salt
+  PBKDF2-HmacSHA256 auth/encryption keys (120,000 iterations, 32-byte salt,
+  domain separated), authenticates manifest `Backup-Auth-*`/
+  `Backup-Encryption-*` metadata and all entries with HMAC-SHA256, and
+  encrypts private provider values per value with AES-256-GCM (fresh 12-byte
+  IV, 128-bit tag). Verification runs before providers; tampered archives or
+  manifest return HTTP 400 `integrity_failed`, wrong/missing passwords return
+  `invalid_password`/`password_required`. Legacy v1–v5 archives require
+  explicit `allowUnsigned=true` (UI warning + confirmation); legacy archives
+  carrying auth metadata are rejected (`integrity_failed`).
+* `includeKeys=false` still requires the password and verifies the archive,
+  but skips key providers (`NO_PASSWORD_*` warnings; CA/JKS/truststore files
+  stay unchanged). Treat **every** backup as sensitive.
+* Restoring a backup exported without a console password (passwordless
+  backup) clears the current admin password and revokes all tokens (token
+  epoch advances), so the UI/client must re-authenticate; see
+  `VM_BACKUP_SECURITY_FIXES.md` §6 and ADR-0017.
+* File name on USB/external disk: `eblocker-config.eblcfg` in
+  `/opt/eblocker-icap/mnt` (`external.disk.*` config).
+* Verify/import via UI: `verify` and `import` API endpoints; the import
+  runs provider-by-provider and reports warnings (e.g. missing password for
+  encrypted keys).
+* To export/restore manually via API, authenticate as admin console and use
+  `/api/configbackup/export`, `/download`, `/upload`, `/verify`, `/import`
+  (see `ConfigBackupService.js`); prefer the UI to avoid inconsistent state.
+  Stop/avoid concurrent updates while importing.
+
+### Restore from USB at boot
+
+1. Place `eblocker-config.eblcfg` in the root of a vfat/exfat USB drive.
+2. Attach the drive while the eBlocker boots or before network
+   configuration is needed. udev mounts the first vfat/exfat USB partition;
+   `eblocker-network-config-import.service` runs `NetworkConfigImportApp`,
+   and `RestoreFromBackupService` reads network + locale settings from the
+   backup (no Redis needed yet).
+3. After boot, open the UI; it prompts for the backup password and imports
+   the remaining configuration. `RestoreFromBackupController` exposes
+   availability/verify/import/cancel endpoints.
+4. If network configuration cannot be read from the backup, the backup is
+   ignored and the normal network flow continues.
+* HTTPS CA export uses password-independent PEM in current backups. Backups
+  created by older versions may contain a raw JKS CA protected with the old
+  shared password; to restore such a backup, temporarily set
+  `ca.keystore.legacy.password` in
+  `/opt/eblocker-icap/conf/configuration.properties` for that restore (the
+  old default is no longer shipped) and remove it afterwards.
+
+### Backup of the whole appliance (operator level)
+
+For a full disaster copy outside the UI: back up
+`/opt/eblocker-icap/registration/`, `/opt/eblocker-icap/keys/`,
+`/var/lib/redis/dump.rdb` (consistent snapshot), and optionally
+`/opt/eblocker-icap/conf/configuration.properties` and
+`/etc/eblocker-device.properties`. Restore these with the same ownership and
+permissions described in §8. Backups contain secrets; store encrypted and
+access-controlled.
+
+## 5. Updates and recovery
+
+### Normal update flow
+
+* UI: Settings → System → Update → check/download/install; or automatic
+  updates during the configured nightly window (`update.automatic.config`,
+  default `{"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}`).
+* Backend `DebianUpdater` calls scripts via `script_wrapper`:
+  * check: `updates-check` → `/opt/eblocker-icap/bin/updates-check.sh`
+    (`apt-get -y update`; `apt-get -y --just-print dist-upgrade`).
+  * download: `updates-download-start` →
+    `/opt/eblocker-icap/bin/updates-download.sh`
+    (`apt-get -y update && apt-get -y --download-only dist-upgrade`).
+  * install: `updates-start` → `systemctl start eblocker-updater.service`
+    → `install-eblocker-updates.sh` (`apt-get -y update`, refuses removal of
+    `eblocker-icapserver`/`eblocker-ui`, `apt-get -y dist-upgrade`, `apt-get clean`,
+    `sync`). On success, `OnSuccess=eblocker-reboot.service` reboots if
+    `/run/reboot-required` exists.
+  * repo: default local mode uses the self-hosted signed APT repository
+    (`tools/apt-server/`, `http://10.0.2.2:18090/eblocker` in dev/test;
+    `docs/APT_SERVER.md`) without a license client certificate; cloud opt-in
+    (`registration.cloud.enabled=true`) uses `https://apt.eblocker.org` with
+    apt client cert `/opt/eblocker-icap/keys/license.cert` + `.key` (only if
+    present; update scripts guard `chown`).
+* Default local license mode (`registration.cloud.enabled=false`) uses local
+  `FAMLFT`/`OK_UNREGISTERED`, treats it as valid for updates
+  (`invalidLicense=false`, `deviceReady` works without license files), and
+  skips cloud license upgrade checks; `license.{cert,key}` are not required.
+* License upgrade check (`RegistrationService.checkAndExecuteUpgrade`) is
+  invoked only in cloud opt-in mode during updates/automatic updater.
+* `eblocker-lists` apt package is pinned for non-PRO licenses
+  (`pin-eblocker-lists`/`unpin-eblocker-lists`, file
+  `/etc/apt/preferences.d/01-eblocker-lists`, version config
+  `eblocker-lists.pinning.version`). Check pin state with
+  `apt-cache policy eblocker-lists` and `/etc/apt/preferences.d/`.
+
+### Diagnose a failed update
+
+```sh
+# [root]
+systemctl status eblocker-updater --no-pager
+cat /var/log/eblocker/install-eblocker-updates.log
+cat /var/log/eblocker/install-eblocker-updates.errors.log
+tail -100 /var/log/dpkg.log /var/log/apt/term.log
+dpkg --audit
+apt-get -s dist-upgrade | head -50
+```
+
+Common causes: network/DNS failure, apt repository/signature problem (or in
+cloud opt-in mode, license cert/key permissions or revoked license), dpkg
+interrupted state, disk full
+(`df -h`), or an update that would remove a core package (blocked by the
+update script). Do not delete `/var/lib/dpkg` state.
+
+### Update recovery
+
+If an update is interrupted or dpkg is left unconfigured:
+
+* UI: System → Update status shows recovery option when
+  `SystemUpdater.State.RECOVERING` is applicable; `startUpdateRecovery`
+  runs `updates-recovery-start` → `/opt/eblocker-icap/bin/recover-eblocker-updates.sh`
+  (`dpkg --force-confold --force-confdef --configure -a`, removes the update
+  error log, `sync`, `systemctl reboot`).
+* From the console/USB: create `eblocker-update-recovery.txt` on the root of
+  a vfat/exfat USB drive and reboot. `eblocker-reset.service` detects it
+  before normal startup (only if no backup file is present) and
+  `eblocker-reset.sh` runs `dpkg --force-confold --force-confdef --configure -a`,
+  logs to `eblocker-update-recovery-log.txt` on the USB drive, then powers
+  off. Remove the USB drive before normal boot.
+* Manual fallback on a shell: `dpkg --configure -a` (with
+  `--force-confold --force-confdef` if prompted), then reboot.
+
+## 6. Factory reset
+
+**Warning:** factory reset erases all configuration, licenses,
+registration, keys, logs, Redis data, filter caches and eBlocker Mobile
+data. There is no undo.
+
+* **From UI:** Settings → System → Reset/Factory reset
+  (`FactoryResetController` → `factory_reset_start` launches
+  `factory_reset` in the background). The device powers off after reset;
+  the next boot presents the activation wizard.
+* **Via USB:**
+  1. Create an empty file `eblocker-factory-reset.txt` in the root of a
+     vfat/exfat USB drive. Do **not** put `eblocker-config.eblcfg` on the
+     same drive (backup takes precedence).
+  2. Boot the eBlocker with the drive attached. `eblocker-reset.service`
+     moves the trigger file to `eblocker-factory-reset-log.txt`, runs
+     `/opt/eblocker-icap/scripts/factory_reset`, and powers off.
+  3. Remove the drive. The log remains on the USB drive.
+* **What the reset script removes** (`src/main/package/scripts/factory_reset`):
+  rewrites `/etc/network/interfaces` to DHCP eth0 + emergency/alias IPv4
+  addresses (`169.254.94.109`, `169.254.7.53`), stops services, removes
+  `/var/lib/redis/*`, all files under `/var/log`, Redis-related flags,
+  `/opt/eblocker-icap/conf/filter/*`, systemkey, license key/cert, SSL keys,
+  network files and OpenVPN profiles, tmp files, registration properties,
+  DHCP server config/leases, Squid ACL files, `/etc/squid/openvpn/*`,
+  `/var/lib/ssl_db`, certvalidator CRL/OCSP caches, domain filter cache,
+  `stats.db*`, customer-created filter lists, and OpenVPN CA/server files
+  under `/etc/openvpn/`.
+* After reset, services start in the default automatic (plug-and-play)
+  network mode; the device is unregistered and the admin password is gone.
+
+## 7. Diagnostics bundle
+
+**Trigger:** UI Settings → System → Diagnostics → create/download; or
+`POST /api/adminconsole/diagnostics/report` / `GET .../report` /
+`.../download` (`DiagnosticsReportController`, admin console auth). Output
+is written to `/opt/eblocker-icap/tmp/eblocker-diagnostics-report.zip` with
+entries under prefix `eblocker-diagnostics-report/`.
+
+**Contents [verified from `diagnostics-report` script and
+`DiagnosticsReportService`]**
+
+* `eblocker-status.log` — date/uptime/creator IP; `systemctl status`;
+  `/proc/meminfo`; `df -h`; timezone; `networkState`; `ifconfig eth0`,
+  `ip a`, IPv4/IPv6 routes; last DHCP event; `gateway`; `/etc/resolv.conf`;
+  traceroute to `my.eblocker.org`; network configuration from
+  `/api/adminconsole/network` and `/network/ip6`; updates status and
+  registration status; TLS enabled + root CA certificate validity; device
+  JSON; anonymization settings (WebRTC, referrer, Google captive portal,
+  Tor exit countries, Do Not Track); `/etc/eblocker-device.properties`;
+  `/etc/openvpn` listing; task stats and task log; Squid, certvalidator and
+  `eblocker-coredns` unit status.
+* `network-packet-info.log` (`netstat -s`), `devices.json` (API `/devices`),
+  `dns-settings.json` (`DnsServerConfig`), `dns-state.json`
+  (`EblockerDnsServerState`), `iptables.txt` (`iptables-save`),
+  `ip6tables.txt` (`ip6tables-save`), `tasks-stats.json`, `tasks-log.json`.
+* `journal_catalog.log` (last 10,000 journal lines), `last.txt` (last 10
+  logins), `sysstat/sa??`, `apt/term.log*` + `apt/history.log*`.
+* Copied logs: install/recover update logs, `/var/log/openvpn.log`,
+  `/var/log/certvalidator/certificate-validator.log`,
+  `/var/lib/dhcp/dhcpd.leases`.
+* Added by the Java service: `eblocker-system.log`, `events.log` (event
+  history), `netty-pool.txt` (Netty allocator stats).
+
+**Privacy warning:** the bundle is not uploaded automatically, but it
+contains device names/MAC/IPs, network topology, firewall rules, DHCP
+leases, `/etc/eblocker-device.properties` (device identity/serial),
+registration/license status, and logs that may include browsing-related
+domains or URLs. Review/redact before sharing publicly; share only through
+trusted support channels.
+
+## 8. Troubleshooting
+
+### Tor
+
+* Check `systemctl status tor@eblocker` and `journalctl -u tor@eblocker -n 100`.
+* Config: `/etc/tor/torrc-eblocker` (generated from
+  `/opt/eblocker-icap/conf/torrc.template` by `TorController`); instance
+  `/etc/tor/instances/eblocker/torrc` is a symlink to it.
+* Ports: control 9051 (cookie auth enabled; cookie at
+  `/run/tor-instances/eblocker/control.authcookie`, group `_tor-eblocker`
+  with `icapd` as member), DNSPort 9053, TransPort 12346 (IPv4/IPv6).
+  Verify listeners with `ss -lntup | grep -E '9051|9053|12346'` and check
+  `id icapd` / `namei -l /run/tor-instances/eblocker/control.authcookie` if
+  Tor control fails. A healthy backend holds an established connection
+  (`ss -ntp | grep 9051`); `TorController` authenticates with unquoted
+  `AUTHENTICATE <hex>` (quoted hex is rejected by Tor with `515`).
+* Traffic path: Squid marks Tor clients with firewall mark `0x100`
+  (`tcp_outgoing_mark`), firewall rules redirect marked traffic to Tor;
+  DNS for Tor devices uses `udp:127.0.0.1:9053`.
+* If Tor is disconnected: check Internet connectivity, system clock
+  (certificates/consensus), `torrc` validity, and whether the device
+  actually has Tor enabled in settings. Tor has no bandwidth guarantee
+  (see UI help text).
+* Redis key `torCurrentExitNodes` and Tor config are included in
+  diagnostics.
+
+### OpenVPN / eBlocker Mobile and anonymization VPN clients
+
+* **eBlocker Mobile server**: `systemctl status openvpn@eblocker`,
+  `/var/log/openvpn.log`, `/var/log/openvpn-status.log`; config
+  `/etc/openvpn/eblocker.conf` → `/opt/eblocker-icap/conf/openvpn-server.conf`
+  (`port 1194`, `proto udp`, `dev tun33`, `server 10.8.0.0/255.255.255.0`).
+  Keys/CA are in `/opt/eblocker-icap/keys/mobile/` and copied to
+  `/etc/openvpn/`; control via `/opt/eblocker-icap/scripts/openvpn-server-control`
+  (`start|stop|status|init|purge|update-crl|restore`).
+* Check router port forwarding UDP 1194 (or mapped port) to the eBlocker's
+  fixed IP, external IP/DynDNS (`my.eblocker.org`/DynDNS service), UPnP
+  port mapping, and that the device's configuration has not been revoked.
+* `openvpn_learn.sh`, `openvpn_server_up.sh`, `openvpn_server_down.sh`
+  publish client address events to `vpn_address_update:in`.
+* **Anonymization VPN client**: profiles under
+  `/opt/eblocker-icap/network/openvpn`; state in Redis
+  (`OpenVpnProfile:<id>`, `OpenVpnClientState:<id>`, `IsOpenVpnClient`,
+  `OpenVpnServerEnabled`); start/stop scripts `openvpn_start`,
+  `openvpn_killall`, `openvpn_up`, `openvpn_down`,
+  `openvpn_setclientroute`/`openvpn_clearclientroute`,
+  `vpn_policy_reconfigure`. Check `/var/log/eblocker/eblocker-system.log`
+  and `journalctl` for script errors; check routing tables (offset 100) and
+  per-profile ACLs in `/opt/eblocker-icap/network/openvpn/`.
+* DNS for VPN clients uses pushed resolvers (`vpn_<id>` in
+  `DnsServerConfig`); verify with `redis-cli get DnsServerConfig`.
+
+### DNS / CoreDNS
+
+* `systemctl status eblocker-coredns`; check `ss -lntup | grep 5300`.
+* Enable flag file: `/opt/eblocker-icap/conf/eblocker/eblocker-dns.enabled`
+  (created when DNS server enabled; `/etc/resolv.conf` should point to
+  `127.0.0.1` in DNS-server mode, and dhclient hook suppresses
+  `/etc/resolv.conf` updates while the flag exists).
+* Inspect configuration/state in Redis:
+  `redis-cli get DnsServerConfig`, `redis-cli get EblockerDnsServerState`,
+  `redis-cli get networkState`, `redis-cli get gateway`.
+* Trigger re-read/flush: backend publishes `update`/`flush` on channel
+  `dns_config`; restarting `eblocker-coredns` or `icapserver` re-applies
+  config. Check logs via `journalctl -u eblocker-coredns`.
+* Test resolution locally: `dig @127.0.0.1 -p 5300 eblocker.org` (or
+  `nslookup -port=5300 eblocker.org 127.0.0.1`). Test blocked domain against
+  the domain-blocking service: `printf '192.168.1.50 dns example.com -\n' | nc 127.0.0.1 7777`
+  should return `OK ...` if blocked, `ERR` otherwise.
+* Check upstream resolvers: custom defaults `1.1.1.1, 9.9.9.9`; DHCP
+  nameservers; Tor `127.0.0.1:9053`; VPN pushed resolvers. If the router's
+  DNS is broken, automatic mode may have no upstream nameservers; set custom
+  resolvers in the UI.
+
+### Keystore secrets
+
+* Startup fails with an actionable error if
+  `/opt/eblocker-icap/keys/keystore-secrets.properties` is missing, malformed,
+  has insecure permissions (must be 0640 `icapd:proxy` or 0600), or lacks a
+  required key. Run `/opt/eblocker-icap/scripts/migrate-keystore-secrets` as
+  root; it rekeys legacy-encrypted JKS files idempotently, writes the secrets
+  file before replacing JKS files (self-healing on rerun), leaves secrets out
+  of argv/logs and exits non-zero if a keystore group cannot be migrated.
+* Never copy the secrets file between appliances: it is per-install and
+  replacing it breaks access to the existing JKS files. For local development
+  generate it with `tools/setup-dev-keystore-secrets.sh` from the source tree.
+
+### Squid and ICAP filtering
+
+* `systemctl status squid`; inspect `/var/log/squid/cache.log`.
+* Generated config: `/opt/eblocker-icap/network/squid-eblocker.conf` copied
+  to `/etc/squid/squid.conf` with ACL files from
+  `/opt/eblocker-icap/network/` copied to `/etc/squid/` by
+  `squid_reconfigure`. If Squid rejects config, run `squid -k parse`
+  (after copying/generating as needed) and check file existence.
+* ICAP: `/opt/eblocker-icap/conf/icapserver-log4j2.xml` logs; verify port
+  1344 (`nc -z 127.0.0.1 1344`); Squid config expects
+  `icap://127.0.0.1:1344/request` and `/response`. If ICAP is down, Squid
+  may fail closed/open per its error handling; restart `icapserver` and
+  look at startup status in `/var/log/eblocker/eblocker-system.log`.
+* Domain ACL helper: `/opt/eblocker-icap/bin/squid-helper-connection`
+  (Perl) connects to `127.0.0.1:7777`; if port 7777 is down, Squid domain
+  blocking fails (BH responses) — check `DomainBlockingNetworkService`
+  startup and logs.
+* SSL errors: `/var/log/squid/cache.log` is read by `SquidWarningService`
+  to detect failed TLS connections and suggest trusted apps; synthetic test
+  line recipe is in the README.
+* Cache/CA mismatch after CA regeneration: `clear_certificate_cache`
+  recreates `/var/lib/ssl_db` with `security_file_certgen` and chowns it to
+  `proxy`.
+
+### Certificate validator
+
+* `systemctl status certvalidator`; log
+  `/var/log/certvalidator/certificate-validator.log`.
+* Port 7443 (`nc -z 127.0.0.1 7443`); Squid connects via
+  `sslcrtvalidator_program ... nc -q0 127.0.0.1 7443`.
+* Properties:
+  `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`.
+  It loads system CAs from `/etc/ssl/certs/ca-certificates.crt`, pinned
+  truststore `/opt/eblocker-icap/keys/ssl/icapserver.jks`, intermediates
+  `/opt/eblocker-lists/lists/intermediate.pem` (refresh 60 s), and
+  CRL/OCSP caches in `/var/cache/certvalidator` (writable by
+  `certvalidatord`; cleared by factory reset).
+* If every HTTPS site fails TLS validation, test temporarily with SSL
+  disabled (or splice/trusted domain) to isolate; check system time (OCSP/
+  CRL validity), DNS/internet for OCSP/CRL fetches, and validator logs.
+  OCSP/CRL fetches are restricted to HTTP(S) URLs resolving exclusively to
+  public addresses, follow-redirects are disabled, and response sizes are
+  capped (CRL 16 MiB, OCSP 1 MiB). Private-network OCSP/CRL endpoints are
+  rejected by design; the JVM system property
+  `-Dcertificate.validator.ocsp.allowPrivate=true` exists as a test/override
+  escape hatch (default false; do not enable casually).
+* **Permissions model:** the package creates `/opt/eblocker-icap/keys`
+  with mode 0750 `icapd:proxy`, `keys/ssl` with mode 2750 setgid
+  `icapd:proxy`, and `keys/mobile*` with 0700 `icapd:icapd`; direct secret
+  files in `keys/` are normalized to 0600 `icapd:icapd`. `icapserver` runs
+  with `UMask=0027`, so regenerated files in `keys/ssl` are 0640 with group
+  `proxy`. `certvalidator` (user `certvalidatord`) is added to `proxy` by
+  its postinst and reads `/opt/eblocker-icap/keys/ssl/icapserver.jks`;
+  Squid (`proxy`) reads `keys/ssl/eblocker.key`/`eblocker.cert`. Verify with
+  `namei -l` and `sudo -u certvalidatord test -r ...` after upgrade.
+
+### Other useful checks
+
+* **Client IPs behind a reverse proxy:** the backend ignores
+  `X-Forwarded-For` unless the direct peer is listed in
+  `http.trusted.proxies` (default `127.0.0.0/8, ::1`, comma-separated
+  IPs/CIDRs). If login throttling, dashboard authorization, or audit logs
+  show the proxy's IP instead of the client's, add the proxy address to
+  `http.trusted.proxies` in the local configuration overlay and restart
+  `icapserver`; never trust arbitrary proxies.
+* **Password reset requires a reboot:** `initiateReset` captures the kernel
+  boot ID (`/proc/sys/kernel/random/boot_id`) and `executeReset` returns
+  `error.password.reset.reboot.required` until the device has booted again.
+  If the UI shows this error, power-cycle the eBlocker (as the wizard
+  instructs) and confirm in the same 15-minute token window. `cancelReset`
+  still works without a reboot. On systems without a readable boot-ID file
+  the fallback is a process-start UUID, so a service restart would count as
+  a new boot — verify `/proc/sys/kernel/random/boot_id` exists on the
+  appliance.
+* **Password/PIN verification latency:** password and PIN hashes use
+  PBKDF2-HMAC-SHA256 with 600,000 iterations; legacy hashes upgrade on the
+  first successful verification. A brief CPU spike during login/PIN entry is
+  expected; measure on slow hardware before release.
+* **`/recorder/results/csv`** now requires an admin-console token (route
+  moved from public to `adminconsole.*`); public/old clients will get 401.
+* `/api/adminconsole/systemstatus` (public bootstrap endpoint) reports
+  subsystem states (`HTTP_SERVER`, `DATABASE_CLIENT`, `ICAP_SERVER`,
+  `HTTPS_SERVER`, `SERVICES`, etc.); the UI boot screen shows these too.
+* `eblocker-system.log` `STATUS` logger reports startup sequence; search
+  for `start-up complete` or `Starting eBlocker Core failed`.
+* Appliance clock: `timedatectl`; timezone is set via `set_timezone` script.
+* Disk full: `df -h`, check `/var/log`, `/var/lib/redis`, `/opt/eblocker-icap/tmp`.
+
+## 9. Security-sensitive files and permissions
+
+| Path | Sensitivity | Expected owner/mode |
+| --- | --- | --- |
+| `/opt/eblocker-icap/keys/` | CA keys, server keys, mobile client keys, system key | Top-level **0750** `icapd:proxy`; `ssl/` **2750** setgid `icapd:proxy` (Squid/certvalidator access); `mobile/` and `mobile/clients/` **0700** `icapd:icapd`; direct secret files **0600** via postinst. |
+| `/opt/eblocker-icap/keys/systemkey.properties` | Master key protecting stored credentials | `icapd` only (0600); never include in backups/logs. |
+| `/opt/eblocker-icap/keys/jwt-signing.key` | Persistent HMAC key for authentication JWTs (sessions survive restarts) | `icapd:icapd`, 0600; keep persistent across upgrades/reboots, never share/include in logs. |
+| `/opt/eblocker-icap/keys/keystore-secrets.properties` | Per-install passwords for JKS keystores/truststore (generated/rekeyed idempotently by postinst `migrate-keystore-secrets`; no static fallback in packaged config) | `icapd:proxy`, 0640 (certvalidator needs read); never log/share; keep across upgrades; if missing/invalid/incomplete, `icapserver`/`certvalidator` refuse to start with an actionable error—rerun `/opt/eblocker-icap/scripts/migrate-keystore-secrets` as root. |
+| `/opt/eblocker-icap/keys/ssl/registration-truststore.jks` | Rekeyed copy of the registration truststore using per-install secret | `icapd:proxy` group-readable (generated during postinst when jar extraction works). |
+| `/opt/eblocker-icap/keys/license.key`, `license.cert` | Optional cloud opt-in license client key/cert for `apt.eblocker.org` and license state checks; not required/created in default local mode | `icapd`, temporarily chowned `_apt` by update scripts only if present; 0600. |
+| `/opt/eblocker-icap/registration/registration.properties` | Device identity, registration state, encrypted device/license credentials (in local mode provisioned locally with `OK_UNREGISTERED`) | `icapd:icapd`, 0600; included encrypted in config backups only with password. |
+| `/opt/eblocker-icap/conf/configuration.properties` | Local overrides; may contain credential settings | root/`icapd`, 0644 or stricter (readable by service only). |
+| `/etc/eblocker-device.properties` | Device identity/serial/memory info | root, 0644 (shown in diagnostics). |
+| `/etc/openvpn/` keys (`ca.crt`, `eblocker.key`, `ta.key`, `dhcr*.pem`) | VPN server private key/shared secret | root-owned; `ta.key` 0640 `root:icapd` (script requires `icapd` readability for client configs). |
+| `/var/lib/redis/dump.rdb*` | Full configuration DB incl. password hash/PIN hashes, devices, users, VPN profiles | `redis:redis` (0600/0640), directory `/var/lib/redis` restricted; backups `dump.rdb.N` owned by redis group. |
+| `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` | Configuration backup (format v7, password-required HMAC/auth + AES-256-GCM key values and plain settings) | Mounted USB; restrict physical access, remove after restore. |
+| `/var/cache/eblocker-icap/*`, `/var/cache/certvalidator/*` | Filter caches, stats, CRL/OCSP caches | Service users (`icapd`, `certvalidatord`), not world-writable. |
+| `/var/log/eblocker/*`, `/var/log/squid/*`, `/var/log/certvalidator/*` | Logs may contain domains, URLs, IPs, usernames | Restrict to service groups (`icapd` in `proxy` and `redis` groups by postinst); packaging sets `/var/log/eblocker` to 0750 `icapd:icapd`. |
+| `/etc/squid/` ACL files, `/opt/eblocker-icap/network/` | Network layout and per-device restrictions/OpenVPN profile names | root/`icapd`, not world-writable. |
+| `/opt/eblocker-icap/tmp/eblocker-diagnostics-report.zip` | Diagnostics bundle (device/network/log data) | `icapd`, remove after download/share. |
+| `/opt/eblocker-icap/htdocs/` | UI static files | root/readable; no secrets. |
+
+Notes:
+
+* `eblocker-icapserver` postinst adds `icapd` to groups `proxy` (Squid log
+  read) and `redis` (Redis backup read); baseconfig postinst also adds `icapd`
+  to `_tor-eblocker` for Tor control cookie access and enables services.
+* `certvalidator` package creates system user/group `certvalidatord` and
+  owns `/var/log/certvalidator` and `/var/cache/certvalidator` (0750).
+  Postinst adds `certvalidatord` to `proxy`; re-verify truststore and Squid CA key access after upgrade (see above).
+* The `eblocker-icapserver` postinst assumes the system user `icapd` exists
+  (created by the appliance bootstrap image); on a clean non-appliance
+  install, create `icapd` before installing the package. The package depends
+  on `default-jre-headless` and `unzip` (the latter is used by the postinst
+  `migrate-keystore-secrets` truststore extraction).
+* Never paste secrets (keys, tokens, passwords, registration properties)
+  into issues, chat, or diagnostics uploads.

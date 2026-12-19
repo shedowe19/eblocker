@@ -1,0 +1,16 @@
+upload b1.eblcfg: status=200 body={'fileReference': 'eblocker-config11603778126174964476.eblcfg', 'passwordRequired': True}
+verify b1 correct password: status=200 time_s=0.093 body={'warnings': []}
+verify b1 wrong password: status=400 time_s=0.036 body=adminconsole.config_backup.error.invalid_password
+verify b1 no password: status=200 time_s=0.047 body={'warnings': [{'id': 'NO_PASSWORD_HTTPS_CA_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED'}]}
+import b1 wrong password: status=400 body=adminconsole.config_backup.error.invalid_password
+tamper_original_contains_marker True
+upload b1-tampered-users.eblcfg: status=200 body={'fileReference': 'eblocker-config13591572919857549280.eblcfg', 'passwordRequired': True}
+verify b1 tampered plaintext users.json (correct pw): status=200 time_s=0.073 body={'warnings': []}
+upload garbage.eblcfg: status=500 body=adminconsole.config_backup.error.upload_failure
+upload version99.eblcfg: status=500 body=adminconsole.config_backup.error.upload_failure
+upload b1-truncated.eblcfg: status=200 body={'fileReference': 'eblocker-config2734334487025386542.eblcfg', 'passwordRequired': True}
+verify truncated b1: status=500 time_s=0.041 body=adminconsole.config_backup.error.verification_failure
+import truncated: status=500 body=adminconsole.config_backup.error.import_failure
+verify invalid reference '../etc/passwd': status=400 body=Invalid backup file name: passwd
+verify invalid reference 'eblocker-config-evil.txt': status=400 body=Invalid backup file name: eblocker-config-evil.txt
+verify invalid reference '': status=400 body=Config backup file reference is missing from request

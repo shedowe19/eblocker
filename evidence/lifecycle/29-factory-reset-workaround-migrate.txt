@@ -1,0 +1,64 @@
+## manual recovery workaround: migrate-keystore-secrets 2026-12-18T14:50:40+01:00
+--- run migrate
+migrate_rc=0
+--- file
+total 4
+-rw-r----- 1 icapd proxy 1884 Dec 18 14:50 registration-truststore.jks
+--- restart wait
+active
+failed
+● squid.service loaded failed failed Squid Web Proxy Server
+NRestarts=25
+ActiveState=active
+SubState=running
+--- log tail
+	at org.eblocker.server.common.network.unix.FirewallConfigurationBase.enable(FirewallConfigurationBase.java:75)
+	at org.eblocker.server.common.network.unix.NetworkServicesUnix.enableFirewall(NetworkServicesUnix.java:217)
+	at org.eblocker.server.common.network.NetworkServicesBase.enableFirewall(NetworkServicesBase.java:211)
+	at org.eblocker.server.common.network.NetworkStateMachine.deviceStateChanged(NetworkStateMachine.java:215)
+	at org.eblocker.server.common.startup.SubSystemUsageInterceptor.invoke(SubSystemUsageInterceptor.java:59)
+	at org.eblocker.server.common.network.DeviceIpUpdater.refresh(DeviceIpUpdater.java:81)
+	at org.eblocker.server.common.network.NeighborDiscoveryListener.process(NeighborDiscoveryListener.java:128)
+	at org.eblocker.server.common.pubsub.JedisSubscriberWrapper.onMessage(JedisSubscriberWrapper.java:41)
+	at org.eblocker.server.common.pubsub.JedisSubscriberWrapper.onMessage(JedisSubscriberWrapper.java:23)
+	at redis.clients.jedis.JedisPubSubBase.process(JedisPubSubBase.java:152)
+	at redis.clients.jedis.JedisPubSubBase.proceed(JedisPubSubBase.java:100)
+	at redis.clients.jedis.Jedis.subscribe(Jedis.java:9336)
+	at org.eblocker.server.common.pubsub.JedisPubSubService.subscribeAndLoop(JedisPubSubService.java:56)
+	at org.eblocker.server.common.network.NeighborDiscoveryListener.run(NeighborDiscoveryListener.java:88)
+	at org.eblocker.server.common.executor.LoggingExecutorService$CallableRunnable.call(LoggingExecutorService.java:269)
+	at org.eblocker.server.common.executor.LoggingExecutorService$LoggingCallable.call(LoggingExecutorService.java:213)
+	at org.eblocker.server.common.executor.LoggingExecutorService$RunnableCallable.run(LoggingExecutorService.java:250)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+--- ports
+LISTEN 0      511             127.0.0.1:6379       0.0.0.0:*    users:(("redis-server",pid=656,fd=6))   
+LISTEN 0      4096                    *:5300             *:*    users:(("eblocker-coredn",pid=690,fd=8))
+LISTEN 0      50                      *:3000             *:*    users:(("java",pid=2473,fd=127))        
+LISTEN 0      511                 [::1]:6379          [::]:*    users:(("redis-server",pid=656,fd=7))   
+LISTEN 0      50     [::ffff:127.0.0.1]:7443             *:*    users:(("java",pid=649,fd=27))          
+--- http
+/setup/ => http=200
+/api/adminconsole/authentication/token/ADMINCONSOLE => http=503
+--- journal icap last
+Dec 18 14:50:31 eblocker-vm eblocker-icapserver.sh[2184]:         at org.eblocker.server.app.EblockerServerApp.main(EblockerServerApp.java:191)
+Dec 18 14:50:31 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 14:50:31 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:31 eblocker-vm systemd[1]: icapserver.service: Consumed 1.044s CPU time.
+Dec 18 14:50:36 eblocker-vm systemd[1]: icapserver.service: Scheduled restart job, restart counter is at 24.
+Dec 18 14:50:36 eblocker-vm systemd[1]: Stopped icapserver.service - eBlocker ICAP server.
+Dec 18 14:50:36 eblocker-vm systemd[1]: icapserver.service: Consumed 1.044s CPU time.
+Dec 18 14:50:36 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:99)
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:87)
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]:         at org.eblocker.server.common.ConfigurableModule.<init>(ConfigurableModule.java:59)
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]:         at org.eblocker.server.common.BaseModule.<init>(BaseModule.java:37)
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]:         at org.eblocker.server.common.EblockerModule.<init>(EblockerModule.java:210)
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]:         at org.eblocker.server.app.EblockerServerApp.main(EblockerServerApp.java:191)
+Dec 18 14:50:37 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 14:50:37 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:42 eblocker-vm systemd[1]: icapserver.service: Scheduled restart job, restart counter is at 25.
+Dec 18 14:50:42 eblocker-vm systemd[1]: Stopped icapserver.service - eBlocker ICAP server.
+Dec 18 14:50:42 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.

@@ -1,0 +1,461 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" basis,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+html,
+body {
+    background-color: transparent;
+}
+
+.eblocker-advice {
+    position: relative;
+    width: 100%;
+    min-height: 100vh;
+    background-color: transparent;
+    color: var(--eblocker-font-dark);
+}
+
+.overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    background-color: rgb(0, 0, 0);
+    background-color: rgba(0, 0, 0, 0.6);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.advice-view {
+    position: relative;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 100vh;
+    padding: 16px;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.advice-view.loading {
+    background-color: rgba(0, 0, 0, 0.4);
+}
+
+.advice-loading {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.advice-parent {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 100%;
+}
+
+.advice-frame {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 600px;
+    padding: 20px;
+    background-color: #ffffff;
+    border: 1px solid #000000;
+    border-radius: 16px;
+    opacity: 1;
+}
+
+.advice-frame > div {
+    width: 100%;
+    max-width: 600px;
+}
+
+.reminder-frame {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: fit-content;
+    max-width: calc(100vw - 32px);
+    padding: 20px;
+    background-color: #ffffff;
+    border: 1px solid #000000;
+    border-radius: 16px;
+    opacity: 1;
+}
+
+.advice-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+.advice-logo {
+    display: block;
+    flex: 0 0 auto;
+    height: 40px;
+    width: auto;
+    max-width: 200px;
+}
+
+.advice-title {
+    margin: 0 0 0 8px;
+}
+
+.advice-subtext p {
+    margin: 0 0 10px;
+}
+
+.countdown-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 0;
+    margin-bottom: 8px;
+}
+
+.countdown-label {
+    font-style: italic;
+    padding-right: 12px;
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+.bookmark-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 16px;
+    margin: 8px 0 12px;
+    background-color: var(--eblocker-orange-faded);
+    border-radius: 15px;
+}
+
+.exclamation-mark {
+    color: var(--eblocker-orange);
+    font-size: 30px;
+    font-weight: bold;
+    line-height: 1;
+}
+
+.advice-actions,
+.advice-close-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.advice-close-row {
+    padding-bottom: 0;
+    margin-top: 8px;
+}
+
+.advice-content,
+.advice-register {
+    width: 100%;
+}
+
+.advice-divider,
+.reminder-divider {
+    width: 100%;
+    border: 0;
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+    margin: 8px 0 20px;
+}
+
+.reminder-divider {
+    margin-top: 16px;
+    margin-bottom: 8px;
+}
+
+.advice-checkbox-row,
+.reminder-checkbox-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    margin: 8px 0;
+}
+
+.advice-checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.advice-checkbox-label input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--eblocker-orange);
+}
+
+.advice-checkbox-label input[type="checkbox"]:focus-visible {
+    outline: 3px solid rgba(234, 90, 9, 0.55);
+    outline-offset: 2px;
+}
+
+.reminder-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 600px;
+}
+
+.reminder-text {
+    padding: 16px;
+    max-width: 600px;
+    text-align: center;
+}
+
+.reminder-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.reminder-when-again {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 100%;
+    text-align: center;
+}
+
+.remind-select {
+    margin: 20px 8px;
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: 16px;
+    color: var(--eblocker-font-dark);
+    background-color: transparent;
+    border: 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.42);
+}
+
+.remind-select:focus-visible {
+    outline: 3px solid rgba(234, 90, 9, 0.55);
+    outline-offset: 2px;
+}
+
+.reminder-close-button {
+    margin-top: 20px;
+    margin-bottom: 20px;
+}
+
+.reminder-countdown {
+    margin-bottom: 8px;
+}
+
+#eblocker-reminder-iframe-container {
+    display: block;
+    text-align: center;
+}
+
+#eblocker-reminder-iframe-container-sm,
+#eblocker-reminder-iframe-container-xs {
+    display: none;
+    text-align: center;
+}
+
+#eblocker-reminder-iframe {
+    display: block;
+    max-width: 100%;
+    border: 0;
+    margin: 0 auto;
+}
+
+@media (max-width: 959px) {
+    #eblocker-reminder-iframe-container {
+        display: none;
+    }
+
+    #eblocker-reminder-iframe-container-sm {
+        display: block;
+    }
+
+    #eblocker-reminder-iframe-container-xs {
+        display: none;
+    }
+}
+
+@media (max-width: 599px) {
+    #eblocker-reminder-iframe-container-sm {
+        display: none;
+    }
+
+    #eblocker-reminder-iframe-container-xs {
+        display: block;
+    }
+}
+
+.notification-region {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: calc(100vw - 32px);
+}
+
+.eblocker-notification {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 12px 12px 16px;
+    background-color: var(--eblocker-dark);
+    color: #ffffff;
+    border-radius: 3px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    font-size: 14px;
+}
+
+.eblocker-notification.ADVICE-NOTIFICATION {
+    margin: 0 40px 0 0;
+}
+
+.notification-text {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.notification-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    cursor: pointer;
+    line-height: 0;
+}
+
+.notification-close img {
+    width: 20px;
+    height: 20px;
+    filter: invert(1);
+}
+
+.notification-close:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.notification-close:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+.advice-modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background-color: rgba(0, 0, 0, 0.5);
+}
+
+.advice-modal {
+    width: 100%;
+    max-width: 560px;
+    padding: 24px;
+    background-color: #ffffff;
+    color: var(--eblocker-font-dark);
+    border-radius: 8px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.advice-modal h2 {
+    margin-top: 0;
+    font-size: 24px;
+    line-height: 1.25;
+}
+
+.advice-modal p {
+    margin: 0 0 20px;
+}
+
+.advice-modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+@media (max-width: 599px) {
+    .reminder-frame,
+    .advice-frame {
+        padding: 16px;
+    }
+
+    .advice-view {
+        padding: 12px;
+    }
+
+    .advice-title-row {
+        gap: 8px;
+        flex-wrap: nowrap;
+    }
+
+    .advice-logo {
+        height: 32px;
+    }
+
+    .advice-title {
+        margin: 0;
+        font-size: clamp(18px, 5.6vw, 22px);
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    .eblocker-notification.ADVICE-NOTIFICATION {
+        margin-right: 0;
+    }
+}
+
+@media (max-width: 599px), (pointer: coarse) {
+    .eblocker-notification {
+        padding: 8px 8px 8px 16px;
+    }
+
+    .notification-close {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        flex: 0 0 44px;
+    }
+}

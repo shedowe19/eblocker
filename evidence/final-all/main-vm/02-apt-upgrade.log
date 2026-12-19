@@ -1,0 +1,57 @@
+Get:1 http://10.0.2.2:18090/eblocker stable InRelease [2068 B]
+Get:2 file:/etc/apt/mirrors/debian.list Mirrorlist [30 B]
+Get:3 file:/etc/apt/mirrors/debian-security.list Mirrorlist [39 B]
+Get:8 http://10.0.2.2:18090/eblocker stable/main amd64 Packages [2197 B]
+Hit:4 https://deb.debian.org/debian bookworm InRelease
+Hit:5 https://deb.debian.org/debian bookworm-updates InRelease
+Hit:6 https://deb.debian.org/debian bookworm-backports InRelease
+Hit:7 https://deb.debian.org/debian-security bookworm-security InRelease
+Fetched 4265 B in 0s (12.5 kB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following package was automatically installed and is no longer required:
+  python3-distro-info
+Use 'sudo apt autoremove' to remove it.
+The following packages will be upgraded:
+  eblocker-baseconfig eblocker-certificate-validator eblocker-icapserver
+  eblocker-ui
+4 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+Need to get 68.7 MB of archives.
+After this operation, 15.4 kB of additional disk space will be used.
+Get:1 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-certificate-validator all 4.1.2.20261218170058 [15.8 MB]
+Get:2 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-ui all 4.1.2.20261218170058 [2767 kB]
+Get:3 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-icapserver all 4.1.2.20261218170058 [50.2 MB]
+Get:4 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-baseconfig all 4.1.2.20261218170058 [10.1 kB]
+apt-listchanges: Reading changelogs...
+Fetched 68.7 MB in 0s (266 MB/s)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 27944 files and directories currently installed.)
+Preparing to unpack .../eblocker-certificate-validator_4.1.2.20261218170058_all.deb ...
+Unpacking eblocker-certificate-validator (4.1.2.20261218170058) over (4.1.2) ...
+Preparing to unpack .../eblocker-ui_4.1.2.20261218170058_all.deb ...
+removing compressed files ...
+Unpacking eblocker-ui (4.1.2.20261218170058) over (4.1.2) ...
+Preparing to unpack .../eblocker-icapserver_4.1.2.20261218170058_all.deb ...
+Unpacking eblocker-icapserver (4.1.2.20261218170058) over (4.1.2) ...
+Preparing to unpack .../eblocker-baseconfig_4.1.2.20261218170058_all.deb ...
+Unpacking eblocker-baseconfig (4.1.2.20261218170058) over (4.1.2) ...
+Setting up eblocker-ui (4.1.2.20261218170058) ...
+compressing files ...
+Setting up eblocker-certificate-validator (4.1.2.20261218170058) ...
+Setting up eblocker-icapserver (4.1.2.20261218170058) ...
+(integer) 0
+(integer) 0
+(integer) 0
+Service eblocker-updater is not running. Restarting icapserver.
+Setting up eblocker-baseconfig (4.1.2.20261218170058) ...
+>>> Initializing IPv4 forwarding..
+net.ipv4.ip_forward = 1
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.eth0.send_redirects = 0
+>>> Configuring tor via systemd..
+>>> Stopping and disabling tor default instance via systemd..
+Synchronizing state of tor.service with SysV service script with /lib/systemd/systemd-sysv-install.
+Executing: /lib/systemd/systemd-sysv-install disable tor
+>>> Provide icapservers tor config
+>>> Start and enable eblocker tor instance

@@ -1,0 +1,273 @@
+diff --git a/eblocker-icapserver/src/main/java/org/eblocker/server/http/service/UserService.java b/eblocker-icapserver/src/main/java/org/eblocker/server/http/service/UserService.java
+index 0ff99a11..3d0d066a 100644
+--- a/eblocker-icapserver/src/main/java/org/eblocker/server/http/service/UserService.java
++++ b/eblocker-icapserver/src/main/java/org/eblocker/server/http/service/UserService.java
+@@ -50,6 +50,7 @@ import java.util.Objects;
+ import java.util.Set;
+ import java.util.concurrent.ConcurrentHashMap;
+ import java.util.concurrent.ConcurrentMap;
++import java.util.concurrent.CopyOnWriteArrayList;
+ import java.util.function.Predicate;
+ import java.util.stream.Collectors;
+ 
+@@ -63,7 +64,7 @@ public class UserService {
+     private final DeviceService deviceService;
+     private final DashboardCardService dashboardCardService;
+     private final ConcurrentMap<Integer, UserModule> cache;
+-    private final List<UserChangeListener> listeners = new ArrayList<>();
++    private final List<UserChangeListener> listeners = new CopyOnWriteArrayList<>();
+     private final String standardUserTranslation;
+ 
+     @Inject
+diff --git a/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpManagementService.java b/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpManagementService.java
+index 053a7dfe..6713e1ab 100644
+--- a/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpManagementService.java
++++ b/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpManagementService.java
+@@ -249,8 +249,7 @@ public class UpnpManagementService {
+                 if (!result.isSuccess()) {
+                     // If there is one with identical ports and host, it really
+                     // is a failure.
+-                    result.setSuccess(!existingForwardings.stream()
+-                            .filter(e -> e == result.getCorrespondingPortForwarding()).findAny().isPresent());
++                    result.setSuccess(!existingForwardings.contains(result.getCorrespondingPortForwarding()));
+                     if (result.isSuccess()) {
+                         log.debug("Error during removal considered success due to forwarding not existing anymore",
+                                 result);
+diff --git a/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpPortForwardingDelete.java b/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpPortForwardingDelete.java
+index 7f0e60bb..cbc96dc3 100644
+--- a/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpPortForwardingDelete.java
++++ b/eblocker-icapserver/src/main/java/org/eblocker/server/upnp/UpnpPortForwardingDelete.java
+@@ -48,7 +48,7 @@ public class UpnpPortForwardingDelete extends PortMappingDelete {
+ 
+     @Override
+     public void failure(ActionInvocation invocation, UpnpResponse operation, String defaultMsg) {
+-        log.info("Removing port mapping failed: {}, Reason: {}", result.getCorrespondingPortForwarding(), defaultMsg);
++        log.warn("Removing port mapping failed: {}, Reason: {}", result.getCorrespondingPortForwarding(), defaultMsg);
+         result.setSuccess(false);
+         result.setErrorMsg(defaultMsg);
+     }
+diff --git a/eblocker-icapserver/src/test/java/org/eblocker/server/http/service/UserServiceTest.java b/eblocker-icapserver/src/test/java/org/eblocker/server/http/service/UserServiceTest.java
+index 1d4907ea..0ce3f3a6 100644
+--- a/eblocker-icapserver/src/test/java/org/eblocker/server/http/service/UserServiceTest.java
++++ b/eblocker-icapserver/src/test/java/org/eblocker/server/http/service/UserServiceTest.java
+@@ -439,4 +439,24 @@ public class UserServiceTest {
+         // make sure proper methods have been called
+         Mockito.verify(dashboardCardService).createParentalControlCard(Mockito.eq(user.getId()), Mockito.eq("PARENTAL_CONTROL"), Mockito.eq("FAM"));
+     }
++
++    @Test
++    public void testListenerAddedDuringNotificationDoesNotThrow() {
++        UserService.UserChangeListener listenerAddedDuringNotification =
++                Mockito.mock(UserService.UserChangeListener.class);
++        Mockito.doAnswer(invocation -> {
++            userService.addListener(listenerAddedDuringNotification);
++            return null;
++        }).when(listener).onChange(Mockito.any(UserModule.class));
++
++        // Updating the custom filter IDs notifies existing listeners.
++        UserModule updatedUser = userService.updateUser(users.get(1).getId(), 7, 8);
++        Mockito.verify(listener).onChange(updatedUser);
++        // The new listener is not called by the already running notification (snapshot iteration).
++        Mockito.verify(listenerAddedDuringNotification, Mockito.never()).onChange(Mockito.any(UserModule.class));
++
++        // Subsequent notifications include the newly added listener.
++        UserModule updatedUserAgain = userService.updateUser(users.get(1).getId(), 8, 9);
++        Mockito.verify(listenerAddedDuringNotification).onChange(updatedUserAgain);
++    }
+ }
+diff --git a/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpManagementServiceTest.java b/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpManagementServiceTest.java
+index 59fe7f3a..0355b6e6 100644
+--- a/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpManagementServiceTest.java
++++ b/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpManagementServiceTest.java
+@@ -629,6 +629,111 @@ public class UpnpManagementServiceTest {
+ 
+     }
+ 
++    @Test
++    public void testRemovePortForwardingsFailsWhenForwardingStillExistsAndKeepsWatchdogState() {
++        int externalPortA = 2000;
++        int internalPortA = 2001;
++        String internalHostIpA = "192.168.0.42";
++        int durationSecondsA = 0;
++        String descriptionA = "descriptionA";
++        Protocol protocolA = Protocol.TCP;
++        boolean permanentA = true;
++        UpnpPortForwarding forwardingA = new UpnpPortForwarding(externalPortA, internalPortA, internalHostIpA,
++                durationSecondsA, descriptionA, protocolA, permanentA);
++        // getPortForwardings() creates fresh objects that are equal but not identical.
++        UpnpPortForwarding forwardingReturnedByRouter = new UpnpPortForwarding(externalPortA, internalPortA,
++                internalHostIpA, durationSecondsA, "router-description", protocolA, permanentA);
++        Assertions.assertNotSame(forwardingA, forwardingReturnedByRouter);
++        Assertions.assertEquals(forwardingA, forwardingReturnedByRouter);
++
++        Service service = Mockito.mock(Service.class);
++        Action getPortMappingEntryAction = Mockito.mock(Action.class);
++        Mockito.when(service.getAction(Mockito.eq("GetGenericPortMappingEntry"))).thenReturn(getPortMappingEntryAction);
++
++        Device connectionDevice = Mockito.mock(Device.class);
++        Mockito.when(connectionDevice.findService(UpnpManagementService.IP_SERVICE_TYPE)).thenReturn(service);
++        Device[] connectionDevices = new Device[] { connectionDevice };
++        Device gatewayDevice = Mockito.mock(Device.class);
++        Mockito.when(gatewayDevice.findDevices(UpnpManagementService.CONNECTION_DEVICE_TYPE))
++                .thenReturn(connectionDevices);
++        Registry upnpRegistry = Mockito.mock(Registry.class);
++        Mockito.when(upnpRegistry.getDevices(Mockito.any(DeviceType.class)))
++                .thenReturn(Collections.singletonList(gatewayDevice));
++        Mockito.when(upnpService.getRegistry()).thenReturn(upnpRegistry);
++
++        UpnpPortForwardingDelete upnpPortForwardingDelete = Mockito.mock(UpnpPortForwardingDelete.class);
++        UpnpPortForwardingResult deleteResult = new UpnpPortForwardingResult(forwardingA, false,
++                "Action Failed (HTTP response was: 500 Internal Server Error)");
++        Mockito.when(upnpPortForwardingDelete.getResult()).thenReturn(deleteResult);
++        Mockito.when(upnpPortForwardingDeleteFactory.create(Mockito.any(Service.class),
++                Mockito.any(ControlPoint.class), Mockito.any(UpnpPortForwarding.class),
++                Mockito.any(UpnpManagementService.class))).thenReturn(upnpPortForwardingDelete);
++
++        // First getPortForwardings() returns an equal mapping still present on the router,
++        // then a further request fails (end of list), and the watchdog query finds nothing.
++        UpnpActionInvocation existingInvocation = mockForwardingEntryInvocation(forwardingReturnedByRouter);
++        UpnpActionInvocation endInvocation = Mockito.mock(UpnpActionInvocation.class);
++        Mockito.when(endInvocation.getFailure()).thenReturn(new ActionException(713, "NoSuchEntryInArray"));
++        UpnpActionInvocation missingInvocation = Mockito.mock(UpnpActionInvocation.class);
++        Mockito.when(missingInvocation.getFailure()).thenReturn(new ActionException(713, "NoSuchEntryInArray"));
++        Mockito.when(upnpActionInvocationFactory.create(Mockito.any())).thenReturn(existingInvocation, endInvocation,
++                missingInvocation);
++        UpnpActionCallback upnpActionCallback = Mockito.mock(UpnpActionCallback.class);
++        Mockito.when(upnpActionCallbackFactory.create(Mockito.any(), Mockito.any())).thenReturn(upnpActionCallback);
++
++        upnpManagementService.addOrUpdateForwardingForService(forwardingA);
++
++        List<UpnpPortForwardingResult> results = upnpManagementService.removePortForwardings(
++                Collections.singletonList(forwardingA));
++
++        Assertions.assertEquals(1, results.size());
++        Assertions.assertFalse(results.get(0).isSuccess());
++        Assertions.assertEquals(deleteResult.getErrorMsg(), results.get(0).getErrorMsg());
++        Mockito.verify(upnpPortForwardingDelete).run();
++        Mockito.verify(upnpActionCallbackFactory, Mockito.times(2)).create(Mockito.any(), Mockito.any());
++
++        // Because the failed removal keeps the forwarding in activePortForwardings, the watchdog
++        // repairs it when the router reports it as missing.
++        UpnpPortForwardingAdd upnpPortForwardingAdd = Mockito.mock(UpnpPortForwardingAdd.class);
++        Mockito.when(upnpPortForwardingAdd.getResult())
++                .thenReturn(new UpnpPortForwardingResult(forwardingA, true, ""));
++        Mockito.when(upnpPortForwardingAddFactory.create(Mockito.any(Service.class),
++                Mockito.any(ControlPoint.class), Mockito.any(UpnpPortForwarding.class),
++                Mockito.any(UpnpManagementService.class))).thenReturn(upnpPortForwardingAdd);
++
++        upnpManagementService.watchdog();
++
++        Mockito.verify(upnpPortForwardingAdd).run();
++    }
++
++    private UpnpActionInvocation mockForwardingEntryInvocation(UpnpPortForwarding forwarding) {
++        UpnpActionInvocation invocation = Mockito.mock(UpnpActionInvocation.class);
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_DESCRIPTION,
++                forwarding.getDescription());
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_DURATION,
++                forwarding.getLeaseDurationSeconds());
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_ENABLED,
++                forwarding.isEnabled());
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_EXTERNAL_PORT,
++                forwarding.getExternalPort());
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_INTERNAL_CLIENT,
++                forwarding.getInternalClient());
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_INTERNAL_PORT,
++                forwarding.getInternalPort());
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_PROTOCOL,
++                String.valueOf(forwarding.getProtocol()));
++        mockInvocationOutput(invocation, UpnpManagementService.RESULT_KEY_PORT_MAPPING_REMOTE_HOST,
++                forwarding.getRemoteHost());
++        return invocation;
++    }
++
++    @SuppressWarnings("rawtypes")
++    private void mockInvocationOutput(UpnpActionInvocation invocation, String key, Object value) {
++        ActionArgumentValue argumentValue = Mockito.mock(ActionArgumentValue.class);
++        Mockito.when(argumentValue.getValue()).thenReturn(value);
++        Mockito.when(invocation.getOutput(Mockito.eq(key))).thenReturn(argumentValue);
++    }
++
+     @Test
+     public void testGetForwardings() {
+         // Forwardings installed on the router
+diff --git a/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpPortForwardingDeleteTest.java b/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpPortForwardingDeleteTest.java
+index 956b9807..0f5e1173 100644
+--- a/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpPortForwardingDeleteTest.java
++++ b/eblocker-icapserver/src/test/java/org/eblocker/server/upnp/UpnpPortForwardingDeleteTest.java
+@@ -16,6 +16,15 @@
+  */
+ package org.eblocker.server.upnp;
+ 
++import org.apache.logging.log4j.Level;
++import org.apache.logging.log4j.LogManager;
++import org.apache.logging.log4j.core.LogEvent;
++import org.apache.logging.log4j.core.Logger;
++import org.apache.logging.log4j.core.appender.AbstractAppender;
++import org.apache.logging.log4j.core.config.Configuration;
++import org.apache.logging.log4j.core.config.LoggerConfig;
++import org.apache.logging.log4j.core.config.Property;
++import org.apache.logging.log4j.core.layout.PatternLayout;
+ import org.jupnp.controlpoint.ControlPoint;
+ import org.jupnp.model.action.ActionInvocation;
+ import org.jupnp.model.message.UpnpResponse;
+@@ -30,6 +39,9 @@ import org.junit.jupiter.api.BeforeEach;
+ import org.junit.jupiter.api.Test;
+ import org.mockito.Mockito;
+ 
++import java.util.ArrayList;
++import java.util.List;
++
+ public class UpnpPortForwardingDeleteTest {
+     private UpnpPortForwardingDelete add;
+ 
+@@ -85,4 +97,49 @@ public class UpnpPortForwardingDeleteTest {
+         Assertions.assertFalse(add.getResult().isSuccess());
+         Assertions.assertEquals(defaultMsg, add.getResult().getErrorMsg());
+     }
++
++    @Test
++    public void testFailureLogsAtWarn() {
++        Logger logger = (Logger) LogManager.getLogger(UpnpPortForwardingDelete.class);
++        Configuration configuration = logger.getContext().getConfiguration();
++        LoggerConfig loggerConfig = configuration.getLoggerConfig(logger.getName());
++        Level previousLevel = loggerConfig.getLevel();
++        CapturingAppender appender = new CapturingAppender();
++        appender.start();
++        loggerConfig.addAppender(appender, Level.WARN, null);
++        loggerConfig.setLevel(Level.WARN);
++        logger.getContext().updateLoggers();
++        try {
++            ActionInvocation invocation = Mockito.mock(ActionInvocation.class);
++            add.failure(invocation, null, "defaultMsg");
++        } finally {
++            loggerConfig.removeAppender(appender.getName());
++            appender.stop();
++            loggerConfig.setLevel(previousLevel);
++            logger.getContext().updateLoggers();
++        }
++
++        Assertions.assertTrue(appender.getMessages().stream()
++                .anyMatch(message -> message.startsWith("WARN ") && message.contains("Removing port mapping failed")
++                        && message.contains("defaultMsg")));
++    }
++
++    private static class CapturingAppender extends AbstractAppender {
++        private final List<String> messages = new ArrayList<>();
++
++        private CapturingAppender() {
++            super("capturing", null, PatternLayout.newBuilder().withPattern("%m").build(), true, Property.EMPTY_ARRAY);
++        }
++
++        @Override
++        public void append(LogEvent event) {
++            if (event.getLoggerName().equals(UpnpPortForwardingDelete.class.getName())) {
++                messages.add(event.getLevel() + " " + event.getMessage().getFormattedMessage());
++            }
++        }
++
++        private List<String> getMessages() {
++            return messages;
++        }
++    }
+ }

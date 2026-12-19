@@ -1,0 +1,62 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== ssl/status ===
+true
+=== setup/info ===
+{"setupRequired":false,"registrationAvailable":false,"localMode":true}
+=== updates/status ===
+{"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"lastAutomaticUpdate":"2026-12-19T15:52:38.817463669+01:00","nextAutomaticUpdate":"2026-12-20T04:18+01:00","projectVersion":"4.1.2","updateProgress":[],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+=== network ===
+{"automatic":false,"expertMode":false,"dhcp":false,"dnsServer":true,"globalIp6AddressAvailable":false,"ipAddress":"10.0.17.90","networkMask":"255.255.255.0","gateway":"10.0.17.254","nameServerPrimary":"1.1.1.1","nameServerSecondary":"9.9.9.9","dhcpRangeFirst":"10.0.17.20","dhcpRangeLast":"10.0.17.200","ipFixedByDefault":false,"rebootNecessary":false,"advisedNameServer":"10.0.17.90","dhcpLeaseTime":600}
+=== device 10.0.17.83 ===
+{'id': 'device:bc24116fd8d3', 'name': 'Proxmox Server Solutions GmbH (No. 2)', 'enabled': True, 'paused': False, 'showPauseDialog': True, 'sslEnabled': False}
+eblocker: {'id': 'device:bc2411eb4c01', 'name': 'My eBlocker', 'ipAddresses': ['fe80::be24:11ff:feeb:4c01', '10.0.17.90'], 'enabled': True, 'sslEnabled': False}
+=== HTTPS SPAs ===
+/settings/ -> 200
+/setup/ -> 200
+/dashboard/ -> 200
+/advice/ -> 200
+/controlbar/ -> 200
+=== TLS cert (IP) ===
+x509: Unknown option or message digest: period
+x509: Use -help for summary.
+=== guest ===
+boot_id=2d97d3b2-d9c9-4e5f-bbea-b77394819d6d
+uptime= 16:05:05 up 0 min, 0 user, load average: 0.23, 0.05, 0.02
+running
+failed_units=0
+eth0             UP             10.0.17.90/24 169.254.94.109/16 169.254.93.109/32 fe80::be24:11ff:feeb:4c01/64 
+default via 10.0.17.254 dev eth0 onlink 
+10.0.17.0/24 dev eth0 proto kernel scope link src 10.0.17.90 
+169.254.0.0/16 dev eth0 proto kernel scope link src 169.254.94.109 
+---apt---
+# eBlocker package repository via HTTPS reverse proxy on LAN IP 10.0.17.138.
+# Direct LAN IP avoids DNS/hairpin via OPNsense. TLS certificate is signed by
+# the local CA "eBlocker APT LAN CA 10.0.17.138" installed in the system trust store.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main
+---ca---
+https://10.0.17.138/eblocker InRelease: 200
+---libexpat---
+
+---eblocker---
+
+---sslkeys---
+total 32
+drwxr-s--- 2 icapd proxy 4096 2026-12-19 15:42:20.601314697 +0100 .
+drwxr-x--- 4 icapd proxy 4096 2026-12-19 15:26:58.052000000 +0100 ..
+-rw-r----- 1 icapd proxy 1200 2026-12-19 16:05:02.452000000 +0100 eblocker.cert
+-rw-r----- 1 icapd proxy 2194 2026-12-19 15:42:20.185308448 +0100 eblocker.jks
+-rw-r----- 1 icapd proxy 1704 2026-12-19 16:05:02.452000000 +0100 eblocker.key
+-rw-r----- 1 icapd proxy 2362 2026-12-19 15:42:20.405311753 +0100 icapserver.jks
+-rw-r----- 1 icapd proxy 2278 2026-12-19 15:42:20.601314697 +0100 parentControlRedirect.jks
+---hashes---
+69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa  /etc/apt/keyrings/eblocker-apt.gpg
+d9d897bfb66aabdeadc8bff255da5997f448ab9344ad945b42b7395cbe8370af  /usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt
+3ce1f53370e56081f247abb472213434129b0156a7578d9526d89c0038e62c7a  /opt/eblocker-icap/keys/keystore-secrets.properties
+38770e1043ab3355c7108f45ff56036247915b333dd3ac15a4bb70b961f040cf  /opt/eblocker-icap/keys/jwt-signing.key
+---units---
+icapserver=active certvalidator=active eblocker-coredns=active squid=active tor@eblocker=active 
+---updates-check---
+updates_check_exit=1
+Hit:7 https://10.0.17.138/eblocker stable InRelease
+... returns:  1
+

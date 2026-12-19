@@ -1,0 +1,648 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to a version scheme based on the Maven project
+version (baseline `4.1.2`). The project is licensed under EUPL-1.2 (see
+`LICENSE.md`).
+
+## [Unreleased]
+
+Modernization/phase-1 work on the backend, UI build, security baseline, and
+documentation. Items marked *(verify)* still need test/CI/on-device
+confirmation before release.
+
+### Added
+
+- Maven Wrapper (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`
+  with Maven 3.9.9).
+- `settings.xml.example` for GitHub Packages authentication via
+  `GITHUB_ACTOR`/`GITHUB_TOKEN`; `settings.xml` is now gitignored.
+- CI/security automation: updated `verify.yml` and `deployPackage.yml`,
+  new `codeql.yml`, `dependency-review.yml`, `osv-scanner.yml`, and
+  `dependabot.yml` (weekly Maven/npm/GitHub Actions updates).
+- Security regression tests for boot-gated password reset, PBKDF2 hash
+  upgrade, trusted-proxy XFF resolution, token log redaction, decompression
+  limits, static security headers, recorder route authorization, and
+  certificate validator URL/response-size/cache hardening.
+- Documentation set under `docs/`:
+  - `ARCHITECTURE.md` (modules, ports, request flows, data stores,
+    verified-vs-to-verify markers);
+  - `DATA_FLOW.md` (external services/privacy/egress inventory and stored
+    data);
+  - `RUNBOOK.md` (services, logs, Redis/migrations, backup/restore, updates,
+    factory reset, diagnostics, troubleshooting, permissions);
+  - `GLOSSARY.md` (EN/DE domain glossary with code identifiers);
+  - `ECOSYSTEM.md` (26-repository organization overview);
+  - `configuration-reference.md` generated from `configuration.properties`
+    (418 keys in the current tree) with `tools/generate-config-reference.py`
+    (redacts credential values; supports `--check`);
+  - `ON_DEVICE_VERIFICATION.md` — `.deb` install/runtime checks on a Debian
+    Bookworm systemd test device, issues found/fixed, and the created test
+    device;
+  - `VM_VERIFICATION.md` and `tools/vm/eblocker-vm.sh` — persistent KVM Debian
+    Bookworm verification VM with real `eblocker-network-tools` 2.4.4,
+    `eblocker-coredns` 0.9-3 and `eblocker-squid` 7.2-2 packages, helper
+    start/stop/status/SSH/console commands, offline fallback license and HTTPS
+    setup, and Playwright E2E results (21/21); final integrated package state
+    and completed verification summary;
+  - `VM_IMAGE.md` and `tools/vm/build-vm-image.sh` — reproducible
+    distributable eBlocker KVM image build from Debian 12 `genericcloud` and
+    the local signed APT repository: temporary cloud-init build VM with early
+    `eth0`/ifupdown reboot and cloud-init/netplan purge, final HTTPS APT
+    source (`https://apt-eblocker.clawsucht.eu/eblocker` mapped via
+    `/etc/hosts`), `/opt/eblocker-lists` metadata/placeholders, first-boot
+    keystore-secret unit (no baked-in keystore/JWT/SSL secrets), cleanup and
+    factory reset, offline journal/DHCP-lease cleanup, qcow2/VDI/VMDK
+    conversion, `qemu-img check` and `SHA256SUMS`; final artifacts
+    `eblocker-vm-4.1.2.20261218170058-amd64.{qcow2,vdi,vmdk}` verified on a
+    seedless overlay boot (package/service/API state, local FAMLFT license,
+    HTTP/UI Playwright 36/36 plus update-check 16/16, HTTPS after enabling
+    SSL, second boot, main VM untouched);
+  - `VM_LIFECYCLE_VERIFICATION.md`/`VM_LIFECYCLE_FIXES.md`,
+    `VM_UPNP_VERIFICATION.md`/`VM_UPNP_FIXES.md`,
+    `VM_BROWSER_VERIFICATION.md`/`VM_BROWSER_FIXES.md`,
+    `VM_UI_F6_FIXES.md`, `VM_BACKUP_SECURITY_FIXES.md` and
+    `tools/vm/upnp-lab.sh`, `tools/vm/visual-check.mjs` — KVM lifecycle
+    (backup/restore, factory reset, password reset, PBKDF2), authenticated
+    backup security v6/F5/F6, TAP/bridge router UPnP + LAN-client lab and
+    browser/iframe/first-run/UI-F6 verification, findings, fixes and residual
+    follow-ups;
+  - `LOCAL_LICENSE.md` (cloud-free local FAMLFT license default, cloud
+    opt-in, UI behavior, verification) and `APT_SERVER.md` (self-hosted
+    signed APT repository, gpgv, jdeb version alignment, APT upgrade
+    verification);
+  - `SECURITY_AUDIT.md` (fixed/partial/remaining findings, no secret
+    values) and `UI_MIGRATION.md` (Vue 3/Vite/TypeScript plan);
+  - ADRs `0000`–`0017` covering EUPL/Squid boundary, Guice lifecycle,
+    RestExpress/ICAP/Jetty stack, Redis/migrations, AngularJS→Vue direction,
+    Squid fork cadence, Maven auth/no committed secrets, security baseline,
+    dashboard ownership/keystore secrets, Cling/jUPnP and MapDB migration,
+    token revocation/Java 17 runtime, removal of legacy keystore passwords,
+    authenticated configuration backups v6 (ADR-0015), cloud-free local
+    license/self-hosted APT (ADR-0016), and backup v7/F4 (ADR-0017).
+- **Filter lists in the distributable VM image and automatic refresh
+  (2026-12-19):** `eblocker-lists 3.1.0~daily+20261219152326` (real EasyList,
+  EasyPrivacy, EasyList Germany, cookie, DDG tracker radar, uBO filters,
+  eBlocker CSV rules, 28 parental-control domain filter/bloom files, malware
+  URL/IP lists, intermediate CAs, scriptlets, app modules/search engines) is
+  built from `../eblocker-lists` and published to the local signed APT
+  repository (`tools/apt-server/refresh-eblocker-lists.sh`, cron
+  `/etc/cron.d/eblocker-lists-refresh` daily 01:30). The rebuilt VM image
+  (`eblocker-vm-4.1.2.20261219154847-amd64.{qcow2,vdi,vmdk}`, app packages
+  `4.1.2.20261219154847`) installs `eblocker-lists` via the build repository,
+  ships the local APT LAN CA and uses `https://10.0.17.138/eblocker` (no
+  public-DNS/OPNsense hairpin), syncs Redis `lists-version` on every boot
+  (`eblocker-lists-version.service`), and was verified seedless on first and
+  second boot (lists active, caches >20 MB load, update check no updates).
+  On Proxmox VM 106, real ads/trackers HTTP/HTTPS filtering, parental-control
+  DNS blocking and an end-to-end automatic `eblocker-lists` update (16:26
+  window, no reboot, errors log 0 bytes) were verified. See `docs/VM_IMAGE.md`
+  and `docs/APT_SERVER.md`.
+- Community files: `CONTRIBUTING.md`, `SECURITY.md`, issue templates
+  (`.github/ISSUE_TEMPLATE/bug_report.yml`,
+  `feature_request.yml`), `.github/PULL_REQUEST_TEMPLATE.md`, and a
+  commented `.github/CODEOWNERS` placeholder.
+- Expanded `eblocker-icapserver/readme.md` module documentation.
+- New configuration keys `http.trusted.proxies` (trusted reverse proxies for
+  `X-Forwarded-For`), `icap.decompression.max.bytes` (decompressed response
+  size limit, default 16 MiB), and `registration.cloud.enabled` (default
+  `false`: cloud-free local FAMLFT license mode; explicit `true` restores
+  cloud registration/licensing). Configuration reference now has 418 keys.
+- Self-hosted signed APT repository tooling `tools/apt-server/`
+  (`setup-server.sh`, `publish.sh`, `configure-client.sh`; RSA-4096 signing
+  key outside the repo, container `eblocker-apt-server` on
+  `127.0.0.1:18090`, gpgv-verified `InRelease`/`Release.gpg`, sha256-checked
+  pool). `docs/APT_SERVER.md`.
+
+### Changed
+
+- **Build/runtime target:** JDK 21 build/test toolchain with Java 17
+  bytecode (`java.release=17` in `eblocker-parent`), because the Debian
+  Bookworm packages run on OpenJDK 17 via `default-jre-headless`; `unzip`
+  added as an `eblocker-icapserver` package dependency for the postinst
+  registration-truststore migration. Node `v24.24.0` and
+  `frontend-maven-plugin` 2.0.2 with `npm ci --no-audit --no-fund` (UI),
+  jdeb 1.15, exec-maven-plugin 3.8.0, updated Maven plugin/dependency
+  versions (SLF4J 2.0.20, Log4j SLF4J 2 binding, Jackson 2.23.x,
+  BouncyCastle 1.87, Guava 33.8, JUnit 5.14/Mockito 5.25, etc.).
+- **Backend dependency upgrades:** Netty `4.1.84.Final -> 4.1.142.Final`
+  (with aligned tcnative test deps), java-jwt `2.2.0 -> 4.6.2`, Guice
+  `5.0.1 -> 7.0.0` with `javax.inject -> jakarta.inject`, Jersey
+  `2.26 -> 4.0.3` with `javax.ws.rs -> jakarta.ws.rs`, Jedis
+  `2.9.0 -> 8.1.0` + jedis-mock `1.1.15 -> 1.1.22`, and
+  `DatatypeConverter` replaced by JDK `HexFormat` (direct `jaxb-impl`
+  dependency removed). Full backend suite after second wave: 2124 tests,
+  0 failures, 6 skipped; cert-validator: 65 tests green.
+- **HTTP server / RestExpress removed:** replaced the `org.eblocker:restexpress`
+  fork with embedded Jetty `12.1.16` and the in-house
+  `org.eblocker.server.http.web` layer (Request/Response/Route/WebServer,
+  preprocessors/postprocessors, JSON serializer, exception mapping, 404/405,
+  413 limit, raw responses, dynamic HTTPS connector add/swap/remove). All
+  controllers/processors were migrated to the new API with preserved
+  behavior; 27 new HTTP-layer tests. Full backend suite: **2151 tests,
+  0 failures, 6 skipped**; `eblocker-icapserver/target/lib` contains no
+  RestExpress jars. ADR-0009.
+- **Security wave 3:** persistent JWT signing key at
+  `/opt/eblocker-icap/keys/jwt-signing.key` (0600, generated on first start,
+  corrupt file rotates, unwritable path falls back to ephemeral key); Tor
+  control switched from a static password literal to Debian cookie auth
+  (`CookieAuthentication 1`, `/run/tor-instances/eblocker/control.authcookie`,
+  `icapd` added to `_tor-eblocker` group); HTTP security headers
+  (`Permissions-Policy`, `nosniff`, HTTPS-only HSTS, Referrer-Policy) on
+  static/API responses and strict CSP for Vue `/setup/`, `/advice/` and `/controlbar/`;
+  dashboard route ownership flags extended to all `{deviceId}`/`{userId}`
+  routes with JSON-body/`"me"` handling (9 additional routes protected).
+  ADR-0010. Final backend suite after wave 3/libs: **2172 tests, 0 failures,
+  6 skipped**; Vue: 124 Vitest tests; legacy Karma: 233 tests. After wave 4:
+  backend **2217 tests** (0 failures, 6 skipped), certificate-validator
+  **70 tests**, dashboard migration Vue **212 tests** (22 files), Karma
+  **143 tests**.
+- **Settings migration & AngularJS removal:** `settings` admin console migrated
+  from AngularJS to Vue 3 + Vite + TypeScript (`src-vue/settings`: 63 views,
+  39 dialogs, all auth/login/logout/reset, activation/license, system,
+  devices, users/parental control, filters, SSL/trusted apps, Tor/VPN, DNS,
+  network, mobile/OpenVPN, doctor, splash/standby/pending/print routes; 220
+  new Vitest tests, 432 total). Legacy `settings`/shared AngularJS sources,
+  Gulp/Browserify/Babel/Karma/JSHint/JSCS configs and AngularJS/jQuery/
+  Express dependencies removed; `eblocker-ui/pom.xml` simplified to `npm ci`
+  + `npm run build:vue`; static image copy step added. Settings downloads use
+  Authorization headers (no JWT in URLs); settings CSP added server-side.
+  `npm audit`: **0 findings** via npm `overrides` (editorconfig 4.0.3,
+  glob 15.0.8, minimatch 11.0.18; legacy 209 findings eliminated, remaining
+  5 moderate dev-chain findings resolved). Legacy OpenVPN `generateDownloadUrl`
+  endpoint (JWT in query) removed; dashboard now downloads configs via
+  `downloadClientConf` with Authorization header + blob download.
+- **Security wave 6:** server-side JWT revocation epoch persisted in Redis
+  (`token_revocation_epoch`, claim `tv`, `TokenRevocationService`) triggered
+  by admin password set/remove/reset completion and backup restore of a
+  password hash; legacy tokens without `tv` are rejected after revocation.
+  `AppContext.CONSOLE` restricted to `adminconsole.*`, `admindashboard.*` and
+  `dashboard.*` routes. Dashboard metadata narrowed: `/api/dashboard/users`
+  hides `birthday`; VPN profiles are sanitized for non-admin contexts and
+  `DASHBOARD` VPN status hides mapped port/external address/port-forwarding
+  mode; per-profile VPN device lists/errors are filtered for dashboard
+  tokens. System and Squid-error tokens remain exempt from revocation.
+  Backend suite: **2241 tests, 0 failures, 6 skipped**; certificate-validator
+  **70 tests**; UI **432 Vitest tests**; `npm audit` 0. ADR-0013.
+- **On-device verification (Debian Bookworm):** packaged `.deb`s installed
+  and upgraded/reinstalled in a systemd test container with Redis, Tor,
+  environment simulator and dummy ecosystem packages; created and renamed a
+  simulated test device (ARP pub/sub), enabled CA/HTTPS, verified services,
+  SPA assets/headers/HSTS, JWT persistence across restart, token revocation
+  in Redis, dashboard narrowing, keystore permissions, MapDB stats and Tor
+  cookie connection. Found and fixed three integration defects: Java 21
+  bytecode on Bookworm Java 17 (`java.release=17`, runtime dependency
+  `default-jre-headless`), missing `unzip` dependency for truststore
+  migration, and quoted Tor cookie authentication
+  (`AUTHENTICATE "<hex>"` → unquoted `AUTHENTICATE <hex>`). Details in
+  `docs/ON_DEVICE_VERIFICATION.md`.
+- **JUnit 4 → JUnit 5 migration:** converted 344 backend test files to JUnit 5
+  Jupiter (145 `expected` exceptions → `assertThrows`, timeouts → `@Timeout`,
+  ExpectedException/TemporaryFolder rules → `assertThrows`/`@TempDir`, Mockito
+  runners → `MockitoExtension`, message-first assertions reordered, etc.).
+  Removed JUnit 4/Vintage from POMs and Surefire config; `eblocker-parent`
+  consolidated the inherited build settings from `eblocker-top:2.4.20`
+  directly (self-contained parent, since Maven cannot remove the inherited
+  vintage plugin dependency). No tests dropped/skipped: backend **2217 tests,
+  0 failures, 6 skipped**; certificate-validator **70 tests, 0 failures**;
+  JUnit 4 API references in backend tests: 0.
+- **Dependency replacements:** Cling `2.1.2` → jUPnP `4.0.0`
+  (`org.jupnp`, `org.jupnp.support`, `org.jupnp.transport.jetty12` aligned
+  with Jetty 12.1.16); MapDB `1.0.9` → MapDB `3.1.0` for blocked-domain
+  statistics (legacy MapDB 1 file is recreated fresh once, resetting stats;
+  loader/service API migrated and tested). No Cling or MapDB 1.0.9 jars
+  remain. ADR-0011.
+- **UI cleanup/updates:** AngularJS 1.8.3, angular-translate 2.19.1,
+  express 4.22.3, body-parser 1.20.6, morgan 1.12.1, serve-favicon 2.5.1,
+  ajv 8.20.0, moment 2.31.0, jQuery 3.8.0, jQuery UI 1.14.2, lodash 4.18.1;
+  removed `angular-bootstrap`, Bower files, unused devDependencies and the
+  unused `sample` SPA; `package.json` now EUPL-1.2 / version 4.1.2; legacy
+  Karma suite 299 tests green; `npm audit` reduced from 209 to 176/177
+  findings (remaining in legacy dev toolchain/AngularJS ecosystem).
+- **Vue 3/Vite pilot:** `setup` and `advice` SPAs migrated from AngularJS to
+  Vue 3 + Vite + TypeScript (`eblocker-ui/src-vue/`) with shared typed API/
+  session, i18n formatter, hash routing, idle/system-status and hardened
+  postMessage utilities; Vite builds integrated into Gulp/Maven/`.deb`
+  (`build/setup`, `build/advice`); legacy setup/advice sources removed;
+  62 Vitest tests added, legacy Karma suite reduced to 293 tests. `npm test`
+  runs Vitest then Karma; Maven runs Gulp then `npm run build:vue`.
+- **Controlbar migration:** `controlbar` SPA migrated from AngularJS to
+  Vue 3 + Vite + TypeScript (`eblocker-ui/src-vue/controlbar/`) with parity
+  for all 13 entries/menus/dialogs, pagination/online-time logic, Tor/VPN
+  flows, PIN/user handling, pause handoff, messages, hardened postMessage
+  close and responsive CSS; 62 new Vitest tests (124 total across Vue apps),
+  legacy controlbar sources removed and Karma reduced to 233 tests. Legacy
+  bugs fixed (scoped document listeners, promise rejection/cache clearing,
+  NO_SSL persistence, guard clauses, `noopener noreferrer`, focus/keyboard
+  dialogs). Vite build/Maven/deb integration includes `build/controlbar`.
+- **Dashboard migration:** `dashboard` SPA migrated from AngularJS to Vue 3
+  + Vite + TypeScript (`eblocker-ui/src-vue/dashboard/`) with all routes
+  (`/main`, remote `/main/:deviceId`, `/console`, `/action`, `/mobileSetup`,
+  `/httpsguide`, `/logout`, `/redirect/...`, `/blocked/...` and subviews),
+  all 20 cards incl. drag/columns/collapse/polling, ADMINDASHBOARD
+  login/logout/renewal, device selection/remote handling, issue dialogs,
+  wizards, blocker/redirect pages, Chart.js 4 rendering, i18n EN/DE,
+  in-memory JWT (admin re-auth after reload), sanitized rich text/validated
+  iframes and dashboard CSP. 88 new Vitest tests (212 total); legacy
+  dashboard sources removed and Karma reduced to 143 tests.
+- **Security wave 4:** dashboard profile/global ownership checks
+  (`DashboardAccessService`, `VERIFY_PROFILE_ID`/`VERIFY_PROFILE_UPDATE`,
+  requesting-device/Tor/SSL/parent-child flags, `DENY_CHILD_ACCESS` enforced,
+  global VPN status set/delete and total-stats delete moved to
+  `admindashboard.*`, `/summary/whitelist/*` moved from public to dashboard,
+  renewal-route name fix); per-install keystore secrets
+  (`keystore-secrets.properties` 0640 `icapd:proxy`, postinst
+  `migrate-keystore-secrets` rekeys JKS transactionally with keytool env
+  passwords, registration truststore rekeyed copy, CA backup PEM
+  export/legacy JKS import). ADR-0012.
+- **Legacy keystore passwords removed from shipped config/runtime:** removed
+  `ca.keystore.password`, `icapserver.keystore.password`,
+  `parentalControl.redirect.keyStore.password`,
+  `registration.truststore.password` from `configuration.properties` and
+  `validator.pin.trustStore.password` from
+  `certificate-validator.properties` (417 config keys); `KeystoreSecrets` in
+  both modules, `ConfigurableModule` and `CertificateValidatorApp` now require
+  a valid complete `keystore-secrets.properties`/migrated truststore and fail
+  with an actionable error instead of falling back to shared passwords.
+  `migrate-keystore-secrets` retains migration-only legacy constants to rekey
+  pre-existing JKS files transactionally, persists secrets before JKS
+  replacement (crash-safe/idempotent, per-group rollback, no secrets in
+  argv/logs, non-zero exit on incomplete groups); dev helper
+  `tools/setup-dev-keystore-secrets.sh` and README local-dev setup documented.
+  Old raw-JKS HTTPS-key backups require explicit local
+  `ca.keystore.legacy.password`. Backend suite: **2247 tests, 0 failures,
+  6 skipped**; certificate-validator **73 tests** (70 baseline + 3 new),
+  0 failures. Verified on Bookworm container: fresh install, legacy-JKS
+  upgrade state and idempotent reinstall. ADR-0014.
+- **Playwright browser smoke/E2E suite:** new `eblocker-ui/e2e/` suite using
+  `playwright-core` (no browser download) with `npm run test:e2e` and
+  `npm run test:e2e:test-device` (enters the Docker network namespace for
+  `X-Forwarded-For` device attribution and SNI). 21 tests cover all five SPAs
+  over HTTP and HTTPS (assets, titles, rendered content, no console/page
+  errors), strict CSP/security headers/HSTS, JWT `tv`/revocation, token
+  context boundaries, dashboard metadata narrowing and authenticated admin
+  pages (license, devices with `Test Device`, filter, system, system status).
+  Run against `eblocker-test-device`: **21/21 passed**.
+- **Test-device license activation and offline fallback fix:** activated the
+  built-in offline fallback license on `eblocker-test-device` (`FAMLFT`,
+  features `WOL/BAS/PRO/FAM`; `setupRequired=false`, admin password disabled,
+  token epoch 2, test device preserved) using a temporary `my.eblocker.org`
+  host override and `POST /api/adminconsole/registration`
+  (`fallbackRegistration:true`); hosts restored afterwards. Admin pages were
+  verified in German with zero browser errors. Fixed the settings activation
+  wizard to send the backend's `fallbackRegistration` JSON field instead of
+  `fallback`; added 2 Vitest tests (settings activation) -> **434 at that
+  stage, 443 tests in 34 files at the next stage; final suite 454 tests in
+  35 files**, `typecheck:vue` and `build:vue` green, `npm audit` 0.
+- **UI security/a11y:** pause JWT removed from dashboard URLs (one-time
+  localStorage handoff), diagnostics/recorder downloads use authenticated
+  `$http` blob downloads, `postMessage` targets narrowed (and setup/
+  controlbar-inlay validate origin/source), zoom-blocking viewport settings
+  removed, image `alt` text and explicit button types added.
+- CI Verify workflow runs on JDK 21 + Node 24 with `./mvnw`, copies
+  `settings.xml.example` and uses `GITHUB_TOKEN` (`MAVEN_GITHUB_TOKEN`
+  fallback); release workflow validates tag vs POM version, collects `.deb`
+  assets, generates CycloneDX SBOM + SHA256SUMS, attests provenance, deploys
+  Maven artifacts and uploads release assets *(verify workflow runs)*.
+- README rewritten for prerequisites, Maven GitHub Packages auth, backend +
+  UI build/test commands, Debian Bookworm/`CHROME_BIN` notes, local dev
+  setup, and updated troubleshooting/reset recipes.
+- `eblocker-icapserver` packaging: binary resources (e.g. `*.jks`) copied
+  with ISO-8859-1 filtering; obsolete/broken dependency declarations removed
+  as part of the Java 21 update; `icapserver`/`certvalidator` service units
+  add explicit start/stop timeouts.
+- Debian maintainer scripts hardened (`set -e`, idempotent user/group,
+  dpkg-divert and logrotate setup, `systemctl daemon-reload`, iptables rules
+  backup, guarded redis-cli calls).
+- **KVM verification lifecycle/UPnP/browser findings and fixes:** verification
+  on disposable clones and dedicated labs (evidence under
+  `/var/lib/eblocker-vm/evidence/{lifecycle,lifecycle-fix,upnp,upnp-fix,ui,ui-fix,final}/`)
+  found and closed:
+  - factory-reset recovery F1/F2/F7 (`factory_reset` preserving
+    `registration-truststore.jks` via `clear-ssl-keystores`; `0644` network
+    files in `apply_network_configuration`/`DnsConfiguration`/reset; robust
+    advised-nameserver fallback to gateway/`127.0.0.1`; serial-console reset
+    markers);
+  - UPnP rejected-delete identity check, `WARN` failure logging and
+    `UserService` listener `CopyOnWriteArrayList` race;
+  - UI F2 cross-site iframe Pause handoff via origin/source-checked
+    `postMessage`, F3 offline fallback license display (`OK_UNREGISTERED`/
+    `FAMLFT`) and F5 blocked-page search gap;
+  - backup/restore round-trip, password reset across a real reboot and
+    PBKDF2 latency on throttled 1-vCPU clones were verified; residual
+    findings F3 (unsigned backup), F4 (existing passwordless-restore
+    semantics), F5 (backup API 500s) and F6 (session 500 unknown device IP)
+    and UI mobile F6 polish were documented at that stage; F3/F5/F6/UI-F6
+    were fixed in later integration and F4/SEC-30 in backup v7 (ADR-0017).
+  Suites at that stage: **2255 backend tests, 0 failures, 6 skipped**;
+  certificate-validator: **73 tests, 0 failures**; UI: **443 Vitest tests in
+  34 files** (typecheck, build, `npm audit` 0); Playwright E2E: **21/21**;
+  final integrated build: 2283 backend / 454 UI in 35 files.
+- **First integration build and main-VM upgrade (superseded by
+  `4.1.2.20261218161713`):** clean package build
+  `4.1.2.20261218144426` produced all four app `.deb`s (Java 17 class major
+  61; `eblocker-icapserver` 50,158,052 bytes, SHA-256
+  `72cbcc08…f1df2`; UI bundle contains pause/offline-license/blocked-page
+  fixes). The four app packages and updated `/var/lib/eblocker-vm/debs/SHA256SUMS`
+  were copied to the VM host; the persistent main VM was upgraded via
+  `apt-get install --reinstall` with all 10 units active/0 failed, HTTP/HTTPS
+  `/settings/` 200, `setupRequired=false`, fallback `FAMLFT`, admin password
+  disabled, token epoch 2, `VM Test Device` preserved, and
+  keystore-secrets/JKS/CA/JWT/systemkey hashes unchanged. Playwright E2E
+  passed **21/21** against the updated main VM and a focused Playwright
+  fallback-license check on `/setup/` and `/settings/#!/home/license` passed
+  with no console/page/asset errors. Evidence:
+  `/var/lib/eblocker-vm/evidence/final/`.
+- **Final integrated build with authenticated backups and UI-F6:**
+  clean package build `4.1.2.20261218161713` (Java 17 class major 61) combines
+  the backup-security backend fixes (F3/F5/F6) with UI-F6 mobile polish and
+  backup-dialog changes; all four app `.deb`s and `/var/lib/eblocker-vm/debs/SHA256SUMS`
+  were updated. Suites: **2283 backend tests** (0 failures, 6 skipped),
+  **73 certificate-validator tests**, **454 UI Vitest tests in 35 files**
+  (typecheck, build, `npm audit` 0), **Playwright E2E 21/21**. Live clone
+  verification: **65/65 API checks** and **37/37 Playwright UI checks**
+  (export password, v6 password mandatory with `includeKeys=false`, valid v6
+  restore, tampered v6 EN/DE integrity message, legacy warning/confirmation/
+  verify, F6 unknown-IP executeReset 401 and enable/disable 200). The
+  persistent main VM was upgraded via `apt-get install --reinstall` without
+  stopping/re-provisioning: all 10 units active/0 failed, HTTP/HTTPS
+  `/settings/` and `/setup/` 200, `setupRequired=false`, fallback `FAMLFT`,
+  admin password disabled, token epoch 2, `VM Test Device` preserved,
+  secrets/JKS/CA/JWT/license hashes unchanged, 20 new UI assets (combined
+  SHA-256 `283ce93e4498bb2c105b79bd25397fafb7458043b4e6143b11341401b3d141a6`),
+  E2E **21/21** and focused fallback-license check passed. Evidence:
+  `/var/lib/eblocker-vm/evidence/{backup-security,final-open-points}/`; docs
+  `VM_BACKUP_SECURITY_FIXES.md`, `VM_UI_F6_FIXES.md`, ADR-0015.
+- **Final integration with cloud-free local license, backup v7/F4 and local
+  APT:** final clean build `4.1.2.20261218170058` (Java 17 class major 61)
+  combines local FAMLFT license mode, backup format v7/F4 restore semantics,
+  UI local-license/local-update changes, jdeb version alignment and UI-F6.
+  jdeb control `Version` now equals filename version and APT version for all
+  four app `.deb`s (`4.1.2.20261218170058`; `publish.sh` validates metadata
+  instead of rewriting versions). The four packages and updated
+  `/var/lib/eblocker-vm/debs/SHA256SUMS` were published via
+  `tools/apt-server/publish.sh` (gpgv-verified, pool bytes match SHA256SUMS,
+  container healthy on 18090, port 18080 free). The persistent main VM was
+  upgraded with normal APT (`apt-get update && apt-get install -y` of the four
+  packages, exit 0): installed versions `4.1.2.20261218170058`, all 10 units
+  active/0 failed, HTTP/HTTPS `/settings/` and `/setup/` 200,
+  `setupRequired=false`, localMode true, `OK_UNREGISTERED`/`FAMLFT`, update
+  status enabled, password disabled, token epoch 2, `VM Test Device`
+  preserved, keystore-secrets/JKS/CA/JWT/license hashes unchanged;
+  `apt-get --just-print dist-upgrade` 0 upgraded. Suites: **2314 backend
+  tests** (0 failures, 6 skipped), **73 certificate-validator tests**, **462
+  UI Vitest tests in 35 files** (typecheck/build, `npm audit` 0), **Playwright
+  E2E 21/21**, focused main-VM license/update UI 18/18. Fresh KVM clone:
+  cloud domains mapped to `127.0.0.1` + registration/ProductInfo/license
+  files removed -> auto-provisioned `OK_UNREGISTERED`/`FAMLFT`/localMode,
+  no cloud/license-server journal entries, no license files recreated, UI
+  18/18 EN + 18/18 DE, v7/F4 API 63/63 and v7 backup UI 15/15, APT client
+  configure/download (SHA-256 match)/upgrade/idempotent dist-upgrade. Evidence:
+  `/var/lib/eblocker-vm/evidence/final-all/`; docs `LOCAL_LICENSE.md`,
+  `APT_SERVER.md`, ADR-0016/0017.
+- **UI-driven update flow verified end-to-end (test-only build):** a clean
+  build from unchanged HEAD `c0ee3e62` produced test packages
+  `4.1.2.20261218172423` (class major 61, control versions == filenames), which
+  were temporarily published with the 4 external packages to the local APT
+  repository (candidates 172423, gpgv OK). On a fresh KVM clone at installed
+  `4.1.2.20261218170058`, the Settings update page (`/settings/#!/home/update`)
+  showed OS 4.1.2, local license and automatic updates enabled; **Check now**
+  returned the four updateable app packages (`eblocker-baseconfig`,
+  `-certificate-validator`, `-icapserver`, `-ui`) and UI showed **Update now** +
+  `4 updates available`; confirming **Start update** started
+  `eblocker-updater.service`, whose logs show `apt-get update` from
+  `http://10.0.2.2:18090/eblocker` and `dist-upgrade` upgrading all four
+  packages (install log 3706 bytes, errors log 0 bytes). The icapserver
+  postinst created `/run/reboot-required`; `eblocker-reboot.service` rebooted
+  the VM (boot ID `2811481d…` → `6a56c962…`, HTTP downtime 25.73 s). After
+  reboot all four packages were `4.1.2.20261218172423`, `--just-print
+  dist-upgrade` reported 0 upgraded, `/run/reboot-required` was absent,
+  `eblocker-updater`/`eblocker-reboot` inactive, all other units active/0
+  failed, HTTP/HTTPS 200, local license/`OK_UNREGISTERED`/`FAMLFT`/localMode
+  and `VM Test Device` preserved, passwordRequired=false, epoch 2, all
+  secret/JKS/CA/JWT/truststore hashes byte-identical, icapserver journal clean
+  of errors/warnings/cloud calls; post-reboot UI **Check now** showed
+  `No updates available` (16/16 checks, no console/CSP/page errors) and clone
+  Playwright E2E passed 21/21. The APT repository was reset to
+  `/var/lib/eblocker-vm/debs` (final candidates `4.1.2.20261218170058`, 8
+  packages, gpgv OK, pool matches SHA256SUMS); main VM `apt-get update` +
+  `--just-print dist-upgrade` reported 0 upgraded with state/units unchanged.
+  Clone, overlay, tunnel and `/var/lib/eblocker-vm/update-test` were removed;
+  evidence `/var/lib/eblocker-vm/evidence/update-flow/`. The test build is not
+  a release; final remains `4.1.2.20261218170058` (tests 2314/73/462/21).
+- **Local APT server directory listing:** added persistent
+  `tools/apt-server/nginx.conf` (mounted read-only at
+  `/etc/nginx/conf.d/default.conf` by `setup-server.sh`; validated/readable
+  check, `EBLOCKER_APT_NGINX_CONF` override). Root `/` returns `302 /eblocker/`
+  and `/eblocker` returns `301 /eblocker/`; `/eblocker/` serves an HTML
+  autoindex listing (`charset utf-8`, `autoindex_exact_size off`,
+  `autoindex_localtime on`, `absolute_redirect off` for correct relative
+  redirects behind ports/reverse proxies) with `dists/`, `pool/`,
+  `eblocker-apt.asc`, `eblocker-apt.gpg`; all other paths return 404 (no
+  "Welcome to nginx" page, nothing outside the repository exposed). Verified
+  direct on `127.0.0.1:18090` and `10.0.17.83:18090`, via reverse proxy
+  `https://apt-eblocker.clawsucht.eu/` (temporary `/etc/hosts` entry,
+  removed afterwards) including isolated `apt-get update`/simulated install of
+  `eblocker-ui 4.1.2.20261218170058`, on the main VM (`InRelease` 200,
+  `apt-get update`, candidate/installed final, 0 dist-upgrade), and by a
+  repeated idempotent `setup-server.sh` run (`0.0.0.0:18090`, healthy, repo
+  unchanged: 8 packages, gpgv OK, candidates `4.1.2.20261218170058`). Evidence:
+  `/var/lib/eblocker-vm/evidence/apt-server/26`–`34-*`.
+
+### Fixed
+
+- **Large encrypted filter caches failed to load with Jackson 2.16:**
+  `eblocker-crypto 2.9.8` (dependency bump in `eblocker-parent`; local
+  `eblocker-crypto` commit `fe4bb98`) configures
+  `JSONCryptoHandler`'s mapper with a raised
+  `StreamReadConstraints.maxStringLength`, so encrypted EasyList/EasyPrivacy
+  filter caches (>20 MB base64 `v` string, e.g. 43 MB/39 MB) decrypt and load
+  instead of logging `failed to load` with `StreamConstraintsException` and
+  re-parsing all lists for ~2 minutes on every boot. Verified with a new
+  >20 MB payload test in `JSONCryptoHandlerTest` (crypto 54 tests),
+  `FilterManagerTest` (8 tests) and on-image cache reload (0 `failed to
+  load`, `FilterManager/init` ~1.7 s cache load on VM 106 / 27.6 s on the
+  3 GiB QEMU image test).
+
+- Removed committed Maven `settings.xml` with PAT and `.mvn/maven.config`
+  (`-s settings.xml`); credentials are supplied via environment variables
+  and `settings.xml.example`. **Operational follow-up:** revoke the old PAT
+  and consider history cleanup (see ADR-0007 / SECURITY.md).
+- Hardened `/opt/eblocker-icap/keys` packaging: top-level 0750
+  `icapd:proxy`, `keys/ssl` 2750 setgid `icapd:proxy`, `keys/mobile*` 0700
+  `icapd:icapd`, direct secret files normalized to 0600 by postinst;
+  `icapserver` `UMask=0027`, `certvalidator` `UMask=0077`; `certvalidatord`
+  added to `proxy` (Squid/certvalidator access verified in package layout;
+  verify on real appliance after upgrade).
+- `/recorder/results/csv` now requires an admin-console token instead of
+  being publicly routed.
+- Static UI responses now include `X-Content-Type-Options: nosniff` and
+  `X-Frame-Options: SAMEORIGIN` (omitted for framed `controlbar/` and
+  `advice/` paths); `Referrer-Policy: same-origin` retained.
+- Certificate validator: SSRF-safe OCSP/CRL URL policy (HTTP(S) + public
+  addresses only, private ranges rejected), redirects disabled, bounded CRL
+  16 MiB / OCSP 1 MiB responses, and validation cache keyed by the full
+  certificate chain.
+- Tor control cookie authentication now sends unquoted `AUTHENTICATE <hex>`
+  (previously quoted hex was rejected by Tor with `515 Wrong length on
+  authentication cookie`); verified on a packaged Bookworm device.
+- Packaged services run on Debian Bookworm's OpenJDK 17: bytecode compiles
+  with `--release 17` (build toolchain remains JDK 21), packages depend on
+  `default-jre-headless`, and `unzip` is declared for the postinst
+  registration-truststore migration.
+- Bearer tokens issued before an admin password change, reset or password
+  restore are rejected (`401 error.token.invalid`) via a persisted Redis
+  revocation epoch (`tv` claim).
+- Factory reset no longer deletes the per-install
+  `registration-truststore.jks`; `/etc/resolv.conf`/`/etc/network/interfaces`
+  are restored/installed `0644`; an unreadable/empty nameserver list falls
+  back to the gateway or `127.0.0.1` instead of `IndexOutOfBoundsException`;
+  reset progress is visible on serial consoles (F1/F2/F7).
+- UPnP `DeletePortMapping` failures are no longer treated as success due to
+  object identity comparison, are logged at `WARN`, and `UserService`
+  listener notifications no longer risk `ConcurrentModificationException`.
+- UI cross-site iframe Pause handoff works with partitioned storage via a
+  same-origin `postMessage` handshake; offline fallback `OK_UNREGISTERED`/
+  `FAMLFT` licenses render correctly in setup/admin (EN/DE); blocked-page
+  search sits below the card without the large empty gap (UI F2/F3/F5).
+- **Backup API error handling (F5):** export requires a non-empty password
+  and `passwordRequired=true`; malformed/empty/truncated uploads,
+  unsupported versions, bad/missing passwords, integrity failures and
+  unsigned legacy archives map to HTTP 400 with specific error keys instead
+  of HTTP 500; real I/O errors remain 500.
+- **Unknown device-IP session handling (F6):** password reset/execute and
+  enable/disable use the HTTP request IP via
+  `ControllerUtils.getRequestIPAddress` instead of throwing for unknown
+  session/device IPs after a restore cleared device IPs; `SecurityService`
+  rate-limit/event handling is null-safe.
+- **UI-F6 mobile polish and backup-dialog contract:** advice mobile heading
+  wrap, settings header wrapping, 44 px touch targets and mobile CLS
+  (0.1146→0, clipped titles 4→0, small targets 71→0); export dialogs always
+  require a verified password; signed (v6/v7) import keeps the password
+  mandatory even with `includeKeys=false`; legacy backups show a
+  warning/confirmation before `allowUnsigned=true`; new EN/DE messages for
+  `password_required`, `invalid_password`, `integrity_failed` and
+  `unsigned_backup`.
+- **Cloud-free local FAMLFT license and updates without cloud/license
+  certificate:** default `registration.cloud.enabled=false`,
+  `LocalLicenseService`/controller auto-provision `OK_UNREGISTERED` +
+  `ProductInfo` `FAMLFT` (`WOL,BAS,PRO,FAM`) with `setupRequired=false` and
+  no cloud registration/TOS/product/availability/upgrade/upsell/revocation
+  calls; `DeviceRegistrationLicenseStateImpl.checkCertificate()` returns OK
+  locally; `DebianUpdater` accepts `OK_UNREGISTERED`/runs without
+  `license.{cert,key}`; update scripts guard missing license files (and pass
+  shellcheck); UI shows local license (LicensePage/Setup LicenseStatus/
+  ActivationView/UpdatePage/NotLicensedView) without activation, reset or
+  upsell actions. Verified on fresh clone with cloud domains mapped to
+  `127.0.0.1` and main VM via APT (ADR-0016).
+- **Backup v7/F4 and UI:** export format v7 uses random-salt
+  PBKDF2-HmacSHA256 (120,000 iterations, 32-byte salt) with domain-separated
+  auth/encryption keys, AES-256-GCM per value (12-byte IV, 128-bit tag) and
+  manifest-bound `Backup-Auth-*`/`Backup-Encryption-*` metadata; v6 remains
+  readable, legacy v1–v5 still needs explicit `allowUnsigned=true`.
+  Passwordless-backup restore now deletes the current admin password and
+  always revokes tokens (epoch advances); v7 export/verify/import and error
+  messages verified in API/UI (63/63 API + 15/15 Playwright checks; ADR-0017).
+- **jdeb control versions aligned with build-qualified filenames:**
+  `eblocker-parent` defines `build.timestamp=${maven.build.timestamp}` and all
+  four control templates use `Version: [[version]].[[build.timestamp]]`;
+  clean builds produce `dpkg-deb -f Version` == filename version ==
+  `4.1.2.<timestamp>`. `publish.sh` validates this invariant and no longer
+  rewrites `Packages` versions; `eblocker-icapserver` dependency
+  `eblocker-certificate-validator (>= 1.10)` still satisfied.
+
+### Security
+
+- **Password reset boot proof:** reset tokens now store the kernel boot ID
+  (`BootIdProvider`, `/proc/sys/kernel/random/boot_id`); `executeReset`
+  rejects same-boot or legacy/no-boot-ID tokens with
+  `error.password.reset.reboot.required` until the device has rebooted.
+  Auto-update pause/restore, 15-minute expiry and `cancelReset` behavior are
+  preserved. *Caveat:* fallback boot ID is a process-start UUID when the
+  kernel file is unreadable, so a service restart could satisfy the check on
+  such systems *(verify on target hardware)*.
+- **Password/PIN hashing upgraded:** PBKDF2-HMAC-SHA256 with 600,000
+  iterations, 32-byte salt/key, versioned encoding and constant-time
+  comparison; legacy PBKDF2-HMAC-SHA1 (3 iterations) hashes still verify and
+  are transparently rehashed after successful admin login or PIN check
+  *(verify login/PIN latency on slow hardware)*.
+- **Authenticated configuration backups (v6, F3):** backup format v6 adds
+  `Backup-Auth-*` manifest metadata and an HMAC-SHA256 over canonical
+  manifest attributes plus all archive entries in order, using a key derived
+  with PBKDF2WithHmacSHA256 (120,000 iterations, random 32-byte salt) and a
+  key-check to distinguish wrong password from tampering. Verification runs
+  before any provider; tampered entries/manifest return 400
+  `integrity_failed`, wrong/missing password returns 400
+  `invalid_password`/`password_required`; v6 always requires a password
+  (also with `includeKeys=false`, which skips key providers via `null`
+  `CryptoService` and preserves key/CA hashes). Legacy v1–v5 backups are
+  rejected by default (`unsigned_backup`) and accepted only with explicit
+  `allowUnsigned=true` (WARN log + UI confirmation); legacy archives carrying
+  auth attributes are rejected (`integrity_failed`). Design: ADR-0015,
+  `VM_BACKUP_SECURITY_FIXES.md`. (SEC-30 and F4, open at the v6 stage, are
+  fixed in backup v7/F4 below.)
+- **Backup format v7 and F4 restore semantics (SEC-30/SEC-24):** export now
+  writes `eBlocker-Backup-Version: 7` with `Backup-Auth-*` (HmacSHA256,
+  PBKDF2WithHmacSHA256, 120,000 iterations, random 32-byte salt, 32-byte MAC,
+  key-check) and `Backup-Encryption-*` (`AES-256-GCM`, same KDF/iterations/
+  salt) metadata; `BackupCryptoService` encrypts each provider value with a
+  fresh 12-byte IV and 128-bit GCM tag; HMAC covers canonical manifest
+  including encryption metadata and all entries; auth/encryption keys are
+  domain-separated HMAC-SHA256 outputs. v6 archives remain readable via the
+  v6/CryptoService path; legacy v1–v5 requires explicit `allowUnsigned=true`.
+  `GeneralSettingsBackupProvider.restoreBackup()` deletes the console
+  password when the backup has no password hash and calls `revokeAll()`
+  unconditionally, so restoring a passwordless backup clears the admin
+  password and invalidates all tokens (live clone epoch 3→4→5, password
+  cleared, old token 401, fresh token tv=5). Design: ADR-0017,
+  `VM_BACKUP_SECURITY_FIXES.md` §6.
+- **Cloud registration/license dependency removed in default mode
+  (SEC-31):** local FAMLFT mode is default (`registration.cloud.enabled=false`),
+  auto-provisions fresh/reset devices, skips all cloud registration/TOS/
+  product/availability/upgrade/upsell/revocation calls and license-certificate
+  checks, allows updates without `license.{cert,key}`, and adds the signed
+  local APT repository (no license certificate; `InRelease` gpgv-verified).
+  Explicit cloud opt-in remains; Mobile/DynDNS/Doctor are the only remaining
+  cloud touchpoints. Design: ADR-0016, `LOCAL_LICENSE.md`, `APT_SERVER.md`.
+- **Client-IP spoofing fixed:** `X-Forwarded-For` is honored only when the
+  direct peer is in `http.trusted.proxies` (default `127.0.0.0/8, ::1`);
+  otherwise the socket address is used. Covers login penalty, dashboard
+  authorization and audit IPs.
+- **Token log leakage fixed:** `SecurityProcessor` no longer logs
+  `Authorization` header values at debug level.
+- **Decompression DoS bounded:** ICAP response decompression is capped by
+  `icap.decompression.max.bytes` (default 16 MiB).
+- **Remaining risk tracked in `docs/SECURITY_AUDIT.md`:** legacy raw-JKS
+  backup restore requiring explicit local legacy password, legacy
+  `allowUnsigned=true` opt-in for unauthenticated v1–v5 backups, explicit cloud
+  opt-in and remaining cloud touchpoints Mobile/DynDNS/Doctor, legacy
+  long-lived Squid-error/system tokens (exempt from revocation), accepted
+  global dashboard metadata, production APT transport/key protection, fork
+  maintenance, and diagnostics privacy. F3/F4/F5/F6, UI-F6, SEC-30 (v7
+  AES-256-GCM/random-salt KDF) and SEC-31 (cloud-free local license/APT) were
+  fixed and live-verified (SEC-23/24/25/26/29/30/31); only external
+  CI/hardware/PAT/full-UI-updater items remain. **No secret values are
+  included in this changelog or docs.**
+
+### Removed
+
+- Committed `settings.xml` and `.mvn/maven.config` from the repository tree
+  (old PAT must be revoked externally).
+
+## [4.1.2] — baseline
+
+Baseline release state before the modernization/phase-1 work (as recorded
+in the Maven POMs and `README.md`/docs at the start of this effort). Earlier
+release history is not reconstructed in this file.
+
+- Java 11 / Node 16 / jdeb 1.3 build baseline; backend + UI + certificate
+  validator + baseconfig modules at version `4.1.2`.
+- UI: AngularJS 1.8.2 SPAs (dashboard, settings, setup, controlbar, advice,
+  sample) with Gulp/Browserify/Karma.
+- Existing documentation: root `README.md`, `eblocker-ui/README.md`,
+  minimal `eblocker-icapserver/readme.md`, `LICENSE.md` (EUPL-1.2).
+- Existing CI workflows (`verify.yml`, `deployPackage.yml`) built on Java
+  11; prior `settings.xml`/`.mvn/maven.config` contained committed
+  credentials (removed in Unreleased).

@@ -1,0 +1,11 @@
+=== package versions pre/post ===
+pre: 4.1.2 (control) / jar 20261218161713
+post: 4.1.2.20261218170058 for baseconfig/certvalidator/icapserver/ui
+=== hashes/perms diff (empty means identical) ===
+IDENTICAL
+=== UI asset hashes ===
+htdocs_assets:
+count=20
+combined_sha256=90e69f7eefcf75ab77f12e4f5f08bf8402630b5c73c209ec879bd9c399bd783d
+count=20
+combined_sha256=47ed99cbdfff4dac376425675f87888c53d3266dd9057c3b8d7d43325e000360

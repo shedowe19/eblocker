@@ -1,0 +1,187 @@
+eBlocker VM verification evidence
+Generated: 2026-12-18T10:58:32Z
+
+===== Host / QEMU =====
+eblocker-vm: running (pid 742230)
+  disk:          /var/lib/eblocker-vm/disks/eblocker-vm.qcow2
+  serial socket: /var/lib/eblocker-vm/run/serial.sock
+  serial log:    /var/lib/eblocker-vm/logs/serial.log
+  SSH:           eblocker@127.0.0.1:22022
+  HTTP:          http://127.0.0.1:23000/
+  HTTPS:         https://127.0.0.1:23443/
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+file format: qcow2
+virtual size: 40 GiB (42949672960 bytes)
+disk size: 1.35 GiB
+backing file: /var/lib/eblocker-vm/images/debian-12-genericcloud-amd64.qcow2
+backing file format: qcow2
+crw-rw---- 1 root kvm 10, 232 18. Dez 11:57 /dev/kvm
+
+===== Guest: virtualization, OS, kernel, networking =====
+systemd-detect-virt: kvm
+Model name:                              AMD Ryzen 7 7700 8-Core Processor
+BIOS Model name:                         pc-i440fx-10.0  CPU @ 2.0GHz
+Virtualization:                          AMD-V
+Hypervisor vendor:                       KVM
+OS: Debian GNU/Linux 12 (bookworm)
+kernel: 6.1.0-59-cloud-amd64
+hostname: eblocker-vm
+cmdline: BOOT_IMAGE=/boot/vmlinuz-6.1.0-59-cloud-amd64 root=PARTUUID=30da5cb0-52c1-44b5-a826-a7958e6f6a33 ro net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0
+--- ip -br link
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
+eth0             UP             52:54:00:eb:10:01 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+--- ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 169.254.93.109/32 139.59.206.208/32 fec0::5054:ff:feeb:1001/64 fe80::5054:ff:feeb:1001/64 
+--- /etc/network/interfaces
+source /etc/network/interfaces.d/*
+auto lo
+iface lo inet loopback
+auto eth0
+iface eth0 inet dhcp
+--- network units
+active
+active
+enabled
+enabled
+--- networkd/resolved
+inactive
+inactive
+--- resolv.conf
+nameserver 127.0.0.1
+
+===== Installed packages =====
+default-jre-headless             2:1.17-74                    amd64
+eblocker-baseconfig              4.1.2                        all
+eblocker-certificate-validator   4.1.2                        all
+eblocker-coredns                 0.9-3                        amd64
+eblocker-icapserver              4.1.2                        all
+eblocker-network-tools           2.4.4                        amd64
+eblocker-squid                   7.2-2                        amd64
+eblocker-squid-common            7.2-2                        all
+eblocker-ui                      4.1.2                        all
+isc-dhcp-client                  4.4.3-P1-2                   amd64
+openjdk-17-jre-headless:amd64    17.0.21.1+2-1~deb12u1        amd64
+redis-server                     5:7.0.15-1~deb12u10          amd64
+tor                              0.4.9.11-0+deb12u1           amd64
+tor-geoipdb                      0.4.9.11-0+deb12u1           all
+
+===== Real binaries and versions =====
+Squid Cache: Version 7.2
+Service Name: squid
+Debian GNU/Linux 12 (bookworm)
+
+2026/12/18 11:58:32 [INFO] Successfully updated config. Notifying CoreDNS...
+CoreDNS-1.11.3
+linux/amd64, go1.22.5, 
+total 80
+-rwxr-xr-x 1 root root  18768 Aug 22  2023 arp_read
+-rwxr-xr-x 1 root root  23000 Aug 22  2023 arp_write
+-rwxr-xr-x 1 root root  18904 Aug 22  2023 dhcp_discover
+-rwsr-x--- 1 root icapd 14576 Aug 22  2023 script_wrapper
+/opt/eblocker-network/bin/arp_read:         ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, stripped
+/opt/eblocker-network/bin/arp_write:        ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, stripped
+/opt/eblocker-network/bin/dhcp_discover:    ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, stripped
+/opt/eblocker-network/bin/script_wrapper:   setuid ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, stripped
+/opt/eblocker-coredns/bin/eblocker-coredns: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=WuN2J6ICjxykX7Bbc7_-/0qmLUrvLUCICYNBJXcX3/bKhn7MM06hBMuE_PytQF/356Dl6NJHbddqzB-rLZO, stripped
+/usr/sbin/squid:                            ELF 64-bit LSB pie executable, x86-64, version 1 (GNU/Linux), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, stripped
+script_wrapper setuid/group: -rwsr-x--- root:icapd
+squid package source version: 7.2-2
+
+===== Systemd units =====
+squid                active=active   enabled=enabled
+eblocker-coredns     active=active   enabled=enabled
+certvalidator        active=active   enabled=enabled
+icapserver           active=active   enabled=enabled
+redis-server         active=active   enabled=enabled
+tor@eblocker         active=active   enabled=enabled
+arpread              active=active   enabled=enabled
+arpwrite             active=active   enabled=enabled
+networking           active=active   enabled=enabled
+ssh                  active=active   enabled=enabled
+--- failed units
+--- isc-dhcp-server (managed by eBlocker; DHCP server disabled by default)
+isc-dhcp-server enabled=isc-dhcp-server.service is not a native service, redirecting to systemd-sysv-install.
+Executing: /lib/systemd/systemd-sysv-install is-enabled isc-dhcp-server
+disabled active=inactive
+
+===== Listening ports =====
+tcp LISTEN *:3000 users:(("java",pid=770,fd=127))
+tcp LISTEN *:3128 users:(("squid",pid=991,fd=14),("squid",pid=990,fd=14),("squid",pid=989,fd=13))
+tcp LISTEN *:3130 users:(("squid",pid=991,fd=16),("squid",pid=990,fd=16),("squid",pid=989,fd=14))
+tcp LISTEN *:3443 users:(("java",pid=770,fd=184))
+tcp LISTEN *:5300 users:(("eblocker-coredn",pid=634,fd=8))
+tcp LISTEN *:8080 users:(("squid",pid=991,fd=26),("squid",pid=990,fd=26),("squid",pid=989,fd=15))
+tcp LISTEN 0.0.0.0:22 users:(("sshd",pid=619,fd=3))
+tcp LISTEN 127.0.0.1:6379 users:(("redis-server",pid=602,fd=6))
+tcp LISTEN 127.0.0.1:9051 users:(("tor",pid=644,fd=10))
+tcp LISTEN [::1]:6379 users:(("redis-server",pid=602,fd=7))
+tcp LISTEN [::]:22 users:(("sshd",pid=619,fd=4))
+tcp LISTEN [::ffff:127.0.0.1]:7443 users:(("java",pid=591,fd=29))
+udp UNCONN *:5300 users:(("eblocker-coredn",pid=634,fd=10))
+
+===== eBlocker runtime state =====
+setup/info: {"setupRequired":false,"registrationAvailable":true}
+registration: {'registrationState': 'OK_UNREGISTERED', 'deviceName': 'eBlocker VM', 'licenseType': 'NONE', 'productInfo': {'productId': 'FAMLFT', 'productName': 'eBlocker Family Lifetime (Cube)', 'productFeatures': ['WOL', 'BAS', 'PRO', 'FAM']}}
+admin token: {'appContext': 'ADMINCONSOLE', 'passwordRequired': False}
+ssl enabled: true
+certs ready: true
+ProductInfo:0: {"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]}
+token_revocation_epoch: 2
+consolePassword exists: 0
+test device: VM Test Device ip=10.0.2.50 ssl=true
+hosts my.eblocker.org override: 0
+--- registration.properties (selected)
+licenseType=NONE
+registrationState=OK_UNREGISTERED
+deviceName=eBlocker VM
+--- key/secret file permissions
+drwxr-x--- 4 icapd proxy 4096 Dec 18 11:57 /opt/eblocker-icap/keys
+drwxr-s--- 2 icapd proxy 4096 Dec 18 11:53 /opt/eblocker-icap/keys/ssl
+-rw------- icapd icapd /opt/eblocker-icap/keys/jwt-signing.key
+-rw-r----- icapd proxy /opt/eblocker-icap/keys/keystore-secrets.properties
+   
+/opt/eblocker-icap/keys/ssl/:   
+total   
+-rw-r----- icapd proxy eblocker.cert
+-rw-r----- icapd proxy eblocker.jks
+-rw-r----- icapd proxy eblocker.key
+-rw-r----- icapd proxy icapserver.jks
+-rw-r----- icapd proxy parentControlRedirect.jks
+-rw-r----- icapd proxy registration-truststore.jks
+
+===== CoreDNS and DNS resolution =====
+2606:4700:10::6814:179a example.com
+2606:4700:10::ac42:93f3 example.com
+DNS 127.0.0.1:5300 example.com: rcode=0 answers=2
+DNS 127.0.0.1:5300 eblocker.box: rcode=0 answers=1
+
+===== Real Squid -> ICAP -> certvalidator path (test device 10.0.2.50) =====
+HTTP via Squid :8080 from 10.0.2.50: HTTP 200, 8468 bytes, 5.583301s
+HTTPS ssl_bump verified with eBlocker CA: HTTP 200, 8480 bytes, 0.958993s
+TLS peer issuer seen through Squid: CN=eBlocker - eBlocker VM - 2026/12/18
+certvalidator connections logged this boot: 15
+
+===== Log check (current boot) =====
+--- eblocker-system.log warnings/errors excluding known list-data gaps:
+2026-12-18T11:57:24,071 squid_reconfigure: Squid was not running...starting it
+--- known environment/list gaps (counts):
+missing easylist filter files: 10
+placeholder malware-list warnings: 2
+--- certvalidator log warnings/errors: 0
+--- tor: 1 bootstrap-done line(s) this boot
+
+===== Host-forwarded HTTP / HTTPS checks =====
+HTTP  /setup/       200 text/html; charset=UTF-8
+HTTP  /advice/      200 text/html; charset=UTF-8
+HTTP  /controlbar/  200 text/html; charset=UTF-8
+HTTP  /dashboard/   200 text/html; charset=UTF-8
+HTTP  /settings/    200 text/html; charset=UTF-8
+HTTPS /setup/       200 text/html; charset=UTF-8
+HTTPS /advice/      200 text/html; charset=UTF-8
+HTTPS /controlbar/  200 text/html; charset=UTF-8
+HTTPS /dashboard/   200 text/html; charset=UTF-8
+HTTPS /settings/    200 text/html; charset=UTF-8
+
+===== SSH via helper =====
+SSH login ok: eblocker@eblocker-vm 6.1.0-59-cloud-amd64

@@ -1,0 +1,88 @@
+=== 2026-12-18T17:07:35+01:00 visual-check full UI package ===
+[visual] http desktop setup: ok http://127.0.0.1:13301/setup/
+[visual] http desktop advice: ok http://127.0.0.1:13301/advice/
+[visual] http desktop controlbar: ok http://127.0.0.1:13301/controlbar/
+[visual] http desktop dashboard: ok http://127.0.0.1:13301/dashboard/
+[visual] http desktop settings: ok http://127.0.0.1:13301/settings/#!/home/license
+[visual] http desktop admin-license: ok http://127.0.0.1:13301/settings/#!/home/license
+[visual] http desktop admin-devices: ok http://127.0.0.1:13301/settings/#!/devices/list
+[visual] http desktop admin-filter: ok http://127.0.0.1:13301/settings/#!/filter
+[visual] http desktop admin-system: ok http://127.0.0.1:13301/settings/#!/system
+[visual] http desktop admin-system-status: ok http://127.0.0.1:13301/settings/#!/system/status
+[visual] http desktop admin-system-backup: ok http://127.0.0.1:13301/settings/#!/system/backup
+[visual] http desktop admin-system-reset: ok http://127.0.0.1:13301/settings/#!/system/reset
+[visual] http mobile setup: ok http://127.0.0.1:13301/setup/
+[visual] http mobile advice: ok http://127.0.0.1:13301/advice/
+[visual] http mobile controlbar: ok http://127.0.0.1:13301/controlbar/
+[visual] http mobile dashboard: ok http://127.0.0.1:13301/dashboard/
+[visual] http mobile settings: ok http://127.0.0.1:13301/settings/#!/home/license
+[visual] http mobile admin-license: ok http://127.0.0.1:13301/settings/#!/home/license
+[visual] http mobile admin-devices: ok http://127.0.0.1:13301/settings/#!/devices/list
+[visual] http mobile admin-filter: ok http://127.0.0.1:13301/settings/#!/filter
+[visual] http mobile admin-system: ok http://127.0.0.1:13301/settings/#!/system
+[visual] http mobile admin-system-status: ok http://127.0.0.1:13301/settings/#!/system/status
+[visual] http mobile admin-system-backup: ok http://127.0.0.1:13301/settings/#!/system/backup
+[visual] http mobile admin-system-reset: ok http://127.0.0.1:13301/settings/#!/system/reset
+[visual] https desktop setup: ok https://eblocker.box:13744/setup/
+[visual] https desktop advice: ok https://eblocker.box:13744/advice/
+[visual] https desktop controlbar: ok https://eblocker.box:13744/controlbar/
+[visual] https desktop dashboard: ok https://eblocker.box:13744/dashboard/
+[visual] https desktop settings: ok https://eblocker.box:13744/settings/#!/home/license
+[visual] https desktop admin-license: ok https://eblocker.box:13744/settings/#!/home/license
+[visual] https desktop admin-devices: ok https://eblocker.box:13744/settings/#!/devices/list
+[visual] https desktop admin-filter: ok https://eblocker.box:13744/settings/#!/filter
+[visual] https desktop admin-system: ok https://eblocker.box:13744/settings/#!/system
+[visual] https desktop admin-system-status: ok https://eblocker.box:13744/settings/#!/system/status
+[visual] https desktop admin-system-backup: ok https://eblocker.box:13744/settings/#!/system/backup
+[visual] https desktop admin-system-reset: ok https://eblocker.box:13744/settings/#!/system/reset
+[visual] https mobile setup: ok https://eblocker.box:13744/setup/
+[visual] https mobile advice: ok https://eblocker.box:13744/advice/
+[visual] https mobile controlbar: ok https://eblocker.box:13744/controlbar/
+[visual] https mobile dashboard: ok https://eblocker.box:13744/dashboard/
+[visual] https mobile settings: ok https://eblocker.box:13744/settings/#!/home/license
+[visual] https mobile admin-license: ok https://eblocker.box:13744/settings/#!/home/license
+[visual] https mobile admin-devices: ok https://eblocker.box:13744/settings/#!/devices/list
+[visual] https mobile admin-filter: ok https://eblocker.box:13744/settings/#!/filter
+[visual] https mobile admin-system: ok https://eblocker.box:13744/settings/#!/system
+[visual] https mobile admin-system-status: ok https://eblocker.box:13744/settings/#!/system/status
+[visual] https mobile admin-system-backup: ok https://eblocker.box:13744/settings/#!/system/backup
+[visual] https mobile admin-system-reset: ok https://eblocker.box:13744/settings/#!/system/reset
+[visual] wrote /var/lib/eblocker-vm/evidence/ui-f6/json/ui-f6-visual.json (48 targets, 0 failed)
+VISUAL_EXIT=0
+=== 2026-12-18T17:08:57+01:00 iframe-check ===
+[iframe] standalone desktop http
+[iframe] standalone mobile http
+[iframe] inlay http
+[iframe] standalone desktop https
+[iframe] standalone mobile https
+[iframe] inlay https
+[iframe] wrote /var/lib/eblocker-vm/evidence/ui-f6/json/interactive-iframe.json; checks=80, failed=0
+IFRAME_EXIT=0
+=== 2026-12-18T17:10:00+01:00 pause-check ===
+[pause] wrote /var/lib/eblocker-vm/evidence/ui-f6/json/pause-handoff.json
+[pause] topLevel: [{"name":"top-level-pause-sets-backend","passed":true,"details":{"pausing":297,"pausingAllowed":true}},{"name":"top-level-dashboard-shows-paused","passed":true,"details":"Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE"},{"name":"top-level-stop-clears-pause","passed":true,"details":{"pausing":0,"pausingAllowed":true}}]
+[pause] crossSiteHttp: [{"name":"cross-site-pause-handoff-reaches-dashboard","passed":true,"details":{"status":{"pausing":297,"pausingAllowed":true},"popupUrl":"http://127.0.0.1:13301/dashboard/#!/main?anchor=PAUSE","pauseCard":"Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE","handoffInFrame":"present"}},{"name":"cross-site-dashboard-shows-paused-card","passed":true,"details":"Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE"}]
+PAUSE_EXIT=0
+=== 2026-12-18T17:10:08+01:00 f3-license-check ===
+[f3] checks=10 failed=0
+[f3] setup row: eBlocker license: eBlocker Family Lifetime (Offline activation) | admin labels: ["License Type","Activation Status","Product","Licensed features","Device Name"] values: ["eBlocker Family","Offline activated","eBlocker Family Lifetime (Cube)","WOL, BAS, PRO, FAM","eBlocker VM"]
+F3_EXIT=0
+=== 2026-12-18T17:10:14+01:00 blocked-check ===
+[blocked] http desktop blocked-ads-trackers: ok
+[blocked] http desktop blocked-malware: ok
+[blocked] http desktop blocked-whitelisted: ok
+[blocked] http desktop access-denied-time: ok
+[blocked] http desktop access-denied-domain: ok
+[blocked] http mobile blocked-ads-trackers: ok
+[blocked] http mobile blocked-malware: ok
+[blocked] http mobile blocked-whitelisted: ok
+[blocked] http mobile access-denied-time: ok
+[blocked] http mobile access-denied-domain: ok
+[blocked] https desktop blocked-ads-trackers: ok
+[blocked] https desktop access-denied-domain: ok
+[blocked] wrote /var/lib/eblocker-vm/evidence/ui-f6/json/blocked-pages.json
+BLOCKED_EXIT=0
+=== 2026-12-18T17:11:01+01:00 measure-gap ===
+desktop {"viewport":{"w":1280,"h":900},"card":{"top":90,"bottom":373.9375,"height":283.9375},"wizardPage":{"top":66,"bottom":389.9375,"height":323.9375},"search":{"top":389.9375,"bottom":674.46875,"height":284.53125},"gapPx":16,"screen":{"clientHeight":834,"scrollHeight":834}}
+mobile {"viewport":{"w":390,"h":844},"card":{"top":90,"bottom":479.890625,"height":389.890625},"wizardPage":{"top":66,"bottom":495.890625,"height":429.890625},"search":{"top":495.890625,"bottom":780.421875,"height":284.53125},"gapPx":16,"screen":{"clientHeight":778,"scrollHeight":778}}
+MEASURE_EXIT=0

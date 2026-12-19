@@ -1,0 +1,6 @@
+# Open Tor control port with cookie authentication (cookie is read by icapd via group _tor-eblocker)
+ControlPort 9051
+CookieAuthentication 1
+CookieAuthFile /run/tor-instances/eblocker/control.authcookie
+CookieAuthFileGroupReadable 1
+SOCKSPort 9050

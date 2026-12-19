@@ -1,0 +1,36 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== BEFORE ssl/status ===
+false
+=== rootca/options ===
+{"distinguishedName":{"commonName":"My eBlocker"},"validityInMonths":36}
+=== certs/status ===
+false
+=== POST enable ===
+
+HTTP 200
+=== AFTER ssl/status ===
+true
+=== certs/status ===
+true
+=== ssl rootca ===
+{"distinguishedName":{"commonName":"eBlocker - My eBlocker - 2026/12/19"},"serialNumber":319595071318290741092390601223454892513,"fingerprintSha256":"B6:57:18:A7:64:79:03:E1:23:1D:46:DC:1E:45:8F:F3:6F:47:E4:E1:89:66:04:0B:58:C9:77:1D:85:6E:6C:A9","fingerprintSha1":"07:27:2B:85:8E:D3:93:E3:00:63:4E:2
+=== guest ports ===
+LISTEN 0      50                       *:3443             *:*    users:(("java",pid=600,fd=190))                                                
+LISTEN 0      50                       *:3000             *:*    users:(("java",pid=600,fd=127))                                                
+LISTEN 0      4096                     *:3001             *:*    users:(("java",pid=600,fd=194))                                                
+LISTEN 0      4096                     *:3003             *:*    users:(("java",pid=600,fd=158))                                                
+---
+total 32
+drwxr-s--- 2 icapd proxy 4096 Dec 19 15:42 .
+drwxr-x--- 4 icapd proxy 4096 Dec 19 15:26 ..
+-rw-r----- 1 icapd proxy 1200 Dec 19 15:42 eblocker.cert
+-rw-r----- 1 icapd proxy 2194 Dec 19 15:42 eblocker.jks
+-rw-r----- 1 icapd proxy 1704 Dec 19 15:42 eblocker.key
+-rw-r----- 1 icapd proxy 2362 Dec 19 15:42 icapserver.jks
+-rw-r----- 1 icapd proxy 2278 Dec 19 15:42 parentControlRedirect.jks
+-rw-r----- 1 icapd proxy 1884 Dec 19 15:26 registration-truststore.jks
+---
+active
+active
+active
+

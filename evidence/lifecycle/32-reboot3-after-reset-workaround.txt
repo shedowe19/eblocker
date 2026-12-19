@@ -1,0 +1,6 @@
+## reboot 3 after workarounds 2026-12-18T14:51:58+01:00
+Requested ACPI shutdown via QEMU monitor (pid 1001847)
+eblocker-vm stopped
+eblocker-vm started (pid 1009502)
+  SSH:  eblocker-vm.sh ssh   (eblocker@127.0.0.1:22122)
+  HTTP: http://127.0.0.1:23100/   HTTPS: https://127.0.0.1:23543/

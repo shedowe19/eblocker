@@ -1,0 +1,361 @@
+entries 12
+  META-INF/MANIFEST.MF 98 83
+  eblocker-config/httpsKeys.json 3990 3052
+  eblocker-config/appModules.json 5811 1103
+  eblocker-config/users.json 35848 2606
+  eblocker-config/blockers.json 2206 491
+  eblocker-config/tor.json 2 4
+  eblocker-config/openVpnServer.json 191 143
+  eblocker-config/openVpnClients.json 2 4
+  eblocker-config/registration.json 328 156
+  eblocker-config/dns.json 857 246
+  eblocker-config/general.json 620 472
+  eblocker-config/network.json 417 232
+manifest:
+Manifest-Version: 1.0
+eBlocker-Backup-Version: 5
+Schema-Version: 48
+Password-Required: true
+signature_entries []
+--- eblocker-config/httpsKeys.json
+{
+ "encryptedCA": {
+  "u": "NZQxf06ePuZIPho5Vi7caw==",
+  "v": "<str len=3884 sha256ish>"
+ },
+ "encryptedRenewalCA": null,
+ "httpsEnabledState": true
+}
+--- eblocker-config/appModules.json
+{
+ "modules": [],
+ "enabledStates": {
+  "0": false,
+  "5120": false,
+  "1": false,
+  "2": false,
+  "5122": false,
+  "3": false,
+  "5123": false,
+  "4": false,
+  "5124": false,
+  "5": true,
+  "5125": false,
+  "5126": false
+ }
+}
+--- eblocker-config/users.json
+{
+ "devices": [
+  {
+   "id": "device:525600000002",
+   "ipAddresses": [
+    "fe80::2",
+    "fec0::2"
+   ],
+   "enabled": true,
+   "paused": false,
+   "useAnonymizationService": false,
+   "routeThroughTor": false,
+   "useVPNProfileID": null,
+   "filterMode": "AUTOMATIC",
+   "filterAdsEnabled": true,
+   "filterTrackersEnabled": true,
+   "malwareFilterEnabled": true,
+   "sslEnabled": false
+  },
+  {
+   "id": "device:52550a000202",
+   "ipAddresses": [
+    "10.0.2.2"
+   ],
+   "enabled": true,
+   "paused": false,
+   "useAnonymizationService": false,
+   "routeThroughTor": false,
+   "useVPNProfileID": null,
+   "filterMode": "AUTOMATIC",
+   "filterAdsEnabled": true,
+   "filterTrackersEnabled": true,
+   "malwareFilterEnabled": true,
+   "sslEnabled": false
+  },
+  "...(4 items)"
+ ],
+ "users": [
+  {
+   "id": 2,
+   "associatedProfileId": 4,
+   "name": null,
+   "nameKey": "PARENTAL_CONTROL_USER_LIMBO_NAME",
+   "birthday": null,
+   "userRole": null,
+   "system": true,
+   "pin": null,
+   "whiteListConfigByDomains": {},
+   "dashboardColumnsView": {
+    "oneColumn": [
+     {
+      "id": 14,
+      "column": 1,
+      "index": 6,
+      "visible": true,
+      "expanded": false
+     }
+    ],
+    "twoColumn": [
+     {
+      "id": 14,
+      "column": 2,
+      "index": 3,
+      "visible": true,
+      "expanded": true
+     }
+    ],
+    "threeColumn": [
+     {
+      "id": 14,
+      "column": 2,
+      "index": 2,
+      "visible": true,
+      "expanded": true
+     }
+    ]
+   },
+   "customBlacklistId": null,
+   "customWhitelistId": null
+  },
+  {
+   "id": 101,
+   "associatedProfileId": 1,
+   "name": "SHARED.USER.NAME.STANDARD_USER",
+   "nameKey": "SHARED.USER.NAME.STANDARD_USER",
+   "birthday": null,
+   "userRole": null,
+   "system": true,
+   "pin": null,
+   "whiteListConfigByDomains": {},
+   "dashboardColumnsView": {
+    "oneColumn": [
+     {
+      "id": 1,
+      "column": 1,
+      "index": 12,
+      "visible": true,
+      "expanded": false
+     },
+     {
+      "id": 2,
+      "column": 1,
+      "index": 8,
+      "visible": true,
+      "expanded": false
+     },
+     "...(18 items)"
+    ],
+    "twoColumn": [
+     {
+      "id": 1,
+      "column": 2,
+      "index": 4,
+      "visible": true,
+      "expanded": true
+     },
+     {
+      "id": 2,
+      "column": 1,
+      "index": 4,
+      "visible": true,
+      "expanded": true
+     },
+     "...(18 items)"
+    ],
+    "threeColumn": [
+     {
+      "id": 1,
+      "column": 3,
+      "index": 2,
+      "visible": true,
+      "expanded": true
+     },
+ 
+--- eblocker-config/blockers.json
+{
+ "blockers": [
+  {
+   "id": 0,
+   "name": {
+    "de": "Ad Blocker",
+    "en": "Ad Blocker"
+   },
+   "description": {},
+   "type": "PATTERN",
+   "category": "ADS",
+   "lastUpdate": 1797601059006,
+   "providedByEblocker": true,
+   "url": null,
+   "content": null,
+   "format": null,
+   "error": null,
+   "updateInterval": null
+  },
+  {
+   "id": 1,
+   "name": {
+    "de": "Tracking Blocker",
+    "en": "Tracking Blocker"
+   },
+   "description": {},
+   "type": "PATTERN",
+   "category": "TRACKER",
+   "lastUpdate": 1797601059006,
+   "providedByEblocker": true,
+   "url": null,
+   "content": null,
+   "format": null,
+   "error": null,
+   "updateInterval": null
+  },
+  "...(6 items)"
+ ],
+ "typeIds": {
+  "0": {
+   "type": "PATTERN",
+   "id": 3
+  },
+  "1": {
+   "type": "PATTERN",
+   "id": 4
+  },
+  "2": {
+   "type": "PATTERN",
+   "id": 5
+  },
+  "3": {
+   "type": "PATTERN",
+   "id": 6
+  },
+  "4": {
+   "type": "MALWARE_URL",
+   "id": 0
+  },
+  "5": {
+   "type": "CONTENT",
+   "id": 0
+  }
+ },
+ "captivePortalRedirectorState": true,
+ "dntHeaderState": true,
+ "httpReferrerRemovingState": false,
+ "webRtcBlockingState": false,
+ "compressionMode": "VPN_CLIENTS_ONLY"
+}
+--- eblocker-config/tor.json
+[]
+--- eblocker-config/openVpnServer.json
+{
+ "serverStatus": {
+  "isRunning": false,
+  "isFirstStart": true,
+  "host": null,
+  "mappedPort": 1194,
+  "externalAddressType": null,
+  "portForwardingMode": "AUTO"
+ },
+ "caKeys": null,
+ "sharedSecret": null,
+ "enabled": false
+}
+--- eblocker-config/openVpnClients.json
+[]
+--- eblocker-config/registration.json
+{
+ "keyStorePassword": null,
+ "deviceCredentials": null,
+ "licenseCredentials": null,
+ "registrationState": "NEW",
+ "registrationId": null,
+ "registrationType": 0,
+ "cpuSerial": null,
+ "deviceName": null,
+ "deviceId": null,
+ "registeredAt": null,
+ "registeredBy": null,
+ "licenseType": null
+}
+--- eblocker-config/dns.json
+{
+ "enabled": true,
+ "dnsResolvers": {
+  "defaultResolver": "custom",
+  "customResolverMode": "default",
+  "dhcpNameServers": [
+   "8.8.8.8",
+   "1.1.1.1",
+   "...(3 items)"
+  ],
+  "customNameServers": [
+   "1.1.1.1",
+   "9.9.9.9"
+  ]
+ },
+ "localDnsRecords": [
+  {
+   "name": "www.eblocker.box",
+   "builtin": true,
+   "hidden": false,
+   "ipAddress": "10.0.2.15",
+   "ip6Address": "fe80::5054:ff:feeb:2001",
+   "vpnIpAddress": null,
+   "vpnIp6Address": null
+  },
+  {
+   "name": "dnscheck.eblocker.com",
+   "builtin": true,
+   "hidden": false,
+   "ipAddress": "10.0.2.15",
+   "ip6Address": "fe80::5054:ff:feeb:2001",
+   "vpnIpAddress": null,
+   "vpnIp6Address": null
+  },
+  "...(4 items)"
+ ]
+}
+--- eblocker-config/general.json
+{
+ "deviceScanningInterval": 10,
+ "autoEnableNewDevices": true,
+ "squidWarningServiceEnabled": false,
+ "localeSettings": {
+  "name": "English (United States)",
+  "country": "US",
+  "language": "en",
+  "timezone": "Europe/Berlin",
+  "clock24": false
+ },
+ "consolePasswordHash": "<str len=248 sha256ish>",
+ "productInfo": {
+  "productId": "FAMLFT",
+  "productName": "eBlocker Family Lifetime (Cube)",
+  "productFeatures": [
+   "WOL",
+   "BAS",
+   "...(4 items)"
+  ]
+ }
+}
+--- eblocker-config/network.json
+{
+ "automatic": true,
+ "expertMode": false,
+ "dhcp": false,
+ "dnsServer": true,
+ "globalIp6AddressAvailable": false,
+ "ipAddress": "10.0.2.15",
+ "networkMask": "255.255.255.0",
+ "vpnIpAddress": null,
+ "gateway": "10.0.2.2",
+ "nameServerPrimary": "8.8.8.8",
+ "nameServerSecondary": "1.1.1.1",
+ "dhcpRangeFirst": "10.0.2.20"
+}

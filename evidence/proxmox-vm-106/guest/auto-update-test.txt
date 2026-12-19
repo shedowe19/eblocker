@@ -1,0 +1,35 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== restore automatic update window 02:30-04:30 ===
+{"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"lastAutomaticUpdate":"2026-12-19T16:26:27.497409543+01:00","nextAutomaticUpdate":"2026-12-20T03:09+01:00","projectVersion":"4.1.2","listsPacketVersion":"20261219152326","updateProgress":["Get:7 https://10.0.17.138/eblocker stable InRelease [2068 B]","Get:8 https://10.0.17.138/eblocker stable/main amd64 Packages [2393 B]","Get:1 https://10.0.17.138/eblocker stable/main amd64 eblocker-lists all 3.1.0~daily+20261219152326 [68.9 MB]","Preparing to unpack .../eblocker-lists_3.1.0~daily+20261219152326_all.deb ...","Unpacking eblocker-lists (3.1.0~daily+20261219152326) over (3.1.0~daily+20261219151433) ...","Setting up eblocker-lists (3.1.0~daily+20261219152326) ..."],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+=== updates status ===
+{"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"lastAutomaticUpdate":"2026-12-19T16:26:27.497409543+01:00","nextAutomaticUpdate":"2026-12-20T03:09+01:00","projectVersion":"4.1.2","listsPacketVersion":"20261219152326","updateProgress":["Get:7 https://10.0.17.138/eblocker stable InRelease [2068 B]","Get:8 https://10.0.17.138/eblocker stable/main amd64 Packages [2393 B]","Get:1 https://10.0.17.138/eblocker stable/main amd64 eblocker-lists all 3.1.0~daily+20261219152326 [68.9 MB]","Preparing to unpack .../eblocker-lists_3.1.0~daily+20261219152326_all.deb ...","Unpacking eblocker-lists (3.1.0~daily+20261219152326) over (3.1.0~daily+20261219151433) ...","Setting up eblocker-lists (3.1.0~daily+20261219152326) ..."],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+=== guest after automatic update ===
+ 
+lists-version=20261219152326
+---logs-updater---
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following packages will be upgraded:
+  eblocker-lists
+1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+Need to get 68.9 MB of archives.
+After this operation, 0 B of additional disk space will be used.
+Get:1 https://10.0.17.138/eblocker stable/main amd64 eblocker-lists all 3.1.0~daily+20261219152326 [68.9 MB]
+apt-listchanges: Reading changelogs...
+Fetched 68.9 MB in 0s (177 MB/s)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 27749 files and directories currently installed.)
+Preparing to unpack .../eblocker-lists_3.1.0~daily+20261219152326_all.deb ...
+Unpacking eblocker-lists (3.1.0~daily+20261219152326) over (3.1.0~daily+20261219151433) ...
+Setting up eblocker-lists (3.1.0~daily+20261219152326) ...
+>>> copying all lists .txt_src to ICAP processing dir..
+>>> now moving all .txt_src to .txt in one loop..
+OK
+---errors---
+0
+---boot---
+boot_id=2d97d3b2-d9c9-4e5f-bbea-b77394819d6d
+failed_units=0
+-rw-r--r-- 1 root root 2181273 Dec 19 16:26 /opt/eblocker-icap/conf/easylist/easylist.txt
+-rw-r--r-- 1 root root 2181273 Dec 19 16:24 /opt/eblocker-lists/lists-source/easylist.txt_src
+

@@ -1,0 +1,98 @@
+Dec 18 15:20:30 dnsmasq[1078025]: gestartet, Version 2.91, Zwischenspeichergröße 1000
+Dec 18 15:20:30 dnsmasq[1078025]: Optionen bei Übersetzung: IPv6 GNU-getopt DBus no-UBus i18n IDN2 DHCP DHCPv6 no-Lua TFTP conntrack ipset nftset auth DNSSEC loop-detect inotify dumpfile
+Dec 18 15:20:30 dnsmasq-dhcp[1078025]: DHCP, IP-Bereich 192.168.77.100 -- 192.168.77.199, Leasezeit 12h
+Dec 18 15:20:30 dnsmasq-dhcp[1078025]: DHCP, Sockets exklusiv an die Schnittstelle ebupnp-r0 gebunden
+Dec 18 15:20:30 dnsmasq[1078025]: Benutze Namensserver 1.1.1.1#53
+Dec 18 15:20:30 dnsmasq[1078025]: Benutze Namensserver 8.8.8.8#53
+Dec 18 15:20:30 dnsmasq[1078025]: Cache geleert
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 verfügbarer DHCP-Bereich: 192.168.77.100 - 192.168.77.199
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 Klient stellt Name bereit: eblocker-vm
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 DHCPDISCOVER(ebupnp-r0) 10.0.2.15 52:54:00:eb:20:05 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 Marken: known, ebupnp-r0
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 DHCPOFFER(ebupnp-r0) 192.168.77.10 52:54:00:eb:20:05 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 1:netmask, 28:broadcast, 2:time-offset, 3:router, 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 15:domain-name, 6:dns-server, 119:domain-search, 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 12:hostname, 44:netbios-ns, 47:netbios-scope, 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 26:mtu, 121:classless-static-route, 42:ntp-server
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 nächster Server: 192.168.77.1
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  1 option: 53 message-type  2
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 54 server-identifier  192.168.77.1
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 51 lease-time  12h
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 58 T1  6h
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 59 T2  10h30m
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option:  1 netmask  255.255.255.0
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 28 broadcast  192.168.77.255
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option:  6 dns-server  192.168.77.1
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option:  3 router  192.168.77.1
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 verfügbarer DHCP-Bereich: 192.168.77.100 - 192.168.77.199
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 Klient stellt Name bereit: eblocker-vm
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 DHCPREQUEST(ebupnp-r0) 192.168.77.10 52:54:00:eb:20:05 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 Marken: known, ebupnp-r0
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 DHCPACK(ebupnp-r0) 192.168.77.10 52:54:00:eb:20:05 eblocker-lab
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 1:netmask, 28:broadcast, 2:time-offset, 3:router, 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 15:domain-name, 6:dns-server, 119:domain-search, 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 12:hostname, 44:netbios-ns, 47:netbios-scope, 
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 angeforderte Optionen: 26:mtu, 121:classless-static-route, 42:ntp-server
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 nächster Server: 192.168.77.1
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  1 option: 53 message-type  5
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 54 server-identifier  192.168.77.1
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 51 lease-time  12h
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 58 T1  6h
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 59 T2  10h30m
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option:  1 netmask  255.255.255.0
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option: 28 broadcast  192.168.77.255
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size: 12 option: 12 hostname  eblocker-lab
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option:  6 dns-server  192.168.77.1
+Dec 18 15:20:39 dnsmasq-dhcp[1078025]: 534814534 sent size:  4 option:  3 router  192.168.77.1
+Dec 18 15:22:12 dnsmasq[1078025]: query[A] easy.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded easy.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded easy.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[AAAA] easy.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded easy.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded easy.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[A] fritz.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded fritz.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded fritz.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[AAAA] fritz.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded fritz.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded fritz.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[A] router.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded router.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded router.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[AAAA] router.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded router.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded router.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[A] speedport.ip from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded speedport.ip to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded speedport.ip to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[AAAA] speedport.ip from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded speedport.ip to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded speedport.ip to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[A] kabel.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded kabel.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded kabel.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[AAAA] kabel.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded kabel.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded kabel.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[A] o2.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded o2.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded o2.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: query[AAAA] o2.box from 192.168.77.10
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded o2.box to 1.1.1.1
+Dec 18 15:22:12 dnsmasq[1078025]: forwarded o2.box to 8.8.8.8
+Dec 18 15:22:12 dnsmasq[1078025]: reply fritz.box is NODATA-IPv6
+Dec 18 15:22:12 dnsmasq[1078025]: reply fritz.box is 212.42.244.55
+Dec 18 15:22:12 dnsmasq[1078025]: reply easy.box is 45.77.92.157
+Dec 18 15:22:12 dnsmasq[1078025]: reply easy.box is 45.77.75.133
+Dec 18 15:22:12 dnsmasq[1078025]: reply easy.box is 207.246.78.75
+Dec 18 15:22:12 dnsmasq[1078025]: reply speedport.ip is NXDOMAIN
+Dec 18 15:22:12 dnsmasq[1078025]: reply kabel.box is 207.246.78.75
+Dec 18 15:22:12 dnsmasq[1078025]: reply kabel.box is 45.77.92.157
+Dec 18 15:22:12 dnsmasq[1078025]: reply kabel.box is 45.77.75.133
+Dec 18 15:22:12 dnsmasq[1078025]: reply speedport.ip is NXDOMAIN
+Dec 18 15:22:12 dnsmasq[1078025]: reply kabel.box is NODATA-IPv6
+Dec 18 15:22:12 dnsmasq[1078025]: reply o2.box is NXDOMAIN
+Dec 18 15:22:12 dnsmasq[1078025]: reply easy.box is NODATA-IPv6
+Dec 18 15:22:12 dnsmasq[1078025]: reply o2.box is NXDOMAIN
+Dec 18 15:22:12 dnsmasq[1078025]: reply router.box is 212.42.244.55
+Dec 18 15:22:12 dnsmasq[1078025]: reply router.box is 2001:bf0:244:241::55

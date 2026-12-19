@@ -1,0 +1,13 @@
+Test build timestamp: 4.1.2.20261218172423
+Source HEAD: c0ee3e6273364a7afa5eab24954b88cde5b38a62 (working tree clean)
+Class major: 61 (icapserver ConfigurationBackupService/LocalLicenseService, certificate-validator)
+--- new app debs ---
+eblocker-baseconfig_4.1.2.20261218172423_all.deb version=4.1.2.20261218172423 sha256=bd3b1fc8edd5ae3381f3d7e95214daae1f187fc24692b81f82fd8e0530700847
+eblocker-certificate-validator_4.1.2.20261218172423_all.deb version=4.1.2.20261218172423 sha256=3cecd55de4cb69c4df42bb313251389c23b8cbdc5351436bc1dd6d5baa7abfb6
+eblocker-icapserver_4.1.2.20261218172423_all.deb version=4.1.2.20261218172423 sha256=cbe54a5500736e613f1455ad355aa7003252290d5fc8207878d4bcb54391d08f
+eblocker-ui_4.1.2.20261218172423_all.deb version=4.1.2.20261218172423 sha256=66d6498e40b5b78d7db7911dd451df0a4aa9b50167f1827a3e937503d7bc9e92
+--- external debs (unchanged) ---
+eblocker-squid_7.2-2_amd64.deb version=7.2-2 sha256=572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4
+eblocker-squid-common_7.2-2_all.deb version=7.2-2 sha256=c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7
+eblocker-coredns_0.9-3_amd64.deb version=0.9-3 sha256=ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4
+eblocker-network-tools_2.4.4_amd64.deb version=2.4.4 sha256=b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899

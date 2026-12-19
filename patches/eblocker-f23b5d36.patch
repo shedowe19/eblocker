@@ -1,0 +1,967 @@
+From f23b5d363344ed4bf9d21c10c8c40018d64ec3bc Mon Sep 17 00:00:00 2001
+From: OpenCode <opencode@local>
+Date: Sat, 19 Dec 2026 17:05:45 +0100
+Subject: [PATCH] Integrate eblocker-lists, LAN-IP APT, auto refresh and crypto
+ 2.9.8 cache fix
+
+---
+ CHANGELOG.md                               |  31 ++
+ docs/APT_SERVER.md                         |  70 +++++
+ docs/VM_IMAGE.md                           | 321 ++++++++++++---------
+ eblocker-parent/pom.xml                    |   2 +-
+ tools/apt-server/refresh-eblocker-lists.sh | 101 +++++++
+ tools/vm/build-vm-image.sh                 | 132 ++++++---
+ tools/vm/eblocker-apt-lan-ca.crt           |  31 ++
+ 7 files changed, 513 insertions(+), 175 deletions(-)
+ create mode 100755 tools/apt-server/refresh-eblocker-lists.sh
+ create mode 100644 tools/vm/eblocker-apt-lan-ca.crt
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 52850fc1..91fae872 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -82,6 +82,24 @@ confirmation before release.
+     token revocation/Java 17 runtime, removal of legacy keystore passwords,
+     authenticated configuration backups v6 (ADR-0015), cloud-free local
+     license/self-hosted APT (ADR-0016), and backup v7/F4 (ADR-0017).
++- **Filter lists in the distributable VM image and automatic refresh
++  (2026-12-19):** `eblocker-lists 3.1.0~daily+20261219152326` (real EasyList,
++  EasyPrivacy, EasyList Germany, cookie, DDG tracker radar, uBO filters,
++  eBlocker CSV rules, 28 parental-control domain filter/bloom files, malware
++  URL/IP lists, intermediate CAs, scriptlets, app modules/search engines) is
++  built from `../eblocker-lists` and published to the local signed APT
++  repository (`tools/apt-server/refresh-eblocker-lists.sh`, cron
++  `/etc/cron.d/eblocker-lists-refresh` daily 01:30). The rebuilt VM image
++  (`eblocker-vm-4.1.2.20261219154847-amd64.{qcow2,vdi,vmdk}`, app packages
++  `4.1.2.20261219154847`) installs `eblocker-lists` via the build repository,
++  ships the local APT LAN CA and uses `https://10.0.17.138/eblocker` (no
++  public-DNS/OPNsense hairpin), syncs Redis `lists-version` on every boot
++  (`eblocker-lists-version.service`), and was verified seedless on first and
++  second boot (lists active, caches >20 MB load, update check no updates).
++  On Proxmox VM 106, real ads/trackers HTTP/HTTPS filtering, parental-control
++  DNS blocking and an end-to-end automatic `eblocker-lists` update (16:26
++  window, no reboot, errors log 0 bytes) were verified. See `docs/VM_IMAGE.md`
++  and `docs/APT_SERVER.md`.
+ - Community files: `CONTRIBUTING.md`, `SECURITY.md`, issue templates
+   (`.github/ISSUE_TEMPLATE/bug_report.yml`,
+   `feature_request.yml`), `.github/PULL_REQUEST_TEMPLATE.md`, and a
+@@ -435,6 +453,19 @@ confirmation before release.
+ 
+ ### Fixed
+ 
++- **Large encrypted filter caches failed to load with Jackson 2.16:**
++  `eblocker-crypto 2.9.8` (dependency bump in `eblocker-parent`; local
++  `eblocker-crypto` commit `fe4bb98`) configures
++  `JSONCryptoHandler`'s mapper with a raised
++  `StreamReadConstraints.maxStringLength`, so encrypted EasyList/EasyPrivacy
++  filter caches (>20 MB base64 `v` string, e.g. 43 MB/39 MB) decrypt and load
++  instead of logging `failed to load` with `StreamConstraintsException` and
++  re-parsing all lists for ~2 minutes on every boot. Verified with a new
++  >20 MB payload test in `JSONCryptoHandlerTest` (crypto 54 tests),
++  `FilterManagerTest` (8 tests) and on-image cache reload (0 `failed to
++  load`, `FilterManager/init` ~1.7 s cache load on VM 106 / 27.6 s on the
++  3 GiB QEMU image test).
++
+ - Removed committed Maven `settings.xml` with PAT and `.mvn/maven.config`
+   (`-s settings.xml`); credentials are supplied via environment variables
+   and `settings.xml.example`. **Operational follow-up:** revoke the old PAT
+diff --git a/docs/APT_SERVER.md b/docs/APT_SERVER.md
+index 521a9afa..d36a4f0d 100644
+--- a/docs/APT_SERVER.md
++++ b/docs/APT_SERVER.md
+@@ -545,6 +545,76 @@ matching control `Version`, filename version and APT `Packages` version). Eviden
+   `apt-get --just-print dist-upgrade` 0 upgraded, units active/0 failed.
+   Evidence: `/var/lib/eblocker-vm/evidence/apt-server/26`–`34-*.log`/`*.txt`.
+ 
++## 2026-12-19: eblocker-lists package, LAN-IP APT URL and automatic list refresh
++
++The repository now also carries the **`eblocker-lists`** package
++(`3.1.0~daily+<timestamp>_all.deb`, built from the sibling
++`../eblocker-lists` checkout) with the current public filter lists:
++
++* EasyList (`easylist.txt`, `easylistgermany.txt`), EasyPrivacy,
++  EasyList Cookie / Fanboy Cookie Monster, DuckDuckGo Tracker Radar
++  (`ddgtr.txt`) and uBlock Origin filters (`ubofilters.txt`);
++* eBlocker CSV rules (`eblocker-filter.txt`, `tracking-redirect.txt`);
++* parental-control domain lists compiled to
++  `lists/squidblacklist.org/*.filter`/`*.bloom` plus
++  `lists/parentalcontrol-filter.json` (misc, gambling, gaming, music,
++  porn, social media, video, piracy, fragFINN whitelist, ads, trackers,
++  top-level parental/ads-trackers bloom filters);
++* malware URL list (`lists/malware-urls.json`) and malware IP/port sets
++  (`lists/malware-ip-ports.json`, `lists/malware-ip6-ports.json`);
++* intermediate CA list (`lists/intermediate.pem`), uBlock scriptlets
++  (`scriptlets/*.js`), `appModules.json` and
++  `parentalcontrol-search-engines.json`.
++
++Proprietary lists (MalwarePatrol, BPjM, URLhaus) require API keys and are
++not included (`includeProprietaryLists=false`); BPjM stays an empty
++optional list.
++
++**Build and publish helper:** `tools/apt-server/refresh-eblocker-lists.sh`
++runs `mvn -s settings.xml -B -Pupdate-lists -DskipTests clean package` in
++`$EBLOCKER_LISTS_DIR` (default sibling `../eblocker-lists`, with
++`JAVA_TOOL_OPTIONS` raising the TLS chain limit and forcing IPv4 and an
++HTTP download cache under `/var/cache/eblocker-lists-build`), normalises
++the jdeb filename to the Debian version (`~daily+<timestamp>`), replaces
++the previous `eblocker-lists` package in `/var/lib/eblocker-vm/debs`,
++regenerates `SHA256SUMS`, and calls `publish.sh`. On this host it is
++scheduled daily at 01:30 via `/etc/cron.d/eblocker-lists-refresh` (before
++the appliance automatic update window 02:30-04:30).
++
++**LAN-IP HTTPS URL:** instead of `https://apt-eblocker.clawsucht.eu/eblocker`
++(resolves to the public address `37.221.92.10`, which OPNsense does not
++hairpin from the same LAN), the VM APT source now uses
++`https://10.0.17.138/eblocker`. ShieldPM (LXC 104) serves a local CA-signed
++certificate for `10.0.17.138` (`/data/tls/eblocker-apt-lan/`, SAN
++`IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`; default dummy cert/key
++replaced, originals and old `http.conf` backed up in
++`/root/shieldpm-apt-ip-backup-20261219/`) and a custom `http.conf` server
++block proxies `/eblocker/` on 443 to `http://10.0.17.83:18090`; the
++existing `apt-eblocker.clawsucht.eu` proxy host is unchanged. The CA
++(`CN=eBlocker APT LAN CA 10.0.17.138`, SHA-256
++`B8:A3:8C:F1:48:7D:90:24:FC:F2:BD:74:50:99:A3:99:8B:F0:A7:B4:AA:9C:92:94:81:8B:FE:17:0A:61:E1:BC`,
++`tools/vm/eblocker-apt-lan-ca.crt`) is installed in the VM system trust
++store (`/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`,
++`update-ca-certificates`). Verified: `apt-get update`, `updates-check`
++and UI `CHECK NOW` use `https://10.0.17.138/eblocker` directly, TLS
++verifies against the local CA, and no OPNsense/DNS resolution is needed.
++
++**Appliance update flow verified on Proxmox VM 106:** installing
++`eblocker-lists` once (`apt-get install -y eblocker-lists`) populated
++`/opt/eblocker-lists` (161 MB) and `/opt/eblocker-icap/conf/easylist`
++(6.4 MB), set Redis `lists-version=20261219151433`, built the domain cache
++(146 MB) and loaded the filters; HTTP/HTTPS tracker requests
++(trackersimulator, Google Analytics/GTM/AdSense) were blocked and counted
++in the dashboard, and a temporary parental-control test profile blocked
++`pornhub.com`/`thepiratebay.org` via eBlocker DNS (`169.254.93.109`).
++After publishing `3.1.0~daily+20261219152326`, an automatic update window
++of 16:26-16:28 was configured temporarily: `eblocker-updater` upgraded the
++package at 16:26:27 (68.9 MB from `https://10.0.17.138/eblocker`, errors
++log 0 bytes), updated `lists-version=20261219152326`, copied the lists to
++`conf/easylist`, kept all units active and required no reboot; the default
++window 02:30-04:30 was restored afterwards. Evidence:
++`/var/lib/eblocker-vm/evidence/proxmox-vm-106/`.
++
+ ## Open points
+ 
+ 1. **Production transport/access:** the backend listens on HTTP `0.0.0.0:18090`
+diff --git a/docs/VM_IMAGE.md b/docs/VM_IMAGE.md
+index e24bdd4a..d020a153 100644
+--- a/docs/VM_IMAGE.md
++++ b/docs/VM_IMAGE.md
+@@ -1,7 +1,12 @@
+ # Distributable eBlocker VM Image (Debian 12, KVM)
+ 
+-Date: 2026-12-18. Status: built and verified; final release remains
+-`4.1.2.20261218170058` (packages, APT repository and test results unchanged).
++Date: 2026-12-19 (updated). Status: built and verified; release packages
++`4.1.2.20261219154847` (backend, certificate validator, baseconfig, UI) and
++`eblocker-lists 3.1.0~daily+20261219152326` in the local signed APT
++repository. The image now ships the real filter lists and has an automatic
++refresh path; the previous image (`4.1.2.20261218170058`, 8 packages without
++lists) is superseded.
++
+ This document describes the reproducible build of the distributable eBlocker
+ appliance VM image from the Debian 12 `genericcloud` base image and the local
+ signed APT repository, the resulting first-boot state, and the verification
+@@ -21,26 +26,29 @@ file) with a 9 GiB virtual disk (`9663676416` bytes):
+ 
+ | File | Format | File size | SHA-256 |
+ | --- | --- | --- | --- |
+-| `eblocker-vm-4.1.2.20261218170058-amd64.qcow2` | qcow2, compressed (`-c`) | 988,348,416 B (943 MiB) | `01951fa975d41b6fbfc6506e8c1e38b884c5b5f09aecb63b1fb8fddb8933e9be` |
+-| `eblocker-vm-4.1.2.20261218170058-amd64.vdi` | VDI (converted from qcow2) | 2,553,319,936 B (2.4 GiB) | `1c6172a30f3224f2d94242eeb24b36b16ed02dc7046cb16f2471eb73e7665881` |
+-| `eblocker-vm-4.1.2.20261218170058-amd64.vmdk` | VMDK `streamOptimized`, compressed | 961,748,480 B (918 MiB) | `021eafab388f1eb9aaa0ec7d0a12d4302b3bba80cfdea05fe1c4f070fcbc9fb9` |
++| `eblocker-vm-4.1.2.20261219154847-amd64.qcow2` | qcow2, compressed (`-c`) | 1,413,742,592 B (1.32 GiB) | `43ecee67e448f6274b7c5b17dcab7a963ad1960890bf31311e966b1ec8686920` |
++| `eblocker-vm-4.1.2.20261219154847-amd64.vdi` | VDI (converted from qcow2) | 3,353,383,424 B (3.12 GiB) | `96451470814572922223be04f085fefe3d3c7f1ade7c7c9187197df3caf31058` |
++| `eblocker-vm-4.1.2.20261219154847-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,382,056,448 B (1.29 GiB) | `1466d45ea62428f7a3ea7a53d7dc76f489da5c813c08d08c338f2dda6559ec57` |
+ 
+ `/var/lib/eblocker-vm/images/SHA256SUMS` lists the three files;
+-`sha256sum -c SHA256SUMS` and `qemu-img check` pass for all formats.
+-The qcow2 file is sparse/compressed (940 MiB reported disk size by
+-`qemu-img info`); VDI/VMDK are converted from the verified compressed qcow2.
++`sha256sum -c SHA256SUMS` and `qemu-img check` pass for all formats
++(evidence: `/var/lib/eblocker-vm/evidence/vm-image/verify-lists-artifacts.txt`).
++The qcow2 file is compressed (`1.32 GiB` reported disk size); VDI/VMDK are
++converted from the verified compressed qcow2.
+ 
+ ## 2. Build inputs and invocation
+ 
+-Run as root on a host with KVM (`/dev/kvm`, `qemu-system-x86_64`), `qemu-img`,
++Run as root on a host with KVM (`/dev/kvm`), `qemu-system-x86_64`, `qemu-img`,
+ `qemu-nbd`, `cloud-localds`, `ssh`, `ssh-keygen`, `curl`, `ss`, the Debian 12
+-`genericcloud` base image and the local APT server running
+-(`eblocker-apt-server`, `127.0.0.1:18090`).
++`genericcloud` base image, the local APT server running
++(`eblocker-apt-server`, `127.0.0.1:18090`) with the 9 packages in
++`/var/lib/eblocker-vm/debs` (including `eblocker-lists`), and the local APT
++LAN CA certificate.
+ 
+ ```sh
+ cd /tmp/opencode/eblocker
+-EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image/build-serial.log \
+-  tools/vm/build-vm-image.sh > /var/lib/eblocker-vm/evidence/vm-image/build.log 2>&1
++EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-lists-build-serial.log \
++  tools/vm/build-vm-image.sh > /var/lib/eblocker-vm/evidence/vm-image-lists-build.log 2>&1
+ ```
+ 
+ Inputs and environment (see `--help`):
+@@ -48,11 +56,11 @@ Inputs and environment (see `--help`):
+ | Input / variable | Default | Purpose |
+ | --- | --- | --- |
+ | Base image (`EBLOCKER_BASE_IMAGE`) | `/var/lib/eblocker-vm/images/debian-12-genericcloud-amd64.qcow2` | Debian 12 genericcloud amd64 base (SHA-256 `bb108e06add4bcab69b0a4d2129d5cdb9024c51a996d9b8c0ff83993e07db3cb`) |
+-| Local APT repository (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp; configured with `tools/apt-server/configure-client.sh`; contains the eight final packages |
+-| Lists checkout (`EBLOCKER_LISTS_DIR`) | sibling `../eblocker-lists` of this repository | Provides `lists/appModules.json` and `lists/parentalcontrol-search-engines.json`; placeholders are generated by the build script |
++| Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
++| Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
++| Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
++| Expected version (`EBLOCKER_EXPECTED_VERSION`) | `4.1.2.20261219154847` | Build fails on eblocker-icapserver version mismatch |
+ | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
+-| Final APT mapping (`EBLOCKER_FINAL_APT_IP`) / URL / host | `10.0.17.138` / `https://apt-eblocker.clawsucht.eu/eblocker` / `apt-eblocker.clawsucht.eu` | Written to the image (see §4) |
+-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | `4.1.2.20261218170058` | Build fails on version mismatch |
+ | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
+ | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
+ 
+@@ -77,43 +85,54 @@ final image.
+    `/etc/resolv.conf` (`nameserver 8.8.8.8`) is written inside the disposable
+    build VM because the QEMU slirp DNS `10.0.2.3` timed out in this lab
+    environment; the final image uses `nameserver 127.0.0.1` (eBlocker CoreDNS).
+-   The local APT client is configured and the build installs the eight final
+-   packages plus `qemu-guest-agent` (401 packages installed in total).
+-3. **List data provisioning.** `/opt/eblocker-lists` is provisioned like the
+-   verification VM and Docker test device: `appModules.json` and
+-   `parentalcontrol-search-engines.json` are uploaded from the
+-   `eblocker-lists` checkout (SHA-256 checked), with empty `intermediate.pem`,
+-   `[]` placeholders for `malware-ip-ports.json`, `malware-ip6-ports.json`,
+-   `malware-urls.json`, `parentalcontrol-filter.json` and `news/daily-news.json`.
+-4. **Final configuration.** Writes `/etc/hostname` (`eblocker-vm`),
+-   `/etc/hosts` (including the editable APT mapping), `/etc/network/interfaces`
+-   (lo + eth0 DHCP), GRUB device naming/serial console, versioned `/etc/issue`
+-   (agetty expands `\4{eth0}` to the DHCP IP) and the final HTTPS APT source
+-   `/etc/apt/sources.list.d/eblocker-apt.list` with keyring
+-   `/etc/apt/keyrings/eblocker-apt.gpg` (fingerprint
+-   `28196AD226A85F18512B06D26C9CD2931A932182` checked). It runs
+-   `apt-get update` against `https://apt-eblocker.clawsucht.eu/eblocker`
+-   inside the build VM, checks candidate versions and that
+-   `apt-get --just-print dist-upgrade` has no pending upgrades, rejects lab
+-   addresses (`10.0.2.2`, `10.0.17.83`) in `/etc/apt`, `/etc/hosts`,
+-   `/etc/network`, `/etc/issue`, and purges cloud-init/netplan again.
+-5. **Finalization, factory reset and poweroff.** A guest script removes
++   The local APT client is configured and the build installs the 9 packages
++   (`eblocker-baseconfig`, `eblocker-icapserver`, `eblocker-ui`,
++   `eblocker-certificate-validator`, `eblocker-squid`, `eblocker-squid-common`,
++   `eblocker-coredns`, `eblocker-network-tools`, `eblocker-lists`) plus
++   `qemu-guest-agent` (402 packages installed in total). The
++   `eblocker-lists` postinst copies `lists-source/*.txt_src` to
++   `/opt/eblocker-icap/conf/easylist/*.txt` and sets Redis `lists-version`
++   (verified as 14-digit timestamp); the build script additionally verifies
++   `/opt/eblocker-lists/lists` (appModules, search engines, parental-control
++   metadata, malware lists, intermediate CAs, 28 squidblacklist filter/bloom
++   files), `scriptlets` and creates the empty
++   `/opt/eblocker-lists/news/daily-news.json` placeholder.
++3. **Final configuration.** Copies the local APT LAN CA to
++   `/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`, runs
++   `update-ca-certificates`, writes the final HTTPS APT source
++   `deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main`
++   with key fingerprint `28196AD226A85F18512B06D26C9CD2931A932182`, sets
++   `/etc/hostname` (`eblocker-vm`), `/etc/hosts` (no APT hostname override),
++   `/etc/network/interfaces` (lo + eth0 DHCP), GRUB device naming/serial
++   console, versioned `/etc/issue` (agetty expands `\4{eth0}` to the DHCP IP),
++   and rejects lab addresses (`10.0.2.2`, `10.0.17.83`) in `/etc/apt`,
++   `/etc/hosts`, `/etc/network`, `/etc/issue`. It runs `apt-get update`
++   against `https://10.0.17.138/eblocker` inside the build VM (TLS verified
++   with the local CA), calls `apt-cache policy eblocker-ui`, applies pending
++   Debian base/security upgrades (`libexpat1 2.5.0-1+deb12u6`), verifies no
++   package remains pending, and purges cloud-init/netplan again.
++4. **Finalization, factory reset and poweroff.** A guest script removes
+    `keystore-secrets.properties`, `jwt-signing.key`, `ssl/*`, `mobile/*`,
+-   creates and enables `eblocker-firstboot-keystore.service` (see §4),
++   creates and enables `eblocker-firstboot-keystore.service` (see §4), creates
++   and enables `eblocker-lists-version.service` + helper
++   `/opt/eblocker-icap/scripts/sync-lists-version` (restores Redis
++   `lists-version` from the installed `eblocker-lists` package on every boot),
+    disables `isc-dhcp-server`, disables/purges `openssh-server`, removes
+    `/etc/ssh`, `/root/.ssh` and `/home/eblocker`, deletes the `eblocker` build
+    user, locks root, switches to ifupdown + `nameserver 127.0.0.1`, truncates
+-   `/etc/machine-id` (symlinked from `/var/lib/dbus/machine-id`), clears
+-   history, `/tmp`, APT caches, logs and the build scripts, then executes
+-   `/opt/eblocker-icap/scripts/factory_reset`, which finishes with poweroff.
+-   The serial log must contain the factory-reset start and completion markers.
+-6. **Offline cleanup of residual shutdown state.** After the VM is powered
++   `/etc/machine-id`, clears history, `/tmp`, APT caches and logs, then
++   executes `/opt/eblocker-icap/scripts/factory_reset`, which finishes with
++   poweroff. The serial log must contain the factory-reset start and completion
++   markers.
++5. **Offline cleanup of residual shutdown state.** After the VM is powered
+    off, the script attaches the finalized overlay with `qemu-nbd`, mounts the
+    root partition read-write, and removes files recreated by journald/dhclient
+    during shutdown (`/var/log/journal/*`, `/root/.gnupg`,
+    `/var/lib/dhcp/dhclient.eth0.leases`). It asserts `/var/log` has no files,
+-   keystore secrets are absent and `/etc/machine-id` is 0 bytes.
+-7. **Conversion and checksums.** Converts the finalized disk to compressed
++   keystore secrets are absent, `/etc/machine-id` is 0 bytes, list data
++   (`easylist.txt`, `parentalcontrol-filter.json`, `malware-urls.json`,
++   `news/daily-news.json`) and the local APT CA are present.
++6. **Conversion and checksums.** Converts the finalized disk to compressed
+    qcow2, VDI and `streamOptimized` VMDK, runs `qemu-img info`/`qemu-img check`
+    on each (qcow2/VDI/VMDK check exit 0), atomically moves them to the output
+    directory and writes `SHA256SUMS`.
+@@ -138,6 +157,29 @@ secrets:
+   `registration.properties`. Subsequent boots skip the unit because the
+   secrets file exists; a user factory reset preserves both files
+   (`clear-ssl-keystores` keeps `registration-truststore.jks`).
++* **Lists and automatic updates.** The image contains `eblocker-lists`
++  `3.1.0~daily+20261219152326` with current public lists: EasyList
++  (`easylist.txt`, `easylistgermany.txt`), EasyPrivacy, EasyList Cookie,
++  DuckDuckGo Tracker Radar (`ddgtr.txt`), uBlock Origin filters
++  (`ubofilters.txt`), eBlocker CSV rules (`eblocker-filter.txt`,
++  `tracking-redirect.txt`), parental-control domain lists (28
++  `.filter`/`.bloom` files + `parentalcontrol-filter.json`, 15 metadata
++  entries), malware URLs + IP lists, intermediate CAs, scriptlets, app modules
++  and search engines. Proprietary lists (MalwarePatrol, BPjM, URLhaus) require
++  API keys and are not included; BPjM stays an empty optional list.
++  `eblocker-lists-version.service` writes the package timestamp to Redis
++  `lists-version` on every boot (needed because factory reset clears Redis;
++  on first boot this yields `20261219152326`), so the UI shows e.g.
++  `Blocker Lists Version 2026-12-19-15-23-26` and the outdated warning works.
++  Automatic updates: `eblocker-updater` runs the appliance `apt-get update &&
++  dist-upgrade` in the configured daily window (default 02:30-04:30) and
++  installs a newer `eblocker-lists` package from
++  `https://10.0.17.138/eblocker`; the helper
++  `tools/apt-server/refresh-eblocker-lists.sh` rebuilds and republishes that
++  package daily (cron `/etc/cron.d/eblocker-lists-refresh` at 01:30 on the
++  APT host). icapserver reloads changed list resources through its periodic
++  `FilterManager` (30 min), `MalwareFilterService` (15 min) and watched
++  parental-control metadata/content filters.
+ * **Machine ID and hostname.** `/etc/machine-id` is empty in the image;
+   systemd generates a unique ID on first boot. Hostname is `eblocker-vm`.
+ * **License and setup state.** Cloud registration is disabled by default;
+@@ -155,16 +197,16 @@ secrets:
+   the UI/API. Enabling it (`POST /api/adminconsole/ssl/status` with
+   `enabled:true` and `caOptions`) generates the CA/server keystores from the
+   first-boot secrets; HTTPS then serves `/settings/`, `/setup/` and the other
+-  SPAs (certificate SANs include the current device IPs such as `10.0.2.15`,
+-  `169.254.94.109` and `eblocker.box`).
++  SPAs (certificate SANs include current device addresses such as
++  `10.0.17.x`/`10.0.2.15`/`169.254.94.109` and `eblocker.box`).
+ * **Network and console.** `/etc/network/interfaces` uses ifupdown DHCP on
+   `eth0` (factory reset adds `eth0:0` `169.254.94.109/16` and `eth0:1`
+-  `169.254.7.53/16` link-local aliases). `/etc/hosts` contains
+-  `10.0.17.138 apt-eblocker.clawsucht.eu`; `/etc/issue` shows
+-  `eBlocker OS 4.1.2.20261218170058`, the HTTP/HTTPS hints and
+-  `Console login is locked; SSH is disabled. Use the Web UI.` GRUB uses
+-  `net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 ...`.
+-  `qemu-guest-agent` is installed and active (static/device-activated unit).
++  `169.254.7.53/16` link-local aliases). `/etc/hosts` has no APT hostname
++  override; `/etc/issue` shows `eBlocker OS 4.1.2.20261219154847`, the
++  HTTP/HTTPS hints and `Console login is locked; SSH is disabled. Use the Web
++  UI.` GRUB uses `net.ifnames=0 biosdevname=0 console=tty0
++  console=ttyS0,115200 ...`. `qemu-guest-agent` is installed and active
++  (static/device-activated unit).
+ * **Login/SSH/cloud-init.** `openssh-server` is not installed; `/etc/ssh`,
+   `/usr/sbin/sshd`, `/root/.ssh`, `/home/eblocker`, `/etc/cloud`,
+   `/var/lib/cloud` and `/etc/netplan` are absent (the empty `/root/.ssh`
+@@ -172,107 +214,118 @@ secrets:
+   no `authorized_keys`, SSH host keys or private keys exist; the `eblocker`
+   user does not exist; `root` shadow entry is `root:!*` (locked); cloud-init
+   is not installed or in the serial boot log.
+-* **Package versions.** `eblocker-baseconfig`,
+-  `eblocker-certificate-validator`, `eblocker-icapserver`, `eblocker-ui`
+-  `4.1.2.20261218170058`; `eblocker-squid` and `eblocker-squid-common`
+-  `7.2-2`; `eblocker-coredns` `0.9-3`; `eblocker-network-tools` `2.4.4`;
+-  `qemu-guest-agent` `1:7.2+dfsg-7+deb12u18+b3`.
++* **Package versions.** `eblocker-baseconfig`, `eblocker-certificate-validator`,
++  `eblocker-icapserver`, `eblocker-ui` `4.1.2.20261219154847`; `eblocker-lists`
++  `3.1.0~daily+20261219152326`; `eblocker-squid` and
++  `eblocker-squid-common` `7.2-2`; `eblocker-coredns` `0.9-3`;
++  `eblocker-network-tools` `2.4.4`; `libexpat1` `2.5.0-1+deb12u6`;
++  `qemu-guest-agent` `1:7.2+dfsg-7+deb12u18+b3`. The
++  `eblocker-crypto` dependency was bumped from 2.9.7 to **2.9.8** (local
++  commit `fe4bb98` in `../eblocker-crypto`): `JSONCryptoHandler` now raises
++  Jackson's `StreamReadConstraints.maxStringLength` so encrypted filter
++  caches larger than 20 MB (EasyList/EasyPrivacy caches 43 MB/39 MB) load
++  instead of failing with `StreamConstraintsException`; only
++  `eblocker-crypto-2.9.8.jar` is packaged.
+ * **APT source.** `/etc/apt/sources.list.d/eblocker-apt.list` contains
+-  `deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://apt-eblocker.clawsucht.eu/eblocker stable main`.
+-  `apt-eblocker.clawsucht.eu` has no public DNS A record, so `/etc/hosts`
+-  maps it to `10.0.17.138`. Both files carry comments explaining how to
+-  change the mapping or URL for another mirror; the default Debian
+-  `debian.sources` stays enabled for Debian dependencies. No lab repository
+-  address (`10.0.2.2`, `10.0.17.83`) remains in the final configuration.
++  `deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main`.
++  The local CA `/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`
++  (`CN=eBlocker APT LAN CA 10.0.17.138`, SHA-256
++  `B8:A3:8C:F1:48:7D:90:24:FC:F2:BD:74:50:99:A3:99:8B:F0:A7:B4:AA:9C:92:94:81:8B:FE:17:0A:61:E1:BC`)
++  is in the system trust store; ShieldPM (10.0.17.138) serves a certificate
++  with `SAN IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`. No public DNS or
++  OPNsense hairpin is involved.
+ 
+-## 5. Verification (2026-12-18)
++## 5. Verification (2026-12-19)
+ 
+-Evidence is stored host-side under
+-`/var/lib/eblocker-vm/evidence/vm-image/` (`build.log`,
+-`build-serial.log`, `verify/00-image-files.txt` through
+-`verify/08-main-environment-untouched.txt`, Playwright JSON/screenshots under
+-`verify/ui/` and `verify/ui-https/`). No secret values (keystore passwords,
+-private keys, tokens) are written to evidence or docs.
++Evidence: `/var/lib/eblocker-vm/evidence/vm-image/verify-lists-*.txt`,
++`serial-lists-boot1.log`, `serial-lists-boot2.log`,
++`verify-lists-new-image-update.png`, and the build log
++`/var/lib/eblocker-vm/evidence/vm-image-lists-build.log`; filtering and
++update-flow tests on Proxmox VM 106 are documented in
++`/var/lib/eblocker-vm/evidence/proxmox-vm-106/REPORT.md` and
++[APT_SERVER.md](APT_SERVER.md).
+ 
+ | Area | Result | Evidence |
+ | --- | --- | --- |
+-| Artifact checks | Virtual size 9 GiB, standalone/no backing file; `qemu-img check` no errors for qcow2/VDI/VMDK; `sha256sum -c SHA256SUMS` OK | `verify/00-image-files.txt` |
+-| Offline image inspection | `/etc/machine-id` 0 bytes; `/var/log` files 0, journal entries 0, `/tmp` files 0; no keystore/registration/JWT/SSL/systemkey/license secrets; no SSH/server/host keys/authorized_keys/private keys, no `eblocker` user, root `root:!*`; no cloud-init/netplan; APT source HTTPS + hosts mapping, no lab IP in final config; `/opt/eblocker-lists` checksums match | `verify/03-offline-root-inspection.txt` |
+-| Seedless KVM boot | Booted final qcow2 overlay with no seed/CD-ROM; serial shows GRUB serial console, kernel `net.ifnames=0`, DHCP `10.0.2.15`, `/etc/issue` IP expansion, locked login; 0 cloud-init/serial failures | `verify/06-serial-boot.txt`, `build-serial.log` |
+-| First-boot state/services | Fresh machine-id (33 bytes); firstboot unit `Result=success`, exit 0; generated `keystore-secrets.properties`/`registration-truststore.jks` (`0640 icapd:proxy`) and `jwt-signing.key`/`systemkey.properties`/`registration.properties`; all units active, 0 failed, `system_state=running`, `/run/reboot-required` absent; `isc-dhcp-server` disabled, `qemu-guest-agent` active; 401 packages installed; no SSH keys/history | `verify/01-internal-state.txt` |
+-| APIs | `setup/info` localMode/non-setup, `registration` `OK_UNREGISTERED` FAMLFT localMode, `ssl/status=false`, `updates/status` no updates, devices/DNS endpoints respond | `verify/02-http-api-check.txt` |
+-| HTTP/UI | `/`→301 `/settings/`; `/settings/`, `/setup/`, `/dashboard/`, `/advice/`, `/controlbar/` 200. Playwright fresh-image UI 16/16 checks: OS 4.1.2, local license, automatic updates enabled, `Check now` → `No updates available`, API `updatesAvailable=false`, `updateablePackages=[]`, no console/CSP/asset/HTTP errors. Navigation 36/36 checks across 5 SPAs + 8 admin views | `verify/ui/ui-fresh-check.json`, `verify/ui/ui-navigation.json`, screenshots |
+-| Update check/APT | Inside the overlay, `/opt/eblocker-icap/scripts/updates-check` hits `https://apt-eblocker.clawsucht.eu/eblocker` and exits 1 (no updates); all final installed versions equal candidates; pending upgrades 0 | `verify/05-update-check.txt` |
+-| HTTPS (test overlay only) | On a disposable overlay, enabled SSL via admin API (`ssl/status=true`, certs ready, CN `My eBlocker`, 36 months); HTTPS `/settings/`, `/setup/`, `/dashboard/`, `/advice/`, `/controlbar/` return 200 for device IP/hostname (`Host: 10.0.2.15:3443` and `eblocker.box`), services active, cert SAN includes `10.0.2.15`/`169.254.94.109`/`eblocker.box`; HTTPS Playwright navigation 36/36 checks, no errors | `verify/04-https-verification.txt`, `verify/ui-https/ui-navigation-https.json` |
+-| Second boot | Boot ID changes, machine-id unchanged; `eblocker-firstboot-keystore` condition now false (inactive/dead, not regenerated); keystore mtimes/sizes unchanged; all services active, 0 failed; APIs/license still correct; SSL and HTTPS remain available; Squid settles active/running | `verify/07-second-boot.txt` |
+-| Main environment untouched | Persistent main VM PID 968969 still running on 22022/23000/23443, final `4.1.2.20261218170058`, 0 pending upgrades, all units good, local FAMLFT/SSL/updates state unchanged; `eblocker-test-device` and `eblocker-apt-server` healthy; host `/etc/hosts` unchanged (no apt entry); HTTP/HTTPS APT InRelease 200 | `verify/08-main-environment-untouched.txt` |
+-
+-All disposable build and verification labs, overlays, temporary keys/seeds and
+-temporary verification scripts were removed after verification; only the
+-evidence under `/var/lib/eblocker-vm/evidence/vm-image/`, the base image (used
+-by the main VM), the main VM state and the final artifacts/checksums remain.
++| Artifact checks | 3 formats present, 9 GiB virtual size, standalone; `sha256sum -c SHA256SUMS` OK; `qemu-img check` OK for qcow2/VDI/VMDK | `verify-lists-artifacts.txt` |
++| Seedless first boot | HTTP `/settings/` 200 after 19 s; `eBlocker Core start-up complete` after ~70 s (`FilterManager/init` 60.5 s parsing lists and building caches); 0 failed units; all services active; GRUB/BIOS serial boot with locked login and no cloud-init | `verify-lists-new-image-boot1.txt`, `serial-lists-boot1.log` |
++| Image contents | 402 installed packages; app packages `4.1.2.20261219154847`; `eblocker-lists 3.1.0~daily+20261219152326`; `libexpat1 6`; only `eblocker-crypto-2.9.8.jar`; `/opt/eblocker-lists` 161 MB, `/opt/eblocker-icap/conf/easylist` 6.4 MB, domain cache 146 MB, filter caches 6 KB–43 MB; Redis `lists-version=20261219152326`; `sync-lists-version` + `eblocker-lists-version.service` active; APT source `https://10.0.17.138/eblocker`, local CA installed, no `/etc/hosts` override | `verify-lists-new-image-boot1.txt`, `verify-lists-new-image-boot2.txt` |
++| APIs/UI | `setup/info` localMode, `registration` `OK_UNREGISTERED`/FAMLFT/localMode, `ssl/status=false`, 15 parental-control filter lists, `updates/status` `listsPacketVersion=20261219152326`, `updatesAvailable=false`; `updates/check` completes with no updates; Playwright settings/update page shows `Blocker Lists Version 2026-12-19-15-23-26`, no console/UI errors | `verify-lists-new-image-boot1.txt`, `verify-lists-new-image-update.png` |
++| Second boot (caches) | Real reboot of the same overlay: HTTP 200 after 17 s, core complete after 34 s, `FilterManager/init` 27.6 s loading the >20 MB caches, `failed to load` count **0**, Redis `lists-version=20261219152326`, 0 failed units | `verify-lists-new-image-boot2.txt`, `serial-lists-boot2.log` |
++| Security state | `root:!*`, no `sshd`, no `eblocker` user, no authorized_keys; first-boot keystore unit ran and is inactive on second boot | `verify-lists-new-image-boot1/2.txt` |
++| Filtering / lists (Proxmox VM 106, same packages) | Real lists active: HTTP/HTTPS requests to `trackersimulator.org`, Google Analytics/GTM/AdSense return eBlocker block placeholders (200 text/svg stubs) and increment dashboard ads/trackers stats; parental-control profile (list 3) blocks `pornhub.com`/`thepiratebay.org` via eBlocker DNS (`169.254.93.109`) while `example.com` resolves; 15 filter lists listed; malware ipset (5 entries) loaded; `failed to update malware filter` gone; filter cache reload after restart has 0 `failed to load` | `/var/lib/eblocker-vm/evidence/proxmox-vm-106/REPORT.md`, `guest/lists-reload.txt`, `guest/filter-cache-crypto-test.txt` |
++| Automatic list update (Proxmox VM 106) | Published `eblocker-lists 3.1.0~daily+20261219152326`; temporary auto-update window 16:26–16:28: updater installed 68.9 MB from `https://10.0.17.138/eblocker` at 16:26:27, errors log 0 bytes, `lists-version=20261219152326`, lists copied to `conf/easylist`, no reboot required; default window 02:30–04:30 restored; `lists-version` persisted across reboot | `guest/auto-update-test.txt`, `auto-update-test.txt` |
++| Main environment untouched | Local main VM `eblocker-vm`, `eblocker-test-device`, `eblocker-apt-server` continue running; no cloud/PAT/push operations | — |
+ 
+ ## 6. Known limitations and notes
+ 
+-* **Minimal list data:** as on the main VM and Docker test device, only
+-  `appModules.json` and `parentalcontrol-search-engines.json` are populated.
+-  EasyList files are not included (startup logs 10 "missing filter resource"
+-  errors), the `[]` malware placeholders trigger the known "failed to update
+-  malware filter" warnings, and the BPjM list is absent. These are list-data
+-  gaps, not service failures; `eBlocker Core start-up complete!` is logged and
+-  all services/APIs work.
+-* **Fresh-install update-error log noise:** querying update status before any
+-  update attempt logs `updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directory`
+-  (upstream script behavior; also present on the main VM). It does not mark an
+-  update failure (`lastUpdateAttemptFailed=false`, exit status stays healthy).
+-* **Squid helper startup transient:** when SSL is enabled across a reboot,
+-  Squid's `ssl_crt_validator` helpers can log boot-time "crashing too rapidly"
+-  lines before certvalidator is listening (same 15 lines on the main VM).
+-  Squid settles `active/running`, 0 failed units, HTTPS returns 200.
++* **Proprietary list data:** `eblocker-lists` is built with
++  `includeProprietaryLists=false`; MalwarePatrol, BPjM and URLhaus require API
++  keys and are not included (BPjM is an empty optional list and logs
++  `Optional BPjM list does not exist`). Public lists are real and updated.
++* **First-boot filter initialization:** on a factory-reset image, icapserver
++  parses the full EasyList/EasyPrivacy/DDG/cookie/uBO lists and builds
++  encrypted filter caches on the first boot (`FilterManager/init` ~60 s in the
++  3 GiB/2 vCPU QEMU test; `eBlocker Core start-up complete` ~70 s while the UI
++  HTTP port is already reachable after ~19 s). Subsequent boots load the
++  caches in ~28 s (QEMU test) and have no load errors. Transient first-boot
++  log entries observed and resolved during startup: `squid_reconfigure`
++  before the first prepared Squid config exists, `RedisBackupService` missing
++  `/var/lib/redis/dump.rdb` until the first Redis save, `dhclient-exit-hooks
++  updateIP` returning non-zero once, and fresh-install
++  `updates-failed: ... install-eblocker-updates.errors.log` log noise when
++  querying update status before any update attempt (upstream behavior).
+ * **HTTPS disabled until enabled:** the shipped image is factory-reset, so
+-  port 3443 is unbound (`ssl/status=false`) until the user enables HTTPS. Use
+-  SSL API/UI, then access via the device IP or `eblocker.box`; hitting a
+-  hostfwd loopback address with `127.0.0.1` as Host/SNI returns
+-  `400 Invalid SNI` because the generated certificate SANs cover the device
+-  addresses and `eblocker.box`, not `127.0.0.1`.
+-* **Environment-specific APT mapping:** `10.0.17.138 apt-eblocker.clawsucht.eu`
+-  in `/etc/hosts` and the HTTPS URL in `eblocker-apt.list` are specific to
+-  this local reverse-proxy lab. Change both (and replace the keyring if the
+-  repository key changes) for another deployment. Package updates themselves
+-  are verified; internet-facing production APT transport/access control
+-  remains outside this image build.
++  port 3443 is unbound (`ssl/status=false`) until the user enables HTTPS.
++  Use SSL API/UI, then access via the device IP or `eblocker.box`. In the
++  eBlocker UI, enabling global SSL plus per-device SSL/CA gives devices the
++  `ADVANCED` pattern-filter mode (EasyList ads/trackers); otherwise devices
++  run in `PLUG_AND_PLAY` and use DNS/domain filtering.
++* **Environment-specific APT mapping:** the image's APT source points to the
++  local LAN IP `https://10.0.17.138/eblocker` and trusts the local CA
++  `eBlocker APT LAN CA 10.0.17.138`; the legacy hostname proxy
++  `apt-eblocker.clawsucht.eu` remains available for other clients. Change the
++  URL/CA for another deployment. The APT server's list refresh cron lives on
++  this host (`/etc/cron.d/eblocker-lists-refresh` → `tools/apt-server/refresh-eblocker-lists.sh`).
+ * **Lab networking:** verification used QEMU user-mode networking (slirp)
+   with DHCP `10.0.2.15`; real LAN DHCP/UPnP/router hardware and real camera/
+-  mobile hardware remain outside this lab.
++  mobile hardware remain outside this lab. The Proxmox deployment is on
++  `intern1` with static `10.0.17.90` and separately verified.
+ * **No SSH/cloud-init:** the image intentionally has no SSH server, no build
+   user, no authorized keys and no cloud-init; console login is locked. Use the
+   Web UI (or attach a cloud-init-free console for debugging if you modify the
+   image yourself). `qemu-guest-agent` is active for host management.
++* **Old image:** `eblocker-vm-4.1.2.20261218170058-*` artifacts from the
++  previous build (8 packages, manual list placeholders, APT hostname mapping)
++  are superseded by the `20261219154847` image.
+ 
+ ## 7. Rebuilding and re-verifying
+ 
+-1. Ensure `eblocker-apt-server` is running with the final signed repository
+-   (8 packages, gpgv OK) and an `eblocker-lists` checkout is available (set
+-   `EBLOCKER_LISTS_DIR` if it is not the sibling `../eblocker-lists`).
+-2. Run the build command from §2. It replaces the three output files and
+-   `SHA256SUMS` in `/var/lib/eblocker-vm/images/`.
+-3. Verify artifacts and a seedless boot manually, for example:
++1. Ensure `eblocker-apt-server` is running with the signed repository
++   (9 packages, gpgv OK) and `tools/vm/eblocker-apt-lan-ca.crt` matches the
++   CA installed on ShieldPM (`/data/tls/eblocker-apt-lan/ca.crt`). To refresh the list package,
++   run `tools/apt-server/refresh-eblocker-lists.sh` (or wait for its daily
++   01:30 cron job).
++2. Run the build command from §2. It writes the three output files named with
++   the built eblocker version and `SHA256SUMS` into
++   `/var/lib/eblocker-vm/images/`.
++3. Verify artifacts and a seedless boot with a disposable overlay (never boot
++   the shipped qcow2 directly if you want to keep its checksum):
+ 
+ ```sh
+ cd /var/lib/eblocker-vm/images
+ sha256sum -c SHA256SUMS
+-for f in eblocker-vm-4.1.2.20261218170058-amd64.{qcow2,vdi,vmdk}; do
++for f in eblocker-vm-4.1.2.20261219154847-amd64.{qcow2,vdi,vmdk}; do
+   qemu-img info "$f" | grep -E 'file format:|virtual size:|disk size:|backing file'
+   qemu-img check "$f"
+ done
+ 
+-# Disposable overlay without seed/CD-ROM; add QGA socket only if you need agent checks:
+ qemu-img create -f qcow2 \
+-  -b /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.qcow2 \
++  -b /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261219154847-amd64.qcow2 \
+   -F qcow2 /tmp/eblocker-image-test.qcow2
+-qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 2048 \
++qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 3072 \
+   -drive file=/tmp/eblocker-image-test.qcow2,if=virtio,format=qcow2,cache=writeback \
+-  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:23420-:3000,hostfwd=tcp:127.0.0.1:23860-:3443 \
++  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:24420-:3000,hostfwd=tcp:127.0.0.1:24860-:3443 \
+   -device virtio-net-pci,netdev=net0,mac=52:54:00:eb:20:11 \
+   -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-pci,rng=rng0 \
+   -display none -vga none -serial file:/tmp/eblocker-image-serial.log \
+@@ -282,11 +335,15 @@ qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 204
+   -daemonize -pidfile /tmp/eblocker-image-qemu.pid
+ ```
+ 
+-After verification stop the disposable QEMU process and remove its overlay,
+-pidfile, serial log and QGA socket. Do not boot the shipped qcow2 directly if
+-you want to keep its pristine checksums; use a backing-file overlay.
++Wait for `eBlocker Core start-up complete!` in the guest log (not just HTTP
++200), check packages/lists/service state through the QGA socket, then power
++off and reboot the same overlay to verify cache loading (no `failed to load`
++entries). Remove the disposable overlay, pidfile, serial log and QGA socket
++afterwards.
+ 
+-The final release packages and test baseline remain unchanged: backend 2314
+-tests, certificate validator 73 tests, UI 462 tests and Playwright E2E 21
+-tests (see [VM_VERIFICATION.md](VM_VERIFICATION.md) and
+-[CHANGELOG.md](../CHANGELOG.md)).
++The final release packages and test baseline remain: backend 2314 tests,
++certificate validator 73 tests, UI 462 tests and Playwright E2E 21 tests (see
++[VM_VERIFICATION.md](VM_VERIFICATION.md) and [CHANGELOG.md](../CHANGELOG.md));
++in addition, `eblocker-crypto` 54 tests (including the new large-payload
++`JSONCryptoHandlerTest`), `FilterManagerTest` 8 tests and the full on-device
++filter/update flows above were run for this build.
+diff --git a/eblocker-parent/pom.xml b/eblocker-parent/pom.xml
+index ff795ba9..0d3a20a1 100644
+--- a/eblocker-parent/pom.xml
++++ b/eblocker-parent/pom.xml
+@@ -117,7 +117,7 @@
+             <dependency>
+                 <groupId>org.eblocker</groupId>
+                 <artifactId>eblocker-crypto</artifactId>
+-                <version>2.9.7</version>
++                <version>2.9.8</version>
+             </dependency>
+             <dependency>
+                 <groupId>org.eblocker</groupId>
+diff --git a/tools/apt-server/refresh-eblocker-lists.sh b/tools/apt-server/refresh-eblocker-lists.sh
+new file mode 100755
+index 00000000..1c5cad25
+--- /dev/null
++++ b/tools/apt-server/refresh-eblocker-lists.sh
+@@ -0,0 +1,101 @@
++#!/usr/bin/env bash
++#
++# Copyright 2026 eBlocker Open Source GmbH
++#
++# Licensed under the EUPL, Version 1.2 or - as soon they will be
++# approved by the European Commission - subsequent versions of the EUPL
++# (the "License"). You may not use this work except in compliance with the
++# License. You may obtain a copy of the License at:
++#
++#   https://joinup.ec.europa.eu/page/eupl-text-11-12
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++# WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++# License for the specific language governing permissions and limitations
++# under the License.
++#
++# Rebuild the eblocker-lists Debian package with fresh upstream filter lists
++# (EasyList, EasyPrivacy, EasyList Germany, cookie/DDG/uBO lists, parental
++# control domain lists, malware URLs/IPs, intermediate CAs, scriptlets) and
++# publish it into the local signed APT repository.
++#
++# The eBlocker appliance's automatic updater (default window 02:30-04:30)
++# runs `apt-get update && apt-get dist-upgrade` and installs the new
++# eblocker-lists package; icapserver reloads changed filter resources via its
++# periodic filterStore/malware/contentFilter updaters.
++#
++# SPDX-License-Identifier: EUPL-1.2
++
++set -euo pipefail
++umask 022
++export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
++
++SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
++LISTS_DIR="${EBLOCKER_LISTS_DIR:-$REPO_DIR/../eblocker-lists}"
++SOURCE_DIR="${EBLOCKER_APT_SOURCE_DIR:-/var/lib/eblocker-vm/debs}"
++HTTP_CACHE="${EBLOCKER_LISTS_HTTP_CACHE:-/var/cache/eblocker-lists-build}"
++LOCK_FILE="${EBLOCKER_LISTS_REFRESH_LOCK:-/var/lib/eblocker-apt/.refresh-lists.lock}"
++
++log() {
++    printf '[refresh-eblocker-lists] %s\n' "$*"
++}
++
++die() {
++    printf '[refresh-eblocker-lists] ERROR: %s\n' "$*" >&2
++    exit 1
++}
++
++for tool in mvn dpkg-deb dpkg-query sha256sum flock; do
++    command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
++done
++[[ -d "$LISTS_DIR" && -f "$LISTS_DIR/pom.xml" ]] || die "eblocker-lists checkout not found: $LISTS_DIR (set EBLOCKER_LISTS_DIR)"
++[[ -r "$LISTS_DIR/settings.xml" ]] || die "missing Maven settings: $LISTS_DIR/settings.xml"
++[[ -d "$SOURCE_DIR" ]] || die "APT source directory not found: $SOURCE_DIR"
++[[ -x "$SCRIPT_DIR/publish.sh" ]] || die "missing publish script: $SCRIPT_DIR/publish.sh"
++
++mkdir -p "$HTTP_CACHE" "$(dirname "$LOCK_FILE")"
++exec 9>"$LOCK_FILE"
++flock 9
++
++log "building eblocker-lists with fresh lists from $LISTS_DIR (this may take 1-3 minutes)"
++# Java 11/21 may reject the current UT Capitole certificate chain (length > 10);
++# force IPv4 (some hosts have broken IPv6 paths) and keep a download cache.
++(
++    cd "$LISTS_DIR"
++    JAVA_TOOL_OPTIONS="-Djdk.tls.maxCertificateChainLength=30 -Djava.net.preferIPv4Stack=true -DhttpCachePath=$HTTP_CACHE" \
++        mvn -s settings.xml -B -Pupdate-lists -DskipTests clean package
++) || die "eblocker-lists Maven build failed; existing APT repository left unchanged"
++
++built_deb="$(find "$LISTS_DIR/target" -maxdepth 1 -name 'eblocker-lists_*_all.deb' -printf '%T@ %p\n' | sort -nr | awk 'NR==1 { $1=""; sub(/^ /, ""); print }')"
++[[ -n "$built_deb" && -f "$built_deb" ]] || die "no built eblocker-lists .deb found in $LISTS_DIR/target"
++
++version="$(dpkg-deb -f "$built_deb" Version)"
++package="$(dpkg-deb -f "$built_deb" Package)"
++[[ "$package" == "eblocker-lists" ]] || die "unexpected package name in $built_deb: $package"
++[[ "$version" =~ ^3\.1\.0~daily\+[0-9]{14}$ ]] || die "unexpected eblocker-lists version: $version"
++
++target_deb="$SOURCE_DIR/eblocker-lists_${version}_all.deb"
++if [[ "$(readlink -f "$built_deb")" != "$(readlink -f "$target_deb" 2>/dev/null || true)" ]]; then
++    log "installing package $target_deb (built: $built_deb)"
++    install -m 0644 "$built_deb" "$target_deb"
++else
++    log "package $target_deb already up to date"
++fi
++
++# Keep only the newest eblocker-lists package in the local source directory
++# and regenerate the checksums before publishing the repository snapshot.
++shopt -s nullglob
++for old_deb in "$SOURCE_DIR"/eblocker-lists_*_all.deb; do
++    [[ "$old_deb" == "$target_deb" ]] || rm -f "$old_deb"
++done
++shopt -u nullglob
++(
++    cd "$SOURCE_DIR"
++    sha256sum ./*.deb > SHA256SUMS
++)
++
++log "publishing local APT repository"
++"$SCRIPT_DIR/publish.sh" "$SOURCE_DIR"
++log "done: eblocker-lists $version published"
+diff --git a/tools/vm/build-vm-image.sh b/tools/vm/build-vm-image.sh
+index e7ae3cdb..6050532f 100755
+--- a/tools/vm/build-vm-image.sh
++++ b/tools/vm/build-vm-image.sh
+@@ -35,7 +35,6 @@ APT_SERVER_DIR="$(cd "$SCRIPT_DIR/../apt-server" && pwd)"
+ 
+ VM_DIR="${EBLOCKER_VM_DIR:-/var/lib/eblocker-vm}"
+ BASE_IMAGE="${EBLOCKER_BASE_IMAGE:-$VM_DIR/images/debian-12-genericcloud-amd64.qcow2}"
+-LISTS_DIR="${EBLOCKER_LISTS_DIR:-$REPO_DIR/../eblocker-lists}"
+ OUTPUT_DIR="${EBLOCKER_IMAGE_OUTPUT_DIR:-$VM_DIR/images}"
+ LAB_BASE="${EBLOCKER_BUILD_LAB_BASE:-$VM_DIR/labs}"
+ DISK_SIZE="${EBLOCKER_VM_DISK_SIZE:-9G}"
+@@ -44,11 +43,10 @@ MEMORY_MB="${EBLOCKER_BUILD_MEMORY_MB:-3072}"
+ SSH_PORT="${EBLOCKER_BUILD_SSH_PORT:-22430}"
+ VM_MAC="${EBLOCKER_BUILD_MAC:-52:54:00:eb:20:10}"
+ BUILD_APT_URL="${EBLOCKER_BUILD_APT_URL:-http://10.0.2.2:18090/eblocker}"
+-FINAL_APT_URL="https://apt-eblocker.clawsucht.eu/eblocker"
+-FINAL_APT_HOST="apt-eblocker.clawsucht.eu"
+-FINAL_APT_IP="${EBLOCKER_FINAL_APT_IP:-10.0.17.138}"
++FINAL_APT_URL="${EBLOCKER_FINAL_APT_URL:-https://10.0.17.138/eblocker}"
++APT_LAN_CA="${EBLOCKER_APT_LAN_CA:-$SCRIPT_DIR/eblocker-apt-lan-ca.crt}"
+ EXPECTED_KEY_FPR="28196AD226A85F18512B06D26C9CD2931A932182"
+-EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION:-4.1.2.20261218170058}"
++EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION:-4.1.2.20261219154847}"
+ BUILD_SERIAL_COPY="${EBLOCKER_BUILD_SERIAL_COPY:-}"
+ KEEP_LAB="${EBLOCKER_KEEP_LAB:-0}"
+ PACKAGES=(
+@@ -60,6 +58,7 @@ PACKAGES=(
+     eblocker-squid-common
+     eblocker-coredns
+     eblocker-network-tools
++    eblocker-lists
+     qemu-guest-agent
+ )
+ 
+@@ -74,9 +73,6 @@ the Debian 12 genericcloud base image and a running local APT server.
+ Environment:
+   EBLOCKER_VM_DIR               Base VM directory (default: /var/lib/eblocker-vm)
+   EBLOCKER_BASE_IMAGE           Debian 12 genericcloud qcow2 base image
+-  EBLOCKER_LISTS_DIR            eblocker-lists checkout providing lists/appModules.json and
+-                                lists/parentalcontrol-search-engines.json
+-                                (default: sibling directory ../eblocker-lists of this repository)
+   EBLOCKER_IMAGE_OUTPUT_DIR     Output directory (default: \$EBLOCKER_VM_DIR/images)
+   EBLOCKER_VM_DISK_SIZE         Virtual disk size (default: 9G)
+   EBLOCKER_BUILD_CPUS           vCPUs (default: 2)
+@@ -84,7 +80,10 @@ Environment:
+   EBLOCKER_BUILD_SSH_PORT       Temporary SSH hostfwd port (default: 22430)
+   EBLOCKER_BUILD_MAC            Temporary build VM MAC
+   EBLOCKER_BUILD_APT_URL        Build-time eBlocker APT URL (default: http://10.0.2.2:18090/eblocker)
+-  EBLOCKER_FINAL_APT_IP         IP mapped to $FINAL_APT_HOST in the image (default: 10.0.17.138)
++  EBLOCKER_FINAL_APT_URL        Final eBlocker APT URL written to the image
++                                (default: https://10.0.17.138/eblocker)
++  EBLOCKER_APT_LAN_CA           Local CA certificate trusted for the final APT IP
++                                (default: tools/vm/eblocker-apt-lan-ca.crt)
+   EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default: $EXPECTED_VERSION)
+   EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
+   EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
+@@ -116,9 +115,7 @@ esac
+ [[ -c /dev/kvm ]] || die "/dev/kvm is not available"
+ [[ -f "$BASE_IMAGE" ]] || die "base image not found: $BASE_IMAGE"
+ [[ -r "$APT_SERVER_DIR/configure-client.sh" ]] || die "missing $APT_SERVER_DIR/configure-client.sh"
+-for list_file in lists/appModules.json lists/parentalcontrol-search-engines.json; do
+-    [[ -r "$LISTS_DIR/$list_file" ]] || die "missing $LISTS_DIR/$list_file (set EBLOCKER_LISTS_DIR to an eblocker-lists checkout)"
+-done
++[[ -r "$APT_LAN_CA" ]] || die "missing local APT CA certificate: $APT_LAN_CA (set EBLOCKER_APT_LAN_CA)"
+ for tool in qemu-img qemu-nbd qemu-system-x86_64 cloud-localds ssh ssh-keygen curl ss; do
+     command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
+ done
+@@ -325,39 +322,52 @@ systemctl enable qemu-guest-agent >/dev/null 2>&1 || true
+ systemctl restart qemu-guest-agent
+ EOS
+ 
+-log "provisioning /opt/eblocker-lists metadata and placeholders"
++log "verifying eblocker-lists package installation and list provisioning"
+ vm_ssh 'sudo -n bash -s' <<'EOS'
+ set -euo pipefail
+-mkdir -p /opt/eblocker-lists/lists /opt/eblocker-lists/news
+-for name in malware-ip-ports.json malware-ip6-ports.json malware-urls.json parentalcontrol-filter.json; do
+-    printf '[]\n' > "/opt/eblocker-lists/lists/$name"
+-done
+-: > /opt/eblocker-lists/lists/intermediate.pem
++LISTS_VERSION="$(dpkg-query -W -f='${Version}' eblocker-lists)"
++echo "$LISTS_VERSION" | grep -Eq '^3\.1\.0~daily\+[0-9]{14}$'
++echo "eblocker-lists version: $LISTS_VERSION"
++# eblocker-lists does not ship the daily-news placeholder; keep it empty.
++mkdir -p /opt/eblocker-lists/news
+ printf '[]\n' > /opt/eblocker-lists/news/daily-news.json
+-chown -R root:root /opt/eblocker-lists
+-chmod 0755 /opt/eblocker-lists /opt/eblocker-lists/lists /opt/eblocker-lists/news
+-chmod 0644 /opt/eblocker-lists/lists/* /opt/eblocker-lists/news/daily-news.json
+-EOS
+-vm_ssh 'sudo -n tee /opt/eblocker-lists/lists/appModules.json >/dev/null' < "$LISTS_DIR/lists/appModules.json"
+-vm_ssh 'sudo -n tee /opt/eblocker-lists/lists/parentalcontrol-search-engines.json >/dev/null' < "$LISTS_DIR/lists/parentalcontrol-search-engines.json"
+-vm_ssh 'sudo -n bash -c "chown root:root /opt/eblocker-lists/lists/appModules.json /opt/eblocker-lists/lists/parentalcontrol-search-engines.json && chmod 0644 /opt/eblocker-lists/lists/appModules.json /opt/eblocker-lists/lists/parentalcontrol-search-engines.json"'
+-for list_file in lists/appModules.json lists/parentalcontrol-search-engines.json; do
+-    expected_sum="$(sha256sum "$LISTS_DIR/$list_file" | awk '{print $1}')"
+-    actual_sum="$(vm_ssh "sha256sum /opt/eblocker-lists/$list_file" | awk '{print $1}' | tr -d '\r')"
+-    [[ "$actual_sum" == "$expected_sum" ]] || die "checksum mismatch for /opt/eblocker-lists/$list_file"
++chown -R root:root /opt/eblocker-lists/news
++chmod 0755 /opt/eblocker-lists/news
++chmod 0644 /opt/eblocker-lists/news/daily-news.json
++# The package postinst copies lists-source/*.txt_src to the ICAP easylist dir.
++for f in easylist.txt easylistgermany.txt easyprivacy.txt easylist-cookie.txt ddgtr.txt \
++         tracking-redirect.txt eblocker-filter.txt ubofilters.txt; do
++    test -s "/opt/eblocker-icap/conf/easylist/$f"
+ done
++for f in appModules.json parentalcontrol-search-engines.json parentalcontrol-filter.json \
++         malware-urls.json malware-ip-ports.json malware-ip6-ports.json intermediate.pem; do
++    test -s "/opt/eblocker-lists/lists/$f"
++done
++find /opt/eblocker-lists/lists/squidblacklist.org -maxdepth 1 -name '*.filter' -size +0c | grep -q .
++find /opt/eblocker-lists/lists/squidblacklist.org -maxdepth 1 -name '*.bloom' -size +0c | grep -q .
++test -d /opt/eblocker-lists/lists-source && test -s /opt/eblocker-lists/lists-source/easylist.txt_src
++test -d /opt/eblocker-lists/scriptlets && find /opt/eblocker-lists/scriptlets -maxdepth 1 -name '*.js' | grep -q .
++REDIS_VERSION="$(redis-cli GET lists-version | tr -d '\r')"
++echo "lists-version redis: $REDIS_VERSION"
++[[ "$REDIS_VERSION" =~ ^[0-9]{14}$ ]]
++EOS
++
++log "installing local APT LAN CA into the guest trust store"
++vm_ssh 'sudo -n tee /usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt >/dev/null && sudo -n chmod 0644 /usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt' < "$APT_LAN_CA"
+ 
+ log "applying appliance configuration, final APT source, cloud-init removal"
+-vm_ssh "sudo -n env EBLOCKER_FINAL_APT_IP='$FINAL_APT_IP' EBLOCKER_FINAL_APT_URL='$FINAL_APT_URL' EBLOCKER_FINAL_APT_HOST='$FINAL_APT_HOST' EBLOCKER_EXPECTED_KEY_FPR='$EXPECTED_KEY_FPR' bash -s" <<'EOS'
++vm_ssh "sudo -n env EBLOCKER_FINAL_APT_URL='$FINAL_APT_URL' EBLOCKER_EXPECTED_KEY_FPR='$EXPECTED_KEY_FPR' bash -s" <<'EOS'
+ set -euo pipefail
+ export DEBIAN_FRONTEND=noninteractive
+ 
+-# Final APT source: HTTPS reverse proxy (no lab source in the image).
++# Trust the local CA for the final LAN-IP APT reverse proxy.
++update-ca-certificates >/dev/null
++
++# Final APT source: HTTPS reverse proxy on the LAN IP (no lab source, no DNS/hairpin).
+ cat > /etc/apt/sources.list.d/eblocker-apt.list <<LIST
+-# eBlocker package repository via HTTPS reverse proxy.
+-# $EBLOCKER_FINAL_APT_HOST has no public DNS A record; /etc/hosts maps it to
+-# $EBLOCKER_FINAL_APT_IP for LAN access. Remove/change that hosts entry or
+-# this URL if you use a different mirror.
++# eBlocker package repository via HTTPS reverse proxy on LAN IP 10.0.17.138.
++# Direct LAN IP avoids DNS/hairpin via OPNsense. TLS certificate is signed by
++# the local CA "eBlocker APT LAN CA 10.0.17.138" installed in the system trust store.
+ deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] $EBLOCKER_FINAL_APT_URL stable main
+ LIST
+ chmod 0644 /etc/apt/sources.list.d/eblocker-apt.list
+@@ -371,16 +381,10 @@ fi
+ # Hostname, hosts and persistent ifupdown network configuration.
+ echo eblocker-vm > /etc/hostname
+ hostnamectl set-hostname eblocker-vm 2>/dev/null || true
+-cat > /etc/hosts <<HOSTS
++cat > /etc/hosts <<'HOSTS'
+ 127.0.0.1 localhost
+ 127.0.1.1 eblocker-vm
+ 
+-# eBlocker APT repository reverse proxy (no public DNS A record).
+-# Remove or adapt this line if $EBLOCKER_FINAL_APT_HOST resolves/changes
+-# in your network (or replace the repository URL in
+-# /etc/apt/sources.list.d/eblocker-apt.list).
+-$EBLOCKER_FINAL_APT_IP $EBLOCKER_FINAL_APT_HOST
+-
+ # The following lines are desirable for IPv6 capable hosts
+ ::1     localhost ip6-localhost ip6-loopback
+ ff02::1 ip6-allnodes
+@@ -414,10 +418,15 @@ printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\
+ chmod 0644 /etc/issue
+ 
+ # Verify final HTTPS reverse-proxy APT source inside the build VM.
++# Apply pending Debian base/security upgrades (e.g. libexpat1 from
++# debian-security) so the shipped image is up to date, then verify that no
++# package (eBlocker or Debian) remains pending.
+ apt-get update
+ apt-cache policy eblocker-ui
++apt-get -y upgrade
+ if apt-get --just-print dist-upgrade | grep -q '^Inst '; then
+     echo "unexpected pending upgrades after final repository configuration" >&2
++    apt-get --just-print dist-upgrade >&2
+     exit 1
+ fi
+ if grep -RIlE '10\.0\.2\.2|10\.0\.17\.83' /etc/apt /etc/hosts /etc/network /etc/issue 2>/dev/null; then
+@@ -477,6 +486,36 @@ UNIT
+ systemctl daemon-reload
+ systemctl enable eblocker-firstboot-keystore.service >/dev/null 2>&1 || true
+ 
++# Keep Redis lists-version in sync with the installed eblocker-lists package
++# (factory reset clears Redis, and the package postinst only runs on install).
++cat > /opt/eblocker-icap/scripts/sync-lists-version <<'SYNC'
++#!/bin/sh
++v="$(dpkg-query -W -f='${Version}' eblocker-lists 2>/dev/null || true)"
++ts="$(printf '%s\n' "$v" | sed -n 's/.*+\([0-9]\{14\}\)$/\1/p')"
++if [ -n "$ts" ]; then
++    redis-cli set lists-version "$ts" >/dev/null 2>&1 || true
++fi
++exit 0
++SYNC
++chmod 0755 /opt/eblocker-icap/scripts/sync-lists-version
++cat > /etc/systemd/system/eblocker-lists-version.service <<'UNIT'
++[Unit]
++Description=Sync installed eBlocker lists version to Redis
++After=redis-server.service
++Before=icapserver.service
++Wants=redis-server.service
++
++[Service]
++Type=oneshot
++ExecStart=/opt/eblocker-icap/scripts/sync-lists-version
++RemainAfterExit=yes
++
++[Install]
++WantedBy=multi-user.target
++UNIT
++systemctl daemon-reload
++systemctl enable eblocker-lists-version.service >/dev/null 2>&1 || true
++
+ # Disable DHCP server; factory reset also does this.
+ systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
+ 
+@@ -600,6 +639,15 @@ fi
+ if [[ "$(stat -c %s "$OFFLINE_MNT/etc/machine-id")" -ne 0 ]]; then
+     die "/etc/machine-id is not empty in finalized disk"
+ fi
++for list_path in opt/eblocker-icap/conf/easylist/easylist.txt \
++                 opt/eblocker-lists/lists/parentalcontrol-filter.json \
++                 opt/eblocker-lists/lists/malware-urls.json \
++                 opt/eblocker-lists/news/daily-news.json; do
++    [[ -s "$OFFLINE_MNT/$list_path" ]] || die "missing list data in finalized disk: /$list_path"
++done
++if [[ ! -s "$OFFLINE_MNT/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt" ]]; then
++    die "local APT CA certificate missing in finalized disk"
++fi
+ sync
+ cleanup_offline_mount
+ 
+diff --git a/tools/vm/eblocker-apt-lan-ca.crt b/tools/vm/eblocker-apt-lan-ca.crt
+new file mode 100644
+index 00000000..fb7fcb93
+--- /dev/null
++++ b/tools/vm/eblocker-apt-lan-ca.crt
+@@ -0,0 +1,31 @@
++-----BEGIN CERTIFICATE-----
++MIIFRTCCAy2gAwIBAgIUX4fvrfCGDrRxMWXw/SWsNYXby8EwDQYJKoZIhvcNAQEL
++BQAwKjEoMCYGA1UEAwwfZUJsb2NrZXIgQVBUIExBTiBDQSAxMC4wLjE3LjEzODAe
++Fw0yNjEyMTkxNTAxMjZaFw0zNjEyMTYxNTAxMjZaMCoxKDAmBgNVBAMMH2VCbG9j
++a2VyIEFQVCBMQU4gQ0EgMTAuMC4xNy4xMzgwggIiMA0GCSqGSIb3DQEBAQUAA4IC
++DwAwggIKAoICAQDUi+ymBFFustk8BvnSLPNROgJH2jVrXi7ZtoarMrmcgRHVutRJ
++wx50YvvptFNyxU+t1jm012Sr0lx1llaw99bEGejq1+4DZnxZRzyRiH1aDSmlYv5X
++NAHkJDoKmFEzDwdi4OqUa3UQ4WihS06BpffR2MzomasqrYriywiqe9I6Mf1n6SFW
++e+MtI/Ipfyxdwocdg1hei1pZ1TfhTmjV/m2iZ3BTKD3K6dgazjSmaLbCPAA3rvqE
++zaklCpkNqtbQIHfS8RDNJbISz6jQyTDLn4MAcj4Yw0d3zMXjRmV8YTcTlh/FaUoo
++MvqchdUzBKbqIOBpE45mMRi2GNXg8rp93P1STWKV8Vi+QHYKtWswuETKS1pP54f1
++kofNpyeHcnXkyEUoO0/9Rz5iPESYSeLfP8LDwcPHSdOZ6iwkr5d30GnjWmTNf87+
++o7Fdxpwxw9U+pELwQX2+F3qI+svvsdOx9iPi1IopRCdKMUUHncMleCn20p8WG5yy
++UTN+VvqTuXoJOnwzZw9h+idDU8SS3666l7cKccvxTwJAz0n5xrgfWvCogWc9YFVZ
++c/z8InK01wpznf5NdnVlEc26/nDi2v9SBRPyzSrhQkfxtjvTWFWRc3JC+1dZgSPy
++DQr+i1IlAnWgnc6fcBVe24IMU+i4pS1IV+UfOvRGLjBu2slw8B4/39eYVwIDAQAB
++o2MwYTAdBgNVHQ4EFgQUZ+yX0zkfCSDD4Zgu/HbsRT72K64wHwYDVR0jBBgwFoAU
++Z+yX0zkfCSDD4Zgu/HbsRT72K64wDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8E
++BAMCAQYwDQYJKoZIhvcNAQELBQADggIBAEPTjHCQPwIpuZ1/Y+mSwijKXtcJ7zx+
++h5mlbrcwxvz8L23D+e340xizYLNJ1km0+EM9+4VmmtKU1c9zYSqWmJXnM+qEDte5
++mtGQJCIEuhGzo5hh9xMVhMBbYTE9NJX4NPOcPsbUqrEupspQ1lPkb9pmBHc8djuE
++lJjEWgpv646kzxuple98yU4aq2iZF2O5G36KBP5IRMv35uWHpW6txQ6aN5oHG3kM
++Q3AEhSwfbtFQcRlbTUAA8F85JFd00QD7bchH4n/diI9i0qZtCAPUFcC/gAMwYgSy
++TyO3HwPgFL9SLnDZZVAAM24132WSJXsgnlzQyCsRe3kDDZC0/BJNClzHNoabfdn2
++Pb/weataH+l8F6Q7+A5dGLITN0MsZYTFpR1ae1NbZsWjfKh3IkBQhFcKsFjpfoeF
++tot+k2+c7o3y5GiFrxdraL0ECDW1/U+jtvbJiW4qDea+WKj0agWDfRryGq7Z6cro
++N1KzIcSVI34FXqL4Oj0LIlynFxJEYvUZcQ18oI9XSdfoFwRF1RtQ79BH6txrz900
++SrqT4wTj2ODqWZOTSeQSzdexVTR3yN6AJ96USniFEA4eSpRpBUjromKtKRm7ty6X
++Od3RupOVcR0l8rhS8MoKqvvoXHSPo9QDPh0mOabkOLicXqz3piNdONyKGl/K1Lvl
++4Cd4whqXmIPW
++-----END CERTIFICATE-----
+-- 
+2.47.3
+

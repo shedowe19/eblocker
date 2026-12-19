@@ -1,0 +1,9 @@
+Package: [[artifactId]]
+Version: [[version]].[[build.timestamp]]
+Section: misc
+Priority: optional
+Architecture: all
+Depends: default-jre-headless
+Maintainer: eBlocker Open Source UG <dev@eblocker.org>
+Description: eBlocker Squid external TLS certificate validator
+Distribution: development

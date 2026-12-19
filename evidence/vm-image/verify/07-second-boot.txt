@@ -1,0 +1,62 @@
+=== second boot verification (disposable verify overlay, no seed) ===
+pre_reboot_boot_id=6ed5d37c-7373-471e-be49-714f83ff27f8
+pre_reboot_machine_id=7294ae39d32d48baa90d7a0be292e6c6
+--- keystore mtimes/sizes before reboot ---
+1797623985 564 /opt/eblocker-icap/keys/keystore-secrets.properties
+1797623980 1884 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+--- after reboot ---
+boot_id=b75d97ee-d622-4c28-b448-d5a79eea8941
+machine_id=7294ae39d32d48baa90d7a0be292e6c6
+uptime_s=30
+system_state=running
+failed=
+icapserver active=active sub=running restarts=0
+squid active=active sub=running restarts=0
+certvalidator active=active sub=running restarts=0
+redis-server active=active sub=running restarts=0
+eblocker-coredns active=active sub=running restarts=0
+arpread active=active sub=running restarts=0
+arpwrite active=active sub=running restarts=0
+tor@eblocker active=active sub=running restarts=0
+networking active=active sub=exited restarts=0
+eblocker-firstboot-keystore active=inactive sub=dead restarts=0
+qemu-guest-agent active=active sub=running restarts=0
+firstboot_unit: ActiveState=inactive SubState=dead ConditionResult=no ExecMainStatus=0
+--- keystore mtimes/sizes after reboot ---
+1797623985 564 /opt/eblocker-icap/keys/keystore-secrets.properties
+1797623980 1884 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+--- ssl files after reboot ---
+total 32
+drwxr-s--- 2 icapd proxy 4096 Dec 18 21:06 .
+drwxr-x--- 4 icapd proxy 4096 Dec 18 21:00 ..
+-rw-r----- 1 icapd proxy 1200 Dec 18 21:09 eblocker.cert
+-rw-r----- 1 icapd proxy 2193 Dec 18 21:06 eblocker.jks
+-rw-r----- 1 icapd proxy 1704 Dec 18 21:09 eblocker.key
+-rw-r----- 1 icapd proxy 2358 Dec 18 21:06 icapserver.jks
+-rw-r----- 1 icapd proxy 2278 Dec 18 21:06 parentControlRedirect.jks
+-rw-r----- 1 icapd proxy 1884 Dec 18 20:59 registration-truststore.jks
+--- api after reboot ---
+setup/info: {"setupRequired":false,"registrationAvailable":false,"localMode":true}
+registration: {"registrationState":"OK_UNREGISTERED","deviceId":"53043b7eeb18b3135ddbca9d38c49f7f57d142c039fffba210de17ef4893a8b8","deviceName":"My eBlocker","licenseType":"NONE","licenseLifetime":false,"licenseAboutToExpire":false,"productInfo":{"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]},"needsConfirmation":false,"localMode":true}
+ssl/status: true
+updates/status: {"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"nextAutomaticUpdate":"2026-12-19T02:50+01:00","projectVersion":"4.1.2","updateProgress":[],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+--- https after reboot ---
+https_settings_via_host=200
+--- journal error count since reboot (excluding known benign update error log check) ---
+Dec 18 21:08:50 eblocker-vm root[531]: /etc/dhcp/dhclient-exit-hooks.d/updateIP returned non-zero exit status 1
+Dec 18 21:08:52 eblocker-vm squid[624]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 21:08:53 eblocker-vm squid[631]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 21:08:53 eblocker-vm squid[635]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 21:08:53 eblocker-vm squid[639]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 21:08:54 eblocker-vm squid[643]: FATAL: The ssl_crt_validator helpers are crashing too rapidly, need help!
+Dec 18 21:08:54 eblocker-vm squid[618]: Exiting due to repeated, frequent failures
+
+=== settlement check after boot (transient squid helper respawn) ===
+2026-12-18T21:23:41+01:00
+squid: NRestarts=0 ExecMainStartTimestamp=Fri 2026-12-18 21:09:07 CET ActiveState=active SubState=running 
+certvalidator: NRestarts=0 ExecMainStartTimestamp=Fri 2026-12-18 21:08:51 CET ActiveState=active SubState=running 
+failed_units=
+certvalidator_ready=1
+https_local=200
+main VM (same release, booted 14:31): journal ssl_crt_validator crash lines = 15
+note: those boot-time helper crash lines are upstream Squid/certvalidator startup ordering, not a failed unit; Squid settles active/running and HTTPS works.

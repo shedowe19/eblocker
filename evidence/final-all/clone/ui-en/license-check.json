@@ -1,0 +1,150 @@
+{
+  "base": "http://127.0.0.1:33100",
+  "locale": "en",
+  "checks": [
+    {
+      "name": "setup page HTTP 200",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup shows local license label",
+      "ok": true,
+      "detail": "0\nDeutsch\nWelcome to eBlocker\neBlocker is online:\nNetwork protection:\nInternet access:\nOperation mode:\nPlug-and-Play (automatic)\neBlocker address:\n10.0.2.15\nGateway address:\n10.0.2.2\nAddress of this device:\n10.0.2.50\neBlocker license:\neBlocker Family Lifetime\n(Local license)\nDASHBOARD FOR THIS DEVICE\nSETTINGS"
+    },
+    {
+      "name": "setup shows local product name",
+      "ok": true,
+      "detail": "0\nDeutsch\nWelcome to eBlocker\neBlocker is online:\nNetwork protection:\nInternet access:\nOperation mode:\nPlug-and-Play (automatic)\neBlocker address:\n10.0.2.15\nGateway address:\n10.0.2.2\nAddress of this device:\n10.0.2.50\neBlocker license:\neBlocker Family Lifetime\n(Local license)\nDASHBOARD FOR THIS DEVICE\nSETTINGS"
+    },
+    {
+      "name": "setup has no offline activation/cloud activation button",
+      "ok": true,
+      "detail": "[\"\",\"Deutsch\",\"DASHBOARD FOR THIS DEVICE\",\"SETTINGS\"]"
+    },
+    {
+      "name": "license page shows local license active",
+      "ok": true,
+      "detail": "Help\nLicense Type\neBlocker Family\nActivation Status\nLocal license active\nProduct\neBlocker Family Lifetime (Cube)\nLicensed features\nWOL, BAS, PRO, FAM\nDevice Name\nMy eBlocker"
+    },
+    {
+      "name": "license page shows product",
+      "ok": true,
+      "detail": "Help\nLicense Type\neBlocker Family\nActivation Status\nLocal license active\nProduct\neBlocker Family Lifetime (Cube)\nLicensed features\nWOL, BAS, PRO, FAM\nDevice Name\nMy eBlocker"
+    },
+    {
+      "name": "license page shows features",
+      "ok": true,
+      "detail": "Help\nLicense Type\neBlocker Family\nActivation Status\nLocal license active\nProduct\neBlocker Family Lifetime (Cube)\nLicensed features\nWOL, BAS, PRO, FAM\nDevice Name\nMy eBlocker"
+    },
+    {
+      "name": "license page has no activate/reset/upsell buttons",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "update page shows update controls",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:10 am\nManual Updates\nCHECK NOW"
+    },
+    {
+      "name": "update page automatic update switch enabled and active",
+      "ok": true,
+      "detail": "false/true"
+    },
+    {
+      "name": "update page check/update button enabled",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "update page has no license-disabled/donation block",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:10 am\nManual Updates\nCHECK NOW"
+    },
+    {
+      "name": "update page shows automatic update license type",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:10 am\nManual Updates\nCHECK NOW"
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no same-origin HTTP errors",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "pages": {
+    "setup": {
+      "status": 200,
+      "text": "0\nDeutsch\nWelcome to eBlocker\neBlocker is online:\nNetwork protection:\nInternet access:\nOperation mode:\nPlug-and-Play (automatic)\neBlocker address:\n10.0.2.15\nGateway address:\n10.0.2.2\nAddress of this device:\n10.0.2.50\neBlocker license:\neBlocker Family Lifetime\n(Local license)\nDASHBOARD FOR THIS DEVICE\nSETTINGS",
+      "buttons": [
+        "",
+        "Deutsch",
+        "DASHBOARD FOR THIS DEVICE",
+        "SETTINGS"
+      ]
+    },
+    "license": {
+      "text": "Help\nLicense Type\neBlocker Family\nActivation Status\nLocal license active\nProduct\neBlocker Family Lifetime (Cube)\nLicensed features\nWOL, BAS, PRO, FAM\nDevice Name\nMy eBlocker",
+      "buttons": [
+        "Help"
+      ],
+      "bodyExcerpt": "License & Update\nLicense & Update\nDevices\nParental Controls\nIP-Anonymization\neBlocker Mobile\nBlocker\nDNS Firewall\nHTTPS\nSystem\nNetwork\nDoctor\nSupport eBlocker\nNew in eBlockerOS 4.1\nLICENSE\nUPDATE\nABOUT EBLOCKER\nLEGAL INFORMATION\nHelp\nLicense Type\neBlocker Family\nActivation Status\nLocal license active\nProduct\neBlocker Family Lifetime (Cube)\nLicensed features\nWOL, BAS, PRO, FAM\nDevice Name\nMy eBlocker"
+    },
+    "update": {
+      "text": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:10 am\nManual Updates\nCHECK NOW",
+      "buttons": [
+        {
+          "text": "Help",
+          "disabled": false,
+          "tag": "BUTTON",
+          "href": null
+        },
+        {
+          "text": "2:30 am and 4:30 am .",
+          "disabled": false,
+          "tag": "BUTTON",
+          "href": null
+        },
+        {
+          "text": "CHECK NOW",
+          "disabled": false,
+          "tag": "BUTTON",
+          "href": null
+        }
+      ],
+      "autoSwitchDisabled": false,
+      "autoSwitchChecked": true,
+      "checkButtonDisabled": false
+    }
+  },
+  "observed": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "cspErrors": [],
+    "assetErrors": [],
+    "httpErrors": []
+  },
+  "ok": true,
+  "checksCount": 18
+}

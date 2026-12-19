@@ -1,0 +1,119 @@
+## post factory reset state after manual migrate-keystore-secrets workaround 2026-12-18T14:51:04+01:00
+## units
+icapserver=active  redis-server=active  squid=failed  eblocker-coredns=active  certvalidator=active  arpread=active  arpwrite=active  networking=active  ssh=active  tor@eblocker=active  
+## failed units
+● squid.service loaded failed failed Squid Web Proxy Server
+## systemstatus
+{"date":"2026-12-18T13:51:03.816Z","executionState":"RUNNING","warnings":[],"subSystemDetails":[{"name":"HTTP_SERVER","status":"OK","order":1000,"msgKey":"SUB_SYSTEM_STATUS_HTTP_SERVER_OK","msgContext":{"httpPort":3000}},{"name":"SYSTEM_CHECK","status":"OK","order":1500,"msgKey":"SUB_SYSTEM_STATUS_SYSTEM_CHECK_OK","msgContext":{}},{"name":"DATABASE_CLIENT","status":"OK","order":2000,"msgKey":"SUB_SYSTEM_STATUS_DATABASE_CLIENT_OK","msgContext":{"version":"48"}},{"name":"EVENT_LISTENER","status":"OK","order":2500,"msgKey":"SUB_SYSTEM_STATUS_EVENT_LISTENER_OK","msgContext":{}},{"name":"BACKGROUND_TASKS","status":"OK","order":2700,"msgKey":"SUB_SYSTEM_STATUS_BACKGROUND_TASKS_OK","msgContext":{}},{"name":"ICAP_SERVER","status":"OK","order":3000,"msgKey":"SUB_SYSTEM_STATUS_ICAP_SERVER_OK","msgContext":{}},{"name":"NETWORK_STATE_MACHINE","status":"OK","order":3500,"msgKey":"SUB_SYSTEM_STATUS_NETWORK_STATE_MACHINE_OK","msgContext":{}},{"name":"RESTORE_FROM_BACKUP","status":"OFF","order":3700,"msgKey":"SUB_SYSTEM_STATUS_RESTORE_FROM_BACKUP_OFF","msgContext":{}},{"name":"HTTPS_SERVER","status":"OFF","order":4000,"msgKey":"SUB_SYSTEM_STATUS_HTTPS_SERVER_OFF","msgContext":{}},{"name":"SERVICES
+## token
+{'appContext': 'ADMINCONSOLE', 'expiresOn': 1797605463, 'passwordRequired': False} token_len 263
+/api/adminconsole/setup/info => {"setupRequired":true,"registrationAvailable":true}
+/api/adminconsole/registration => {"registrationState":"NEW","deviceId":"f4044890b5ff05026892d3135b863b53052d6202a1a7c490eb2a3abe3d19422e","licenseType":"NONE","licenseLifetime":false,"licenseAboutToExpire":false,"needsConfirmation":false}
+/api/adminconsole/ssl/status => false
+device count: [{"id":"device:525600000002","ipAddresses":["fe80::2"],"enabled":true,"paused":false,"useAnonymizationService":false,"routeThroughTor":false,"filterMode":"AUTOMATIC","filterAdsEnabled":true,"filterTrackersEnabled":true,"malwareFilterEnabled":true,"sslEnabled":false,"sslRecordErrorsEnabled":true,"dom
+setup page: http=200 bytes=1197 content_type=text/html; charset=UTF-8
+<!DOCTYPE html> <!--   Copyright 2026 eBlocker Open Source GmbH    Licensed under the EUPL, Version 1.2 or - as soon they will be   approved by the European Commission - subsequent versions of the EUPL   (the "License"); You may not use this work except in compliance with   the License. You may obta
+root page: http=301 redirect=http://127.0.0.1:3000/settings/
+## redis
+dbsize=1000
+
+AppModuleDetails:0
+AppModuleDetails:1
+AppModuleDetails:10
+AppModuleDetails:100
+AppModuleDetails:101
+AppModuleDetails:102
+AppModuleDetails:103
+AppModuleDetails:104
+AppModuleDetails:105
+AppModuleDetails:106
+AppModuleDetails:107
+AppModuleDetails:108
+AppModuleDetails:109
+AppModuleDetails:11
+AppModuleDetails:110
+AppModuleDetails:111
+AppModuleDetails:112
+AppModuleDetails:113
+AppModuleDetails:114
+AppModuleDetails:115
+AppModuleDetails:116
+AppModuleDetails:117
+AppModuleDetails:118
+AppModuleDetails:119
+AppModuleDetails:12
+AppModuleDetails:120
+AppModuleDetails:121
+AppModuleDetails:122
+AppModuleDetails:123
+AppModuleDetails:124
+AppModuleDetails:125
+AppModuleDetails:126
+AppModuleDetails:127
+AppModuleDetails:128
+AppModuleDetails:129
+AppModuleDetails:13
+AppModuleDetails:130
+AppModuleDetails:131
+AppModuleDetails:132
+AppModuleDetails:133
+## keys/files recreated
+EXISTS /opt/eblocker-icap/registration/registration.properties 6399 600 icapd:icapd
+EXISTS /opt/eblocker-icap/keys/systemkey.properties 166 640 icapd:icapd
+EXISTS /opt/eblocker-icap/keys/license.cert 13 600 icapd:icapd
+EXISTS /opt/eblocker-icap/keys/license.key 13 600 icapd:icapd
+EXISTS /opt/eblocker-icap/keys/ssl/registration-truststore.jks 1884 640 icapd:proxy
+ssl files: registration-truststore.jks 
+filter files: 7
+## journal errors icapserver current boot
+Dec 18 14:49:18 eblocker-vm eblocker-icapserver.sh[1283]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:19 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:49:24 eblocker-vm eblocker-icapserver.sh[1330]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:24 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:49:30 eblocker-vm eblocker-icapserver.sh[1388]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:30 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:49:35 eblocker-vm eblocker-icapserver.sh[1437]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:35 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:49:41 eblocker-vm eblocker-icapserver.sh[1493]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:41 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:49:46 eblocker-vm eblocker-icapserver.sh[1551]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:46 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:49:52 eblocker-vm eblocker-icapserver.sh[1599]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:52 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:49:57 eblocker-vm eblocker-icapserver.sh[1657]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:49:57 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:03 eblocker-vm eblocker-icapserver.sh[1705]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:03 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:09 eblocker-vm eblocker-icapserver.sh[1763]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:09 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:14 eblocker-vm eblocker-icapserver.sh[1824]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:14 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:20 eblocker-vm eblocker-icapserver.sh[1931]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:20 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:25 eblocker-vm eblocker-icapserver.sh[1978]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:25 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:31 eblocker-vm eblocker-icapserver.sh[2184]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:31 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 14:50:37 eblocker-vm eblocker-icapserver.sh[2340]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:37 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+## squid journal
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| WARNING: empty ACL: acl sslclients src "/etc/squid/sslclients"
+Dec 18 14:48:19 eblocker-vm squid[657]:     acl name: sslclients
+Dec 18 14:48:19 eblocker-vm squid[657]:     configuration context: /etc/squid/squid.conf(169) acl
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| WARNING: empty ACL: acl sslwhitelist ssl::server_name "/etc/squid/ssldomainwhitelist"
+Dec 18 14:48:19 eblocker-vm squid[657]:     acl name: sslwhitelist
+Dec 18 14:48:19 eblocker-vm squid[657]:     configuration context: /etc/squid/squid.conf(172) acl
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| WARNING: HTTP requires the use of Via
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| ERROR: unable to load certificate file '/opt/eblocker-icap/keys/ssl/eblocker.cert': error:80000002:system library::No such file or directory
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| WARNING: 'HTTPS_port [::]:3130' missing certificate in '/opt/eblocker-icap/keys/ssl/eblocker.cert'
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| storeDirWriteCleanLogs: Starting...
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19|   Finished.  Wrote 0 entries.
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19|   Took 0.00 seconds (  0.00 entries/sec).
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| FATAL: No valid signing certificate configured for HTTPS_port [::]:3130
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| Squid Cache (Version 7.2): Terminated abnormally.
+Dec 18 14:48:19 eblocker-vm squid[657]: CPU Usage: 0.032 seconds = 0.025 user + 0.007 sys
+Dec 18 14:48:19 eblocker-vm squid[657]: Maximum Resident Size: 68336 KB
+Dec 18 14:48:19 eblocker-vm squid[657]: Page faults with physical i/o: 110
+Dec 18 14:48:19 eblocker-vm systemd[1]: squid.service: Control process exited, code=exited, status=1/FAILURE
+Dec 18 14:48:19 eblocker-vm systemd[1]: squid.service: Failed with result 'exit-code'.
+Dec 18 14:48:19 eblocker-vm systemd[1]: Failed to start squid.service - Squid Web Proxy Server.

@@ -1,0 +1,16 @@
+{
+  "startedAt": "2026-12-19T14:52:33.485Z",
+  "clicks": {
+    "confirmAt": "2026-12-19T14:52:38.727Z"
+  },
+  "dialogText": "Update now The update process can take up to <b>30 minutes</b>. The eBlocker might be restarted at the end of the update process. Internet access of other devices might be interrupted during the update! Do not disconnect power or network connection from the eBlocker during the update! CANCEL START UPDATE",
+  "afterUrl": "https://10.0.17.90:3443/settings/#!/",
+  "afterText": "eBlockerOS Release 4.1 eBlockerOS Release 4.1 eBlockerOS 4.1: Complete backup, Raspberry Pi 5 and 64-bit support Highlights: Fast 64-bit OS with Raspberry Pi 5 support. Minimum 4 GB RAM required. Raspberry Pi 2/3 and the White Cube are no longer supported. Complete backup and restore. Your backup now contains all settings – including eBlocker Mobile, VPN and network settings. Migration from eBlockerOS 3 via backup or USB stick. IPv6 in the Tor network. Plus extensive security updates and numerou",
+  "requests": [
+    "2026-12-19T14:52:36.177Z 200 GET /api/adminconsole/updates/status",
+    "2026-12-19T14:52:38.851Z 200 POST /api/adminconsole/updates/status",
+    "2026-12-19T14:52:40.868Z 200 GET /api/adminconsole/updates/status"
+  ],
+  "errors": [],
+  "finishedAt": "2026-12-19T14:52:50.816Z"
+}

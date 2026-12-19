@@ -1,0 +1,416 @@
+# eBlocker backend and UI
+
+> **Consolidated eBlocker monorepo (2026-12-19):** This repository now
+> contains the main eBlocker project at the root **and all former sibling
+> repositories under [`subprojects/`](subprojects/README.md)**
+> (`eblocker-lists`, `eblocker-crypto`, `eblocker-top`,
+> `eblocker-registration-api`, `eblocker-network-tools`, `eblocker-dyndns`,
+> `eblocker-bootstrap`, `eblocker-build`, `eblocker-environment-simulator`,
+> `eblocker-apps`, `eblocker-docs`, `help`, `netty-icap`, `RestExpress`).
+> Operational workflows live in [`workflows/`](workflows/README.md) and
+> [`tools/`](tools/README.md), verification scripts in [`tests/`](tests/README.md),
+> evidence in [`evidence/`](evidence/), patches in [`patches/`](patches/README.md).
+> See [docs/MONOREPO.md](docs/MONOREPO.md) for layout, build steps, current
+> release state and security notes. No remote/push is configured yet.
+
+eBlocker is an open-source privacy and network-filtering appliance for home
+networks. It combines ad/tracker blocking (domain and pattern lists),
+parental controls, HTTPS inspection, Tor/VPN anonymization, and eBlocker
+Mobile (OpenVPN remote access) behind a web-based admin console.
+
+This repository contains the eBlocker backend and UI:
+
+* the Java HTTP(S) REST server and admin console backend,
+* the ICAP server used by Squid for request/response filtering,
+* the TLS certificate validator used by Squid's `ssl_bump`,
+* Debian base configuration (Tor instance, DHCP hooks, Squid error pages),
+* five Vue 3 + Vite + TypeScript single-page applications: `setup`, `advice`,
+  `controlbar`, `dashboard` and `settings` (admin console).
+
+The wider ecosystem (Squid fork, CoreDNS integration, network tools, list
+packages, build/bootstrap tooling) lives in the
+[eblocker GitHub organization](https://github.com/eblocker); see
+[docs/ECOSYSTEM.md](docs/ECOSYSTEM.md).
+
+> **Modernization branch target state:** this branch builds/tests with JDK 21
+> and emits Java 17 bytecode for the Debian Bookworm runtime
+> (`default-jre-headless`), uses Node 24, Maven Wrapper (`./mvnw`), jdeb 1.15,
+> and keeps no committed Maven credentials. Packaged-install checks on a
+> Debian Bookworm test device are recorded in
+> [docs/ON_DEVICE_VERIFICATION.md](docs/ON_DEVICE_VERIFICATION.md). Items that
+> depend on external services or cannot be verified in this checkout are
+> marked in the documentation. See
+> [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) and
+> [CHANGELOG.md](CHANGELOG.md).
+
+## Repository modules
+
+| Module | Purpose |
+| --- | --- |
+| [`eblocker-parent`](eblocker-parent/pom.xml) | Parent POM and dependency/plugin management (JDK 21 build toolchain, Java 17 bytecode target, jdeb 1.15, repositories). |
+| [`eblocker-icapserver`](eblocker-icapserver/pom.xml) | Main backend: HTTP(S) UI/API on ports 3000/3443, ICAP server on 1344, domain-blocking service on 7777, network integration, Redis persistence, registration/updates/backup. See [`eblocker-icapserver/readme.md`](eblocker-icapserver/readme.md). |
+| [`eblocker-certificate-validator`](eblocker-certificate-validator/pom.xml) | External Squid TLS certificate validator (port 7443) with certificate pinning, OCSP and CRL caches. |
+| [`eblocker-baseconfig`](eblocker-baseconfig/pom.xml) | Debian base configuration package: eBlocker Tor instance, DHCP hooks, Squid error pages, sysctl/network helpers. |
+| [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
+
+## Documentation
+
+* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components, ports, request flows, data stores.
+* [docs/DATA_FLOW.md](docs/DATA_FLOW.md) — external services, privacy/egress inventory, stored data.
+* [docs/RUNBOOK.md](docs/RUNBOOK.md) — services, logs, backup/restore, updates, troubleshooting.
+* [docs/configuration-reference.md](docs/configuration-reference.md) — all 417 settings from `configuration.properties` (credential-like values redacted; static keystore passwords removed).
+* [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) — overview of the 26 repositories in the eblocker organization.
+* [docs/GLOSSARY.md](docs/GLOSSARY.md) — English/German domain glossary with code identifiers.
+* [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) — fixed and remaining security risk items.
+* [docs/ON_DEVICE_VERIFICATION.md](docs/ON_DEVICE_VERIFICATION.md) — packaged `.deb` install and runtime checks on a Debian Bookworm systemd test device, including the created test device.
+* [docs/VM_VERIFICATION.md](docs/VM_VERIFICATION.md) — persistent KVM Debian Bookworm verification VM with real Squid/CoreDNS/network-tools, final package state, verification summary and helper usage (`tools/vm/eblocker-vm.sh`, `tools/vm/upnp-lab.sh`, `tools/vm/visual-check.mjs`).
+* [docs/VM_IMAGE.md](docs/VM_IMAGE.md) — reproducible distributable eBlocker KVM image build (`tools/vm/build-vm-image.sh`): Debian 12 base, final local APT packages, first-boot keystore secrets, factory reset, qcow2/VDI/VMDK artifacts and seedless boot verification.
+* [docs/VM_LIFECYCLE_VERIFICATION.md](docs/VM_LIFECYCLE_VERIFICATION.md) / [docs/VM_LIFECYCLE_FIXES.md](docs/VM_LIFECYCLE_FIXES.md) — backup/restore, factory reset, password reset and PBKDF2 verification on KVM clones, fixed F1/F2/F7; F3/F4/F5/F6 fixed in [docs/VM_BACKUP_SECURITY_FIXES.md](docs/VM_BACKUP_SECURITY_FIXES.md) and ADR-0017.
+* [docs/VM_BACKUP_SECURITY_FIXES.md](docs/VM_BACKUP_SECURITY_FIXES.md) — authenticated configuration backups v6/v7 (PBKDF2/HMAC/key-check/AES-256-GCM, ADR-0015/0017), F4 restore semantics, backup API error mapping (F5) and session-IP fix (F6), with live clone and final main-VM verification.
+* [docs/LOCAL_LICENSE.md](docs/LOCAL_LICENSE.md) — cloud-free local FAMLFT license default, cloud opt-in, local UI behavior and verification (ADR-0016).
+* [docs/APT_SERVER.md](docs/APT_SERVER.md) — self-hosted signed APT repository (port 18090, gpgv, container), jdeb build-qualified package versions, client configuration and APT upgrade verification.
+* [docs/VM_UPNP_VERIFICATION.md](docs/VM_UPNP_VERIFICATION.md) / [docs/VM_UPNP_FIXES.md](docs/VM_UPNP_FIXES.md) — router UPnP/real LAN-client lab verification and fixed delete-failure/listener-race defects.
+* [docs/VM_BROWSER_VERIFICATION.md](docs/VM_BROWSER_VERIFICATION.md) / [docs/VM_BROWSER_FIXES.md](docs/VM_BROWSER_FIXES.md) / [docs/VM_UI_F6_FIXES.md](docs/VM_UI_F6_FIXES.md) — visual browser, iframe/Pause and first-run wizard verification and fixes, plus UI-F6 mobile polish, local-license UI and backup-dialog alignment.
+* [eblocker-ui/e2e/README.md](eblocker-ui/e2e/README.md) — Playwright smoke/E2E suite for all five SPAs (21 tests; `playwright-core`, no browser download).
+* [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md) — completed UI migration record (all five SPAs on Vue 3/Vite/TypeScript; AngularJS/Gulp/Karma removed).
+* [docs/adr/](docs/adr/) — architecture decision records.
+* [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md).
+
+Developer documentation from the ecosystem is maintained in the
+[`eblocker-docs`](https://github.com/eblocker/eblocker-docs) repository
+(published at [developer.eblocker.org](https://developer.eblocker.org/)).
+
+## Prerequisites
+
+The production appliances run on Debian (Bookworm for current images).
+For local development you need:
+
+* **JDK 21** for building/testing (`java -version` should report 21; the
+  compiler target is Java 17 via `--release 17`). On Debian Bookworm install
+  OpenJDK 21 from your distribution/backports or a vendor build. The
+  packaged services run on Java 17+, which Bookworm's
+  `default-jre-headless` provides.
+* **Maven Wrapper** — use `./mvnw` from the repository root (downloads
+  Apache Maven 3.9.9 on first use). A system Maven 3.9+ works as fallback.
+* **Node.js 24** (`node -v`) for direct UI development. The Maven UI build
+  downloads Node `v24.24.0` through `frontend-maven-plugin` and runs
+  `npm ci` (target state).
+* **Redis** server and `redis-cli` on `localhost:6379` (local package or
+  the Docker command below).
+* **IPv6 enabled** on the loopback/network interfaces for full local
+  functionality; the backend throws startup exceptions without it.
+
+### Debian Bookworm notes
+
+* **Java 21 (build) vs Java 17 (runtime):** Bookworm's default repositories
+  may not provide JDK 21; install it from backports or a vendor distribution
+  and make sure `JAVA_HOME`/`PATH` select it before running `./mvnw`.
+  `eblocker-parent/pom.xml` sets `java.release=17`, so the `.deb` packages
+  (which depend on `default-jre-headless`) run on Bookworm's OpenJDK 17.
+  The `eblocker-icapserver` package also depends on `unzip` for the
+  postinst registration-truststore migration.
+* **Redis:** `sudo apt-get install redis-server redis-tools` works for
+  local development; start it as a user process or via systemd as described
+  below.
+
+### Maven authentication (GitHub Packages)
+
+Several `org.eblocker` artifacts (`eblocker-top`, `netty-icap`, and the
+`eblocker` publishing target) are hosted on GitHub Packages. No credentials
+or `settings.xml` are committed to this repository.
+
+1. Copy the example:
+
+   ```sh
+   cp settings.xml.example ~/.m2/settings.xml
+   ```
+
+2. Export a GitHub username and a token that can read packages from the
+   `eblocker` organization. A classic PAT with `read:packages` (or a
+   fine-grained token with package read access) is sufficient for building:
+
+   ```sh
+   export GITHUB_ACTOR=<your-github-username>
+   export GITHUB_TOKEN=<token-with-read-packages>
+   ```
+
+   The example file uses `${env.GITHUB_ACTOR}` / `${env.GITHUB_TOKEN}` for
+   the server IDs `eblocker-top`, `netty-icap`, and `eblocker`.
+3. Never commit `settings.xml` or real tokens. `settings.xml` is ignored by
+   `.gitignore`. If a token was ever committed or shared, revoke it
+   immediately (see [SECURITY.md](SECURITY.md)).
+
+## Build and test
+
+Run commands from the repository root unless stated otherwise.
+
+### Backend and all modules
+
+```sh
+./mvnw clean test                 # all modules (includes UI tests)
+./mvnw -pl eblocker-icapserver -am test
+./mvnw -pl eblocker-certificate-validator -am test
+./mvnw clean package              # builds JARs and Debian packages
+```
+
+Packaging uses jdeb 1.15 in the target state and produces `.deb` files in
+the module `target` directories (see each `pom.xml`). Current verified test
+counts on this branch: **2314 backend tests** (0 failures, 6 skipped),
+**73 certificate-validator tests**, **462 UI Vitest tests in 35 files**,
+**21 Playwright smoke/E2E tests**, and `npm audit` 0 vulnerabilities. CI
+(`.github/workflows/verify.yml`) runs `./mvnw -B -ntp verify` on JDK 21 and
+Node 24 with `settings.xml.example` and workflow-token authentication;
+release/security workflows (CodeQL, dependency review, OSV scanner,
+Dependabot) are under `.github/` and summarized in
+[docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
+
+### UI
+
+With Maven (downloads Node 24.24.0, runs `npm ci` and the Vite builds):
+
+```sh
+./mvnw -pl eblocker-ui -am test
+```
+
+Directly with Node 24 in `eblocker-ui/`:
+
+```sh
+cd eblocker-ui
+npm ci
+npm test                          # Vitest (jsdom, 462 tests in 35 files)
+npm run typecheck:vue             # vue-tsc typecheck
+npm run build:vue                 # Vite build -> build/{setup,advice,controlbar,dashboard,settings}
+npm run dev:vue:settings          # Vite dev server for one SPA (also :setup/:advice/:controlbar/:dashboard)
+npm run test:e2e:test-device      # Playwright smoke/E2E against a running eblocker-test-device (see eblocker-ui/e2e/README.md)
+```
+
+The Playwright smoke/E2E suite (`eblocker-ui/e2e/`) checks all five SPAs,
+security headers/CSP/HSTS, auth/token behavior and authenticated admin pages.
+Generic runs use `npm run test:e2e` with configurable URLs/Chromium; the
+`test-device` script enters the Docker container's network namespace so
+`X-Forwarded-For` attribution and HTTPS SNI work.
+
+For a fast, unobfuscated debugging package:
+
+```sh
+./mvnw -am -pl eblocker-ui -P quickrun clean package
+```
+
+The UI build produces SPAs under `eblocker-ui/build/`. The backend serves
+them from `documentRoot` (default `/opt/eblocker-icap/htdocs`).
+
+## Local development setup
+
+### 1. Create runtime directories
+
+The backend expects `/opt` paths from the packaged configuration. In the
+following examples `SRC` is a source directory, e.g.:
+
+```sh
+export SRC=$HOME/src
+```
+
+Create the directories and make them writable for your user:
+
+```sh
+sudo mkdir -p /opt/eblocker-icap/conf/eblocker \
+  /opt/eblocker-icap/conf/filter \
+  /opt/eblocker-icap/keys \
+  /opt/eblocker-icap/network \
+  /opt/eblocker-icap/registration \
+  /opt/eblocker-icap/tmp \
+  /opt/eblocker-network/bin \
+  /opt/eblocker-lists/lists \
+  /var/cache/eblocker-icap/domainblacklist/lists \
+  /var/cache/eblocker-icap/domainblacklist/profiles
+
+sudo chown -R "$USER" /opt/eblocker-icap /opt/eblocker-network \
+  /opt/eblocker-lists /var/cache/eblocker-icap
+chmod 750 /opt/eblocker-icap/keys  # local dev; packaged installs use 0750/2750 with proxy group access
+```
+
+The packaged service runs as `icapd`; for local development the files must
+be readable/writable by your user. See
+[docs/RUNBOOK.md](docs/RUNBOOK.md) for production ownership/permissions.
+
+### 2. Generate local keystore secrets
+
+Packaged configuration no longer contains static keystore/truststore
+passwords. The backend and certificate validator require
+`/opt/eblocker-icap/keys/keystore-secrets.properties` (mode 0640/0600) plus
+a rekeyed copy of the registration truststore. For local development,
+generate random per-checkout secrets from the source tree (this also rekeys
+any local JKS files created with the old development password, and is
+idempotent):
+
+```sh
+sh tools/setup-dev-keystore-secrets.sh
+```
+
+Never copy a generated secrets file to another machine or commit it. If you
+use a different key directory, set `EBLOCKER_ICAP_KEYDIR` for the script and
+`keystore.secrets.path` in the local configuration overlay (and in the
+certificate-validator local properties if you run it separately).
+
+### 3. Create local configuration
+
+Create `/opt/eblocker-icap/conf/configuration.properties` (this path is
+loaded as an overlay on top of the packaged
+`eblocker-icapserver/src/main/resources/configuration.properties`):
+
+```properties
+documentRoot=/home/user/src/eblocker/eblocker-ui/build
+redis.snapshot.directory=/home/user/src/redis
+
+# only if your network interface is not eth0:
+network.interface.name=ethXYZ
+
+# only necessary on macOS and Linux:
+system.path.cpu.info=/home/user/src/eblocker/eblocker-icapserver/src/test/resources/test-data/cpuinfo.txt
+```
+
+Make sure `documentRoot` points to your built UI (`eblocker-ui/build`).
+For local simulation of the network, you can instead point the
+`script_wrapper` at the
+[`eblocker-environment-simulator`](https://github.com/eblocker/eblocker-environment-simulator).
+
+### 4. Create the `script_wrapper` stub
+
+The backend invokes privileged host scripts through
+`/opt/eblocker-network/bin/script_wrapper`. For a minimal local stub:
+
+```sh
+cat > /opt/eblocker-network/bin/script_wrapper <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod +x /opt/eblocker-network/bin/script_wrapper
+```
+
+### 5. Start Redis
+
+With Docker:
+
+```sh
+mkdir -p "$SRC/redis"
+docker run --name redisEblocker -v "$SRC/redis:/data" -d -p 127.0.0.1:6379:6379 \
+  redis:latest --save 60 1
+```
+
+Without Docker:
+
+```sh
+mkdir -p "$SRC/redis"
+cd "$SRC/redis"
+redis-server
+```
+
+In both cases set the `gateway` key to your router's IP address:
+
+```sh
+redis-cli set gateway 192.168.1.1
+```
+
+### 6. Start the backend
+
+From an IDE, start
+`org.eblocker.server.app.EblockerServerApp` in `eblocker-icapserver` (a
+preconfigured IntelliJ runner exists in `.run/`). Or with Maven:
+
+```sh
+./mvnw -pl eblocker-icapserver exec:exec
+```
+
+You should then be able to open the settings app at
+<http://localhost:3000/> (HTTPS on port 3443 becomes available after the
+eBlocker CA and server certificate are generated/enabled).
+
+### Optional: build and install lists locally
+
+The backend reads list metadata and filter data from `/opt/eblocker-lists`.
+Clone [`eblocker-lists`](https://github.com/eblocker/eblocker-lists), build
+the package, and copy the lists into place:
+
+```sh
+git clone https://github.com/eblocker/eblocker-lists.git "$SRC/eblocker-lists"
+cd "$SRC/eblocker-lists"
+mvn package -Pupdate-lists -Dmaven.test.skip=true
+rm -rf /opt/eblocker-lists/lists
+cp -r target/package/eblocker-lists/lists /opt/eblocker-lists/
+```
+
+## Development recipes
+
+### Create a new device
+
+Publish a new `ARP_IN` event (requires a running Redis):
+
+```sh
+redis-cli PUBLISH arp:in "2/a483e7511cef/172.20.10.8/a483e7511c88/172.20.10.5"
+```
+
+The first IP is from your local subnet (the second IP does not matter). For
+more devices, change the MAC and the first IP. On a real device this event
+is produced by `eblocker-network-tools` (`arpread`/`arpwrite`).
+
+### Simulate SSL errors
+
+Append a synthetic Squid certificate error to `/var/log/squid/cache.log`:
+
+```sh
+NOW=$(date +"%Y/%m/%d %T")
+if [ -z "$1" ]; then
+  STAMP=$(date +%Y-%m-%d-%H-%M-%S)
+  DOMAIN="$STAMP-autogen.com"
+else
+  DOMAIN=$1
+fi
+echo "$NOW kid1| eblkr: 20:X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY log_addr: 172.20.10.6:57608 host: 169.50.46.74 sni: $DOMAIN cert: FOO" >> /var/log/squid/cache.log
+```
+
+Pass a domain name as the first argument or let the script generate one
+from the current timestamp.
+
+### Reset the local development environment
+
+To reset back to the point where the activation wizard appears:
+
+1. Stop the ICAP server and Redis.
+2. Remove the Redis dump, e.g. `$SRC/redis/dump.rdb` (or
+   `redis.snapshot.directory/dump.rdb`).
+3. Remove `/opt/eblocker-icap/registration/registration.properties`.
+4. Optionally remove generated keys under `/opt/eblocker-icap/keys/ssl/`
+   and `/opt/eblocker-icap/keys/systemkey.properties` to regenerate the
+   local PKI.
+
+## Troubleshooting
+
+* **Maven 401/403 against GitHub Packages:** verify `~/.m2/settings.xml`
+  exists, `GITHUB_ACTOR`/`GITHUB_TOKEN` are exported in the current shell,
+  and the token can read packages (`read:packages`). Do not add fallback
+  credentials to the repository.
+* **Backend exits during startup (system requirements):** check
+  `java -version` satisfies the runtime (build with JDK 21 / bytecode 17;
+  packaged runtime needs Java 17+, e.g. `default-jre-headless`), IPv6 is
+  enabled, and Redis is reachable at `localhost:6379` (`redis-cli ping`
+  should return `PONG`). Startup status is written to the console and shown
+  by the boot screen.
+* **Redis connection refused:** start Redis (Docker or `redis-server`),
+  confirm the port with `redis-cli -h 127.0.0.1 ping`, and verify the
+  `gateway` key is set.
+* **UI not served / stale UI:** rebuild the UI (`npm run build:vue` or the
+  Maven UI build) and confirm `documentRoot` in
+  `/opt/eblocker-icap/conf/configuration.properties` points to
+  `eblocker-ui/build`.
+* **Port already in use:** ports 3000 and 3443 (HTTP/HTTPS) and 1344 (ICAP)
+  must be free for the local backend. Do not run a second instance.
+* **Redis data corrupt after a crash:** the backend can restore
+  `dump.rdb.N` backups from `redis.snapshot.directory`; see
+  [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
+## License
+
+The eBlocker backend and UI are licensed under the **European Union Public
+Licence v. 1.2 (EUPL-1.2)**; see [LICENSE.md](LICENSE.md). The Squid proxy
+is maintained separately under its upstream GPL license; see
+[docs/adr/0001-license-eupl-and-squid-boundary.md](docs/adr/0001-license-eupl-and-squid-boundary.md).

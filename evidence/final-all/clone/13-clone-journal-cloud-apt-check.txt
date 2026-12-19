@@ -1,0 +1,35 @@
+=== journal since local-license restart (errors/warnings/cloud mentions) ===
+--- license/cloud mentions ---
+=== license file absence after local provisioning ===
+ls: cannot access '/opt/eblocker-icap/keys/license.*': No such file or directory
+=== apt idempotency after upgrade ===
+Hit:4 https://deb.debian.org/debian bookworm InRelease
+Hit:5 https://deb.debian.org/debian bookworm-updates InRelease
+Hit:6 https://deb.debian.org/debian bookworm-backports InRelease
+Hit:7 https://deb.debian.org/debian-security bookworm-security InRelease
+Reading package lists...
+Reading state information...
+Calculating upgrade...
+The following package was automatically installed and is no longer required:
+  python3-distro-info
+Use 'sudo apt autoremove' to remove it.
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+--- apt-cache policy ---
+eblocker-baseconfig:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-certificate-validator:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+--- /etc/hosts cloud block ---
+ff02::2 ip6-allrouters
+
+127.0.0.1 my.eblocker.org
+127.0.0.1 api.eblocker.org
+127.0.0.1 apt.eblocker.org

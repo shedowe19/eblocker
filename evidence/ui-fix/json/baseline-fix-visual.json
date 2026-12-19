@@ -1,0 +1,3938 @@
+{
+  "startedAt": "2026-12-18T14:33:49.739Z",
+  "mode": "baseline-fix",
+  "httpBase": "http://127.0.0.1:13300",
+  "httpsBase": "https://eblocker.box:13743",
+  "xff": "10.0.2.50",
+  "deviceName": "VM Test Device",
+  "targets": [
+    {
+      "name": "setup",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/setup/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/setup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/setup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "737",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:33:49 GMT, Fri, 18 Dec 2026 14:33:49 GMT",
+        "expires": "Fri, 18 Dec 2026 15:33:49 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Setup",
+        "url": "http://127.0.0.1:13300/setup/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00005712890625,
+              "startTime": 93,
+              "sources": [
+                "span.setup-status-label"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.50 eBlocker license: eBlocker Family Lifetime (Offline activation) DASHBOARD FOR THIS DEVICE SETTINGS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/setup/"
+    },
+    {
+      "name": "advice",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/advice/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 11,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/advice.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/advice-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "749",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:33:50 GMT, Fri, 18 Dec 2026 14:33:50 GMT",
+        "expires": "Fri, 18 Dec 2026 15:33:50 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "http://127.0.0.1:13300/advice/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "- Welcome The eBlocker is now protecting your privacy on this device, too! This dialog will automatically close in 14 seconds WAIT ! Tip: Open the dashboard now and add a bookmark so you can quickly open the eBlocker dashboard for this device at any time! OPEN DASHBOARD Do not show again for this device CONTINUE This notice will not be shown again on this device",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/advice/"
+    },
+    {
+      "name": "controlbar",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/controlbar/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/controlbar.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/controlbar-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "751",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:33:52 GMT, Fri, 18 Dec 2026 14:33:52 GMT",
+        "expires": "Fri, 18 Dec 2026 15:33:52 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "http://127.0.0.1:13300/controlbar/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard 0 Trackers 0 Ads IP-Anon Cloaking Pause 1 Messages Settings Help",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/controlbar/"
+    },
+    {
+      "name": "dashboard",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/dashboard/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 81,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/dashboard.png",
+        "scroll2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/dashboard-scroll-2.png",
+        "scroll3": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/dashboard-scroll-3.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/dashboard-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "935",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https: http://setup.eblocker.org http://ipv6.eblocker.org http://ads.domainblockercheck.eblocker.org http://tracker.domainblockercheck.eblocker.org http://dnscheck.eblocker.org http://controlbar.eblocker.org https://setup.eblocker.org; frame-src 'self' https: http:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:33:53 GMT, Fri, 18 Dec 2026 14:33:53 GMT",
+        "expires": "Fri, 18 Dec 2026 15:33:53 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "welcomeScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/dashboard-welcome.png",
+      "welcomeDialog": {
+        "title": "Welcome to the eBlocker Dashboard",
+        "text": "Welcome to the eBlocker Dashboard The eBlocker Dashboard gives you a quick overview of how the eBlocker is protecting you while you use this device. You can also use the dashboard to adapt the protection settings to your needs. Create a Bookmark for the eBlocker Dashboard now! Never show again on this device CONTINUE"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Dashboard",
+        "url": "http://127.0.0.1:13300/dashboard/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard for VM Test Device Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:34 14:50 15:06 15:22 15:34 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.2.15 Gateway: 10.0.2.2 This device: 10.0.2.50 OPEN SETTINGS Blocker Statistics (total) Blocker statistics since Dec 18, 2026 for all devices Total requests 6 Total blocked 0 Trackers 0 Ads 0 Parental Controls 0 Custom 0 Percentage blocked 0.0% Pause PAUSE EBLOCKER FOR THIS DEVICE HTTPS sup",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/dashboard/",
+      "scrollCapture": {
+        "container": ".dashboard-app-screen",
+        "scrollHeight": 1759,
+        "clientHeight": 834,
+        "shots": [
+          {
+            "before": 0,
+            "after": 738,
+            "max": 925,
+            "path": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/dashboard-scroll-2.png"
+          },
+          {
+            "before": 738,
+            "after": 925,
+            "max": 925,
+            "path": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/dashboard-scroll-3.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/settings.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/settings-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:33:55 GMT, Fri, 18 Dec 2026 14:33:55 GMT",
+        "expires": "Fri, 18 Dec 2026 15:33:55 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/settings-release-notes.png",
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and b",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/home/license"
+    },
+    {
+      "name": "admin-license",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/home/license",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-license.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-license-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:33:57 GMT, Fri, 18 Dec 2026 14:33:57 GMT",
+        "expires": "Fri, 18 Dec 2026 15:33:57 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-license-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and b",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/home/license"
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/devices/list",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 54,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-devices.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-devices-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:33:59 GMT, Fri, 18 Dec 2026 14:33:59 GMT",
+        "expires": "Fri, 18 Dec 2026 15:33:59 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-devices-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/devices/list",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Devices License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 DEVICE LIST DEVICE DISCOVERY Help REFRESH Search... EDIT IP ADDRESS NAME STATE LAST ONLINE OWNER 10.0.2.50 VM Test Device 4 hours ago - fe80::2, fec0::2 Device (No. 1) Device is online - 10.0.2.2 Device (No. 1) Device is online - 10.0.2.3 Device (No. 2) Device is online - 10.0.2.15, fe80::5054:ff:feeb:2003, fec0::5054:ff:feeb:",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/devices/list"
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/filter",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 48,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-filter.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-filter-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:01 GMT, Fri, 18 Dec 2026 14:34:01 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:01 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-filter-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/filter",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Blocker License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 OVERVIEW ADVANCED SETTINGS ANALYSIS TOOL Help Domain Blocker STATUS BLOCKER DEVICES BLOCKED Domain Ad Blocker Help Device (No. 1) (fe80::2, fec0::2), Device (No. 2) (10.0.2.3) - Domain Tracker Blocker Help Device (No. 1) (fe80::2, fec0::2), Device (No. 2) (10.0.2.3) - Domain Malware Blocker Help Device (No. 1) (fe80::2, fec0::",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/filter"
+    },
+    {
+      "name": "admin-system",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 50,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:03 GMT, Fri, 18 Dec 2026 14:34:03 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:03 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chisinau Copen",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system"
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system/status",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-status.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-status-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:04 GMT, Fri, 18 Dec 2026 14:34:04 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:04 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-status-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system/status",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system/status"
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system/backup",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-backup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-backup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:06 GMT, Fri, 18 Dec 2026 14:34:06 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:06 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-backup-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system/backup",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FLASH DRIVE...",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system/backup"
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system/reset",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-reset.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-reset-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:08 GMT, Fri, 18 Dec 2026 14:34:08 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:08 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/desktop/admin-system-reset-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system/reset",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBlocker afterwa",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system/reset"
+    },
+    {
+      "name": "setup",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/setup/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/setup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/setup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "737",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:10 GMT, Fri, 18 Dec 2026 14:34:10 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:10 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Setup",
+        "url": "http://127.0.0.1:13300/setup/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0069,
+          "entries": [
+            {
+              "value": 0.006879191833053143,
+              "startTime": 102,
+              "sources": [
+                "div.setup-status-component.setup-status-component-license",
+                "div.setup-footer",
+                "div.setup-status-row",
+                "div.setup-status-row",
+                "div.setup-status-row"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.50 eBlocker license: eBlocker Family Lifetime (Offline activation) DASHBOARD FOR THIS DEVICE SETTINGS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/setup/"
+    },
+    {
+      "name": "advice",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/advice/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 11,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/advice.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/advice-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "749",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:11 GMT, Fri, 18 Dec 2026 14:34:11 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:11 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "http://127.0.0.1:13300/advice/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.1146,
+          "entries": [
+            {
+              "value": 0.11460957059157909,
+              "startTime": 88,
+              "sources": [
+                "div.advice-parent"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "- Welcome The eBlocker is now protecting your privacy! This dialog will automatically close in 14 seconds WAIT ! Tip: Bookmark the dashboard now! OPEN DASHBOARD Do not show again CONTINUE This notice will not be shown again on this device",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.notification-close",
+            "width": 28,
+            "height": 28
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/advice/"
+    },
+    {
+      "name": "controlbar",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/controlbar/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/controlbar.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/controlbar-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "751",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:12 GMT, Fri, 18 Dec 2026 14:34:12 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:12 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": false,
+      "metrics": {
+        "title": "",
+        "url": "http://127.0.0.1:13300/controlbar/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.controlbar-navigation.controlbar-navigation-left.unselectable",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "element": "button.controlbar-navigation.controlbar-navigation-right.unselectable",
+            "width": 24,
+            "height": 24
+          }
+        ],
+        "smallTargetCount": 2,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/controlbar/"
+    },
+    {
+      "name": "dashboard",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/dashboard/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 78,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/dashboard.png",
+        "scroll2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/dashboard-scroll-2.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/dashboard-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "935",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https: http://setup.eblocker.org http://ipv6.eblocker.org http://ads.domainblockercheck.eblocker.org http://tracker.domainblockercheck.eblocker.org http://dnscheck.eblocker.org http://controlbar.eblocker.org https://setup.eblocker.org; frame-src 'self' https: http:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:13 GMT, Fri, 18 Dec 2026 14:34:13 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:13 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "welcomeScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/dashboard-welcome.png",
+      "welcomeDialog": {
+        "title": "Bookmark the Dashboard",
+        "text": "Bookmark the Dashboard Create a Bookmark for the eBlocker Dashboard now! Never show again on this device CONTINUE"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Dashboard",
+        "url": "http://127.0.0.1:13300/dashboard/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "VM Test Device Anonymization Personal Device Firewall Status Block Domains Allow Domains Blocker Statistics (device) Pause Settings Blocker Statistics (total) Trackers and Ads Messages HTTPS support ControlBar Function test EBLOCKER FUNCTION TEST",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.dashboard-dropdown-toggle.icon-pointer",
+            "width": 28,
+            "height": 28
+          },
+          {
+            "element": "button.dashboard-dropdown-toggle.icon-pointer",
+            "width": 28,
+            "height": 28
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Anonymization]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Personal Device Firewall]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Status]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Block Domains]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Allow Domains]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Blocker Statistics (device)]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Pause]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Settings]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Blocker Statistics (total)]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Trackers and Ads]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Messages]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [HTTPS support]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [ControlBar]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Function test]",
+            "width": 278,
+            "height": 24
+          }
+        ],
+        "smallTargetCount": 16,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/dashboard/",
+      "scrollCapture": {
+        "container": ".dashboard-app-screen",
+        "scrollHeight": 1031,
+        "clientHeight": 778,
+        "shots": [
+          {
+            "before": 0,
+            "after": 253,
+            "max": 253,
+            "path": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/dashboard-scroll-2.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/settings.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/settings-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:15 GMT, Fri, 18 Dec 2026 14:34:15 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:15 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/settings-release-notes.png",
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 946,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 946
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 121,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activ",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [
+          {
+            "element": "h2.settings-toolbar-title [License & Update]",
+            "clientWidth": 103,
+            "scrollWidth": 139,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis"
+          }
+        ],
+        "clippedTextCount": 1,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/home/license"
+    },
+    {
+      "name": "admin-license",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/home/license",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-license.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-license-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:17 GMT, Fri, 18 Dec 2026 14:34:17 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:17 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-license-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 946,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 946
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 125,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activ",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [
+          {
+            "element": "h2.settings-toolbar-title [License & Update]",
+            "clientWidth": 103,
+            "scrollWidth": 139,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis"
+          }
+        ],
+        "clippedTextCount": 1,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/home/license"
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/devices/list",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 54,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-devices.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-devices-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:19 GMT, Fri, 18 Dec 2026 14:34:19 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:19 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-devices-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/devices/list",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "eBlocker 4 Devices License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 DEVICE LIST DEVICE DISCOVERY Help REFRESH Search... EDIT NAME STATE VM Test Device Device (No. 1) Device (No. 1) Device (No. 2) eBlocker VM",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-icon-button",
+            "width": 28,
+            "height": 24
+          }
+        ],
+        "smallTargetCount": 2,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/devices/list"
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/filter",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 48,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-filter.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-filter-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:21 GMT, Fri, 18 Dec 2026 14:34:21 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:21 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-filter-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/filter",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 1041,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 1041
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "eBlocker 4 Blocker License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 OVERVIEW ADVANCED SETTINGS ANALYSIS TOOL Help Domain Blocker STATUS BLOCKER BLOCKED Domain Ad Blocker Help - Domain Tracker Blocker Help - Domain Malware Blocker Help - Pattern Blocker STATUS BLOCKER BLOCKED Pattern Ad Blocker Help - Pattern Tracker Blocker Help - Pattern Malware Blocker Help - Video Ads & Content B",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 8,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/filter"
+    },
+    {
+      "name": "admin-system",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 50,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:23 GMT, Fri, 18 Dec 2026 14:34:23 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:23 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 116,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chi",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system"
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system/status",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-status.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-status-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:24 GMT, Fri, 18 Dec 2026 14:34:24 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:24 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-status-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system/status",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 122,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system/status"
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system/backup",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-backup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-backup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:26 GMT, Fri, 18 Dec 2026 14:34:26 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:26 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-backup-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system/backup",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 125,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FLAS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system/backup"
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://127.0.0.1:13300/settings/#!/system/reset",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-reset.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-reset-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:28 GMT, Fri, 18 Dec 2026 14:34:28 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:28 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/http/mobile/admin-system-reset-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://127.0.0.1:13300/settings/#!/system/reset",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 118,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBloc",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://127.0.0.1:13300/settings/#!/system/reset"
+    },
+    {
+      "name": "setup",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/setup/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/setup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/setup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "737",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:30 GMT, Fri, 18 Dec 2026 14:34:30 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:30 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Setup",
+        "url": "https://eblocker.box:13743/setup/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.50 eBlocker license: eBlocker Family Lifetime (Offline activation) DASHBOARD FOR THIS DEVICE SETTINGS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/setup/"
+    },
+    {
+      "name": "advice",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/advice/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 11,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/advice.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/advice-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "749",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:31 GMT, Fri, 18 Dec 2026 14:34:31 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:31 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "https://eblocker.box:13743/advice/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "- Welcome The eBlocker is now protecting your privacy on this device, too! This dialog will automatically close in 14 seconds WAIT ! Tip: Open the dashboard now and add a bookmark so you can quickly open the eBlocker dashboard for this device at any time! OPEN DASHBOARD Do not show again for this device CONTINUE This notice will not be shown again on this device",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/advice/"
+    },
+    {
+      "name": "controlbar",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/controlbar/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/controlbar.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/controlbar-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "751",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:32 GMT, Fri, 18 Dec 2026 14:34:32 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:32 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "https://eblocker.box:13743/controlbar/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard 0 Trackers 0 Ads IP-Anon Cloaking Pause 1 Messages Settings Help",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/controlbar/"
+    },
+    {
+      "name": "dashboard",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/dashboard/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 82,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/dashboard.png",
+        "scroll2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/dashboard-scroll-2.png",
+        "scroll3": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/dashboard-scroll-3.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/dashboard-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "935",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https: http://setup.eblocker.org http://ipv6.eblocker.org http://ads.domainblockercheck.eblocker.org http://tracker.domainblockercheck.eblocker.org http://dnscheck.eblocker.org http://controlbar.eblocker.org https://setup.eblocker.org; frame-src 'self' https: http:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:34 GMT, Fri, 18 Dec 2026 14:34:34 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:34 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "welcomeScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/dashboard-welcome.png",
+      "welcomeDialog": {
+        "title": "Welcome to the eBlocker Dashboard",
+        "text": "Welcome to the eBlocker Dashboard The eBlocker Dashboard gives you a quick overview of how the eBlocker is protecting you while you use this device. You can also use the dashboard to adapt the protection settings to your needs. Create a Bookmark for the eBlocker Dashboard now! Never show again on this device CONTINUE"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Dashboard",
+        "url": "https://eblocker.box:13743/dashboard/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard for VM Test Device Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:36 14:52 15:08 15:24 15:36 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.2.15 Gateway: 10.0.2.2 This device: 10.0.2.50 OPEN SETTINGS Blocker Statistics (total) Blocker statistics since Dec 18, 2026 for all devices Total requests 6 Total blocked 0 Trackers 0 Ads 0 Parental Controls 0 Custom 0 Percentage blocked 0.0% Pause PAUSE EBLOCKER FOR THIS DEVICE HTTPS sup",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/dashboard/",
+      "scrollCapture": {
+        "container": ".dashboard-app-screen",
+        "scrollHeight": 1749,
+        "clientHeight": 834,
+        "shots": [
+          {
+            "before": 0,
+            "after": 738,
+            "max": 915,
+            "path": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/dashboard-scroll-2.png"
+          },
+          {
+            "before": 738,
+            "after": 915,
+            "max": 915,
+            "path": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/dashboard-scroll-3.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/settings.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/settings-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:36 GMT, Fri, 18 Dec 2026 14:34:36 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:36 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/settings-release-notes.png",
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and b",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/home/license"
+    },
+    {
+      "name": "admin-license",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/home/license",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-license.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-license-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:38 GMT, Fri, 18 Dec 2026 14:34:38 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:38 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-license-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and b",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/home/license"
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/devices/list",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 54,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-devices.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-devices-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:39 GMT, Fri, 18 Dec 2026 14:34:39 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:39 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-devices-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/devices/list",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Devices License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 DEVICE LIST DEVICE DISCOVERY Help REFRESH Search... EDIT IP ADDRESS NAME STATE LAST ONLINE OWNER 10.0.2.50 VM Test Device 4 hours ago - fe80::2, fec0::2 Device (No. 1) Device is online - 10.0.2.2 Device (No. 1) Device is online - 10.0.2.3 Device (No. 2) Device is online - 10.0.2.15, fe80::5054:ff:feeb:2003, fec0::5054:ff:feeb:",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/devices/list"
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/filter",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 48,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-filter.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-filter-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:41 GMT, Fri, 18 Dec 2026 14:34:41 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:41 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-filter-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/filter",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Blocker License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 OVERVIEW ADVANCED SETTINGS ANALYSIS TOOL Help Domain Blocker STATUS BLOCKER DEVICES BLOCKED Domain Ad Blocker Help Device (No. 1) (fe80::2, fec0::2), Device (No. 2) (10.0.2.3) - Domain Tracker Blocker Help Device (No. 1) (fe80::2, fec0::2), Device (No. 2) (10.0.2.3) - Domain Malware Blocker Help Device (No. 1) (fe80::2, fec0::",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/filter"
+    },
+    {
+      "name": "admin-system",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 50,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:43 GMT, Fri, 18 Dec 2026 14:34:43 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:43 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chisinau Copen",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system"
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system/status",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-status.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-status-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:45 GMT, Fri, 18 Dec 2026 14:34:45 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:45 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-status-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system/status",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system/status"
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system/backup",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-backup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-backup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:47 GMT, Fri, 18 Dec 2026 14:34:47 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:47 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-backup-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system/backup",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FLASH DRIVE...",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system/backup"
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "https",
+      "viewport": "desktop",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system/reset",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-reset.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-reset-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:49 GMT, Fri, 18 Dec 2026 14:34:49 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:49 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/desktop/admin-system-reset-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system/reset",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBlocker afterwa",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system/reset"
+    },
+    {
+      "name": "setup",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/setup/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/setup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/setup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "737",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:51 GMT, Fri, 18 Dec 2026 14:34:51 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:51 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Setup",
+        "url": "https://eblocker.box:13743/setup/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0063,
+          "entries": [
+            {
+              "value": 0.006298467296332068,
+              "startTime": 123,
+              "sources": [
+                "div.setup-status-component.setup-status-component-license",
+                "div.setup-footer",
+                "div.setup-status-row",
+                "div.setup-status-row",
+                "div.setup-status-row"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.50 eBlocker license: eBlocker Family Lifetime (Offline activation) DASHBOARD FOR THIS DEVICE SETTINGS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/setup/"
+    },
+    {
+      "name": "advice",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/advice/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 11,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/advice.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/advice-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "749",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:52 GMT, Fri, 18 Dec 2026 14:34:52 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:52 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "https://eblocker.box:13743/advice/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.1146,
+          "entries": [
+            {
+              "value": 0.11460957059157909,
+              "startTime": 89,
+              "sources": [
+                "div.advice-parent"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "- Welcome The eBlocker is now protecting your privacy! This dialog will automatically close in 14 seconds WAIT ! Tip: Bookmark the dashboard now! OPEN DASHBOARD Do not show again CONTINUE This notice will not be shown again on this device",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.notification-close",
+            "width": 28,
+            "height": 28
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/advice/"
+    },
+    {
+      "name": "controlbar",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/controlbar/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/controlbar.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/controlbar-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "751",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:53 GMT, Fri, 18 Dec 2026 14:34:53 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:53 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": false,
+      "metrics": {
+        "title": "",
+        "url": "https://eblocker.box:13743/controlbar/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.controlbar-navigation.controlbar-navigation-left.unselectable",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "element": "button.controlbar-navigation.controlbar-navigation-right.unselectable",
+            "width": 24,
+            "height": 24
+          }
+        ],
+        "smallTargetCount": 2,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/controlbar/"
+    },
+    {
+      "name": "dashboard",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/dashboard/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 79,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/dashboard.png",
+        "scroll2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/dashboard-scroll-2.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/dashboard-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "935",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https: http://setup.eblocker.org http://ipv6.eblocker.org http://ads.domainblockercheck.eblocker.org http://tracker.domainblockercheck.eblocker.org http://dnscheck.eblocker.org http://controlbar.eblocker.org https://setup.eblocker.org; frame-src 'self' https: http:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:54 GMT, Fri, 18 Dec 2026 14:34:54 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:54 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:20 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "welcomeScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/dashboard-welcome.png",
+      "welcomeDialog": {
+        "title": "Bookmark the Dashboard",
+        "text": "Bookmark the Dashboard Create a Bookmark for the eBlocker Dashboard now! Never show again on this device CONTINUE"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Dashboard",
+        "url": "https://eblocker.box:13743/dashboard/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "VM Test Device Anonymization Personal Device Firewall Status Block Domains Allow Domains Blocker Statistics (device) Pause Settings Blocker Statistics (total) Trackers and Ads Messages HTTPS support ControlBar Function test Function test: load dashboard via HTTP",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.dashboard-dropdown-toggle.icon-pointer",
+            "width": 28,
+            "height": 28
+          },
+          {
+            "element": "button.dashboard-dropdown-toggle.icon-pointer",
+            "width": 28,
+            "height": 28
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Anonymization]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Personal Device Firewall]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Status]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Block Domains]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Allow Domains]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Blocker Statistics (device)]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Pause]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Settings]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Blocker Statistics (total)]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Trackers and Ads]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Messages]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [HTTPS support]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [ControlBar]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Function test]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "a [load dashboard via HTTP]",
+            "width": 159,
+            "height": 16
+          }
+        ],
+        "smallTargetCount": 17,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/dashboard/",
+      "scrollCapture": {
+        "container": ".dashboard-app-screen",
+        "scrollHeight": 1021,
+        "clientHeight": 778,
+        "shots": [
+          {
+            "before": 0,
+            "after": 243,
+            "max": 243,
+            "path": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/dashboard-scroll-2.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/settings.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/settings-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:56 GMT, Fri, 18 Dec 2026 14:34:56 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:56 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/settings-release-notes.png",
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 946,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 946
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 120,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activ",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [
+          {
+            "element": "h2.settings-toolbar-title [License & Update]",
+            "clientWidth": 103,
+            "scrollWidth": 139,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis"
+          }
+        ],
+        "clippedTextCount": 1,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/home/license"
+    },
+    {
+      "name": "admin-license",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/home/license",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-license.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-license-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:34:58 GMT, Fri, 18 Dec 2026 14:34:58 GMT",
+        "expires": "Fri, 18 Dec 2026 15:34:58 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-license-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 946,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 946
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 119,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activ",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [
+          {
+            "element": "h2.settings-toolbar-title [License & Update]",
+            "clientWidth": 103,
+            "scrollWidth": 139,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis"
+          }
+        ],
+        "clippedTextCount": 1,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/home/license"
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/devices/list",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 54,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-devices.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-devices-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:35:00 GMT, Fri, 18 Dec 2026 14:35:00 GMT",
+        "expires": "Fri, 18 Dec 2026 15:35:00 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-devices-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/devices/list",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "eBlocker 4 Devices License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 DEVICE LIST DEVICE DISCOVERY Help REFRESH Search... EDIT NAME STATE VM Test Device Device (No. 1) Device (No. 1) Device (No. 2) eBlocker VM",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-icon-button",
+            "width": 28,
+            "height": 24
+          }
+        ],
+        "smallTargetCount": 2,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/devices/list"
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/filter",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 48,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-filter.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-filter-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:35:02 GMT, Fri, 18 Dec 2026 14:35:02 GMT",
+        "expires": "Fri, 18 Dec 2026 15:35:02 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-filter-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/filter",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 1041,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 1041
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 113,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 Blocker License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 OVERVIEW ADVANCED SETTINGS ANALYSIS TOOL Help Domain Blocker STATUS BLOCKER BLOCKED Domain Ad Blocker Help - Domain Tracker Blocker Help - Domain Malware Blocker Help - Pattern Blocker STATUS BLOCKER BLOCKED Pattern Ad Blocker Help - Pattern Tracker Blocker Help - Pattern Malware Blocker Help - Video Ads & Content B",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 8,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/filter"
+    },
+    {
+      "name": "admin-system",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 50,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:35:03 GMT, Fri, 18 Dec 2026 14:35:03 GMT",
+        "expires": "Fri, 18 Dec 2026 15:35:03 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chi",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system"
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system/status",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-status.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-status-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:35:05 GMT, Fri, 18 Dec 2026 14:35:05 GMT",
+        "expires": "Fri, 18 Dec 2026 15:35:05 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-status-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system/status",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 112,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system/status"
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system/backup",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-backup.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-backup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:35:07 GMT, Fri, 18 Dec 2026 14:35:07 GMT",
+        "expires": "Fri, 18 Dec 2026 15:35:07 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-backup-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system/backup",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 124,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FLAS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system/backup"
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "https",
+      "viewport": "mobile",
+      "requestedUrl": "https://eblocker.box:13743/settings/#!/system/reset",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-reset.png",
+        "full": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-reset-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Fri, 18 Dec 2026 14:35:09 GMT, Fri, 18 Dec 2026 14:35:09 GMT",
+        "expires": "Fri, 18 Dec 2026 15:35:09 GMT",
+        "last-modified": "Fri, 18 Dec 2026 14:29:21 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "strict-transport-security": "max-age=31536000",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/baseline-fix/https/mobile/admin-system-reset-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "https://eblocker.box:13743/settings/#!/system/reset",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00011973606232495297,
+              "startTime": 122,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "eBlocker 4 System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBloc",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "smallTargetCount": 1,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "https://eblocker.box:13743/settings/#!/system/reset"
+    }
+  ],
+  "finishedAt": "2026-12-18T14:35:11.241Z"
+}

@@ -1,0 +1,198 @@
+=== offline root inspection (read-only nbd mount) ===
+2026-12-18T20:59:20+01:00
+--- os-release/hostname/machine-id ---
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+hostname=eblocker-vm
+machine-id size=0
+lrwxrwxrwx 1 root root 15 18. Dez 20:57 /tmp/opencode/vm-image-work/offline-root/var/lib/dbus/machine-id -> /etc/machine-id
+--- packages ---
+dpkg-query: Kein Paket gefunden, das auf netplan.io passt
+cloud-init  unknown ok not-installed
+cron 3.0pl1-162 install ok installed
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-coredns 0.9-3 install ok installed
+eblocker-dns  unknown ok not-installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-network-tools 2.4.4 install ok installed
+eblocker-squid 7.2-2 install ok installed
+eblocker-squid-common 7.2-2 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+ifupdown 0.8.41 install ok installed
+isc-dhcp-server 4.4.3-P1-2 install ok installed
+logrotate 3.21.0-1 install ok installed
+openssh-server  unknown ok not-installed
+qemu-guest-agent 1:7.2+dfsg-7+deb12u18+b3 install ok installed
+--- users/groups ---
+root shadow entry: root:!*:::
+eblocker user present: 0
+human login users:
+--- auth keys / private keys / ssh ---
+ABSENT /etc/ssh
+ABSENT /root/.ssh
+ABSENT /usr/sbin/sshd
+ABSENT /home/eblocker
+ABSENT /etc/cloud
+ABSENT /var/lib/cloud
+ABSENT /etc/netplan
+private key PEM markers (non-jars):
+--- network/apt config ---
+[hosts]
+127.0.0.1 localhost
+127.0.1.1 eblocker-vm
+
+# eBlocker APT repository reverse proxy (no public DNS A record).
+# Remove or adapt this line if apt-eblocker.clawsucht.eu resolves/changes
+# in your network (or replace the repository URL in
+# /etc/apt/sources.list.d/eblocker-apt.list).
+10.0.17.138 apt-eblocker.clawsucht.eu
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+[interfaces]
+# Initial network configuration provided by eBlocker
+
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet dhcp
+
+auto eth0:0
+allow-hotplug eth0:0
+iface eth0:0 inet static
+	address 169.254.94.109
+	netmask 255.255.0.0
+
+auto eth0:1
+allow-hotplug eth0:1
+iface eth0:1 inet static
+	address 169.254.7.53
+	netmask 255.255.0.0
+
+[resolv.conf]
+nameserver 127.0.0.1
+[apt list]
+# eBlocker package repository via HTTPS reverse proxy.
+# apt-eblocker.clawsucht.eu has no public DNS A record; /etc/hosts maps it to
+# 10.0.17.138 for LAN access. Remove/change that hosts entry or
+# this URL if you use a different mirror.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://apt-eblocker.clawsucht.eu/eblocker stable main
+/tmp/opencode/vm-image-work/offline-root/etc/apt/keyrings:
+insgesamt 4
+-rw-r--r-- 1 root root 1192 18. Dez 20:54 eblocker-apt.gpg
+
+/tmp/opencode/vm-image-work/offline-root/etc/apt/sources.list.d:
+insgesamt 8
+-rw-r--r-- 1 root root 375 17. Dez 05:42 debian.sources
+-rw-r--r-- 1 root root 345 18. Dez 20:56 eblocker-apt.list
+[apt lists/cache files]
+count=2
+/tmp/opencode/vm-image-work/offline-root/var/lib/apt/lists/lock
+/tmp/opencode/vm-image-work/offline-root/var/cache/apt/archives/lock
+--- grub/issue ---
+eBlocker OS 4.1.2.20261218170058
+
+Settings: http://\4{eth0}:3000/
+          https://\4{eth0}:3443/
+
+Console login is locked; SSH is disabled. Use the Web UI.
+GRUB_TIMEOUT=1
+GRUB_CMDLINE_LINUX="net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0"
+GRUB_TERMINAL="console serial"
+	linux	/boot/vmlinuz-6.1.0-59-cloud-amd64 root=PARTUUID=30da5cb0-52c1-44b5-a826-a7958e6f6a33 ro net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0 
+--- systemd enablement ---
+eblocker-firstboot-keystore.service: /tmp/opencode/vm-image-work/offline-root/etc/systemd/system/multi-user.target.wants/eblocker-firstboot-keystore.service -> /etc/systemd/system/eblocker-firstboot-keystore.service; 
+icapserver.service: /tmp/opencode/vm-image-work/offline-root/etc/systemd/system/multi-user.target.wants/icapserver.service -> /lib/systemd/system/icapserver.service; 
+certvalidator.service: /tmp/opencode/vm-image-work/offline-root/etc/systemd/system/multi-user.target.wants/certvalidator.service -> /lib/systemd/system/certvalidator.service; 
+squid.service: /tmp/opencode/vm-image-work/offline-root/etc/systemd/system/multi-user.target.wants/squid.service -> /lib/systemd/system/squid.service; 
+eblocker-coredns.service: /tmp/opencode/vm-image-work/offline-root/etc/systemd/system/multi-user.target.wants/eblocker-coredns.service -> /lib/systemd/system/eblocker-coredns.service; 
+networking.service: /tmp/opencode/vm-image-work/offline-root/etc/systemd/system/multi-user.target.wants/networking.service -> /lib/systemd/system/networking.service; /tmp/opencode/vm-image-work/offline-root/etc/systemd/system/network-online.target.wants/networking.service -> /lib/systemd/system/networking.service; 
+qemu-guest-agent.service: not enabled
+ssh.service: not enabled
+sshd.service: not enabled
+isc-dhcp-server.service: not enabled
+[firstboot unit]
+[Unit]
+Description=eBlocker first-boot keystore secret initialization
+ConditionPathExists=!/opt/eblocker-icap/keys/keystore-secrets.properties
+After=local-fs.target
+Before=icapserver.service certvalidator.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/eblocker-icap/scripts/migrate-keystore-secrets
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+--- secrets/state absent after factory reset ---
+ABSENT /opt/eblocker-icap/keys/keystore-secrets.properties
+ABSENT /opt/eblocker-icap/keys/jwt-signing.key
+ABSENT /opt/eblocker-icap/keys/systemkey.properties
+ABSENT /opt/eblocker-icap/keys/license.cert
+ABSENT /opt/eblocker-icap/keys/license.key
+ABSENT /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+ABSENT /opt/eblocker-icap/registration/registration.properties
+ABSENT /root/finalize-image.sh
+ABSENT /root/update-monitor.sh
+ABSENT /root/.bash_history
+ABSENT /root/.gnupg
+ABSENT /var/lib/dhcp/dhclient.eth0.leases
+[keys dirs]
+drwxr-s--- rtkit:proxy 4096 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-icap/keys/ssl
+drwx------ rtkit:pulse 4096 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-icap/keys/mobile
+drwxr-x--- rtkit:proxy 4096 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-icap/keys
+[ssl dir]
+insgesamt 8
+drwxr-s--- 2 rtkit proxy 4096 18. Dez 20:56 .
+drwxr-x--- 4 rtkit proxy 4096 18. Dez 20:57 ..
+[registration dir]
+insgesamt 8
+drwxr-xr-x  2 rtkit pulse 4096 18. Dez 20:57 .
+drwxr-xr-x 12 root  root  4096 18. Dez 20:55 ..
+[redis data]
+insgesamt 8
+drwxr-x---  2 speech-dispatcher saned 4096 18. Dez 20:57 .
+drwxr-xr-x 26 root              root  4096 18. Dez 20:56 ..
+[dhcp dir]
+insgesamt 8
+drwxr-xr-x  2 root root 4096 18. Dez 20:57 .
+drwxr-xr-x 26 root root 4096 18. Dez 20:56 ..
+--- list data ---
+drwxr-xr-x root:root 4096 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists
+drwxr-xr-x root:root 4096 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists
+drwxr-xr-x root:root 4096 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/news
+-rw-r--r-- root:root 0 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/intermediate.pem
+-rw-r--r-- root:root 186342 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/appModules.json
+-rw-r--r-- root:root 3 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/malware-ip6-ports.json
+-rw-r--r-- root:root 3 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/malware-ip-ports.json
+-rw-r--r-- root:root 3 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/malware-urls.json
+-rw-r--r-- root:root 3 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/parentalcontrol-filter.json
+-rw-r--r-- root:root 3 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/news/daily-news.json
+-rw-r--r-- root:root 575 /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/parentalcontrol-search-engines.json
+73512d3f113e3ab0acb363a458140d6ad1ef56e257b6c13fe3899bd341789147  /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/appModules.json
+63b7169a932553644f3c72f20d022219422afb0af73f65390ce19a31be8dfb87  /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/parentalcontrol-search-engines.json
+37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570  /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/lists/malware-ip-ports.json
+37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570  /tmp/opencode/vm-image-work/offline-root/opt/eblocker-lists/news/daily-news.json
+--- logs/tmp/history ---
+var/log files: 0
+journal entries: 0
+tmp/var/tmp files: 0
+root dir:
+insgesamt 16
+drwx------  2 root root 4096 18. Dez 20:57 .
+drwxr-xr-x 18 root root 4096 18. Dez 20:53 ..
+-rw-r--r--  1 root root  571 10. Apr 2021  .bashrc
+-rw-r--r--  1 root root  161  9. Jul 2019  .profile
+home dir:
+insgesamt 8
+drwxr-xr-x  2 root root 4096 18. Dez 20:57 .
+drwxr-xr-x 18 root root 4096 18. Dez 20:53 ..
+--- residual lab/IP checks ---
+no lab addresses in final config

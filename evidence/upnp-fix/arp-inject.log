@@ -1,0 +1,2 @@
+arp-inject: started on ebupnp-c0 (ifindex 75), 9 devices
+arp-inject: sent 1800 gratuitous ARP frames over 100s

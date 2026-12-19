@@ -1,0 +1,20 @@
+2026-12-18T18:25:59+01:00
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+-rw-r--r-- 1 root root 2532466 Dec 18 18:01 /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218170058_all.jar
+icapserver active=active sub=running restarts=0
+squid active=active sub=running restarts=0
+certvalidator active=active sub=running restarts=0
+redis-server active=active sub=running restarts=0
+eblocker-coredns active=active sub=running restarts=0
+arpread active=active sub=running restarts=0
+arpwrite active=active sub=running restarts=0
+tor@eblocker active=active sub=running restarts=0
+networking active=active sub=exited restarts=0
+ssh active=active sub=running restarts=0
+eblocker-updater active=inactive sub=dead restarts=0
+failed=
+http_settings=200
+https_settings=200

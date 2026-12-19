@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: org.eblocker.server.http.service.UserServiceTest
+-------------------------------------------------------------------------------
+Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.892 s -- in org.eblocker.server.http.service.UserServiceTest

@@ -1,0 +1,20 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== updates/status ===
+{"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"lastAutomaticUpdate":"2026-12-19T15:52:38.817463669+01:00","nextAutomaticUpdate":"2026-12-20T03:42+01:00","projectVersion":"4.1.2","updateProgress":["Get:2 https://deb.debian.org/debian-security bookworm-security/main amd64 libexpat1 amd64 2.5.0-1+deb12u6 [111 kB]","Preparing to unpack .../libexpat1_2.5.0-1+deb12u6_amd64.deb ...","Unpacking libexpat1:amd64 (2.5.0-1+deb12u6) over (2.5.0-1+deb12u5) ...","Setting up libexpat1:amd64 (2.5.0-1+deb12u6) ..."],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+=== guest ===
+boot_id=99bbd404-2547-4744-9709-17a12ec84cb9
+uptime= 15:55:40 up 15 min, 0 user, load average: 0.00, 0.01, 0.00
+libexpat=2.5.0-1+deb12u6
+icap=4.1.2.20261218170058
+pending_upgrades=0
+Listing...
+failed_units=0
+running
+icapserver=active certvalidator=active eblocker-coredns=active squid=active tor@eblocker=active 
+----update-log-tail----
+Unpacking libexpat1:amd64 (2.5.0-1+deb12u6) over (2.5.0-1+deb12u5) ...
+Setting up libexpat1:amd64 (2.5.0-1+deb12u6) ...
+Processing triggers for libc-bin (2.36-9+deb12u15) ...
+----errors-log-size----
+0
+

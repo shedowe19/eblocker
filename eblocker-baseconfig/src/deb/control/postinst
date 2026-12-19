@@ -1,0 +1,104 @@
+#!/bin/sh
+#
+# Copyright 2020 eBlocker Open Source UG (haftungsbeschraenkt)
+#
+# Licensed under the EUPL, Version 1.2 or - as soon they will be
+# approved by the European Commission - subsequent versions of the EUPL
+# (the "License"); You may not use this work except in compliance with
+# the License. You may obtain a copy of the License at:
+#
+#   https://joinup.ec.europa.eu/page/eupl-text-11-12
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" basis,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+# implied. See the License for the specific language governing
+# permissions and limitations under the License.
+#
+
+set -e
+
+if [ "$1" = configure ] ; then
+
+    # Network configuration
+    echo '>>> Initializing IPv4 forwarding..'
+    IFACE=eth0 /etc/network/if-up.d/ipforward
+
+    # Disable redsocks if it is installed
+    if [ -f "/lib/systemd/system/redsocks.service" ]; then
+        systemctl stop redsocks || true
+        systemctl disable redsocks || true
+    fi
+
+    ### T O R ###
+
+    # Make Tor config writable for Icap server (because of the need to reconfigure it)
+    chown icapd /etc/tor/torrc-eblocker
+
+    echo '>>> Configuring tor via systemd..'
+
+    # Stopping tor:
+    echo '>>> Stopping and disabling tor default instance via systemd..'
+    systemctl stop tor || true
+    systemctl disable tor || true
+
+    # Create tor instance (includes a user named _tor-eblocker)
+    if [ ! -d /etc/tor/instances/eblocker ]; then
+        echo '>>> Create tor instance'
+        tor-instance-create eblocker
+    fi
+
+    # Allow icapd to read Tor's control cookie at /run/tor-instances/eblocker/control.authcookie.
+    # Tor creates the cookie group-readable (CookieAuthFileGroupReadable 1) in the _tor-eblocker group.
+    if getent passwd icapd >/dev/null 2>&1 && getent group _tor-eblocker >/dev/null 2>&1; then
+        if ! id -nG icapd 2>/dev/null | tr ' ' '\n' | grep -qx _tor-eblocker; then
+            echo '>>> Adding icapd to group _tor-eblocker for Tor control cookie access'
+            adduser icapd _tor-eblocker
+        fi
+    fi
+
+    # Deploy tor config
+    echo '>>> Provide icapservers tor config'
+    mkdir -p /etc/tor/instances/eblocker
+    rm -f /etc/tor/instances/eblocker/torrc
+    touch /etc/tor/torrc-eblocker
+    ln -sfn /etc/tor/torrc-eblocker /etc/tor/instances/eblocker/torrc
+
+    echo '>>> Start and enable eblocker tor instance'
+    systemctl enable tor@eblocker
+    systemctl start tor@eblocker
+
+    # Pick up the new supplementary _tor-eblocker group in an already running icapserver.
+    systemctl try-restart icapserver || true
+
+    # Copy issue file, preserving the original once:
+    if [ -f /etc/issue ] && [ ! -e /etc/issue.pre-eblocker ]; then
+        cp -p /etc/issue /etc/issue.pre-eblocker
+    fi
+    cp -f /etc/issue.eblocker /etc/issue
+
+    # Configure logrotate to be run hourly (only divert once)
+    if [ "$(dpkg-divert --listpackage /etc/cron.daily/logrotate 2>/dev/null || true)" != "eblocker-baseconfig" ]; then
+        dpkg-divert --package eblocker-baseconfig --divert /etc/cron.hourly/logrotate --rename /etc/cron.daily/logrotate
+    fi
+
+    # Deploy iptables/rules.v4 file, keeping a backup of existing rules
+    mkdir -p /etc/iptables
+    if [ -f /etc/iptables/rules.v4 ] && [ ! -e /etc/iptables/rules.v4.bak ]; then
+        cp -p /etc/iptables/rules.v4 /etc/iptables/rules.v4.bak
+    fi
+    cat >/etc/iptables/rules.v4 <<EOF
+*nat
+:PREROUTING ACCEPT [0:0]
+:INPUT ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+:POSTROUTING ACCEPT [0:0]
+-A PREROUTING -i eth0 -p tcp --dport 80 -m addrtype --dst-type LOCAL -j REDIRECT --to-ports 3000
+-A PREROUTING -i eth0 -p tcp --dport 443 -m addrtype --dst-type LOCAL -j REDIRECT --to-ports 3443
+-A PREROUTING -i tun33 -p tcp --dport 80 -m addrtype --dst-type LOCAL -j REDIRECT --to-ports 3000
+-A PREROUTING -i tun33 -p tcp --dport 443 -m addrtype --dst-type LOCAL -j REDIRECT --to-ports 3443
+COMMIT
+EOF
+fi
+
+exit 0

@@ -1,0 +1,9 @@
+nproc 4 boot_id fd140d8a-b7d2-471d-a282-329dc6238fa5
+login_p3 200 ms 139.2 claims {'iss': 'https://10.0.2.15:3443', 'aud': 'https://10.0.2.15:3443', 'exp': 1797605263, 'iat': 1797601663, 'acx': 'ADMINCONSOLE', 'aut': True, 'tv': 18}
+redis {'dbsize': '1029', 'epoch': '18', 'pw_exists': '1', 'product': '{"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]}', 'autoupdate_active': 'true'}
+files_pre {'registration': '6438 /opt/eblocker-icap/registration/registration.properties', 'ssl_files': 'eblocker.cert eblocker.jks eblocker.key icapserver.jks parentControlRedirect.jks registration-truststore.jks', 'systemkey': '166', 'license': '2', 'filter_files': '7', 'dns_enabled_flag': 'yes', 'sslclients': '', 'interfaces_sha': 'sha256sum: /etc/network/interfaces: Permission denied', 'log_files': '24', 'stats_db': '1'}
+interfaces_pre:
+cat: /etc/network/interfaces: Permission denied
+factoryreset_without_token 401 error.token.none
+factoryreset_stale_token_tv5 401 error.token.invalid
+factoryreset_trigger 200 time_s 0.008 body 

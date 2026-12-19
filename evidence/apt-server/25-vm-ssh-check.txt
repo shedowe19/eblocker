@@ -1,0 +1,21 @@
+== eblocker-vm.sh status ==
+eblocker-vm: running (pid 968969)
+  disk:          /var/lib/eblocker-vm/disks/eblocker-vm.qcow2
+  serial socket: /var/lib/eblocker-vm/run/serial.sock
+  serial log:    /var/lib/eblocker-vm/logs/serial.log
+  SSH:           eblocker@127.0.0.1:22022
+  HTTP:          http://127.0.0.1:23000/
+  HTTPS:         https://127.0.0.1:23443/
+== SSH check ==
+eblocker-vm
+SSH_OK
+# Managed by eBlocker tools/apt-server/configure-client.sh
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] http://10.0.2.2:18090/eblocker stable main
+eblocker-ui:
+  Installed: 4.1.2
+  Candidate: 4.1.2.20261218161713
+  Version table:
+     4.1.2.20261218161713 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+ *** 4.1.2 100
+no temporary download dirs

@@ -1,0 +1,58 @@
+{
+  "capturedAt": "2026-12-18T14:35:28Z",
+  "setupInfo": {
+    "setupRequired": false,
+    "registrationAvailable": true
+  },
+  "registration": {
+    "registrationState": "OK_UNREGISTERED",
+    "licenseType": "NONE",
+    "licenseLifetime": false,
+    "deviceName": "eBlocker VM",
+    "productInfo": {
+      "productId": "FAMLFT",
+      "productName": "eBlocker Family Lifetime (Cube)",
+      "productFeatures": [
+        "WOL",
+        "BAS",
+        "PRO",
+        "FAM"
+      ]
+    }
+  },
+  "devices": [
+    {
+      "name": "Device (No. 1)",
+      "ipAddresses": [
+        "fe80::2",
+        "fec0::2"
+      ]
+    },
+    {
+      "name": "Device (No. 1)",
+      "ipAddresses": [
+        "10.0.2.2"
+      ]
+    },
+    {
+      "name": "Device (No. 2)",
+      "ipAddresses": [
+        "10.0.2.3"
+      ]
+    },
+    {
+      "name": "VM Test Device",
+      "ipAddresses": [
+        "10.0.2.50"
+      ]
+    },
+    {
+      "name": "eBlocker VM",
+      "ipAddresses": [
+        "fe80::5054:ff:feeb:2003",
+        "fec0::5054:ff:feeb:2003",
+        "10.0.2.15"
+      ]
+    }
+  ]
+}

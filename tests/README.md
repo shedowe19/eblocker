@@ -1,0 +1,23 @@
+# Test workflows
+
+Scripts are kept next to the evidence they produced and copied here for
+convenience:
+
+* `proxmox-vm-106/` — Playwright/Chromium UI suites (`ui-nav2.mjs`,
+  `ui-functional.mjs`, `ui-controlbar-pause.mjs`, `ui-update-install.mjs`,
+  `ui-update-check-final.mjs`, `ui-lists-update.mjs`) and API backup checks
+  (`api-backup.py`, `api-backup-verify.py`). They target
+  `https://10.0.17.90:3443` / the Proxmox VM 106; `ui-nav.mjs` is the earlier
+  route probe variant.
+* `../evidence/*/scripts/` — lifecycle, backup v7/security, UI, update-flow,
+  UPnP, local-license and final verification scripts from earlier work.
+* `../tools/vm/visual-check.mjs` — visual matrix; run with
+  `VISUAL_HTTP_BASE`/`VISUAL_HTTPS_BASE`/`VISUAL_OUT`/`VISUAL_CHROMIUM`.
+* QGA/API helpers: `../workflows/proxmox/qga-exec.py`,
+  `../tools/vm/eblocker-vm.sh`.
+
+Key environment expectations: host chromium at `/usr/bin/chromium` (or
+`VISUAL_CHROMIUM`), Playwright core from the `eblocker-ui/node_modules`
+checkout, test device at `10.0.17.90` (or override `base` in the scripts).
+Test scripts contain only synthetic test values (e.g. backup test password
+`TestBackupPass-2026!`) and no production credentials.

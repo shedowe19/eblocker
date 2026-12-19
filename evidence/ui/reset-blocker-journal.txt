@@ -1,0 +1,34 @@
+Dec 18 15:07:42 eblocker-vm eblocker-icapserver.sh[1102]:         at org.eblocker.server.common.ConfigurableModule.<init>(ConfigurableModule.java:59)
+Dec 18 15:07:42 eblocker-vm eblocker-icapserver.sh[1102]:         at org.eblocker.server.common.BaseModule.<init>(BaseModule.java:37)
+Dec 18 15:07:42 eblocker-vm eblocker-icapserver.sh[1102]:         at org.eblocker.server.common.EblockerModule.<init>(EblockerModule.java:210)
+Dec 18 15:07:42 eblocker-vm eblocker-icapserver.sh[1102]:         at org.eblocker.server.app.EblockerServerApp.main(EblockerServerApp.java:191)
+Dec 18 15:07:42 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 15:07:42 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 15:07:47 eblocker-vm systemd[1]: icapserver.service: Scheduled restart job, restart counter is at 13.
+Dec 18 15:07:47 eblocker-vm systemd[1]: Stopped icapserver.service - eBlocker ICAP server.
+Dec 18 15:07:47 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+Dec 18 15:07:47 eblocker-vm eblocker-icapserver.sh[1143]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 15:07:47 eblocker-vm eblocker-icapserver.sh[1143]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:99)
+Dec 18 15:07:47 eblocker-vm eblocker-icapserver.sh[1143]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:87)
+Dec 18 15:07:47 eblocker-vm eblocker-icapserver.sh[1143]:         at org.eblocker.server.common.ConfigurableModule.<init>(ConfigurableModule.java:59)
+Dec 18 15:07:47 eblocker-vm eblocker-icapserver.sh[1143]:         at org.eblocker.server.common.BaseModule.<init>(BaseModule.java:37)
+Dec 18 15:07:47 eblocker-vm eblocker-icapserver.sh[1143]:         at org.eblocker.server.common.EblockerModule.<init>(EblockerModule.java:210)
+Dec 18 15:07:47 eblocker-vm eblocker-icapserver.sh[1143]:         at org.eblocker.server.app.EblockerServerApp.main(EblockerServerApp.java:191)
+Dec 18 15:07:47 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 15:07:47 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 15:07:52 eblocker-vm systemd[1]: icapserver.service: Scheduled restart job, restart counter is at 14.
+Dec 18 15:07:52 eblocker-vm systemd[1]: Stopped icapserver.service - eBlocker ICAP server.
+Dec 18 15:07:52 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+Dec 18 15:07:53 eblocker-vm eblocker-icapserver.sh[1181]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 15:07:53 eblocker-vm eblocker-icapserver.sh[1181]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:99)
+Dec 18 15:07:53 eblocker-vm eblocker-icapserver.sh[1181]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:87)
+Dec 18 15:07:53 eblocker-vm eblocker-icapserver.sh[1181]:         at org.eblocker.server.common.ConfigurableModule.<init>(ConfigurableModule.java:59)
+Dec 18 15:07:53 eblocker-vm eblocker-icapserver.sh[1181]:         at org.eblocker.server.common.BaseModule.<init>(BaseModule.java:37)
+Dec 18 15:07:53 eblocker-vm eblocker-icapserver.sh[1181]:         at org.eblocker.server.common.EblockerModule.<init>(EblockerModule.java:210)
+Dec 18 15:07:53 eblocker-vm eblocker-icapserver.sh[1181]:         at org.eblocker.server.app.EblockerServerApp.main(EblockerServerApp.java:191)
+Dec 18 15:07:53 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 15:07:53 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+--- ssl dir
+total 8
+drwxr-s--- 2 icapd proxy 4096 Dec 18 15:06 .
+drwxr-x--- 4 icapd proxy 4096 Dec 18 15:06 ..

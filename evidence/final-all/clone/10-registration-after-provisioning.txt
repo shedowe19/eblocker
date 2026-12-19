@@ -1,0 +1,13 @@
+ls: cannot access '/opt/eblocker-icap/keys/license.*': No such file or directory
+-rw------- 1 icapd icapd 6438 Dec 18 18:07 /opt/eblocker-icap/registration/registration.properties
+---
+# AUTO-GENERATED - DO NOT EDIT! - EBLOCKER WILL NOT RUN WITH INVALID CONFIGURATION!
+#Fri Dec 18 18:07:14 CET 2026
+deviceCredentials=<redacted>
+licenseType=NONE
+registrationType=0
+registrationId=537a7845-3940-4470-aa13-bc9fac1ffbf1
+licenseCredentials=<redacted>
+registrationState=OK_UNREGISTERED
+deviceId=168eea641dfc581855a867d2dfdd7f4f691ce46df7c547ad8a95118e4cbd99b5
+deviceName=My eBlocker

@@ -1,0 +1,49 @@
+{
+  "xff": "10.0.2.2",
+  "screenshots": {
+    "afterWizard": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/setup-after-wizard-fallback.png",
+    "controlbarOpen": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/setup-controlbar-open-known-device.png",
+    "closed": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/setup-after-controlbar-closed.png"
+  },
+  "checks": [
+    {
+      "name": "setup-controlbar-postmessage-close-via-keyboard",
+      "passed": true,
+      "details": {
+        "topElementAtCloseIcon": {
+          "tag": "IMG",
+          "className": "",
+          "alt": "Toggle eBlocker control bar"
+        }
+      }
+    },
+    {
+      "name": "setup-controlbar-closes-via-parent-toggle",
+      "passed": true,
+      "details": {}
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "badResponses": [],
+  "setupTextAfterWizard": "Willkommen bei eBlocker eBlocker ist online: Netzwerkschutz: Internetverbindung: Netzwerkmodus: Plug-and-Play (automatisch) eBlocker-Adresse: 10.0.2.15 Gateway-Adresse: 10.0.2.2 Adresse dieses Geräts: 10.0.2.2 eBlocker-Lizenz: eBlocker Family Lifetime (Offline-Aktivierung) DASHBOARD FÜR DIESES GERÄT EINSTELLUNGEN",
+  "licenseRowText": "eBlocker-Lizenz: eBlocker Family Lifetime (Offline-Aktivierung)",
+  "frameEntries": [
+    "Dashboard",
+    "Tracker",
+    "Werbung",
+    "IP-Anon",
+    "Tarnung",
+    "Pause",
+    "Nachrichten",
+    "Einstellungen",
+    "Hilfe"
+  ],
+  "topElementAtCloseIcon": {
+    "tag": "IMG",
+    "className": "",
+    "alt": "Toggle eBlocker control bar"
+  },
+  "closedByPostMessageKeyboard": true,
+  "closedByParentToggle": true
+}

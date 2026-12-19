@@ -1,0 +1,446 @@
+# Data Flow and Privacy Inventory
+
+This document inventories external network destinations, data sent to them,
+and data stored by eBlocker. It is intended for privacy reviews, support,
+and security assessments.
+
+**Legend**
+
+* **[verified]** — observed directly in code/configuration/scripts in this
+  repository.
+* **[inferred]** — implied by code/structure or external component behavior
+  but not fully observable in this checkout (e.g. CoreDNS, Squid fork,
+  backend server-side behavior, list download URLs).
+* **Code references** use paths relative to the repository root; line
+  numbers are intentionally omitted to stay stable.
+
+No secret values (passwords, tokens, private keys) are reproduced in this
+document.
+
+**Default mode (final integration):** `registration.cloud.enabled=false` is
+the default. A fresh or reset device is provisioned locally with `FAMLFT`
+(`OK_UNREGISTERED`, `localMode=true`) and does **not** call
+`my.eblocker.org`, `api.eblocker.org` or `apt.eblocker.org` for
+registration, TOS, product info, availability, license upgrade/upsell/
+revocation or license-certificate checks. The cloud entries below remain
+reachable only with explicit cloud opt-in (`registration.cloud.enabled=true`)
+or for the unrelated cloud features noted separately (eBlocker Mobile,
+DynDNS, Doctor/donation links). Package updates in local/test environments
+use the self-hosted signed APT repository described in
+[APT_SERVER.md](APT_SERVER.md) (no license client certificate).
+
+## 1. Summary of external destinations
+
+| Destination | Trigger | Data / purpose | Evidence |
+| --- | --- | --- | --- |
+| `https://my.eblocker.org` | **Cloud opt-in only** (`registration.cloud.enabled=true`): activation/registration, TOS fetch, product info refresh, license-server availability check. **Not called in default local mode.** | `/api/register`, `/api/tos`, `/api/register/{deviceId}/product`; account email, device name, license key, device ID, serial number, device/license certificates, TOS version, language, eBlocker OS version, client-cert auth. Local mode returns static local TOS/local `FAMLFT` and never invokes `DeviceRegistrationClient`. | **[verified]** `DeviceRegistrationClient.java`, `LocalLicenseService.java`, `RegistrationService.java`, `configuration.properties` (`registration.cloud.enabled=false`, `baseurl.my`, `registration.*.url.path`) |
+| `https://api.eblocker.org` | **Cloud opt-in only** for license upgrade check, upsell info, license state/product. **Always unchanged cloud features** for eBlocker Mobile port/DNS checks and DynDNS IP update. | `/api/device`, `/api/device/{deviceId}/upgrade`, `/api/device/{deviceId}/upsellInfo/{feature}`, `/api/mobile/tests`, `/api/mobile/dns`, `/api/dyndns/ip/{deviceId}`; device ID/cert auth; for mobile checks a protocol/port/secret and result polling; for DynDNS the device's current public IP (as seen by server). Local mode skips upgrade/upsell calls. | **[verified]** `DeviceRegistrationClient.java`, `DeviceRegistrationLicenseStateImpl.java`, `DynDnsService.java`, `MobileConnectionCheckTask.java`, `AutomaticUpdater.java`, `ProductMigrationService.java` |
+| `https://apt.eblocker.org` | **Cloud opt-in only** (`apt.eblocker.org` repo + license-certificate state check). Dev/test default uses the self-hosted signed APT server (HTTPS/apt.eblocker.org not contacted in local mode). | Cloud opt-in: client-certificate authenticated package repo (`eblocker`, `eblocker-lists`, base repos configured by `eblocker-bootstrap`); `/check` detects revoked/expired license cert. Local mode skips `/check` and update scripts tolerate missing `license.{cert,key}`. | **[verified]** `eblocker-bootstrap/src/main/setup/etc/apt/*`, `DeviceRegistrationLicenseStateImpl.java`, `install-eblocker-updates.sh`, `updates-check.sh`, `updates-download.sh`, `docs/APT_SERVER.md` |
+| `controlbar.eblocker.org` (fallback IP `139.59.206.208`) | Periodic DNS resolution (7 s initial then every 86400 s; retry every 60 s on failure), control-bar asset/endpoint requests, connection test | Backend resolves host to IPv4 and creates a network alias/route; page toolbar injection references `@EBLOCKER_CONTROL_BAR_URL@` (browser loads control-bar icon/overlay assets and API endpoints from this host); dashboard connection test requests `http://controlbar.eblocker.org/api/check/route`. Browser sends normal HTTP request metadata (IP, User-Agent, referrer depending on browser policy/headers). | **[verified]** `ControlBarAliasUpdater.java`, `configuration.properties` (`network.control.bar.*`), `controlbar-inlay.xhtml`, `ConnectionTestService.js`, `squid.static` (ACL `controlbar`) |
+| `http://setup.eblocker.org/` | User/browser opens setup site; setup requests `/en/`, `/de/`, `/en/index.html`, `/de/index.html` redirected locally; toolbar injection on setup URL; connection tests | Backend redirects unregistered devices' setup-page requests to local IP `/setup/#!/<lang>`; if registered, redirects to dashboard (`dnsService.isEnabled()` → `http://eblocker.box`, else local dashboard). Connection tests from the browser to `http(s)://setup.eblocker.org/_check_/routing` and `http://setup.eblocker.org/_check_/pattern-blocker` expect HTTP 204. No backend payload. | **[verified]** `RedirectFromSetupPageProcessor.java`, `InsertToolbarProcessor.java`, `BaseURLs.java`, `configuration.properties`, `ConnectionTestService.js` |
+| `eblocker.org`, `ipv4.eblocker.org`, `ipv6.eblocker.org`, `dnscheck.eblocker.org`, `ads.domainblockercheck.eblocker.org`, `tracker.domainblockercheck.eblocker.org` | Doctor diagnosis; dashboard connection tests; UI links | Doctor: ICMP ping `ipv4.eblocker.org`/`ipv6.eblocker.org`, DNS resolution of `eblocker.org`, block-status checks for `eblocker.org`. Browser connection tests: `http://ipv6.eblocker.org/_check_/routing`, `http://ads.domainblockercheck.eblocker.org/_check_/domain-blocker`, `http://tracker.domainblockercheck.eblocker.org/_check_/domain-blocker`, `http://dnscheck.eblocker.org/api/check/route`; UI links to `https://eblocker.org/doctor/<tag>`. | **[verified]** `DoctorService.java`, `ConnectionTestService.js`, `diagnosis-table.template.html` |
+| `www.google.com`, `www.youtube.com`, `www.facebook.com`, `www.baidu.com`, `en.wikipedia.org`, `www.yahoo.com`, `www.amazon.com`; ping targets `eblocker.org`, `8.8.8.8`, `8.8.4.4`, `www.microsoft.com`, `1.1.1.1`, `1.0.0.1`, `208.67.222.222`, `208.67.220.220` | **Cloud opt-in only** while device is unregistered (`RegistrationState.NEW`) and license server is unreachable/unverified; skipped in default local mode (`RegistrationServiceAvailabilityCheck` no-ops, reports unavailable) | `RegistrationServiceAvailabilityCheck` calls `getTosContainer`; on failure pings configured hosts (3 packets, 3 s) and HTTP-GETs configured URLs to distinguish "no Internet" from "license service gone"; used to allow fallback license. | **[verified]** `RegistrationServiceAvailabilityCheck.java`, `configuration.properties` (`registration.availabilityCheck.*`, `registration.cloud.enabled=false`) |
+| Default DNS `1.1.1.1`, `9.9.9.9`; DHCP-learned resolvers; Tor `127.0.0.1:9053`; VPN-pushed resolvers | DNS resolution when eBlocker DNS/custom resolvers active, DHCP mode, Tor devices, VPN clients | Standard DNS queries (domain names, client IPs) to configured resolvers; resolver selection can be per-device (custom/DHCP/Tor/VPN). | **[verified config/code]** `configuration.properties`, `EblockerDnsServer.java`; CoreDNS query behavior **[inferred]** (separate `eblocker-coredns` repo) |
+| Tor network | Device or DNS configured for Tor anonymization | Traffic and DNS queries routed through Tor (`TransPort 12346`, `DNSPort 9053`); exit nodes may be restricted by country. | **[verified config/scripts]** `torrc.template`, `EblockerDnsServer.java`, `TableGeneratorIp4/6`; actual Tor behavior **[inferred]** (Tor project) |
+| User-configured OpenVPN provider | Anonymization VPN profile connected for a device | VPN tunnel traffic and DNS via provider; provider endpoints from profile files; keepalive ping to `eblocker.org` (default `vpn.keepalive.ping.target`) or OpenVPN remote per config. | **[verified config/scripts]** `configuration.properties`, `openvpn_up/down`, `OpenVpnClient.java`; external provider behavior **[inferred]** |
+| CA OCSP/CRL responders | `certvalidator` validating upstream TLS certificates during HTTPS bump | HTTP GET to CRL distribution points / OCSP URLs named in certificates (with caching); exposes validator's IP and requested certificate serial/issuer to responder. Target hardening restricts URLs to HTTP(S) resolving to public addresses only, disables redirects, and caps response size. | **[verified]** `CrlCache.java`, `OcspCache.java`, `UrlSecurityPolicy.java`, `BoundedStreams.java`; exact external URLs are certificate-dependent |
+| User-defined filter list URLs (external blockers); eblocker-lists source URLs during list package build | User configures a blocker download URL (`UpdateTask`); list package build | HTTP GET of external filter list; appliance exposes IP/User-Agent to URL host. Built-in list URLs are defined in `eblocker-lists`, not in this repo. | **[verified code path]** `UpdateTask.java`, `HttpClient.java`; concrete default list URLs **[inferred]** from `eblocker-lists` resources |
+| `eblocker.org/...` documentation/release-notes links; `mailto:appfeedback@eblocker.org`, `support@eblocker.com` | User clicks UI links/help | Browser navigation or email client; no automatic backend request. | **[verified UI strings]** locale files, help templates |
+| `https://eblocker.org/docs/the-eblocker-tor-network-feature/`, `https://www.torproject.org/...`, `https://eblocker.org/docs/easylist-format`, `https://eblocker.org/docs/https`, `https://eblocker.org/docs/release-notes-4-1/`, `https://eBlocker.org/en/privacy-check/` (and `/de/`) | User clicks help links / privacy check button | Browser navigation; target sees user's IP (possibly Tor exit). | **[verified UI strings]** locale files |
+| Local network only: ARP/DHCP/IPv6 ND, mDNS/Zeroconf, SSDP/UPnP, DHCP server/client, OpenVPN server | Network discovery, device tracking, eBlocker Mobile port mapping, local clients | ARP/DHCP packets, mDNS service `eBlocker Admin Console`, UPnP discovery/port mapping for eBlocker Mobile; OpenVPN UDP 1194 and `tun33` subnet `10.8.0.0/24`. | **[verified]** `BackgroundServices.java`, `UpnpManagementService`, `openvpn-server.conf`, `configuration.properties`; external tools via Redis channels |
+
+## 2. Registration, license and TOS (local default; cloud opt-in endpoints)
+
+### Local license mode (default) **[verified]**
+
+With `registration.cloud.enabled=false` (shipped default), `LocalLicenseService`
+and `DeviceRegistrationControllerImpl` provision a `NEW` device locally to
+`OK_UNREGISTERED` + `ProductInfo` `FAMLFT` (`WOL, BAS, PRO, FAM`), set
+`setupRequired=false` and never instantiate/call `DeviceRegistrationClient`
+for registration, TOS, product info, upgrade, upsell, availability or license
+revocation. `RegistrationService.getTosContainer()` returns a static local
+TOS (`version=local`, EN/DE text) and `DeviceRegistrationLicenseStateImpl.checkCertificate()`
+returns `OK` without curl. `license.{cert,key}` are not required or created.
+The endpoints below are used only when an operator opts into cloud
+registration (`registration.cloud.enabled=true`).
+
+### Trigger points (cloud opt-in) **[verified]**
+
+* **Activation** (`POST /api/adminconsole/registration`): user supplies
+  email, license key, device name, optional serial number, TOS confirmation
+  and TOS version. `DeviceRegistrationProperties.generateRequest(...)`
+  packages:
+  `emailAddress`, `deviceName`, `licenseKey`, `deviceId` (once known),
+  `serialNumber`, `encodedDeviceCertificate`,
+  `encodedLicenseCertificate`, `confirmed`, `tosVersion`.
+  `DeviceRegistrationClient.post` adds headers `Accept-Language`
+  (`SettingsService` locale), `X-eBlockerOS-Version` (`project.version`),
+  and `X-SSL-Client-Serial` / `X-eblocker-device-id` when known.
+  License-server endpoint: `https://my.eblocker.org/api/register`.
+  TLS uses the embedded `prod-ca` truststore; calls authenticated with the
+  device certificate/key once registered.
+* **TOS**: `GET https://my.eblocker.org/api/tos`.
+* **Product info refresh**: `GET https://my.eblocker.org/api/register/{deviceId}/product`.
+  Called while registration status is not `NEW` to populate
+  `ProductInfo:0`.
+* **License upgrade check**: `GET/POST https://api.eblocker.org/api/device/{deviceId}/upgrade`
+  via `RegistrationService.checkAndExecuteUpgrade()` (invoked during
+  update flow and automatic updater); response may update license/product
+  data.
+* **Upsell info**: `GET https://api.eblocker.org/api/device/{deviceId}/upsellInfo/{feature}`
+  when user opens relevant UI (`ProductMigrationService`).
+* **License certificate state**: `curl --cert license.cert --key license.key --cacert eblocker-truststore.pem https://apt.eblocker.org/check`
+  (`DeviceRegistrationLicenseStateImpl`, max 3 s); HTTP 403 ⇒
+  `RegistrationState.INVALID`, otherwise assumed `OK` (defensive approach).
+* **Local license / fallback:** in default local mode the device
+  auto-provisions `FAMLFT` (`WOL, BAS, PRO, FAM`) as `OK_UNREGISTERED` with
+  `localMode=true` and no license-server provisioning. In explicit cloud
+  opt-in mode, choosing fallback while
+  `RegistrationServiceAvailabilityCheck.isRegistrationAvailable()` is false
+  still stores the same `FAMLFT` locally.
+
+### What is stored/derived **[verified]**
+
+* `/opt/eblocker-icap/registration/registration.properties` stores
+  registration state, IDs, device/license credentials (Base64 JKS,
+  protected with system key), TOS version, timestamps, email of
+  registrant, device name.
+* Cloud opt-in only: `/opt/eblocker-icap/keys/license.{key,cert}` and
+  `network/eblocker-truststore.pem` are written for cloud apt/curl use; in
+  default local mode they are not required or created (update scripts guard
+  their chown). `systemkey.properties` stores the per-device master key.
+* Redis `ProductInfo:0`, customer info (`CustomerInfo`), reminders.
+* Config default truststore resource is `classpath:prod-ca/eblocker-truststore.jks`;
+  test tooling uses `default-ca` and `stage-ca` truststores exist in
+  resources.
+
+### Inferred data
+
+* The license server (and any intermediate proxy) can observe source IP
+  address, request timing, TLS client certificate/headers, and standard
+  HTTP metadata. Server-side retention/logging is outside this repository
+  **[inferred]**.
+
+## 3. eBlocker Mobile checks and DynDNS (api.eblocker.org)
+
+* **Mobile connection check** (`MobileConnectionCheckTask`,
+  `MobileConnectionCheckService`): when setting up eBlocker Mobile, the
+  eBlocker asks the license server to probe its mapped public UDP/TCP port.
+  It posts `MobileConnectionCheck` with protocol (`UDP`/`TCP`), port,
+  random secret, device certificate auth to
+  `https://api.eblocker.org/api/mobile/tests`, then polls
+  `/api/mobile/tests/{id}` for up to 3 tries × 1 s interval. The server
+  observes the eBlocker's public IP/port and returns the probe result
+  **[verified code; server-side probe implementation inferred]**.
+* **Mobile DNS check** (`MobileDnsCheckService`): posts a hostname to
+  `https://api.eblocker.org/api/mobile/dns` to verify the eBlocker's public
+  DynDNS name resolves to the expected public IP **[verified code]**.
+* **DynDNS** (`DynDnsService`, `DynDnsUpdateScheduler`): only when eBlocker
+  Mobile uses eBlocker DynDNS and feature is enabled; every 300 s
+  (`executor.dynDnsUpdate.fixedRate`) after 25 s initial delay, posts to
+  `https://api.eblocker.org/api/dyndns/ip/{deviceId}` with empty body and
+  device cert auth. Server returns `DynDnsEntry {hostname, ipAddress}`,
+  saved in Redis `DynDnsConfig`; licensing server sees the device's public
+  IP and device ID. The `eblocker-dyndns` CoreDNS plugin answers queries
+  for that hostname from Redis (`eblocker-dyndns` README, separate repo).
+
+## 4. Package updates: local signed APT server (dev/test default) and `apt.eblocker.org` (cloud opt-in)
+
+* **Local signed APT server (this workspace/dev/test):** `tools/apt-server/`
+  publishes all built `.deb`s into `/var/lib/eblocker-apt/repo` (signed
+  `InRelease`/`Release.gpg`, RSA-4096 key `28196AD226A85F18512B06D26C9CD2931A932182`)
+  served by container `eblocker-apt-server` on host `127.0.0.1:18090`
+  (`http://10.0.2.2:18090/eblocker` from QEMU guests). Clients verify
+  `InRelease` with `gpgv` via `configure-client.sh` and configure
+  `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
+  certificate is needed. Package metadata control `Version` equals filename
+  version (`4.1.2.<timestamp>`) and `publish.sh` rejects mismatches. See
+  [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
+  `evidence/apt-server/`.
+* **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
+  client-cert authenticated repositories (`aptHost=apt.eblocker.org`);
+  `Apt::https` uses `license.cert`/`license.key`; this path is not used by
+  default local mode.
+* `eblocker-bootstrap` configures `/etc/apt/sources.list.d/`:
+  `deb https://${aptHost}/eblocker ${aptDistribution} main`,
+  `deb https://${aptHost}/eblocker-lists ${aptDistribution} main`,
+  and a base-system repo; default `aptHost=apt.eblocker.org`,
+  `aptDistribution=bookworm` (stage/test profiles use
+  `apt.stage.eblocker.org`/`apt.test.eblocker.org` per bootstrap POM).
+  `Apt::https` uses client cert `/opt/eblocker-icap/keys/license.cert` and
+  key `/opt/eblocker-icap/keys/license.key` and the eBlocker truststore;
+  apt verifies repository signatures via trusted GPG keys
+  (`apt/trusted.gpg.d/eblocker.gpg` etc.).
+* Update scripts run `apt-get update` and `dist-upgrade`; download-only mode
+  exists; `eblocker-lists` may be pinned/unpinned by license feature `PRO`
+  (`pin-eblocker-lists` moves `/etc/apt/preferences.d/01-eblocker-lists`
+  from tmp). `apt` contacts the configured repo host(s) and exposes the
+  appliance's public IP and client certificate identity. **[verified]**
+* `https://apt.eblocker.org/check` is contacted by `DeviceRegistrationLicenseStateImpl`
+  using `curl` with the license client cert to detect revocation
+  (`--max-time 3`) **only in cloud opt-in mode**; local mode returns `OK`
+  immediately without curl. **[verified]**
+
+## 5. Control bar host and setup redirect
+
+* **Control bar alias** (`ControlBarAliasUpdater`): resolves
+  `controlbar.eblocker.org` (initial delay 7 s, regular period 86400 s). On
+  failure it adds a fallback network alias with IP `139.59.206.208` (when
+  no alias exists yet) and retries every 60 s. Squid has an ACL `controlbar
+  dstdomain controlbar.eblocker.org` that bypasses ICAP processing for this
+  destination. The injected control bar HTML references
+  `@EBLOCKER_CONTROL_BAR_URL@` for icons/overlay (filled by
+  `InsertToolbarProcessor`/`SetBaseUrlProcessor`); browsers then fetch
+  assets and API calls from `controlbar.eblocker.org`, and the dashboard
+  connection test calls `http://controlbar.eblocker.org/api/check/route`.
+  What the host serves/records is outside this repository **[inferred]**.
+* **Setup redirect** (`RedirectFromSetupPageProcessor`): requests whose URL
+  starts with `http://setup.eblocker.org/` and path `/en/`, `/de/`,
+  `/en/index.html`, `/de/index.html` are redirected by ICAP:
+  * unregistered (`RegistrationState.NEW`): to
+    `http://<eBlocker-IP>/setup/#!/<lang>`;
+  * registered with DNS server enabled: to `http://eblocker.box`;
+  * registered otherwise: to `http://<eBlocker-IP>/dashboard`.
+  The `setup.eblocker.org` domain is also used for browser connection-test
+  endpoints `_check_/routing` and `_check_/pattern-blocker`; those requests
+  reach the local ICAP server (`RedirectFromSetupPageProcessor` responds
+  204 to `/_check_/routing`) and do not need upstream eBlockers servers.
+  **[verified]** Requests to other paths on `setup.eblocker.org` may be
+  allowed upstream unless blocked by lists; the site is external.
+
+## 6. Doctor and connection tests (eblocker.org domains)
+
+**Doctor** (`DoctorService.runDiagnosis`) runs when the user opens Doctor:
+
+* ICMP ping (`ping -c 1`, 5 s timeout) to `ipv4.eblocker.org`; for IPv6,
+  when a global IPv6 address exists, `ping6 ipv6.eblocker.org`.
+* DNS lookup (`InetAddress.getByName`) of `eblocker.org`.
+* Domain-blocking check for `eblocker.org` locally.
+* No HTTP calls to eblocker.org from the backend; the UI links to
+  `https://eblocker.org/doctor/<tag>` for "more info" (browser click only).
+  **[verified]**
+
+**Dashboard connection test** (`ConnectionTestService.js`, user-triggered;
+uses browser directly with 10 s timeout, no auth header):
+
+| Test | URL | Expected |
+| --- | --- | --- |
+| pattern blocker | `http://setup.eblocker.org/_check_/pattern-blocker` | 204 (blocked locally by ICAP/rule) |
+| HTTP routing | `http://setup.eblocker.org/_check_/routing` | 204 (local ICAP response) |
+| HTTPS routing | `https://setup.eblocker.org/_check_/routing` | 204 (SNI/TLS handled locally) |
+| ads domain blocker | `http://ads.domainblockercheck.eblocker.org/_check_/domain-blocker` | 200 (blocked by DNS/domain blocker to eBlocker's block response) |
+| tracker domain blocker | `http://tracker.domainblockercheck.eblocker.org/_check_/domain-blocker` | 200 |
+| routing | `http://controlbar.eblocker.org/api/check/route` | 204 |
+| DNS firewall | `http://dnscheck.eblocker.org/api/check/route` | 204 |
+| IPv6 routing | `http://ipv6.eblocker.org/_check_/routing` | 204 |
+
+Because tests are made from the browser, the target hosts (or local
+blocking responders) see the client's source IP and normal HTTP metadata;
+successful local blocking tests may never leave the eBlocker. **[verified
+test URLs; network path/response source inferred]**
+
+## 7. Captive portal check endpoints (intercepted locally)
+
+If the feature "Google Captive Portal Redirector"
+(`google_CPC_responder_enabled`, default `true`) is enabled,
+`CaptivePortalCheckProcessor` answers these URLs locally inside ICAP
+instead of forwarding:
+
+* `http://clients3.google.com/generate_204`
+* `http://connectivitycheck.gstatic.com/generate_204`
+* `http://play.googleapis.com/generate_204`
+* `http://captive.apple.com/hotspot-detect.html`
+* `http://www.apple.com/library/test/success.html`
+* `http://www.msftconnecttest.com/connecttest.txt`
+* `http://ipv6.msftconnecttest.com/connecttest.txt`
+* `http://www.msftncsi.com/ncsi.txt`
+* `http://detectportal.firefox.com/canonical.html` (meta refresh to
+  `https://support.mozilla.org/kb/captive-portal`, not fetched by backend)
+* `http://detectportal.firefox.com/success.txt?ipv4`,
+  `?ipv6`
+* `http://connectivity-check.ubuntu.com/`
+
+If the feature is disabled, these requests are passed through normally to
+the upstream hosts (the OS/browser then contacts them directly). Responses
+are not processed/injected. **[verified]**
+
+## 8. Certificate validator egress
+
+`certificate-validator` validates upstream TLS certificates for Squid when
+HTTPS bumping. `CrlCache.downloadCrl` and `OcspCache` perform HTTP(S)
+requests (`HttpURLConnection`) to CRL distribution points and OCSP
+responders referenced by the certificates being validated. Target hardening
+(`UrlSecurityPolicy`, `DefaultHttpUrlConnectionBuilder`): only `http(s)` URLs
+whose host resolves exclusively to public addresses are fetched (private/
+loopback/link-local/unique-local/multicast rejected; automatic redirects
+disabled), CRL responses are capped at 16 MiB and OCSP at 1 MiB
+(`BoundedStreams`). A JVM system property
+`certificate.validator.ocsp.allowPrivate=true` (default `false`) allows
+private addresses for tests/exceptional setups. Successful results are
+cached (`crl.cache`, `ocsp.cache` under `/var/cache/certvalidator`; max ages
+360 min CRL, 86400 s OCSP success, 60 s error), keyed by the full validated
+certificate chain. Intermediate CAs are read locally from
+`/opt/eblocker-lists/lists/intermediate.pem` (refresh 60 s) — no network
+fetch observed in this repo for that file. **[verified code; concrete
+responder domains depend on visited websites; private OCSP/CRL endpoints are
+blocked by default]**
+
+## 9. External filter lists and Tor/VPN
+
+* **Provided lists**: compiled/loaded from `/opt/eblocker-lists/lists/`
+  (package updated via `apt.eblocker.org`); the list sources are built and
+  downloaded in the `eblocker-lists` repository (`mvn -Pupdate-lists`).
+  The appliance itself does not fetch those source URLs during normal
+  runtime except through apt updates. Concrete upstream list providers are
+  defined in `eblocker-lists` resources (e.g. EasyList/EasyPrivacy,
+  squidblacklist.org, DuckDuckGo Tracker Radar); not enumerated here
+  because that repository is the source of truth. **[verified local load
+  paths; upstream list URLs inferred from eblocker-lists README]**
+* **User-defined blockers** (`UpdateTask`, `ExternalDefinition`): if a
+  user adds a blocker with a download URL, the backend's `HttpClient`
+  performs a plain HTTP(S) GET (no custom User-Agent set, default Apache
+  HttpClient behavior) on creation and on scheduled updates
+  (`BlockerUpdateScheduler`), saving the content under the blocker's file
+  path. The target host sees the appliance IP and request metadata.
+  **[verified]**
+* **Tor**: when enabled for device/DNS, traffic goes through Tor guard/
+  middle/exit relays; eBlocker configures exit-node countries via control
+  port 9051. No direct backend Telemetry. **[verified config; Tor protocol
+  behavior inferred]**
+* **OpenVPN client (anonymization)**: connection to user-provided VPN
+  provider profile endpoints; all traffic of assigned devices routed via
+  tunnel (policy routing tables offset 100). Keepalive ping target defaults
+  to `eblocker.org` via `vpn.keepalive.ping.target` (`openvpn_up`/status).
+  Providers see the appliance's public IP and VPN credentials. **[verified
+  config/scripts; provider behavior inferred]**
+* **eBlocker Mobile (OpenVPN server)**: listens UDP 1194 on the public
+  interface via router port forwarding; clients connect from outside;
+  optional port forwarding via UPnP on the local router; optional eBlocker
+  DynDNS. Does not call out to eBlocker services except the DynDNS/mobile
+  checks in §3. **[verified]**
+
+## 10. Data stored by eBlocker
+
+### Redis (local)
+
+Stored entities include **[verified via data sources/migrations]**:
+
+* **Devices**: MAC, IP address(es), name, vendor, online/last-seen,
+  enabled/paused, filter/SSL/recording settings, assigned/operating user,
+  anonymization/Tor/VPN profile choice, mobile settings, static IPs.
+* **Users/profiles**: display name, role (`PARENT`, `CHILD`, `OTHER`),
+  birthday, hashed PIN, associated parental-control profile, white/black
+  list exceptions, dashboard layout; `consolePassword` (salted PBKDF2 hash);
+  password-reset token (short-lived).
+* **Parental control**: profiles (time restrictions, usage limits,
+  content categories), filter metadata.
+* **Filters/blockers**: app modules (trusted apps/domains), filter store
+  configurations, external blocker definitions, custom lists, filter and
+  DNS statistics, recorded domains (`recorded_domains:<deviceId>:<ts>`),
+  blocked-domain log, failed TLS connection entries.
+* **Network**: `gateway`, `networkState`, DHCP range/lease settings,
+  `DnsServerConfig`, `EblockerDnsServerState`, DNS stats, local names,
+  firewall/network state.
+* **License/registration**: `ProductInfo:0`, customer info, reminder
+  settings, DynDNS config, OpenVPN server settings and client profiles/
+  states.
+* **System**: events (`events`, `event_last_seen`), message-center
+  containers and per-device display settings, splash/reminder flags,
+  anonymous/feature settings.
+* **Session/transaction caches**: page context, sessions, transaction
+  recorder data (transient in-memory/Redis depending on component).
+
+Redis persistence is `dump.rdb`, with rotated `dump.rdb.N` backups under
+`/var/lib/redis` (5 kept). Snapshot directory is configurable
+(`redis.snapshot.directory`). All of this data remains on the appliance
+unless exported via backup/diagnostics.
+
+### Files
+
+* `/opt/eblocker-icap/registration/registration.properties` — device
+  identity, license credentials (protected with system key), registrant
+  email/name.
+* `/opt/eblocker-icap/keys/` — system key, license cert/key, eBlocker SSL
+  CA/server keys and certs, eBlocker Mobile CA and client keys/certs
+  (top-level directory 0750 `icapd:proxy`, `ssl/` 2750 setgid, `mobile/` 0700, secret files 0600).
+* `/opt/eblocker-icap/conf/filter/*.json.enc` — cached pattern filter
+  stores (encrypted naming); `/opt/eblocker-icap/conf/customercreated/` —
+  custom parental-control lists; `/opt/eblocker-icap/conf/easylist/` —
+  content filter list.
+* `/var/cache/eblocker-icap/domainblacklist/` — compiled domain filter
+  caches; `/var/cache/eblocker-icap/stats.db` — MapDB stats.
+* `/opt/eblocker-icap/network/` — generated network config/ACL files,
+  OpenVPN profiles (may contain VPN credentials), `resolv.conf`,
+  `interfaces`, firewall config, Squid config/ACLs (copied to `/etc/squid`).
+* `/opt/eblocker-icap/tmp/` — temp files, recordings
+  (`/tmp/recording.pcap`, SSL handshake/data analysis), diagnostics zip
+  `eblocker-diagnostics-report.zip`.
+* Logs under `/var/log/eblocker`, `/var/log/squid`, `/var/log/certvalidator`,
+  `/var/log/openvpn.log`, `/var/log/sysstat`, system journal — can contain
+  visited domains/URLs, client IPs/MACs, usernames in event details, error
+  stack traces.
+
+### Configuration backup (`.eblcfg`)
+
+`ConfigurationBackupService` exports format **v7** JARs (v6 archives remain
+readable; legacy v1–v5 require explicit `allowUnsigned=true`) with
+**[verified provider list]**: network config, general settings (locale,
+timezone, product info, etc.), users (incl. profile data), blockers/external
+definitions, app modules, Tor config, OpenVPN client profiles, OpenVPN server
+config/keys, registration data, DNS config, HTTPS keys. A non-empty backup
+password is required for export; v7 derives domain-separated auth/encryption
+keys with PBKDF2-HmacSHA256 (120,000 iterations, random 32-byte salt), binds
+canonical manifest plus `Backup-Auth-*`/`Backup-Encryption-*` metadata and
+all entries into HMAC-SHA256, and encrypts private provider values per value
+with AES-256-GCM (12-byte IV, 128-bit tag). Without keys (`includeKeys=false`)
+key providers skip keys and add warnings while the archive MAC is still
+verified. Passwordless-backup restore clears the console password and revokes
+all tokens (epoch advances). Treat all backups as confidential. Stored on USB
+under `/opt/eblocker-icap/mnt` or downloaded by admin. See
+[VM_BACKUP_SECURITY_FIXES.md](VM_BACKUP_SECURITY_FIXES.md) and ADR-0015/0017.
+
+### Diagnostics bundle
+
+See [RUNBOOK.md §7](RUNBOOK.md#7-diagnostics-bundle) for the full file list.
+It is generated locally on admin request and downloaded by the admin; there
+is no automatic upload in this repository. It includes device/network
+inventory, firewall rules, logs, event history, registration status, Tor/
+anonymization settings, and `/etc/eblocker-device.properties`.
+
+## 11. Not present (verified absence in this repo)
+
+* No analytics, crash-reporting, or telemetry SDKs in `eblocker-icapserver`
+  or `eblocker-ui` `package.json`.
+* No automatic upload of logs or diagnostics; `DiagnosticsReportService`
+  only writes the ZIP to `tmpDir` for authenticated download.
+* No third-party ad/tracking scripts in the UI; external requests are
+  limited to links clicked by the user and the connection tests/control
+  bar assets described above.
+* When cloud opt-in is enabled, the license-server client sends only the
+  registration fields listed in §2 plus headers; no browsing history, device
+  lists, or filter statistics are sent in those calls **[verified from request
+  construction]**. In the default local mode the registration/license client
+  is not called; only the separate Mobile/DynDNS/Doctor features still contact
+  `api.eblocker.org`/`eblocker.org` when used.
+* The eBlocker cloud cannot see browsing traffic except through Tor/VPN
+  exit/provider behavior or requests users make to eblocker.org endpoints.
+
+## 12. Code-verified vs inferred checklist
+
+| Item | Status |
+| --- | --- |
+| Registration/TOS/product/upgrade/upsell/mobile/DynDNS URLs and payload fields | **verified** (registration/license cloud paths opt-in; Mobile/DynDNS unchanged; local mode makes no registration/TOS/product/upgrade/upsell calls — verified live with cloud domains mapped to 127.0.0.1) |
+| apt repository config and client-cert usage; local signed APT server | **verified** (bootstrap config for cloud opt-in; local server/`configure-client.sh`/`publish.sh` verified live on main VM and clone) |
+| Control bar DNS alias/fallback IP, injected asset host | **verified** |
+| Setup redirect paths and status handling | **verified** |
+| Doctor ping/DNS targets | **verified** |
+| Connection test URLs | **verified** |
+| Captive portal responder URL list | **verified** |
+| OCSP/CRL HTTP downloads in certvalidator | **verified** |
+| User-defined blocker download path | **verified** |
+| Upstream list provider URLs | **inferred** (`eblocker-lists` repo) |
+| License server-side data retention/logging | **inferred** |
+| CoreDNS query routing/block response details and its use of port 7777 | **inferred / to verify** |
+| Squid fork behavior beyond config templates | **inferred / to verify** |
+| Tor/OpenVPN/Tor network behavior | **inferred** (external projects) |
+| Control bar host response content/logging | **inferred** |

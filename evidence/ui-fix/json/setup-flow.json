@@ -1,0 +1,900 @@
+{
+  "startedAt": "2026-12-18T14:36:59.171Z",
+  "base": "http://127.0.0.1:13300",
+  "screenshots": {},
+  "steps": {},
+  "consoleByContext": {},
+  "setupDesktop": {
+    "screenshots": {
+      "step0": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/setup-first-run-desktop.png",
+      "controlbarOpen": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/setup-controlbar-open.png"
+    },
+    "checks": [
+      {
+        "name": "setup-first-run-rendered",
+        "passed": true,
+        "details": "Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.2 eBlocker licen"
+      },
+      {
+        "name": "setup-no-horizontal-overflow",
+        "passed": true,
+        "details": {
+          "width": 1280,
+          "height": 900
+        }
+      },
+      {
+        "name": "setup-license-row-shows-activation",
+        "passed": true,
+        "details": "eBlocker license: ACTIVATE LICENSE"
+      },
+      {
+        "name": "setup-controlbar-iframe-opens",
+        "passed": true,
+        "details": {
+          "iframeSrc": "../controlbar/index.html#!/null",
+          "frameUrl": "http://127.0.0.1:13300/controlbar/index.html#!/null",
+          "frameText": "Dashboard 3 Messages Settings Help Activation"
+        }
+      }
+    ],
+    "text": "Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.2 eBlocker license: ACTIVATE LICENSE DASHBOARD FOR THIS DEVICE SETTINGS",
+    "metrics": {
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "scrollWidth": 1280,
+      "scrollHeight": 900,
+      "horizontalOverflow": false,
+      "clipped": [],
+      "brokenImages": [],
+      "iframes": []
+    },
+    "licenseRowText": "eBlocker license: ACTIVATE LICENSE",
+    "iframeSrc": "../controlbar/index.html#!/null",
+    "frameUrl": "http://127.0.0.1:13300/controlbar/index.html#!/null",
+    "frameText": "Dashboard 3 Messages Settings Help Activation",
+    "error": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.controlbar-eblocker-icon-right')\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" aria-label=\"Close eBlocker control bar\" class=\"controlbar-eblocker-icon-right unselectable\">…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <img alt=\"Toggle eBlocker control bar\" src=\"/img/eblocker-icon-50x50.png\"/> from <button type=\"button\" aria-expanded=\"true\" aria-label=\"Toggle eBlocker control bar\" class=\"setup-icon-button setup-eblocker-icon-right\">…</button> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <img alt=\"Toggle eBlocker control bar\" src=\"/img/eblocker-icon-50x50.png\"/> from <button type=\"button\" aria-expanded=\"true\" aria-label=\"Toggle eBlocker control bar\" class=\"setup-icon-button setup-eblocker-icon-right\">…</button> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    58 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <img alt=\"Toggle eBlocker control bar\" src=\"/img/eblocker-icon-50x50.png\"/> from <button type=\"button\" aria-expanded=\"true\" aria-label=\"Toggle eBlocker control bar\" class=\"setup-icon-button setup-eblocker-icon-right\">…</button> subtree intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\n    at main (/var/lib/eblocker-vm/evidence/ui-fix/scripts/setup-flow.mjs:165:72)\n    at async file:///var/lib/eblocker-vm/evidence/ui-fix/scripts/setup-flow.mjs:411:5",
+    "console": {
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": []
+    }
+  },
+  "setupMobile": {
+    "screenshots": {
+      "mobile": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/setup-first-run-mobile.png"
+    },
+    "checks": [
+      {
+        "name": "setup-mobile-no-overflow",
+        "passed": true,
+        "details": {
+          "width": 390,
+          "height": 844
+        }
+      }
+    ],
+    "text": "Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.2 eBlocker license: ACTIVATE LICENSE DASHBOARD FOR THIS DEVICE SETTINGS",
+    "metrics": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "scrollWidth": 390,
+      "scrollHeight": 844,
+      "horizontalOverflow": false,
+      "clipped": [],
+      "brokenImages": [],
+      "iframes": []
+    },
+    "console": {
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": []
+    }
+  },
+  "wizard": {
+    "screenshots": {
+      "step0": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-01-welcome.png",
+      "step0de": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-02-welcome-german.png",
+      "step1": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-03-tos-offline.png",
+      "step1checked": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-04-tos-offline-checked.png",
+      "step2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-05-timezone.png",
+      "step3": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-06-device.png",
+      "step3filled": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-07-device-filled.png",
+      "afterRegister": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-08-after-register.png",
+      "finishAfterClick0": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-09-finish-step-0.png",
+      "finishAfterClick1": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-09-finish-step-1.png",
+      "finishAfterClick2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-09-finish-step-2.png",
+      "end": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/setup/wizard-10-end.png"
+    },
+    "checks": [
+      {
+        "name": "activation-wizard-reached",
+        "passed": true,
+        "details": "eBlocker Settings"
+      },
+      {
+        "name": "offline-fallback-option-visible",
+        "passed": true,
+        "details": [
+          "Ich habe die Lizenzbestimmungen (EULA) gelesen und stimme ihnen zu.",
+          "Ohne Aktivierung fortfahren."
+        ]
+      },
+      {
+        "name": "setup-required-cleared-after-wizard",
+        "passed": true,
+        "details": {
+          "setupRequired": false,
+          "registrationAvailable": false
+        }
+      },
+      {
+        "name": "fallback-license-active-after-wizard",
+        "passed": true,
+        "details": {
+          "registrationState": "OK_UNREGISTERED",
+          "productInfo": {
+            "productId": "FAMLFT",
+            "productName": "eBlocker Family Lifetime (Cube)",
+            "productFeatures": [
+              "WOL",
+              "BAS",
+              "PRO",
+              "FAM"
+            ]
+          },
+          "deviceName": "eBlocker Browser Lab"
+        }
+      }
+    ],
+    "steps": {
+      "start": {
+        "url": "http://127.0.0.1:13300/settings/#!/",
+        "title": "eBlocker Settings",
+        "text": "eBlocker Setup Activation Assistant English Deutsch Welcome License Agreement Timezone Device New Devices License Welcome to eBlocker! In just a few steps your eBlocker will be set up and ready to use. CANCEL CONTINUE"
+      },
+      "language": {
+        "text": "Aktivierungsassistent English Deutsch Willkommen Lizenzbestimmungen Zeitzone Gerät Neue Geräte Lizenz Willkommen bei eBlocker! In wenigen Schritten ist dein eBlocker eingerichtet und einsatzbereit. ABBRECHEN WEITER",
+        "clickedGerman": true
+      },
+      "tos": {
+        "text": "IN NEUEM FENSTER ÖFFNEN Der eBlocker-Aktivierungsdienst ist nicht erreichbar. Du kannst ohne Aktivierung fortfahren. Ich habe die Lizenzbestimmungen (EULA) gelesen und stimme ihnen zu. Ohne Aktivierung fortfahren. ABBRECHEN ZURÜCK WEITER",
+        "checkboxes": [
+          "Ich habe die Lizenzbestimmungen (EULA) gelesen und stimme ihnen zu.",
+          "Ohne Aktivierung fortfahren."
+        ],
+        "primaryDisabled": true
+      },
+      "tosOfflineChecked": {
+        "text": "IN NEUEM FENSTER ÖFFNEN Der eBlocker-Aktivierungsdienst ist nicht erreichbar. Du kannst ohne Aktivierung fortfahren. Ich habe die Lizenzbestimmungen (EULA) gelesen und stimme ihnen zu. Ohne Aktivierung fortfahren. ABBRECHEN ZURÜCK WEITER",
+        "primaryDisabled": false
+      },
+      "timezone": {
+        "text": "Bitte wähle die Zeitzone, in welcher du den eBlocker nutzt. Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific Stadt Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chisinau Copenhagen Dublin Gibraltar Guernsey Helsinki Isle_of_Man Istanbul Jersey Kaliningrad Kiev Kirov Lisbon Ljubljana London Luxembourg Madrid Malta Mariehamn Minsk Monaco Moscow Nicosia Oslo Paris Podgorica Prague Riga Rome Samara San_Marino Sarajevo Simferopol Skopje Sofia Stockholm Tallinn Tirane Tiraspol Ulyanovsk Uzhgorod Vaduz Vatican Vienna Vilnius Volgograd Warsaw Zagreb Zaporozhye Zurich ZEITZONE ",
+        "values": [
+          "Europe",
+          "Berlin"
+        ],
+        "options": [
+          14,
+          62
+        ],
+        "primaryDisabled": false
+      },
+      "device": {
+        "text": "Gib deinem eBlocker einen optionalen Namen. Dies ist sinnvoll, wenn du mehrere eBlocker verwendest. Optionaler Gerätename (z.B. \"Stefans eBlocker\") ABBRECHEN ZURÜCK WEITER"
+      },
+      "afterDeviceSubmit": {
+        "url": "http://127.0.0.1:13300/settings/#!/",
+        "hash": "#!/",
+        "text": "eBlocker Setup Setup fertigstellen Fertig! Herzlichen Glückwunsch! Dein eBlocker wurde erfolgreich aktiviert. Als letzten Schritt prüft der eBlocker, ob eine Softwareaktualisierung vorliegt. WEITER",
+        "wizardText": "Setup fertigstellen Fertig! Herzlichen Glückwunsch! Dein eBlocker wurde erfolgreich aktiviert. Als letzten Schritt prüft der eBlocker, ob eine Softwareaktualisierung vorliegt. WEITER",
+        "errorText": []
+      },
+      "finish0": {
+        "url": "http://127.0.0.1:13300/settings/#!/",
+        "text": "Setup fertigstellen Fertig! Herzlichen Glückwunsch! Dein eBlocker wurde erfolgreich aktiviert. Als letzten Schritt prüft der eBlocker, ob eine Softwareaktualisierung vorliegt. WEITER"
+      },
+      "finishAfterClick0": {
+        "label": "WEITER",
+        "url": "http://127.0.0.1:13300/settings/#!/",
+        "text": "eBlocker Setup Setup fertigstellen Dein eBlocker ist auf dem neuesten Stand! Es gibt zur Zeit keine Aktualisierungen. EBLOCKER JETZT NUTZEN!"
+      },
+      "finishAfterClick1": {
+        "label": "EBLOCKER JETZT NUTZEN!",
+        "url": "http://127.0.0.1:13300/settings/#!/",
+        "text": "Neues eBlockerOS Release 4.1 eBlockerOS Release 4.1 eBlockerOS 4.1: Vollständiges Backup, Raspberry Pi 5 und 64-Bit-Unterstützung Die Highlights: Schnelles 64-Bit-OS mit Raspberry Pi 5 Unterstützung. Mind. 4 GB RAM werden benötigt. Raspberry Pi 2/3 und der Weiße Würfel werden nicht mehr unterstützt. Vollständiges Backup und Wiederherstellung. Dein Backup enthält jetzt alle Einstellungen – inklusive eBlocker Mobile, VPN und Netzwerkeinstellungen. Migration von eBlockerOS 3 per Backup oder USB-Stick. IPv6 im Tor-Netzwerk. Dazu umfassende Security-Updates und zahlreiche Bugfixes. Alle technischen Änderungen findest du in den englischen Release Notes eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für deine Spende bekommst du einen Lizenzschlüssel für automatische tägliche Updates. Nur dank deiner Unterstützung können w"
+      },
+      "finishAfterClick2": {
+        "label": "OK",
+        "url": "http://127.0.0.1:13300/settings/#!/home/license",
+        "text": "Lizenz & Aktualisierung Lizenz & Aktualisierung Geräte Jugendschutz IP-Anonymisierung eBlocker Mobile Blocker DNS-Firewall HTTPS System Netzwerk Doktor eBlocker unterstützen Neu in eBlockerOS 4.1 LIZENZ AKTUALISIERUNG ÜBER EBLOCKER RECHTLICHE HINWEISE Hilfe Lizenztyp eBlocker Family Aktivierungsstatus Offline aktiviert Produkt eBlocker Family Lifetime (Cube) Lizenzierte Funktionen WOL, BAS, PRO, FAM Gerätename eBlocker Browser Lab Eine neue eBlocker-Lizenz aktivieren NEUE LIZENZ AKTIVIEREN eBlocker-Lizenz aktivieren EBLOCKER AKTIVIEREN Aktivierung zurücksetzen Aktivierung und Lizenzbindung des Gerätes zurücksetzen AKTIVIERUNG ZURÜCKSETZEN"
+      },
+      "end": {
+        "url": "http://127.0.0.1:13300/settings/#!/home/license",
+        "title": "eBlocker Einstellungen",
+        "text": "Lizenz & Aktualisierung Lizenz & Aktualisierung Geräte Jugendschutz IP-Anonymisierung eBlocker Mobile Blocker DNS-Firewall HTTPS System Netzwerk Doktor eBlocker unterstützen Neu in eBlockerOS 4.1 LIZENZ AKTUALISIERUNG ÜBER EBLOCKER RECHTLICHE HINWEISE Hilfe Lizenztyp eBlocker Family Aktivierungsstatus Offline aktiviert Produkt eBlocker Family Lifetime (Cube) Lizenzierte Funktionen WOL, BAS, PRO, FAM Gerätename eBlocker Browser Lab Eine neue eBlocker-Lizenz aktivieren NEUE LIZENZ AKTIVIEREN eBlocker-Lizenz aktivieren EBLOCKER AKTIVIEREN Aktivierung zurücksetzen Aktivierung und Lizenzbindung des Gerätes zurücksetzen AKTIVIERUNG ZURÜCKSETZEN",
+        "hasMainLayout": true,
+        "hasWizard": false
+      }
+    },
+    "stateBefore": {
+      "setupInfo": {
+        "setupRequired": true,
+        "registrationAvailable": false
+      },
+      "registration": {
+        "registrationState": "NEW",
+        "deviceId": "d9422552c903b02bfb25a993af882d558e26c812758a53914ab69ff59907a354",
+        "licenseType": "NONE",
+        "licenseLifetime": false,
+        "licenseAboutToExpire": false,
+        "needsConfirmation": false
+      },
+      "settings": {
+        "name": "English (United States)",
+        "country": "US",
+        "language": "en",
+        "timezone": "Europe/Berlin",
+        "clock24": false
+      },
+      "devices": [
+        {
+          "id": "device:525600000002",
+          "ipAddresses": [
+            "fe80::2"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 1)",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 103,
+          "operatingUser": 103,
+          "defaultSystemUser": 103,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.043,
+          "hardwareAddress": "52:56:00:00:00:02",
+          "gateway": false
+        },
+        {
+          "id": "device:52550a000202",
+          "ipAddresses": [
+            "10.0.2.2"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 3)",
+          "isCurrentDevice": true,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": true,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 106,
+          "operatingUser": 106,
+          "defaultSystemUser": 106,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.082,
+          "hardwareAddress": "52:55:0a:00:02:02",
+          "gateway": true
+        },
+        {
+          "id": "device:52550a000203",
+          "ipAddresses": [
+            "10.0.2.3"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 2)",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 105,
+          "operatingUser": 105,
+          "defaultSystemUser": 105,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.114,
+          "hardwareAddress": "52:55:0a:00:02:03",
+          "gateway": false
+        },
+        {
+          "id": "device:525400eb2003",
+          "ipAddresses": [
+            "fec0::5054:ff:feeb:2003",
+            "fe80::5054:ff:feeb:2003",
+            "10.0.2.15"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "FIVE_SECONDS_BROWSER_ONLY",
+          "iconPosition": "RIGHT",
+          "vendor": "eBlocker",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": true,
+          "ipAddressFixed": true,
+          "defaultSystemUser": -1,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604653.9065592,
+          "hardwareAddress": "52:54:00:eb:20:03",
+          "gateway": false
+        }
+      ]
+    },
+    "stateAfterSubmit": {
+      "setupInfo": {
+        "setupRequired": false,
+        "registrationAvailable": false
+      },
+      "registration": {
+        "registrationState": "OK_UNREGISTERED",
+        "deviceId": "49ec181c075fc20a58128a05e8df6c2d31ad7fd19f03d02a18907eef5e338738",
+        "deviceName": "eBlocker Browser Lab",
+        "licenseType": "NONE",
+        "licenseLifetime": false,
+        "licenseAboutToExpire": false,
+        "productInfo": {
+          "productId": "FAMLFT",
+          "productName": "eBlocker Family Lifetime (Cube)",
+          "productFeatures": [
+            "WOL",
+            "BAS",
+            "PRO",
+            "FAM"
+          ]
+        },
+        "needsConfirmation": false
+      },
+      "settings": {
+        "name": "German (Germany)",
+        "country": "DE",
+        "language": "de",
+        "timezone": "Europe/Berlin",
+        "clock24": true
+      },
+      "devices": [
+        {
+          "id": "device:525600000002",
+          "ipAddresses": [
+            "fe80::2"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 1)",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 103,
+          "operatingUser": 103,
+          "defaultSystemUser": 103,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.043,
+          "hardwareAddress": "52:56:00:00:00:02",
+          "gateway": false
+        },
+        {
+          "id": "device:52550a000202",
+          "ipAddresses": [
+            "10.0.2.2"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 3)",
+          "isCurrentDevice": true,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": true,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 106,
+          "operatingUser": 106,
+          "defaultSystemUser": 106,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.082,
+          "hardwareAddress": "52:55:0a:00:02:02",
+          "gateway": true
+        },
+        {
+          "id": "device:52550a000203",
+          "ipAddresses": [
+            "10.0.2.3"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 2)",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 105,
+          "operatingUser": 105,
+          "defaultSystemUser": 105,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.114,
+          "hardwareAddress": "52:55:0a:00:02:03",
+          "gateway": false
+        },
+        {
+          "id": "device:525400eb2003",
+          "ipAddresses": [
+            "fec0::5054:ff:feeb:2003",
+            "fe80::5054:ff:feeb:2003",
+            "10.0.2.15"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "FIVE_SECONDS_BROWSER_ONLY",
+          "iconPosition": "RIGHT",
+          "name": "eBlocker Browser Lab",
+          "vendor": "eBlocker",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": true,
+          "ipAddressFixed": true,
+          "defaultSystemUser": -1,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604662.5154552,
+          "hardwareAddress": "52:54:00:eb:20:03",
+          "gateway": false
+        }
+      ]
+    },
+    "stateEnd": {
+      "setupInfo": {
+        "setupRequired": false,
+        "registrationAvailable": false
+      },
+      "registration": {
+        "registrationState": "OK_UNREGISTERED",
+        "deviceId": "49ec181c075fc20a58128a05e8df6c2d31ad7fd19f03d02a18907eef5e338738",
+        "deviceName": "eBlocker Browser Lab",
+        "licenseType": "NONE",
+        "licenseLifetime": false,
+        "licenseAboutToExpire": false,
+        "productInfo": {
+          "productId": "FAMLFT",
+          "productName": "eBlocker Family Lifetime (Cube)",
+          "productFeatures": [
+            "WOL",
+            "BAS",
+            "PRO",
+            "FAM"
+          ]
+        },
+        "needsConfirmation": false
+      },
+      "settings": {
+        "name": "German (Germany)",
+        "country": "DE",
+        "language": "de",
+        "timezone": "Europe/Berlin",
+        "clock24": true
+      },
+      "devices": [
+        {
+          "id": "device:525600000002",
+          "ipAddresses": [
+            "fe80::2"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 1)",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 103,
+          "operatingUser": 103,
+          "defaultSystemUser": 103,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.043,
+          "hardwareAddress": "52:56:00:00:00:02",
+          "gateway": false
+        },
+        {
+          "id": "device:52550a000202",
+          "ipAddresses": [
+            "10.0.2.2"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 3)",
+          "isCurrentDevice": true,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": true,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 106,
+          "operatingUser": 106,
+          "defaultSystemUser": 106,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.082,
+          "hardwareAddress": "52:55:0a:00:02:02",
+          "gateway": true
+        },
+        {
+          "id": "device:52550a000203",
+          "ipAddresses": [
+            "10.0.2.3"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "OFF",
+          "iconPosition": "RIGHT",
+          "name": "Device (No. 2)",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": false,
+          "ipAddressFixed": false,
+          "assignedUser": 105,
+          "operatingUser": 105,
+          "defaultSystemUser": 105,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604610.114,
+          "hardwareAddress": "52:55:0a:00:02:03",
+          "gateway": false
+        },
+        {
+          "id": "device:525400eb2003",
+          "ipAddresses": [
+            "fec0::5054:ff:feeb:2003",
+            "fe80::5054:ff:feeb:2003",
+            "10.0.2.15"
+          ],
+          "enabled": true,
+          "paused": false,
+          "useAnonymizationService": false,
+          "routeThroughTor": false,
+          "filterMode": "AUTOMATIC",
+          "filterAdsEnabled": true,
+          "filterTrackersEnabled": true,
+          "malwareFilterEnabled": true,
+          "sslEnabled": false,
+          "sslRecordErrorsEnabled": true,
+          "domainRecordingEnabled": false,
+          "hasDownloadedRootCA": false,
+          "iconMode": "FIVE_SECONDS_BROWSER_ONLY",
+          "iconPosition": "RIGHT",
+          "name": "eBlocker Browser Lab",
+          "vendor": "eBlocker",
+          "isCurrentDevice": false,
+          "areDeviceMessagesSettingsDefault": true,
+          "isOnline": true,
+          "isGateway": false,
+          "isEblocker": true,
+          "ipAddressFixed": true,
+          "defaultSystemUser": -1,
+          "isVpnClient": false,
+          "messageShowInfo": true,
+          "messageShowAlert": true,
+          "showPauseDialog": true,
+          "showPauseDialogDoNotShowAgain": true,
+          "showDnsFilterInfoDialog": true,
+          "showBookmarkDialog": true,
+          "showWelcomePage": true,
+          "controlBarAutoMode": true,
+          "mobileState": true,
+          "mobilePrivateNetworkAccess": false,
+          "lastSeen": 1797604668.2265348,
+          "hardwareAddress": "52:54:00:eb:20:03",
+          "gateway": false
+        }
+      ]
+    },
+    "console": {
+      "consoleErrors": [
+        {
+          "text": "Failed to load resource: the server responded with a status of 500 (Server Error)",
+          "url": "http://127.0.0.1:13300/api/adminconsole/tos"
+        },
+        {
+          "text": "eBlocker settings: Unable to load TOS ApiError: Request failed with status 500 (Server Error)\n    at bh.request (http://127.0.0.1:13300/settings/assets/index-UDph1k79.js:50:7256)\n    at async bh.request (http://127.0.0.1:13300/settings/assets/index-UDph1k79.js:50:42025)",
+          "url": "http://127.0.0.1:13300/settings/assets/index-UDph1k79.js"
+        },
+        {
+          "text": "Failed to load resource: the server responded with a status of 500 (Server Error)",
+          "url": "http://127.0.0.1:13300/api/adminconsole/tos"
+        },
+        {
+          "text": "eBlocker settings: Unable to load TOS ApiError: Request failed with status 500 (Server Error)\n    at bh.request (http://127.0.0.1:13300/settings/assets/index-UDph1k79.js:50:7256)\n    at async bh.request (http://127.0.0.1:13300/settings/assets/index-UDph1k79.js:50:42025)",
+          "url": "http://127.0.0.1:13300/settings/assets/index-UDph1k79.js"
+        },
+        {
+          "text": "Failed to load resource: the server responded with a status of 500 (Server Error)",
+          "url": "http://127.0.0.1:13300/api/adminconsole/updates/check"
+        },
+        {
+          "text": "eBlocker settings: Unable to check for update status  ApiError: Request failed with status 500 (Server Error)\n    at bh.request (http://127.0.0.1:13300/settings/assets/index-UDph1k79.js:50:7256)\n    at async bh.request (http://127.0.0.1:13300/settings/assets/index-UDph1k79.js:50:42025)",
+          "url": "http://127.0.0.1:13300/settings/assets/index-UDph1k79.js"
+        }
+      ],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [
+        {
+          "status": 500,
+          "url": "http://127.0.0.1:13300/api/adminconsole/tos"
+        },
+        {
+          "status": 500,
+          "url": "http://127.0.0.1:13300/api/adminconsole/tos"
+        },
+        {
+          "status": 500,
+          "url": "http://127.0.0.1:13300/api/adminconsole/updates/check"
+        }
+      ],
+      "failedRequests": [],
+      "cspViolations": []
+    }
+  },
+  "finishedAt": "2026-12-18T14:37:48.231Z"
+}

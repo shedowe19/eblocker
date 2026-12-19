@@ -1,0 +1,195 @@
+{
+  "base": "http://127.0.0.1:23420",
+  "ok": true,
+  "checks": [
+    {
+      "name": "setup HTTP 200",
+      "ok": true,
+      "detail": "setup status=200"
+    },
+    {
+      "name": "setup renders content",
+      "ok": true,
+      "detail": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this d"
+    },
+    {
+      "name": "setup body excerpt",
+      "ok": true,
+      "detail": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.2 eBlo"
+    },
+    {
+      "name": "advice HTTP 200",
+      "ok": true,
+      "detail": "advice status=200"
+    },
+    {
+      "name": "advice renders content",
+      "ok": true,
+      "detail": "- Welcome The eBlocker is now protecting your privacy on this device, too! This dialog will automatically close in 15 seconds WAIT ! Tip: Open the dashboard now and add a bookmark so you can quickly o"
+    },
+    {
+      "name": "advice body excerpt",
+      "ok": true,
+      "detail": "- Welcome The eBlocker is now protecting your privacy on this device, too! This dialog will automatically close in 15 seconds WAIT ! Tip: Open the dashboard now and add a bookmark so you can quickly open the eBlocker das"
+    },
+    {
+      "name": "controlbar HTTP 200",
+      "ok": true,
+      "detail": "controlbar status=200"
+    },
+    {
+      "name": "controlbar renders content",
+      "ok": true,
+      "detail": "Dashboard 0 Trackers 0 Ads IP-Anon Cloaking Pause 4 Messages Settings Help You have important messages!"
+    },
+    {
+      "name": "controlbar body excerpt",
+      "ok": true,
+      "detail": "Dashboard 0 Trackers 0 Ads IP-Anon Cloaking Pause 4 Messages Settings Help You have important messages!"
+    },
+    {
+      "name": "dashboard HTTP 200",
+      "ok": true,
+      "detail": "dashboard status=200"
+    },
+    {
+      "name": "dashboard renders content",
+      "ok": true,
+      "detail": "Dashboard for Device (No. 1) Loading DASHBOARD PAUSED Welcome to the eBlocker Dashboard The eBlocker Dashboard gives you a quick overview of how the eBlocker is protecting you while you use this devic"
+    },
+    {
+      "name": "dashboard body excerpt",
+      "ok": true,
+      "detail": "Dashboard for Device (No. 1) Loading DASHBOARD PAUSED Welcome to the eBlocker Dashboard The eBlocker Dashboard gives you a quick overview of how the eBlocker is protecting you while you use this device. You can also use "
+    },
+    {
+      "name": "settings HTTP 200",
+      "ok": true,
+      "detail": "settings status=200"
+    },
+    {
+      "name": "settings renders content",
+      "ok": true,
+      "detail": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOU"
+    },
+    {
+      "name": "settings body excerpt",
+      "ok": true,
+      "detail": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INF"
+    },
+    {
+      "name": "admin license shows expected content",
+      "ok": true,
+      "detail": "Help License Type eBlocker Family Activation Status Local license active Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name My eBlocker"
+    },
+    {
+      "name": "admin license excerpt",
+      "ok": true,
+      "detail": "Help License Type eBlocker Family Activation Status Local license active Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name My eBlocker"
+    },
+    {
+      "name": "admin update shows expected content",
+      "ok": true,
+      "detail": "Help eBlockerOS Version 4.1.2 eBlocker Blocker Lists Version - Activation status Offline activated License includes Automatic Updates Automatic Updates Automatic updates daily between 2:30 am and 4:30 am . Last update - Next update Dec 19, 2026 4:18 am Manual Updates CHECK NOW"
+    },
+    {
+      "name": "admin update excerpt",
+      "ok": true,
+      "detail": "Help eBlockerOS Version 4.1.2 eBlocker Blocker Lists Version - Activation status Offline activated License includes Automatic Updates Automatic Updates Automatic updates daily between 2:30 am and 4:30 am . Last update - Next update Dec 19, "
+    },
+    {
+      "name": "admin devices shows expected content",
+      "ok": true,
+      "detail": "Help REFRESH Search... EDIT IP ADDRESS NAME STATE LAST ONLINE OWNER 10.0.2.2 Device (No. 1) Device is online - fe80::2 Device (No. 1) Device is online - 10.0.2.3 Device (No. 2) Device is online - 10.0.2.15, fe80::5054:ff:feeb:2011, fec0::5054:ff:feeb:2011 My eBlocker Device is online"
+    },
+    {
+      "name": "admin devices excerpt",
+      "ok": true,
+      "detail": "Help REFRESH Search... EDIT IP ADDRESS NAME STATE LAST ONLINE OWNER 10.0.2.2 Device (No. 1) Device is online - fe80::2 Device (No. 1) Device is online - 10.0.2.3 Device (No. 2) Device is online - 10.0.2.15, fe80::5054:ff:feeb:2011, fec0::50"
+    },
+    {
+      "name": "admin filter shows expected content",
+      "ok": true,
+      "detail": "Help Domain Blocker STATUS BLOCKER DEVICES BLOCKED Domain Ad Blocker Help Device (No. 1) (fe80::2), Device (No. 2) (10.0.2.3) - Domain Tracker Blocker Help Device (No. 1) (fe80::2), Device (No. 2) (10.0.2.3) - Domain Malware Blocker Help Device (No. 1) (fe80::2), Device (No. 2) (10.0.2.3) - Pattern Blocker STATUS BLOCKER DEVICES BLOCKED Pattern Ad Blocker Help - - Pattern Tracker Blocker Help - - "
+    },
+    {
+      "name": "admin filter excerpt",
+      "ok": true,
+      "detail": "Help Domain Blocker STATUS BLOCKER DEVICES BLOCKED Domain Ad Blocker Help Device (No. 1) (fe80::2), Device (No. 2) (10.0.2.3) - Domain Tracker Blocker Help Device (No. 1) (fe80::2), Device (No. 2) (10.0.2.3) - Domain Malware Blocker Help De"
+    },
+    {
+      "name": "admin system shows expected content",
+      "ok": true,
+      "detail": "Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chisinau Copenhagen Dublin Gibraltar Guernsey Helsinki Isle_of_Man Istanbul Jersey Kaliningrad Kiev Kirov Lisbon Ljubljana London Luxembourg Madrid Malta Marieha"
+    },
+    {
+      "name": "admin system excerpt",
+      "ok": true,
+      "detail": "Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen C"
+    },
+    {
+      "name": "admin system-status shows expected content",
+      "ok": true,
+      "detail": "Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT"
+    },
+    {
+      "name": "admin system-status excerpt",
+      "ok": true,
+      "detail": "Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT"
+    },
+    {
+      "name": "admin system-backup shows expected content",
+      "ok": true,
+      "detail": "Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FLASH DRIVE..."
+    },
+    {
+      "name": "admin system-backup excerpt",
+      "ok": true,
+      "detail": "Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FL"
+    },
+    {
+      "name": "admin system-reset shows expected content",
+      "ok": true,
+      "detail": "Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBlocker afterwards. FACTORY RESET"
+    },
+    {
+      "name": "admin system-reset excerpt",
+      "ok": true,
+      "detail": "Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBl"
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no same-origin HTTP errors",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "observed": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "cspErrors": [],
+    "assetErrors": [],
+    "httpErrors": []
+  },
+  "checksCount": 36
+}

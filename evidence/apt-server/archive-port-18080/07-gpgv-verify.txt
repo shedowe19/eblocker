@@ -1,0 +1,10 @@
+== gpgv InRelease ==
+gpgv: Signature made Fri Dec 18 17:42:00 2026 CET
+gpgv:                using RSA key 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Good signature from "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"
+exit=0
+== gpgv Release.gpg Release ==
+gpgv: Signature made Fri Dec 18 17:42:00 2026 CET
+gpgv:                using RSA key 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Good signature from "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"
+exit=0

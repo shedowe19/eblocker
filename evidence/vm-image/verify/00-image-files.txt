@@ -1,0 +1,38 @@
+=== timestamp ===
+2026-12-18T20:59:16+01:00
+=== qemu-img info/check ===
+--- /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.qcow2
+image: /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.qcow2
+file format: qcow2
+virtual size: 9 GiB (9663676416 bytes)
+disk size: 940 MiB
+    disk size: 940 MiB
+36682/147456 = 24.88% allocated, 91.03% fragmented, 90.22% compressed clusters
+Image end offset: 988348416
+-rw-r--r-- 1 root root 988348416 18. Dez 20:58 /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.qcow2
+--- /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.vdi
+image: /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.vdi
+file format: vdi
+virtual size: 9 GiB (9663676416 bytes)
+disk size: 2.38 GiB
+    disk size: 2.38 GiB
+No errors were found on the image.
+-rw-r--r-- 1 root root 2553319936 18. Dez 20:58 /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.vdi
+--- /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.vmdk
+image: /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.vmdk
+file format: vmdk
+virtual size: 9 GiB (9663676416 bytes)
+disk size: 916 MiB
+    create type: streamOptimized
+            compressed: true
+            virtual size: 9663676416
+    disk size: 916 MiB
+No errors were found on the image.
+-rw-r--r-- 1 root root 961748480 18. Dez 20:59 /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.vmdk
+=== SHA256SUMS verify ===
+eblocker-vm-4.1.2.20261218170058-amd64.qcow2: OK
+eblocker-vm-4.1.2.20261218170058-amd64.vdi: OK
+eblocker-vm-4.1.2.20261218170058-amd64.vmdk: OK
+01951fa975d41b6fbfc6506e8c1e38b884c5b5f09aecb63b1fb8fddb8933e9be  eblocker-vm-4.1.2.20261218170058-amd64.qcow2
+1c6172a30f3224f2d94242eeb24b36b16ed02dc7046cb16f2471eb73e7665881  eblocker-vm-4.1.2.20261218170058-amd64.vdi
+021eafab388f1eb9aaa0ec7d0a12d4302b3bba80cfdea05fe1c4f070fcbc9fb9  eblocker-vm-4.1.2.20261218170058-amd64.vmdk

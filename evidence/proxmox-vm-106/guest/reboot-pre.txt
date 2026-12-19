@@ -1,0 +1,15 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+boot_id=99bbd404-2547-4744-9709-17a12ec84cb9
+69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa  /etc/apt/keyrings/eblocker-apt.gpg
+d9d897bfb66aabdeadc8bff255da5997f448ab9344ad945b42b7395cbe8370af  /usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt
+3ce1f53370e56081f247abb472213434129b0156a7578d9526d89c0038e62c7a  /opt/eblocker-icap/keys/keystore-secrets.properties
+38770e1043ab3355c7108f45ff56036247915b333dd3ac15a4bb70b961f040cf  /opt/eblocker-icap/keys/jwt-signing.key
+total 32
+drwxr-s--- 2 icapd proxy 4096 2026-12-19 15:42:20.601314697 +0100 .
+drwxr-x--- 4 icapd proxy 4096 2026-12-19 15:26:58.052000000 +0100 ..
+-rw-r----- 1 icapd proxy 1200 2026-12-19 15:42:20.405311753 +0100 eblocker.cert
+-rw-r----- 1 icapd proxy 2194 2026-12-19 15:42:20.185308448 +0100 eblocker.jks
+-rw-r----- 1 icapd proxy 1704 2026-12-19 15:42:20.405311753 +0100 eblocker.key
+-rw-r----- 1 icapd proxy 2362 2026-12-19 15:42:20.405311753 +0100 icapserver.jks
+-rw-r----- 1 icapd proxy 2278 2026-12-19 15:42:20.601314697 +0100 parentControlRedirect.jks
+

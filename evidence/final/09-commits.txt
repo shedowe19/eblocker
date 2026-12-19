@@ -1,0 +1,5 @@
+branch=modernization/phase-1
+head=789641e6f25e8f6038842301c6297c9ae58ab02a
+789641e6 Document KVM lifecycle, UPnP and browser verification and final integration
+6e375e80 Fix factory reset, UPnP delete handling and browser lifecycle defects
+working_tree_status=0 changes

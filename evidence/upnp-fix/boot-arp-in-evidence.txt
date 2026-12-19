@@ -1,0 +1,107 @@
+=== arp injector log ===
+arp-inject: started on ebupnp-c0 (ifindex 75), 9 devices
+arp-inject: sent 1800 gratuitous ARP frames over 100s
+=== eBlocker log checks ===
+ConcurrentModificationException count: 0
+startup lines:
+721:2026-12-18T11:57:23,513 [INFO ]                   STATUS [pool-7-thread-4] - Checked device/user relation for 4 devices: OK
+805:2026-12-18T11:57:24,920 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+1433:2026-12-18T15:20:47,164 [INFO ]                   STATUS [pool-7-thread-2] - Checked device/user relation for 4 devices: OK
+1517:2026-12-18T15:20:48,978 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+1596:2026-12-18T15:22:30,043 [INFO ]                   STATUS [pool-7-thread-1] - Checked device/user relation for 16 devices: OK
+1679:2026-12-18T15:22:31,240 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+CME/ARP errors:
+=== detected synthetic/client devices ===
+[
+  {
+    "id": "device:525400eb2108",
+    "name": "Device (No. 12)",
+    "ipAddresses": [
+      "192.168.77.158"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:08",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2107",
+    "name": "Device (No. 11)",
+    "ipAddresses": [
+      "192.168.77.157"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:07",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2104",
+    "name": "Device (No. 8)",
+    "ipAddresses": [
+      "192.168.77.154"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:04",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2103",
+    "name": "Device (No. 7)",
+    "ipAddresses": [
+      "192.168.77.153"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:03",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2004",
+    "name": "Device (No. 4)",
+    "ipAddresses": [
+      "192.168.77.50",
+      "fe80::78e1:7cff:fec5:c682"
+    ],
+    "hardwareAddress": "52:54:00:eb:20:04",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2106",
+    "name": "Device (No. 10)",
+    "ipAddresses": [
+      "192.168.77.156"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:06",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2105",
+    "name": "Device (No. 9)",
+    "ipAddresses": [
+      "192.168.77.155"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:05",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2102",
+    "name": "Device (No. 6)",
+    "ipAddresses": [
+      "192.168.77.152"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:02",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  },
+  {
+    "id": "device:525400eb2101",
+    "name": "Device (No. 5)",
+    "ipAddresses": [
+      "192.168.77.151"
+    ],
+    "hardwareAddress": "52:54:00:eb:21:01",
+    "enabled": true,
+    "filterMode": "AUTOMATIC"
+  }
+]

@@ -1,0 +1,17 @@
+=== DeletePortMapping 501 with mapping already gone (2026-12-18T14:24:41Z) ===
+PUT upnpn/1194:
+
+HTTP 200
+direct IGD delete:
+[]
+{"mode":"reject-delete","rejectCode":501}
+POST openvpn/status isRunning=false:
+{"isRunning":false,"isFirstStart":true,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+HTTP 200
+IGD state: []
+IGD log tail:
+2026-12-18T14:24:35.284Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:41.636Z http {"action": "DeletePortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#DeletePortMapping\""}
+2026-12-18T14:24:41.636Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 501, "errorDescription": "Action Failed", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:41.639Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:24:41.639Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}

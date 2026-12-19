@@ -1,0 +1,486 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount, type VueWrapper } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import SettingsApp from '../settings/App.vue';
+import { createMockFetch, setLocation, setWindowWidth, type MockHandler, type MockResponseSpec } from './helpers';
+import { makeSettingsRoutes, settingsFallback, settleSettings, type SettingsRouteOptions } from './settings-helpers';
+
+describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
+    let wrapper: VueWrapper | undefined;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 11, 18, 12, 0, 0));
+        setWindowWidth(1300);
+        vi.spyOn(console, 'info').mockImplementation(() => undefined);
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+        if (wrapper) {
+            wrapper.unmount();
+            wrapper = undefined;
+        }
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        localStorage.clear();
+        sessionStorage.clear();
+        setLocation('/settings/');
+        document.body.innerHTML = '';
+    });
+
+    async function start(
+        hash: string,
+        routes: Record<string, MockHandler | MockResponseSpec>,
+        extra: SettingsRouteOptions = {}
+    ) {
+        if (wrapper) {
+            wrapper.unmount();
+            wrapper = undefined;
+        }
+        setLocation('/settings/' + hash);
+        const mock = createMockFetch({ ...makeSettingsRoutes(extra), ...routes }, settingsFallback);
+        vi.stubGlobal('fetch', mock.fetchFn);
+        wrapper = mount(SettingsApp, { attachTo: document.body });
+        await settleSettings();
+        return mock;
+    }
+
+    it('toggles HTTPS support through the SSL wizard, toggles ATA and warns when disabling HTTPS', async () => {
+        let sslEnabled = false;
+        let ataEnabled = false;
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/ssl/status': () => ({ body: sslEnabled }),
+            'POST /api/adminconsole/ssl/status': (request: any) => {
+                sslEnabled = request.body.enabled === true;
+                return { body: {} };
+            },
+            'GET /api/adminconsole/ssl/certs/status': { body: true },
+            'GET /api/adminconsole/ata/status': () => ({ body: ataEnabled }),
+            'POST /api/adminconsole/ata/status': (request: any) => {
+                ataEnabled = request.body === true;
+                return { body: ataEnabled };
+            }
+        };
+        const devices = [
+            { id: 1, name: 'Laptop', ipAddresses: ['192.168.3.50'], enabled: true, filterMode: 'ADVANCED', iconMode: 'ON', isEblocker: false, isGateway: false }
+        ];
+        const mock = await start('#!/https/status', routes, { devices });
+        const switches = () => wrapper!.findAll('.settings-ssl-view input[type="checkbox"]');
+        expect((switches()[0].element as HTMLInputElement).checked).toBe(false);
+        expect(wrapper!.find('.settings-ssl-view').text()).toContain('HTTPS support deactivated');
+
+        // Enabling opens the SSL wizard; existing certificates can be enabled directly.
+        await switches()[0].setValue(true);
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('HTTPS support for your eBlocker');
+        await wrapper!.get('.settings-dialog .eb-button-primary').trigger('click');
+        await settleSettings();
+        expect(mock.find('POST', '/api/adminconsole/ssl/status')[0].body).toEqual({ enabled: true });
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect((switches()[0].element as HTMLInputElement).checked).toBe(true);
+        expect(wrapper!.find('.settings-ssl-view').text()).toContain('HTTPS support activated');
+
+        // Auto Trust App switch is visible while HTTPS is enabled.
+        expect(switches()).toHaveLength(2);
+        await switches()[1].setValue(true);
+        await settleSettings();
+        expect(mock.find('POST', '/api/adminconsole/ata/status')[0].body).toBe(true);
+        expect((switches()[1].element as HTMLInputElement).checked).toBe(true);
+
+        // Disabling with an active pattern-blocker/controlbar device shows an information dialog.
+        await switches()[0].setValue(false);
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Please note');
+        expect(wrapper!.find('.settings-dialog').text()).toContain('The ControlBar and the pattern blocker are enabled');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        const statusPosts = mock.find('POST', '/api/adminconsole/ssl/status');
+        expect(statusPosts[statusPosts.length - 1].body).toEqual({ enabled: false });
+        expect((switches()[0].element as HTMLInputElement).checked).toBe(false);
+        expect(wrapper!.find('.settings-ssl-view').text()).toContain('HTTPS support deactivated');
+    });
+
+    it('loads SSL failures, marks suggested apps as trusted, clears recordings and honors disabled recording on deep links', async () => {
+        const apps = [
+            {
+                id: 5, name: 'App Five', description: { en: 'Five' }, builtin: false, enabled: false, hidden: false,
+                whitelistedDomainsIps: [], source: 'CUSTOM', modified: true
+            }
+        ];
+        const devices = [
+            { id: 1, name: 'Laptop', ipAddresses: ['192.168.3.50'] }
+        ];
+        const errorsResponse = {
+            modules: {
+                '5': { deviceIds: [1], domains: ['a.com', 'b.com'], lastOccurrence: 1766000000 }
+            },
+            domains: {
+                'example.com': { deviceIds: [1], lastOccurrence: 1766000000 }
+            }
+        };
+        let recordingEnabled = true;
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/ssl/errors/recording': () => ({ body: { enabled: recordingEnabled } }),
+            'PUT /api/adminconsole/ssl/errors/recording': (request: any) => {
+                recordingEnabled = request.body.enabled === true;
+                return { body: request.body };
+            },
+            'GET /api/adminconsole/ssl/errors': { body: errorsResponse },
+            'DELETE /api/adminconsole/ssl/errors': { body: {} },
+            'GET /api/adminconsole/trustedapps/all': { body: apps },
+            'PUT /api/adminconsole/trustedapps/enable': (request: any) => ({ body: request.body })
+        };
+        const mock = await start('#!/https/fails', routes, { devices });
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('App Five');
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('a.com');
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('b.com');
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('Laptop (192.168.3.50)');
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('example.com');
+
+        // Enter edit mode in the apps table and mark App Five as trusted.
+        const firstActionBar = wrapper!.findAll('.settings-action-bar')[0];
+        await firstActionBar.findAll('.eb-button-flat')
+            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        await wrapper!.findAll('.settings-table')[0].get('tbody input[type="checkbox"]').setValue(true);
+        await wrapper!.findAll('.settings-action-bar')[0].findAll('button')
+            .find((button) => button.text().includes('Mark as trusted'))!.trigger('click');
+        await settleSettings();
+        expect(mock.find('PUT', '/api/adminconsole/trustedapps/enable')[0].body).toEqual({
+            setEnabled: 'true', id: '5'
+        });
+
+        // Clear all recordings.
+        await wrapper!.findAll('.settings-inline-actions button')
+            .find((button) => button.text().includes('Delete all Recordings'))!.trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(1);
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('No HTTPS communication failures recorded so far.');
+
+        // A deep link with recording disabled must reflect the backend setting.
+        recordingEnabled = false;
+        const disabledMock = await start('#!/https/fails', routes, { devices });
+        expect(disabledMock.count('GET', '/api/adminconsole/ssl/errors/recording')).toBe(1);
+        expect((wrapper!.get('.settings-ssl-fails input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+        expect(wrapper!.find('.settings-ssl-fails').text()).not.toContain('App Five');
+    });
+
+    it('changes DNS mode, follows custom DNS list link and flushes the cache', async () => {
+        let capturedConfig: Record<string, any> = {
+            defaultResolver: 'dhcp',
+            dhcpNameServers: ['192.168.3.1'],
+            customNameServers: []
+        };
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/dns/status': { body: true },
+            'GET /api/adminconsole/dns/config/resolvers': () => ({ body: capturedConfig }),
+            'PUT /api/adminconsole/dns/config/resolvers': (request: any) => {
+                const body = request.body as Record<string, any>;
+                capturedConfig = {
+                    defaultResolver: body.defaultResolver,
+                    customResolverMode: body.customResolverMode,
+                    customNameServers: body.customNameServers || [],
+                    dhcpNameServers: ['192.168.3.1']
+                };
+                return { body: capturedConfig };
+            }
+        };
+        const mock = await start('#!/dns/status', routes, { extraRoutes: {
+            'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } }
+        }});
+        expect(wrapper!.find('.settings-dns-status').text()).toContain('Forwarding of DNS requests:');
+        const radios = () => wrapper!.findAll('.settings-dns-status input[type="radio"]');
+        const customRadio = radios().find((radio) => (radio.element as HTMLInputElement).value === 'custom')!;
+        await customRadio.setValue(true);
+        await settleSettings();
+        const putRequest = mock.find('PUT', '/api/adminconsole/dns/config/resolvers')[0];
+        expect(putRequest.body).toMatchObject({ defaultResolver: 'custom', customResolverMode: 'given' });
+        expect(wrapper!.find('.settings-notification').text()).toContain('Successfully saved configuration');
+
+        const goCustom = wrapper!.findAll('.settings-dns-status button')
+            .find((button) => button.text().includes('Go to custom list'))!;
+        expect(goCustom.attributes('disabled')).toBeUndefined();
+        await goCustom.trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe('#!/dns/server');
+
+        // Flush cache is available on the DNS status page.
+        wrapper!.unmount();
+        wrapper = undefined;
+        setLocation('/settings/#!/dns/status');
+        const cacheMock = createMockFetch({
+            ...makeSettingsRoutes(),
+            ...routes,
+            'DELETE /api/adminconsole/dns/cache': { body: {} }
+        }, settingsFallback);
+        vi.stubGlobal('fetch', cacheMock.fetchFn);
+        wrapper = mount(SettingsApp, { attachTo: document.body });
+        await settleSettings();
+        // Mode is cached in-memory from the previous start only within the same app instance;
+        // this fresh mount loads DHCP mode, so switch to custom before flushing.
+        const freshCustom = wrapper!.findAll('.settings-dns-status input[type="radio"]')
+            .find((radio) => (radio.element as HTMLInputElement).value === 'custom')!;
+        await freshCustom.setValue(true);
+        await settleSettings();
+        const flushButton = wrapper!.findAll('.settings-dns-status button')
+            .find((button) => button.text().includes('Empty DNS Cache'))!;
+        await flushButton.trigger('click');
+        await settleSettings();
+        expect(cacheMock.count('DELETE', '/api/adminconsole/dns/cache')).toBe(1);
+        expect(wrapper!.find('.settings-notification-region').text()).toContain('Successfully flushed the DNS cache');
+        expect(flushButton.attributes('disabled')).toBeDefined();
+    });
+
+    it('adds and removes local DNS records through the DNS record dialog', async () => {
+        let records: Array<Record<string, any>> = [
+            { name: 'local', ipAddress: '192.168.3.10', builtin: true },
+            { name: 'custom', ipAddress: '192.168.3.20' }
+        ];
+        const putBodies: Array<Array<Record<string, any>>> = [];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/featuretoggle/ip6': { body: true },
+            'GET /api/adminconsole/dns/config/records': () => ({ body: records }),
+            'PUT /api/adminconsole/dns/config/records': (request: any) => {
+                const customRecords = request.body as Array<Record<string, any>>;
+                putBodies.push(customRecords);
+                records = [...records.filter((record) => record.builtin === true), ...customRecords];
+                return { body: records };
+            }
+        };
+        const mock = await start('#!/dns/local', routes);
+        expect(wrapper!.find('.settings-dns-local').text()).toContain('local');
+        expect(wrapper!.find('.settings-dns-local').text()).toContain('custom');
+        expect(wrapper!.find('.settings-dns-local').text()).toContain('IPv6 address');
+
+        await wrapper!.find('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('New DNS Record');
+        const dialogInputs = wrapper!.findAll('.settings-dialog input');
+        expect(dialogInputs).toHaveLength(3);
+        await dialogInputs[0].setValue('printer');
+        await dialogInputs[1].setValue('192.168.3.60');
+        await dialogInputs[2].setValue('fe80::60');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(putBodies[0]).toEqual(expect.arrayContaining([
+            expect.objectContaining({ name: 'printer', ipAddress: '192.168.3.60', ip6Address: 'fe80::60' })
+        ]));
+        expect(wrapper!.find('.settings-dns-local').text()).toContain('printer');
+
+        // Delete the newly added custom record.
+        await wrapper!.findAll('.settings-action-bar .eb-button-flat')
+            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        const printerRow = wrapper!.findAll('.settings-dns-local tbody tr')
+            .find((row) => row.text().includes('printer'))!;
+        await printerRow.get('input[type="checkbox"]').setValue(true);
+        await wrapper!.findAll('.settings-action-bar button')
+            .find((button) => button.text().includes('Remove'))!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Are you sure');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(mock.count('PUT', '/api/adminconsole/dns/config/records')).toBe(2);
+        expect(wrapper!.find('.settings-dns-local').text()).not.toContain('printer');
+    });
+
+    it('validates and saves network settings and updates IPv6 router advertisements', async () => {
+        let networkConfig: Record<string, any> = {
+            automatic: false, expertMode: true, ipAddress: '192.168.3.10', networkMask: '255.255.255.0',
+            gateway: '192.168.3.1', dhcp: true, dhcpRangeFirst: '192.168.3.100', dhcpRangeLast: '192.168.3.200',
+            dhcpLeaseTime: 86400
+        };
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/network': () => ({ body: networkConfig }),
+            'PUT /api/adminconsole/network': (request: any) => {
+                networkConfig = { ...request.body, rebootNecessary: false };
+                return { body: networkConfig };
+            }
+        };
+        const mock = await start('#!/network/networksettings', routes);
+        expect(wrapper!.find('.settings-network-settings').text()).toContain('Expert');
+        expect(wrapper!.find('.settings-network-settings').text()).toContain('192.168.3.10');
+        await wrapper!.get('button[aria-label="Edit network settings"]').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Edit Network Settings');
+        const inputs = wrapper!.findAll('.settings-dialog input[type="text"]');
+        expect(inputs.length).toBeGreaterThanOrEqual(5);
+        await inputs[0].setValue('999.1.1.1');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('IP address is invalid');
+        expect(mock.count('PUT', '/api/adminconsole/network')).toBe(0);
+        await inputs[0].setValue('192.168.3.20');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(mock.find('PUT', '/api/adminconsole/network')[0].body).toMatchObject({ ipAddress: '192.168.3.20' });
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(wrapper!.find('.settings-network-settings').text()).toContain('192.168.3.20');
+
+        // IPv6 page shows leak warning, toggles router advertisements and shows missing global address warning.
+        wrapper!.unmount();
+        wrapper = undefined;
+        setLocation('/settings/#!/network/networksettingsip6');
+        const ip6Mock = createMockFetch({
+            ...makeSettingsRoutes(),
+            'GET /api/adminconsole/network/ip6': {
+                body: { localAddresses: ['fe80::1'], globalAddresses: ['2001:db8::1'], routerAdvertisementsEnabled: false }
+            },
+            'PUT /api/adminconsole/network/ip6': (request: any) => ({
+                body: { ...request.body, localAddresses: ['fe80::1'], globalAddresses: [] }
+            })
+        }, settingsFallback);
+        vi.stubGlobal('fetch', ip6Mock.fetchFn);
+        wrapper = mount(SettingsApp, { attachTo: document.body });
+        await settleSettings();
+        expect(wrapper!.find('.settings-network-ip6').text()).toContain('IPv6 is enabled in your home network');
+        expect(wrapper!.find('.settings-network-ip6').text()).toContain('fe80::1');
+        const ip6Switch = wrapper!.get('.settings-network-ip6 input[type="checkbox"]');
+        await ip6Switch.setValue(true);
+        await settleSettings();
+        expect(ip6Mock.find('PUT', '/api/adminconsole/network/ip6')[0].body).toMatchObject({
+            routerAdvertisementsEnabled: true
+        });
+        expect(wrapper!.find('.settings-network-ip6').text()).toContain('does not have a global IPv6 address');
+    });
+
+    it('toggles and resets eBlocker Mobile in the mobile status page', async () => {
+        let mobileStatus: Record<string, any> = {
+            isRunning: false,
+            isFirstStart: false,
+            host: 'abcdefghijklmnop.test.eblocker.org',
+            mappedPort: 1194,
+            portForwardingMode: 'AUTO',
+            externalAddressType: 'EBLOCKER_DYN_DNS'
+        };
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/openvpn/status': () => ({ body: mobileStatus }),
+            'POST /api/adminconsole/openvpn/status': (request: any) => {
+                mobileStatus = { ...request.body };
+                return { body: mobileStatus };
+            },
+            'DELETE /api/adminconsole/openvpn/status': () => {
+                mobileStatus = { ...mobileStatus, isRunning: false };
+                return { body: {} };
+            }
+        };
+        const mock = await start('#!/mobile', routes);
+        expect(wrapper!.find('.settings-mobile-status').text()).toContain('abcd...mnop.test.eblocker.org');
+        expect(wrapper!.find('.settings-mobile-status').text()).toContain('1194');
+        const mobileSwitch = wrapper!.get('.settings-mobile-status input[type="checkbox"]');
+        expect((mobileSwitch.element as HTMLInputElement).checked).toBe(false);
+
+        await mobileSwitch.setValue(true);
+        await settleSettings();
+        expect(mock.find('POST', '/api/adminconsole/openvpn/status')[0].body).toMatchObject({ isRunning: true });
+        expect(wrapper!.find('.settings-mobile-status').text()).toContain('eBlocker Mobile on');
+
+        await wrapper!.findAll('.settings-mobile-status button')
+            .find((button) => button.text().trim() === 'Reset')!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Reset OpenVPN server');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/adminconsole/openvpn/status')).toBe(1);
+        expect((wrapper!.get('.settings-mobile-status input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+        expect(wrapper!.find('.settings-mobile-status').text()).toContain('eBlocker Mobile off');
+    });
+
+    it('selects Tor countries and filters VPN profiles on the anonymization pages', async () => {
+        const torRoutes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/tor/countries': {
+                body: [{ code: 'DE', name: 'Germany' }, { code: 'FR', name: 'France' }]
+            },
+            'GET /api/adminconsole/tor/countries/selected': { body: ['DE'] },
+            'PUT /api/adminconsole/tor/countries/selected': (request: any) => ({ body: request.body })
+        };
+        const torMock = await start('#!/anonymization/tor', torRoutes);
+        expect(wrapper!.find('.settings-tor-view').text()).toContain('Germany');
+        const radios = () => wrapper!.findAll('.settings-tor-view input[type="radio"]');
+        expect((radios().find((radio) => (radio.element as HTMLInputElement).value === 'MAN')!.element as HTMLInputElement).checked).toBe(true);
+
+        await radios().find((radio) => (radio.element as HTMLInputElement).value === 'AUTO')!.setValue(true);
+        await settleSettings();
+        expect(torMock.find('PUT', '/api/adminconsole/tor/countries/selected')[0].body).toEqual([]);
+        expect(wrapper!.find('.settings-tor-view').text()).not.toContain('Germany');
+
+        await radios().find((radio) => (radio.element as HTMLInputElement).value === 'MAN')!.setValue(true);
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('France');
+        const franceLabel = wrapper!.findAll('.settings-dialog .settings-checkbox')
+            .find((label) => label.text().includes('France'))!;
+        await franceLabel.get('input[type="checkbox"]').setValue(true);
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        const torPuts = torMock.find('PUT', '/api/adminconsole/tor/countries/selected');
+        expect(torPuts[torPuts.length - 1].body).toEqual(['FR']);
+        expect(wrapper!.find('.settings-tor-view').text()).toContain('France');
+
+        // VPN profiles can be filtered, toggled and deleted after confirmation.
+        let profiles = [
+            { id: 1, name: 'Office VPN', description: 'Work network', enabled: false, temporary: false },
+            { id: 2, name: 'Home VPN', description: 'Private network', enabled: true, temporary: false }
+        ];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/vpn/profiles': () => ({ body: profiles }),
+            'PUT /api/adminconsole/vpn/profile/1': (request: any) => {
+                profiles = profiles.map((profile) => profile.id === 1 ? { ...profile, ...request.body } : profile);
+                return { body: profiles[0] };
+            },
+            'DELETE /api/adminconsole/vpn/profile/1': () => {
+                profiles = profiles.filter((profile) => profile.id !== 1);
+                return { body: {} };
+            }
+        };
+        const vpnMock = await start('#!/anonymization/vpn', routes);
+        expect(wrapper!.find('.settings-vpn-connect').text()).toContain('Office VPN');
+        expect(wrapper!.find('.settings-vpn-connect').text()).toContain('Home VPN');
+        await wrapper!.get('.settings-action-bar input[type="search"]').setValue('office');
+        await nextTick();
+        expect(wrapper!.find('.settings-vpn-connect .settings-table').text()).toContain('Office VPN');
+        expect(wrapper!.find('.settings-vpn-connect .settings-table').text()).not.toContain('Home VPN');
+        await wrapper!.get('.settings-action-bar input[type="search"]').setValue('');
+        await nextTick();
+        const officeRow = wrapper!.findAll('.settings-vpn-connect tbody tr')
+            .find((row) => row.text().includes('Office VPN'))!;
+        await officeRow.get('input[type="checkbox"]').setValue(true);
+        await settleSettings();
+        expect(vpnMock.find('PUT', '/api/adminconsole/vpn/profile/1')[0].body).toMatchObject({ id: 1, enabled: true });
+
+        await wrapper!.findAll('.settings-action-bar .eb-button-flat')
+            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        await wrapper!.findAll('.settings-vpn-connect tbody tr')
+            .find((row) => row.text().includes('Office VPN'))!.get('td.settings-col-check input').setValue(true);
+        await wrapper!.findAll('.settings-action-bar button')
+            .find((button) => button.text().includes('Remove'))!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Remove VPN');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(vpnMock.count('DELETE', '/api/adminconsole/vpn/profile/1')).toBe(1);
+        expect(wrapper!.find('.settings-vpn-connect').text()).not.toContain('Office VPN');
+    });
+});

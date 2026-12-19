@@ -1,0 +1,97 @@
+=== identity/time ===
+Sat Dec 19 17:01:10 CET 2026
+ 17:01:10 up 1 min,  0 user,  load average: 3.19, 1.04, 0.37
+boot_id=610b3364-98b7-477e-aebc-24fd9fc926c5
+machine_id_bytes=33
+=== systemd ===
+running
+failed_units=0
+icapserver                       active=active     enabled=enabled
+certvalidator                    active=active     enabled=enabled
+eblocker-coredns                 active=active     enabled=enabled
+squid                            active=active     enabled=enabled
+tor@eblocker                     active=active     enabled=enabled
+qemu-guest-agent                 active=active     enabled=static
+eblocker-firstboot-keystore      active=active     enabled=enabled
+eblocker-lists-version           active=active     enabled=enabled
+=== packages ===
+eblocker-baseconfig 4.1.2.20261219154847
+eblocker-certificate-validator 4.1.2.20261219154847
+eblocker-coredns 0.9-3
+eblocker-icapserver 4.1.2.20261219154847
+eblocker-lists 3.1.0~daily+20261219152326
+eblocker-squid 7.2-2
+eblocker-ui 4.1.2.20261219154847
+libexpat1 2.5.0-1+deb12u6
+qemu-guest-agent 1:7.2+dfsg-7+deb12u18+b3
+installed_count=402
+=== crypto jars ===
+eblocker-crypto-2.9.8.jar
+eblocker-crypto-2.9.8.jar
+=== core startup timing ===
+2026-12-19T17:00:00,348 [INFO ]                   STATUS [main] - Initializing eBlocker 4.1.2
+2026-12-19T17:01:06,907 [INFO ]                   STATUS [pool-10-thread-2] - ICAP_SERVER/FilterManager/init executed in 60523ms
+2026-12-19T17:01:09,977 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+=== lists ===
+lists-version: [20261219152326]
+161M	/opt/eblocker-lists
+6.4M	/opt/eblocker-icap/conf/easylist
+146M	/var/cache/eblocker-icap/domainblacklist
+total 96136
+drwxr-xr-x 2 icapd icapd     4096 Dec 19 17:01 .
+drwxr-xr-x 7 root  root      4096 Dec 19 16:54 ..
+-rw------- 1 icapd icapd     6079 Dec 19 17:01 0.json.enc
+-rw------- 1 icapd icapd     2727 Dec 19 17:01 1.json.enc
+-rw------- 1 icapd icapd    21671 Dec 19 17:01 2.json.enc
+-rw------- 1 icapd icapd 43442815 Dec 19 17:00 3.json.enc
+-rw------- 1 icapd icapd 39016359 Dec 19 17:01 4.json.enc
+-rw------- 1 icapd icapd 14109095 Dec 19 17:01 5.json.enc
+-rw------- 1 icapd icapd  1819647 Dec 19 17:01 6.json.enc
+total 12
+drwxr-xr-x 2 root root 4096 Dec 19 16:55 .
+drwxr-xr-x 6 root root 4096 Dec 19 16:55 ..
+-rw-r--r-- 1 root root    3 Dec 19 16:55 daily-news.json
+#!/bin/sh
+v="$(dpkg-query -W -f='${Version}' eblocker-lists 2>/dev/null || true)"
+ts="$(printf '%s\n' "$v" | sed -n 's/.*+\([0-9]\{14\}\)$/\1/p')"
+if [ -n "$ts" ]; then
+    redis-cli set lists-version "$ts" >/dev/null 2>&1 || true
+fi
+exit 0
+=== APT ===
+# eBlocker package repository via HTTPS reverse proxy on LAN IP 10.0.17.138.
+# Direct LAN IP avoids DNS/hairpin via OPNsense. TLS certificate is signed by
+# the local CA "eBlocker APT LAN CA 10.0.17.138" installed in the system trust store.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main
+127.0.0.1 localhost
+127.0.1.1 eblocker-vm
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+total 12
+drwxr-xr-x 2 root root 4096 Dec 19 16:55 .
+drwxr-xr-x 7 root root 4096 Dec 19 16:54 ..
+-rw-r--r-- 1 root root 1887 Dec 19 16:55 eblocker-apt-lan-ca.crt
+=== security ===
+sshd=absent
+root:!*
+eblocker_user=absent
+authorized_keys=0
+=== logs ===
+eblocker errors/warns:
+2026-12-19T17:00:05,456 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-6] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.co
+2026-12-19T17:00:06,114 [WARN ]                   org.eblocker.server.common.data.messagecenter.provider.LocalDnsIsNotGatewayMessageProvider [pool-9-thread-1] - Cannot check whether local DNS is not gateway due to incomplete netwo
+2026-12-19T17:00:09,784 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-16] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.c
+2026-12-19T17:00:14,040 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-15] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.c
+2026-12-19T17:00:28,940 [WARN ]                   org.eblocker.server.common.data.messagecenter.provider.LocalDnsIsNotGatewayMessageProvider [pool-4-thread-2] - Cannot check whether local DNS is not gateway due to incomplete netwo
+2026-12-19T17:01:02,554 [ERROR]                   org.eblocker.server.common.data.RedisBackupService [pool-4-thread-2] - failed to backup redis snapshot: 
+2026-12-19T17:01:07,873 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-18] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.c
+2026-12-19T17:01:08,745 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-2] - Optional BPjM list does not exist
+failed-to-load:
+0
+journal errors:
+      1 /etc/dhcp/dhclient-exit-hooks.d/updateIP returned non-zero exit status 1
+
+[exit] 0

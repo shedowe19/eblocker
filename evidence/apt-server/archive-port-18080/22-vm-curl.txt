@@ -1,0 +1,23 @@
+== curl from guest to http://10.0.2.2:18080/eblocker ==
+InRelease: http=200 bytes=2068 type=application/octet-stream
+Packages:  http=200 bytes=5682 type=application/octet-stream
+Packages.gz: http=200 bytes=2199 type=application/octet-stream
+Release.gpg: http=200 bytes=833 type=application/octet-stream
+== InRelease first lines ==
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Architectures: amd64
+Codename: stable
+Components: main
+== package count and identities ==
+package_stanzas=8
+  eblocker-baseconfig              4.1.2.20261218161713     all
+  eblocker-certificate-validator   4.1.2.20261218161713     all
+  eblocker-coredns                 0.9-3                    amd64
+  eblocker-icapserver              4.1.2.20261218161713     all
+  eblocker-network-tools           2.4.4                    amd64
+  eblocker-squid                   7.2-2                    amd64
+  eblocker-squid-common            7.2-2                    all
+  eblocker-ui                      4.1.2.20261218161713     all
+temporary curl file removed: yes

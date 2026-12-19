@@ -1,0 +1,37 @@
+URL: http://192.168.77.10:3000/settings/#!/mobile
+TITLE: eBlocker Settings
+TEXT_START
+eBlocker Mobile
+License & Update
+Devices
+Parental Controls
+IP-Anonymization
+eBlocker Mobile
+Blocker
+DNS Firewall
+HTTPS
+System
+Network
+Doctor
+Support eBlocker
+New in eBlockerOS 4.1
+Help
+eBlocker Mobile off
+Settings
+External address type
+Fixed IP address
+External IP address or DNS name
+lab.eblocker.test
+eBlocker Mobile port
+1194
+Mapped to this external port on router
+1194
+Port forwarding
+Automatic (UPnP)
+Connection test
+TEST CONNECTION
+Configuration
+EDIT SETTINGS
+RESET
+TEXT_END
+ERRORS: []

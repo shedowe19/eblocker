@@ -1,0 +1,135 @@
+{
+  "label": "after",
+  "viewportName": "mobile",
+  "httpStatus": 200,
+  "probe": {
+    "entries": [],
+    "value": 0,
+    "timeline": [
+      {
+        "t": 0,
+        "event": "init-script"
+      },
+      {
+        "t": 60,
+        "event": "added-child",
+        "selector": "div.advice-loading",
+        "rect": {
+          "x": 171,
+          "y": 398,
+          "width": 48,
+          "height": 48
+        }
+      },
+      {
+        "t": 60,
+        "event": "DOMContentLoaded"
+      },
+      {
+        "t": 60,
+        "event": "load"
+      },
+      {
+        "t": 102,
+        "event": "removed",
+        "selector": "div.advice-loading"
+      },
+      {
+        "t": 107,
+        "event": "added",
+        "selector": "div.advice-parent",
+        "tag": "DIV",
+        "rect": {
+          "x": 12,
+          "y": 196,
+          "width": 366,
+          "height": 453
+        },
+        "text": "- WelcomeThe eBlocker is now protecting your privacy on this"
+      },
+      {
+        "t": 108,
+        "event": "added-child",
+        "selector": "div.advice-frame",
+        "rect": {
+          "x": 12,
+          "y": 196,
+          "width": 366,
+          "height": 453
+        }
+      },
+      {
+        "t": 108,
+        "event": "added-child",
+        "selector": "img.advice-logo",
+        "rect": {
+          "x": 29,
+          "y": 213,
+          "width": 143,
+          "height": 32
+        }
+      },
+      {
+        "t": 108,
+        "event": "added-child",
+        "selector": "h2.advice-title",
+        "rect": {
+          "x": 180,
+          "y": 216,
+          "width": 104,
+          "height": 26
+        }
+      },
+      {
+        "t": 116,
+        "event": "added",
+        "selector": "div.notification-region",
+        "tag": "DIV",
+        "rect": {
+          "x": 16,
+          "y": 16,
+          "width": 358,
+          "height": 60
+        },
+        "text": "This notice will not be shown again on this device"
+      }
+    ],
+    "observerInstalled": true,
+    "entryCount": 0,
+    "now": 2115,
+    "navigation": [
+      {
+        "domContentLoadedEventEnd": 60,
+        "loadEventEnd": 60,
+        "responseEnd": 11
+      }
+    ],
+    "resources": [
+      {
+        "name": "assets/index-D3eoDt0f.js",
+        "startTime": 15,
+        "duration": 15,
+        "responseEnd": 30
+      },
+      {
+        "name": "assets/index-3528vWCD.css",
+        "startTime": 15,
+        "duration": 13,
+        "responseEnd": 28
+      },
+      {
+        "name": "img/eBlocker_4_orange_black.svg",
+        "startTime": 108,
+        "duration": 4,
+        "responseEnd": 112
+      },
+      {
+        "name": "icons/ic_close_black_24px.svg",
+        "startTime": 116,
+        "duration": 3,
+        "responseEnd": 119
+      }
+    ]
+  },
+  "logs": []
+}

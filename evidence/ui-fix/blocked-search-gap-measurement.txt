@@ -1,0 +1,2 @@
+desktop {"viewport":{"w":1280,"h":900},"card":{"top":90,"bottom":373.9375,"height":283.9375},"wizardPage":{"top":66,"bottom":389.9375,"height":323.9375},"search":{"top":389.9375,"bottom":674.46875,"height":284.53125},"gapPx":16,"screen":{"clientHeight":834,"scrollHeight":834}}
+mobile {"viewport":{"w":390,"h":844},"card":{"top":90,"bottom":479.890625,"height":389.890625},"wizardPage":{"top":66,"bottom":495.890625,"height":429.890625},"search":{"top":495.890625,"bottom":780.421875,"height":284.53125},"gapPx":16,"screen":{"clientHeight":778,"scrollHeight":778}}

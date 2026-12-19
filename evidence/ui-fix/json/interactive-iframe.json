@@ -1,0 +1,4307 @@
+{
+  "startedAt": "2026-12-18T14:31:00.671Z",
+  "httpBase": "http://127.0.0.1:13300",
+  "httpsBase": "https://eblocker.box:13743",
+  "xff": "10.0.2.50",
+  "deviceId": "device:a1b2c3d4e5f7",
+  "resetPauseBefore": {
+    "before": {
+      "pausing": 0,
+      "pausingAllowed": true
+    },
+    "putStatus": 200,
+    "after": {
+      "pausing": 0,
+      "pausingAllowed": true
+    }
+  },
+  "resetPauseAfter": {
+    "before": {
+      "pausing": 0,
+      "pausingAllowed": true
+    },
+    "putStatus": 200,
+    "after": {
+      "pausing": 0,
+      "pausingAllowed": true
+    }
+  },
+  "standalone": {
+    "http": {
+      "protocol": "http",
+      "baseUrl": "http://127.0.0.1:13300",
+      "viewport": "desktop",
+      "checks": [
+        {
+          "name": "standalone-toolbar-rendered",
+          "passed": true,
+          "details": {
+            "labels": [
+              "Dashboard",
+              "Trackers",
+              "Ads",
+              "IP-Anon",
+              "Cloaking",
+              "Pause",
+              "Messages",
+              "Settings",
+              "Help"
+            ]
+          }
+        },
+        {
+          "name": "standalone-no-broken-images",
+          "passed": true,
+          "details": []
+        },
+        {
+          "name": "standalone-no-horizontal-overflow",
+          "passed": true,
+          "details": {
+            "viewport": {
+              "width": 1280,
+              "height": 900
+            },
+            "documentWidth": 1280,
+            "horizontalOverflow": false,
+            "frame": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 100
+            },
+            "toolbar": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 50
+            },
+            "firstEntryButton": {
+              "width": 88,
+              "height": 50
+            },
+            "brokenImages": []
+          }
+        },
+        {
+          "name": "hover-tooltip-visible",
+          "passed": true,
+          "details": {
+            "text": "Opens the dashboard for this device",
+            "display": "block",
+            "visibility": "visible",
+            "opacity": "0.8",
+            "rect": {
+              "x": 166,
+              "y": 54,
+              "width": 257,
+              "height": 28
+            }
+          }
+        },
+        {
+          "name": "keyboard-focus-settings-visible",
+          "passed": true,
+          "details": {
+            "tag": "BUTTON",
+            "label": "Settings",
+            "className": "controlbar-entry-button",
+            "outlineStyle": "solid",
+            "outlineWidth": "3px",
+            "outlineColor": "rgba(0, 0, 0, 0.5)",
+            "boxShadow": "none"
+          }
+        },
+        {
+          "name": "menu-trackers-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+              "rect": {
+                "x": 241,
+                "y": 50,
+                "width": 270,
+                "height": 183
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-trackers-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "menu-ads-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Block ads Allow ads... on this website Ads blocked: On this website 0",
+              "rect": {
+                "x": 329,
+                "y": 50,
+                "width": 270,
+                "height": 183
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-ads-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "menu-ip-anon-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Anonymize via... Tor Network Verify connection Configure",
+              "rect": {
+                "x": 417,
+                "y": 50,
+                "width": 270,
+                "height": 218
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-ip-anon-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "menu-cloaking-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Cloak as... Android iPad iPhone Mac PC (Linux) PC (Windows) Not cloaked Custom device",
+              "rect": {
+                "x": 505,
+                "y": 50,
+                "width": 270,
+                "height": 280
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-cloaking-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "messages-dialog-opens",
+          "passed": true,
+          "details": {
+            "text": "eBlocker Messages: 1 Dec 18, 2026 System Events System events have occurred. SHOW EVENTS"
+          }
+        },
+        {
+          "name": "messages-dialog-closes",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "pause-dialog-opens",
+          "passed": true,
+          "details": {
+            "link": "/dashboard/#!/action/pause"
+          }
+        },
+        {
+          "name": "pause-dialog-cancel-closes",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "dashboard-link-opens-popup",
+          "passed": true,
+          "details": {
+            "url": "http://10.0.2.15:3000/dashboard/",
+            "loadedUrl": "http://10.0.2.15:3000/dashboard/",
+            "title": "eBlocker Dashboard",
+            "hasPauseCard": true,
+            "bodySample": "Dashboard for VM Test Device Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:32 14:48 15:04 15:20 15:32 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.2.15 Gateway: 10.0.2.2 This device: 10.0.2.50 OPEN SETTINGS Blocker Statistics (total) Blo",
+            "errors": {
+              "label": "popup-http-/^Dashboard$/",
+              "consoleErrors": [],
+              "consoleWarnings": [],
+              "pageErrors": [],
+              "badResponses": [],
+              "failedRequests": [],
+              "cspViolations": []
+            }
+          }
+        },
+        {
+          "name": "settings-link-opens-popup",
+          "passed": true,
+          "details": {
+            "url": "http://10.0.2.15:3000/#!/",
+            "loadedUrl": "http://10.0.2.15:3000/#!/",
+            "title": "eBlocker Settings",
+            "bodySample": "eBlockerOS Release 4.1 eBlockerOS Release 4.1 eBlockerOS 4.1: Complete backup, Raspberry Pi 5 and 64-bit support Highlights: Fast 64-bit OS with Raspberry Pi 5 support. Minimum 4 GB RAM required. Raspberry Pi 2/3 and the White Cube are no longer supported. Complete backup and restore. Your backup no",
+            "errors": {
+              "label": "popup-http-/^Settings$/",
+              "consoleErrors": [],
+              "consoleWarnings": [],
+              "pageErrors": [],
+              "badResponses": [],
+              "failedRequests": [],
+              "cspViolations": []
+            }
+          }
+        },
+        {
+          "name": "help-link-opens-popup",
+          "passed": true,
+          "details": {
+            "url": "https://eblocker.org/en/docs/",
+            "loadedUrl": "https://eblocker.org/en/docs/",
+            "title": "Docs Archiv",
+            "bodySample": "Skip to content Free anonymous surfing & YouTube ad-blocker Deutsch Register Login Start Community Contribute Software Privacy Check Documentation & FAQs beta First Steps 16 Setup Instructions: START HERE How is the eBlocker connected? Setup using iOS & macOS App Domain, Pattern, Malware & Phishing ",
+            "errors": {
+              "label": "popup-http-/^Help$/",
+              "consoleErrors": [],
+              "consoleWarnings": [],
+              "pageErrors": [],
+              "badResponses": [],
+              "failedRequests": [],
+              "cspViolations": []
+            }
+          }
+        }
+      ],
+      "screenshots": {
+        "standalone": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-standalone.png",
+        "hover": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-hover-tooltip.png",
+        "focus": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-focus.png",
+        "menu-trackers": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-menu-trackers.png",
+        "menu-ads": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-menu-ads.png",
+        "menu-ip-anon": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-menu-ip-anon.png",
+        "menu-cloaking": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-menu-cloaking.png",
+        "messages": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-messages-dialog.png",
+        "pauseDialog": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-pause-dialog.png",
+        "dashboardPopup": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-popup-dashboard.png"
+      },
+      "menus": {
+        "trackers": {
+          "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+          "rect": {
+            "x": 241,
+            "y": 50,
+            "width": 270,
+            "height": 183
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "ads": {
+          "text": "Block ads Allow ads... on this website Ads blocked: On this website 0",
+          "rect": {
+            "x": 329,
+            "y": 50,
+            "width": 270,
+            "height": 183
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "ip-anon": {
+          "text": "Anonymize via... Tor Network Verify connection Configure",
+          "rect": {
+            "x": 417,
+            "y": 50,
+            "width": 270,
+            "height": 218
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "cloaking": {
+          "text": "Cloak as... Android iPad iPhone Mac PC (Linux) PC (Windows) Not cloaked Custom device",
+          "rect": {
+            "x": 505,
+            "y": 50,
+            "width": 270,
+            "height": 280
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        }
+      },
+      "popups": {
+        "dashboard": {
+          "url": "http://10.0.2.15:3000/dashboard/",
+          "loadedUrl": "http://10.0.2.15:3000/dashboard/",
+          "title": "eBlocker Dashboard",
+          "hasPauseCard": true,
+          "bodySample": "Dashboard for VM Test Device Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:32 14:48 15:04 15:20 15:32 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.2.15 Gateway: 10.0.2.2 This device: 10.0.2.50 OPEN SETTINGS Blocker Statistics (total) Blo",
+          "errors": {
+            "label": "popup-http-/^Dashboard$/",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        },
+        "settings": {
+          "url": "http://10.0.2.15:3000/#!/",
+          "loadedUrl": "http://10.0.2.15:3000/#!/",
+          "title": "eBlocker Settings",
+          "bodySample": "eBlockerOS Release 4.1 eBlockerOS Release 4.1 eBlockerOS 4.1: Complete backup, Raspberry Pi 5 and 64-bit support Highlights: Fast 64-bit OS with Raspberry Pi 5 support. Minimum 4 GB RAM required. Raspberry Pi 2/3 and the White Cube are no longer supported. Complete backup and restore. Your backup no",
+          "errors": {
+            "label": "popup-http-/^Settings$/",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        },
+        "help": {
+          "url": "https://eblocker.org/en/docs/",
+          "loadedUrl": "https://eblocker.org/en/docs/",
+          "title": "Docs Archiv",
+          "bodySample": "Skip to content Free anonymous surfing & YouTube ad-blocker Deutsch Register Login Start Community Contribute Software Privacy Check Documentation & FAQs beta First Steps 16 Setup Instructions: START HERE How is the eBlocker connected? Setup using iOS & macOS App Domain, Pattern, Malware & Phishing ",
+          "errors": {
+            "label": "popup-http-/^Help$/",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        }
+      },
+      "entries": [
+        {
+          "label": "Dashboard",
+          "ariaLabel": "Dashboard",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 250,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Trackers",
+          "ariaLabel": "Trackers",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 338,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Ads",
+          "ariaLabel": "Ads",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 426,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "IP-Anon",
+          "ariaLabel": "IP-Anon",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 514,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Cloaking",
+          "ariaLabel": "Cloaking",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 602,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Pause",
+          "ariaLabel": "Pause",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 690,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Messages",
+          "ariaLabel": "Messages",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 778,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Settings",
+          "ariaLabel": "Settings",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 866,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Help",
+          "ariaLabel": "Help",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 954,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        }
+      ],
+      "console": {
+        "label": "standalone-http",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      },
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "documentWidth": 1280,
+        "horizontalOverflow": false,
+        "frame": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 100
+        },
+        "toolbar": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 50
+        },
+        "firstEntryButton": {
+          "width": 88,
+          "height": 50
+        },
+        "brokenImages": []
+      },
+      "hover": {
+        "text": "Opens the dashboard for this device",
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "0.8",
+        "rect": {
+          "x": 166,
+          "y": 54,
+          "width": 257,
+          "height": 28
+        }
+      },
+      "focus": {
+        "tag": "BUTTON",
+        "label": "Settings",
+        "className": "controlbar-entry-button",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgba(0, 0, 0, 0.5)",
+        "boxShadow": "none"
+      },
+      "messagesDialog": {
+        "text": "eBlocker Messages: 1 Dec 18, 2026 System Events System events have occurred. SHOW EVENTS"
+      },
+      "pauseDialog": {
+        "text": "Pause function for this device This will pause the eBlocker for this device and close the ControlBar. The eBlocker dashboard will be opened in a separate browser tab. From the dashboard, you can extend or end the pause at any time, as well as control other eBlocker functions. Do not show again CANCEL ACTIVATE PAUSE",
+        "link": "/dashboard/#!/action/pause"
+      },
+      "consoleUrlRewrites": [
+        {
+          "from": "http://10.0.2.15:3000/dashboard/",
+          "to": "http://127.0.0.1:13300/dashboard/",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/dashboard/assets/index-BsqaLEOc.js",
+          "to": "http://127.0.0.1:13300/dashboard/assets/index-BsqaLEOc.js",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/dashboard/assets/index-ipnuxsN5.css",
+          "to": "http://127.0.0.1:13300/dashboard/assets/index-ipnuxsN5.css",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/token/DASHBOARD",
+          "to": "http://127.0.0.1:13300/api/token/DASHBOARD",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/fav/favicon-32x32.png",
+          "to": "http://127.0.0.1:13300/img/fav/favicon-32x32.png",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/settings",
+          "to": "http://127.0.0.1:13300/api/settings",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/controlbar/console/ip",
+          "to": "http://127.0.0.1:13300/controlbar/console/ip",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/registrationdata",
+          "to": "http://127.0.0.1:13300/api/registrationdata",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/device",
+          "to": "http://127.0.0.1:13300/api/device",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/users",
+          "to": "http://127.0.0.1:13300/api/dashboard/users",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/systemstatus",
+          "to": "http://127.0.0.1:13300/api/adminconsole/systemstatus",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboardcard",
+          "to": "http://127.0.0.1:13300/api/dashboardcard",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboardcard/columns",
+          "to": "http://127.0.0.1:13300/api/dashboardcard/columns",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/ssl/status",
+          "to": "http://127.0.0.1:13300/api/ssl/status",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/userprofile",
+          "to": "http://127.0.0.1:13300/api/userprofile",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/device/pause/device:a1b2c3d4e5f7",
+          "to": "http://127.0.0.1:13300/api/device/pause/device:a1b2c3d4e5f7",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/openvpn/status",
+          "to": "http://127.0.0.1:13300/api/dashboard/openvpn/status",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/operatinguser/devices",
+          "to": "http://127.0.0.1:13300/api/dashboard/operatinguser/devices",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/eBlocker_4_white.svg",
+          "to": "http://127.0.0.1:13300/img/eBlocker_4_white.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/eBlocker_icon_white.svg",
+          "to": "http://127.0.0.1:13300/img/eBlocker_icon_white.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_computer_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_computer_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/baseline-arrow_drop_down.svg",
+          "to": "http://127.0.0.1:13300/img/icons/baseline-arrow_drop_down.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/baseline-settings.svg",
+          "to": "http://127.0.0.1:13300/img/icons/baseline-settings.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_help.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_help.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/unfold_less.svg",
+          "to": "http://127.0.0.1:13300/img/icons/unfold_less.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_visibility_off.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_visibility_off.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_play_circle_outline_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_play_circle_outline_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_visibility_on.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_visibility_on.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/localtimestamp",
+          "to": "http://127.0.0.1:13300/api/localtimestamp",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/userprofile",
+          "to": "http://127.0.0.1:13300/api/userprofile",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/parentalcontrol/usage",
+          "to": "http://127.0.0.1:13300/api/parentalcontrol/usage",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/filter/stats/device/device:a1b2c3d4e5f7?numberOfBins=31&binSizeMinutes=2",
+          "to": "http://127.0.0.1:13300/api/filter/stats/device/device:a1b2c3d4e5f7?numberOfBins=31&binSizeMinutes=2",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/network/info",
+          "to": "http://127.0.0.1:13300/api/dashboard/network/info",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/filter/totalStats",
+          "to": "http://127.0.0.1:13300/api/filter/totalStats",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/filter/blockeddomains/device:a1b2c3d4e5f7",
+          "to": "http://127.0.0.1:13300/api/filter/blockeddomains/device:a1b2c3d4e5f7",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/device/pause/device:a1b2c3d4e5f7",
+          "to": "http://127.0.0.1:13300/api/device/pause/device:a1b2c3d4e5f7",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/device/icon",
+          "to": "http://127.0.0.1:13300/api/device/icon",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/messages",
+          "to": "http://127.0.0.1:13300/messages",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/summary/whitelist/all",
+          "to": "http://127.0.0.1:13300/summary/whitelist/all",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/summary/whitelist/config",
+          "to": "http://127.0.0.1:13300/summary/whitelist/config",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/useragent/list",
+          "to": "http://127.0.0.1:13300/api/dashboard/useragent/list",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/vpn/profiles",
+          "to": "http://127.0.0.1:13300/api/dashboard/vpn/profiles",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/vpn/profiles/status/me",
+          "to": "http://127.0.0.1:13300/api/dashboard/vpn/profiles/status/me",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/tor/config",
+          "to": "http://127.0.0.1:13300/api/dashboard/tor/config",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/domain/recorder/device:a1b2c3d4e5f7",
+          "to": "http://127.0.0.1:13300/api/dashboard/domain/recorder/device:a1b2c3d4e5f7",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/customdomainfilter/106",
+          "to": "http://127.0.0.1:13300/api/dashboard/customdomainfilter/106",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/customdomainfilter/106",
+          "to": "http://127.0.0.1:13300/api/dashboard/customdomainfilter/106",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/customdomainfilter/106",
+          "to": "http://127.0.0.1:13300/api/dashboard/customdomainfilter/106",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_timelapse.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_timelapse.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/drag_handle.svg",
+          "to": "http://127.0.0.1:13300/img/icons/drag_handle.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/baseline-insert_chart_outlined.svg",
+          "to": "http://127.0.0.1:13300/img/icons/baseline-insert_chart_outlined.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_settings.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_settings.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/baseline-insert_chart.svg",
+          "to": "http://127.0.0.1:13300/img/icons/baseline-insert_chart.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_pause_circle_outline.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_pause_circle_outline.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_person_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_person_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_smartphone_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_smartphone_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_lock_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_lock_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/eblocker.svg",
+          "to": "http://127.0.0.1:13300/img/icons/eblocker.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/baseline-check_circle_outline-24px.svg",
+          "to": "http://127.0.0.1:13300/img/icons/baseline-check_circle_outline-24px.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_messages_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_messages_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_list_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_list_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/baseline-add_circle.svg",
+          "to": "http://127.0.0.1:13300/img/icons/baseline-add_circle.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_close_black_24px.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_close_black_24px.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/eblocker-blocked-24px-2.svg",
+          "to": "http://127.0.0.1:13300/img/icons/eblocker-blocked-24px-2.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_warning.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_warning.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_security_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_security_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/dns/status",
+          "to": "http://127.0.0.1:13300/api/dashboard/dns/status",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/dashboard/useragent/cloaked?deviceId=device:a1b2c3d4e5f7&userId=106",
+          "to": "http://127.0.0.1:13300/api/dashboard/useragent/cloaked?deviceId=device:a1b2c3d4e5f7&userId=106",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_check_circle.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_check_circle.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_info_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_info_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "https://10.0.2.15:3001/device%3Aa1b2c3d4e5f7",
+          "to": "https://127.0.0.1:3001/device%3Aa1b2c3d4e5f7",
+          "host": "127.0.0.1:3001",
+          "sslSelfTest": true
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_phone_android_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_phone_android_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_desktop_mac_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_desktop_mac_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_desktop_windows_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_desktop_windows_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_tablet_mac_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_tablet_mac_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_phone_iphone_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_phone_iphone_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/ssl/status",
+          "to": "http://127.0.0.1:13300/api/ssl/status",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/",
+          "to": "http://127.0.0.1:13300/",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/",
+          "redirectLocation": "/settings/",
+          "flattenedTo": "http://127.0.0.1:13300/settings/",
+          "injectedBase": "/settings/",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/settings/assets/index-UDph1k79.js",
+          "to": "http://127.0.0.1:13300/settings/assets/index-UDph1k79.js",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/settings/assets/index-lLi0346q.css",
+          "to": "http://127.0.0.1:13300/settings/assets/index-lLi0346q.css",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/settings",
+          "to": "http://127.0.0.1:13300/api/adminconsole/settings",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/fav/favicon-32x32.png",
+          "to": "http://127.0.0.1:13300/img/fav/favicon-32x32.png",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/console/ip",
+          "to": "http://127.0.0.1:13300/api/adminconsole/console/ip",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/systemstatus",
+          "to": "http://127.0.0.1:13300/api/adminconsole/systemstatus",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/authentication/token/ADMINCONSOLE",
+          "to": "http://127.0.0.1:13300/api/adminconsole/authentication/token/ADMINCONSOLE",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/eBlocker_4_white.svg",
+          "to": "http://127.0.0.1:13300/img/eBlocker_4_white.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_dashboard.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_dashboard.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/icons/ic_menu_black.svg",
+          "to": "http://127.0.0.1:13300/img/icons/ic_menu_black.svg",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/fav/favicon-32x32.png",
+          "to": "http://127.0.0.1:13300/img/fav/favicon-32x32.png",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/registration",
+          "to": "http://127.0.0.1:13300/api/adminconsole/registration",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/tasks/viewConfig",
+          "to": "http://127.0.0.1:13300/api/adminconsole/tasks/viewConfig",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/splash",
+          "to": "http://127.0.0.1:13300/api/adminconsole/splash",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/dns/status",
+          "to": "http://127.0.0.1:13300/api/adminconsole/dns/status",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/ssl/status",
+          "to": "http://127.0.0.1:13300/api/adminconsole/ssl/status",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/api/adminconsole/dns/config/resolvers",
+          "to": "http://127.0.0.1:13300/api/adminconsole/dns/config/resolvers",
+          "host": "127.0.0.1:13300"
+        },
+        {
+          "from": "http://10.0.2.15:3000/img/fav/favicon-32x32.png",
+          "to": "http://127.0.0.1:13300/img/fav/favicon-32x32.png",
+          "host": "127.0.0.1:13300"
+        }
+      ]
+    },
+    "https": {
+      "protocol": "https",
+      "baseUrl": "https://eblocker.box:13743",
+      "viewport": "desktop",
+      "checks": [
+        {
+          "name": "standalone-toolbar-rendered",
+          "passed": true,
+          "details": {
+            "labels": [
+              "Dashboard",
+              "Trackers",
+              "Ads",
+              "IP-Anon",
+              "Cloaking",
+              "Pause",
+              "Messages",
+              "Settings",
+              "Help"
+            ]
+          }
+        },
+        {
+          "name": "standalone-no-broken-images",
+          "passed": true,
+          "details": []
+        },
+        {
+          "name": "standalone-no-horizontal-overflow",
+          "passed": true,
+          "details": {
+            "viewport": {
+              "width": 1280,
+              "height": 900
+            },
+            "documentWidth": 1280,
+            "horizontalOverflow": false,
+            "frame": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 100
+            },
+            "toolbar": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 50
+            },
+            "firstEntryButton": {
+              "width": 88,
+              "height": 50
+            },
+            "brokenImages": []
+          }
+        },
+        {
+          "name": "hover-tooltip-visible",
+          "passed": true,
+          "details": {
+            "text": "Opens the dashboard for this device",
+            "display": "block",
+            "visibility": "visible",
+            "opacity": "0.8",
+            "rect": {
+              "x": 166,
+              "y": 54,
+              "width": 257,
+              "height": 28
+            }
+          }
+        },
+        {
+          "name": "keyboard-focus-settings-visible",
+          "passed": true,
+          "details": {
+            "tag": "BUTTON",
+            "label": "Settings",
+            "className": "controlbar-entry-button",
+            "outlineStyle": "solid",
+            "outlineWidth": "3px",
+            "outlineColor": "rgba(0, 0, 0, 0.5)",
+            "boxShadow": "none"
+          }
+        },
+        {
+          "name": "menu-trackers-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+              "rect": {
+                "x": 241,
+                "y": 50,
+                "width": 270,
+                "height": 183
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-trackers-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "menu-ads-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Block ads Allow ads... on this website Ads blocked: On this website 0",
+              "rect": {
+                "x": 329,
+                "y": 50,
+                "width": 270,
+                "height": 183
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-ads-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "menu-ip-anon-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Anonymize via... Tor Network Verify connection Configure",
+              "rect": {
+                "x": 417,
+                "y": 50,
+                "width": 270,
+                "height": 218
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-ip-anon-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "menu-cloaking-opens",
+          "passed": true,
+          "details": {
+            "info": {
+              "text": "Cloak as... Android iPad iPhone Mac PC (Linux) PC (Windows) Not cloaked Custom device",
+              "rect": {
+                "x": 505,
+                "y": 50,
+                "width": 270,
+                "height": 280
+              },
+              "viewport": {
+                "width": 1280,
+                "height": 900
+              },
+              "visible": true,
+              "clippedRight": false,
+              "clippedLeft": false,
+              "clippedBottom": false
+            },
+            "ariaExpanded": "true"
+          }
+        },
+        {
+          "name": "menu-cloaking-closes",
+          "passed": true,
+          "details": {
+            "visible": false
+          }
+        },
+        {
+          "name": "messages-dialog-opens",
+          "passed": true,
+          "details": {
+            "text": "eBlocker Messages: 1 Dec 18, 2026 System Events System events have occurred. SHOW EVENTS"
+          }
+        },
+        {
+          "name": "messages-dialog-closes",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "pause-dialog-opens",
+          "passed": true,
+          "details": {
+            "link": "/dashboard/#!/action/pause"
+          }
+        },
+        {
+          "name": "pause-dialog-cancel-closes",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "dashboard-link-opens-popup",
+          "passed": true,
+          "details": {
+            "url": "https://10.0.2.15:3443/dashboard/",
+            "loadedUrl": "https://10.0.2.15:3443/dashboard/",
+            "title": "eBlocker Dashboard",
+            "hasPauseCard": true,
+            "bodySample": "Dashboard for VM Test Device Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:32 14:48 15:04 15:20 15:32 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.2.15 Gateway: 10.0.2.2 This device: 10.0.2.50 OPEN SETTINGS Blocker Statistics (total) Blo",
+            "errors": {
+              "label": "popup-https-/^Dashboard$/",
+              "consoleErrors": [],
+              "consoleWarnings": [],
+              "pageErrors": [],
+              "badResponses": [],
+              "failedRequests": [],
+              "cspViolations": []
+            }
+          }
+        },
+        {
+          "name": "settings-link-opens-popup",
+          "passed": true,
+          "details": {
+            "url": "https://10.0.2.15:3443/#!/",
+            "loadedUrl": "https://10.0.2.15:3443/#!/",
+            "title": "eBlocker Settings",
+            "bodySample": "eBlockerOS Release 4.1 eBlockerOS Release 4.1 eBlockerOS 4.1: Complete backup, Raspberry Pi 5 and 64-bit support Highlights: Fast 64-bit OS with Raspberry Pi 5 support. Minimum 4 GB RAM required. Raspberry Pi 2/3 and the White Cube are no longer supported. Complete backup and restore. Your backup no",
+            "errors": {
+              "label": "popup-https-/^Settings$/",
+              "consoleErrors": [],
+              "consoleWarnings": [],
+              "pageErrors": [],
+              "badResponses": [],
+              "failedRequests": [],
+              "cspViolations": []
+            }
+          }
+        },
+        {
+          "name": "help-link-opens-popup",
+          "passed": true,
+          "details": {
+            "url": "https://eblocker.org/en/docs/",
+            "loadedUrl": "https://eblocker.org/en/docs/",
+            "title": "Docs Archiv",
+            "bodySample": "Skip to content Free anonymous surfing & YouTube ad-blocker Deutsch Register Login Start Community Contribute Software Privacy Check Documentation & FAQs beta First Steps 16 Setup Instructions: START HERE How is the eBlocker connected? Setup using iOS & macOS App Domain, Pattern, Malware & Phishing ",
+            "errors": {
+              "label": "popup-https-/^Help$/",
+              "consoleErrors": [],
+              "consoleWarnings": [],
+              "pageErrors": [],
+              "badResponses": [],
+              "failedRequests": [],
+              "cspViolations": []
+            }
+          }
+        }
+      ],
+      "screenshots": {
+        "standalone": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-standalone.png",
+        "hover": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-hover-tooltip.png",
+        "focus": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-focus.png",
+        "menu-trackers": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-menu-trackers.png",
+        "menu-ads": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-menu-ads.png",
+        "menu-ip-anon": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-menu-ip-anon.png",
+        "menu-cloaking": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-menu-cloaking.png",
+        "messages": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-messages-dialog.png",
+        "pauseDialog": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-pause-dialog.png",
+        "dashboardPopup": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-popup-dashboard.png"
+      },
+      "menus": {
+        "trackers": {
+          "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+          "rect": {
+            "x": 241,
+            "y": 50,
+            "width": 270,
+            "height": 183
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "ads": {
+          "text": "Block ads Allow ads... on this website Ads blocked: On this website 0",
+          "rect": {
+            "x": 329,
+            "y": 50,
+            "width": 270,
+            "height": 183
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "ip-anon": {
+          "text": "Anonymize via... Tor Network Verify connection Configure",
+          "rect": {
+            "x": 417,
+            "y": 50,
+            "width": 270,
+            "height": 218
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "cloaking": {
+          "text": "Cloak as... Android iPad iPhone Mac PC (Linux) PC (Windows) Not cloaked Custom device",
+          "rect": {
+            "x": 505,
+            "y": 50,
+            "width": 270,
+            "height": 280
+          },
+          "viewport": {
+            "width": 1280,
+            "height": 900
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        }
+      },
+      "popups": {
+        "dashboard": {
+          "url": "https://10.0.2.15:3443/dashboard/",
+          "loadedUrl": "https://10.0.2.15:3443/dashboard/",
+          "title": "eBlocker Dashboard",
+          "hasPauseCard": true,
+          "bodySample": "Dashboard for VM Test Device Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:32 14:48 15:04 15:20 15:32 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.2.15 Gateway: 10.0.2.2 This device: 10.0.2.50 OPEN SETTINGS Blocker Statistics (total) Blo",
+          "errors": {
+            "label": "popup-https-/^Dashboard$/",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        },
+        "settings": {
+          "url": "https://10.0.2.15:3443/#!/",
+          "loadedUrl": "https://10.0.2.15:3443/#!/",
+          "title": "eBlocker Settings",
+          "bodySample": "eBlockerOS Release 4.1 eBlockerOS Release 4.1 eBlockerOS 4.1: Complete backup, Raspberry Pi 5 and 64-bit support Highlights: Fast 64-bit OS with Raspberry Pi 5 support. Minimum 4 GB RAM required. Raspberry Pi 2/3 and the White Cube are no longer supported. Complete backup and restore. Your backup no",
+          "errors": {
+            "label": "popup-https-/^Settings$/",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        },
+        "help": {
+          "url": "https://eblocker.org/en/docs/",
+          "loadedUrl": "https://eblocker.org/en/docs/",
+          "title": "Docs Archiv",
+          "bodySample": "Skip to content Free anonymous surfing & YouTube ad-blocker Deutsch Register Login Start Community Contribute Software Privacy Check Documentation & FAQs beta First Steps 16 Setup Instructions: START HERE How is the eBlocker connected? Setup using iOS & macOS App Domain, Pattern, Malware & Phishing ",
+          "errors": {
+            "label": "popup-https-/^Help$/",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        }
+      },
+      "entries": [
+        {
+          "label": "Dashboard",
+          "ariaLabel": "Dashboard",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 250,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Trackers",
+          "ariaLabel": "Trackers",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 338,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Ads",
+          "ariaLabel": "Ads",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 426,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "IP-Anon",
+          "ariaLabel": "IP-Anon",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 514,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Cloaking",
+          "ariaLabel": "Cloaking",
+          "ariaHaspopup": "menu",
+          "ariaExpanded": "false",
+          "disabledVisual": false,
+          "rect": {
+            "x": 602,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Pause",
+          "ariaLabel": "Pause",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 690,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Messages",
+          "ariaLabel": "Messages",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 778,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Settings",
+          "ariaLabel": "Settings",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 866,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        },
+        {
+          "label": "Help",
+          "ariaLabel": "Help",
+          "ariaHaspopup": null,
+          "ariaExpanded": null,
+          "disabledVisual": false,
+          "rect": {
+            "x": 954,
+            "y": 0,
+            "width": 88,
+            "height": 50
+          }
+        }
+      ],
+      "console": {
+        "label": "standalone-https",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      },
+      "layout": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "documentWidth": 1280,
+        "horizontalOverflow": false,
+        "frame": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 100
+        },
+        "toolbar": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 50
+        },
+        "firstEntryButton": {
+          "width": 88,
+          "height": 50
+        },
+        "brokenImages": []
+      },
+      "hover": {
+        "text": "Opens the dashboard for this device",
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "0.8",
+        "rect": {
+          "x": 166,
+          "y": 54,
+          "width": 257,
+          "height": 28
+        }
+      },
+      "focus": {
+        "tag": "BUTTON",
+        "label": "Settings",
+        "className": "controlbar-entry-button",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgba(0, 0, 0, 0.5)",
+        "boxShadow": "none"
+      },
+      "messagesDialog": {
+        "text": "eBlocker Messages: 1 Dec 18, 2026 System Events System events have occurred. SHOW EVENTS"
+      },
+      "pauseDialog": {
+        "text": "Pause function for this device This will pause the eBlocker for this device and close the ControlBar. The eBlocker dashboard will be opened in a separate browser tab. From the dashboard, you can extend or end the pause at any time, as well as control other eBlocker functions. Do not show again CANCEL ACTIVATE PAUSE",
+        "link": "/dashboard/#!/action/pause"
+      },
+      "consoleUrlRewrites": [
+        {
+          "from": "https://10.0.2.15:3443/dashboard/",
+          "to": "https://127.0.0.1:13743/dashboard/",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/dashboard/assets/index-BsqaLEOc.js",
+          "to": "https://127.0.0.1:13743/dashboard/assets/index-BsqaLEOc.js",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/dashboard/assets/index-ipnuxsN5.css",
+          "to": "https://127.0.0.1:13743/dashboard/assets/index-ipnuxsN5.css",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/token/DASHBOARD",
+          "to": "https://127.0.0.1:13743/api/token/DASHBOARD",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/settings",
+          "to": "https://127.0.0.1:13743/api/settings",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/controlbar/console/ip",
+          "to": "https://127.0.0.1:13743/controlbar/console/ip",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/registrationdata",
+          "to": "https://127.0.0.1:13743/api/registrationdata",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/device",
+          "to": "https://127.0.0.1:13743/api/device",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/users",
+          "to": "https://127.0.0.1:13743/api/dashboard/users",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/fav/favicon-32x32.png",
+          "to": "https://127.0.0.1:13743/img/fav/favicon-32x32.png",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/systemstatus",
+          "to": "https://127.0.0.1:13743/api/adminconsole/systemstatus",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboardcard",
+          "to": "https://127.0.0.1:13743/api/dashboardcard",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboardcard/columns",
+          "to": "https://127.0.0.1:13743/api/dashboardcard/columns",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/ssl/status",
+          "to": "https://127.0.0.1:13743/api/ssl/status",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/userprofile",
+          "to": "https://127.0.0.1:13743/api/userprofile",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/device/pause/device:a1b2c3d4e5f7",
+          "to": "https://127.0.0.1:13743/api/device/pause/device:a1b2c3d4e5f7",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/openvpn/status",
+          "to": "https://127.0.0.1:13743/api/dashboard/openvpn/status",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/operatinguser/devices",
+          "to": "https://127.0.0.1:13743/api/dashboard/operatinguser/devices",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/eBlocker_4_white.svg",
+          "to": "https://127.0.0.1:13743/img/eBlocker_4_white.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/eBlocker_icon_white.svg",
+          "to": "https://127.0.0.1:13743/img/eBlocker_icon_white.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_computer_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_computer_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/baseline-arrow_drop_down.svg",
+          "to": "https://127.0.0.1:13743/img/icons/baseline-arrow_drop_down.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/baseline-settings.svg",
+          "to": "https://127.0.0.1:13743/img/icons/baseline-settings.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_help.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_help.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/unfold_less.svg",
+          "to": "https://127.0.0.1:13743/img/icons/unfold_less.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_visibility_off.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_visibility_off.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_play_circle_outline_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_play_circle_outline_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_visibility_on.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_visibility_on.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/localtimestamp",
+          "to": "https://127.0.0.1:13743/api/localtimestamp",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/userprofile",
+          "to": "https://127.0.0.1:13743/api/userprofile",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/parentalcontrol/usage",
+          "to": "https://127.0.0.1:13743/api/parentalcontrol/usage",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/filter/stats/device/device:a1b2c3d4e5f7?numberOfBins=31&binSizeMinutes=2",
+          "to": "https://127.0.0.1:13743/api/filter/stats/device/device:a1b2c3d4e5f7?numberOfBins=31&binSizeMinutes=2",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/network/info",
+          "to": "https://127.0.0.1:13743/api/dashboard/network/info",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/filter/totalStats",
+          "to": "https://127.0.0.1:13743/api/filter/totalStats",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/filter/blockeddomains/device:a1b2c3d4e5f7",
+          "to": "https://127.0.0.1:13743/api/filter/blockeddomains/device:a1b2c3d4e5f7",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/device/pause/device:a1b2c3d4e5f7",
+          "to": "https://127.0.0.1:13743/api/device/pause/device:a1b2c3d4e5f7",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/device/icon",
+          "to": "https://127.0.0.1:13743/api/device/icon",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/controlbar/console/ip",
+          "to": "https://127.0.0.1:13743/controlbar/console/ip",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/messages",
+          "to": "https://127.0.0.1:13743/messages",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/summary/whitelist/all",
+          "to": "https://127.0.0.1:13743/summary/whitelist/all",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/summary/whitelist/config",
+          "to": "https://127.0.0.1:13743/summary/whitelist/config",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/useragent/list",
+          "to": "https://127.0.0.1:13743/api/dashboard/useragent/list",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/vpn/profiles",
+          "to": "https://127.0.0.1:13743/api/dashboard/vpn/profiles",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/vpn/profiles/status/me",
+          "to": "https://127.0.0.1:13743/api/dashboard/vpn/profiles/status/me",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/tor/config",
+          "to": "https://127.0.0.1:13743/api/dashboard/tor/config",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/domain/recorder/device:a1b2c3d4e5f7",
+          "to": "https://127.0.0.1:13743/api/dashboard/domain/recorder/device:a1b2c3d4e5f7",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/customdomainfilter/106",
+          "to": "https://127.0.0.1:13743/api/dashboard/customdomainfilter/106",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/customdomainfilter/106",
+          "to": "https://127.0.0.1:13743/api/dashboard/customdomainfilter/106",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/customdomainfilter/106",
+          "to": "https://127.0.0.1:13743/api/dashboard/customdomainfilter/106",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_timelapse.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_timelapse.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/drag_handle.svg",
+          "to": "https://127.0.0.1:13743/img/icons/drag_handle.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/baseline-insert_chart_outlined.svg",
+          "to": "https://127.0.0.1:13743/img/icons/baseline-insert_chart_outlined.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_settings.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_settings.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/baseline-insert_chart.svg",
+          "to": "https://127.0.0.1:13743/img/icons/baseline-insert_chart.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_pause_circle_outline.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_pause_circle_outline.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_person_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_person_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_smartphone_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_smartphone_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_lock_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_lock_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/eblocker.svg",
+          "to": "https://127.0.0.1:13743/img/icons/eblocker.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/baseline-check_circle_outline-24px.svg",
+          "to": "https://127.0.0.1:13743/img/icons/baseline-check_circle_outline-24px.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_messages_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_messages_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_list_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_list_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/baseline-add_circle.svg",
+          "to": "https://127.0.0.1:13743/img/icons/baseline-add_circle.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_close_black_24px.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_close_black_24px.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/eblocker-blocked-24px-2.svg",
+          "to": "https://127.0.0.1:13743/img/icons/eblocker-blocked-24px-2.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_warning.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_warning.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_security_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_security_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/dns/status",
+          "to": "https://127.0.0.1:13743/api/dashboard/dns/status",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/dashboard/useragent/cloaked?deviceId=device:a1b2c3d4e5f7&userId=106",
+          "to": "https://127.0.0.1:13743/api/dashboard/useragent/cloaked?deviceId=device:a1b2c3d4e5f7&userId=106",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_check_circle.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_check_circle.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3001/device%3Aa1b2c3d4e5f7",
+          "to": "https://127.0.0.1:3001/device%3Aa1b2c3d4e5f7",
+          "host": "127.0.0.1:3001",
+          "sslSelfTest": true
+        },
+        {
+          "from": "https://10.0.2.15:3443/",
+          "to": "https://127.0.0.1:13743/",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/",
+          "redirectLocation": "/settings/",
+          "flattenedTo": "https://127.0.0.1:13743/settings/",
+          "injectedBase": "/settings/",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/settings/assets/index-UDph1k79.js",
+          "to": "https://127.0.0.1:13743/settings/assets/index-UDph1k79.js",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/settings/assets/index-lLi0346q.css",
+          "to": "https://127.0.0.1:13743/settings/assets/index-lLi0346q.css",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/settings",
+          "to": "https://127.0.0.1:13743/api/adminconsole/settings",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/fav/favicon-32x32.png",
+          "to": "https://127.0.0.1:13743/img/fav/favicon-32x32.png",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/console/ip",
+          "to": "https://127.0.0.1:13743/api/adminconsole/console/ip",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/systemstatus",
+          "to": "https://127.0.0.1:13743/api/adminconsole/systemstatus",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/authentication/token/ADMINCONSOLE",
+          "to": "https://127.0.0.1:13743/api/adminconsole/authentication/token/ADMINCONSOLE",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/eBlocker_4_white.svg",
+          "to": "https://127.0.0.1:13743/img/eBlocker_4_white.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_dashboard.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_dashboard.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/icons/ic_menu_black.svg",
+          "to": "https://127.0.0.1:13743/img/icons/ic_menu_black.svg",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/fav/favicon-32x32.png",
+          "to": "https://127.0.0.1:13743/img/fav/favicon-32x32.png",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/registration",
+          "to": "https://127.0.0.1:13743/api/adminconsole/registration",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/tasks/viewConfig",
+          "to": "https://127.0.0.1:13743/api/adminconsole/tasks/viewConfig",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/splash",
+          "to": "https://127.0.0.1:13743/api/adminconsole/splash",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/dns/status",
+          "to": "https://127.0.0.1:13743/api/adminconsole/dns/status",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/ssl/status",
+          "to": "https://127.0.0.1:13743/api/adminconsole/ssl/status",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/api/adminconsole/dns/config/resolvers",
+          "to": "https://127.0.0.1:13743/api/adminconsole/dns/config/resolvers",
+          "host": "eblocker.box:13743"
+        },
+        {
+          "from": "https://10.0.2.15:3443/img/fav/favicon-32x32.png",
+          "to": "https://127.0.0.1:13743/img/fav/favicon-32x32.png",
+          "host": "eblocker.box:13743"
+        }
+      ]
+    }
+  },
+  "mobile": {
+    "http": {
+      "protocol": "http",
+      "baseUrl": "http://127.0.0.1:13300",
+      "viewport": "mobile",
+      "checks": [
+        {
+          "name": "mobile-pagination-covers-all-entries",
+          "passed": true,
+          "details": {
+            "allLabels": [
+              "Dashboard",
+              "Trackers",
+              "Ads",
+              "IP-Anon",
+              "Cloaking",
+              "Pause",
+              "Messages",
+              "Settings",
+              "Help"
+            ],
+            "pages": [
+              [
+                "Dashboard"
+              ],
+              [
+                "Trackers"
+              ],
+              [
+                "Ads"
+              ],
+              [
+                "IP-Anon"
+              ],
+              [
+                "Cloaking"
+              ],
+              [
+                "Pause"
+              ],
+              [
+                "Messages"
+              ],
+              [
+                "Settings"
+              ],
+              [
+                "Help"
+              ]
+            ]
+          }
+        },
+        {
+          "name": "mobile-no-horizontal-overflow",
+          "passed": true,
+          "details": {
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "scrollWidth": 390,
+            "horizontalOverflow": false,
+            "toolbar": {
+              "x": 0,
+              "y": 0,
+              "width": 390,
+              "height": 50
+            },
+            "frame": {
+              "x": 0,
+              "y": 0,
+              "width": 390,
+              "height": 100
+            }
+          }
+        },
+        {
+          "name": "mobile-menu-trackers-fits-viewport",
+          "passed": true,
+          "details": {
+            "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+            "rect": {
+              "x": 60,
+              "y": 50,
+              "width": 270,
+              "height": 183
+            },
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "visible": true,
+            "clippedRight": false,
+            "clippedLeft": false,
+            "clippedBottom": false
+          }
+        },
+        {
+          "name": "mobile-menu-ip-anon-fits-viewport",
+          "passed": true,
+          "details": {
+            "text": "Anonymize via... Tor Network Verify connection Configure",
+            "rect": {
+              "x": 60,
+              "y": 50,
+              "width": 270,
+              "height": 218
+            },
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "visible": true,
+            "clippedRight": false,
+            "clippedLeft": false,
+            "clippedBottom": false
+          }
+        }
+      ],
+      "pages": [
+        {
+          "page": 1,
+          "labels": [
+            "Dashboard"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-1.png"
+        },
+        {
+          "page": 2,
+          "labels": [
+            "Trackers"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-2.png"
+        },
+        {
+          "page": 3,
+          "labels": [
+            "Ads"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-3.png"
+        },
+        {
+          "page": 4,
+          "labels": [
+            "IP-Anon"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-4.png"
+        },
+        {
+          "page": 5,
+          "labels": [
+            "Cloaking"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-5.png"
+        },
+        {
+          "page": 6,
+          "labels": [
+            "Pause"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-6.png"
+        },
+        {
+          "page": 7,
+          "labels": [
+            "Messages"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-7.png"
+        },
+        {
+          "page": 8,
+          "labels": [
+            "Settings"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-8.png"
+        },
+        {
+          "page": 9,
+          "labels": [
+            "Help"
+          ],
+          "nextVisible": false,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-9.png"
+        }
+      ],
+      "screenshots": {
+        "page1": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-1.png",
+        "page2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-2.png",
+        "page3": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-3.png",
+        "page4": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-4.png",
+        "page5": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-5.png",
+        "page6": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-6.png",
+        "page7": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-7.png",
+        "page8": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-8.png",
+        "page9": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-page-9.png",
+        "menu-trackers": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-menu-trackers.png",
+        "menu-ip-anon": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/controlbar-mobile-menu-ip-anon.png"
+      },
+      "console": {
+        "label": "mobile-http",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      },
+      "layout": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "scrollWidth": 390,
+        "horizontalOverflow": false,
+        "toolbar": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 50
+        },
+        "frame": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 100
+        }
+      },
+      "allLabels": [
+        "Dashboard",
+        "Trackers",
+        "Ads",
+        "IP-Anon",
+        "Cloaking",
+        "Pause",
+        "Messages",
+        "Settings",
+        "Help"
+      ],
+      "menus": {
+        "trackers": {
+          "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+          "rect": {
+            "x": 60,
+            "y": 50,
+            "width": 270,
+            "height": 183
+          },
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "ip-anon": {
+          "text": "Anonymize via... Tor Network Verify connection Configure",
+          "rect": {
+            "x": 60,
+            "y": 50,
+            "width": 270,
+            "height": 218
+          },
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        }
+      }
+    },
+    "https": {
+      "protocol": "https",
+      "baseUrl": "https://eblocker.box:13743",
+      "viewport": "mobile",
+      "checks": [
+        {
+          "name": "mobile-pagination-covers-all-entries",
+          "passed": true,
+          "details": {
+            "allLabels": [
+              "Dashboard",
+              "Trackers",
+              "Ads",
+              "IP-Anon",
+              "Cloaking",
+              "Pause",
+              "Messages",
+              "Settings",
+              "Help"
+            ],
+            "pages": [
+              [
+                "Dashboard"
+              ],
+              [
+                "Trackers"
+              ],
+              [
+                "Ads"
+              ],
+              [
+                "IP-Anon"
+              ],
+              [
+                "Cloaking"
+              ],
+              [
+                "Pause"
+              ],
+              [
+                "Messages"
+              ],
+              [
+                "Settings"
+              ],
+              [
+                "Help"
+              ]
+            ]
+          }
+        },
+        {
+          "name": "mobile-no-horizontal-overflow",
+          "passed": true,
+          "details": {
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "scrollWidth": 390,
+            "horizontalOverflow": false,
+            "toolbar": {
+              "x": 0,
+              "y": 0,
+              "width": 390,
+              "height": 50
+            },
+            "frame": {
+              "x": 0,
+              "y": 0,
+              "width": 390,
+              "height": 100
+            }
+          }
+        },
+        {
+          "name": "mobile-menu-trackers-fits-viewport",
+          "passed": true,
+          "details": {
+            "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+            "rect": {
+              "x": 60,
+              "y": 50,
+              "width": 270,
+              "height": 183
+            },
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "visible": true,
+            "clippedRight": false,
+            "clippedLeft": false,
+            "clippedBottom": false
+          }
+        },
+        {
+          "name": "mobile-menu-ip-anon-fits-viewport",
+          "passed": true,
+          "details": {
+            "text": "Anonymize via... Tor Network Verify connection Configure",
+            "rect": {
+              "x": 60,
+              "y": 50,
+              "width": 270,
+              "height": 218
+            },
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "visible": true,
+            "clippedRight": false,
+            "clippedLeft": false,
+            "clippedBottom": false
+          }
+        }
+      ],
+      "pages": [
+        {
+          "page": 1,
+          "labels": [
+            "Dashboard"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-1.png"
+        },
+        {
+          "page": 2,
+          "labels": [
+            "Trackers"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-2.png"
+        },
+        {
+          "page": 3,
+          "labels": [
+            "Ads"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-3.png"
+        },
+        {
+          "page": 4,
+          "labels": [
+            "IP-Anon"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-4.png"
+        },
+        {
+          "page": 5,
+          "labels": [
+            "Cloaking"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-5.png"
+        },
+        {
+          "page": 6,
+          "labels": [
+            "Pause"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-6.png"
+        },
+        {
+          "page": 7,
+          "labels": [
+            "Messages"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-7.png"
+        },
+        {
+          "page": 8,
+          "labels": [
+            "Settings"
+          ],
+          "nextVisible": true,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-8.png"
+        },
+        {
+          "page": 9,
+          "labels": [
+            "Help"
+          ],
+          "nextVisible": false,
+          "prevVisible": true,
+          "screenshot": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-9.png"
+        }
+      ],
+      "screenshots": {
+        "page1": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-1.png",
+        "page2": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-2.png",
+        "page3": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-3.png",
+        "page4": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-4.png",
+        "page5": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-5.png",
+        "page6": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-6.png",
+        "page7": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-7.png",
+        "page8": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-8.png",
+        "page9": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-page-9.png",
+        "menu-trackers": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-menu-trackers.png",
+        "menu-ip-anon": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/controlbar-mobile-menu-ip-anon.png"
+      },
+      "console": {
+        "label": "mobile-https",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      },
+      "layout": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "scrollWidth": 390,
+        "horizontalOverflow": false,
+        "toolbar": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 50
+        },
+        "frame": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 100
+        }
+      },
+      "allLabels": [
+        "Dashboard",
+        "Trackers",
+        "Ads",
+        "IP-Anon",
+        "Cloaking",
+        "Pause",
+        "Messages",
+        "Settings",
+        "Help"
+      ],
+      "menus": {
+        "trackers": {
+          "text": "Block trackers Allow trackers... on this website Trackers blocked: On this website 0",
+          "rect": {
+            "x": 60,
+            "y": 50,
+            "width": 270,
+            "height": 183
+          },
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        },
+        "ip-anon": {
+          "text": "Anonymize via... Tor Network Verify connection Configure",
+          "rect": {
+            "x": 60,
+            "y": 50,
+            "width": 270,
+            "height": 218
+          },
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "visible": true,
+          "clippedRight": false,
+          "clippedLeft": false,
+          "clippedBottom": false
+        }
+      }
+    }
+  },
+  "inlay": {
+    "http": {
+      "protocol": "http",
+      "parentUrl": "http://127.0.0.1:13201/article.html",
+      "controlbarUrl": "http://127.0.0.1:13300",
+      "checks": [
+        {
+          "name": "inlay-initial-closed",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "none",
+            "iframePresent": false,
+            "iframeSrc": null,
+            "iframeRect": null,
+            "iconRightDisplay": "block",
+            "iconLeftDisplay": "none",
+            "iconRightClass": "eblocker-semitransparent eblocker-icon-right",
+            "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+            "badgeText": "0",
+            "messageBadgeText": "",
+            "documentWidth": 1280,
+            "viewportWidth": 1280,
+            "messages": []
+          }
+        },
+        {
+          "name": "inlay-opens-controlbar-iframe",
+          "passed": true,
+          "details": {
+            "iframeSrc": "http://127.0.0.1:13300/controlbar/index.html#!/harness-http",
+            "frameUrl": "http://127.0.0.1:13300/controlbar/index.html#!/harness-http",
+            "entries": [
+              "Dashboard",
+              "Trackers",
+              "Ads",
+              "IP-Anon",
+              "Cloaking",
+              "Pause",
+              "Messages",
+              "Settings",
+              "Help"
+            ],
+            "iframeRect": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 900
+            }
+          }
+        },
+        {
+          "name": "iframe-fills-viewport",
+          "passed": true,
+          "details": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          }
+        },
+        {
+          "name": "close-right-sends-valid-postmessage",
+          "passed": true,
+          "details": {
+            "type": "close-eblocker-overlay-right",
+            "origin": "http://127.0.0.1:13300",
+            "fromOverlayIframe": true,
+            "at": 1797604284713
+          }
+        },
+        {
+          "name": "close-right-restores-right-icon",
+          "passed": true,
+          "details": {
+            "iconRightDisplay": "block",
+            "iconLeftDisplay": "none"
+          }
+        },
+        {
+          "name": "forged-parent-message-ignored",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "block",
+            "iframePresent": true,
+            "lastMessages": [
+              {
+                "type": "close-eblocker-overlay-right",
+                "origin": "http://127.0.0.1:13300",
+                "fromOverlayIframe": true,
+                "at": 1797604284713
+              },
+              {
+                "type": "close-eblocker-overlay",
+                "origin": "http://127.0.0.1:13201",
+                "fromOverlayIframe": false,
+                "at": 1797604285779
+              }
+            ]
+          }
+        },
+        {
+          "name": "forged-decoy-iframe-message-ignored",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "block",
+            "iframePresent": true,
+            "lastMessages": [
+              {
+                "type": "close-eblocker-overlay-right",
+                "origin": "http://127.0.0.1:13300",
+                "fromOverlayIframe": true,
+                "at": 1797604284713
+              },
+              {
+                "type": "close-eblocker-overlay",
+                "origin": "http://127.0.0.1:13201",
+                "fromOverlayIframe": false,
+                "at": 1797604285779
+              },
+              {
+                "type": "close-eblocker-overlay-right",
+                "origin": "http://127.0.0.1:13201",
+                "fromOverlayIframe": false,
+                "at": 1797604286086
+              }
+            ]
+          }
+        },
+        {
+          "name": "close-left-sends-valid-postmessage",
+          "passed": true,
+          "details": {
+            "type": "close-eblocker-overlay-left",
+            "origin": "http://127.0.0.1:13300",
+            "fromOverlayIframe": true,
+            "at": 1797604286730
+          }
+        },
+        {
+          "name": "close-left-moves-icon-left",
+          "passed": true,
+          "details": {
+            "iconLeftDisplay": "block",
+            "iconRightDisplay": "none"
+          }
+        },
+        {
+          "name": "overlay-click-sends-generic-close",
+          "passed": true,
+          "details": {
+            "type": "close-eblocker-overlay",
+            "origin": "http://127.0.0.1:13300",
+            "fromOverlayIframe": true,
+            "at": 1797604287830
+          }
+        },
+        {
+          "name": "generic-close-hides-overlay",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "none",
+            "iconLeftDisplay": "block",
+            "iconRightDisplay": "none"
+          }
+        },
+        {
+          "name": "pause-entry-present-in-iframe",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "pause-confirm-closes-parent-via-postmessage",
+          "passed": true,
+          "details": {
+            "message": {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604290578
+            },
+            "overlayDisplay": "none",
+            "iframePresent": false
+          }
+        },
+        {
+          "name": "pause-handoff-sets-device-pause",
+          "passed": true,
+          "details": {
+            "pausing": 297,
+            "pausingAllowed": true
+          }
+        },
+        {
+          "name": "dashboard-popup-shows-paused-card",
+          "passed": true,
+          "details": {
+            "pausedText": "Pause eBlocker paused for: - 5 MIN 4:58 + 5 MIN STOP PAUSE",
+            "stopButtonVisible": true
+          }
+        },
+        {
+          "name": "stop-pause-clears-backend-pause",
+          "passed": true,
+          "details": {
+            "pausing": 0,
+            "pausingAllowed": true
+          }
+        }
+      ],
+      "steps": {
+        "initial": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent eblocker-icon-right",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": []
+        },
+        "opened": {
+          "overlayDisplay": "block",
+          "iframePresent": true,
+          "iframeSrc": "http://127.0.0.1:13300/controlbar/index.html#!/harness-http",
+          "iframeRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          },
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent eblocker-icon-right",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [],
+          "frameUrl": "http://127.0.0.1:13300/controlbar/index.html#!/harness-http",
+          "entries": [
+            {
+              "label": "Dashboard",
+              "ariaLabel": "Dashboard",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 250,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Trackers",
+              "ariaLabel": "Trackers",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 338,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Ads",
+              "ariaLabel": "Ads",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 426,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "IP-Anon",
+              "ariaLabel": "IP-Anon",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 514,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Cloaking",
+              "ariaLabel": "Cloaking",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 602,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Pause",
+              "ariaLabel": "Pause",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 690,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Messages",
+              "ariaLabel": "Messages",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 778,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Settings",
+              "ariaLabel": "Settings",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 866,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Help",
+              "ariaLabel": "Help",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 954,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            }
+          ]
+        },
+        "closedRight": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604284713
+            }
+          ]
+        },
+        "forgedParent": {
+          "overlayDisplay": "block",
+          "iframePresent": true,
+          "iframeSrc": "http://127.0.0.1:13300/controlbar/index.html#!/harness-http",
+          "iframeRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          },
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604284713
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604285779
+            }
+          ]
+        },
+        "forgedDecoy": {
+          "overlayDisplay": "block",
+          "iframePresent": true,
+          "iframeSrc": "http://127.0.0.1:13300/controlbar/index.html#!/harness-http",
+          "iframeRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          },
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604284713
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604285779
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604286086
+            }
+          ]
+        },
+        "closedLeft": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604284713
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604285779
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604286086
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604286730
+            }
+          ]
+        },
+        "closedGeneric": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604284713
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604285779
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604286086
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604286730
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604287830
+            }
+          ]
+        },
+        "pauseDialogShown": true,
+        "pauseFrameEnv": {
+          "href": "http://127.0.0.1:13300/controlbar/index.html#!/harness-http",
+          "origin": "http://127.0.0.1:13300",
+          "isSecureContext": true,
+          "storage": "ok"
+        },
+        "pauseDialogText": "Pause function for this device This will pause the eBlocker for this device and close the ControlBar. The eBlocker dashboard will be opened in a separate browser tab. From the dashboard, you can extend or end the pause at any time, as well as control other eBlocker functions. Do not show again CANCEL ACTIVATE PAUSE",
+        "pauseFrameHandoff": {
+          "raw": "missing"
+        },
+        "afterPauseConfirm": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604284713
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604285779
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604286086
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604286730
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604287830
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604290578
+            }
+          ]
+        },
+        "final": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604284713
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604285779
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "http://127.0.0.1:13201",
+              "fromOverlayIframe": false,
+              "at": 1797604286086
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604286730
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604287830
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "http://127.0.0.1:13300",
+              "fromOverlayIframe": true,
+              "at": 1797604290578
+            }
+          ]
+        }
+      },
+      "screenshots": {
+        "closed": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/inlay-closed.png",
+        "open": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/inlay-open.png",
+        "closedRight": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/inlay-after-close-right.png",
+        "closedLeft": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/inlay-after-close-left.png",
+        "pauseDialog": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/inlay-pause-dialog.png",
+        "dashboardPaused": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/dashboard-paused-from-controlbar.png",
+        "dashboardAfterStop": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/http/dashboard-after-unpause.png"
+      },
+      "messages": [
+        {
+          "type": "close-eblocker-overlay-right",
+          "origin": "http://127.0.0.1:13300",
+          "fromOverlayIframe": true,
+          "at": 1797604284713
+        },
+        {
+          "type": "close-eblocker-overlay",
+          "origin": "http://127.0.0.1:13201",
+          "fromOverlayIframe": false,
+          "at": 1797604285779
+        },
+        {
+          "type": "close-eblocker-overlay-right",
+          "origin": "http://127.0.0.1:13201",
+          "fromOverlayIframe": false,
+          "at": 1797604286086
+        },
+        {
+          "type": "close-eblocker-overlay-left",
+          "origin": "http://127.0.0.1:13300",
+          "fromOverlayIframe": true,
+          "at": 1797604286730
+        },
+        {
+          "type": "close-eblocker-overlay",
+          "origin": "http://127.0.0.1:13300",
+          "fromOverlayIframe": true,
+          "at": 1797604287830
+        },
+        {
+          "type": "close-eblocker-overlay",
+          "origin": "http://127.0.0.1:13300",
+          "fromOverlayIframe": true,
+          "at": 1797604290578
+        }
+      ],
+      "console": {
+        "label": "inlay-parent-http",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      },
+      "popups": {
+        "pauseDashboard": {
+          "url": "http://127.0.0.1:13300/dashboard/#!/main?anchor=PAUSE",
+          "loadedUrl": "http://127.0.0.1:13300/dashboard/#!/main?anchor=PAUSE",
+          "title": "eBlocker Dashboard",
+          "pausedText": "Pause eBlocker paused for: - 5 MIN 4:58 + 5 MIN STOP PAUSE",
+          "stopButtonVisible": true,
+          "pauseStatusBeforeStop": {
+            "pausing": 297,
+            "pausingAllowed": true
+          },
+          "pauseStatusAfterStop": {
+            "pausing": 0,
+            "pausingAllowed": true
+          },
+          "afterStopText": "Pause PAUSE EBLOCKER FOR THIS DEVICE",
+          "console": {
+            "label": "popup-pause-http",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        }
+      },
+      "consoleUrlRewrites": [],
+      "popupConsole": {
+        "label": "popup-pause-http",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    "https": {
+      "protocol": "https",
+      "parentUrl": "https://127.0.0.1:13644/article.html",
+      "controlbarUrl": "https://eblocker.box:13743",
+      "checks": [
+        {
+          "name": "inlay-initial-closed",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "none",
+            "iframePresent": false,
+            "iframeSrc": null,
+            "iframeRect": null,
+            "iconRightDisplay": "block",
+            "iconLeftDisplay": "none",
+            "iconRightClass": "eblocker-semitransparent eblocker-icon-right",
+            "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+            "badgeText": "0",
+            "messageBadgeText": "",
+            "documentWidth": 1280,
+            "viewportWidth": 1280,
+            "messages": []
+          }
+        },
+        {
+          "name": "inlay-opens-controlbar-iframe",
+          "passed": true,
+          "details": {
+            "iframeSrc": "https://eblocker.box:13743/controlbar/index.html#!/harness-https",
+            "frameUrl": "https://eblocker.box:13743/controlbar/index.html#!/harness-https",
+            "entries": [
+              "Dashboard",
+              "Trackers",
+              "Ads",
+              "IP-Anon",
+              "Cloaking",
+              "Pause",
+              "Messages",
+              "Settings",
+              "Help"
+            ],
+            "iframeRect": {
+              "x": 0,
+              "y": 0,
+              "width": 1280,
+              "height": 900
+            }
+          }
+        },
+        {
+          "name": "iframe-fills-viewport",
+          "passed": true,
+          "details": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          }
+        },
+        {
+          "name": "close-right-sends-valid-postmessage",
+          "passed": true,
+          "details": {
+            "type": "close-eblocker-overlay-right",
+            "origin": "https://eblocker.box:13743",
+            "fromOverlayIframe": true,
+            "at": 1797604313702
+          }
+        },
+        {
+          "name": "close-right-restores-right-icon",
+          "passed": true,
+          "details": {
+            "iconRightDisplay": "block",
+            "iconLeftDisplay": "none"
+          }
+        },
+        {
+          "name": "forged-parent-message-ignored",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "block",
+            "iframePresent": true,
+            "lastMessages": [
+              {
+                "type": "close-eblocker-overlay-right",
+                "origin": "https://eblocker.box:13743",
+                "fromOverlayIframe": true,
+                "at": 1797604313702
+              },
+              {
+                "type": "close-eblocker-overlay",
+                "origin": "https://127.0.0.1:13644",
+                "fromOverlayIframe": false,
+                "at": 1797604314783
+              }
+            ]
+          }
+        },
+        {
+          "name": "forged-decoy-iframe-message-ignored",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "block",
+            "iframePresent": true,
+            "lastMessages": [
+              {
+                "type": "close-eblocker-overlay-right",
+                "origin": "https://eblocker.box:13743",
+                "fromOverlayIframe": true,
+                "at": 1797604313702
+              },
+              {
+                "type": "close-eblocker-overlay",
+                "origin": "https://127.0.0.1:13644",
+                "fromOverlayIframe": false,
+                "at": 1797604314783
+              },
+              {
+                "type": "close-eblocker-overlay-right",
+                "origin": "https://127.0.0.1:13644",
+                "fromOverlayIframe": false,
+                "at": 1797604315089
+              }
+            ]
+          }
+        },
+        {
+          "name": "close-left-sends-valid-postmessage",
+          "passed": true,
+          "details": {
+            "type": "close-eblocker-overlay-left",
+            "origin": "https://eblocker.box:13743",
+            "fromOverlayIframe": true,
+            "at": 1797604315702
+          }
+        },
+        {
+          "name": "close-left-moves-icon-left",
+          "passed": true,
+          "details": {
+            "iconLeftDisplay": "block",
+            "iconRightDisplay": "none"
+          }
+        },
+        {
+          "name": "overlay-click-sends-generic-close",
+          "passed": true,
+          "details": {
+            "type": "close-eblocker-overlay",
+            "origin": "https://eblocker.box:13743",
+            "fromOverlayIframe": true,
+            "at": 1797604316802
+          }
+        },
+        {
+          "name": "generic-close-hides-overlay",
+          "passed": true,
+          "details": {
+            "overlayDisplay": "none",
+            "iconLeftDisplay": "block",
+            "iconRightDisplay": "none"
+          }
+        },
+        {
+          "name": "pause-entry-present-in-iframe",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "pause-confirm-closes-parent-via-postmessage",
+          "passed": true,
+          "details": {
+            "message": {
+              "type": "close-eblocker-overlay",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604319541
+            },
+            "overlayDisplay": "none",
+            "iframePresent": false
+          }
+        },
+        {
+          "name": "pause-handoff-sets-device-pause",
+          "passed": true,
+          "details": {
+            "pausing": 297,
+            "pausingAllowed": true
+          }
+        },
+        {
+          "name": "dashboard-popup-shows-paused-card",
+          "passed": true,
+          "details": {
+            "pausedText": "Pause eBlocker paused for: - 5 MIN 4:58 + 5 MIN STOP PAUSE",
+            "stopButtonVisible": true
+          }
+        },
+        {
+          "name": "stop-pause-clears-backend-pause",
+          "passed": true,
+          "details": {
+            "pausing": 0,
+            "pausingAllowed": true
+          }
+        }
+      ],
+      "steps": {
+        "initial": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent eblocker-icon-right",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": []
+        },
+        "opened": {
+          "overlayDisplay": "block",
+          "iframePresent": true,
+          "iframeSrc": "https://eblocker.box:13743/controlbar/index.html#!/harness-https",
+          "iframeRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          },
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent eblocker-icon-right",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [],
+          "frameUrl": "https://eblocker.box:13743/controlbar/index.html#!/harness-https",
+          "entries": [
+            {
+              "label": "Dashboard",
+              "ariaLabel": "Dashboard",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 250,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Trackers",
+              "ariaLabel": "Trackers",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 338,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Ads",
+              "ariaLabel": "Ads",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 426,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "IP-Anon",
+              "ariaLabel": "IP-Anon",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 514,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Cloaking",
+              "ariaLabel": "Cloaking",
+              "ariaHaspopup": "menu",
+              "ariaExpanded": "false",
+              "disabledVisual": false,
+              "rect": {
+                "x": 602,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Pause",
+              "ariaLabel": "Pause",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 690,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Messages",
+              "ariaLabel": "Messages",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 778,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Settings",
+              "ariaLabel": "Settings",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 866,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            },
+            {
+              "label": "Help",
+              "ariaLabel": "Help",
+              "ariaHaspopup": null,
+              "ariaExpanded": null,
+              "disabledVisual": false,
+              "rect": {
+                "x": 954,
+                "y": 0,
+                "width": 88,
+                "height": 50
+              }
+            }
+          ]
+        },
+        "closedRight": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604313702
+            }
+          ]
+        },
+        "forgedParent": {
+          "overlayDisplay": "block",
+          "iframePresent": true,
+          "iframeSrc": "https://eblocker.box:13743/controlbar/index.html#!/harness-https",
+          "iframeRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          },
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604313702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604314783
+            }
+          ]
+        },
+        "forgedDecoy": {
+          "overlayDisplay": "block",
+          "iframePresent": true,
+          "iframeSrc": "https://eblocker.box:13743/controlbar/index.html#!/harness-https",
+          "iframeRect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 900
+          },
+          "iconRightDisplay": "block",
+          "iconLeftDisplay": "none",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent eblocker-icon-left",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604313702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604314783
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604315089
+            }
+          ]
+        },
+        "closedLeft": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604313702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604314783
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604315089
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604315702
+            }
+          ]
+        },
+        "closedGeneric": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604313702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604314783
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604315089
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604315702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604316802
+            }
+          ]
+        },
+        "pauseDialogShown": true,
+        "pauseFrameEnv": {
+          "href": "https://eblocker.box:13743/controlbar/index.html#!/harness-https",
+          "origin": "https://eblocker.box:13743",
+          "isSecureContext": true,
+          "storage": "ok"
+        },
+        "pauseDialogText": "Pause function for this device This will pause the eBlocker for this device and close the ControlBar. The eBlocker dashboard will be opened in a separate browser tab. From the dashboard, you can extend or end the pause at any time, as well as control other eBlocker functions. Do not show again CANCEL ACTIVATE PAUSE",
+        "pauseFrameHandoff": {
+          "raw": "present"
+        },
+        "afterPauseConfirm": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604313702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604314783
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604315089
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604315702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604316802
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604319541
+            }
+          ]
+        },
+        "final": {
+          "overlayDisplay": "none",
+          "iframePresent": false,
+          "iframeSrc": null,
+          "iframeRect": null,
+          "iconRightDisplay": "none",
+          "iconLeftDisplay": "block",
+          "iconRightClass": "eblocker-semitransparent",
+          "iconLeftClass": "eblocker-semitransparent",
+          "badgeText": "0",
+          "messageBadgeText": "",
+          "documentWidth": 1280,
+          "viewportWidth": 1280,
+          "messages": [
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604313702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604314783
+            },
+            {
+              "type": "close-eblocker-overlay-right",
+              "origin": "https://127.0.0.1:13644",
+              "fromOverlayIframe": false,
+              "at": 1797604315089
+            },
+            {
+              "type": "close-eblocker-overlay-left",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604315702
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604316802
+            },
+            {
+              "type": "close-eblocker-overlay",
+              "origin": "https://eblocker.box:13743",
+              "fromOverlayIframe": true,
+              "at": 1797604319541
+            }
+          ]
+        }
+      },
+      "screenshots": {
+        "closed": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/inlay-closed.png",
+        "open": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/inlay-open.png",
+        "closedRight": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/inlay-after-close-right.png",
+        "closedLeft": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/inlay-after-close-left.png",
+        "pauseDialog": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/inlay-pause-dialog.png",
+        "dashboardPaused": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/dashboard-paused-from-controlbar.png",
+        "dashboardAfterStop": "/var/lib/eblocker-vm/evidence/ui-fix/screenshots/interactive/https/dashboard-after-unpause.png"
+      },
+      "messages": [
+        {
+          "type": "close-eblocker-overlay-right",
+          "origin": "https://eblocker.box:13743",
+          "fromOverlayIframe": true,
+          "at": 1797604313702
+        },
+        {
+          "type": "close-eblocker-overlay",
+          "origin": "https://127.0.0.1:13644",
+          "fromOverlayIframe": false,
+          "at": 1797604314783
+        },
+        {
+          "type": "close-eblocker-overlay-right",
+          "origin": "https://127.0.0.1:13644",
+          "fromOverlayIframe": false,
+          "at": 1797604315089
+        },
+        {
+          "type": "close-eblocker-overlay-left",
+          "origin": "https://eblocker.box:13743",
+          "fromOverlayIframe": true,
+          "at": 1797604315702
+        },
+        {
+          "type": "close-eblocker-overlay",
+          "origin": "https://eblocker.box:13743",
+          "fromOverlayIframe": true,
+          "at": 1797604316802
+        },
+        {
+          "type": "close-eblocker-overlay",
+          "origin": "https://eblocker.box:13743",
+          "fromOverlayIframe": true,
+          "at": 1797604319541
+        }
+      ],
+      "console": {
+        "label": "inlay-parent-https",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      },
+      "popups": {
+        "pauseDashboard": {
+          "url": "https://eblocker.box:13743/dashboard/#!/main?anchor=PAUSE",
+          "loadedUrl": "https://eblocker.box:13743/dashboard/#!/main?anchor=PAUSE",
+          "title": "eBlocker Dashboard",
+          "pausedText": "Pause eBlocker paused for: - 5 MIN 4:58 + 5 MIN STOP PAUSE",
+          "stopButtonVisible": true,
+          "pauseStatusBeforeStop": {
+            "pausing": 297,
+            "pausingAllowed": true
+          },
+          "pauseStatusAfterStop": {
+            "pausing": 0,
+            "pausingAllowed": true
+          },
+          "afterStopText": "Pause PAUSE EBLOCKER FOR THIS DEVICE",
+          "console": {
+            "label": "popup-pause-https",
+            "consoleErrors": [],
+            "consoleWarnings": [],
+            "pageErrors": [],
+            "badResponses": [],
+            "failedRequests": [],
+            "cspViolations": []
+          }
+        }
+      },
+      "consoleUrlRewrites": [],
+      "popupConsole": {
+        "label": "popup-pause-https",
+        "consoleErrors": [],
+        "consoleWarnings": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    }
+  },
+  "controlbarDevice": {
+    "id": "device:a1b2c3d4e5f7",
+    "ipAddresses": [
+      "10.0.2.50"
+    ],
+    "filterMode": "AUTOMATIC",
+    "pauseDialogFlags": {
+      "dialogStatus": true,
+      "dialogStatusDoNotShowAgain": true
+    }
+  },
+  "dialogFlagsBefore": {
+    "showStatus": 200,
+    "doNotShowStatus": 200,
+    "dialogStatus": true,
+    "dialogStatusDoNotShowAgain": true
+  },
+  "dialogFlagsAfter": {
+    "showStatus": 200,
+    "doNotShowStatus": 200,
+    "dialogStatus": true,
+    "dialogStatusDoNotShowAgain": true
+  },
+  "finishedAt": "2026-12-18T14:32:01.302Z"
+}

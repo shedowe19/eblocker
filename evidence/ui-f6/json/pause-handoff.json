@@ -1,0 +1,125 @@
+{
+  "startedAt": "2026-12-18T16:10:00.708Z",
+  "topLevel": {
+    "checks": [
+      {
+        "name": "top-level-pause-sets-backend",
+        "passed": true,
+        "details": {
+          "pausing": 297,
+          "pausingAllowed": true
+        }
+      },
+      {
+        "name": "top-level-dashboard-shows-paused",
+        "passed": true,
+        "details": "Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE"
+      },
+      {
+        "name": "top-level-stop-clears-pause",
+        "passed": true,
+        "details": {
+          "pausing": 0,
+          "pausingAllowed": true
+        }
+      }
+    ],
+    "screenshots": {
+      "dialog": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/pause-handoff/top-level-pause-dialog.png"
+    },
+    "dialogShown": true,
+    "popupUrl": "http://127.0.0.1:13301/dashboard/#!/main?anchor=PAUSE",
+    "pauseCardText": "Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE",
+    "stopButtonVisible": true,
+    "statusAfterPause": {
+      "pausing": 297,
+      "pausingAllowed": true
+    },
+    "pausedScreenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/pause-handoff/top-level-paused-dashboard.png",
+    "statusAfterStop": {
+      "pausing": 0,
+      "pausingAllowed": true
+    },
+    "popupConsole": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "badResponses": []
+    },
+    "console": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "badResponses": []
+    }
+  },
+  "crossSiteHttp": {
+    "checks": [
+      {
+        "name": "cross-site-pause-handoff-reaches-dashboard",
+        "passed": true,
+        "details": {
+          "status": {
+            "pausing": 297,
+            "pausingAllowed": true
+          },
+          "popupUrl": "http://127.0.0.1:13301/dashboard/#!/main?anchor=PAUSE",
+          "pauseCard": "Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE",
+          "handoffInFrame": "present"
+        }
+      },
+      {
+        "name": "cross-site-dashboard-shows-paused-card",
+        "passed": true,
+        "details": "Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE"
+      }
+    ],
+    "screenshots": {
+      "dialog": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/pause-handoff/cross-site-pause-dialog.png"
+    },
+    "parentOrigin": "http://localhost:13201",
+    "frameOrigin": "http://127.0.0.1:13301",
+    "crossSite": true,
+    "handoffInFrame": "present",
+    "popupUrl": "http://127.0.0.1:13301/dashboard/#!/main?anchor=PAUSE",
+    "pauseCardText": "Pause eBlocker paused for: - 5 MIN 4:57 + 5 MIN STOP PAUSE",
+    "stopButtonVisible": true,
+    "statusAfterPause": {
+      "pausing": 297,
+      "pausingAllowed": true
+    },
+    "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/pause-handoff/cross-site-dashboard-without-pause.png",
+    "popupConsole": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "badResponses": []
+    },
+    "console": {
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "badResponses": []
+    }
+  },
+  "resetAfter": {
+    "pause": {
+      "pausing": 0,
+      "pausingAllowed": true
+    },
+    "flags": {
+      "show": true,
+      "doNotShow": true
+    }
+  },
+  "deviceId": "device:a1b2c3d4e5f7",
+  "flagsBeforeTopLevel": {
+    "show": true,
+    "doNotShow": true
+  },
+  "flagsBeforeCrossSite": {
+    "show": true,
+    "doNotShow": true
+  },
+  "finishedAt": "2026-12-18T16:10:08.311Z"
+}

@@ -1,0 +1,25 @@
+[visual] https desktop setup: ok https://10.0.17.90:3443/setup/
+[visual] https desktop advice: ok https://10.0.17.90:3443/advice/
+[visual] https desktop controlbar: ok https://10.0.17.90:3443/controlbar/
+[visual] https desktop dashboard: ok https://10.0.17.90:3443/dashboard/
+[visual] https desktop settings: ok https://10.0.17.90:3443/settings/#!/home/license
+[visual] https desktop admin-license: ok https://10.0.17.90:3443/settings/#!/home/license
+[visual] https desktop admin-devices: ok https://10.0.17.90:3443/settings/#!/devices/list
+[visual] https desktop admin-filter: ok https://10.0.17.90:3443/settings/#!/filter
+[visual] https desktop admin-system: ok https://10.0.17.90:3443/settings/#!/system
+[visual] https desktop admin-system-status: ok https://10.0.17.90:3443/settings/#!/system/status
+[visual] https desktop admin-system-backup: ok https://10.0.17.90:3443/settings/#!/system/backup
+[visual] https desktop admin-system-reset: ok https://10.0.17.90:3443/settings/#!/system/reset
+[visual] https mobile setup: ok https://10.0.17.90:3443/setup/
+[visual] https mobile advice: ok https://10.0.17.90:3443/advice/
+[visual] https mobile controlbar: ok https://10.0.17.90:3443/controlbar/
+[visual] https mobile dashboard: ok https://10.0.17.90:3443/dashboard/
+[visual] https mobile settings: ok https://10.0.17.90:3443/settings/#!/home/license
+[visual] https mobile admin-license: ok https://10.0.17.90:3443/settings/#!/home/license
+[visual] https mobile admin-devices: ok https://10.0.17.90:3443/settings/#!/devices/list
+[visual] https mobile admin-filter: ok https://10.0.17.90:3443/settings/#!/filter
+[visual] https mobile admin-system: ok https://10.0.17.90:3443/settings/#!/system
+[visual] https mobile admin-system-status: ok https://10.0.17.90:3443/settings/#!/system/status
+[visual] https mobile admin-system-backup: ok https://10.0.17.90:3443/settings/#!/system/backup
+[visual] https mobile admin-system-reset: ok https://10.0.17.90:3443/settings/#!/system/reset
+[visual] wrote /var/lib/eblocker-vm/evidence/proxmox-vm-106/json/https-visual.json (24 targets, 0 failed)

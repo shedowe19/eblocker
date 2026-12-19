@@ -1,0 +1,15 @@
+epoch_before 2 pw_exists 0
+initial_token {'appContext': 'ADMINCONSOLE', 'expiresOn': 1797604657, 'passwordRequired': False, 'token_present': True, 'claims': {'iss': 'https://10.0.2.15:3443', 'aud': 'https://10.0.2.15:3443', 'exp': 1797604657, 'iat': 1797601057, 'acx': 'ADMINCONSOLE', 'aut': True, 'tv': 2}}
+initial_token_devices 200 devices_count 5
+enable_p1 200 time_s 0.361 body 
+epoch_after_enable 3 pw_exists 1
+old_token_after_enable 401 error.token.invalid
+token_after_enable_passwordRequired True
+unauthenticated_token_on_devices 401 error.credentials.invalid
+login_p1 200 time_s 0.376 {'appContext': 'ADMINCONSOLE', 'expiresOn': 1797604658, 'passwordRequired': True, 'token_present': True, 'claims': {'iss': 'https://10.0.2.15:3443', 'aud': 'https://10.0.2.15:3443', 'exp': 1797604658, 'iat': 1797601058, 'acx': 'ADMINCONSOLE', 'aut': True, 'tv': 3}}
+get_device 200 VM Test Device True True
+put_device 200 body_type dict body {'id': 'device:a1b2c3d4e5f7', 'ipAddresses': ['10.0.2.50'], 'enabled': True, 'paused': False, 'useAnonymizationService': False, 'routeThroughTor': False, 'filterMode': 'AUTOMATIC', 'filterAdsEnabled':
+get_device_after 200 Backup Marker Device False False
+export_b1_status 200 time_s 0.207 warnings [] ref eblocker-config8805809011673622739.eblcfg
+download_b1 200 size 10410 sha256 ea08221e0fec8fedc689023d77f52045982d19af2a8edd891926a262f838117b
+ea08221e0fec8fedc689023d77f52045982d19af2a8edd891926a262f838117b  /tmp/opencode/lifecycle-work/sec/b1.eblcfg

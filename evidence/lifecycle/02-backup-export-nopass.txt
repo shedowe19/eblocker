@@ -1,0 +1,6 @@
+## export without password
+http=500 time=0.011936
+"adminconsole.config_backup.error.export_failure"
+## export with empty string password
+http=200 time=0.152521
+{"warnings":[],"configBackupReference":{"fileReference":"eblocker-config10432774293600077877.eblcfg","passwordRequired":true}}

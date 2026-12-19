@@ -1,0 +1,6 @@
+Configured eBlocker APT repository:
+  URL:      http://10.0.2.2:18090/eblocker
+  Key:      /etc/apt/keyrings/eblocker-apt.gpg
+  Sources:  /etc/apt/sources.list.d/eblocker-apt.list
+  Verified: InRelease signature OK (gpgv)
+Next step: sudo apt-get update

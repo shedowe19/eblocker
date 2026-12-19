@@ -1,0 +1,25 @@
+[Unit]
+Description=eBlocker ICAP server
+Before=multi-user.target
+Before=graphical.target
+After=network-online.target
+After=eblocker-reset.service
+After=redis-server.service
+After=arpread.service
+After=arpwrite.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=icapd
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=5min
+TimeoutStopSec=30s
+# keys/ssl is setgid proxy; group read is required for Squid and certvalidator
+UMask=0027
+ExecStart=/opt/eblocker-icap/bin/eblocker-icapserver.sh
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

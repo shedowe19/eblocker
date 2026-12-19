@@ -1,0 +1,626 @@
+# Local Signed APT Server for eBlocker Packages
+
+## Purpose
+
+This document describes the local, signed APT repository used to make the eBlocker
+`.deb` packages built in this workspace available to the Debian verification VM and
+to eBlocker's `apt-get`-based update tooling without touching public repositories.
+
+The repository is hosted on the QEMU host and served read-only by the dedicated
+container `eblocker-apt-server`. The main VM (`eblocker-vm`) is configured as an APT
+client via the QEMU user-network host alias `10.0.2.2`.
+
+The setup is intended for local development and integration testing. Do not expose
+it to untrusted networks; see [Security and operations](#security-and-operations).
+
+## Architecture
+
+```
+/var/lib/eblocker-vm/debs/*.deb
+        |
+        | tools/apt-server/publish.sh (dpkg-scanpackages, apt-ftparchive, gpg, gpgv)
+        v
+/var/lib/eblocker-apt/repo/          (bind-mounted read-only into the container)
+        |
+        | docker container "eblocker-apt-server" (nginx:alpine)
+        | 0.0.0.0:18090 -> container:80, restart policy: unless-stopped
+        v
+http://127.0.0.1:18090/eblocker/     (host)
+http://10.0.17.83:18090/eblocker/    (LAN / reverse-proxy backend)
+https://apt-eblocker.clawsucht.eu/   (reverse proxy -> 10.0.17.83:18090)
+http://10.0.2.2:18090/eblocker/      (QEMU guest via slirp host alias)
+        ^
+        | /etc/apt/sources.list.d/eblocker-apt.list
+        | signed-by=/etc/apt/keyrings/eblocker-apt.gpg
+        |
+eblocker-vm (Debian 12 apt client)
+```
+
+- **Repository directory:** `/var/lib/eblocker-apt/repo`
+- **Signing key directory:** `/var/lib/eblocker-apt/keys` (mode `0700`)
+- **Default `.deb` source:** `/var/lib/eblocker-vm/debs`
+- **Host port:** TCP `18090`; current deployment binds `0.0.0.0` (the script
+  default remains `127.0.0.1` for local-only setups; use
+  `EBLOCKER_APT_BIND=0.0.0.0 EBLOCKER_APT_PORT=18090` for LAN/VM/reverse-proxy
+  access and restrict access by firewall/reverse proxy)
+- **Port choice:** Port `18080` is intentionally left free because
+  `DefaultHttpUrlConnectionBuilderTest` in `eblocker-certificate-validator` binds
+  `127.0.0.1:18080`. `publish.sh` does not listen on a port; `setup-server.sh` and
+  `configure-client.sh` default to `18090`.
+- **Container:** `eblocker-apt-server`, image `nginx:alpine`
+- **Container mounts (both read-only):**
+  - `/var/lib/eblocker-apt/repo` -> `/usr/share/nginx/html/eblocker`
+  - `tools/apt-server/nginx.conf` -> `/etc/nginx/conf.d/default.conf`
+- **Restart policy:** `unless-stopped`
+- **Health check:** `wget` request for `/eblocker/dists/stable/InRelease` inside the container
+- **Directory browsing:** `http://<host>:18090/` redirects (`302`) to `/eblocker/`
+  and shows an HTML index of the signed repository (`dists/`, `pool/`,
+  `eblocker-apt.asc`, `eblocker-apt.gpg`); `/eblocker` redirects (`301`) to
+  `/eblocker/`. There is no nginx welcome page and nothing outside the mounted
+  repository is served.
+
+Binding to `127.0.0.1` works for the QEMU guest: `10.0.2.2` in user-mode networking is
+translated to the host loopback interface. For access from the LAN, the reverse proxy
+(`https://apt-eblocker.clawsucht.eu/` -> `10.0.17.138` -> `10.0.17.83:18090`) and
+non-loopback host address, bind to all interfaces explicitly and restrict access by
+firewall:
+
+```bash
+sudo EBLOCKER_APT_BIND=0.0.0.0 EBLOCKER_APT_PORT=18090 tools/apt-server/setup-server.sh
+```
+
+## Repository Layout and Signing Key
+
+Published layout:
+
+```
+/var/lib/eblocker-apt/repo/
+├── eblocker-apt.gpg                 # binary public keyring (for APT clients)
+├── eblocker-apt.asc                 # ASCII-armored public key
+├── pool/main/*.deb                  # original package files, bytes unchanged
+└── dists/stable/
+    ├── InRelease                    # clearsigned Release (APT's primary file)
+    ├── Release.gpg                  # armored detached signature of Release
+    ├── Release                      # checksums for Packages and Packages.gz
+    └── main/binary-amd64/
+        ├── Packages
+        └── Packages.gz
+```
+
+The repository metadata is generated for architecture `amd64`; `dpkg-scanpackages
+--arch amd64` includes both `amd64` and `Architecture: all` packages.
+
+### Signing key
+
+The dedicated repository signing key is kept outside the document root:
+
+| Item | Path | Mode |
+| --- | --- | --- |
+| Key directory | `/var/lib/eblocker-apt/keys` | `0700` |
+| Private key (ASCII-armored secret key) | `/var/lib/eblocker-apt/keys/eblocker-apt-private.asc` | `0600` |
+| Public key (ASCII-armored) | `/var/lib/eblocker-apt/keys/eblocker-apt-public.asc` | `0644` |
+| Public keyring (binary, used by APT and `gpgv`) | `/var/lib/eblocker-apt/keys/eblocker-apt.gpg` | `0644` |
+| Fingerprint | `/var/lib/eblocker-apt/keys/fingerprint` | `0644` |
+| Public key served by the repository | `/var/lib/eblocker-apt/repo/eblocker-apt.gpg` | `0644` |
+
+Current public key details:
+
+- **Fingerprint:** `28196AD226A85F18512B06D26C9CD2931A932182`
+- **User ID:** `eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>`
+- **Public key URL:** `http://10.0.2.2:18090/eblocker/eblocker-apt.gpg`
+- **Public keyring SHA-256:** `69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa`
+
+The key is passphrase-less so `publish.sh` can sign non-interactively; it is
+protected by filesystem permissions (`0700` directory, `0600` private key). Only the
+public keyring and armored public key are copied into the repository. The private
+key must never be placed in the repository, documentation, logs, or chat output.
+
+### Package set and APT version metadata
+
+The repository publishes all eight packages currently present in
+`/var/lib/eblocker-vm/debs`:
+
+| Package | APT version | Architecture | SHA-256 (matches `SHA256SUMS`) |
+| --- | --- | --- | --- |
+| `eblocker-baseconfig` | `4.1.2.20261218170058` | `all` | `995854f0c2d83b807ee70279d3a230440335cbce9cd84a066a608bd54e26e7c9` |
+| `eblocker-certificate-validator` | `4.1.2.20261218170058` | `all` | `865bcd978a0486d980b1a56d30b0141e4bf5c1fee4ae6301281a2128d65e2faf` |
+| `eblocker-coredns` | `0.9-3` | `amd64` | `ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4` |
+| `eblocker-icapserver` | `4.1.2.20261218170058` | `all` | `d57d54dbc9149a7b19859138427894be2812e599496999dd161b01f17d372a56` |
+| `eblocker-network-tools` | `2.4.4` | `amd64` | `b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899` |
+| `eblocker-squid` | `7.2-2` | `amd64` | `572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4` |
+| `eblocker-squid-common` | `7.2-2` | `all` | `c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7` |
+| `eblocker-ui` | `4.1.2.20261218170058` | `all` | `c1b281b9cab08baf0d3ec122136b7fed1bc813fa4b98a2a96316c39672f07aad` |
+
+**Build-qualified package version (resolved):** Previously the jdeb control files
+said `Version: 4.1.2` while filenames carried the build timestamp, and `publish.sh`
+had to rewrite `Version` in the `Packages` index. That discrepancy is fixed at the
+packaging source: `eblocker-parent` defines `build.timestamp=${maven.build.timestamp}`,
+all four control templates use `Version: [[version]].[[build.timestamp]]`, and jdeb
+substitutes the same reactor timestamp used in the `.deb` filenames. A clean build now
+produces `dpkg-deb -f <deb> Version` == filename version == `4.1.2.<timestamp>`
+(`4.1.2.20261218170058` for the final build) for all four application packages.
+`publish.sh` no longer rewrites versions: it validates every staged `.deb` so control
+`Package`/`Version` match the filename, and fails on mismatch. The
+`eblocker-icapserver` dependency remains `eblocker-certificate-validator (>= 1.10)`,
+which is satisfied by `4.1.2.20261218170058` (`4.1.2... > 1.10`). APT, `dpkg` and
+filenames now agree, and installed package versions are build-qualified.
+
+## Scripts
+
+All scripts are executable Bash scripts under `tools/apt-server/` and pass `bash -n`
+and `shellcheck`.
+
+### `setup-server.sh`
+
+Creates the key directory and a new RSA-4096 signing key if no private key exists,
+publishes the repository, pulls `nginx:alpine` if needed, and (re)creates the
+`eblocker-apt-server` container. It verifies that the nginx configuration
+(`EBLOCKER_APT_NGINX_CONF`, default `tools/apt-server/nginx.conf` next to the
+script) exists and is readable before replacing the container, and mounts it
+read-only at `/etc/nginx/conf.d/default.conf`. Re-running it reuses the existing
+signing key; it only replaces the `eblocker-apt-server` container and never
+touches other containers.
+
+```bash
+sudo tools/apt-server/setup-server.sh
+# current deployment (LAN/VM/reverse proxy, port 18090):
+sudo EBLOCKER_APT_BIND=0.0.0.0 EBLOCKER_APT_PORT=18090 \
+  bash tools/apt-server/setup-server.sh
+```
+
+Environment overrides include `EBLOCKER_APT_BIND`, `EBLOCKER_APT_PORT`,
+`EBLOCKER_APT_NGINX_CONF`, `EBLOCKER_APT_SOURCE_DIR`, `EBLOCKER_APT_BASE`,
+`EBLOCKER_APT_KEYS_DIR`, `EBLOCKER_APT_REPO_DIR`, `EBLOCKER_APT_CONTAINER_NAME`,
+and `EBLOCKER_APT_IMAGE`. Run with `--help` for the full list.
+
+### `nginx.conf` (directory listing)
+
+`tools/apt-server/nginx.conf` replaces the default nginx server configuration in the
+container. It listens on port 80 with `root /usr/share/nginx/html` (the repository is
+mounted at `/usr/share/nginx/html/eblocker`), enables `charset utf-8`,
+`autoindex on`, `autoindex_exact_size off` and `autoindex_localtime on`, and sets
+`absolute_redirect off` so redirects stay relative behind ports and reverse proxies.
+`/` returns `302 /eblocker/`, `/eblocker` returns `301 /eblocker/`, `/eblocker/`
+serves files and the directory index, and every other path returns `404` (no nginx
+default welcome/50x page, no listing outside the repository). The healthcheck
+`/eblocker/dists/stable/InRelease` is unaffected. `publish.sh` and the repository
+layout are unchanged; re-running `setup-server.sh` replaces the container with the
+same read-only mounts and configuration.
+
+### `publish.sh`
+
+Rebuilds and signs the repository from a source directory. The default source is
+`/var/lib/eblocker-vm/debs`; the first positional argument or
+`EBLOCKER_APT_SOURCE_DIR` overrides it.
+
+```bash
+sudo tools/apt-server/publish.sh
+sudo tools/apt-server/publish.sh /path/to/debs
+```
+
+Behavior:
+
+- Acquires an exclusive lock on `/var/lib/eblocker-apt/.publish.lock`.
+- Stages into a temporary directory under `/var/lib/eblocker-apt`, copies every
+  top-level `*.deb` from the source directory into `pool/main/`, and preserves
+  original file bytes.
+- Default mode (`EBLOCKER_APT_KEEP_OLD=0`) replaces the repository snapshot with
+  the current source directory contents. Set `EBLOCKER_APT_KEEP_OLD=1` to retain
+  existing pool packages that are not in the source directory (same-named files are
+  replaced).
+- Validates that every staged `.deb` has filename format
+  `<package>_<version>_<architecture>.deb` and that `dpkg-deb -f` reports the same
+  `Package` and `Version`; metadata mismatches abort publication instead of being
+  rewritten.
+- Generates `Packages` with `dpkg-scanpackages --arch amd64` and `Packages.gz`
+  deterministically, then rejects duplicate `Package`/`Version`/`Architecture`
+  entries.
+- Generates `Release` with `apt-ftparchive release` (SHA-256/SHA-1/MD5 sums), signs
+  `InRelease` (clearsign) and `Release.gpg` (armored detached signature) with the
+  dedicated key using SHA-256, and verifies both signatures with `gpgv` against the
+  public keyring before publishing.
+- Copies only `eblocker-apt.gpg` and `eblocker-apt.asc` (public key material) into
+  the repository.
+- Synchronizes files into the existing `/var/lib/eblocker-apt/repo` directory in
+  place and makes them world-readable. The directory inode and the running
+  container's read-only mount stay valid; no container restart is needed after a
+  republish.
+- Idempotent: republishing the same source yields identical `Packages` and
+  `Packages.gz` content and no duplicate entries (the Release date/signature changes
+  on each republish, as usual for APT repositories).
+
+`publish.sh` prints the signing key fingerprint and a table of package name,
+version, architecture, and SHA-256. It never prints private key material and refuses
+to run if the private key mode is not `0600` or `0400`.
+
+### `configure-client.sh`
+
+Run as root on the Debian client. It downloads the public key from
+`<BASE_URL>/eblocker-apt.gpg` (or accepts `--key-file`), downloads
+`dists/stable/InRelease`, verifies the signature with `gpgv` before changing APT
+configuration, installs the keyring at `/etc/apt/keyrings/eblocker-apt.gpg`, and
+writes `/etc/apt/sources.list.d/eblocker-apt.list` with `signed-by=...`.
+
+Default base URL: `http://10.0.2.2:18090/eblocker` (override with `--url`,
+`EBLOCKER_APT_URL`, or a positional URL). No secrets are required.
+
+From the host, configure the main VM over SSH:
+
+```bash
+tools/vm/eblocker-vm.sh ssh \
+  'sudo -n bash -s -- --url http://10.0.2.2:18090/eblocker' \
+  < tools/apt-server/configure-client.sh
+```
+
+On a client where the script is already present:
+
+```bash
+sudo tools/apt-server/configure-client.sh --url http://10.0.2.2:18090/eblocker
+sudo apt-get update
+```
+
+The script only manages `/etc/apt/keyrings/eblocker-apt.gpg` and
+`/etc/apt/sources.list.d/eblocker-apt.list`; it does not install or upgrade packages.
+
+## Publishing New Builds
+
+After building new application packages and copying them (together with an updated
+`SHA256SUMS`) to `/var/lib/eblocker-vm/debs`:
+
+```bash
+# 1. Rebuild, sign, verify, and publish in place
+sudo tools/apt-server/publish.sh
+
+# 2. Optional: verify the signatures directly on the host
+gpgv --keyring /var/lib/eblocker-apt/keys/eblocker-apt.gpg \
+  /var/lib/eblocker-apt/repo/dists/stable/InRelease
+gpgv --keyring /var/lib/eblocker-apt/keys/eblocker-apt.gpg \
+  /var/lib/eblocker-apt/repo/dists/stable/Release.gpg \
+  /var/lib/eblocker-apt/repo/dists/stable/Release
+
+# 3. Refresh the VM's package lists (read-only with respect to installed packages)
+tools/vm/eblocker-vm.sh ssh 'sudo -n apt-get update'
+
+# 4. Inspect the available version
+tools/vm/eblocker-vm.sh ssh 'apt-cache policy eblocker-ui'
+```
+
+The running container sees the updated files immediately. If the source directory
+still contains older `.deb` files, they remain available as additional versions; if
+it contains only the new build, the snapshot mode removes old versions. Use
+`EBLOCKER_APT_KEEP_OLD=1` when the source directory holds only the new build but old
+versions must remain published.
+
+## Update Flow on the Appliance
+
+1. Build and copy the new `.deb` packages into `/var/lib/eblocker-vm/debs`.
+2. Run `sudo tools/apt-server/publish.sh` and confirm the summary and `gpgv` checks.
+3. Run `sudo apt-get update` on the VM (or let eBlocker's updater scripts run it).
+4. Check `apt-cache policy <package>` for the expected candidate from
+   `http://10.0.2.2:18090/eblocker stable/main amd64 Packages`.
+5. Perform the actual install/upgrade only when intended, for example via the
+   eBlocker update flow or `sudo apt-get install --reinstall eblocker-ui`.
+   For a dry run, use
+   `apt-get install --download-only -y eblocker-ui` (or `apt-get download eblocker-ui`
+   in a temporary directory) and remove the downloaded files afterwards.
+
+The eBlocker update scripts (`updates-check.sh`, `updates-download.sh`,
+`install-eblocker-updates.sh`) call `apt-get update` / `dist-upgrade`. With the local
+source configured, APT resolves packages from this repository. In the final
+integration the persistent main VM and a fresh clone were upgraded via a normal
+`apt-get update` + `apt-get install -y` of the four application packages; APT
+reported the build-qualified version and subsequent `apt-get --just-print
+dist-upgrade` reported `0 upgraded`. The complete UI-driven check/update/reboot flow
+through `eblocker-updater.service` against this repository was additionally verified
+on a fresh clone with a newer test build; see the final integration section below.
+
+## Verification
+
+The evidence from setup and testing is stored under
+`/var/lib/eblocker-vm/evidence/apt-server/`:
+
+- `00-vm-state-before.txt`, `17-vm-state-after.txt`, `18-vm-state-diff.txt`:
+  package versions, unit states, license files, token epoch, fallback product, and
+  test device state before/after (unchanged).
+- `02-repo-structure.txt`, `03-Release.txt`, `04-InRelease.txt`, `05-Packages.txt`,
+  `06-key-info.txt`, `07-gpgv-verify.txt`: repository structure and public metadata
+  (no private keys).
+- `08-packages-sha256-compare.txt`: all eight package entries and comparison with
+  `/var/lib/eblocker-vm/debs/SHA256SUMS`.
+- `09-republish.log`, `10-repo-public-only.txt`: idempotent republish and check that
+  the repository contains no private key material.
+- `11-restart-policy-test.txt`: `unless-stopped` restart policy and automatic restart
+  after an in-container nginx exit.
+- `12-vm-configure-client.log`, `13-vm-sources-configured.txt`:
+  `configure-client.sh` run on the VM and resulting APT files.
+- `14-vm-apt-get-update.log`, `15-vm-apt-cache-policy.txt`: VM `apt-get update`
+  (`Exit 0`) and `apt-cache policy` (per-track stage candidate
+  `4.1.2.20261218161713`; final integrated candidate is
+  `4.1.2.20261218170058`, see final integration verification above).
+- `16-vm-download-and-sha256.txt`: `apt-get download eblocker-ui`, matching SHA-256
+  against `SHA256SUMS`, and cleanup of the temporary download.
+- `19-setup-rerun.log`: rerun of `setup-server.sh` reusing the same signing key.
+- `20-container-status.txt`, `21-container-logs.txt`, `22-vm-curl.txt`:
+  final container state/logs and HTTP checks from inside the VM.
+- `23-shell-checks.txt`: `bash -n` and `shellcheck` results for the scripts.
+- `24-port-18080-free.txt`, `25-vm-ssh-check.txt`: proof that port `18080` is free
+  and bindable while `18090` is served by the APT container, and that VM SSH access
+  and the configured VM source use `10.0.2.2:18090`.
+- `archive-port-18080/`: superseded evidence from the initial `18080` setup,
+  retained for history; all current evidence uses port `18090`.
+
+Useful manual checks:
+
+```bash
+# Host side
+gpgv --keyring /var/lib/eblocker-apt/keys/eblocker-apt.gpg \
+  /var/lib/eblocker-apt/repo/dists/stable/InRelease
+docker ps --filter 'name=^/eblocker-apt-server$'
+docker inspect eblocker-apt-server \
+  --format 'RestartPolicy={{.HostConfig.RestartPolicy.Name}} Health={{.State.Health.Status}}'
+
+# Guest side
+tools/vm/eblocker-vm.sh ssh \
+  'curl -fsS http://10.0.2.2:18090/eblocker/dists/stable/InRelease | head -5'
+tools/vm/eblocker-vm.sh ssh \
+  'curl -fsS http://10.0.2.2:18090/eblocker/dists/stable/main/binary-amd64/Packages | grep -c "^Package:"'
+```
+
+## Security and Operations
+
+### Container operations
+
+```bash
+docker ps --filter 'name=^/eblocker-apt-server$'
+docker logs eblocker-apt-server
+docker restart eblocker-apt-server
+docker inspect eblocker-apt-server
+```
+
+- The container uses `--restart unless-stopped`. An unexpected exit (for example an
+  nginx crash or a Docker daemon restart) is restarted automatically, provided the
+  Docker service is enabled at boot. This was verified by terminating nginx inside
+  the container (`RestartCount` increased and the health check returned to healthy).
+- An explicit `docker stop eblocker-apt-server` or `docker kill eblocker-apt-server`
+  marks the container as manually stopped; Docker does not auto-start it afterwards
+  under `unless-stopped`. Start it with `docker start eblocker-apt-server` or
+  `sudo tools/apt-server/setup-server.sh`.
+- Re-running `setup-server.sh` replaces only `eblocker-apt-server`; it does not touch
+  other containers, ports, or the VM.
+- The repository is mounted read-only inside the container. The signing key
+  directory is not mounted. Nginx only serves static files; no uploads or dynamic
+  content exist.
+
+### Re-publishing
+
+Just run `sudo tools/apt-server/publish.sh`. The lock prevents concurrent publishes.
+No container restart is needed because `publish.sh` updates the existing repository
+directory in place. If a publish fails before the final sync, the previously
+published repository remains untouched.
+
+### Key rotation
+
+`setup-server.sh` keeps an existing key. To rotate the signing key:
+
+1. Move the old key directory aside (it contains private key material; keep it
+   mode `0700`/`0600` or destroy it securely once clients are migrated):
+   ```bash
+   sudo mv /var/lib/eblocker-apt/keys \
+     "/var/lib/eblocker-apt/keys.old-$(date +%Y%m%d%H%M%S)"
+   ```
+   The setup script refuses to mix public material with a missing private key, so
+   move the whole directory, not just the private key file.
+2. Run `sudo tools/apt-server/setup-server.sh`. This generates a new RSA-4096 key,
+   republishes `InRelease`/`Release.gpg`/the public key in the repository, and
+   recreates the container. The new fingerprint is printed.
+3. Re-run `configure-client.sh` on every client so that
+   `/etc/apt/keyrings/eblocker-apt.gpg` receives the new public key. Clients using
+   the old key will reject `apt-get update` until reconfigured.
+4. Run `sudo apt-get update` on each client and verify `gpgv`.
+5. Delete the old key directory when it is no longer needed; never copy it into the
+   repository or evidence directory.
+
+Back up `/var/lib/eblocker-apt/keys/eblocker-apt-private.asc` only to a protected
+location (mode `0600`). Losing it means a key rotation is required.
+
+### Security notes
+
+- **Local HTTP only:** The server uses unauthenticated plain HTTP on port `18090`,
+  bound to `127.0.0.1` and reachable from the QEMU guest through the slirp alias
+  `10.0.2.2`. This is intended only for the local QEMU development network. Do not
+  expose the port to a LAN or the public internet.
+- **Production use:** Put the repository behind TLS (HTTPS reverse proxy) and
+  appropriate network access controls. Consider a passphrase-protected key in a
+  restricted signer or HSM instead of a passphrase-less key on disk. APT metadata is
+  signed and package hashes are verified, but HTTP does not protect against traffic
+  observation or denial of service.
+- **Key handling:** Private key files are mode `0600` in a `0700` directory; the
+  repository contains only public keys. Scripts pass `--batch --no-tty
+  --pinentry-mode loopback --passphrase ''` to `gpg` so signing fails fast instead of
+  prompting if a key unexpectedly requires a passphrase.
+- **Evidence/repository hygiene:** No private keys, tokens, or credentials belong in
+  the repository, docs, logs, or evidence. Evidence contains only public metadata and
+  verification output.
+
+## Final integration verification (2026-12-18)
+
+Final package set: `4.1.2.20261218170058` (all four application `.deb` files have
+matching control `Version`, filename version and APT `Packages` version). Evidence:
+`/var/lib/eblocker-vm/evidence/final-all/`.
+
+- **Publish/verify:** `tools/apt-server/publish.sh /var/lib/eblocker-vm/debs` exited 0
+  (`logs/apt-publish.log`). `InRelease` verifies with `gpgv` against the repository
+  keyring (`28196AD226A85F18512B06D26C9CD2931A932182`), `Packages` lists all eight
+  packages with final versions and hashes, repository pool files are byte-identical
+  to `/var/lib/eblocker-vm/debs` and match `SHA256SUMS`. Container
+  `eblocker-apt-server` is running/healthy on `127.0.0.1:18090`; port `18080` remains
+  free; `publish.sh` validates control metadata against filenames and no longer
+  rewrites versions.
+- **Main VM upgrade via APT:** `apt-get update` + `apt-get install -y
+  eblocker-baseconfig eblocker-certificate-validator eblocker-icapserver eblocker-ui`
+  exited 0 (`main-vm/02-apt-upgrade.log`); installed versions are now
+  `4.1.2.20261218170058` and `apt-cache policy` shows installed == candidate ==
+  `4.1.2.20261218170058` for all four. A subsequent `apt-get update` and
+  `apt-get --just-print dist-upgrade` showed `0 upgraded, 0 newly installed`
+  (`main-vm/04-post-upgrade-services-logs.txt`). All units active/0 failed, HTTP/HTTPS
+  `/settings/` and `/setup/` 200, local license/FAMLFT/localMode active, epoch 2,
+  `VM Test Device` and secrets/JKS/CA/JWT hashes preserved; Playwright E2E 21/21 and
+  focused license UI checks 18/18 passed.
+- **Fresh clone APT client:** `configure-client.sh --url http://10.0.2.2:18090/eblocker`
+  verified `InRelease` with `gpgv`; `apt-cache policy` showed candidate
+  `4.1.2.20261218170058`; `apt-get download eblocker-ui` produced SHA-256
+  `c1b281b9cab08baf0d3ec122136b7fed1bc813fa4b98a2a96316c39672f07aad` matching
+  `SHA256SUMS`; `apt-get install -y` of the four application packages upgraded the
+  clone from the frozen baseline `4.1.2` to `4.1.2.20261218170058` exit 0; subsequent
+  `apt-get --just-print dist-upgrade` reported `0 upgraded` (`clone/02`–`06`, `13`).
+- **Complete UI-driven update flow (test build on fresh clone):** verified with a
+  test-only clean build `4.1.2.20261218172423` (same source HEAD `c0ee3e62`,
+  Java 17 class major 61, all four control versions == filenames; final release
+  remains `4.1.2.20261218170058`). The 4 test app debs plus the 4 unchanged external
+  debs were published from `/var/lib/eblocker-vm/update-test/debs` (gpgv OK, 8
+  packages, candidates `4.1.2.20261218172423`; old `4.1.2.20261218170058` no longer
+  candidate). A fresh KVM clone was brought to installed `4.1.2.20261218170058` with
+  candidate `4.1.2.20261218172423`, `setupRequired=false`, `OK_UNREGISTERED`/`FAMLFT`/
+  `localMode=true`, password disabled, token epoch 2, `VM Test Device` and captured
+  secret/JKS/CA/JWT/truststore hashes. In Settings → `/settings/#!/home/update`
+  (Playwright/Chromium over SSH tunnel) the page showed OS `4.1.2`, local license
+  state and automatic updates enabled; **Check now** returned `updatesAvailable=true`
+  with `updateablePackages` = `eblocker-baseconfig`, `eblocker-certificate-validator`,
+  `eblocker-icapserver`, `eblocker-ui` (UI `UPDATE NOW` + `4 updates available`);
+  **Update now** opened the confirmation dialog and **Start update** moved the UI to
+  standby/updating (`Updates are in progress: 5%`). Remote/host monitors observed
+  `eblocker-updater.service` active with `/run/reboot-required` created by the
+  icapserver postinst ("Service eblocker-updater is running. Requesting reboot."),
+  then `eblocker-reboot.service` activating and a real reboot: boot ID changed
+  `2811481d-5a06-415a-9c82-1439ef8e1f7f` → `6a56c962-8097-4a0e-a4d1-0ad1f5588f53`,
+  HTTP down 18:27:35.509 / back 200 18:28:01.235 (downtime **25.73 s**).
+  `/var/log/eblocker/install-eblocker-updates.log` (3706 bytes) shows `apt-get update`
+  from `http://10.0.2.2:18090/eblocker` and `dist-upgrade` upgrading the four packages
+  from `4.1.2.20261218170058` to `4.1.2.20261218172423`; errors log **0 bytes**.
+  Post-reboot: all four packages `4.1.2.20261218172423`, `apt-get --just-print
+  dist-upgrade` **0 upgraded**, `/run/reboot-required` absent, `eblocker-updater` and
+  `eblocker-reboot` inactive/dead, all other units active/0 failed, HTTP/HTTPS
+  `/settings/` and `/setup/` 200, local license/OK_UNREGISTERED/FAMLFT/localMode and
+  `VM Test Device` preserved, passwordRequired=false, epoch 2, all key/JKS/CA/JWT/
+  truststore hashes byte-identical, new UI asset hash
+  `bfb81822c1abd782d60fe9c2b0f275ccc1544e3730471da938bf40011c7ced10`; icapserver
+  journal after reboot had no errors/warnings/license/cloud entries. Post-reboot
+  Playwright UI: **Check now** → `No updates available`, API `updatesAvailable=false`,
+  empty package list, no page/console/CSP/asset/HTTP errors (16/16 checks); clone
+  Playwright E2E passed **21/21**. The repository was then reset to
+  `/var/lib/eblocker-vm/debs` (gpgv OK, 8 packages, candidates
+  `4.1.2.20261218170058`, pool matches `SHA256SUMS`); main VM `apt-get update` +
+  `--just-print dist-upgrade` showed **0 upgraded**, units/state unchanged. Clone,
+  overlay, tunnel and `/var/lib/eblocker-vm/update-test` were removed afterwards.
+  Evidence: `/var/lib/eblocker-vm/evidence/update-flow/` (`pre-post/`, `ui/`,
+  `logs/`, `clone/`, `main-vm/`, `scripts/`).
+- **Directory listing / persistent nginx config (fresh verification):**
+  `tools/apt-server/nginx.conf` added and mounted read-only at
+  `/etc/nginx/conf.d/default.conf`; `EBLOCKER_APT_BIND=0.0.0.0
+  EBLOCKER_APT_PORT=18090 bash tools/apt-server/setup-server.sh` ran successfully
+  and was repeated (idempotent container replacement, same mounts, ports
+  `0.0.0.0:18090->80`, restart `unless-stopped`, healthy).
+  Direct checks: `/` → `302 Location: /eblocker/` (relative; also correct behind
+  port/reverse proxy), `/eblocker` → `301 Location: /eblocker/`, `/eblocker/` →
+  `200 text/html; charset=utf-8` autoindex listing with `dists/`, `pool/`,
+  `eblocker-apt.asc`, `eblocker-apt.gpg`; no "Welcome to nginx"; `/index.html`,
+  `/50x.html`, `/etc/passwd`, `/eblocker/index.html` and `/eblocker/../...`
+  return `404`; `InRelease`, `Packages`, `eblocker-apt.gpg` and pool `.deb` return
+  `200`; healthcheck remains 200. Repo content unchanged: `gpgv` OK, 8 packages,
+  app candidates `4.1.2.20261218170058`, pool bytes match `SHA256SUMS`.
+  Reverse proxy check with temporary `/etc/hosts` entry
+  `10.0.17.138 apt-eblocker.clawsucht.eu` (removed afterwards; `/etc/hosts`
+  restored byte-identically): `https://apt-eblocker.clawsucht.eu/` →
+  `302 /eblocker/`, `-L` listing with all four entries, `/eblocker/` 200,
+  `/eblocker/eblocker-apt.gpg` and InRelease 200, no welcome page; `gpgv` of
+  fetched InRelease OK. Isolated APT test (temporary state/config, system APT
+  sources untouched) against `https://apt-eblocker.clawsucht.eu/eblocker`:
+  `apt-get update` exit 0 (InRelease/Packages fetched, signature OK),
+  `apt-cache policy eblocker-ui` candidate `4.1.2.20261218170058`,
+  `apt-get -s install eblocker-ui` selects `4.1.2.20261218170058`. Host direct
+  `http://10.0.17.83:18090/eblocker` and `http://10.0.17.83:18090/` listing
+  work (`200` after redirect). Main VM: `curl` and `wget` InRelease 200, `/` →
+  `302 /eblocker/`, listing markers present, `apt-get update` OK,
+  `apt-cache policy eblocker-ui` installed == candidate `4.1.2.20261218170058`,
+  `apt-get --just-print dist-upgrade` 0 upgraded, units active/0 failed.
+  Evidence: `/var/lib/eblocker-vm/evidence/apt-server/26`–`34-*.log`/`*.txt`.
+
+## 2026-12-19: eblocker-lists package, LAN-IP APT URL and automatic list refresh
+
+The repository now also carries the **`eblocker-lists`** package
+(`3.1.0~daily+<timestamp>_all.deb`, built from the sibling
+`../eblocker-lists` checkout) with the current public filter lists:
+
+* EasyList (`easylist.txt`, `easylistgermany.txt`), EasyPrivacy,
+  EasyList Cookie / Fanboy Cookie Monster, DuckDuckGo Tracker Radar
+  (`ddgtr.txt`) and uBlock Origin filters (`ubofilters.txt`);
+* eBlocker CSV rules (`eblocker-filter.txt`, `tracking-redirect.txt`);
+* parental-control domain lists compiled to
+  `lists/squidblacklist.org/*.filter`/`*.bloom` plus
+  `lists/parentalcontrol-filter.json` (misc, gambling, gaming, music,
+  porn, social media, video, piracy, fragFINN whitelist, ads, trackers,
+  top-level parental/ads-trackers bloom filters);
+* malware URL list (`lists/malware-urls.json`) and malware IP/port sets
+  (`lists/malware-ip-ports.json`, `lists/malware-ip6-ports.json`);
+* intermediate CA list (`lists/intermediate.pem`), uBlock scriptlets
+  (`scriptlets/*.js`), `appModules.json` and
+  `parentalcontrol-search-engines.json`.
+
+Proprietary lists (MalwarePatrol, BPjM, URLhaus) require API keys and are
+not included (`includeProprietaryLists=false`); BPjM stays an empty
+optional list.
+
+**Build and publish helper:** `tools/apt-server/refresh-eblocker-lists.sh`
+runs `mvn -s settings.xml -B -Pupdate-lists -DskipTests clean package` in
+`$EBLOCKER_LISTS_DIR` (default sibling `../eblocker-lists`, with
+`JAVA_TOOL_OPTIONS` raising the TLS chain limit and forcing IPv4 and an
+HTTP download cache under `/var/cache/eblocker-lists-build`), normalises
+the jdeb filename to the Debian version (`~daily+<timestamp>`), replaces
+the previous `eblocker-lists` package in `/var/lib/eblocker-vm/debs`,
+regenerates `SHA256SUMS`, and calls `publish.sh`. On this host it is
+scheduled daily at 01:30 via `/etc/cron.d/eblocker-lists-refresh` (before
+the appliance automatic update window 02:30-04:30).
+
+**LAN-IP HTTPS URL:** instead of `https://apt-eblocker.clawsucht.eu/eblocker`
+(resolves to the public address `37.221.92.10`, which OPNsense does not
+hairpin from the same LAN), the VM APT source now uses
+`https://10.0.17.138/eblocker`. ShieldPM (LXC 104) serves a local CA-signed
+certificate for `10.0.17.138` (`/data/tls/eblocker-apt-lan/`, SAN
+`IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`; default dummy cert/key
+replaced, originals and old `http.conf` backed up in
+`/root/shieldpm-apt-ip-backup-20261219/`) and a custom `http.conf` server
+block proxies `/eblocker/` on 443 to `http://10.0.17.83:18090`; the
+existing `apt-eblocker.clawsucht.eu` proxy host is unchanged. The CA
+(`CN=eBlocker APT LAN CA 10.0.17.138`, SHA-256
+`B8:A3:8C:F1:48:7D:90:24:FC:F2:BD:74:50:99:A3:99:8B:F0:A7:B4:AA:9C:92:94:81:8B:FE:17:0A:61:E1:BC`,
+`tools/vm/eblocker-apt-lan-ca.crt`) is installed in the VM system trust
+store (`/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`,
+`update-ca-certificates`). Verified: `apt-get update`, `updates-check`
+and UI `CHECK NOW` use `https://10.0.17.138/eblocker` directly, TLS
+verifies against the local CA, and no OPNsense/DNS resolution is needed.
+
+**Appliance update flow verified on Proxmox VM 106:** installing
+`eblocker-lists` once (`apt-get install -y eblocker-lists`) populated
+`/opt/eblocker-lists` (161 MB) and `/opt/eblocker-icap/conf/easylist`
+(6.4 MB), set Redis `lists-version=20261219151433`, built the domain cache
+(146 MB) and loaded the filters; HTTP/HTTPS tracker requests
+(trackersimulator, Google Analytics/GTM/AdSense) were blocked and counted
+in the dashboard, and a temporary parental-control test profile blocked
+`pornhub.com`/`thepiratebay.org` via eBlocker DNS (`169.254.93.109`).
+After publishing `3.1.0~daily+20261219152326`, an automatic update window
+of 16:26-16:28 was configured temporarily: `eblocker-updater` upgraded the
+package at 16:26:27 (68.9 MB from `https://10.0.17.138/eblocker`, errors
+log 0 bytes), updated `lists-version=20261219152326`, copied the lists to
+`conf/easylist`, kept all units active and required no reboot; the default
+window 02:30-04:30 was restored afterwards. Evidence:
+`/var/lib/eblocker-vm/evidence/proxmox-vm-106/`.
+
+## Open points
+
+1. **Production transport/access:** the backend listens on HTTP `0.0.0.0:18090`
+   for the VM, LAN/reverse-proxy backend and current deployment (HTTPS is
+   provided at `https://apt-eblocker.clawsucht.eu/`); keep direct port 18090
+   restricted by firewall/network to trusted hosts and use TLS, access control
+   and a protected signing setup for any shared/production environment.
+2. **Key protection:** the test signing key is passphrase-less on the host; use a
+   passphrase-protected key or restricted signer/HSM for any shared environment.

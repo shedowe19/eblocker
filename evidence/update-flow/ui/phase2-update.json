@@ -1,0 +1,56 @@
+{
+  "phase": "start-update",
+  "checks": [
+    {
+      "name": "update page still offers Update now",
+      "ok": true,
+      "detail": "UPDATE NOW"
+    },
+    {
+      "name": "update page still shows 4 updates available",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:05 am\nManual Updates\nUPDATE NOW4 updates available"
+    },
+    {
+      "name": "confirmation dialog shown",
+      "ok": true,
+      "detail": "Update now\n\nThe update process can take up to <b>30 minutes</b>. The eBlocker might be restarted at the end of the update process.\n\nInternet access of other devices might be interrupted during the update! Do not disconnect power or network connection from the eBlocker during the update!\n\nCANCEL\nSTART UPDATE"
+    },
+    {
+      "name": "confirmation dialog has Update button",
+      "ok": true,
+      "detail": "START UPDATE"
+    },
+    {
+      "name": "UI left update page into standby/updating state",
+      "ok": true,
+      "detail": "hash=#!/home/update text=License & Update | License & Update | Devices | Parental Controls | IP-Anonymization | eBlocker Mobile | Blocker | DNS Firewall | HTTPS | System | Network | Doctor | Support eBlocker | New in eBlockerOS 4.1 | LICENSE | UPDATE | ABOUT EBLOCKER | LEGAL INFORMATION | Help | eBlockerOS Version | 4.1.2 | eBlocker Blocker Lists Version | - | Activati"
+    }
+  ],
+  "steps": {
+    "beforeClick": {
+      "text": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:05 am\nManual Updates\nUPDATE NOW4 updates available",
+      "updateButtonText": "UPDATE NOW"
+    },
+    "confirmDialog": "Update now\n\nThe update process can take up to <b>30 minutes</b>. The eBlocker might be restarted at the end of the update process.\n\nInternet access of other devices might be interrupted during the update! Do not disconnect power or network connection from the eBlocker during the update!\n\nCANCEL\nSTART UPDATE",
+    "confirmClickedAt": "2026-12-18T17:27:22.840Z",
+    "afterConfirm": {
+      "reachedState": true,
+      "reachedDetail": "hash=#!/home/update text=License & Update | License & Update | Devices | Parental Controls | IP-Anonymization | eBlocker Mobile | Blocker | DNS Firewall | HTTPS | System | Network | Doctor | Support eBlocker | New in eBlockerOS 4.1 | LICENSE | UPDATE | ABOUT EBLOCKER | LEGAL INFORMATION | Help | eBlockerOS Version | 4.1.2 | eBlocker Blocker Lists Version | - | Activati",
+      "elapsedMs": 42
+    },
+    "updatingView": {
+      "hash": "#!/updating",
+      "text": "eBlocker Update\nPlease wait...\n\nUpdates are in progress:5%\n\nDo not disconnect the power supply!"
+    }
+  },
+  "observed": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "cspErrors": [],
+    "assetErrors": [],
+    "httpErrors": []
+  },
+  "ok": true,
+  "checksCount": 5
+}

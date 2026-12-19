@@ -1,0 +1,23 @@
+[f6-probe] http desktop advice: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop controlbar: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop dashboard: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop settings: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop admin-license: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop admin-devices: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop admin-filter: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop admin-system: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop admin-system-status: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop admin-system-backup: ok cls=0 clipped=0 small=0
+[f6-probe] http desktop admin-system-reset: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile advice: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile controlbar: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile dashboard: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile settings: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile admin-license: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile admin-devices: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile admin-filter: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile admin-system: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile admin-system-status: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile admin-system-backup: ok cls=0 clipped=0 small=0
+[f6-probe] http mobile admin-system-reset: ok cls=0 clipped=0 small=0
+[f6-probe] wrote /var/lib/eblocker-vm/evidence/ui-f6/json/f6-after.json

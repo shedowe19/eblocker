@@ -1,0 +1,4 @@
+## start after factory reset 2026-12-18T14:48:09+01:00
+eblocker-vm started (pid 1001847)
+  SSH:  eblocker-vm.sh ssh   (eblocker@127.0.0.1:22122)
+  HTTP: http://127.0.0.1:23100/   HTTPS: https://127.0.0.1:23543/

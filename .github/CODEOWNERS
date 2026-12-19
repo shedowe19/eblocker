@@ -1,0 +1,19 @@
+# CODEOWNERS
+#
+# Maintainer handles / teams for this repository are not recorded in the
+# repository and were unknown when this file was added. GitHub treats a
+# CODEOWNERS file with only comments as having no ownership rules (no
+# automatic review requests), which is intentional until maintainers
+# confirm real owners.
+#
+# Add one rule per line using GitHub usernames or organization teams that
+# actually exist, for example:
+#
+#   *                       @eblocker/maintainers
+#   /eblocker-icapserver/   @maintainer-handle
+#   /eblocker-ui/           @maintainer-handle
+#   /docs/                  @maintainer-handle
+#   /.github/               @maintainer-handle
+#
+# Do not guess handles. Verify the owner/team exists and has write access
+# before enabling rules.

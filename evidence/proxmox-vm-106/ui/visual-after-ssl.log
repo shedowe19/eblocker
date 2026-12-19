@@ -1,0 +1,25 @@
+[visual] http desktop setup: ok http://10.0.17.90:3000/setup/
+[visual] http desktop advice: ok http://10.0.17.90:3000/advice/
+[visual] http desktop controlbar: ok http://10.0.17.90:3000/controlbar/
+[visual] http desktop dashboard: ok http://10.0.17.90:3000/dashboard/
+[visual] http desktop settings: ok http://10.0.17.90:3000/settings/#!/home/license
+[visual] http desktop admin-license: ok http://10.0.17.90:3000/settings/#!/home/license
+[visual] http desktop admin-devices: ok http://10.0.17.90:3000/settings/#!/devices/list
+[visual] http desktop admin-filter: ok http://10.0.17.90:3000/settings/#!/filter
+[visual] http desktop admin-system: ok http://10.0.17.90:3000/settings/#!/system
+[visual] http desktop admin-system-status: ok http://10.0.17.90:3000/settings/#!/system/status
+[visual] http desktop admin-system-backup: ok http://10.0.17.90:3000/settings/#!/system/backup
+[visual] http desktop admin-system-reset: ok http://10.0.17.90:3000/settings/#!/system/reset
+[visual] http mobile setup: ok http://10.0.17.90:3000/setup/
+[visual] http mobile advice: ok http://10.0.17.90:3000/advice/
+[visual] http mobile controlbar: ok http://10.0.17.90:3000/controlbar/
+[visual] http mobile dashboard: ok http://10.0.17.90:3000/dashboard/
+[visual] http mobile settings: ok http://10.0.17.90:3000/settings/#!/home/license
+[visual] http mobile admin-license: ok http://10.0.17.90:3000/settings/#!/home/license
+[visual] http mobile admin-devices: ok http://10.0.17.90:3000/settings/#!/devices/list
+[visual] http mobile admin-filter: ok http://10.0.17.90:3000/settings/#!/filter
+[visual] http mobile admin-system: ok http://10.0.17.90:3000/settings/#!/system
+[visual] http mobile admin-system-status: ok http://10.0.17.90:3000/settings/#!/system/status
+[visual] http mobile admin-system-backup: ok http://10.0.17.90:3000/settings/#!/system/backup
+[visual] http mobile admin-system-reset: ok http://10.0.17.90:3000/settings/#!/system/reset
+[visual] wrote /var/lib/eblocker-vm/evidence/proxmox-vm-106/json/after-ssl-visual.json (24 targets, 0 failed)

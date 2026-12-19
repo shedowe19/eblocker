@@ -1,0 +1,17 @@
+== restart policy ==
+RestartPolicy=unless-stopped (MaximumRetryCount=0)
+== before in-container stop ==
+StartedAt=2026-12-18T16:40:08.558986772Z RestartCount=0 Running=true Health=healthy
+eblocker-apt-server Up 14 seconds (healthy) 127.0.0.1:18080->80/tcp
+== simulate nginx process exit inside container: docker exec eblocker-apt-server nginx -s quit ==
+2026/12/18 16:40:23 [notice] 45#45: signal process started
+immediately after exit:
+Running=true RestartCount=1 StartedAt=2026-12-18T16:40:24.108706232Z Status=running
+== after automatic restart (waited 10s, restarted=1) ==
+StartedAt=2026-12-18T16:40:24.108706232Z RestartCount=1 Running=true Health=healthy
+eblocker-apt-server Up 10 seconds (healthy) 127.0.0.1:18080->80/tcp
+== HTTP after automatic restart ==
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+curl_exit=0

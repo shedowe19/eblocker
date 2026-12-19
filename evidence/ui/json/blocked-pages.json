@@ -1,0 +1,446 @@
+{
+  "startedAt": "2026-12-18T14:04:08.615Z",
+  "httpBase": "http://127.0.0.1:13200",
+  "httpsBase": "https://eblocker.box:13643",
+  "targets": [
+    {
+      "protocol": "http",
+      "viewport": "desktop",
+      "name": "blocked-ads-trackers",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_BLOCKED_ADS_TRACKERS?target=https%3A%2F%2Fwww.example.com%2Farticle&domain=doubleclick.net&category=ADS",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/desktop/blocked-ads-trackers.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Ad detected! The eBlocker has blocked access to the following URL: https://www.example.com/article This domain is known as an ad server: doubleclick.net BACK PAUSE EBLOCKER AND CONTINUE RETRY",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scrollWidth": 1280,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 834,
+          "scrollHeight": 834
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "desktop",
+      "name": "blocked-malware",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_BLOCKED_MALWARE?target=https%3A%2F%2Fmalware.example%2Ffile&malware=malware.example,bad.example",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/desktop/blocked-malware.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Access has been blocked The eBlocker malware protection has blocked access to the requested URL: https://malware.example/file This site is known to host malware: bad.example malware.example BACK",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scrollWidth": 1280,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 834,
+          "scrollHeight": 834
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "desktop",
+      "name": "blocked-whitelisted",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_BLOCKED_WHITELISTED?target=https%3A%2F%2Fexample.org%2F",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/desktop/blocked-whitelisted.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Blocked access Your device opened the eBlocker blocking page instead of going directly to the following URL: https://example.org/ This can happen if your device still has cached DNS responses for the domain. Please wait a few minutes and try again. If this error persists, try restarting your browser and/or operating system. BACK RETRY",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scrollWidth": 1280,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 834,
+          "scrollHeight": 834
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "desktop",
+      "name": "access-denied-time",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_ACCESS_DENIED?target=https%3A%2F%2Fwww.example.com%2F&restrictions=TIME_FRAME&profileId=3&userId=102",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/desktop/access-denied-time.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Access has been denied The eBlocker Parental Controls have denied access to the requested URL: https://www.example.com/ Protection settings of user Parent/Eltern are active for this device. The restriction has been triggered by the following settings: Internet access is not allowed at this time. BACK CONFIGURATION TRY AGAIN",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scrollWidth": 1280,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 834,
+          "scrollHeight": 834
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "desktop",
+      "name": "access-denied-domain",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_ACCESS_DENIED?target=https%3A%2F%2Fwww.example.com%2F&domain=doubleclick.net&profileId=3&userId=102",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/desktop/access-denied-domain.png",
+        "scrolled": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/desktop/access-denied-domain-scrolled.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Access has been denied The eBlocker Parental Controls have denied access to the requested URL: https://www.example.com/ Protection settings of user Parent/Eltern are active for this device. The restriction has been triggered by the following settings: BACK CONFIGURATION TRY AGAIN DuckDuckGo Search with DuckDuckGo to be on the safe side:",
+      "iframes": [
+        {
+          "src": "https://duckduckgo.com/search.html?width=400&duck=yes&prefill=Search DuckDuckGo&kp=1",
+          "width": 668,
+          "height": 200,
+          "loaded": false
+        }
+      ],
+      "metrics": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scrollWidth": 1280,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 834,
+          "scrollHeight": 1143
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "scrollShots": [],
+      "console": {
+        "consoleErrors": [
+          {
+            "text": "Permissions policy violation: unload is not allowed in this document.",
+            "url": "https://duckduckgo.com/search.html?width=400&duck=yes&prefill=Search%20DuckDuckGo&kp=1"
+          }
+        ],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "mobile",
+      "name": "blocked-ads-trackers",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_BLOCKED_ADS_TRACKERS?target=https%3A%2F%2Fwww.example.com%2Farticle&domain=doubleclick.net&category=ADS",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/mobile/blocked-ads-trackers.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Ad detected! The eBlocker has blocked access to the following URL: https://www.example.com/article This domain is known as an ad server: doubleclick.net BACK PAUSE EBLOCKER AND CONTINUE RETRY",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "scrollWidth": 390,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 778,
+          "scrollHeight": 778
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "mobile",
+      "name": "blocked-malware",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_BLOCKED_MALWARE?target=https%3A%2F%2Fmalware.example%2Ffile&malware=malware.example,bad.example",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/mobile/blocked-malware.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Access has been blocked The eBlocker malware protection has blocked access to the requested URL: https://malware.example/file This site is known to host malware: bad.example malware.example BACK",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "scrollWidth": 390,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 778,
+          "scrollHeight": 778
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "mobile",
+      "name": "blocked-whitelisted",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_BLOCKED_WHITELISTED?target=https%3A%2F%2Fexample.org%2F",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/mobile/blocked-whitelisted.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Blocked access Your device opened the eBlocker blocking page instead of going directly to the following URL: https://example.org/ This can happen if your device still has cached DNS responses for the domain. Please wait a few minutes and try again. If this error persists, try restarting your browser and/or operating system. BACK RETRY",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "scrollWidth": 390,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 778,
+          "scrollHeight": 778
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "mobile",
+      "name": "access-denied-time",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_ACCESS_DENIED?target=https%3A%2F%2Fwww.example.com%2F&restrictions=TIME_FRAME&profileId=3&userId=102",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/mobile/access-denied-time.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Access has been denied The eBlocker Parental Controls have denied access to the requested URL: https://www.example.com/ Protection settings of user Parent/Eltern are active for this device. The restriction has been triggered by the following settings: Internet access is not allowed at this time. BACK CONFIGURATION TRY AGAIN",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "scrollWidth": 390,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 778,
+          "scrollHeight": 778
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "http",
+      "viewport": "mobile",
+      "name": "access-denied-domain",
+      "url": "http://127.0.0.1:13200/dashboard/#!/blocked/EBLKR_ACCESS_DENIED?target=https%3A%2F%2Fwww.example.com%2F&domain=doubleclick.net&profileId=3&userId=102",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/mobile/access-denied-domain.png",
+        "scrolled": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/http/mobile/access-denied-domain-scrolled.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Access has been denied The eBlocker Parental Controls have denied access to the requested URL: https://www.example.com/ Protection settings of user Parent/Eltern are active for this device. The restriction has been triggered by the following settings: BACK CONFIGURATION TRY AGAIN DuckDuckGo Search with DuckDuckGo to be on the safe side:",
+      "iframes": [
+        {
+          "src": "https://duckduckgo.com/search.html?width=400&duck=yes&prefill=Search DuckDuckGo&kp=1",
+          "width": 358,
+          "height": 200,
+          "loaded": false
+        }
+      ],
+      "metrics": {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "scrollWidth": 390,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 778,
+          "scrollHeight": 1087
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "scrollShots": [],
+      "console": {
+        "consoleErrors": [
+          {
+            "text": "Permissions policy violation: unload is not allowed in this document.",
+            "url": "https://duckduckgo.com/search.html?width=400&duck=yes&prefill=Search%20DuckDuckGo&kp=1"
+          }
+        ],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "https",
+      "viewport": "desktop",
+      "name": "blocked-ads-trackers",
+      "url": "https://eblocker.box:13643/dashboard/#!/blocked/EBLKR_BLOCKED_ADS_TRACKERS?target=https%3A%2F%2Fwww.example.com%2Farticle&domain=doubleclick.net&category=ADS",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/https/desktop/blocked-ads-trackers.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Ad detected! The eBlocker has blocked access to the following URL: https://www.example.com/article This domain is known as an ad server: doubleclick.net BACK PAUSE EBLOCKER AND CONTINUE RETRY",
+      "iframes": [],
+      "metrics": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scrollWidth": 1280,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 834,
+          "scrollHeight": 834
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    },
+    {
+      "protocol": "https",
+      "viewport": "desktop",
+      "name": "access-denied-domain",
+      "url": "https://eblocker.box:13643/dashboard/#!/blocked/EBLKR_ACCESS_DENIED?target=https%3A%2F%2Fwww.example.com%2F&domain=doubleclick.net&profileId=3&userId=102",
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/https/desktop/access-denied-domain.png",
+        "scrolled": "/var/lib/eblocker-vm/evidence/ui/screenshots/blocked/https/desktop/access-denied-domain-scrolled.png"
+      },
+      "httpStatus": 200,
+      "bodyText": "Access has been denied The eBlocker Parental Controls have denied access to the requested URL: https://www.example.com/ Protection settings of user Parent/Eltern are active for this device. The restriction has been triggered by the following settings: BACK CONFIGURATION TRY AGAIN DuckDuckGo Search with DuckDuckGo to be on the safe side:",
+      "iframes": [
+        {
+          "src": "https://duckduckgo.com/search.html?width=400&duck=yes&prefill=Search DuckDuckGo&kp=1",
+          "width": 668,
+          "height": 200,
+          "loaded": false
+        }
+      ],
+      "metrics": {
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "scrollWidth": 1280,
+        "horizontalOverflow": false,
+        "screen": {
+          "clientHeight": 834,
+          "scrollHeight": 1143
+        },
+        "clipped": [],
+        "brokenImages": []
+      },
+      "scrollShots": [],
+      "console": {
+        "consoleErrors": [
+          {
+            "text": "Permissions policy violation: unload is not allowed in this document.",
+            "url": "https://duckduckgo.com/search.html?width=400&duck=yes&prefill=Search%20DuckDuckGo&kp=1"
+          }
+        ],
+        "pageErrors": [],
+        "badResponses": [],
+        "failedRequests": [],
+        "cspViolations": []
+      }
+    }
+  ],
+  "finishedAt": "2026-12-18T14:04:59.913Z"
+}

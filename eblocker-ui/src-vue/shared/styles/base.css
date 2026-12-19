@@ -1,0 +1,189 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" basis,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+:root {
+    --eblocker-orange: #ea5a09;
+    --eblocker-orange-dark: #bf4600;
+    --eblocker-orange-faded: #feefe6;
+    --eblocker-dark: #2d3037;
+    --eblocker-dark-light: #4d4f55;
+    --eblocker-gray: #6f7071;
+    --eblocker-font-dark: rgba(0, 0, 0, 0.87);
+    --eblocker-font-medium: rgba(0, 0, 0, 0.54);
+    --eblocker-color-ok: #00b800;
+    --eblocker-color-error: #f44336;
+    --eblocker-color-warn: #ffeb3b;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+}
+
+body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.42857143;
+    color: var(--eblocker-font-dark);
+    background-color: #ffffff;
+    -webkit-font-smoothing: antialiased;
+}
+
+h2 {
+    font-size: 30px;
+    font-weight: 500;
+    line-height: 33px;
+    margin: 20px 0 10px;
+}
+
+p {
+    margin: 0 0 10px;
+}
+
+button {
+    font-family: inherit;
+}
+
+.eb-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    min-width: 64px;
+    padding: 0 16px;
+    margin: 6px;
+    border: 0;
+    border-radius: 3px;
+    font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 36px;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+}
+
+.eb-button:focus-visible {
+    outline: 3px solid rgba(234, 90, 9, 0.55);
+    outline-offset: 2px;
+}
+
+.eb-button[disabled] {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.eb-button-flat {
+    color: var(--eblocker-orange);
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.eb-button-flat:hover:not([disabled]) {
+    background-color: var(--eblocker-orange-faded);
+}
+
+.eb-button-primary {
+    color: #ffffff;
+    background-color: var(--eblocker-orange);
+    box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.26);
+}
+
+.eb-button-primary:hover:not([disabled]) {
+    background-color: var(--eblocker-orange-dark);
+}
+
+.eb-button-secondary {
+    color: var(--eblocker-font-dark);
+    background-color: #f5f5f5;
+    border: 1px solid rgba(0, 0, 0, 0.18);
+    box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.18);
+}
+
+.eb-button-secondary:hover:not([disabled]) {
+    background-color: #e8e8e8;
+}
+
+.eb-button-dark {
+    color: #ffffff;
+    background-color: var(--eblocker-dark);
+    box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.26);
+}
+
+.eb-button-dark:hover:not([disabled]) {
+    background-color: var(--eblocker-dark-light);
+}
+
+.eb-spinner {
+    display: inline-block;
+    width: 48px;
+    height: 48px;
+    border: 4px solid rgba(0, 0, 0, 0.12);
+    border-top-color: var(--eblocker-orange);
+    border-radius: 50%;
+    animation: eb-spin 1s linear infinite;
+}
+
+@keyframes eb-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .eb-spinner {
+        animation-duration: 2.4s;
+    }
+}
+
+.hide-xs,
+.hide-gt-xs {
+    display: inline;
+}
+
+@media (max-width: 599px) {
+    .hide-xs {
+        display: none !important;
+    }
+}
+
+@media (min-width: 600px) {
+    .hide-gt-xs {
+        display: none !important;
+    }
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

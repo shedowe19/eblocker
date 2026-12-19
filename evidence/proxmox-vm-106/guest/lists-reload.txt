@@ -1,0 +1,68 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== restart icapserver ===
+icapserver=active after 3s
+=== wait for filterStoreUpdater (60s startupDelay) ===
+=== system state ===
+failed_units=0
+running
+=== filter cache files ===
+total 36
+drwxr-xr-x 2 icapd icapd 4096 Dec 19 16:17 .
+drwxr-xr-x 7 root  root  4096 Dec 18 20:55 ..
+-rw------- 1 icapd icapd  275 Dec 19 16:17 0.json.enc
+-rw------- 1 icapd icapd  275 Dec 19 16:17 1.json.enc
+-rw------- 1 icapd icapd  275 Dec 19 16:17 2.json.enc
+-rw------- 1 icapd icapd  275 Dec 19 16:17 3.json.enc
+-rw------- 1 icapd icapd  275 Dec 19 16:17 4.json.enc
+-rw------- 1 icapd icapd  275 Dec 19 16:17 5.json.enc
+-rw------- 1 icapd icapd  275 Dec 19 16:17 6.json.enc
+=== logs tail after restart ===
+=== eblocker-system errors/warnings latest ===
+2026-12-19T16:02:35,669 [WARN ]                   io.netty.channel.DefaultChannelPipeline [pool-2-thread-20] - An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last h
+2026-12-19T16:02:55,630 [WARN ]                   org.eblocker.server.icap.ch.mimo.icap.IcapRequestHandler [pool-2-thread-20] - Unexpected error in ICAP request handler: 
+2026-12-19T16:04:07,609 [WARN ] 5125b62f 88ea07c0 org.eblocker.server.common.registration.DeviceRegistrationProperties [eblocker-http-125] - Not exporting registration in state OK_UNREGISTERED
+2026-12-19T16:05:02,173 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-12-thread-2] - failed to update malware filter
+2026-12-19T16:05:02,233 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-19] - squid_reconfigure: Squid was not running...starting it
+2026-12-19T16:05:02,966 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-1] - Optional BPjM list does not exist
+2026-12-19T16:05:44,423 [ERROR]                   org.eblocker.server.http.controller.impl.ConfigurationBackupControllerImpl [eblocker-http-18] - Could not verify backup due to invalid password
+2026-12-19T16:05:44,427 [ERROR]                   org.eblocker.server.http.server.ExceptionLogger [eblocker-http-18] - Returning 400 Bad Request for POST https://10.0.17.90:3443/api/configbackup/verify caused by org.eblo
+2026-12-19T16:05:49,692 [WARN ]                   org.eblocker.server.http.security.SecurityProcessor [eblocker-http-20] - Request for resource adminconsole.devices.route not allowed in context DASHBOARD
+2026-12-19T16:05:49,706 [WARN ]                   org.eblocker.server.http.security.SecurityProcessor [eblocker-http-20] - Request for resource adminconsole.devices.route not allowed in context CONTROLBAR
+2026-12-19T16:05:49,720 [ERROR]                   org.eblocker.server.http.server.StaticFileController [eblocker-http-22] - File not found (404): /opt/eblocker-icap/htdocs/api/dashboard/devices
+2026-12-19T16:05:49,720 [ERROR]                   org.eblocker.server.http.server.ExceptionLogger [eblocker-http-22] - Returning 404 Not Found for GET https://10.0.17.90:3443/api/dashboard/devices caused by org.eblocker.
+2026-12-19T16:06:02,080 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/tracking-redirect.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/eblocker-filter.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/ddgtr.txt'}
+2026-12-19T16:06:02,081 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist-cookie.txt'}
+2026-12-19T16:06:17,083 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-4-thread-2] - failed to update malware filter
+2026-12-19T16:06:32,083 [ERROR]                   org.eblocker.server.icap.filter.content.ContentFilterManager [pool-4-thread-2] - Could not check whether filters at '/opt/eblocker-icap/conf/easylist/ubofilters.txt' need
+2026-12-19T16:16:41,103 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-2] - Optional BPjM list does not exist
+=== ipsets ===
+malware
+malware6
+Name: malware
+Type: hash:ip,port
+Revision: 6
+Header: family inet hashsize 64 maxelem 65536 bucketsize 12 initval 0xb0e82597
+Size in memory: 440
+References: 14
+Number of entries: 5
+Members:
+Name: malware6
+Type: hash:ip,port
+Revision: 6
+Header: family inet6 hashsize 64 maxelem 65536 bucketsize 12 initval 0x337d51cd
+Size in memory: 216
+References: 0
+Number of entries: 0
+Members:
+=== redis lists-version ===
+20261219151433
+
+ERR 

@@ -1,0 +1,34 @@
+hostname: eblocker-vm
+packages:
+  eblocker-baseconfig 4.1.2 all install ok installed
+  eblocker-certificate-validator 4.1.2 all install ok installed
+  eblocker-coredns 0.9-3 amd64 install ok installed
+  eblocker-icapserver 4.1.2 all install ok installed
+  eblocker-network-tools 2.4.4 amd64 install ok installed
+  eblocker-squid 7.2-2 amd64 install ok installed
+  eblocker-squid-common 7.2-2 all install ok installed
+  eblocker-ui 4.1.2 all install ok installed
+units:
+  icapserver active enabled
+  squid active enabled
+  certvalidator active enabled
+  redis-server active enabled
+  eblocker-coredns active enabled
+  arpread active enabled
+  arpwrite active enabled
+  tor@eblocker active enabled
+  networking active enabled
+  ssh active enabled
+failed_units: 0
+redis_epoch: 2
+redis_product: {"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]}
+device_name: VM Test Device
+device_ipAddress: 10.0.2.50
+device_ssl_enabled: true
+device_enabled: true
+file /opt/eblocker-icap/keys/license.cert 600 icapd:icapd 13
+f4dee573b2c3df57a3d21a0647763b3c42d3b57bd3b04d3e827f99c497477838  /opt/eblocker-icap/keys/license.cert
+file /opt/eblocker-icap/keys/license.key 600 icapd:icapd 13
+f4dee573b2c3df57a3d21a0647763b3c42d3b57bd3b04d3e827f99c497477838  /opt/eblocker-icap/keys/license.key
+http_settings: 200
+http_setup: 200

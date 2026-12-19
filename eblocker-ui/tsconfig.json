@@ -1,0 +1,44 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "useDefineForClassFields": true,
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "lib": [
+            "ES2022",
+            "DOM",
+            "DOM.Iterable"
+        ],
+        "strict": true,
+        "jsx": "preserve",
+        "resolveJsonModule": true,
+        "isolatedModules": true,
+        "esModuleInterop": true,
+        "allowSyntheticDefaultImports": true,
+        "forceConsistentCasingInFileNames": true,
+        "skipLibCheck": true,
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "types": [
+            "vite/client",
+            "node"
+        ],
+        "baseUrl": ".",
+        "paths": {
+            "@/*": [
+                "src-vue/*"
+            ]
+        }
+    },
+    "include": [
+        "src-vue/**/*.ts",
+        "src-vue/**/*.vue",
+        "vite.setup.config.mts",
+        "vite.advice.config.mts",
+        "vite.controlbar.config.mts",
+        "vitest.config.mts",
+        "vite.dashboard.config.mts",
+        "vite.settings.config.mts",
+        "vite.static-assets.mts"
+    ]
+}

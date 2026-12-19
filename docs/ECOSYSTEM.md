@@ -1,0 +1,129 @@
+# eBlocker Ecosystem (26 Repositories)
+
+Overview of the repositories in the [eblocker GitHub organization](https://github.com/eblocker/)
+observed during the December 2026 modernization analysis. Some repositories
+were inspected as local checkouts; others only from repository metadata
+(description, last push, default branch, license). "Version" means the
+project version found in the local checkout or POM/package metadata; it is
+not a claim about the latest release tag on GitHub.
+
+## 1. Repository inventory
+
+### Core backend, UI and services
+
+| Repository | Role | Observed state | Notes |
+| --- | --- | --- | --- |
+| [`eblocker`](https://github.com/eblocker/eblocker) | Main repository: backend (`eblocker-icapserver`), certificate validator, base config, Vue 3 UI (all five SPAs), Debian packaging. | Version `4.1.2` (POMs); branch `modernization/phase-1` builds with JDK 21 targeting Java 17 bytecode/runtime, Node 24, Maven Wrapper, jdeb 1.15, keys 0750/2750 group model, full Vue 3/Vite UI, Jetty 12 HTTP layer, JUnit 5, token revocation, PAT removal. | Default branch `develop`; most active repo. |
+| [`eblocker-top`](https://github.com/eblocker/eblocker-top) | Parent POM for the Java libraries: dependency/plugin versions, build defaults. | `2.4.20` (parent of `eblocker-crypto`, `eblocker-registration-api`; no longer parent of `eblocker-parent` after main repo consolidated its build POM for JUnit 5). | Active (pushed Dec 2026); shared versions must be synced manually with main repo parent. |
+| [`eblocker-crypto`](https://github.com/eblocker/eblocker-crypto) | PKI and crypto utilities (keystores, certificates, `CryptoService` used for backups). | `2.9.7`; parent `eblocker-top:2.4.20`. | Pinned in `eblocker-parent`. Release commit "Release 2.9.7 with eblocker-top 2.4.20" (Jul 2026). |
+| [`eblocker-registration-api`](https://github.com/eblocker/eblocker-registration-api) | DTO/API library for the eBlocker license server (`DeviceRegistrationRequest/Response`, `ProductInfo`, `TosContainer`, mobile/DynDNS DTOs). | `2.7.9`; parent `eblocker-top:2.4.20`. | Pinned in `eblocker-parent`; release commit Jul 2026. |
+| [`netty-icap`](https://github.com/eblocker/netty-icap) | Fork of netty-icap: ICAP protocol codec/handlers on Netty. | `2.1.5` (Apache-2.0 fork). | Pinned in `eblocker-icapserver`; last push Dec 2023. Low activity. |
+| [`RestExpress`](https://github.com/eblocker/RestExpress) | Historical fork of RestExpress (Netty HTTP microservice framework). | `0.12.2` in GitHub Packages; no longer used by `eblocker` after ADR-0009 (Jetty 12 cutover). | Candidate for archival; metadata last push Jan 2024. |
+| `eblocker-certificate-validator` *(not a separate repo)* | *(Module inside `eblocker`, not a repository.)* | — | Listed here to avoid confusion: the validator lives in the `eblocker` repository under `eblocker-certificate-validator/`. |
+| [`eblocker-coredns`](https://github.com/eblocker/eblocker-coredns) | eBlocker DNS server based on CoreDNS (Go). | Not cloned for this analysis; metadata last push Sep 2026. | Runs as `eblocker-coredns` on port 5300; consumes Redis config and domain-blocking service 7777 (to verify in repo). |
+| [`eblocker-dyndns`](https://github.com/eblocker/eblocker-dyndns) | CoreDNS plugin for eBlocker Mobile DynDNS; reads IP/hostnames from Redis. | Local checkout last commit Aug 2024 ("Set port to 5300"). | Small Go plugin; answers `A`/`AAAA` from Redis keys, `NXDOMAIN` otherwise. |
+| [`eblocker-lists`](https://github.com/eblocker/eblocker-lists) | Builds filter list package: pattern lists, domain/parental-control/malware lists, app modules, search engines, intermediate CAs, scriptlets. | `3.1.0`; local checkout last commit Oct 2026. | **Version drift:** `configuration.properties` still has `eblocker-lists.pinning.version = 2.1.0`; POM depends on `eblocker-icapserver:3.1.0` with fixed Jackson 2.12.1/old deps. Needs alignment check. |
+| [`eblocker-network-tools`](https://github.com/eblocker/eblocker-network-tools) | C tools: ARP read/write, DHCP discovery, IPv6 neighbor discovery, interacting through Redis pub/sub. | Version `2.4.4` (last commit Aug 2025). | Separate Debian package; required runtime dependency (`eblocker-network-tools`). |
+| [`eblocker-squid`](https://github.com/eblocker/eblocker-squid) | Debian Squid sources imported from Debian Squid team with eBlocker modifications. | GPL-2.0; metadata last push Oct 2025; not locally checked out. | Likely the maintained Squid fork; verify which repo image builds use (see ADR-0006). |
+| [`squid`](https://github.com/eblocker/squid) | Older fork of Squid. | GPL-2.0; metadata last push Feb 2025; not locally checked out. | Legacy/duplicate candidate; `eblocker-docs/BuildPackages.md` still references `eblocker/squid`. Archive/redirect proposal. |
+| [`eblocker-led`](https://github.com/eblocker/eblocker-led) | Controls RGB LED via SPI (Ruby). | Metadata last push Jul 2020; not locally checked out. | Backend config contacts LED service on localhost:9000. Low activity; legacy candidate. |
+| [`eblocker-apps`](https://github.com/eblocker/eblocker-apps) | iOS Swift app (Bonjour discovery, status/dashboard links). | Local checkout last commit Jun 2020 (README lists Android port as TODO); metadata last push Dec 2025. | Separate mobile client; maintenance status to confirm. |
+| [`eblocker-environment-simulator`](https://github.com/eblocker/eblocker-environment-simulator) | Go simulator for `script_wrapper` and Redis channel programs; enables backend development on a normal workstation. | Local checkout May 2026 (EUPL added). | Dev tooling; useful replacement for the `script_wrapper` stub. |
+| [`eblocker-bootstrap`](https://github.com/eblocker/eblocker-bootstrap) | Debian bootstrap package: initial network config, apt repos (`apt.eblocker.org`), license client cert config, `icapd` user. | Version `1.0.0`; local checkout Aug 2025; profiles for `bookworm` (raspios/amd64, stage/test). | Builds architecture-specific bootstrap `.deb`. |
+| [`eblocker-build`](https://github.com/eblocker/eblocker-build) | Image build assets: eBlocker VM (Ansible), Tor builds for Bookworm/Buster. | Local checkout Nov 2026 ("Update Tor on Buster to 0.4.9.16"). | Image/build repo; eBlocker VM installs `eblocker-baseconfig`, `eblocker-lists`, etc. |
+| [`eblocker-docs`](https://github.com/eblocker/eblocker-docs) | Developer documentation (published at developer.eblocker.org). | Local checkout Sep 2026. | Some pages are outdated (Buster/BuildPackages, no explicit license metadata). Overlaps with new `docs/`; keep as ecosystem reference. |
+| [`help`](https://github.com/eblocker/help) | FAQ/knowledge-base sources and static HTML/WordPress export tooling (Ruby). | Local checkout Aug 2022; metadata last push Aug 2022. | Legacy content pipeline candidate; help site content may be generated elsewhere. |
+
+### Ruby DNS stack (legacy)
+
+| Repository | Role | Observed state | Notes |
+| --- | --- | --- | --- |
+| [`eblocker-dns`](https://github.com/eblocker/eblocker-dns) | Previous Ruby eBlocker DNS server (before CoreDNS). | Metadata last push Jul 2024. | Superseded by `eblocker-coredns`/`eblocker-dyndns`; legacy/archive candidate unless still used by older images. |
+| [`async-dns`](https://github.com/eblocker/async-dns) | Fork: asynchronous DNS resolver/server in Ruby. | Fork; metadata last push May 2024. | Dependency of legacy Ruby DNS stack. |
+| [`async-io`](https://github.com/eblocker/async-io) | Fork: concurrent native Ruby IO/socket wrappers. | Fork; last push Feb 2020. | Legacy Ruby dependency. |
+| [`eblocker-async-redis`](https://github.com/eblocker/eblocker-async-redis) | Async-io based Redis connector (Ruby). | Last push Feb 2020. | Legacy Ruby dependency. |
+| [`process-daemon`](https://github.com/eblocker/process-daemon) | Fork: Ruby daemon helper class. | Fork; last push Feb 2020. | Legacy Ruby dependency. |
+| [`eblocker.github.io`](https://github.com/eblocker/eblocker.github.io) | Old organization home page (HTML). | Last push Jun 2019. | Legacy; archive candidate. |
+
+### Data/list support
+
+| Repository | Role | Observed state | Notes |
+| --- | --- | --- | --- |
+| [`ddg-tr-as-easylist`](https://github.com/eblocker/ddg-tr-as-easylist) | Fork converting DuckDuckGo Tracker Radar into EasyList format for tracking lists. | Fork; metadata last push Jan 2025; license `NOASSERTION` in metadata. | Used as data source for filter lists (`eblocker-docs` references filter id 5 for DDG filter); verify license/provenance before distribution. |
+
+Count check (excluding the noted non-repo module row): 26 repositories
+total: 5 legacy Ruby stack repositories + 1 old home page + 1 DDG list fork
++ 19 core/tooling repositories (counting both Squid forks, `help`, and
+`eblocker-apps`).
+
+## 2. Dependency and pinning map
+
+```
+eblocker-parent 4.1.2 (eblocker, self-contained since JUnit 5 migration)
+  ├── eblocker-icapserver 4.1.2
+  │     ├── eblocker-crypto 2.9.7   (parent: eblocker-top 2.4.20)
+  │     ├── eblocker-registration-api 2.7.9 (parent: eblocker-top 2.4.20)
+  │     └── netty-icap 2.1.5
+  ├── eblocker-certificate-validator 4.1.2 (uses eblocker-crypto; icapserver test-only)
+  ├── eblocker-baseconfig 4.1.2
+  └── eblocker-ui 4.1.2 (npm package version 4.1.2)
+
+Runtime packages (not Maven-pinned here):
+  eblocker-squid (Squid fork), eblocker-coredns, eblocker-network-tools,
+  eblocker-lists, eblocker-dyndns, eblocker-led, eblocker-bootstrap,
+  eblocker-network-tools, tor, redis, openvpn, squid...
+```
+
+Observed pinning/drift issues **[verified in local checkouts/metadata]**:
+
+* **Main vs. published library versions:** main is `4.1.2` while
+  `eblocker-crypto` is `2.9.7` and `eblocker-registration-api` is `2.7.9`,
+  both built against `eblocker-top:2.4.20`. Independent version lines are
+  expected; since `eblocker-parent` is self-contained, shared version/plugin
+  updates from `eblocker-top` must be synced manually into the main repo.
+* **`eblocker-lists` drift:** repo version `3.1.0`, `eblocker-lists`
+  dependency on `eblocker-icapserver:3.1.0`, hardcoded Jackson
+  `2.12.1` and other older dependencies; main config has
+  `eblocker-lists.pinning.version = 2.1.0` and `pin-eblocker-lists` /
+  `unpin-eblocker-lists` scripts reference `01-eblocker-lists`. The exact
+  apt-pin file creation/version is **[to verify]** (scripts move a file from
+  `$(dirname $(mktemp -u))`, likely `/tmp`, into
+  `/etc/apt/preferences.d/`; packaging/other tooling may create it).
+* **UI package metadata:** `eblocker-ui/package.json` and `bower.json` say
+  `1.6.0-SNAPSHOT` and `"license": "UNLICENSED"`, while Maven version is
+  `4.1.2` and repo licence is EUPL-1.2. Clean up during UI migration.
+* **Squid duplication:** `eblocker-squid` (active newer fork, Debian import)
+  vs `squid` (older fork); docs still point to `squid`. Pick one as canonical.
+* **Legacy forks:** `netty-icap`, `RestExpress` (now unused after the Jetty 12
+  cutover), `async-dns`, `async-io`, `process-daemon` are forks with low/no
+  recent activity; their upstream patch sets are not described in this repo.
+  Document patches and review security maintenance (ADR-0003/0009).
+
+## 3. Legacy / archive candidates
+
+Proposals only — maintainers should confirm before archiving anything:
+
+| Candidate | Rationale | Caution |
+| --- | --- | --- |
+| `eblocker-dns`, `async-dns`, `async-io`, `eblocker-async-redis`, `process-daemon` | Superseded Ruby DNS stack; eBlocker uses `eblocker-coredns` + `eblocker-dyndns` | Check whether older supported appliance images (Buster) still ship them. |
+| `squid` | Duplicate older Squid fork | Confirm `eblocker-build`/package pipelines switched to `eblocker-squid`. |
+| `eblocker.github.io` | Old static home page from 2019 | Low impact; archive with note. |
+| `help` | 2022 knowledge base pipeline; current support content likely maintained elsewhere | Verify content pipeline before archiving. |
+| `eblocker-led` | Last activity 2020; device LED service | Check whether current hardware still uses it (backend config expects port 9000). |
+| `eblocker-apps` | iOS app last commit 2020 locally (metadata push 2025); Android TODO | App store presence may still matter; verify before archiving. |
+| `eblocker-certificate-validator` (not a repo) | — | Lives inside `eblocker`; no action. |
+
+## 4. Ecosystem observations for modernization
+
+* Only `eblocker`, `eblocker-parent`/`eblocker-top` and its libraries are
+  built from this repository; Debian/VM images combine packages from many
+  repos. Reproducible image builds need explicit commit/version pins for
+  `eblocker-squid`, `eblocker-coredns`, `eblocker-network-tools`,
+  `eblocker-lists`, `eblocker-dyndns` and `eblocker-led`.
+* Multiple repos still target Debian Buster/Java 11 in docs/build scripts
+  (`eblocker-docs/BuildPackages.md`, `eblocker-build` Tor targets); the
+  appliance target is Debian Bookworm (bootstrap profiles), so docs/build
+  scripts need a separate pass.
+* `eblocker-docs` docs are older than this repository's new `docs/` set;
+  this repo's docs are the source of truth for the main backend/UI and
+  cross-reference ecosystem repos where verification was not possible here.

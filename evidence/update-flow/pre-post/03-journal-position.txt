@@ -1,0 +1,13 @@
+2026-12-18T18:26:10+01:00
+boot_id=2811481d-5a06-415a-9c82-1439ef8e1f7f
+uptime_s=75.15
+--- last 5 journal lines for icapserver before update ---
+Dec 18 18:25:33 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=143/n/a
+Dec 18 18:25:33 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 18:25:33 eblocker-vm systemd[1]: Stopped icapserver.service - eBlocker ICAP server.
+Dec 18 18:25:33 eblocker-vm systemd[1]: icapserver.service: Consumed 1.921s CPU time.
+Dec 18 18:25:33 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+--- current time / updater state ---
+inactive
+ls: cannot access '/var/log/eblocker/install-eblocker-updates.log': No such file or directory
+ls: cannot access '/var/log/eblocker/install-eblocker-updates.errors.log': No such file or directory

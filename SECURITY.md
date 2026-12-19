@@ -1,0 +1,202 @@
+# Security Policy
+
+## Supported versions
+
+The current release line in this repository is **4.1.x** (baseline POM
+version `4.1.2`; the `modernization/phase-1` branch targets the next
+hardened state with a JDK 21 build toolchain, Java 17 runtime bytecode, and
+Node 24).
+
+| Version | Supported |
+| --- | --- |
+| 4.1.x (current release line / modernization branch) | Yes — security fixes are prepared here |
+| <= 4.0.x | No (provided as-is; upgrade to a current image) |
+
+Appliance images/packages are assembled from multiple repositories
+(`eblocker-squid`, `eblocker-coredns`, `eblocker-network-tools`,
+`eblocker-lists`, etc.). If you use a vendor or community build, confirm
+its support window with the image provider. Do not include secrets or
+exploit details in public issues when asking about support status.
+
+## Reporting a vulnerability
+
+Please report security vulnerabilities **privately** using GitHub Security
+Advisories on this repository:
+
+<https://github.com/eblocker/eblocker/security/advisories/new>
+
+(Repository **Security** tab → **Report a vulnerability**.)
+
+If private advisories are not enabled or unavailable to you, open a minimal
+public issue asking maintainers for a private reporting channel — do not
+include vulnerability details, proofs of concept, credentials, or affected
+user data in the issue.
+
+Helpful report contents:
+
+* affected version/commit and component (backend/ICAP, certificate
+  validator, UI, packaging/scripts, docs);
+* environment (appliance image, Debian version, configuration relevant to
+  the issue);
+* reproduction steps or a minimal proof of concept;
+* impact assessment and any known mitigations;
+* redacted logs/screenshots (remove tokens, passwords, license keys,
+  device names, MAC/IP addresses, diagnostic bundles).
+
+**Do not open public issues or PRs for vulnerabilities**, and do not test
+against devices or networks you do not own or have permission to test.
+
+We aim to acknowledge reports via the advisory thread and coordinate
+disclosure; please allow time for a fix before publishing details. This
+repository does not currently define a bug bounty program or guaranteed
+response SLA.
+
+## Known security baseline and open items
+
+See [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) for the current
+findings summary (fixed, partially fixed, remaining) and
+[docs/adr/0008-security-baseline-and-password-reset-boot-proof.md](docs/adr/0008-security-baseline-and-password-reset-boot-proof.md).
+
+Implemented on the modernization branch (verify test/CI/on-device results
+before relying on a release):
+
+* committed Maven `settings.xml`/PAT removed and CI switched to
+  `GITHUB_TOKEN`/`settings.xml.example` (old PAT must still be revoked);
+* reboot-gated password reset (`BootIdProvider` + token boot ID);
+* PBKDF2-HMAC-SHA256 (600,000 iterations) password/PIN hashing with
+  transparent upgrade of legacy SHA1 hashes;
+* trusted-proxy-only `X-Forwarded-For` handling, auth-header log redaction,
+  decompression size limit, certificate-validator OCSP/CRL SSRF/size
+  hardening, recorder CSV route restricted to admin console;
+* keys hardening: `/opt/eblocker-icap/keys` 0750 `icapd:proxy`, `keys/ssl` 2750 setgid `icapd:proxy`, `keys/mobile*` 0700 `icapd:icapd`, secret files 0600; `certvalidatord` added to `proxy` group; `UMask=0027` (icapserver) and `UMask=0077` (certvalidator);
+* persistent JWT signing key (`/opt/eblocker-icap/keys/jwt-signing.key`, 0600)
+  so sessions survive restarts;
+* per-install keystore/truststore secrets
+  (`/opt/eblocker-icap/keys/keystore-secrets.properties`, 0640 `icapd:proxy`,
+  generated + existing legacy-encrypted JKS rekeyed by postinst
+  `migrate-keystore-secrets`; no static password fallback in packaged
+  configuration/runtime, startup fails clearly if the file is missing or
+  invalid);
+* dashboard route ownership wave 4 (`DashboardAccessService`, profile/Tor/SSL
+  checks, `admindashboard.*` restrictions for global VPN/stats actions,
+  `/summary/whitelist/*` no longer public);
+* Tor control switched from a static password literal to cookie
+  authentication (`_tor-eblocker` group, `/run/tor-instances/eblocker/control.authcookie`);
+* HTTP security headers on static/API responses (`nosniff`, `Referrer-Policy`,
+  `Permissions-Policy`, HTTPS-only HSTS) and strict CSP for all five Vue-built
+  SPAs (`setup`/`advice`/`controlbar`/`dashboard`/`settings`), which are
+  Vue 3 + Vite + TS with in-memory JWTs; dashboard route ownership checks
+  extended to all `{deviceId}`/`{userId}` routes plus wave-4 profile/global
+  checks and wave-6 metadata narrowing (no birthdays for dashboard tokens,
+  sanitized VPN profiles/status, per-user VPN device/error filtering);
+  `AppContext.CONSOLE` restricted to admin/dashboard route patterns;
+  server-side JWT revocation epoch persisted in Redis (`token_revocation_epoch`,
+  token claim `tv`) triggered by password set/remove/reset/restore; legacy
+  OpenVPN URL-with-JWT endpoint removed (downloads use Authorization headers);
+  Cling replaced by jUPnP 4, MapDB 1 by MapDB 3; AngularJS/Gulp/Karma/
+  Browserify stack removed. Packaged-install checks on Debian Bookworm are
+  documented in [docs/ON_DEVICE_VERIFICATION.md](docs/ON_DEVICE_VERIFICATION.md);
+  KVM verification VM results, lifecycle/UPnP/browser fixes and the final
+  main-VM package state are documented in
+  [docs/VM_VERIFICATION.md](docs/VM_VERIFICATION.md) §6.
+
+Remaining/deferred work:
+
+* UI dependency triage: AngularJS/Gulp/Karma toolchain removed; `npm audit`
+  currently reports 0 findings (npm `overrides` pin editorconfig 4.0.3,
+  glob 15.0.8, minimatch 11.0.18 in the dev/test chain); keep tracking with
+  Dependabot/Renovate;
+* backup/restore, factory reset, password reset across a real reboot,
+  router UPnP and browser/iframe/first-run flows were verified on disposable
+  KVM clones/labs; factory-reset F1/F2/F7, UPnP delete/listener, UI
+  F2/F3/F5, backup authentication/API/unknown-IP session (F3/F5/F6, v6),
+  backup v7 AES-256-GCM/random-salt KDF (SEC-30), F4 passwordless-restore
+  semantics (SEC-24), UI-F6 (mobile polish/backup dialogs/local-license UI)
+  and cloud-free local FAMLFT license/update-without-license-certificate plus
+  signed local APT server/jdeb version alignment (SEC-31, ADR-0016/0017) were
+  fixed and live-verified (see `docs/VM_*_FIXES.md`,
+  `docs/VM_BACKUP_SECURITY_FIXES.md`, `docs/LOCAL_LICENSE.md`,
+  `docs/APT_SERVER.md`). Remaining documented risks: legacy
+  `allowUnsigned=true` opt-in for unauthenticated v1–v5 backups; explicit
+  cloud opt-in (`registration.cloud.enabled=true`) and remaining cloud
+  touchpoints Mobile/DynDNS/Doctor; restoring pre-PEM (old raw-JKS) HTTPS-key
+  backups still requires setting `ca.keystore.legacy.password` explicitly in
+  the local configuration overlay (the old shared default is no longer shipped
+  or used as a runtime fallback; custom keystore paths still need manual
+  rekey);
+* review of long-lived Squid-error/system token lifetime (exempt from global
+  token revocation and persistent across restarts); accepted dashboard risks
+  (global read-only VPN/status/stats/user metadata, whitelist global side
+  effect for SSL-enabled devices);
+* fork maintenance (`netty-icap`, Squid fork; RestExpress was replaced by
+  Jetty 12 / in-house HTTP layer, see ADR-0009) and diagnostics-bundle handling.
+
+## Secrets policy
+
+* **Never commit credentials**: tokens, PATs, passwords, private keys,
+  `settings.xml`, `.env` files, registration properties, or real appliance
+  keystores. Use environment variables and
+  [`settings.xml.example`](settings.xml.example) for Maven GitHub Packages
+  authentication (`GITHUB_ACTOR` / `GITHUB_TOKEN`); `settings.xml` is
+  gitignored.
+* Do not paste secrets into issues, pull requests, chat, logs, or
+  documentation. Redact credential values; generated configuration docs
+  redact credential keys by design.
+* **If a secret is committed or leaked:** revoke/rotate it immediately
+  (PAT, password, certificate/key) and notify maintainers privately via a
+  security advisory. Removing the file in a later commit does not remove it
+  from git history; maintainers must decide on history rewrite and assume
+  the old secret is compromised. Note that the repository previously
+  contained a committed Maven PAT (removed in the modernization branch);
+  its owner must ensure it is revoked.
+* **On-appliance secrets:** `/opt/eblocker-icap/keys/` (0750 `icapd:proxy`, `ssl/` 2750, `mobile/` 0700, direct secret files 0600), `registration.properties`, `/var/lib/redis/dump.rdb*`,
+  OpenVPN keys, and `.eblcfg` backups contain sensitive material. Set
+  restrictive file permissions, do not copy them off-device unencrypted,
+  and share diagnostics `.zip` bundles only through trusted channels (see
+  [docs/RUNBOOK.md](docs/RUNBOOK.md) §8–9).
+* Debug logs may contain privacy-sensitive data (domains/URLs, client IPs,
+  device names). Do not lower logging verbosity on production appliances
+  for extended periods, and redact before sharing.
+
+## Dependency triage
+
+We monitor vulnerable dependencies across Maven (Java backend/validator),
+npm (UI), Debian packages/scripts, and ecosystem repositories.
+
+* **Triage order:** reachable production/runtime dependencies first (for
+  the UI: `npm audit --omit=dev`), then build/dev tooling, then optional
+  features. Consider exploitability, exposure (LAN-admin API vs.
+  unauthenticated/public surface), and available fixed versions.
+* **Fix approach:** update to patched versions, update parent/library
+  pins (`eblocker-top`, `eblocker-parent`, UI `package-lock.json`), or
+  mitigate (CSP, disabling affected feature). If no fix exists, document
+  the risk, affected surface, and mitigation in
+  [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) or the PR.
+* **UI baseline:** all SPAs use Vue 3 + Vite + TypeScript with a small
+  dependency set (runtime: `vue`, `moment`; dev/test: Vite/Vitest/TS/vue-tsc).
+  `npm audit` currently reports 0 findings (dev/test transitive packages are
+  pinned via npm `overrides`); the old AngularJS/Gulp/Karma stack was
+  removed. Always commit lockfile changes with `package.json`.
+* **New dependencies:** prefer maintained libraries with compatible
+  licences (EUPL-1.2 distribution) and few transitive dependencies; call
+  out additions in the PR for review.
+* **CI:** workflows are being updated to build on Java 21/Node 24 and use
+  `GITHUB_TOKEN` with least privilege; report workflow/CI security issues
+  privately as well.
+
+## Hardening guidance for operators
+
+* Keep the appliance on the latest supported release and enable automatic
+  updates; default local mode uses the local FAMLFT license and updates
+  without a license certificate. For explicit cloud opt-in
+  (`registration.cloud.enabled=true`), updates are distributed via
+  `https://apt.eblocker.org` with client-certificate authentication; in
+  development/test, the signed local APT repository is documented in
+  `docs/APT_SERVER.md` (localhost/QEMU only; use TLS/access control and a
+  protected signing key in production).
+* Restrict the admin UI/API (ports 3000/3443) and ICAP (1344, localhost
+  bound by Squid usage) to trusted networks; set an admin password.
+* Use a unique admin password and PINs; protect physical/USB access to the
+  appliance (USB restore and reset triggers require physical presence).
+* On a development machine, bind Redis to `127.0.0.1` (the Docker example
+  does) and never expose the dev stack to untrusted networks.

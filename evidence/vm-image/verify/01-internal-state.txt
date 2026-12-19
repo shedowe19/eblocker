@@ -1,0 +1,213 @@
+=== system ===
+date=2026-12-18T21:02:47+01:00
+uname=Linux eblocker-vm 6.1.0-59-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.195-1 (2026-12-16) x86_64 GNU/Linux
+hostname=eblocker-vm
+id=uid=0(root) gid=0(root) groups=0(root)
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+boot_id=6ed5d37c-7373-471e-be49-714f83ff27f8
+uptime_s=198.60 273.75
+machine_id=7294ae39d32d48baa90d7a0be292e6c6
+machine_id_bytes=33
+=== packages ===
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-coredns 0.9-3 install ok installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-network-tools 2.4.4 install ok installed
+eblocker-squid 7.2-2 install ok installed
+eblocker-squid-common 7.2-2 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+qemu-guest-agent 1:7.2+dfsg-7+deb12u18+b3 install ok installed
+installed_total=401
+=== units ===
+icapserver active=active enabled=enabled sub=running restarts=0
+squid active=active enabled=enabled sub=running restarts=0
+certvalidator active=active enabled=enabled sub=running restarts=0
+redis-server active=active enabled=enabled sub=running restarts=0
+eblocker-coredns active=active enabled=enabled sub=running restarts=0
+arpread active=active enabled=enabled sub=running restarts=0
+arpwrite active=active enabled=enabled sub=running restarts=0
+tor@eblocker active=active enabled=enabled sub=running restarts=0
+networking active=active enabled=enabled sub=exited restarts=0
+eblocker-firstboot-keystore active=active enabled=enabled sub=exited restarts=0
+eblocker-updater active=inactive enabled=static sub=dead restarts=0
+eblocker-reboot active=inactive enabled=static sub=dead restarts=0
+qemu-guest-agent active=active enabled=static sub=running restarts=0
+isc-dhcp-server active=inactive enabled=isc-dhcp-server.service is not a native service, redirecting to systemd-sysv-install.
+Executing: /lib/systemd/systemd-sysv-install is-enabled isc-dhcp-server
+disabled sub=dead restarts=0
+failed=
+system_state=running
+firstboot_result=success status=0 start=Fri 2026-12-18 20:59:36 CET exit=Fri 2026-12-18 20:59:45 CET
+=== reboot-required ===
+ABSENT
+=== cloud-init / netplan / SSH / build user ===
+ABSENT /etc/cloud
+ABSENT /var/lib/cloud
+ABSENT /etc/netplan
+ABSENT /etc/ssh
+ABSENT /usr/sbin/sshd
+ABSENT /home/eblocker
+total 8
+drwx------ 2 root root 4096 Dec 18 20:59 .
+drwx------ 3 root root 4096 Dec 18 20:59 ..
+NO_CLOUD_INIT
+id: ‘eblocker’: no such user
+NO_EBLOCKER_USER
+root_shadow=root:!*:::
+human_users=
+authorized_keys_or_keys=
+private_key_markers=
+history_files=
+root_entries=.bashrc .profile .ssh 
+home_entries=
+=== network ===
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 169.254.94.109/16 169.254.93.109/32 139.59.206.208/32 169.254.7.53/16 fec0::5054:ff:feeb:2011/64 fe80::5054:ff:feeb:2011/64 
+default via 10.0.2.2 dev eth0 
+10.0.2.0/24 dev eth0 proto kernel scope link src 10.0.2.15 
+169.254.0.0/16 dev eth0 proto kernel scope link src 169.254.94.109 
+resolv:
+nameserver 127.0.0.1
+hosts:
+127.0.0.1 localhost
+127.0.1.1 eblocker-vm
+
+# eBlocker APT repository reverse proxy (no public DNS A record).
+# Remove or adapt this line if apt-eblocker.clawsucht.eu resolves/changes
+# in your network (or replace the repository URL in
+# /etc/apt/sources.list.d/eblocker-apt.list).
+10.0.17.138 apt-eblocker.clawsucht.eu
+
+# The following lines are desirable for IPv6 capable hosts
+::1     localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+interfaces:
+# Initial network configuration provided by eBlocker
+
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet dhcp
+
+auto eth0:0
+allow-hotplug eth0:0
+iface eth0:0 inet static
+	address 169.254.94.109
+	netmask 255.255.0.0
+
+auto eth0:1
+allow-hotplug eth0:1
+iface eth0:1 inet static
+	address 169.254.7.53
+	netmask 255.255.0.0
+
+apt source:
+# eBlocker package repository via HTTPS reverse proxy.
+# apt-eblocker.clawsucht.eu has no public DNS A record; /etc/hosts maps it to
+# 10.0.17.138 for LAN access. Remove/change that hosts entry or
+# this URL if you use a different mirror.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://apt-eblocker.clawsucht.eu/eblocker stable main
+network_units: networkd=inactive resolved=inactive networking=active
+=== issue / grub ===
+eBlocker OS 4.1.2.20261218170058
+
+Settings: http://\4{eth0}:3000/
+          https://\4{eth0}:3443/
+
+Console login is locked; SSH is disabled. Use the Web UI.
+GRUB_TIMEOUT=1
+GRUB_CMDLINE_LINUX="net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0"
+GRUB_TERMINAL="console serial"
+=== keys/firstboot (no secret values) ===
+/opt/eblocker-icap/keys:
+total 28
+drwxr-x---  4 icapd proxy 4096 Dec 18 21:00 .
+drwxr-xr-x 12 root  root  4096 Dec 18 20:55 ..
+-rw-------  1 icapd icapd   65 Dec 18 21:00 jwt-signing.key
+-rw-r-----  1 icapd proxy  564 Dec 18 20:59 keystore-secrets.properties
+drwx------  2 icapd icapd 4096 Dec 18 20:56 mobile
+drwxr-s---  2 icapd proxy 4096 Dec 18 20:59 ssl
+-rw-r-----  1 icapd icapd  166 Dec 18 21:00 systemkey.properties
+
+/opt/eblocker-icap/keys/mobile:
+total 8
+drwx------ 2 icapd icapd 4096 Dec 18 20:56 .
+drwxr-x--- 4 icapd proxy 4096 Dec 18 21:00 ..
+
+/opt/eblocker-icap/keys/ssl:
+total 12
+drwxr-s--- 2 icapd proxy 4096 Dec 18 20:59 .
+drwxr-x--- 4 icapd proxy 4096 Dec 18 21:00 ..
+-rw-r----- 1 icapd proxy 1884 Dec 18 20:59 registration-truststore.jks
+
+/opt/eblocker-icap/registration:
+total 16
+drwxr-xr-x  2 icapd icapd 4096 Dec 18 21:00 .
+drwxr-xr-x 12 root  root  4096 Dec 18 20:55 ..
+-rw-------  1 icapd icapd 6438 Dec 18 21:00 registration.properties
+640 icapd:proxy 564 2026-12-18 20:59:45.028000000 +0100 /opt/eblocker-icap/keys/keystore-secrets.properties
+640 icapd:proxy 1884 2026-12-18 20:59:40.280000000 +0100 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+600 icapd:icapd 65 2026-12-18 21:00:18.576000000 +0100 /opt/eblocker-icap/keys/jwt-signing.key
+640 icapd:icapd 166 2026-12-18 21:00:18.296000000 +0100 /opt/eblocker-icap/keys/systemkey.properties
+600 icapd:icapd 6438 2026-12-18 21:00:20.024000000 +0100 /opt/eblocker-icap/registration/registration.properties
+journal firstboot:
+Dec 18 20:59:36 eblocker-vm systemd[1]: Starting eblocker-firstboot-keystore.service - eBlocker first-boot keystore secret initialization...
+Dec 18 20:59:45 eblocker-vm systemd[1]: Finished eblocker-firstboot-keystore.service - eBlocker first-boot keystore secret initialization.
+=== lists ===
+-rw-r--r-- root:root 0 /opt/eblocker-lists/lists/intermediate.pem
+-rw-r--r-- root:root 186342 /opt/eblocker-lists/lists/appModules.json
+-rw-r--r-- root:root 3 /opt/eblocker-lists/lists/malware-ip-ports.json
+-rw-r--r-- root:root 3 /opt/eblocker-lists/lists/malware-ip6-ports.json
+-rw-r--r-- root:root 3 /opt/eblocker-lists/lists/malware-urls.json
+-rw-r--r-- root:root 3 /opt/eblocker-lists/lists/parentalcontrol-filter.json
+-rw-r--r-- root:root 3 /opt/eblocker-lists/news/daily-news.json
+-rw-r--r-- root:root 575 /opt/eblocker-lists/lists/parentalcontrol-search-engines.json
+drwxr-xr-x root:root 4096 /opt/eblocker-lists
+drwxr-xr-x root:root 4096 /opt/eblocker-lists/lists
+drwxr-xr-x root:root 4096 /opt/eblocker-lists/news
+73512d3f113e3ab0acb363a458140d6ad1ef56e257b6c13fe3899bd341789147  /opt/eblocker-lists/lists/appModules.json
+63b7169a932553644f3c72f20d022219422afb0af73f65390ce19a31be8dfb87  /opt/eblocker-lists/lists/parentalcontrol-search-engines.json
+37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570  /opt/eblocker-lists/lists/malware-ip-ports.json
+37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570  /opt/eblocker-lists/news/daily-news.json
+=== eblocker startup/log summary ===
+ckground-color: #ffff00;
+ }
+ .error {
+ color: #ffffff;
+ background-color: #ff0000;
+ }
+ 
+ 
+ 
+ eBlocker Status 
+ eBlocker console started (version 4.1.2) 
+ HTTP port connected at http://10.0.2.15:3000 
+ Network interface is up 
+ Report created at Fri, 18 Dec 2026 21:00:30 +0100 
+ 
+ 
+
+console_start_complete=1
+startup_errors=0
+expected_list_warnings=23
+=== apt repository check (disposable overlay) ===
+APT_UPDATE_OK
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-coredns:
+  Installed: 0.9-3
+  Candidate: 0.9-3
+eblocker-squid:
+  Installed: 7.2-2
+  Candidate: 7.2-2
+pending_upgrades=0

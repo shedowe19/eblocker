@@ -1,0 +1,20 @@
+=== gpgv InRelease ===
+gpgv: Signatur vom Fr 18 Dez 2026 18:01:29 CET
+gpgv:                mittels RSA-Schlüssel 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Korrekte Signatur von "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"
+=== Packages ===
+Package: eblocker-baseconfig	Version: 4.1.2.20261218170058	Architecture: all	Filename: pool/main/eblocker-baseconfig_4.1.2.20261218170058_all.deb	SHA256: 995854f0c2d83b807ee70279d3a230440335cbce9cd84a066a608bd54e26e7c9
+Package: eblocker-certificate-validator	Version: 4.1.2.20261218170058	Architecture: all	Filename: pool/main/eblocker-certificate-validator_4.1.2.20261218170058_all.deb	SHA256: 865bcd978a0486d980b1a56d30b0141e4bf5c1fee4ae6301281a2128d65e2faf
+Package: eblocker-coredns	Version: 0.9-3	Architecture: amd64	Filename: pool/main/eblocker-coredns_0.9-3_amd64.deb	SHA256: ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4
+Package: eblocker-icapserver	Version: 4.1.2.20261218170058	Architecture: all	Filename: pool/main/eblocker-icapserver_4.1.2.20261218170058_all.deb	SHA256: d57d54dbc9149a7b19859138427894be2812e599496999dd161b01f17d372a56
+Package: eblocker-network-tools	Version: 2.4.4	Architecture: amd64	Filename: pool/main/eblocker-network-tools_2.4.4_amd64.deb	SHA256: b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899
+Package: eblocker-squid	Version: 7.2-2	Architecture: amd64	Filename: pool/main/eblocker-squid_7.2-2_amd64.deb	SHA256: 572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4
+Package: eblocker-squid-common	Version: 7.2-2	Architecture: all	Filename: pool/main/eblocker-squid-common_7.2-2_all.deb	SHA256: c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7
+Package: eblocker-ui	Version: 4.1.2.20261218170058	Architecture: all	Filename: pool/main/eblocker-ui_4.1.2.20261218170058_all.deb	SHA256: c1b281b9cab08baf0d3ec122136b7fed1bc813fa4b98a2a96316c39672f07aad
+=== pool vs SHA256SUMS ===
+SHA256SUMS_OK
+POOL_FILESET_MATCH
+POOL_BYTES_COMPARED
+=== container ===
+eblocker-apt-server Up 24 minutes (healthy) 127.0.0.1:18090->80/tcp
+PORT_18080_FREE

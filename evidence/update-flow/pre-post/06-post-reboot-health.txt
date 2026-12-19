@@ -1,0 +1,81 @@
+timestamp=2026-12-18T18:28:19+01:00
+boot_id=6a56c962-8097-4a0e-a4d1-0ad1f5588f53
+uptime_s=34.77
+--- dpkg versions ---
+eblocker-baseconfig 4.1.2.20261218172423 install ok installed
+eblocker-certificate-validator 4.1.2.20261218172423 install ok installed
+eblocker-icapserver 4.1.2.20261218172423 install ok installed
+eblocker-ui 4.1.2.20261218172423 install ok installed
+--- reboot-required ---
+ABSENT
+--- units ---
+icapserver active=active sub=running restarts=0 exec=0
+squid active=active sub=running restarts=0 exec=0
+certvalidator active=active sub=running restarts=0 exec=0
+redis-server active=active sub=running restarts=0 exec=0
+eblocker-coredns active=active sub=running restarts=0 exec=0
+arpread active=active sub=running restarts=0 exec=0
+arpwrite active=active sub=running restarts=0 exec=0
+tor@eblocker active=active sub=running restarts=0 exec=0
+networking active=active sub=exited restarts=0 exec=0
+ssh active=active sub=running restarts=0 exec=0
+eblocker-updater active=inactive sub=dead restarts=0 exec=0
+eblocker-reboot active=inactive sub=dead restarts=0 exec=0
+failed=
+--- updater unit status ---
+○ eblocker-updater.service - eBlocker Updater
+     Loaded: loaded (/lib/systemd/system/eblocker-updater.service; static)
+     Active: inactive (dead)
+--- update logs ---
+-rw-r--r-- 1 root root    0 Dec 18 18:27 /var/log/eblocker/install-eblocker-updates.errors.log
+-rw-r----- 1 root root 3706 Dec 18 18:27 /var/log/eblocker/install-eblocker-updates.log
+--- apt idempotency ---
+Get:6 file:/etc/apt/mirrors/debian-security.list Mirrorlist [39 B]
+Hit:3 https://deb.debian.org/debian bookworm InRelease
+Hit:4 https://deb.debian.org/debian bookworm-updates InRelease
+Hit:5 https://deb.debian.org/debian bookworm-backports InRelease
+Hit:7 https://deb.debian.org/debian-security bookworm-security InRelease
+Reading package lists...
+--- apt-get --just-print dist-upgrade ---
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following package was automatically installed and is no longer required:
+  python3-distro-info
+Use 'sudo apt autoremove' to remove it.
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+--- apt-cache policy ---
+eblocker-baseconfig:
+  Installed: 4.1.2.20261218172423
+  Candidate: 4.1.2.20261218172423
+  Version table:
+ *** 4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-certificate-validator:
+  Installed: 4.1.2.20261218172423
+  Candidate: 4.1.2.20261218172423
+  Version table:
+ *** 4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-icapserver:
+  Installed: 4.1.2.20261218172423
+  Candidate: 4.1.2.20261218172423
+  Version table:
+ *** 4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-ui:
+  Installed: 4.1.2.20261218172423
+  Candidate: 4.1.2.20261218172423
+  Version table:
+ *** 4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+--- HTTP/HTTPS on clone ---
+http_settings=200
+http_setup=200
+https_settings=200
+https_setup=200

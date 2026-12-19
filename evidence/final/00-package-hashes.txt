@@ -1,0 +1,15 @@
+build_timestamp=20261218144426
+--- /var/lib/eblocker-vm/debs/SHA256SUMS ---
+93559abde7b60f3930a825feb2603badf2f7142ca1ef430ca0f06aedffe1d6fc  eblocker-baseconfig_4.1.2.20261218144426_all.deb
+ad5d2ded94150b0226cacb9387dfed7e799f6e3b7bf2432c9379482682599e13  eblocker-certificate-validator_4.1.2.20261218144426_all.deb
+ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4  eblocker-coredns_0.9-3_amd64.deb
+72cbcc08cfac183bb57b33bb409252f1a69d60d6a890584733d4bcf26d3f1df2  eblocker-icapserver_4.1.2.20261218144426_all.deb
+b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899  eblocker-network-tools_2.4.4_amd64.deb
+572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4  eblocker-squid_7.2-2_amd64.deb
+c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7  eblocker-squid-common_7.2-2_all.deb
+2d5a0427817f2a9e2288d6a9438efddcdecdf6f721539950360993fbc3161982  eblocker-ui_4.1.2.20261218144426_all.deb
+--- target debs sha256 ---
+93559abde7b60f3930a825feb2603badf2f7142ca1ef430ca0f06aedffe1d6fc  eblocker-baseconfig/target/eblocker-baseconfig_4.1.2.20261218144426_all.deb
+ad5d2ded94150b0226cacb9387dfed7e799f6e3b7bf2432c9379482682599e13  eblocker-certificate-validator/target/eblocker-certificate-validator_4.1.2.20261218144426_all.deb
+72cbcc08cfac183bb57b33bb409252f1a69d60d6a890584733d4bcf26d3f1df2  eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218144426_all.deb
+2d5a0427817f2a9e2288d6a9438efddcdecdf6f721539950360993fbc3161982  eblocker-ui/target/eblocker-ui_4.1.2.20261218144426_all.deb

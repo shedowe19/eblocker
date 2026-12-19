@@ -1,0 +1,24 @@
+=== cleanup run 2026-12-18T14:24:57Z ===
+Requested VM shutdown via SSH (pid 1078048)
+Lab VM stopped
+UPnP IGD emulator stopped
+dnsmasq stopped
+Lab cleaned up; removed /var/lib/eblocker-vm/labs/upnp-fix (evidence in /var/lib/eblocker-vm/evidence/upnp-fix is untouched)
+=== post-cleanup checks ===
+lab VM: stopped
+bridge: ebupnp-br0 absent
+router namespace: ebupnp-router absent
+client namespace: ebupnp-client absent
+UPnP IGD: stopped
+dnsmasq: stopped
+status-exit=3
+no ebupnp links
+no ebupnp namespaces
+no EBUPNP filter chain
+no EBUPNP nat chain
+no lab processes
+no labs/upnp-fix
+no /etc/netns/ebupnp-client
+--- main VM and Docker test device ---
+ 968969 qemu-system-x86_64 -name eblocker-vm -enable-kvm -cpu host -smp 4 -m 4096 -drive file=/var/lib/eblocker-vm/disks/eblocker-vm.qcow2 ...
+eblocker-test-device Up 7 hours

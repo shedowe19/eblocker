@@ -1,0 +1,13 @@
+Published repo from /var/lib/eblocker-vm/update-test/debs
+  Repository: /var/lib/eblocker-apt/repo
+  Suite:      stable/main (amd64)
+  Signing key fingerprint: 28196AD226A85F18512B06D26C9CD2931A932182
+  Packages:
+    eblocker-baseconfig              4.1.2.20261218172423     all   bd3b1fc8edd5ae3381f3d7e95214daae1f187fc24692b81f82fd8e0530700847
+    eblocker-certificate-validator   4.1.2.20261218172423     all   3cecd55de4cb69c4df42bb313251389c23b8cbdc5351436bc1dd6d5baa7abfb6
+    eblocker-coredns                 0.9-3                    amd64 ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4
+    eblocker-icapserver              4.1.2.20261218172423     all   cbe54a5500736e613f1455ad355aa7003252290d5fc8207878d4bcb54391d08f
+    eblocker-network-tools           2.4.4                    amd64 b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899
+    eblocker-squid                   7.2-2                    amd64 572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4
+    eblocker-squid-common            7.2-2                    all   c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7
+    eblocker-ui                      4.1.2.20261218172423     all   66d6498e40b5b78d7db7911dd451df0a4aa9b50167f1827a3e937503d7bc9e92

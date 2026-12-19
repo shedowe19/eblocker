@@ -1,0 +1,9 @@
+[iframe] standalone desktop http
+[iframe] standalone mobile http
+[iframe] inlay http
+[iframe] standalone desktop https
+[iframe] standalone mobile https
+[iframe] inlay https
+[iframe] wrote /var/lib/eblocker-vm/evidence/ui/json/interactive-iframe.json; checks=79, failed=2
+[iframe] FAIL inlay/https/pause-handoff-sets-device-pause: {"pausing":0,"pausingAllowed":true}
+[iframe] FAIL inlay/https/dashboard-popup-shows-paused-card: {"pausedText":"Pause PAUSE EBLOCKER FOR THIS DEVICE","stopButtonVisible":false}

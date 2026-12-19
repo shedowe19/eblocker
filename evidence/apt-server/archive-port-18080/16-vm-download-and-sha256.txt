@@ -1,0 +1,22 @@
+temporary download dir: /tmp/eblocker-apt-download.0fM0Q2
+== apt-get download eblocker-ui ==
+Get:1 http://10.0.2.2:18080/eblocker stable/main amd64 eblocker-ui all 4.1.2.20261218161713 [2766 kB]
+Fetched 2766 kB in 0s (132 MB/s)
+apt-get download exit=0
+== downloaded files ==
+total 2704
+-rw-r--r-- 1 eblocker eblocker 2766290 Dec 18 17:39 eblocker-ui_4.1.2.20261218161713_all.deb
+downloaded_file=eblocker-ui_4.1.2.20261218161713_all.deb
+== sha256 of downloaded file ==
+6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54  /tmp/eblocker-apt-download.0fM0Q2/eblocker-ui_4.1.2.20261218161713_all.deb
+== dpkg-deb control fields (informational) ==
+Package: eblocker-ui
+Version: 4.1.2
+Architecture: all
+== cleanup ==
+temporary download removed: yes (/tmp/eblocker-apt-download.0fM0Q2)
+== SHA256 comparison ==
+downloaded_from_vm: 6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54
+host_SHA256SUMS:    6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54
+host_source_deb:    6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54
+SHA256_MATCH=OK

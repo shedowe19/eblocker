@@ -1,0 +1,7 @@
+[iframe] standalone desktop http
+[iframe] standalone mobile http
+[iframe] inlay http
+[iframe] standalone desktop https
+[iframe] standalone mobile https
+[iframe] inlay https
+[iframe] wrote /var/lib/eblocker-vm/evidence/ui-fix/json/interactive-iframe.json; checks=80, failed=0

@@ -1,0 +1,445 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" basis,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+.eblocker-setup {
+    position: relative;
+    width: 100%;
+    min-height: 100vh;
+    overflow-x: hidden;
+}
+
+.eblocker-setup.no-scroll {
+    overflow: hidden;
+}
+
+.setup-inner {
+    position: relative;
+}
+
+.eblocker-base-badge {
+    color: #ffffff;
+    position: fixed;
+    text-align: center;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-family: "Gill Sans", "Gill Sans MT", Calibri, "Trebuchet MS", sans-serif;
+    line-height: 18px;
+    opacity: 0.4;
+    box-shadow: 1px 1px 3px #333;
+    background: #ff0000;
+    z-index: 1000;
+}
+
+.eblocker-base-badge-right {
+    position: absolute;
+    right: 30px;
+    top: 0;
+}
+
+.eblocker-base-badge-left {
+    position: absolute;
+    left: 30px;
+    top: 0;
+}
+
+.setup-icon-button {
+    position: absolute;
+    top: 0;
+    z-index: 999;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    user-select: none;
+    line-height: 0;
+}
+
+.setup-icon-button:focus-visible {
+    outline: 3px solid rgba(234, 90, 9, 0.55);
+    outline-offset: 2px;
+}
+
+.setup-eblocker-icon-right {
+    right: 0;
+}
+
+.setup-eblocker-icon-left {
+    left: 0;
+}
+
+.setup-icon-button img {
+    display: block;
+    width: auto;
+    height: auto;
+}
+
+.setup-icon-button.semi-transparent {
+    opacity: 0.4;
+}
+
+.iframe-for-controlbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    z-index: 99;
+}
+
+.iframe-for-controlbar iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    margin-top: -2px;
+    border: 0;
+    z-index: 99;
+    background: transparent;
+}
+
+.setup-container {
+    position: absolute;
+    top: 8%;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    overflow: inherit;
+}
+
+.setup-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.setup-header-half {
+    flex: 0 0 50%;
+    max-width: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+}
+
+.setup-logo {
+    height: 48px;
+    width: auto;
+    max-width: 100%;
+    user-select: none;
+}
+
+.setup-toolbar-lang {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: rgba(0, 0, 0, 0.87);
+    font-size: 18px;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.setup-toolbar-lang:hover {
+    background-color: rgba(0, 0, 0, 0.04);
+}
+
+.setup-toolbar-lang:focus-visible {
+    outline: 3px solid rgba(234, 90, 9, 0.55);
+    outline-offset: 2px;
+}
+
+.setup-lang-flag {
+    width: 32px;
+    height: 24px;
+    object-fit: cover;
+    box-shadow: 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.translate-label {
+    width: 160px;
+    min-width: 160px;
+    text-align: left;
+}
+
+.setup-header-spacer {
+    display: none;
+    width: 100%;
+    padding-top: 10px;
+}
+
+.setup-view {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 100%;
+}
+
+.setup-loading {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 48px 0;
+}
+
+.setup-main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding-top: 8px;
+}
+
+.setup-main-title {
+    text-align: center;
+    margin: 20px 0 10px;
+}
+
+.setup-xs-divider {
+    display: none;
+    width: 60%;
+    border: 0;
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+    margin: 20px 0 10px;
+}
+
+.setup-main-divider {
+    width: 60%;
+    border: 0;
+    border-top: 1px solid rgba(0, 0, 0, 0.12);
+    margin: 20px 0 10px;
+}
+
+.setup-status-component {
+    width: 100%;
+}
+
+.setup-status-component-device {
+    height: 140px;
+    min-height: 140px;
+}
+
+.setup-status-component-network {
+    height: 140px;
+    min-height: 140px;
+}
+
+.setup-status-component-license {
+    height: 80px;
+    min-height: 80px;
+}
+
+.setup-status-rows {
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+}
+
+.setup-status-row {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    margin-bottom: 8px;
+}
+
+.setup-status-row:last-child {
+    margin-bottom: 0;
+}
+
+.setup-status-label {
+    flex: 0 0 50%;
+    max-width: 50%;
+    text-align: right;
+    padding-right: 4px;
+}
+
+.setup-status-value {
+    flex: 0 0 50%;
+    max-width: 50%;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.setup-status-component-network .setup-status-value,
+.setup-license-row .setup-status-value {
+    font-weight: bold;
+    padding-left: 15px;
+}
+
+.setup-status-icon {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    max-width: 24px;
+    margin-left: 10px;
+    margin-right: 10px;
+    cursor: default;
+}
+
+img.content-ok {
+    filter: invert(48%) sepia(99%) saturate(1815%) hue-rotate(93deg) brightness(95%) contrast(104%);
+}
+
+img.content-error {
+    filter: invert(27%) sepia(91%) saturate(2195%) hue-rotate(345deg) brightness(95%) contrast(89%);
+}
+
+img.content-warn {
+    filter: invert(93%) sepia(84%) saturate(1049%) hue-rotate(1deg) brightness(102%) contrast(101%);
+}
+
+.setup-offline-text {
+    margin-left: 2px;
+}
+
+.setup-license-row {
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    min-height: 80px;
+}
+
+.setup-license-row.setup-padding-top {
+    padding-top: 10px;
+}
+
+.setup-license-new .setup-status-icon {
+    margin-left: 0;
+}
+
+.setup-license-new .eb-button {
+    margin-left: 4px;
+}
+
+.setup-license-ok {
+    flex-wrap: wrap;
+}
+
+.setup-license-valid,
+.setup-license-local,
+.setup-license-fallback {
+    font-size: 12px;
+    padding-left: 5px;
+    font-weight: normal;
+}
+
+.setup-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.setup-footer .eb-button {
+    margin: 6px 8px;
+}
+
+.setup-expired {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 32px 16px;
+}
+
+.setup-expired-card {
+    width: 100%;
+    min-width: 260px;
+    max-width: 500px;
+    padding: 24px;
+    border-radius: 8px;
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 1px rgba(0, 0, 0, 0.14),
+        0 2px 1px -1px rgba(0, 0, 0, 0.12);
+    text-align: center;
+}
+
+.setup-expired-card h2 {
+    margin: 0 0 16px;
+}
+
+.setup-expired-actions {
+    display: flex;
+    justify-content: center;
+}
+
+@media (max-width: 599px) {
+    .setup-container {
+        top: 16px;
+        position: absolute;
+    }
+
+    .setup-header-half {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+
+    .setup-header-spacer {
+        display: block;
+    }
+
+    .setup-xs-divider {
+        display: block;
+    }
+
+    .setup-status-component-device,
+    .setup-status-component-network,
+    .setup-status-component-license {
+        height: auto;
+        min-height: 0;
+    }
+
+    .setup-status-rows {
+        padding: 12px 8px;
+    }
+
+    .setup-status-row {
+        align-items: flex-start;
+    }
+
+    .setup-status-label,
+    .setup-status-value {
+        flex: 0 0 50%;
+        max-width: 50%;
+    }
+
+    .setup-license-row {
+        padding: 8px;
+    }
+
+    .setup-license-new {
+        flex-wrap: wrap;
+    }
+
+    .setup-footer {
+        flex-direction: column;
+    }
+
+    .setup-toolbar-lang {
+        gap: 12px;
+    }
+}

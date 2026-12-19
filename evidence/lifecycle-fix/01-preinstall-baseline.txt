@@ -1,0 +1,58 @@
+timestamp 2026-12-18T15:09:21+0100
+boot {"uptime_s": 41, "boot_id": "a83af67a-6449-4e86-9402-b07eccc3d50f"}
+packages:
+eblocker-baseconfig 4.1.2
+eblocker-certificate-validator 4.1.2
+eblocker-coredns 0.9-3
+eblocker-icapserver 4.1.2
+eblocker-network-tools 2.4.4
+eblocker-squid 7.2-2
+eblocker-ui 4.1.2
+units:
+  icapserver active 0
+  squid active 0
+  certvalidator active 0
+  redis-server active 0
+  eblocker-coredns active 0
+  arpread active 0
+  arpwrite active 0
+  tor@eblocker active 0
+  networking active 0
+  ssh active 0
+failed_units: 
+icapserver_state: 0 0 active running
+squid_state: 0 0 active running
+redis: {"dbsize": "1017", "epoch": "2", "pw_exists": "0", "product": "{\"productId\":\"FAMLFT\",\"productName\":\"eBlocker Family Lifetime (Cube)\",\"productFeatures\":[\"WOL\",\"BAS\",\"PRO\",\"FAM\"]}"}
+files:
+640 root:root 21 /etc/resolv.conf
+644 root:root 239 /etc/network/interfaces
+640 icapd:proxy 564 /opt/eblocker-icap/keys/keystore-secrets.properties
+2750 icapd:proxy 4096 /opt/eblocker-icap/keys/ssl
+640 icapd:proxy 1200 /opt/eblocker-icap/keys/ssl/eblocker.cert
+640 icapd:proxy 2195 /opt/eblocker-icap/keys/ssl/eblocker.jks
+640 icapd:proxy 1704 /opt/eblocker-icap/keys/ssl/eblocker.key
+640 icapd:proxy 2360 /opt/eblocker-icap/keys/ssl/icapserver.jks
+640 icapd:proxy 2277 /opt/eblocker-icap/keys/ssl/parentControlRedirect.jks
+640 icapd:proxy 1884 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+ssl_files: eblocker.cert eblocker.jks eblocker.key icapserver.jks parentControlRedirect.jks registration-truststore.jks
+ssl_hashes:
+998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881  /opt/eblocker-icap/keys/ssl/eblocker.cert
+54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31  /opt/eblocker-icap/keys/ssl/eblocker.jks
+a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59  /opt/eblocker-icap/keys/ssl/eblocker.key
+35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa  /opt/eblocker-icap/keys/ssl/icapserver.jks
+61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7  /opt/eblocker-icap/keys/ssl/parentControlRedirect.jks
+d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480  /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+resolv_conf_content:
+nameserver 127.0.0.1
+resolv_conf_icapd_readable: no
+interfaces_sha: 400d881a25c6093eaedc9b0e937a4271e53cc95d59b3992cbb92115e3fea1f22
+dns_enabled_flag: yes
+squid_eblocker_conf: yes
+registration_file: yes
+systemkey_file: yes
+token_endpoint: 200 passwordRequired= False
+setup_info: 200 {"registrationAvailable": true, "setupRequired": false}
+registration: 200 {"deviceId": "7dd19d90f076e64f7db636f9604a6f216d3eb59ac89f5d5e29bebc134fc1b9c0", "deviceName": "eBlocker VM", "licenseAboutToExpire": false, "licenseLifetime": false, "licenseType": "NONE", "needsConfirmation": false, "productInfo": {"productFeatures": ["WOL", "BAS", "PRO", "FAM"], "productId": "FAMLFT", "productName": "eBlocker Family Lifetime (Cube)"}, "registrationState": "OK_UNREGISTERED"}
+ssl_status: 200 true
+devices: 200 [{"areDeviceMessagesSettingsDefault": true, "assignedUser": 103, "controlBarAutoMode": true, "defaultSystemUser": 103, "domainRecordingEnabled": false, "enabled": true, "filterAdsEnabled": true, "filterMode": "AUTOMATIC", "filterTrackersEnabled": true, "gateway": false, "hardwareAddress": "52:56:00:00:00:02", "hasDownloadedRootCA": false, "iconMode": "OFF", "iconPosition": "RIGHT", "id": "device:525600000002", "ipAddressFixed": false, "ipAddresses": ["fe80::2", "fec0::2"], "isCurrentDevice": false, "isEblocker": false, "isGateway": false, "isOnline": true, "isVpnClient": false, "lastSeen": 179
+factoryreset_without_token: 401 error.token.none

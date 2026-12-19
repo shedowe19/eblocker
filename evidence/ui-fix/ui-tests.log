@@ -1,0 +1,17 @@
+
+> eblocker-ui@4.1.2 test:vue
+> vitest run --config vitest.config.mts
+
+
+ RUN  v5.1.2 /tmp/opencode/eblocker/eblocker-ui
+
+
+ Test Files  34 passed (34)
+      Tests  443 passed (443)
+   Start at  15:38:49
+   Duration  4.12s (transform 48%, environment 28%, tests 16%, import 7%)
+
+Environment  jsdom was created 34 times · 15.02s total, 28% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

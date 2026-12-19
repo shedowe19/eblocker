@@ -1,0 +1,8 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+no token admin setup/info: 401 body="error.token.none"
+invalid token admin: 401 body="error.token.corrupt"
+admin token len=265; dashboard token len=261; controlbar token len=263
+dashboard token on admin devices: 401 body="error.token.invalidContext"
+controlbar token on admin devices: 401 body="error.token.invalidContext"
+admin token on dashboard devices: 404 body=
+admin token on admin devices: 200

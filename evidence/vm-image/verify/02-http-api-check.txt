@@ -1,0 +1,101 @@
+=== timestamp ===
+2026-12-18T21:02:57+01:00
+=== HTTP endpoints (hostfwd 127.0.0.1:23420 -> guest :3000) ===
+--- GET /
+HTTP/1.1 301 Moved Permanently
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+X-Frame-Options: SAMEORIGIN
+Location: /settings/
+Cache-Control: no-cache, no-store, must-revalidate
+Content-Type: text/plain; charset=UTF-8
+Content-Length: 0
+
+--- GET /settings/
+HTTP/1.1 200 OK
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+X-Frame-Options: SAMEORIGIN
+Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'
+Cache-Control: private,max-age=3600
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+Expires: Fri, 18 Dec 2026 21:02:57 GMT
+Last-Modified: Fri, 18 Dec 2026 17:01:12 GMT
+X-UA-Compatible: IE=edge
+--- GET /setup/
+HTTP/1.1 200 OK
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+X-Frame-Options: SAMEORIGIN
+Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'
+Cache-Control: private,max-age=3600
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+Expires: Fri, 18 Dec 2026 21:02:57 GMT
+Last-Modified: Fri, 18 Dec 2026 17:01:12 GMT
+X-UA-Compatible: IE=edge
+--- GET /dashboard/
+HTTP/1.1 200 OK
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+X-Frame-Options: SAMEORIGIN
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https: http://setup.eblocker.org http://ipv6.eblocker.org http://ads.domainblockercheck.eblocker.org http://tracker.domainblockercheck.eblocker.org http://dnscheck.eblocker.org http://controlbar.eblocker.org https://setup.eblocker.org; frame-src 'self' https: http:; frame-ancestors 'self'
+Cache-Control: private,max-age=3600
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+Expires: Fri, 18 Dec 2026 21:02:57 GMT
+Last-Modified: Fri, 18 Dec 2026 17:01:12 GMT
+X-UA-Compatible: IE=edge
+--- GET /advice/
+HTTP/1.1 200 OK
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *
+Cache-Control: private,max-age=3600
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+Expires: Fri, 18 Dec 2026 21:02:57 GMT
+Last-Modified: Fri, 18 Dec 2026 17:01:12 GMT
+X-UA-Compatible: IE=edge
+Content-Type: text/html; charset=UTF-8
+--- GET /controlbar/
+HTTP/1.1 200 OK
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=(), usb=()
+Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *
+Cache-Control: private,max-age=3600
+Date: Fri, 18 Dec 2026 20:02:57 GMT
+Expires: Fri, 18 Dec 2026 21:02:57 GMT
+Last-Modified: Fri, 18 Dec 2026 17:01:12 GMT
+X-UA-Compatible: IE=edge
+Content-Type: text/html; charset=UTF-8
+=== HTTPS endpoints BEFORE enabling SSL (hostfwd 127.0.0.1:23860 -> guest :3443) ===
+https_/settings/=000
+https_/setup/=000
+=== API token/setup/registration/ssl/update ===
+passwordRequired= False
+--- GET /api/adminconsole/setup/info
+{"setupRequired":false,"registrationAvailable":false,"localMode":true}
+--- GET /api/adminconsole/registration
+{"registrationState":"OK_UNREGISTERED","deviceId":"53043b7eeb18b3135ddbca9d38c49f7f57d142c039fffba210de17ef4893a8b8","deviceName":"My eBlocker","licenseType":"NONE","licenseLifetime":false,"licenseAboutToExpire":false,"productInfo":{"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]},"needsConfirmation":false,"localMode":true}
+--- GET /api/adminconsole/ssl/status
+false
+--- GET /api/adminconsole/updates/status
+{"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"nextAutomaticUpdate":"2026-12-19T04:18+01:00","projectVersion":"4.1.2","updateProgress":[],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+--- GET /api/adminconsole/updates/autoupdate
+{"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"nextAutomaticUpdate":"2026-12-19T04:18+01:00","projectVersion":"4.1.2","updateProgress":[],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+--- GET /api/adminconsole/devices
+[{"id":"device:525600000002","ipAddresses":["fe80::2"],"enabled":true,"paused":false,"useAnonymizationService":false,"routeThroughTor":false,"filterMode":"AUTOMATIC","filterAdsEnabled":true,"filterTrackersEnabled":true,"malwareFilterEnabled":true,"sslEnabled":false,"sslRecordErrorsEnabled":true,"domainRecordingEnabled":false,"hasDownloadedRootCA":false,"iconMode":"OFF","iconPosition":"RIGHT","name":"Device (No. 1)","isCurrentDevice":false,"areDeviceMessagesSettingsDefault":true,"isOnline":true,"isGateway":false,"isEblocker":false,"ipAddressFixed":false,"assignedUser":104,"operatingUser":104,"defaultSystemUser":104,"isVpnClient":false,"messageShowInfo":true,"messageShowAlert":true,"showPauseDialog":true,"showPauseDialogDoNotShowAgain":true,"showDnsFilterInfoDialog":true,"showBookmarkDialog":true,"showWelcomePage":true,"controlBarAutoMode":true,"mobileState":true,"mobilePrivateNetworkAccess":false,"lastSeen":1797624118.859000000,"hardwareAddress":"52:56:00:00:00:02","gateway":false},{"id":"device:52550a000202","ipAddresses":["10.0.2.2"],"enabled":true,"paused":false,"useAnonymizationService":false,"routeThroughTor":false,"filterMode":"AUTOMATIC","filterAdsEnabled":true,"filterTrackersEnabled":true,"malwareFilterEnabled":true,"sslEnabled":false,"sslRecordErrorsEnabled":true,"domainRecordingEnabled":false,"hasDownloadedRootCA":false,"iconMode":"OFF","iconPosition":"RIGHT","name":"Device (No. 1)","isCurrentDevice":true,"areDeviceMessagesSettingsDefault":true,"isOnline":true,"isGateway":true,"isEblocker":false,"ipAddressFixed":false,"assignedUser":103,"operatingUser":103,"defaultSystemUser":103,"isVpnClient":false,"messageShowInfo":true,"messageShowAlert":true,"showPauseDialog":true,"showPauseDialogDoNotShowAgain":true,"showDnsFilterInfoDialog":true,"showBookmarkDialog":true,"showWelcomePage":true,"controlBarAutoMode":true,"mobileState":true,"mobilePrivateNetworkAccess":false,"lastSeen":1797624167.843000000,"hardwareAddress":"52:55:0a:00:02:02","gateway":true},{"id":"devi
+--- GET /api/adminconsole/network/interfaces
+
+--- GET /api/adminconsole/dns/status
+true

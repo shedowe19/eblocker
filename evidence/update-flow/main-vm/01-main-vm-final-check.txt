@@ -1,0 +1,54 @@
+timestamp=2026-12-18T18:29:40+01:00
+boot_id=c8b7e3d2-6219-4e34-8481-acaf48203c36
+--- dpkg versions ---
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+--- apt update ---
+Hit:4 https://deb.debian.org/debian bookworm InRelease
+Hit:5 https://deb.debian.org/debian bookworm-updates InRelease
+Hit:6 https://deb.debian.org/debian bookworm-backports InRelease
+Hit:7 https://deb.debian.org/debian-security bookworm-security InRelease
+Fetched 2068 B in 0s (6553 B/s)
+Reading package lists...
+--- apt-get --just-print dist-upgrade ---
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following package was automatically installed and is no longer required:
+  python3-distro-info
+Use 'sudo apt autoremove' to remove it.
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+--- apt-cache policy ---
+eblocker-baseconfig:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-certificate-validator:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+--- units ---
+icapserver active=active sub=running
+squid active=active sub=running
+certvalidator active=active sub=running
+redis-server active=active sub=running
+eblocker-coredns active=active sub=running
+arpread active=active sub=running
+arpwrite active=active sub=running
+tor@eblocker active=active sub=running
+networking active=active sub=exited
+ssh active=active sub=running
+eblocker-updater active=inactive sub=dead
+failed=
+--- http/https ---
+http_settings=200
+http_setup=200
+https_settings=200
+https_setup=200

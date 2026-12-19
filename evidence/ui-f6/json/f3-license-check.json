@@ -1,0 +1,181 @@
+{
+  "base": "http://127.0.0.1:13301",
+  "checks": [
+    {
+      "name": "setup-desktop-shows-fallback-license",
+      "passed": true,
+      "details": "eBlocker license: eBlocker Family Lifetime (Offline activation)"
+    },
+    {
+      "name": "setup-desktop-no-console-errors",
+      "passed": true,
+      "details": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    },
+    {
+      "name": "admin-license-desktop-shows-product-and-status",
+      "passed": true,
+      "details": "Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and binding to this device RESET ACTIVATION"
+    },
+    {
+      "name": "admin-license-desktop-no-dash-placeholders",
+      "passed": true,
+      "details": {
+        "labels": [
+          "License Type",
+          "Activation Status",
+          "Product",
+          "Licensed features",
+          "Device Name"
+        ],
+        "values": [
+          "eBlocker Family",
+          "Offline activated",
+          "eBlocker Family Lifetime (Cube)",
+          "WOL, BAS, PRO, FAM",
+          "eBlocker VM"
+        ]
+      }
+    },
+    {
+      "name": "admin-license-desktop-no-console-errors",
+      "passed": true,
+      "details": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    },
+    {
+      "name": "setup-mobile-shows-fallback-license",
+      "passed": true,
+      "details": "eBlocker license: eBlocker Family Lifetime (Offline activation)"
+    },
+    {
+      "name": "setup-mobile-no-console-errors",
+      "passed": true,
+      "details": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    },
+    {
+      "name": "admin-license-mobile-shows-product-and-status",
+      "passed": true,
+      "details": "Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and binding to this device RESET ACTIVATION"
+    },
+    {
+      "name": "admin-license-mobile-no-dash-placeholders",
+      "passed": true,
+      "details": {
+        "labels": [
+          "License Type",
+          "Activation Status",
+          "Product",
+          "Licensed features",
+          "Device Name"
+        ],
+        "values": [
+          "eBlocker Family",
+          "Offline activated",
+          "eBlocker Family Lifetime (Cube)",
+          "WOL, BAS, PRO, FAM",
+          "eBlocker VM"
+        ]
+      }
+    },
+    {
+      "name": "admin-license-mobile-no-console-errors",
+      "passed": true,
+      "details": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    }
+  ],
+  "targets": [
+    {
+      "target": "setup",
+      "viewport": "desktop",
+      "text": "Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.50 eBlocker license: eBlocker Family Lifetime (Offline activation) DASHBOARD FOR THIS DEVICE SETTINGS",
+      "licenseRowText": "eBlocker license: eBlocker Family Lifetime (Offline activation)",
+      "hasOkClass": true,
+      "hasFallbackClass": true,
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/licenses/setup-fallback-desktop.png",
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    },
+    {
+      "target": "admin-license",
+      "viewport": "desktop",
+      "text": "Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and binding to this device RESET ACTIVATION",
+      "labels": [
+        "License Type",
+        "Activation Status",
+        "Product",
+        "Licensed features",
+        "Device Name"
+      ],
+      "values": [
+        "eBlocker Family",
+        "Offline activated",
+        "eBlocker Family Lifetime (Cube)",
+        "WOL, BAS, PRO, FAM",
+        "eBlocker VM"
+      ],
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/licenses/admin-license-fallback-desktop.png",
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    },
+    {
+      "target": "setup",
+      "viewport": "mobile",
+      "text": "Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.50 eBlocker license: eBlocker Family Lifetime (Offline activation) DASHBOARD FOR THIS DEVICE SETTINGS",
+      "licenseRowText": "eBlocker license: eBlocker Family Lifetime (Offline activation)",
+      "hasOkClass": true,
+      "hasFallbackClass": true,
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/licenses/setup-fallback-mobile.png",
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    },
+    {
+      "target": "admin-license",
+      "viewport": "mobile",
+      "text": "Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and binding to this device RESET ACTIVATION",
+      "labels": [
+        "License Type",
+        "Activation Status",
+        "Product",
+        "Licensed features",
+        "Device Name"
+      ],
+      "values": [
+        "eBlocker Family",
+        "Offline activated",
+        "eBlocker Family Lifetime (Cube)",
+        "WOL, BAS, PRO, FAM",
+        "eBlocker VM"
+      ],
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/licenses/admin-license-fallback-mobile.png",
+      "console": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "badResponses": []
+      }
+    }
+  ]
+}

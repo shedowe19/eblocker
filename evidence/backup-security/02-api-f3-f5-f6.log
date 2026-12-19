@@ -1,0 +1,125 @@
+timestamp 2026-12-18T17:23:17+0100
+clone boot_id a6b7a266-db9f-40d7-a14d-f282883ff7f8
+PASS admin token endpoint :: status=200
+EXPORT without password: status=400 body=adminconsole.config_backup.error.password_required
+PASS export rejected: without password :: status=400 body=adminconsole.config_backup.error.password_required
+EXPORT empty password: status=400 body=adminconsole.config_backup.error.password_required
+PASS export rejected: empty password :: status=400 body=adminconsole.config_backup.error.password_required
+EXPORT blank password: status=400 body=adminconsole.config_backup.error.password_required
+PASS export rejected: blank password :: status=400 body=adminconsole.config_backup.error.password_required
+EXPORT passwordRequired false: status=400 body=adminconsole.config_backup.error.password_required
+PASS export rejected: passwordRequired false :: status=400 body=adminconsole.config_backup.error.password_required
+PASS valid export 200 :: status=200 body={'warnings': [], 'configBackupReference': {'fileReference': 'eblocker-config5065754896903137797.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}}
+EXPORT response reference: {"passwordRequired": true, "signed": true} warningCount= 0
+PASS export response passwordRequired/signed :: {"fileReference": "eblocker-config5065754896903137797.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS download valid v6 backup :: status=200 len=10439
+MANIFEST SUMMARY: {"algorithm": "HmacSHA256", "authAttributeNames": ["Backup-Auth-Algorithm", "Backup-Auth-Iterations", "Backup-Auth-KDF", "Backup-Auth-Key-Check", "Backup-Auth-MAC", "Backup-Auth-Salt"], "iterations": "120000", "kdf": "PBKDF2WithHmacSHA256", "keyCheckPresent": true, "macLen": 32, "passwordRequired": "true", "saltLen": 32, "schema": "48", "version": "6"}
+ARCHIVE ENTRIES: ["META-INF/MANIFEST.MF", "eblocker-config/httpsKeys.json", "eblocker-config/appModules.json", "eblocker-config/users.json", "eblocker-config/blockers.json", "eblocker-config/tor.json", "eblocker-config/openVpnServer.json", "eblocker-config/openVpnClients.json", "eblocker-config/registration.json", "eblocker-config/dns.json", "eblocker-config/general.json", "eblocker-config/network.json"]
+PASS v6 manifest fields :: {"version": "6", "schema": "48", "passwordRequired": "true", "algorithm": "HmacSHA256", "kdf": "PBKDF2WithHmacSHA256", "iterations": "120000", "saltLen": 32, "macLen": 32, "keyCheckPresent": true, "authAttributeNames": ["Backup-Auth-Algorithm", "Backup-Auth-Iterations", "Backup-Auth-KDF", "Backup-Auth-Key-Check", "Backup-Auth-MAC", "Backup-Auth-Salt"]}
+PASS no plaintext password in manifest/archive
+ARTIFACT sha256 valid-v6-backup: b36b1ada155b954abc245bcd78d777530bce3ac55b0e2063c2d075d38b81fdf2 bytes= 10439
+UPLOAD valid-v6: status=200 body={"fileReference": "eblocker-config6517882038863568837.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS valid upload response :: {"fileReference": "eblocker-config6517882038863568837.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+UPLOAD garbage: status=400 body=adminconsole.config_backup.error.corrupted
+ARTIFACT sha256 upload-garbage: 0a5f151b08b87e892c0c49a10402a75d9f2d5a6fba62a7be079a7edc03409540 bytes= 30
+PASS upload 400 not 500: garbage :: status=400 body=adminconsole.config_backup.error.corrupted
+UPLOAD empty: status=400 body=adminconsole.config_backup.error.corrupted
+ARTIFACT sha256 upload-empty: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 bytes= 0
+PASS upload 400 not 500: empty :: status=400 body=adminconsole.config_backup.error.corrupted
+UPLOAD truncated: status=400 body=adminconsole.config_backup.error.corrupted
+ARTIFACT sha256 upload-truncated: 9a32957bffda490ac7f0b3f0d6a128451c1601a30c6360381a3bb789bca6df1f bytes= 5219
+PASS upload 400 not 500: truncated :: status=400 body=adminconsole.config_backup.error.corrupted
+UPLOAD unsupported-version-99: status=400 body=adminconsole.config_backup.error.unsupported_version
+ARTIFACT sha256 unsupported-version: 17c7679c6a682b554c94f5435677661611721be8998b7340a61de084e0815e8c
+PASS upload unsupported version 400 :: status=400 body=adminconsole.config_backup.error.unsupported_version
+ARTIFACT sha256 legacy-v5-unsigned: 8dd1d4476c7f03acb8470860a59283a58589e21b2ecd1e3e6e89412c85c243a1 bytes= 10014
+UPLOAD legacy-v5-unsigned: status=200 body={"fileReference": "eblocker-config10105436095528628420.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": false}
+PASS legacy upload response signed=false :: {"fileReference": "eblocker-config10105436095528628420.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": false}
+VERIFY eblocker-config10105436095528628420.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.unsigned_backup"
+PASS legacy verify rejected without allowUnsigned :: status=400 body=adminconsole.config_backup.error.unsigned_backup
+IMPORT eblocker-config10105436095528628420.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.unsigned_backup"
+PASS legacy import rejected without allowUnsigned :: status=400 body=adminconsole.config_backup.error.unsigned_backup
+ARTIFACT sha256 downgrade-v5-with-auth: a51ca63265f326f69c6ecdf69ce1928e065e9891ca0bdaab76912109038cc091
+UPLOAD downgrade-v5-with-auth: status=200 body={"fileReference": "eblocker-config643963222538791289.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": false}
+VERIFY eblocker-config643963222538791289.eblcfg includeKeys=True allowUnsigned=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS v5 with auth metrics -> integrity_failed (verify) :: status=400 body=adminconsole.config_backup.error.integrity_failed
+IMPORT eblocker-config643963222538791289.eblcfg includeKeys=True allowUnsigned=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS v5 with auth metrics -> integrity_failed (import) :: status=400 body=adminconsole.config_backup.error.integrity_failed
+UPLOAD legacy-v5-for-downgrade-check: status=200 body={"fileReference": "eblocker-config10195183023625242224.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": false}
+PASS legacy second upload
+VERIFY eblocker-config10195183023625242224.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.unsigned_backup"
+PASS v5 auth removed verify -> unsigned_backup :: status=400 body=adminconsole.config_backup.error.unsigned_backup
+ARTIFACT sha256 tampered-entry-v6: 03543cd8d30cb1e739c41540a2b75116f34026c47afc503afb01ec5497003c42
+UPLOAD tampered-entry-v6: status=200 body={"fileReference": "eblocker-config5277513072208751395.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS tampered entry upload accepted (needs password to verify MAC) :: status=200 body={'fileReference': 'eblocker-config5277513072208751395.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}
+PASS get device :: status=200
+VERIFY eblocker-config5277513072208751395.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS tampered entry verify -> integrity_failed :: status=400 body=adminconsole.config_backup.error.integrity_failed
+IMPORT eblocker-config5277513072208751395.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS tampered entry import -> integrity_failed :: status=400 body=adminconsole.config_backup.error.integrity_failed
+PASS get device :: status=200
+PASS get device :: status=200
+PASS tampered import did not change device :: name=VM Test Device
+ARTIFACT sha256 tampered-manifest-schema: 713ca330f2b2b87b9d0ca2c4a5e794fcf01dd41fa22c45bc93bcd8b77411a99f
+UPLOAD tampered-schema: status=200 body={"fileReference": "eblocker-config17363745012720779860.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS tampered schema upload accepted :: status=200 body={'fileReference': 'eblocker-config17363745012720779860.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}
+VERIFY eblocker-config17363745012720779860.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS tampered schema verify -> integrity_failed :: status=400 body=adminconsole.config_backup.error.integrity_failed
+IMPORT eblocker-config17363745012720779860.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS tampered schema import -> integrity_failed :: status=400 body=adminconsole.config_backup.error.integrity_failed
+VERIFY eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.invalid_password"
+PASS wrong password verify -> 400 invalid_password :: status=400 body=adminconsole.config_backup.error.invalid_password
+VERIFY eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=unset: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS missing password verify -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+VERIFY eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS empty password verify -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+IMPORT eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.invalid_password"
+PASS wrong password import -> 400 invalid_password :: status=400 body=adminconsole.config_backup.error.invalid_password
+IMPORT eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=unset: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS missing password import -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+IMPORT eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=set: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS empty password import -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+VERIFY eblocker-config6517882038863568837.eblcfg includeKeys=False allowUnsigned=False password=set: status=200 warnings=['NO_PASSWORD_HTTPS_CA_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED', 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'] body=
+PASS v6 verify includeKeys=false 200 with key-skip warnings :: status=200 warnings=['NO_PASSWORD_HTTPS_CA_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED', 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED']
+KEY HASHES before includeKeys=false import: {"eblocker.cert": "998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881", "eblocker.jks": "54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31", "eblocker.key": "a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59", "icapserver.jks": "35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa", "parentControlRedirect.jks": "61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7", "registration-truststore.jks": "d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480"}
+PASS get device :: status=200
+PASS rename device to Restore Marker NoKeys :: status=200 body={'id': 'device:a1b2c3d4e5f7', 'ipAddresses': ['10.0.2.50'], 'enabled': True, 'paused': False, 'useAnonymizationService': False, 'routeThroughTor': False, 'filterMode': 'AUTOMATIC', 'filterAdsEnabled':
+IMPORT eblocker-config6517882038863568837.eblcfg includeKeys=False allowUnsigned=False password=set: status=200 warnings=['NO_PASSWORD_HTTPS_CA_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED', 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'] body=
+PASS v6 import includeKeys=false 200 :: status=200 body={'warnings': [{'id': 'NO_PASSWORD_HTTPS_CA_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'}]}
+PASS get device :: status=200
+PASS get device :: status=200
+PASS includeKeys=false restored device marker :: name=VM Test Device
+PASS includeKeys=false left CA/JKS unchanged :: before={'eblocker.cert': '998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881', 'eblocker.key': 'a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59', 'eblocker.jks': '54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31', 'icapserver.jks': '35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa', 'parentControlRedirect.jks': '61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7', 'registration-truststore.jks': 'd70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480'} after={'eblocker.cert': '998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881', 'eblocker.key': 'a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59', 'eblocker.jks': '54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31', 'icapserver.jks': '35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa', 'parentControlRedirect.jks': '61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7', 'registration-truststore.jks': 'd70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480'}
+PASS admin token endpoint :: status=200
+PASS get device :: status=200
+PASS rename device to Restore Marker Keys :: status=200 body={'id': 'device:a1b2c3d4e5f7', 'ipAddresses': [], 'enabled': True, 'paused': False, 'useAnonymizationService': False, 'routeThroughTor': False, 'filterMode': 'AUTOMATIC', 'filterAdsEnabled': True, 'fil
+VERIFY eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=set: status=200 warnings=[] body=
+PASS v6 verify includeKeys=true 200 :: status=200 body={'warnings': []}
+IMPORT eblocker-config6517882038863568837.eblcfg includeKeys=True allowUnsigned=False password=set: status=200 warnings=[] body=
+PASS v6 import includeKeys=true 200 :: status=200 body={'warnings': []}
+PASS admin token endpoint :: status=200
+PASS get device :: status=200
+PASS valid v6 import restored device marker :: name=VM Test Device
+DEVICE AFTER RESTORE: {"ipAddresses": [], "name": "VM Test Device", "sslEnabled": true}
+KEY HASHES after includeKeys=true import: {"eblocker.cert": "998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881", "eblocker.jks": "6ac5da08b611243f3aaafc9bb25d6279fcdb5f8e21d8ad1d329467eb99e3992b", "eblocker.key": "a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59", "icapserver.jks": "35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa", "parentControlRedirect.jks": "61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7", "registration-truststore.jks": "d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480"}
+VERIFY eblocker-config10105436095528628420.eblcfg includeKeys=True allowUnsigned=True password=set: status=200 warnings=[] body=
+PASS legacy verify allowUnsigned=true 200 :: status=200 body={'warnings': []}
+IMPORT eblocker-config10105436095528628420.eblcfg includeKeys=True allowUnsigned=True password=set: status=200 warnings=[] body=
+PASS legacy import allowUnsigned=true 200 :: status=200 body={'warnings': []}
+PASS admin token endpoint :: status=200
+DEVICE AFTER RESTORE (F6): {"ipAddresses": [], "name": "VM Test Device"}
+PASS restore cleared device IPs :: ips=[]
+PASS initiate reset :: status=200 body={'resetToken': '6ad7ddc6-ef9f-4546-b436-8a395b2c1145', 'validTill': '2026-12-18T16:38:20.567Z', 'shutdownGracePeriod': 300, 'autoUpdateActive': True, 'bootId': 'a6b7a266-db9f-40d7-a14d-f282883ff7f8'}
+F6 executeReset unknown IP 10.0.2.50: 401 error.password.reset.reboot.required
+PASS F6 executeReset unknown IP no 500 :: status=401 body=error.password.reset.reboot.required
+PASS F6 executeReset returns reboot-required or auth error :: body=error.password.reset.reboot.required
+F6 enable unknown IP 10.0.2.99: 200 None
+PASS F6 enable unknown IP no 500 :: status=200 body=None
+F6 login after enable unknown IP: 200
+PASS F6 login after enable :: status=200
+F6 disable unknown IP 10.0.2.99: 200 None
+PASS F6 disable unknown IP no 500 :: status=200 body=None
+POST-F6 token passwordRequired: False
+PASS password disabled restored
+FINAL redis epoch/pw: 4 0
+SUMMARY: {"artifacts": {"downgrade-v5-with-auth": "a51ca63265f326f69c6ecdf69ce1928e065e9891ca0bdaab76912109038cc091", "legacy-v5": "8dd1d4476c7f03acb8470860a59283a58589e21b2ecd1e3e6e89412c85c243a1", "tampered-entry-v6": "03543cd8d30cb1e739c41540a2b75116f34026c47afc503afb01ec5497003c42", "tampered-schema": "713ca330f2b2b87b9d0ca2c4a5e794fcf01dd41fa22c45bc93bcd8b77411a99f", "unsupported-version": "17c7679c6a682b554c94f5435677661611721be8998b7340a61de084e0815e8c", "valid-v6": "b36b1ada155b954abc245bcd78d777530bce3ac55b0e2063c2d075d38b81fdf2"}, "checks": 65, "failed": 0}

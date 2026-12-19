@@ -1,0 +1,16 @@
+{
+  "startedAt": "2026-12-19T15:15:55.547Z",
+  "steps": [],
+  "afterCheckText": "Help eBlockerOS Version 4.1.2 eBlocker Blocker Lists Version - Activation status Offline activated License includes Automatic Updates Automatic Updates Automatic updates daily between 2:30 am and 4:30 am . Last update Dec 19, 2026 3:52 pm Next update Dec 20, 2026 4:18 am Manual Updates CHECK NOWNo updates available",
+  "error": "UPDATE NOW button not present",
+  "requests": [
+    "2026-12-19T15:15:58.268Z 200 GET /api/adminconsole/updates/status",
+    "2026-12-19T15:16:00.812Z 200 GET /api/adminconsole/updates/check",
+    "2026-12-19T15:16:02.845Z 200 GET /api/adminconsole/updates/status",
+    "2026-12-19T15:16:04.844Z 200 GET /api/adminconsole/updates/status",
+    "2026-12-19T15:16:06.841Z 200 GET /api/adminconsole/updates/status",
+    "2026-12-19T15:16:08.842Z 200 GET /api/adminconsole/updates/status"
+  ],
+  "errors": [],
+  "finishedAt": "2026-12-19T15:16:10.811Z"
+}

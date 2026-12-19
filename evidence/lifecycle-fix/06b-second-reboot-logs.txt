@@ -1,0 +1,109 @@
+=== host time ===
+2026-12-18T15:12:11+01:00
+=== units ===
+icapserver active=active substate=running nrestarts=0 exec_status=0
+squid active=active substate=running nrestarts=0 exec_status=0
+certvalidator active=active substate=running nrestarts=0 exec_status=0
+redis-server active=active substate=running nrestarts=0 exec_status=0
+eblocker-coredns active=active substate=running nrestarts=0 exec_status=0
+arpread active=active substate=running nrestarts=0 exec_status=0
+arpwrite active=active substate=running nrestarts=0 exec_status=0
+tor@eblocker active=active substate=running nrestarts=0 exec_status=0
+networking active=active substate=exited nrestarts=0 exec_status=0
+ssh active=active substate=running nrestarts=0 exec_status=0
+failed_units_count=0
+failed_units=
+=== http setup ===
+http_code=200
+=== files and permissions ===
+644 root:root 21 /etc/resolv.conf
+644 root:root 343 /etc/network/interfaces
+2750 icapd:proxy 4096 /opt/eblocker-icap/keys/ssl
+640 icapd:proxy 1884 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+640 icapd:proxy 564 /opt/eblocker-icap/keys/keystore-secrets.properties
+resolv.conf_icapd_readable=yes
+resolv.conf_content:
+nameserver 127.0.0.1
+interfaces_sha=b0b4f8384a0fddab7ffd284bbcf3eb8d55842ca5ed0c6365536e6cf91b4c7db6
+ssl_files=registration-truststore.jks 
+truststore_sha=d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480
+squid_eblocker_conf=yes
+squid_conf_has_cert_refs=0
+dns_enabled_flag=yes
+registration_file=yes
+systemkey_file=yes
+license_files=2
+filter_files=7
+=== redis ===
+1007
+epoch=
+pw_exists=0
+product=
+=== icapserver boot journal ===
+Dec 18 15:11:37 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+=== squid boot journal (errors/fatal/start) ===
+Dec 18 15:11:34 eblocker-vm systemd[1]: Starting squid.service - Squid Web Proxy Server...
+Dec 18 15:11:34 eblocker-vm squid[699]: Starting Squid Cache version 7.2 for x86_64-pc-linux-gnu...
+Dec 18 15:11:34 eblocker-vm squid[700]: Starting Squid Cache version 7.2 for x86_64-pc-linux-gnu...
+Dec 18 15:11:34 eblocker-vm systemd[1]: Started squid.service - Squid Web Proxy Server.
+Dec 18 15:11:34 eblocker-vm squid[701]: Starting Squid Cache version 7.2 for x86_64-pc-linux-gnu...
+=== app log search (resolv/permission/IndexOutOfBounds/Keystore/NetworkStateMachine/squid config) ===
+47:2026-12-18T15:10:25,140 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-18] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.conf does not exist.
+94:2026-12-18T15:10:25,504 [INFO ]                   STATUS [pool-12-thread-3] - NETWORK_STATE_MACHINE/NetworkStateMachine/initialize executed in 272ms
+199:2026-12-18T15:11:45,388 [INFO ]                   STATUS [pool-12-thread-3] - NETWORK_STATE_MACHINE/NetworkStateMachine/initialize executed in 356ms
+resolv_permission_error_count=0
+index_out_of_bounds_count=0
+keystore_secrets_error_count=0
+=== app log errors/warnings ===
+27:2026-12-18T15:10:24,620 [WARN ]                   org.eblocker.server.common.data.messagecenter.provider.LocalDnsIsNotGatewayMessageProvider [pool-9-thread-4] - Cannot check whether local DNS is not gateway due to incomplete network configuration: NetworkConfiguration{automatic: true, expertMode: false, ipAddress: 10.0.2.15 (255.255.255.0), gateway: null, dns server: false, name server: 8.8.8.8, 1.1.1.1, public IPv6 address available: false, dhcp: false, DHCP range: 10.0.2.20-10.0.2.200, dhcpIpFixedByDefault: false}
+36:2026-12-18T15:10:24,953 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+37:2026-12-18T15:10:24,953 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+38:2026-12-18T15:10:24,953 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+39:2026-12-18T15:10:24,960 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/tracking-redirect.txt'}
+40:2026-12-18T15:10:24,960 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/eblocker-filter.txt'}
+41:2026-12-18T15:10:24,961 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+42:2026-12-18T15:10:24,961 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+43:2026-12-18T15:10:24,963 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+44:2026-12-18T15:10:24,964 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/ddgtr.txt'}
+45:2026-12-18T15:10:24,964 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-10-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist-cookie.txt'}
+47:2026-12-18T15:10:25,140 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-18] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.conf does not exist.
+51:2026-12-18T15:10:25,231 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-12-thread-2] - failed to update malware filter
+104:2026-12-18T15:10:25,582 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-4] - Optional BPjM list does not exist
+113:2026-12-18T15:10:26,003 [ERROR]                   org.eblocker.server.common.registration.DeviceRegistrationClient [main] - GET request to license server failed: https://my.eblocker.org/api/register/791b184c371afaf61d81b03639201f9ab778774c19bc406d9e680616fa29b0a2/product --> 404
+114:2026-12-18T15:10:26,023 [ERROR]                   org.eblocker.server.http.controller.impl.DeviceRegistrationControllerImpl [main] - Cannot load product info from backend. Will try 9 more times. (org.eblocker.registration.error.ClientRequestException: GET https://my.eblocker.org/api/register/791b184c371afaf61d81b03639201f9ab778774c19bc406d9e680616fa29b0a2/product returned 404 error.device.notFound)
+116:2026-12-18T15:10:28,209 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-16] - squid_reconfigure: Squid was not running...starting it
+156:2026-12-18T15:11:45,029 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-12-thread-2] - failed to update malware filter
+207:2026-12-18T15:11:45,452 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-4] - Optional BPjM list does not exist
+218:2026-12-18T15:11:47,256 [ERROR]                   org.eblocker.server.common.registration.DeviceRegistrationClient [main] - GET request to license server failed: https://my.eblocker.org/api/register/791b184c371afaf61d81b03639201f9ab778774c19bc406d9e680616fa29b0a2/product --> 404
+219:2026-12-18T15:11:47,285 [ERROR]                   org.eblocker.server.http.controller.impl.DeviceRegistrationControllerImpl [main] - Cannot load product info from backend. Will try 9 more times. (org.eblocker.registration.error.ClientRequestException: GET https://my.eblocker.org/api/register/791b184c371afaf61d81b03639201f9ab778774c19bc406d9e680616fa29b0a2/product returned 404 error.device.notFound)
+=== certvalidator log tail ===
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - executor: class java.util.concurrent.ThreadPoolExecutor
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - certificates file: /etc/ssl/certs/ca-certificates.crt
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - prefer crls: false
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - validator: class org.eblocker.certificate.validator.squid.CachingValidator
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - validator cache enabled: true
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - validator cache max size: 64
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - validator cache concurrency level: 8
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - validator cache ttl: 60
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache enabled: true
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache size: 0
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache max size: 80
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache concurrency level: 8
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache entry max age: 360
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache refresh period: 15
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache write to disk period: 180
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - crl cache file: /var/cache/certvalidator/crl.cache
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - ocsp cache enabled: true
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - ocsp cache size: 0
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - ocsp cache max size: 4096
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - ocsp cache concurrency level: 8
+2026-12-18T15:11:35,391 [INFO ]                   STATUS [main] - ocsp cache entry max age success: 86400
+2026-12-18T15:11:35,392 [INFO ]                   STATUS [main] - ocsp cache entry max age error: 60
+2026-12-18T15:11:35,392 [INFO ]                   STATUS [main] - ocsp cache refresh period: 15
+2026-12-18T15:11:35,392 [INFO ]                   STATUS [main] - ocsp cache write to disk period: 360
+2026-12-18T15:11:35,392 [INFO ]                   STATUS [main] - ocsp cache file: /var/cache/certvalidator/ocsp.cache
+2026-12-18T15:11:35,392 [INFO ]                   STATUS [main] - -----------------------------------------------------------------------
+2026-12-18T15:11:35,398 [INFO ]                   STATUS [pool-3-thread-1] - finished refresh in 1ms
+2026-12-18T15:11:35,398 [INFO ]                   STATUS [pool-3-thread-1] - finished refresh in 0ms
+2026-12-18T15:11:35,400 [INFO ]                   STATUS [pool-3-thread-1] - loaded 0 intermediate certificates.
+2026-12-18T15:11:35,403 [INFO ]                   STATUS [main] - listening on port 7443

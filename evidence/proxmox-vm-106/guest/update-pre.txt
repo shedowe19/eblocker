@@ -1,0 +1,12 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+boot_id=99bbd404-2547-4744-9709-17a12ec84cb9
+libexpat=2.5.0-1+deb12u5
+icap=4.1.2.20261218170058
+---updates-status---
+---updater-units---
+inactive
+inactive
+---apt-upgradable---
+Listing...
+libexpat1/oldstable-security 2.5.0-1+deb12u6 amd64 [upgradable from: 2.5.0-1+deb12u5]
+

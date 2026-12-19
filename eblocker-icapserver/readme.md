@@ -1,0 +1,150 @@
+# eBlocker ICAP and HTTP(S) server
+
+This is the main eBlocker backend module (`org.eblocker:eblocker-icapserver`,
+Maven version `4.1.2` in the modernization branch). It provides:
+
+* an HTTP(S) REST server and static-file server for the UI
+  (HTTP 3000, HTTPS 3443),
+* an ICAP server used by Squid for request/response filtering (port 1344),
+* a domain-blocking service for Squid and eBlocker's CoreDNS-based DNS
+  server (TCP/UDP line protocol on port 7777),
+* network integration (ARP/DHCP/firewall/DNS configuration, Tor and OpenVPN
+  control) driven by Redis pub/sub and root scripts via
+  `/opt/eblocker-network/bin/script_wrapper`,
+* device registration/license handling, upgrades, diagnostics, configuration
+  backup/restore, and eBlocker Mobile support.
+
+## Package layout (Debian package)
+
+The Maven build produces a Debian package (jdeb 1.15 target) with these
+runtime paths:
+
+| Path | Content |
+| --- | --- |
+| `/opt/eblocker-icap/lib/` | `eblocker-icapserver-*.jar` and runtime dependencies. |
+| `/opt/eblocker-icap/bin/` | `eblocker-icapserver.sh`, update helpers (`updates-check.sh`, `updates-download.sh`, `install-eblocker-updates.sh`, `recover-eblocker-updates.sh`), `eblocker-reset.sh`, `network-config-import.sh`, USB helpers, `squid-helper-connection`. |
+| `/opt/eblocker-icap/scripts/` | Privileged helper scripts invoked through `script_wrapper` (network/firewall, Squid reload, Tor/OpenVPN, updates, Redis, reset, diagnostics, recording, etc.). |
+| `/opt/eblocker-icap/conf/` | Packaged `configuration.properties` defaults (inside the jar), `icapserver-log4j2.xml`, Squid config templates/fragments, Tor/OpenVPN templates, `ssl-default-domain-whitelist.txt`, `useragents.properties`. Local overrides go in `/opt/eblocker-icap/conf/configuration.properties`. |
+| `/opt/eblocker-icap/keys/` | PKI/keys: `systemkey.properties`, `license.key/cert`, `ssl/` (CA/server JKS and PEM), `mobile/` (eBlocker Mobile CA/client certs). Packaged mode **0750** `icapd:proxy` (top-level), `ssl/` **2750** setgid `icapd:proxy` (Squid/certvalidator need group access), `mobile/` and `mobile/clients/` **0700** `icapd:icapd`; direct secret files are normalized to 0600 by postinst. |
+| `/opt/eblocker-icap/network/` | Generated network config, Squid ACLs, `resolv.conf`, `interfaces`, `dhcpd.conf`, `firewall*.conf`, OpenVPN profiles. |
+| `/opt/eblocker-icap/registration/` | `registration.properties` (device/license registration state). |
+| `/opt/eblocker-icap/tmp/` | Temporary files, diagnostics report zip. |
+| `/opt/eblocker-icap/mnt/` | Mount point for USB backup/reset drives. |
+| `/var/cache/eblocker-icap/` | Domain filter caches and MapDB statistics (`stats.db`). |
+| `/var/log/eblocker/` | `eblocker-system.log`, `eblocker-audit.log`, `icapserver-optimize.log`, update logs. |
+| `/lib/systemd/system/` | `icapserver.service`, `eblocker-updater.service`, `eblocker-reboot.service`, `eblocker-reset.service`, `eblocker-network-config-import.service`, `eblocker-usb-mount.service`, `eblocker-usb-detect@.service`. |
+
+The service runs as user `icapd` via `/opt/eblocker-icap/bin/eblocker-icapserver.sh`
+with `-XX:+ExitOnOutOfMemoryError`, a base heap of 500 MB (scaled above 2 GB
+system RAM), and log4j2 config `/opt/eblocker-icap/conf/icapserver-log4j2.xml`.
+
+## Source map (`src/main/java/org/eblocker/server`)
+
+| Package | Responsibility |
+| --- | --- |
+| `app` | `EblockerServerApp` (Guice boot + runtime phases, subsystem lifecycle, startup status), `BackgroundServices` (schedulers/listeners), `DeviceProperties`, `NetworkConfigImportApp`. |
+| `common/data` | Redis persistence (`JedisDataSource`, `RedisBackupService`, `JedisConsistencyCheck`), entities (`Device`, `UserModule`, `UserProfileModule`, filters, DNS, OpenVPN, events), `migrations/` (`SchemaMigrationVersion1`…`48`). |
+| `common/network` | Network state machine, ARP spoofing/validation, DHCP listeners, DNS configuration (`EblockerDnsServer`), firewall generators (`unix/firewall`), `NetworkInterfaceWrapper`, UPnP. |
+| `common/blacklist` | Domain blocking: `DomainBlockingService`, `DomainBlacklistService`, compiled caches, `DomainBlockingNetworkService` + `RequestHandler` on port 7777. |
+| `common/blocker` | Blocker models/definitions, domain/pattern blocker services, update tasks for external lists. |
+| `common/registration` | `DeviceRegistrationClient`/`Properties`, license state, registration state. |
+| `common/update` | `DebianUpdater` (apt-based update scripts), `AutomaticUpdater`, control-bar alias updater. |
+| `common/ssl`, `http/ssl` | `SslService`/`EblockerCa` (eBlocker CA, server certs, SSL test listeners), `AppWhitelistModule` (trusted apps), `AutoTrustAppService`, `SSLWhitelistService`. |
+| `common/system/unix` | `ScriptRunnerUnix` wrapping root scripts through `script_wrapper`. |
+| `common/pubsub` | Redis pub/sub channels (`Channels`: `arp:in/out`, `dhcp:in`, `dhcp_ip:in`, `ip6:in/out`, `dns_config`, `features:in`, VPN status channels). |
+| `common/openvpn` | OpenVPN client profiles and eBlocker Mobile OpenVPN server management/CA (`OpenVpnCa`). |
+| `http/server` | `EblockerHttpsServer` (embedded Jetty 12 server on 3000/3443), `StaticFileController`, `SSLContextHandler`, preprocessors/postprocessors (`SecurityProcessor`, `DashboardAuthorizationProcessor`, `CacheControlPostProcessor`, `ExceptionLogger`). |
+| `http/web` | In-house HTTP abstraction and Jetty adapter (`Request`, `Response`, `Route*`, `WebServer`, JSON serializer, HTTP exceptions) replacing the former RestExpress fork (ADR-0009). |
+| `http/security` | `SecurityService`, `JsonWebTokenHandler`, `AppContext`, `PasswordUtil`, `PasswordResetToken`, dashboard authorization. |
+| `http/controller` + `http/service` | REST controllers and services for devices, users, parental control, filters, DNS, SSL/trusted apps, network, anonymization/Tor/VPN, mobile, registration/TOS, updates, backup, diagnostics, doctor, factory reset, events, tasks. |
+| `http/backup` | Configuration backup JAR v5 providers (`*BackupProvider`), encryption container, `RestoreBackupReader`. |
+| `icap` | ICAP server (`icap/server/EblockerIcapServer`), transaction pipeline and request/response processors (`icap/transaction/processor`), pattern filter framework/EasyList parser (`icap/filter`), surrogates/scriptlets/content filter services. |
+
+## Ports and internal endpoints
+
+| Port | Purpose |
+| --- | --- |
+| 3000 | HTTP: REST API + UI static files (`httpPort`). |
+| 3443 | HTTPS: REST + UI (when SSL is enabled; `httpsPort`). |
+| 1344 | ICAP `reqmod_precache` / `respmod_precache` used by Squid (`icapPort`). |
+| 7777 | Domain blocking service (TCP+UDP, `127.0.0.1`; line protocol for Squid external ACL/CoreDNS). |
+| 3001, 3002 | SSL test endpoints for current/renewal CA cert. |
+| 3003, 3004 | Parental-control redirect HTTP/HTTPS server. |
+
+Squid (3128 HTTP / 3130 HTTPS bump), CoreDNS (5300), certificate validator
+(7443), Redis (6379), Tor (9051/9053/12346) and OpenVPN (1194/udp) are
+separate host services/packages configured by this module. See
+[`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for flows and sources.
+
+## Build, test and run
+
+From the repository root:
+
+```sh
+./mvnw -pl eblocker-icapserver -am test
+./mvnw -pl eblocker-icapserver -am package
+```
+
+Packaging requires Maven GitHub Packages authentication (see root README,
+`settings.xml.example`). The module has JUnit 5 (Jupiter) + Mockito tests (see `src/test/java`); `jedis-mock` and
+mock-server are used for tests that need Redis/HTTP stubs.
+
+For local development, follow the root README to create `/opt` directories,
+generate local keystore secrets with `sh tools/setup-dev-keystore-secrets.sh`
+(packaged configuration contains no static keystore passwords), create a
+local `configuration.properties` overlay, a `script_wrapper` stub (or the
+[`eblocker-environment-simulator`](https://github.com/eblocker/eblocker-environment-simulator)),
+and Redis. Run with:
+
+```sh
+./mvnw -pl eblocker-icapserver exec:exec
+```
+
+or start `org.eblocker.server.app.EblockerServerApp` from an IDE (a
+preconfigured IntelliJ runner is in `.run/`). The UI settings app is served
+at <http://localhost:3000/> once built.
+
+## Configuration
+
+Defaults are in
+[`src/main/resources/configuration.properties`](../eblocker-icapserver/src/main/resources/configuration.properties)
+(417 keys in the current tree, documented in [`docs/configuration-reference.md`](../docs/configuration-reference.md)).
+At startup `ConfigurableModule` loads these defaults and overlays the file
+at `localConfiguration.path = /opt/eblocker-icap/conf/configuration.properties`
+if present. See the reference for ports, paths, timeouts, feature URLs and
+registration defaults; regenerate docs after changing keys:
+
+```sh
+python3 tools/generate-config-reference.py
+```
+
+Keystore/truststore passwords are no longer part of the packaged
+configuration; they are read strictly from
+`/opt/eblocker-icap/keys/keystore-secrets.properties` (generated/rekeyed by
+the package postinst) and startup fails with an actionable error if the file
+is missing, invalid or incomplete. Credential-like keys are still redacted in
+the generated docs; see [`docs/SECURITY_AUDIT.md`](../docs/SECURITY_AUDIT.md)
+for remaining hardening items.
+
+## Logs and diagnostics
+
+* Runtime log config: `/opt/eblocker-icap/conf/icapserver-log4j2.xml`
+  (from `src/main/package/conf/icapserver-log4j2.xml`): rolling files
+  `/var/log/eblocker/eblocker-system.log`, `eblocker-audit.log`,
+  `icapserver-optimize.log` (1 MB × 5).
+* Diagnostics: authenticated admin request triggers `diagnostics-report`
+  script and creates `/opt/eblocker-icap/tmp/eblocker-diagnostics-report.zip`
+  containing status, network, firewall, devices, DNS, update/registration
+  status and logs. See [`docs/RUNBOOK.md`](../docs/RUNBOOK.md) §7 for the
+  complete list and privacy notes.
+
+## Related documentation
+
+* [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) — ports, flows, data stores.
+* [docs/DATA_FLOW.md](../docs/DATA_FLOW.md) — external services and privacy.
+* [docs/RUNBOOK.md](../docs/RUNBOOK.md) — operations and troubleshooting.
+* [docs/configuration-reference.md](../docs/configuration-reference.md)
+  — every configuration key.
+* [docs/GLOSSARY.md](../docs/GLOSSARY.md) — EN/DE terms mapped to code.
+* [docs/adr/](../docs/adr/) — architecture decisions (Guice, Jetty/ICAP,
+  Redis, security baseline, licensing).

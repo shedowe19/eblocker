@@ -1,0 +1,24 @@
+=== final image boot verification configuration ===
+2026-12-18T21:08:23+01:00
+base: /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261218170058-amd64.qcow2
+overlay: /var/lib/eblocker-vm/labs/vm-image-verify/verify.qcow2 (qcow2 backing file, disposable)
+qemu: -enable-kvm -cpu host -smp 2 -m 2048, virtio-net-pci MAC 52:54:00:eb:20:11, user net hostfwd 23420->3000 and 23860->3443, qemu-guest-agent virtio-serial org.qemu.guest_agent.0
+seed/cloud-init CD-ROM: none (seedless boot)
+=== qemu-img check final qcow2 ===
+No errors were found on the image.
+=== guest kernel cmdline ===
+BOOT_IMAGE=/boot/vmlinuz-6.1.0-59-cloud-amd64 root=PARTUUID=30da5cb0-52c1-44b5-a826-a7958e6f6a33 ro net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 earlyprintk=ttyS0,115200 consoleblank=0
+kvm
+brw-rw---- 1 root disk 254, 0 Dec 18 20:59 /dev/vda
+brw-rw---- 1 root disk 254, 1 Dec 18 20:59 /dev/vda1
+=== serial console boot markers ===
+eBlocker OS 4.1.2.20261218170058
+Settings: http://10.0.2.15:3000/
+          https://10.0.2.15:3443/
+Console login is locked; SSH is disabled. Use the Web UI.
+eblocker-vm login: 
+serial_cloud_init_mentions=0
+serial_failed_mentions=0
+=== journal errors on first boot before interactive API/UI checks ===
+Dec 18 20:59:52 eblocker-vm root[635]: /etc/dhcp/dhclient-exit-hooks.d/updateIP returned non-zero exit status 1
+journal_err_total=1

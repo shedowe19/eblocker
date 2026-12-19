@@ -1,0 +1,24 @@
+=== gpgv InRelease (test repo) ===
+gpgv: Signatur vom Fr 18 Dez 2026 18:26:03 CET
+gpgv:                mittels RSA-Schlüssel 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Korrekte Signatur von "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"
+=== Packages (test repo) ===
+Package: eblocker-baseconfig	Version: 4.1.2.20261218172423	Architecture: all	Filename: pool/main/eblocker-baseconfig_4.1.2.20261218172423_all.deb	SHA256: bd3b1fc8edd5ae3381f3d7e95214daae1f187fc24692b81f82fd8e0530700847
+Package: eblocker-certificate-validator	Version: 4.1.2.20261218172423	Architecture: all	Filename: pool/main/eblocker-certificate-validator_4.1.2.20261218172423_all.deb	SHA256: 3cecd55de4cb69c4df42bb313251389c23b8cbdc5351436bc1dd6d5baa7abfb6
+Package: eblocker-coredns	Version: 0.9-3	Architecture: amd64	Filename: pool/main/eblocker-coredns_0.9-3_amd64.deb	SHA256: ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4
+Package: eblocker-icapserver	Version: 4.1.2.20261218172423	Architecture: all	Filename: pool/main/eblocker-icapserver_4.1.2.20261218172423_all.deb	SHA256: cbe54a5500736e613f1455ad355aa7003252290d5fc8207878d4bcb54391d08f
+Package: eblocker-network-tools	Version: 2.4.4	Architecture: amd64	Filename: pool/main/eblocker-network-tools_2.4.4_amd64.deb	SHA256: b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899
+Package: eblocker-squid	Version: 7.2-2	Architecture: amd64	Filename: pool/main/eblocker-squid_7.2-2_amd64.deb	SHA256: 572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4
+Package: eblocker-squid-common	Version: 7.2-2	Architecture: all	Filename: pool/main/eblocker-squid-common_7.2-2_all.deb	SHA256: c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7
+Package: eblocker-ui	Version: 4.1.2.20261218172423	Architecture: all	Filename: pool/main/eblocker-ui_4.1.2.20261218172423_all.deb	SHA256: 66d6498e40b5b78d7db7911dd451df0a4aa9b50167f1827a3e937503d7bc9e92
+=== pool files ===
+eblocker-baseconfig_4.1.2.20261218172423_all.deb
+eblocker-certificate-validator_4.1.2.20261218172423_all.deb
+eblocker-coredns_0.9-3_amd64.deb
+eblocker-icapserver_4.1.2.20261218172423_all.deb
+eblocker-network-tools_2.4.4_amd64.deb
+eblocker-squid_7.2-2_amd64.deb
+eblocker-squid-common_7.2-2_all.deb
+eblocker-ui_4.1.2.20261218172423_all.deb
+=== container ===
+eblocker-apt-server Up 33 minutes (healthy) 127.0.0.1:18090->80/tcp

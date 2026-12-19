@@ -1,0 +1,36 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== DNS via eBlocker CoreDNS (127.0.0.1) ===
+2606:4700:10::ac42:93f3 example.com
+2606:4700:10::6814:179a example.com
+2a00:1450:400e:806::200e doubleclick.net
+2a04:4e42:200::644 debian.map.fastlydns.net deb.debian.org
+2a04:4e42:400::644 debian.map.fastlydns.net deb.debian.org
+=== HTTP through Squid 127.0.0.1:3128 ===
+http example.com: 000 size=0 time=19.999881
+https example.com: 000 size=0 time=0.000557
+=== Squid listening/config ===
+LISTEN 0      256                      *:3128             *:*    users:(("squid",pid=594,fd=23),("squid",pid=593,fd=23),("squid",pid=592,fd=11))
+LISTEN 0      4096                     *:1344             *:*    users:(("java",pid=600,fd=171))                                                
+LISTEN 0      4096    [::ffff:127.0.0.1]:7777             *:*    users:(("java",pid=600,fd=172))                                                
+LISTEN 0      256                      *:8080             *:*    users:(("squid",pid=594,fd=26),("squid",pid=593,fd=26),("squid",pid=592,fd=12))
+LISTEN 0      4096                     *:3003             *:*    users:(("java",pid=600,fd=158))                                                
+=== Tor status ===
+active
+Dec 19 15:40:25 eblocker-vm Tor-eblocker[572]: You specified a public address '0.0.0.0:12346' for TransPort. Other people on the Internet might find your computer and use it as an open proxy. Please don't allow this unless you have a good reason.
+Dec 19 15:40:25 eblocker-vm Tor-eblocker[572]: You specified a public address '[::]:12346' for TransPort. Other people on the Internet might find your computer and use it as an open proxy. Please don't allow this unless you have a good reason.
+Dec 19 15:40:25 eblocker-vm Tor-eblocker[572]: You specified a public address '0.0.0.0:9053' for DNSPort. Other people on the Internet might find your computer and use it as an open proxy. Please don't allow this unless you have a good reason.
+Dec 19 15:40:25 eblocker-vm Tor-eblocker[572]: You specified a public address '[::]:9053' for DNSPort. Other people on the Internet might find your computer and use it as an open proxy. Please don't allow this unless you have a good reason.
+Dec 19 15:40:25 eblocker-vm Tor-eblocker[572]: You specified a public address '0.0.0.0:12346' for TransPort. Other people on the Internet might find your computer and use it as an open proxy. Please don't allow this unless you have a good reason.
+Dec 19 15:40:25 eblocker-vm Tor-eblocker[572]: You specified a public address '[::]:12346' for TransPort. Other people on the Internet might find your computer and use it as an open proxy. Please don't allow this unless you have a good reason.
+
+=== eBlocker system log recent errors ===
+2026-12-19T15:50:04,906 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-21] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directory
+2026-12-19T15:52:36,175 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-22] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directory
+2026-12-19T15:56:33,188 [ERROR] 5125b62f 88ea07c0 org.eblocker.server.http.server.ExceptionLogger [eblocker-http-130] - Returning 400 Bad Request for GET https://10.0.17.90:3443/api/adminconsole/updates/check caused by org.eblocker.server.http.web.exception.BadRequestException: Requests too frequent
+2026-12-19T15:56:40,009 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-4-thread-2] - failed to update malware filter
+2026-12-19T15:56:55,009 [ERROR]                   org.eblocker.server.icap.filter.content.ContentFilterManager [pool-4-thread-1] - Could not check whether filters at '/opt/eblocker-icap/conf/easylist/ubofilters.txt' need to be updated
+2026-12-19T16:02:35,668 [ERROR]                   org.eblocker.server.common.session.SessionStore [pool-2-thread-20] - Could not find a device with IP 127.0.0.1. Cannot retrieve session
+2026-12-19T16:02:35,669 [WARN ]                   io.netty.channel.DefaultChannelPipeline [pool-2-thread-20] - An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.
+2026-12-19T16:02:55,630 [WARN ]                   org.eblocker.server.icap.ch.mimo.icap.IcapRequestHandler [pool-2-thread-20] - Unexpected error in ICAP request handler: 
+
+ERR 

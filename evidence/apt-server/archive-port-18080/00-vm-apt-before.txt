@@ -1,0 +1,32 @@
+-rw-r--r-- root:root /etc/apt/apt.conf.d/01autoremove
+-rw-r--r-- root:root /etc/apt/apt.conf.d/20auto-upgrades
+-rw-r--r-- root:root /etc/apt/apt.conf.d/20listchanges
+-rw-r--r-- root:root /etc/apt/apt.conf.d/50unattended-upgrades
+-rw-r--r-- root:root /etc/apt/apt.conf.d/70debconf
+-rw-r--r-- root:root /etc/apt/listchanges.conf
+-rw-r--r-- root:root /etc/apt/mirrors/debian-security.list
+-rw-r--r-- root:root /etc/apt/mirrors/debian.list
+-rw-r--r-- root:root /etc/apt/sources.list
+-rw-r--r-- root:root /etc/apt/sources.list.d/debian.sources
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-bookworm-automatic.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-bookworm-security-automatic.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-bookworm-stable.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-bullseye-automatic.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-bullseye-security-automatic.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-bullseye-stable.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-trixie-automatic.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-trixie-security-automatic.asc
+-rw-r--r-- root:root /etc/apt/trusted.gpg.d/debian-archive-trixie-stable.asc
+--- sources.list.d ---
+## /etc/apt/sources.list.d/debian.sources
+Types: deb deb-src
+URIs: mirror+file:///etc/apt/mirrors/debian.list
+Suites: bookworm bookworm-updates bookworm-backports
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Types: deb deb-src
+URIs: mirror+file:///etc/apt/mirrors/debian-security.list
+Suites: bookworm-security
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg

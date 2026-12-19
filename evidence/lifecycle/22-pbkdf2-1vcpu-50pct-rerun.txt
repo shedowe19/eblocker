@@ -1,0 +1,19 @@
+PHASE 1vcpu-50pct-rerun current p3 next p4 reps 2
+cpu_count 1 epoch_start 16 pw_exists 1
+pbkdf2_python_ms [203.13, 199.76, 205.62, 209.74, 260.87]
+pbkdf2_openssl_ms [212.91, 205.42, 210.44, 216.13, 262.77] (includes process start)
+login_initial 200 ms 198.95 tv 16
+login 200 ms 195.64 tv 16
+login 200 ms 203.02 tv 16
+login 200 ms 203.28 tv 16
+login_wrong 401 ms 199.0 body error.credentials.invalid
+enable_change p3 -> p4 status 200 ms 353.28 body 
+poll_during_enable_count 8 max_ms 3.3 samples [(1.9, 200), (2.4, 200), (2.7, 200), (1.6, 200), (2.9, 200), (2.9, 200), (3.3, 200), (2.9, 200)]
+login_after_change 200 ms 164.28 tv 17
+enable_change p4 -> p3 status 200 ms 345.4 body 
+poll_during_enable_count 8 max_ms 62.9 samples [(4.1, 200), (1.7, 200), (1.9, 200), (1.6, 200), (2.0, 200), (2.0, 200), (2.4, 200), (62.9, 200)]
+login_after_change 200 ms 156.53 tv 18
+FINAL_PASSWORD p3 epoch_end 18 pw_exists 1
+eblocker-vm started (pid 999508)
+  SSH:  eblocker-vm.sh ssh   (eblocker@127.0.0.1:22122)
+  HTTP: http://127.0.0.1:23100/   HTTPS: https://127.0.0.1:23543/

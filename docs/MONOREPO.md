@@ -1,0 +1,110 @@
+# eBlocker Monorepo
+
+Date: 2026-12-19. This repository consolidates the eBlocker main project and
+all formerly separate eBlocker repositories into one local Git repository,
+together with the operational workflows, tests, documentation, patches and
+verification evidence. No remote has been configured and nothing has been
+pushed.
+
+## Layout
+
+```
+<repo root>                main eBlocker project (pom.xml, eblocker-icapserver,
+                           eblocker-ui, eblocker-parent, eblocker-baseconfig,
+                           eblocker-certificate-validator, tools/, docs/,
+                           .github/workflows/, ...)
+subprojects/               former sibling repositories (source snapshots):
+  eblocker-lists/          filter/list package builder
+  eblocker-crypto/         crypto library (local 2.9.8 cache fix, commit fe4bb98)
+  eblocker-top/            parent POM
+  eblocker-registration-api/
+  eblocker-network-tools/
+  eblocker-dyndns/
+  eblocker-bootstrap/
+  eblocker-build/          VM/Packer/Ansible build assets (private license
+                           files not imported)
+  eblocker-environment-simulator/
+  eblocker-apps/
+  eblocker-docs/
+  help/
+  netty-icap/
+  RestExpress/
+workflows/                 operational workflow scripts/docs:
+  proxmox/                 provisioning, static network, ShieldPM APT LAN CA,
+                           guest APT LAN config, QGA helper, README
+  eblocker/                build-eblocker-packages.sh (crypto 2.9.8 + 4 debs)
+  lists/                   eblocker-lists workflow notes
+  vm-image/                VM image workflow notes (scripts in tools/vm/)
+tools/apt-server/          signed APT server + refresh-eblocker-lists.sh +
+                           install-lists-cron.sh
+tools/vm/                  build-vm-image.sh, eblocker-apt-lan-ca.crt,
+                           eblocker-vm.sh, upnp-lab.sh, visual-check.mjs
+tests/                     verification scripts (Playwright/API/QGA)
+evidence/                  complete verification evidence (logs, JSON,
+                           screenshots, build serial logs)
+patches/                   local git patches for eblocker/crypto changes
+artifacts/                 SHA256SUMS + notes for image binaries (outside git)
+```
+
+`subprojects/README.md` records upstream URLs, branches and imported commit
+hashes. Tracked files were imported with `git archive` (no nested `.git`,
+`target/`, `node_modules/` or generated list data). Local Maven
+`settings.xml` files and the upstream private license key/cert from
+`eblocker-build` are excluded; see `subprojects/README.md`.
+
+## What changed relative to separate repositories
+
+* The eBlocker main project stays at the repository root, so its Maven
+  reactor, `mvnw`, UI, docs and `.github/workflows` work as before.
+* `tools/apt-server/refresh-eblocker-lists.sh` now defaults to
+  `subprojects/eblocker-lists` (override with `EBLOCKER_LISTS_DIR`). Maven
+  settings are optional: `EBLOCKER_MAVEN_SETTINGS`, local
+  `subprojects/eblocker-lists/settings.xml`, root `settings.xml`, or offline
+  mode (`-o`) with the local `~/.m2` cache.
+* `workflows/eblocker/build-eblocker-packages.sh` defaults to this monorepo
+  root and `subprojects/eblocker-crypto`; it installs crypto 2.9.8 locally and
+  builds/publishes the four app packages.
+* `tools/vm/build-vm-image.sh` uses the built packages from the local APT
+  repository (now including `eblocker-lists`) and writes the final image with
+  the local APT LAN CA and `https://10.0.17.138/eblocker`.
+* The Proxmox deployment workflow is in `workflows/proxmox/` (see its README
+  for the exact VM 106 / `10.0.17.90` deployment).
+* Tests and evidence are kept in-tree: `tests/`, `evidence/`,
+  `docs/PROXMOX_VM_106_REPORT.md`, `docs/VM_IMAGE.md`, `docs/APT_SERVER.md`.
+
+## Current release state
+
+* App packages: `4.1.2.20261219154847` (icapserver, ui, baseconfig,
+  certificate-validator) built with `eblocker-crypto 2.9.8`.
+* Lists package: `eblocker-lists 3.1.0~daily+20261219152326` (public
+  EasyList/EasyPrivacy/EasyList Germany/Cookie/DDG/uBO, parental-control
+  domain lists incl. Video ID 7 with 3,621 domains, malware URLs/IPs,
+  intermediate CAs, scriptlets; proprietary BPjM/MalwarePatrol/URLhaus need
+  API keys and are skipped).
+* VM image: `eblocker-vm-4.1.2.20261219154847-amd64.{qcow2,vdi,vmdk}`,
+  checksums in `artifacts/SHA256SUMS`.
+* Proxmox VM 106: `eblocker-vm` on `intern1`, `10.0.17.90/24`, gw
+  `10.0.17.254`; HTTPS/SSL enabled; APT `https://10.0.17.138/eblocker`;
+  automatic updates 02:30–04:30; daily list refresh cron 01:30 on APT host.
+
+## Reproducing
+
+```sh
+# 1) build/publish lists from subprojects/eblocker-lists
+tools/apt-server/refresh-eblocker-lists.sh
+tools/apt-server/install-lists-cron.sh
+
+# 2) build app packages (installs subprojects/eblocker-crypto 2.9.8 first)
+workflows/eblocker/build-eblocker-packages.sh
+
+# 3) build the VM image (requires root, KVM, running eblocker-apt-server)
+EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-lists-build-serial.log \
+  tools/vm/build-vm-image.sh
+
+# 4) Proxmox deployment/test scripts
+workflows/proxmox/provision-vm.sh
+tests/proxmox-vm-106/ui-nav2.mjs
+```
+
+No credentials, tokens, private keys or production secrets are included in
+this repository. No push has been performed.

@@ -1,0 +1,20 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Fri, 18 Dec 2026 16:42:00 +0000
+Description: Local eBlocker package repository for development and integration testing
+Label: eBlocker Local APT Repository
+Origin: eBlocker
+Suite: stable
+MD5Sum:
+ 08943764ca2684aebc2b30185da1b268             5682 main/binary-amd64/Packages
+ 89bf234950a2b5b6820b4af0657372c9             2199 main/binary-amd64/Packages.gz
+SHA1:
+ 0e1a14829484cf5aa71d41eb216892e7148f2fa5             5682 main/binary-amd64/Packages
+ 5b76190233731196d11e356b5e08c1cc3879531a             2199 main/binary-amd64/Packages.gz
+SHA256:
+ d4e7db26e25ddcb365caa0e8f18021fa19ee8b14cd76b2da40f91bb8bbed1e0b             5682 main/binary-amd64/Packages
+ b26b7ed63c5827a7426280efc1bada4a9141bba22ab77465ae46ab145c676bdd             2199 main/binary-amd64/Packages.gz
+SHA512:
+ f23bbed7607b4353b3275230b8116cd721f41edb12083edbcc3248f3886aaefe699deabfa0b1bb171ec16c175a7b39a434d934ccd1e932aca8e36b677f8738d9             5682 main/binary-amd64/Packages
+ 3965a4b127ec1e7d6e985e987491148897cd1f5afbd0a4253a02bc16b1c1a5a5955251f4a686fd1493d82febb6a1debff1d1edb681b935572a99a030af92a064             2199 main/binary-amd64/Packages.gz

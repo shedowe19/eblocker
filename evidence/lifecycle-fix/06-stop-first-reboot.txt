@@ -1,0 +1,5 @@
+Requested shutdown via SSH (pid 1052423)
+eblocker-vm stopped
+eblocker-vm started (pid 1054706)
+  SSH:  eblocker-vm.sh ssh   (eblocker@127.0.0.1:22422)
+  HTTP: http://127.0.0.1:23400/   HTTPS: https://127.0.0.1:23843/

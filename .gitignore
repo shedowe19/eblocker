@@ -1,0 +1,41 @@
+.classpath
+.project
+
+.settings
+.idea
+target
+*.iml
+.DS_Store
+*~
+*.log
+*.log.*
+
+.cache
+
+.scratch
+/.test-results
+
+# temp(old) and working files of controlbar and settings
+eblocker-icapserver/src/htdocs/temp
+/eblocker-malware/
+
+eblocker-icapserver/src/htdocs/stylesheets/app.css
+
+# local Maven credentials/settings
+settings.xml
+
+# monorepo additions: keep evidence logs/screenshots, ignore large binaries
+*.qcow2
+*.vdi
+*.vmdk
+*.deb
+!subprojects/eblocker-build/eblocker-vm/files/*.deb
+*.iso
+__pycache__/
+*.pyc
+subprojects/*/target/
+subprojects/*/node_modules/
+!evidence/
+!evidence/**
+!evidence/**/*.log
+!evidence/**/*.log.*

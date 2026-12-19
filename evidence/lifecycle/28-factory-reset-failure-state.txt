@@ -1,0 +1,124 @@
+## factory reset post-boot failure state 2026-12-18T14:50:29+01:00
+## boot
+56a40ebd-58e5-4662-8209-00ba8fbede4d
+ 14:50:28 up 2 min,  1 user,  load average: 0.34, 0.20, 0.08
+## interfaces file
+-rw-r----- 1 root root 343 Dec 18 14:47 /etc/network/interfaces
+# Initial network configuration provided by eBlocker
+
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet dhcp
+
+auto eth0:0
+allow-hotplug eth0:0
+iface eth0:0 inet static
+	address 169.254.94.109
+	netmask 255.255.0.0
+
+auto eth0:1
+allow-hotplug eth0:1
+iface eth0:1 inet static
+	address 169.254.7.53
+	netmask 255.255.0.0
+
+sha256=b0b4f8384a0fddab7ffd284bbcf3eb8d55842ca5ed0c6365536e6cf91b4c7db6
+## interfaces up
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 169.254.94.109/16 169.254.7.53/16 fec0::5054:ff:feeb:2001/64 fe80::5054:ff:feeb:2001/64 
+## units
+icapserver=activating  redis-server=active  squid=failed  eblocker-coredns=active  certvalidator=active  arpread=active  arpwrite=active  networking=active  ssh=active  tor@eblocker=active  isc-dhcp-server=inactive  
+## failed units
+● squid.service loaded failed failed Squid Web Proxy Server
+## icapserver restart counter
+NRestarts=22
+ExecMainStatus=1
+ActiveState=activating
+SubState=auto-restart
+## redis
+dbsize=0
+consolePassword_exists=0
+token_revocation_epoch_exists=0
+token_revocation_epoch=
+
+ProductInfo:0=
+
+## files after reset
+MISSING /opt/eblocker-icap/registration/registration.properties
+MISSING /opt/eblocker-icap/keys/systemkey.properties
+MISSING /opt/eblocker-icap/keys/license.cert
+MISSING /opt/eblocker-icap/keys/license.key
+MISSING /opt/eblocker-icap/conf/eblocker/eblocker-dns.enabled
+MISSING /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+MISSING /opt/eblocker-icap/keys/ssl/eblocker.cert
+ssl dir: drwxr-s--- 2 icapd proxy 4096 Dec 18 14:48 .;drwxr-x--- 4 icapd proxy 4096 Dec 18 14:48 ..;
+keys dir: -rw------- icapd icapd 65 jwt-signing.key;-rw-r----- icapd proxy 564 keystore-secrets.properties;drwx------ icapd icapd 4096 mobile;drwxr-s--- icapd proxy 4096 ssl;
+filter files: 0
+customercreated: 0
+network files: 0
+squid lists: /etc/squid/sslclients=0 /etc/squid/torclients=0 /etc/squid/ssldomainwhitelist=0 /etc/squid/parentalcontroltime=0 /etc/squid/parentalcontrolfilter=0 
+cache domainfilter/stats: 0
+redis files: 4096 .;4096 ..;
+log files: 13
+2026-12-18 14:48 0 /var/log/btmp
+2026-12-18 14:48 0 /var/log/eblocker/eblocker-audit.log
+2026-12-18 14:48 0 /var/log/eblocker/eblocker-system.log
+2026-12-18 14:48 0 /var/log/eblocker/icapserver-optimize.log
+2026-12-18 14:48 1111 /var/log/redis/redis-server.log
+2026-12-18 14:48 2688 /var/log/wtmp
+2026-12-18 14:48 292292 /var/log/lastlog
+2026-12-18 14:48 3366 /var/log/certvalidator/certificate-validator.log
+2026-12-18 14:48 41544 /var/log/cloud-init.log
+2026-12-18 14:48 435 /var/log/cloud-init-output.log
+2026-12-18 14:48 97 /var/log/eblocker/lastreceived_dhcp_ip.log
+2026-12-18 14:50 8388608 /var/log/journal/c3059d84d905427f92e8d8d07a3012d9/system.journal
+2026-12-18 14:50 8388608 /var/log/journal/c3059d84d905427f92e8d8d07a3012d9/user-1000.journal
+## journal icapserver errors
+Dec 18 14:50:14 eblocker-vm eblocker-icapserver.sh[1824]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:87)
+Dec 18 14:50:14 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 14:50:19 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+Dec 18 14:50:20 eblocker-vm eblocker-icapserver.sh[1931]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:20 eblocker-vm eblocker-icapserver.sh[1931]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:99)
+Dec 18 14:50:20 eblocker-vm eblocker-icapserver.sh[1931]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:87)
+Dec 18 14:50:20 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+Dec 18 14:50:25 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+Dec 18 14:50:25 eblocker-vm eblocker-icapserver.sh[1978]: Exception in thread "main" org.eblocker.server.common.ssl.KeystoreSecrets$KeystoreSecretsException: Per-install registration truststore /opt/eblocker-icap/keys/ssl/registration-truststore.jks does not exist (or registration.truststore.secret.resource is not configured). Run /opt/eblocker-icap/scripts/migrate-keystore-secrets as root to extract and rekey it from the packaged truststore; for local development run tools/setup-dev-keystore-secrets.sh from the source checkout (see README.md).
+Dec 18 14:50:25 eblocker-vm eblocker-icapserver.sh[1978]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:99)
+Dec 18 14:50:25 eblocker-vm eblocker-icapserver.sh[1978]:         at org.eblocker.server.common.ConfigurableModule.resolveKeystoreSecrets(ConfigurableModule.java:87)
+Dec 18 14:50:25 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=1/FAILURE
+## journal squid
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| FATAL: No valid signing certificate configured for HTTPS_port [::]:3130
+Dec 18 14:48:19 eblocker-vm systemd[1]: squid.service: Failed with result 'exit-code'.
+Dec 18 14:48:19 eblocker-vm systemd[1]: Failed to start squid.service - Squid Web Proxy Server.
+## http/setup
+/setup/ => http=000 exit=7 time=0.000075
+curl_exit=7
+/controlbar/ => http=000 exit=7 time=0.000055
+curl_exit=7
+/api/adminconsole/authentication/token/ADMINCONSOLE => http=000 exit=7 time=0.000056
+curl_exit=7
+LISTEN 0      511             127.0.0.1:6379       0.0.0.0:*    users:(("redis-server",pid=656,fd=6))   
+LISTEN 0      4096                    *:5300             *:*    users:(("eblocker-coredn",pid=690,fd=7))
+LISTEN 0      511                 [::1]:6379          [::]:*    users:(("redis-server",pid=656,fd=7))   
+LISTEN 0      50     [::ffff:127.0.0.1]:7443             *:*    users:(("java",pid=649,fd=27))          
+## squid status
+× squid.service - Squid Web Proxy Server
+     Loaded: loaded (/lib/systemd/system/squid.service; enabled; preset: enabled)
+     Active: failed (Result: exit-code) since Fri 2026-12-18 14:48:19 CET; 2min 9s ago
+       Docs: man:squid(8)
+    Process: 657 ExecStartPre=/usr/sbin/squid --foreground -z (code=exited, status=1/FAILURE)
+        CPU: 33ms
+
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19|   Finished.  Wrote 0 entries.
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19|   Took 0.00 seconds (  0.00 entries/sec).
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| FATAL: No valid signing certificate configured for HTTPS_port [::]:3130
+Dec 18 14:48:19 eblocker-vm squid[657]: 2026/12/18 14:48:19| Squid Cache (Version 7.2): Terminated abnormally.
+Dec 18 14:48:19 eblocker-vm squid[657]: CPU Usage: 0.032 seconds = 0.025 user + 0.007 sys
+Dec 18 14:48:19 eblocker-vm squid[657]: Maximum Resident Size: 68336 KB
+Dec 18 14:48:19 eblocker-vm squid[657]: Page faults with physical i/o: 110
+Dec 18 14:48:19 eblocker-vm systemd[1]: squid.service: Control process exited, code=exited, status=1/FAILURE
+Dec 18 14:48:19 eblocker-vm systemd[1]: squid.service: Failed with result 'exit-code'.
+Dec 18 14:48:19 eblocker-vm systemd[1]: Failed to start squid.service - Squid Web Proxy Server.

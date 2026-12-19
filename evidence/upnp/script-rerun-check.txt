@@ -1,0 +1,36 @@
+=== fresh script rerun check 2026-12-18T14:05:45Z ===
+Created overlay /var/lib/eblocker-vm/labs/upnp/disk.qcow2
+Started dnsmasq and UPnP IGD emulator in namespace ebupnp-router
+Lab VM started (pid 1044467)
+  SSH:  upnp-lab.sh ssh   (eblocker@192.168.77.10)
+  HTTP: http://192.168.77.10:3000/   HTTPS: https://192.168.77.10:3443/
+  IGD:  http://192.168.77.1:5000/rootDesc.xml (inside ebupnp-router)
+  Logs: /var/lib/eblocker-vm/labs/upnp/logs/
+SSH is ready
+lab VM: running (pid 1044467, 192.168.77.10)
+bridge: ebupnp-br0 up
+router namespace: ebupnp-router present
+client namespace: ebupnp-client present (client 192.168.77.50)
+UPnP IGD: running (pid 1044452)
+dnsmasq: running (pid 1044443)
+--- client netns resolv.conf ---
+nameserver 192.168.77.1
+--- guest address/DHCP ---
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             192.168.77.10/24 fe80::5054:ff:feeb:2003/64 
+default via 192.168.77.1 dev eth0 
+192.168.77.0/24 dev eth0 proto kernel scope link src 192.168.77.10 
+--- IGD state and first discovery lines ---
+{"mode":"normal","mappings":[]}
+--- cleanup ---
+Requested ACPI shutdown via QEMU monitor (pid 1044467)
+Lab VM stopped
+UPnP IGD emulator stopped
+dnsmasq stopped
+Lab cleaned up; removed /var/lib/eblocker-vm/labs/upnp (evidence in /var/lib/eblocker-vm/evidence/upnp is untouched)
+no ebupnp links
+no EBUPNP filter chain
+no EBUPNP nat chain
+no lab processes
+labs/upnp removed
+/etc/netns/ebupnp-client removed

@@ -1,0 +1,39 @@
+=== timestamp ===
+2026-12-18T21:07:46+01:00
+=== updates-check script run inside disposable verify overlay (final HTTPS APT source) ===
+--- apt source ---
+# eBlocker package repository via HTTPS reverse proxy.
+# apt-eblocker.clawsucht.eu has no public DNS A record; /etc/hosts maps it to
+# 10.0.17.138 for LAN access. Remove/change that hosts entry or
+# this URL if you use a different mirror.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://apt-eblocker.clawsucht.eu/eblocker stable main
+--- /opt/eblocker-icap/scripts/updates-check ---
+Executing update-check ...
+Get:1 file:/etc/apt/mirrors/debian.list Mirrorlist [30 B]
+Get:2 file:/etc/apt/mirrors/debian-security.list Mirrorlist [39 B]
+Hit:7 https://apt-eblocker.clawsucht.eu/eblocker stable InRelease
+Hit:3 https://deb.debian.org/debian bookworm InRelease
+Hit:4 https://deb.debian.org/debian bookworm-updates InRelease
+Hit:5 https://deb.debian.org/debian bookworm-backports InRelease
+Hit:6 https://deb.debian.org/debian-security bookworm-security InRelease
+Reading package lists...
+... returns:  1
+updates_check_exit_code=1
+--- apt-cache policy ---
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+eblocker-coredns:
+  Installed: 0.9-3
+  Candidate: 0.9-3
+eblocker-squid:
+  Installed: 7.2-2
+  Candidate: 7.2-2
+--- apt lists eblocker entries ---
+-rw-r--r-- 1 root root     2068 Dec 18 19:46 apt-eblocker.clawsucht.eu_eblocker_dists_stable_InRelease
+-rw-r--r-- 1 root root     5682 Dec 18 19:46 apt-eblocker.clawsucht.eu_eblocker_dists_stable_main_binary-amd64_Packages
+--- pending upgrades ---
+0

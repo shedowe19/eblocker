@@ -1,0 +1,19 @@
+{
+  "startedAt": "2026-12-18T14:05:56.442Z",
+  "base": "http://127.0.0.1:13200",
+  "screenshots": {
+    "page": "/var/lib/eblocker-vm/evidence/ui/screenshots/setup/reset-01-page.png",
+    "dialog": "/var/lib/eblocker-vm/evidence/ui/screenshots/setup/reset-02-confirm-dialog.png",
+    "progress": "/var/lib/eblocker-vm/evidence/ui/screenshots/setup/reset-03-progress.png"
+  },
+  "step": "done",
+  "resetPageText": "Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBlocker afterwards. FACTORY RESET",
+  "confirmText": "Confirm factory reset Are you sure you want to reset your eBlocker to factory default? CANCEL RESET EBLOCKER, DELETE ALL DATA",
+  "resetResponseStatus": 200,
+  "resetResponseBody": "",
+  "afterConfirmUrl": "http://127.0.0.1:13200/settings/#!/factoryreset",
+  "afterConfirmText": "eBlocker System Status Please wait ... Your eBlocker is reset to its factory settings.",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "finishedAt": "2026-12-18T14:05:59.529Z"
+}

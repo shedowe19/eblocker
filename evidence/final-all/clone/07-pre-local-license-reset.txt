@@ -1,0 +1,45 @@
+2026-12-18T18:07:10+01:00
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+-rw-r--r-- 1 root root 2532466 Dec 18 18:01 /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218170058_all.jar
+icapserver active=active sub=running restarts=0
+squid active=active sub=running restarts=0
+certvalidator active=active sub=running restarts=0
+redis-server active=active sub=running restarts=0
+eblocker-coredns active=active sub=running restarts=0
+arpread active=active sub=running restarts=0
+arpwrite active=active sub=running restarts=0
+tor@eblocker active=active sub=running restarts=0
+networking active=active sub=exited restarts=0
+ssh active=active sub=running restarts=0
+--- registration files ---
+-rw------- 1 icapd icapd   13 Dec 18 18:06 /opt/eblocker-icap/keys/license.cert
+-rw------- 1 icapd icapd   13 Dec 18 18:06 /opt/eblocker-icap/keys/license.key
+
+/opt/eblocker-icap/registration/:
+total 16
+drwxr-xr-x  2 icapd icapd 4096 Dec 18 11:53 .
+drwxr-xr-x 12 root  root  4096 Dec 18 11:52 ..
+-rw-------  1 icapd icapd 6438 Dec 18 11:53 registration.properties
+--- redis ---
+2
+0
+{"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]}
+--- hosts ---
+# Your system has configured 'manage_etc_hosts' as True.
+# As a result, if you wish for changes to this file to persist
+# then you will need to either
+# a.) make changes to the master file in /etc/cloud/templates/hosts.debian.tmpl
+# b.) change or remove the value of 'manage_etc_hosts' in
+#     /etc/cloud/cloud.cfg or cloud-config from user-data
+#
+127.0.1.1 eblocker-vm eblocker-vm
+127.0.0.1 localhost
+
+# The following lines are desirable for IPv6 capable hosts
+::1 localhost ip6-localhost ip6-loopback
+ff02::1 ip6-allnodes
+ff02::2 ip6-allrouters
+

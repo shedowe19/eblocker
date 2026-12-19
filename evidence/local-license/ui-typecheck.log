@@ -1,0 +1,4 @@
+
+> eblocker-ui@4.1.2 typecheck:vue
+> vue-tsc --noEmit -p tsconfig.json
+

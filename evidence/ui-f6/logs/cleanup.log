@@ -1,0 +1,27 @@
+=== 2026-12-18T17:11:57+01:00 cleanup verification ===
+--- labdir
+LABDIR removed
+--- labs directory
+insgesamt 8
+drwxr-xr-x  2 root root 4096 18. Dez 17:11 .
+drwxr-xr-x 11 root root 4096 18. Dez 14:32 ..
+--- ssh tunnels
+no ssh tunnels
+--- lab ports (22224/23211/23654/13301/13744/3002/3001)
+lab ports free
+--- main VM status (no lab overrides)
+eblocker-vm: running (pid 968969)
+  disk:          /var/lib/eblocker-vm/disks/eblocker-vm.qcow2
+  serial socket: /var/lib/eblocker-vm/run/serial.sock
+  serial log:    /var/lib/eblocker-vm/logs/serial.log
+  SSH:           eblocker@127.0.0.1:22022
+  HTTP:          http://127.0.0.1:23000/
+  HTTPS:         https://127.0.0.1:23443/
+--- main VM ports
+LISTEN 0      1          127.0.0.1:23000      0.0.0.0:*    users:(("qemu-system-x86",pid=968969,fd=19))
+LISTEN 0      1          127.0.0.1:23443      0.0.0.0:*    users:(("qemu-system-x86",pid=968969,fd=18))
+LISTEN 0      1          127.0.0.1:22022      0.0.0.0:*    users:(("qemu-system-x86",pid=968969,fd=20))
+--- docker eblocker-test-device
+eblocker-test-device Up 9 hours
+--- evidence retained
+14M	/var/lib/eblocker-vm/evidence/ui-f6

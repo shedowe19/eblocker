@@ -1,0 +1,143 @@
+Package: eblocker-baseconfig
+Version: 4.1.2.20261218161713
+Architecture: all
+Maintainer: eBlocker Open Source UG <dev@eblocker.org>
+Installed-Size: 15
+Depends: eblocker-icapserver, eblocker-squid, tor, tor-geoipdb, eblocker-network-tools, eblocker-coredns, net-tools, iptables-persistent
+Filename: pool/main/eblocker-baseconfig_4.1.2.20261218161713_all.deb
+Size: 10048
+MD5sum: 321c3e51f64a2934d9250b7253151f33
+SHA1: e885bd113f985c99c0ed1b98a0899cebce9e5cfb
+SHA256: d1d4285a878971351e7cfa17e95325e46087f7224b7780329beaf15f21c9f1a3
+Section: misc
+Priority: optional
+Description: eBlocker Configuration
+
+Package: eblocker-certificate-validator
+Version: 4.1.2.20261218161713
+Architecture: all
+Maintainer: eBlocker Open Source UG <dev@eblocker.org>
+Installed-Size: 17754
+Depends: default-jre-headless
+Filename: pool/main/eblocker-certificate-validator_4.1.2.20261218161713_all.deb
+Size: 15788824
+MD5sum: f6c0c18d85615ba6fe27b057f66470a5
+SHA1: dda63254f3d2af980b48d79c3685595f6765f296
+SHA256: 8f0b0d3cd87e2b65f11133d334ccd29973860e9431af44f6c4ef4456a17a6fd6
+Section: misc
+Priority: optional
+Description: eBlocker Squid external TLS certificate validator
+
+Package: eblocker-coredns
+Version: 0.9-3
+Architecture: amd64
+Maintainer: eBlocker Open Source <dev@eblocker.org>
+Installed-Size: 17459
+Depends: redis-server
+Conflicts: eblocker-dns
+Replaces: eblocker-dns
+Provides: eblocker-dns
+Filename: pool/main/eblocker-coredns_0.9-3_amd64.deb
+Size: 4760812
+MD5sum: 734a7331c4b4152165b883ee64b6ac9a
+SHA1: 2ca9833dc51c390e9ee7f4016a439399a6a607db
+SHA256: ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4
+Section: contrib/net
+Priority: extra
+Homepage: https://github.com/eblocker/eblocker-coredns
+Description: eBlocker DNS Server
+
+Package: eblocker-icapserver
+Version: 4.1.2.20261218161713
+Architecture: all
+Maintainer: eBlocker Open Source UG <dev@eblocker.org>
+Installed-Size: 55033
+Depends: default-jre-headless, unzip, redis-server, eblocker-network-tools, eblocker-certificate-validator (>= 1.10), eblocker-ui, eblocker-squid, isc-dhcp-client, isc-dhcp-server, tshark, openvpn, ipset, sysstat, netcat, curl, traceroute, iputils-ping, procps
+Breaks: unattended-upgrades
+Replaces: unattended-upgrades
+Filename: pool/main/eblocker-icapserver_4.1.2.20261218161713_all.deb
+Size: 50171716
+MD5sum: 924d8f2ae51f56a996a96c0c9464e4c4
+SHA1: 3f35aff35da7a8922d994deb748db94ebfe3d252
+SHA256: a5ff4cb55db96f79e0a58c3ef8cb1533a9b62861b8b16bb5b8b02e7a4a1fb92d
+Section: misc
+Priority: optional
+Description: eBlocker Device - Server
+
+Package: eblocker-network-tools
+Version: 2.4.4
+Architecture: amd64
+Maintainer: eBlocker Open Source UG <dev@eblocker.org>
+Installed-Size: 96
+Depends: libnet1 (>= 1.1.6), libpcap0.8 (>= 1.0.0), libhiredis0.14 (>= 0.14.0), libc6 (>= 2.34)
+Filename: pool/main/eblocker-network-tools_2.4.4_amd64.deb
+Size: 16296
+MD5sum: a6619ccf0f1dcb8b889498a5515dc6e2
+SHA1: 90845c931882591c9ed77b7e706727787c16f683
+SHA256: b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899
+Section: contrib/net
+Priority: extra
+Homepage: https://github.com/eblocker/eblocker-network-tools.git
+Description: Networking tools
+
+Package: eblocker-squid
+Source: squid
+Version: 7.2-2
+Architecture: amd64
+Maintainer: Luigi Gangitano <luigi@debian.org>
+Installed-Size: 9755
+Pre-Depends: adduser
+Depends: libc6 (>= 2.34), libcap2 (>= 1:2.10), libcom-err2 (>= 1.43.9), libcrypt1 (>= 1:4.1.0), libgcc-s1 (>= 3.4), libgssapi-krb5-2 (>= 1.17), libkrb5-3 (>= 1.10+dfsg~), libldap-2.5-0 (>= 2.5.4), libltdl7 (>= 2.4.7), libnetfilter-conntrack3 (>= 1.0.1), libnettle8, libpam0g (>= 0.99.7.1), libsasl2-2 (>= 2.1.28+dfsg), libssl3 (>= 3.0.0), libstdc++6 (>= 11), libsystemd0, libtdb1 (>= 1.2.7+git20101214), netbase, logrotate (>= 3.5.4-1), eblocker-squid-common (>= 7.2-2), libdbi-perl, eblocker-certificate-validator (>= 1.11)
+Recommends: libcap2-bin, ca-certificates
+Suggests: resolvconf (>= 0.40), smbclient, ufw, winbind, apparmor
+Filename: pool/main/eblocker-squid_7.2-2_amd64.deb
+Size: 2967908
+MD5sum: a211c5a6bf6c48c89269379922ae7b2e
+SHA1: 7d81c064cfcc0cd234d9f4a7ebd0e684719f6e52
+SHA256: 572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4
+Section: web
+Priority: optional
+Homepage: http://www.squid-cache.org
+Description: Full featured Web Proxy cache (HTTP proxy GnuTLS flavour)
+ Squid is a high-performance proxy caching server for web clients, supporting
+ FTP, ICY and HTTP data objects.
+ .
+ This package provides Squid binaries supporting HTTPS features
+ without SSL-Bump (HTTPS interception).
+
+Package: eblocker-squid-common
+Source: squid
+Version: 7.2-2
+Architecture: all
+Maintainer: Luigi Gangitano <luigi@debian.org>
+Installed-Size: 486
+Depends: squid-langpack (>= 20110214-1)
+Filename: pool/main/eblocker-squid-common_7.2-2_all.deb
+Size: 326688
+MD5sum: 04c1f78ea284d325f7520de218e50e46
+SHA1: a7341d5733b84e5f43be5fe029ea6c165495a562
+SHA256: c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7
+Section: web
+Priority: optional
+Multi-Arch: foreign
+Homepage: http://www.squid-cache.org
+Description: Full featured Web Proxy cache (HTTP proxy) - common files
+ Squid is a high-performance proxy caching server for web clients, supporting
+ FTP, ICY and HTTP data objects.
+ .
+ This package contains common files (MIB and icons)
+
+Package: eblocker-ui
+Version: 4.1.2.20261218161713
+Architecture: all
+Maintainer: eBlocker Open Source UG <dev@eblocker.org>
+Installed-Size: 8094
+Filename: pool/main/eblocker-ui_4.1.2.20261218161713_all.deb
+Size: 2766290
+MD5sum: eb30ccbee7cf83b7cba72137ef1a8968
+SHA1: 9cf86e3579a9df79c2731966b341d460fd9dd150
+SHA256: 6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54
+Section: misc
+Priority: optional
+Description: eBlocker UI
+

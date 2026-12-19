@@ -1,0 +1,9 @@
+{
+  "upload": 200,
+  "verifyCorrectStatus": 200,
+  "verifyCorrect": {
+    "warnings": []
+  },
+  "verifyWrongStatus": 400,
+  "verifyWrong": "\"adminconsole.config_backup.error.invalid_password\""
+}

@@ -1,0 +1,100 @@
+timestamp 2026-12-18T18:08:09+0100
+clone boot_id 4df9cc8f-2bfc-470e-84c6-1bb3c180c598
+PASS admin token endpoint :: status=200
+PASS local mode setupInfo :: {"setupRequired": false, "registrationAvailable": false, "localMode": true}
+PASS local license registration :: {"registrationState": "OK_UNREGISTERED", "deviceId": "168eea641dfc581855a867d2dfdd7f4f691ce46df7c547ad8a95118e4cbd99b5", "deviceName": "My eBlocker", "licenseType": "NONE", "licenseLifetime": false, "licenseAboutToExpire": false, "productInfo": {"productId": "FAMLFT", "productName": "eBlocker Family Lifetime (Cube)", "productFeatures": ["WOL", "BAS", "PRO", "FAM"]}, "needsConfirmation": false, "localMode": true}
+PASS valid v7 export 200 :: status=200 body={'warnings': [], 'configBackupReference': {'fileReference': 'eblocker-config2970041976085889960.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}}
+EXPORT response reference: {"passwordRequired": true, "signed": true}
+PASS export response passwordRequired/signed :: {"fileReference": "eblocker-config2970041976085889960.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS download valid v7 backup :: status=200 len=10472
+MANIFEST SUMMARY: {"algorithm": "HmacSHA256", "authAttributeNames": ["Backup-Auth-Algorithm", "Backup-Auth-Iterations", "Backup-Auth-KDF", "Backup-Auth-Key-Check", "Backup-Auth-MAC", "Backup-Auth-Salt"], "encryptionAlgorithm": "AES-256-GCM", "encryptionAttributeNames": ["Backup-Encryption-Algorithm", "Backup-Encryption-Iterations", "Backup-Encryption-KDF", "Backup-Encryption-Salt"], "encryptionIterations": "120000", "encryptionKdf": "PBKDF2WithHmacSHA256", "encryptionSaltLen": 32, "encryptionSaltMatchesAuthSalt": true, "iterations": "120000", "kdf": "PBKDF2WithHmacSHA256", "keyCheckPresent": true, "macLen": 32, "passwordRequired": "true", "saltLen": 32, "schema": "48", "version": "7"}
+ARCHIVE ENTRIES: ["META-INF/MANIFEST.MF", "eblocker-config/httpsKeys.json", "eblocker-config/appModules.json", "eblocker-config/users.json", "eblocker-config/blockers.json", "eblocker-config/tor.json", "eblocker-config/openVpnServer.json", "eblocker-config/openVpnClients.json", "eblocker-config/registration.json", "eblocker-config/dns.json", "eblocker-config/general.json", "eblocker-config/network.json"]
+PASS v7 manifest/auth/encryption fields :: {"version": "7", "schema": "48", "passwordRequired": "true", "algorithm": "HmacSHA256", "kdf": "PBKDF2WithHmacSHA256", "iterations": "120000", "saltLen": 32, "macLen": 32, "keyCheckPresent": true, "authAttributeNames": ["Backup-Auth-Algorithm", "Backup-Auth-Iterations", "Backup-Auth-KDF", "Backup-Auth-Key-Check", "Backup-Auth-MAC", "Backup-Auth-Salt"], "encryptionAlgorithm": "AES-256-GCM", "encryptionKdf": "PBKDF2WithHmacSHA256", "encryptionIterations": "120000", "encryptionSaltLen": 32, "encryptionSaltMatchesAuthSalt": true, "encryptionAttributeNames": ["Backup-Encryption-Algorithm", "Backup-Encryption-Iterations", "Backup-Encryption-KDF", "Backup-Encryption-Salt"]}
+PASS v7 no plaintext backup password in manifest/archive
+ARTIFACT sha256 valid-v7-backup: 35b961cdb8e860ada116b2fb3a90a05c9ffdb5ed875f0075ed6b97d1639975d6 bytes= 10472
+UPLOAD valid-v7: status=200 body={"fileReference": "eblocker-config18283298791185133355.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS valid v7 upload response :: {"fileReference": "eblocker-config18283298791185133355.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+VERIFY includeKeys=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.invalid_password"
+PASS v7 wrong password verify -> 400 invalid_password :: status=400 body=adminconsole.config_backup.error.invalid_password
+VERIFY includeKeys=True password=unset: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS v7 missing password verify -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+VERIFY includeKeys=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS v7 empty password verify -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+IMPORT includeKeys=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.invalid_password"
+PASS v7 wrong password import -> 400 invalid_password :: status=400 body=adminconsole.config_backup.error.invalid_password
+IMPORT includeKeys=True password=unset: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS v7 missing password import -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+IMPORT includeKeys=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.password_required"
+PASS v7 empty password import -> 400 password_required :: status=400 body=adminconsole.config_backup.error.password_required
+ARTIFACT sha256 tampered-entry-v7: 80b6b65110c2f43816d27878f42c390b324976d138d04baaf28a0936d144b217
+UPLOAD tampered-entry-v7: status=200 body={"fileReference": "eblocker-config17433080722014153408.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS tampered v7 upload accepted :: status=200 body={'fileReference': 'eblocker-config17433080722014153408.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}
+PASS get device :: status=200
+VERIFY includeKeys=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS tampered v7 entry verify -> 400 integrity_failed :: status=400 body=adminconsole.config_backup.error.integrity_failed
+IMPORT includeKeys=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS tampered v7 entry import -> 400 integrity_failed :: status=400 body=adminconsole.config_backup.error.integrity_failed
+PASS get device :: status=200
+PASS get device :: status=200
+PASS tampered v7 import did not change device :: name=VM Test Device
+ARTIFACT sha256 tampered-manifest-schema-v7: 3372ded34687142a156287bae88c0e403c2ffe745ffe951cb931646fac463664
+UPLOAD tampered-schema-v7: status=200 body={"fileReference": "eblocker-config5519491782863839908.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS tampered v7 schema upload accepted :: status=200 body={'fileReference': 'eblocker-config5519491782863839908.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}
+VERIFY includeKeys=True password=set: status=400 warnings=[] body="adminconsole.config_backup.error.integrity_failed"
+PASS tampered v7 schema verify -> 400 integrity_failed :: status=400 body=adminconsole.config_backup.error.integrity_failed
+VERIFY includeKeys=False password=set: status=200 warnings=['NO_PASSWORD_HTTPS_CA_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED', 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'] body=
+PASS v7 verify includeKeys=false 200 with key-skip warnings :: status=200 warnings=['NO_PASSWORD_HTTPS_CA_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED', 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED']
+KEY HASHES before includeKeys=false import: {"eblocker.cert": "998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881", "eblocker.jks": "54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31", "eblocker.key": "a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59", "icapserver.jks": "35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa", "parentControlRedirect.jks": "61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7", "registration-truststore.jks": "d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480"}
+PASS get device :: status=200
+PASS rename device to v7 NoKeys Marker :: status=200 body={'id': 'device:a1b2c3d4e5f7', 'ipAddresses': ['10.0.2.50'], 'enabled': True, 'paused': False, 'useAnonymizationService': False, 'routeThroughTor': False, 'filterMode': 'AUTOMATIC', 'filterAdsEnabled':
+IMPORT includeKeys=False password=set: status=200 warnings=['NO_PASSWORD_HTTPS_CA_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED', 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED', 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'] body=
+PASS v7 import includeKeys=false 200 :: status=200 body={'warnings': [{'id': 'NO_PASSWORD_HTTPS_CA_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'}]}
+PASS admin token endpoint :: status=200
+PASS get device :: status=200
+PASS get device :: status=200
+PASS v7 includeKeys=false restored device marker :: name=VM Test Device
+PASS v7 includeKeys=false left CA/JKS unchanged :: before={'eblocker.cert': '998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881', 'eblocker.key': 'a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59', 'eblocker.jks': '54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31', 'icapserver.jks': '35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa', 'parentControlRedirect.jks': '61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7', 'registration-truststore.jks': 'd70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480'} after={'eblocker.cert': '998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881', 'eblocker.key': 'a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59', 'eblocker.jks': '54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31', 'icapserver.jks': '35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa', 'parentControlRedirect.jks': '61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7', 'registration-truststore.jks': 'd70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480'}
+PASS get device :: status=200
+PASS rename device to v7 Keys Marker :: status=200 body={'id': 'device:a1b2c3d4e5f7', 'ipAddresses': [], 'enabled': True, 'paused': False, 'useAnonymizationService': False, 'routeThroughTor': False, 'filterMode': 'AUTOMATIC', 'filterAdsEnabled': True, 'fil
+VERIFY includeKeys=True password=set: status=200 warnings=[] body=
+PASS v7 verify includeKeys=true 200 :: status=200 body={'warnings': []}
+IMPORT includeKeys=True password=set: status=200 warnings=[] body=
+PASS v7 import includeKeys=true 200 :: status=200 body={'warnings': []}
+PASS admin token endpoint :: status=200
+PASS get device :: status=200
+PASS valid v7 import restored device marker :: name=VM Test Device
+DEVICE AFTER V7 RESTORE: {"ipAddresses": [], "name": "VM Test Device", "sslEnabled": true}
+PASS F4 precondition password disabled :: status=200 passwordRequired=False
+F4 epoch before export/enable: 3
+PASS F4 export without console password 200 :: status=200 body={'warnings': [], 'configBackupReference': {'fileReference': 'eblocker-config16265555061863731765.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}}
+PASS F4 download backup :: status=200 len=10509
+ARTIFACT sha256 f4-no-password-backup: 3515ef90087436ffebe25f74caa899ca748aebdf084176baefd468d85db7478e bytes= 10509
+PASS F4 no console password in Redis before enable :: exists=0
+PASS get device :: status=200
+PASS rename device to F4 Restore Marker :: status=200 body={'id': 'device:a1b2c3d4e5f7', 'ipAddresses': [], 'enabled': True, 'paused': False, 'useAnonymizationService': False, 'routeThroughTor': False, 'filterMode': 'AUTOMATIC', 'filterAdsEnabled': True, 'fil
+PASS F4 enable admin password 200 :: status=200 body=None
+F4 epoch after password enable: 4
+PASS F4 password enable advanced epoch :: 3->4
+PASS F4 old pre-enable token rejected :: status=401 body=error.token.invalid
+PASS F4 login with enabled password 200 :: status=200
+F4 admin token claims: {"acx": "ADMINCONSOLE", "aut": true, "tv": 4}
+PASS F4 login token carries current epoch :: tv=4 epoch=4
+PASS F4 admin token works :: status=200
+UPLOAD f4-no-console-password: status=200 body={"fileReference": "eblocker-config7390628855450437242.eblcfg", "passwordRequired": true, "allowUnsigned": false, "includeKeys": true, "signed": true}
+PASS F4 upload backup 200 :: status=200 body={'fileReference': 'eblocker-config7390628855450437242.eblcfg', 'passwordRequired': True, 'allowUnsigned': False, 'includeKeys': True, 'signed': True}
+VERIFY includeKeys=True password=set: status=200 warnings=[] body=
+PASS F4 verify backup 200 :: status=200 body={'warnings': []}
+IMPORT includeKeys=True password=set: status=200 warnings=[] body=
+PASS F4 import backup 200 :: status=200 body={'warnings': []}
+F4 epoch after import: 5
+PASS F4 import advanced token epoch :: 4->5
+PASS F4 console password removed from Redis :: exists=0
+PASS F4 pre-import admin token invalidated :: status=401 body=error.token.invalid
+PASS F4 token endpoint after restore passwordRequired=false :: status=200 passwordRequired=False
+F4 fresh token claims: {"acx": "ADMINCONSOLE", "aut": true, "tv": 5}
+PASS F4 fresh token carries new epoch :: tv=5 epoch=5
+PASS get device :: status=200
+PASS F4 restored data marker :: name=VM Test Device
+PASS F4 local license remains active after restore :: {"registrationState": "OK_UNREGISTERED", "deviceId": "168eea641dfc581855a867d2dfdd7f4f691ce46df7c547ad8a95118e4cbd99b5", "deviceName": "My eBlocker", "licenseType": "NONE", "licenseLifetime": false, "licenseAboutToExpire": false, "productInfo": {"productId": "FAMLFT", "productName": "eBlocker Family
+FINAL redis epoch/pw: 5 0
+SUMMARY: {"artifacts": {"f4-no-password-backup": "3515ef90087436ffebe25f74caa899ca748aebdf084176baefd468d85db7478e", "tampered-entry-v7": "80b6b65110c2f43816d27878f42c390b324976d138d04baaf28a0936d144b217", "tampered-schema-v7": "3372ded34687142a156287bae88c0e403c2ffe745ffe951cb931646fac463664", "valid-v7": "35b961cdb8e860ada116b2fb3a90a05c9ffdb5ed875f0075ed6b97d1639975d6"}, "checks": 63, "epochs": {"afterEnable": 4, "afterImport": 5, "before": 3}, "failed": 0}

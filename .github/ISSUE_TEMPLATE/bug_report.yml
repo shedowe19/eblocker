@@ -1,0 +1,83 @@
+name: Bug report
+description: Report a reproducible problem in the eBlocker backend, UI, packaging or docs.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Do not report security vulnerabilities here** — see
+        `SECURITY.md` in the repository root for private disclosure. Remove passwords, tokens,
+        license keys, private keys, device names, MAC/IP addresses and other personal data from
+        logs/screenshots/diagnostics before posting.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect to happen?
+      placeholder: A clear and concise description of the problem.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Backend / ICAP server (eblocker-icapserver)
+        - UI (admin console / dashboard / setup / control bar)
+        - Certificate validator
+        - Base config / packaging / scripts
+        - Build, Maven, CI or documentation
+        - Other / not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: eBlocker version / commit
+      description: Version shown in the UI/About page, package version, or git commit.
+      placeholder: "e.g. 4.1.2 or modernization/phase-1 @ abc1234"
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Appliance/hardware or VM, Debian version, browser, network mode, relevant configuration (redacted).
+      placeholder: |
+        - Image/hardware:
+        - Debian / browser:
+        - Network mode (automatic / external DHCP / local DHCP):
+        - Installed packages/versions (if relevant):
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal, ordered steps to reproduce the problem.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or diagnostics (redacted)
+      description: Log excerpts, error messages, or notes about a diagnostics bundle. Redact secrets and personal data.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed secrets and personal data from this report.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true

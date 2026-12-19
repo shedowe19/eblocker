@@ -1,0 +1,34 @@
+Warning: Permanently added '[10.0.17.253]:25528' (ED25519) to the list of known hosts.
+=== final APIs 2026-12-19T16:05:21+01:00 ===
+setup/info: {"setupRequired":false,"registrationAvailable":false,"localMode":true}
+ssl/status: true
+network: {"automatic":false,"expertMode":false,"dhcp":false,"dnsServer":true,"globalIp6AddressAvailable":false,"ipAddress":"10.0.17.90","networkMask":"255.255.255.0","gateway":"10.0.17.254","nameServerPrimary":"1.1.1.1","nameServerSecondary":"9.9.9.9","dhcpRangeFirst":"10.0.17.20","dhcpRangeLast":"10.0.17.200","ipFixedByDefault":false,"rebootNecessary":false,"advisedNameServer":"10.0.17.90","dhcpLeaseTime":600}
+updates/status: {"updating":false,"downloading":false,"checking":false,"recovering":false,"updatesAvailable":false,"automaticUpdatesActivated":true,"automaticUpdatesAllowed":true,"disabled":false,"lastUpdateAttemptFailed":false,"lastAutomaticUpdate":"2026-12-19T15:52:38.817463669+01:00","nextAutomaticUpdate":"2026-12-20T04:18+01:00","projectVersion":"4.1.2","updateProgress":[],"updateablePackages":[],"beginHour":2,"beginMin":30,"endHour":4,"endMin":30}
+registration: {'registrationState': 'OK_UNREGISTERED', 'licenseType': 'NONE', 'localMode': True, 'deviceName': 'My eBlocker'}
+=== devices ===
+{'id': 'device:bc24116fd8d3', 'name': 'Proxmox Server Solutions GmbH (No. 2)', 'ipAddresses': ['fe80::be24:11ff:fe6f:d8d3', '10.0.17.83'], 'enabled': True, 'paused': False, 'showPauseDialog': True, 'sslEnabled': False}
+{'id': 'device:bc2411eb4c01', 'name': 'My eBlocker', 'ipAddresses': ['fe80::be24:11ff:feeb:4c01', '10.0.17.90'], 'enabled': True, 'paused': False, 'showPauseDialog': True, 'sslEnabled': False}
+=== guest summary ===
+boot_id=2d97d3b2-d9c9-4e5f-bbea-b77394819d6d
+uptime= 16:05:22 up 0 min, 0 user, load average: 0.18, 0.05, 0.01
+failed_units=0
+eblocker-baseconfig 4.1.2.20261218170058
+eblocker-icapserver 4.1.2.20261218170058
+eblocker-ui 4.1.2.20261218170058
+libexpat1 2.5.0-1+deb12u6
+---sources---
+# eBlocker package repository via HTTPS reverse proxy on LAN IP 10.0.17.138.
+# Direct LAN IP avoids DNS/hairpin via OPNsense. TLS certificate is signed by
+# the local CA "eBlocker APT LAN CA 10.0.17.138" installed in the system trust store.
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main
+---ca---
+subject=CN = eBlocker APT LAN CA 10.0.17.138
+sha256 Fingerprint=B8:A3:8C:F1:48:7D:90:24:FC:F2:BD:74:50:99:A3:99:8B:F0:A7:B4:AA:9C:92:94:81:8B:FE:17:0A:61:E1:BC
+---apt-check---
+Calculating upgrade...
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+---htaccess-test---
+apt-ip: 200 10.0.17.138
+
+=== cleanup proxmox /tmp ===
+tmp clean

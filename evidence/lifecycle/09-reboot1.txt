@@ -1,0 +1,6 @@
+## reboot 1 (backup/restore persistence) 2026-12-18T14:38:00+01:00
+Requested ACPI shutdown via QEMU monitor (pid 978658)
+eblocker-vm stopped
+eblocker-vm started (pid 981204)
+  SSH:  eblocker-vm.sh ssh   (eblocker@127.0.0.1:22122)
+  HTTP: http://127.0.0.1:23100/   HTTPS: https://127.0.0.1:23543/

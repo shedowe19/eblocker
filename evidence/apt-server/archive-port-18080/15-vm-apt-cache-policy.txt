@@ -1,0 +1,70 @@
+== apt-cache policy eblocker-ui ==
+eblocker-ui:
+  Installed: 4.1.2
+  Candidate: 4.1.2.20261218161713
+  Version table:
+     4.1.2.20261218161713 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+ *** 4.1.2 100
+        100 /var/lib/dpkg/status
+== apt-cache policy (all 8 packages) ==
+eblocker-baseconfig:
+  Installed: 4.1.2
+  Candidate: 4.1.2.20261218161713
+  Version table:
+     4.1.2.20261218161713 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+ *** 4.1.2 100
+        100 /var/lib/dpkg/status
+eblocker-certificate-validator:
+  Installed: 4.1.2
+  Candidate: 4.1.2.20261218161713
+  Version table:
+     4.1.2.20261218161713 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+ *** 4.1.2 100
+        100 /var/lib/dpkg/status
+eblocker-coredns:
+  Installed: 0.9-3
+  Candidate: 0.9-3
+  Version table:
+ *** 0.9-3 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-icapserver:
+  Installed: 4.1.2
+  Candidate: 4.1.2.20261218161713
+  Version table:
+     4.1.2.20261218161713 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+ *** 4.1.2 100
+        100 /var/lib/dpkg/status
+eblocker-network-tools:
+  Installed: 2.4.4
+  Candidate: 2.4.4
+  Version table:
+ *** 2.4.4 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-squid:
+  Installed: 7.2-2
+  Candidate: 7.2-2
+  Version table:
+ *** 7.2-2 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-squid-common:
+  Installed: 7.2-2
+  Candidate: 7.2-2
+  Version table:
+ *** 7.2-2 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-ui:
+  Installed: 4.1.2
+  Candidate: 4.1.2.20261218161713
+  Version table:
+     4.1.2.20261218161713 500
+        500 http://10.0.2.2:18080/eblocker stable/main amd64 Packages
+ *** 4.1.2 100
+        100 /var/lib/dpkg/status

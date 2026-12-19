@@ -1,0 +1,128 @@
+timestamp 2026-12-18T18:29:42+0100
+boot_id c8b7e3d2-6219-4e34-8481-acaf48203c36
+uptime_s 14278
+packages:
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-coredns 0.9-3 install ok installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-network-tools 2.4.4 install ok installed
+eblocker-squid 7.2-2 install ok installed
+eblocker-squid-common 7.2-2 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+apt_policy:
+eblocker-baseconfig:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-certificate-validator:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+apt_source:
+# Managed by eBlocker tools/apt-server/configure-client.sh
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] http://10.0.2.2:18090/eblocker stable main
+jar_file: /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218170058_all.jar
+jar_sha256: 8230e08ba01353726bc915ddc119ea34f0582a24403ba1c2b6a1fd930f757cfb  /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218170058_all.jar
+units:
+  icapserver active 0 0
+  squid active 0 0
+  certvalidator active 0 0
+  redis-server active 0 0
+  eblocker-coredns active 0 0
+  arpread active 0 0
+  arpwrite active 0 0
+  tor@eblocker active 0 0
+  networking active 0 0
+  ssh active 0 0
+failed_units: 
+http_settings: 200
+http_setup: 200
+https_settings: 200
+https_setup: 200
+redis: {"dbsize": "1015", "epoch": "2", "pw_exists": "0", "product": "{\"productId\":\"FAMLFT\",\"productName\":\"eBlocker Family Lifetime (Cube)\",\"productFeatures\":[\"WOL\",\"BAS\",\"PRO\",\"FAM\"]}"}
+hashes/perms:
+640 icapd:proxy 564 /opt/eblocker-icap/keys/keystore-secrets.properties
+600 icapd:icapd 65 /opt/eblocker-icap/keys/jwt-signing.key
+600 icapd:icapd 166 /opt/eblocker-icap/keys/systemkey.properties
+2750 icapd:proxy 4096 /opt/eblocker-icap/keys/ssl
+640 icapd:proxy 1200 /opt/eblocker-icap/keys/ssl/eblocker.cert
+640 icapd:proxy 2195 /opt/eblocker-icap/keys/ssl/eblocker.jks
+640 icapd:proxy 1704 /opt/eblocker-icap/keys/ssl/eblocker.key
+640 icapd:proxy 2360 /opt/eblocker-icap/keys/ssl/icapserver.jks
+640 icapd:proxy 2277 /opt/eblocker-icap/keys/ssl/parentControlRedirect.jks
+640 icapd:proxy 1884 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+04d6de7cb2eaf6be0b52f4b5a9547ec4065eeb3198161810c1fdc9a72c406fb9  /opt/eblocker-icap/keys/keystore-secrets.properties
+e57f8204b1ee66b237a88c2592abe599e3ac7043fe6e9227548e4485af2fba58  /opt/eblocker-icap/keys/jwt-signing.key
+e9a3967cb5b8bbb607a2a02103dd3c5400ce4902814e8180ff14a175f1d82fb2  /opt/eblocker-icap/keys/systemkey.properties
+998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881  /opt/eblocker-icap/keys/ssl/eblocker.cert
+54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31  /opt/eblocker-icap/keys/ssl/eblocker.jks
+a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59  /opt/eblocker-icap/keys/ssl/eblocker.key
+35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa  /opt/eblocker-icap/keys/ssl/icapserver.jks
+61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7  /opt/eblocker-icap/keys/ssl/parentControlRedirect.jks
+d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480  /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+f4dee573b2c3df57a3d21a0647763b3c42d3b57bd3b04d3e827f99c497477838  /opt/eblocker-icap/keys/license.cert
+f4dee573b2c3df57a3d21a0647763b3c42d3b57bd3b04d3e827f99c497477838  /opt/eblocker-icap/keys/license.key
+htdocs_assets:
+count=20
+combined_sha256=47ed99cbdfff4dac376425675f87888c53d3266dd9057c3b8d7d43325e000360
+advice/assets/index-3528vWCD.css 8228
+advice/assets/index-3528vWCD.css.gz 2203
+advice/assets/index-CVy0H86L.js 659792
+advice/assets/index-CVy0H86L.js.gz 198400
+controlbar/assets/index-D4cWtadr.js 735502
+controlbar/assets/index-D4cWtadr.js.gz 216978
+controlbar/assets/index-DVH_R1xF.css 20193
+controlbar/assets/index-DVH_R1xF.css.gz 4430
+dashboard/assets/index-BmUcXPgn.css 31913
+dashboard/assets/index-BmUcXPgn.css.gz 6732
+dashboard/assets/index-Wp2wNwOW.js 942787
+dashboard/assets/index-Wp2wNwOW.js.gz 260654
+settings/assets/index-CS2oEYIw.js 1339641
+settings/assets/index-CS2oEYIw.js.gz 324468
+settings/assets/index-DHMcq43j.css 17690
+settings/assets/index-DHMcq43j.css.gz 4182
+setup/assets/index-CoOdoQzZ.js 656986
+setup/assets/index-CoOdoQzZ.js.gz 196728
+setup/assets/index-y9RfqWe8.css 7816
+setup/assets/index-y9RfqWe8.css.gz 2281
+registration_properties_exists: True
+registration_properties:
+# AUTO-GENERATED - DO NOT EDIT! - EBLOCKER WILL NOT RUN WITH INVALID CONFIGURATION!
+#Fri Dec 18 11:53:27 CET 2026
+deviceCredentials=<redacted>
+licenseType=NONE
+registrationType=0
+registrationId=c701b7bc-4d8b-49de-97eb-d52576ee24a1
+licenseCredentials=<redacted>
+registrationState=OK_UNREGISTERED
+deviceId=7dd19d90f076e64f7db636f9604a6f216d3eb59ac89f5d5e29bebc134fc1b9c0
+deviceName=eBlocker VM
+token_endpoint: 200 passwordRequired= False claims= {"acx": "ADMINCONSOLE", "aud": "https://10.0.2.15:3443", "aut": true, "exp": 1797618582, "iat": 1797614982, "iss": "https://10.0.2.15:3443", "tv": 2}
+setup_info: 200 {"localMode": true, "registrationAvailable": false, "setupRequired": false}
+registration: 200 {"deviceId": "7dd19d90f076e64f7db636f9604a6f216d3eb59ac89f5d5e29bebc134fc1b9c0", "deviceName": "eBlocker VM", "licenseAboutToExpire": false, "licenseLifetime": false, "licenseType": "NONE", "localMode": true, "needsConfirmation": false, "productInfo": {"productFeatures": ["WOL", "BAS", "PRO", "FAM"], "productId": "FAMLFT", "productName": "eBlocker Family Lifetime (Cube)"}, "registrationState": "OK_UNREGISTERED"}
+ssl_status: 200 true
+update_status: 200 {"automaticUpdatesActivated": true, "automaticUpdatesAllowed": true, "beginHour": 2, "beginMin": 30, "checking": false, "disabled": false, "downloading": false, "endHour": 4, "endMin": 30, "lastUpdateAttemptFailed": false, "nextAutomaticUpdate": "2026-12-19T02:48+01:00", "projectVersion": "4.1.2", "recovering": false, "updateProgress": [], "updateablePackages": [], "updatesAvailable": false, "updating": false}
+update_autoupdate: 200 {"automaticUpdatesActivated": true, "automaticUpdatesAllowed": true, "beginHour": 2, "beginMin": 30, "checking": false, "disabled": false, "downloading": false, "endHour": 4, "endMin": 30, "lastUpdateAttemptFailed": false, "nextAutomaticUpdate": "2026-12-19T02:48+01:00", "projectVersion": "4.1.2", "recovering": false, "updateProgress": [], "updateablePackages": [], "updatesAvailable": false, "updating": false}
+devices: 200 [{"areDeviceMessagesSettingsDefault": true, "assignedUser": 103, "controlBarAutoMode": true, "defaultSystemUser": 103, "domainRecordingEnabled": false, "enabled": true, "filterAdsEnabled": true, "filterMode": "AUTOMATIC", "filterTrackersEnabled": true, "gateway": false, "hardwareAddress": "52:56:00:00:00:02", "hasDownloadedRootCA": false, "iconMode": "OFF", "iconPosition": "RIGHT", "id": "device:525600000002", "ipAddressFixed": false, "ipAddresses": ["fe80::2", "fec0::2"], "isCurrentDevice": false, "isEblocker": false, "isGateway": false, "isOnline": true, "isVpnClient": false, "lastSeen": 1797614931.716, "malwareFilterEnabled": true, "messageShowAlert": true, "messageShowInfo": true, "mobilePrivateNetworkAccess": false, "mobileState": true, "name": "Device (No. 1)", "operatingUser": 103, "paused": false, "routeThroughTor": false, "showBookmarkDialog": true, "showDnsFilterInfoDialog": true, "showPauseDialog": true, "showPauseDialogDoNotShowAgain": true, "showWelcomePage": true, "sslEnabled": false, "sslRecordErrorsEnabled": true, "useAnonymizationService": false}, {"areDeviceMessagesSettingsDefault": true, "assignedUser": 104, "controlBarAutoMode": true, "defaultSystemUser": 104, "domainRecordingEnabled": false, "enabled": true, "filterAdsEnabled": true, "filterMode": "AUTOMATIC", "filterTrackersEnabled": true, "gateway": true, "hardwareAddress": "52:55:0a:00:02:02", "hasDownloadedRootCA": false, "iconMode": "OFF", "iconPosition": "RIGHT", "id": "device:52550a000202", "ipAddr
+vm_test_device: 200 {"areDeviceMessagesSettingsDefault": true, "assignedUser": 106, "controlBarAutoMode": true, "defaultSystemUser": 106, "domainRecordingEnabled": false, "enabled": true, "filterAdsEnabled": true, "filterMode": "AUTOMATIC", "filterTrackersEnabled": true, "gateway": false, "hardwareAddress": "a1:b2:c3:d4:e5:f7", "hasDownloadedRootCA": false, "iconMode": "ON_ALL_DEVICES", "iconPosition": "RIGHT", "id": "device:a1b2c3d4e5f7", "ipAddressFixed": false, "ipAddresses": ["10.0.2.50"], "isCurrentDevice": true, "isEblocker": false, "isGateway": false, "isOnline": false, "isVpnClient": false, "lastSeen": 1797591305.007, "malwareFilterEnabled": true, "messageShowAlert": true, "messageShowInfo": true, "mobilePrivateNetworkAccess": false, "mobileState": true, "name": "VM Test Device", "operatingUser": 106, "paused": false, "routeThroughTor": false, "showBookmarkDialog": true, "showDnsFilterInfoDialog": true, "showPauseDialog": true, "showPauseDialogDoNotShowAgain": true, "showWelcomePage": false, "sslEnabled": true, "sslRecordErrorsEnabled": true, "useAnonymizationService": false}

@@ -1,0 +1,13 @@
+watch start 2026-12-18T18:27:21.143 pre_boot_id=2811481d-5a06-415a-9c82-1439ef8e1f7f timeout=600s
+2026-12-18T18:27:21.143 http=200 tcp=True boot=2811481d-5a06-415a-9c82-1439ef8e1f7f err=None
+2026-12-18T18:27:35.509 http=ERR:ConnectionResetError tcp=True boot=2811481d-5a06-415a-9c82-1439ef8e1f7f err=None
+2026-12-18T18:27:35.509 DOWN_STARTED http=ERR:ConnectionResetError tcp=True
+2026-12-18T18:27:42.031 http=ERR:TimeoutError tcp=True boot=None err=Connection timed out during banner exchange
+Connection to 127.0.0.1 port 22427 timed out
+2026-12-18T18:27:55.256 http=ERR:ConnectionResetError tcp=True boot=None err=kex_exchange_identification: read: Connection reset by peer
+Connection reset by 127.0.0.1 port 22427
+2026-12-18T18:27:55.662 http=ERR:ConnectionResetError tcp=True boot=6a56c962-8097-4a0e-a4d1-0ad1f5588f53 err=None
+2026-12-18T18:27:55.662 NEW_BOOT_DETECTED 6a56c962-8097-4a0e-a4d1-0ad1f5588f53 (was 2811481d-5a06-415a-9c82-1439ef8e1f7f)
+2026-12-18T18:28:01.235 http=200 tcp=True boot=6a56c962-8097-4a0e-a4d1-0ad1f5588f53 err=None
+2026-12-18T18:28:01.235 REBOOT_DONE downtime=25.73s total=40.09s
+WATCH_RESULT {"downDetail": "http=ERR:ConnectionResetError tcp=True", "downStartedAt": "2026-12-18T18:27:35.509", "downtimeSeconds": 25.73, "newBootId": "6a56c962-8097-4a0e-a4d1-0ad1f5588f53", "ok": true, "preBootId": "2811481d-5a06-415a-9c82-1439ef8e1f7f", "rebootDoneAt": "2026-12-18T18:28:01.235", "totalSeconds": 40.09}

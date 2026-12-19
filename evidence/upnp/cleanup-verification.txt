@@ -1,0 +1,51 @@
+=== cleanup run 2026-12-18T14:05:30Z ===
+Requested VM shutdown via SSH (pid 1020269)
+Lab VM stopped
+UPnP IGD emulator stopped
+dnsmasq stopped
+Lab cleaned up; removed /var/lib/eblocker-vm/labs/upnp (evidence in /var/lib/eblocker-vm/evidence/upnp is untouched)
+=== post-cleanup checks ===
+lab VM: stopped
+bridge: ebupnp-br0 absent
+router namespace: ebupnp-router absent
+client namespace: ebupnp-client absent
+UPnP IGD: stopped
+dnsmasq: stopped
+status-exit=3
+--- links matching ebupnp ---
+none
+--- namespaces ---
+--- iptables filter EBUPNP ---
+none
+--- iptables nat EBUPNP ---
+none
+--- processes matching ebupnp or labs/upnp ---
+none
+--- temp state ---
+no /etc/netns/ebupnp-client
+no /var/lib/eblocker-vm/labs/upnp
+--- untouched main VM / Docker test device ---
+ 968969 qemu-system-x86_64 -name eblocker-vm -enable-kvm -cpu host -smp 4 -m 4096 -drive file=/var/lib/eblocker-vm/disks/eblocker-vm.qcow2 ...
+ 970894 qemu-system-x86_64 -name eblocker-vm -enable-kvm -cpu host -smp 2 -m 4096 -drive file=/var/lib/eblocker-vm/labs/browser/disk.qcow2 ...
+1038314 qemu-system-x86_64 -name eblocker-vm -enable-kvm -cpu host -smp 4 -m 4096 -drive file=/var/lib/eblocker-vm/labs/lifecycle-fix/disk.qcow2 ...
+eblocker-test-device Up 6 hours
+--- evidence files remain ---
+insgesamt 416
+drwxr-xr-x 2 root root  4096 18. Dez 15:05 .
+drwxr-xr-x 6 root root  4096 18. Dez 15:01 ..
+-rw-r--r-- 1 root root  1256 18. Dez 15:05 cleanup-verification.txt
+-rw-r--r-- 1 root root   576 18. Dez 15:04 client-blocked-example.body
+-rw-r--r-- 1 root root   101 18. Dez 15:04 client-blocked-example.headers
+-rw-r----- 1 root root  8068 18. Dez 15:04 dnsmasq.log
+-rw-r--r-- 1 root root  3309 18. Dez 15:04 eblocker-arp-startup-exception.txt
+-rw-r--r-- 1 root root  4597 18. Dez 15:04 eblocker-system-log-upnp.txt
+-rw-r--r-- 1 root root 50619 18. Dez 15:04 igd-calls.jsonl
+-rw-r--r-- 1 root root 45873 18. Dez 15:04 igd.log
+-rw-r--r-- 1 root root  1173 18. Dez 15:04 igd.out
+-rwxr-xr-x 1 root root 39486 18. Dez 15:04 igd.py
+-rw-r----- 1 root root 54757 18. Dez 15:04 serial.log
+-rw-r--r-- 1 root root 70668 18. Dez 15:04 ui-mobile-status.png
+-rw-r--r-- 1 root root   578 18. Dez 15:04 ui-mobile-status.txt
+-rwxr-xr-x 1 root root 59347 18. Dez 15:04 upnp-lab.sh
+-rw-r--r-- 1 root root 24749 18. Dez 15:04 verification-transcript.log
+-rw-r--r-- 1 root root  9157 18. Dez 15:03 watchdog-test.log

@@ -1,0 +1,1145 @@
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] eBlocker - Dependencies                                            [pom]
+[INFO] eBlocker - ICAP-Server                                             [jar]
+[INFO] eBlocker - Certificate Validator for Squid                         [jar]
+[INFO] 
+[INFO] --------------------< org.eblocker:eblocker-parent >--------------------
+[INFO] Building eBlocker - Dependencies 4.1.2                             [1/3]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-parent ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.version.RequireMavenVersion passed
+[INFO] Rule 1: org.apache.maven.enforcer.rules.version.RequireJavaVersion passed
+[INFO] 
+[INFO] ------------------< org.eblocker:eblocker-icapserver >------------------
+[INFO] Building eBlocker - ICAP-Server 4.1.2                              [2/3]
+[INFO]   from /tmp/opencode/eblocker-backup/eblocker-icapserver/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-icapserver ---
+[INFO] 
+[INFO] --- minify:1.7.6:minify (default-minify) @ eblocker-icapserver ---
+[INFO] Starting JavaScript task:
+[INFO] Skipping the merge step...
+[INFO] Creating the minified file [controlbar-inlay.min.js].
+[INFO] Uncompressed size: 11883 bytes.
+[INFO] Compressed size: 5208 bytes minified (1489 bytes gzipped).
+[INFO] Creating the minified file [ssl-test.min.js].
+[INFO] Uncompressed size: 1711 bytes.
+[INFO] Compressed size: 412 bytes minified (256 bytes gzipped).
+[INFO] 
+[INFO] Starting CSS task:
+[INFO] Skipping the merge step...
+[INFO] Creating the minified file [controlbar-inlay.min.css].
+[INFO] Uncompressed size: 2213 bytes.
+[INFO] Compressed size: 1435 bytes minified (544 bytes gzipped).
+[INFO] 
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ eblocker-icapserver ---
+[INFO] Copying 51 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ eblocker-icapserver ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ eblocker-icapserver ---
+[INFO] Copying 168 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ eblocker-icapserver ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.7.0:test (default-test) @ eblocker-icapserver ---
+[INFO] 
+[INFO] ------------< org.eblocker:eblocker-certificate-validator >-------------
+[INFO] Building eBlocker - Certificate Validator for Squid 4.1.2          [3/3]
+[INFO]   from /tmp/opencode/eblocker-backup/eblocker-certificate-validator/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-certificate-validator ---
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ eblocker-certificate-validator ---
+[INFO] Copying 2 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ eblocker-certificate-validator ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ eblocker-certificate-validator ---
+[INFO] Copying 20 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ eblocker-certificate-validator ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.7.0:test (default-test) @ eblocker-certificate-validator ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running org.eblocker.certificate.validator.http.DefaultHttpUrlConnectionBuilderTest
+2026-12-18T17:47:21,805 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 started on port: 18080
+2026-12-18T17:47:21,913 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 resetting all expectations and request logs
+2026-12-18T17:47:21,982 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 resetting all expectations and request logs
+2026-12-18T17:47:22,101 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 creating expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/redirect"
+    },
+    "httpResponse" : {
+      "statusCode" : 302,
+      "headers" : {
+        "Location" : [ "http://127.0.0.1:18080/get" ]
+      }
+    },
+    "id" : "05eb29d3-3bc9-40dc-99fc-457775fc0bf6",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  05eb29d3-3bc9-40dc-99fc-457775fc0bf6
+
+2026-12-18T17:47:22,110 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 creating expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get"
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "followed"
+    },
+    "id" : "e34597e3-e654-4633-97d5-04a4c97bb215",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  e34597e3-e654-4633-97d5-04a4c97bb215
+
+2026-12-18T17:47:22,115 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 received request:
+
+  {
+    "method" : "GET",
+    "path" : "/redirect",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+2026-12-18T17:47:22,116 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 request:
+
+  {
+    "method" : "GET",
+    "path" : "/redirect",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ matched expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/redirect"
+    },
+    "httpResponse" : {
+      "statusCode" : 302,
+      "headers" : {
+        "Location" : [ "http://127.0.0.1:18080/get" ]
+      }
+    },
+    "id" : "05eb29d3-3bc9-40dc-99fc-457775fc0bf6",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+2026-12-18T17:47:22,118 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 returning response:
+
+  {
+    "statusCode" : 302,
+    "headers" : {
+      "Location" : [ "http://127.0.0.1:18080/get" ]
+    }
+  }
+
+ for request:
+
+  {
+    "method" : "GET",
+    "path" : "/redirect",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ for action:
+
+  {
+    "statusCode" : 302,
+    "headers" : {
+      "Location" : [ "http://127.0.0.1:18080/get" ]
+    }
+  }
+
+ from expectation:
+
+  05eb29d3-3bc9-40dc-99fc-457775fc0bf6
+
+2026-12-18T17:47:22,122 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 removed expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/redirect"
+    },
+    "httpResponse" : {
+      "statusCode" : 302,
+      "headers" : {
+        "Location" : [ "http://127.0.0.1:18080/get" ]
+      }
+    },
+    "id" : "05eb29d3-3bc9-40dc-99fc-457775fc0bf6",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  05eb29d3-3bc9-40dc-99fc-457775fc0bf6
+
+2026-12-18T17:47:22,122 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 removed expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get"
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "followed"
+    },
+    "id" : "e34597e3-e654-4633-97d5-04a4c97bb215",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  e34597e3-e654-4633-97d5-04a4c97bb215
+
+2026-12-18T17:47:22,123 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 resetting all expectations and request logs
+2026-12-18T17:47:22,136 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 creating expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "POST",
+      "path" : "/post",
+      "headers" : {
+        "Content-Type" : [ "application/text" ],
+        "Accept" : [ "application/xml" ]
+      },
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "dGVzdCB0ZXN0IHRlc3Q="
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "PHhtbD48L3htbD4="
+      }
+    },
+    "id" : "37240ee1-32b8-4ba9-b7dd-d6870832a569",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  37240ee1-32b8-4ba9-b7dd-d6870832a569
+
+2026-12-18T17:47:22,140 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 received request:
+
+  {
+    "method" : "POST",
+    "path" : "/post",
+    "headers" : {
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Content-Type" : [ "application/text" ],
+      "Content-Length" : [ "14" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "application/xml" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1",
+    "body" : "test test test"
+  }
+
+2026-12-18T17:47:22,141 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 request:
+
+  {
+    "method" : "POST",
+    "path" : "/post",
+    "headers" : {
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Content-Type" : [ "application/text" ],
+      "Content-Length" : [ "14" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "application/xml" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1",
+    "body" : "test test test"
+  }
+
+ matched expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "POST",
+      "path" : "/post",
+      "headers" : {
+        "Content-Type" : [ "application/text" ],
+        "Accept" : [ "application/xml" ]
+      },
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "dGVzdCB0ZXN0IHRlc3Q="
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "PHhtbD48L3htbD4="
+      }
+    },
+    "id" : "37240ee1-32b8-4ba9-b7dd-d6870832a569",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+2026-12-18T17:47:22,142 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 returning response:
+
+  {
+    "statusCode" : 200,
+    "body" : "PHhtbD48L3htbD4="
+  }
+
+ for request:
+
+  {
+    "method" : "POST",
+    "path" : "/post",
+    "headers" : {
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Content-Type" : [ "application/text" ],
+      "Content-Length" : [ "14" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "application/xml" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1",
+    "body" : "test test test"
+  }
+
+ for action:
+
+  {
+    "statusCode" : 200,
+    "body" : "PHhtbD48L3htbD4="
+  }
+
+ from expectation:
+
+  37240ee1-32b8-4ba9-b7dd-d6870832a569
+
+2026-12-18T17:47:22,144 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 removed expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "POST",
+      "path" : "/post",
+      "headers" : {
+        "Content-Type" : [ "application/text" ],
+        "Accept" : [ "application/xml" ]
+      },
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "dGVzdCB0ZXN0IHRlc3Q="
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "PHhtbD48L3htbD4="
+      }
+    },
+    "id" : "37240ee1-32b8-4ba9-b7dd-d6870832a569",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  37240ee1-32b8-4ba9-b7dd-d6870832a569
+
+2026-12-18T17:47:22,144 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 resetting all expectations and request logs
+2026-12-18T17:47:22,149 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 creating expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "Accept" : [ "application/xml" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "PHhtbD48L3htbD4="
+      }
+    },
+    "id" : "65531a41-81f0-4900-b03d-f3218de86436",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  65531a41-81f0-4900-b03d-f3218de86436
+
+2026-12-18T17:47:22,151 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 received request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "application/xml" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+2026-12-18T17:47:22,152 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "application/xml" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ matched expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "Accept" : [ "application/xml" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "PHhtbD48L3htbD4="
+      }
+    },
+    "id" : "65531a41-81f0-4900-b03d-f3218de86436",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+2026-12-18T17:47:22,153 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 returning response:
+
+  {
+    "statusCode" : 200,
+    "body" : "PHhtbD48L3htbD4="
+  }
+
+ for request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "application/xml" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ for action:
+
+  {
+    "statusCode" : 200,
+    "body" : "PHhtbD48L3htbD4="
+  }
+
+ from expectation:
+
+  65531a41-81f0-4900-b03d-f3218de86436
+
+2026-12-18T17:47:22,153 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 removed expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "Accept" : [ "application/xml" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : {
+        "type" : "BINARY",
+        "base64Bytes" : "PHhtbD48L3htbD4="
+      }
+    },
+    "id" : "65531a41-81f0-4900-b03d-f3218de86436",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  65531a41-81f0-4900-b03d-f3218de86436
+
+2026-12-18T17:47:22,153 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 resetting all expectations and request logs
+2026-12-18T17:47:22,160 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 creating expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get"
+    },
+    "httpResponse" : {
+      "statusCode" : 204,
+      "delay" : {
+        "timeUnit" : "SECONDS",
+        "value" : 1
+      }
+    },
+    "id" : "eced297e-2a18-44ff-8384-b748467269fc",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  eced297e-2a18-44ff-8384-b748467269fc
+
+2026-12-18T17:47:22,163 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 received request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+2026-12-18T17:47:22,163 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ matched expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get"
+    },
+    "httpResponse" : {
+      "statusCode" : 204,
+      "delay" : {
+        "timeUnit" : "SECONDS",
+        "value" : 1
+      }
+    },
+    "id" : "eced297e-2a18-44ff-8384-b748467269fc",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+2026-12-18T17:47:22,214 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 removed expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get"
+    },
+    "httpResponse" : {
+      "statusCode" : 204,
+      "delay" : {
+        "timeUnit" : "SECONDS",
+        "value" : 1
+      }
+    },
+    "id" : "eced297e-2a18-44ff-8384-b748467269fc",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  eced297e-2a18-44ff-8384-b748467269fc
+
+2026-12-18T17:47:22,215 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 resetting all expectations and request logs
+2026-12-18T17:47:22,220 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 creating expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "!If-Modified-Since" : [ ".*" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "header-not-present"
+    },
+    "id" : "a83308c1-3780-485c-b6cc-59959fbcc929",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  a83308c1-3780-485c-b6cc-59959fbcc929
+
+2026-12-18T17:47:22,224 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 creating expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "If-Modified-Since" : [ "" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "header-present"
+    },
+    "id" : "cd7dcd02-b51a-4140-ad86-781a8eaaf807",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  cd7dcd02-b51a-4140-ad86-781a8eaaf807
+
+2026-12-18T17:47:22,229 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 received request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+2026-12-18T17:47:22,230 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ matched expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "!If-Modified-Since" : [ ".*" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "header-not-present"
+    },
+    "id" : "a83308c1-3780-485c-b6cc-59959fbcc929",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+2026-12-18T17:47:22,230 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 returning response:
+
+  {
+    "statusCode" : 200,
+    "body" : "header-not-present"
+  }
+
+ for request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ for action:
+
+  {
+    "statusCode" : 200,
+    "body" : "header-not-present"
+  }
+
+ from expectation:
+
+  a83308c1-3780-485c-b6cc-59959fbcc929
+
+2026-12-18T17:47:22,231 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 received request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "If-Modified-Since" : [ "Fri, 18 Dec 2026 16:47:22 GMT" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+2026-12-18T17:47:22,234 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "If-Modified-Since" : [ "Fri, 18 Dec 2026 16:47:22 GMT" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ didn't match expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "!If-Modified-Since" : [ ".*" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "header-not-present"
+    },
+    "id" : "a83308c1-3780-485c-b6cc-59959fbcc929",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ because:
+
+  method matched
+  path matched
+  body matched
+  headers didn't match
+
+2026-12-18T17:47:22,234 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "If-Modified-Since" : [ "Fri, 18 Dec 2026 16:47:22 GMT" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ matched expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "If-Modified-Since" : [ "" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "header-present"
+    },
+    "id" : "cd7dcd02-b51a-4140-ad86-781a8eaaf807",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+2026-12-18T17:47:22,235 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 returning response:
+
+  {
+    "statusCode" : 200,
+    "body" : "header-present"
+  }
+
+ for request:
+
+  {
+    "method" : "GET",
+    "path" : "/get",
+    "headers" : {
+      "content-length" : [ "0" ],
+      "content-encoding" : [ ".*" ],
+      "User-Agent" : [ "Java/21.0.13.1" ],
+      "If-Modified-Since" : [ "Fri, 18 Dec 2026 16:47:22 GMT" ],
+      "Host" : [ "127.0.0.1:18080" ],
+      "Connection" : [ "close" ],
+      "Accept" : [ "*/*" ]
+    },
+    "keepAlive" : false,
+    "secure" : false,
+    "localAddress" : "127.0.0.1:18080",
+    "remoteAddress" : "127.0.0.1"
+  }
+
+ for action:
+
+  {
+    "statusCode" : 200,
+    "body" : "header-present"
+  }
+
+ from expectation:
+
+  cd7dcd02-b51a-4140-ad86-781a8eaaf807
+
+2026-12-18T17:47:22,237 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 removed expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "!If-Modified-Since" : [ ".*" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "header-not-present"
+    },
+    "id" : "a83308c1-3780-485c-b6cc-59959fbcc929",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  a83308c1-3780-485c-b6cc-59959fbcc929
+
+2026-12-18T17:47:22,237 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 removed expectation:
+
+  {
+    "httpRequest" : {
+      "method" : "GET",
+      "path" : "/get",
+      "headers" : {
+        "If-Modified-Since" : [ "" ]
+      }
+    },
+    "httpResponse" : {
+      "statusCode" : 200,
+      "body" : "header-present"
+    },
+    "id" : "cd7dcd02-b51a-4140-ad86-781a8eaaf807",
+    "priority" : 0,
+    "timeToLive" : {
+      "unlimited" : true
+    },
+    "times" : {
+      "unlimited" : true
+    }
+  }
+
+ with id:
+
+  cd7dcd02-b51a-4140-ad86-781a8eaaf807
+
+2026-12-18T17:47:22,237 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 resetting all expectations and request logs
+2026-12-18T17:47:22,240 [INFO ]                   org.mockserver.log.MockServerEventLog [MockServer-EventLog0] - 18080 stopped for port: 18080
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.575 s -- in org.eblocker.certificate.validator.http.DefaultHttpUrlConnectionBuilderTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for eBlocker - Dependencies 4.1.2:
+[INFO] 
+[INFO] eBlocker - Dependencies ............................ SUCCESS [  0.228 s]
+[INFO] eBlocker - ICAP-Server ............................. SUCCESS [  2.102 s]
+[INFO] eBlocker - Certificate Validator for Squid ......... SUCCESS [  2.030 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  4.464 s
+[INFO] Finished at: 2026-12-18T17:47:22+01:00
+[INFO] ------------------------------------------------------------------------

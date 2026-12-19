@@ -1,0 +1,151 @@
+{
+  "phase": "check",
+  "checks": [
+    {
+      "name": "API status before check 200",
+      "ok": true,
+      "detail": "{\"status\":200,\"body\":{\"updating\":false,\"downloading\":false,\"checking\":false,\"recovering\":false,\"updatesAvailable\":false,\"automaticUpdatesActivated\":true,\"automaticUpdatesAllowed\":true,\"disabled\":false,\"lastUpdateAttemptFailed\":false,\"nextAutomaticUpdate\":\"2026-12-19T04:05+01:00\",\"projectVersion\":\"4."
+    },
+    {
+      "name": "pre-check local update mode enabled",
+      "ok": true,
+      "detail": "{\"updating\":false,\"downloading\":false,\"checking\":false,\"recovering\":false,\"updatesAvailable\":false,\"automaticUpdatesActivated\":true,\"automaticUpdatesAllowed\":true,\"disabled\":false,\"lastUpdateAttemptFailed\":false,\"nextAutomaticUpdate\":\"2026-12-19T04:05+01:00\",\"projectVersion\":\"4.1.2\",\"updateProgress\":[],\"updateablePackages\":[],\"beginHour\":2,\"beginMin\":30,\"endHour\":4,\"endMin\":30}"
+    },
+    {
+      "name": "update page shows OS version 4.1.2",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:05 am\nManual Updates\nCHECK NOW"
+    },
+    {
+      "name": "local license/update mode shown on update page",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:05 am\nManual Updates\nCHECK NOW"
+    },
+    {
+      "name": "automatic updates enabled",
+      "ok": true,
+      "detail": "false/true"
+    },
+    {
+      "name": "Check now button available",
+      "ok": true,
+      "detail": "CHECK NOW"
+    },
+    {
+      "name": "UI shows Update now button",
+      "ok": true,
+      "detail": "UPDATE NOW"
+    },
+    {
+      "name": "UI shows update availability hint",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:05 am\nManual Updates\nUPDATE NOW4 updates available"
+    },
+    {
+      "name": "API updatesAvailable true",
+      "ok": true,
+      "detail": "{\"updating\":false,\"downloading\":false,\"checking\":false,\"recovering\":false,\"updatesAvailable\":true,\"automaticUpdatesActivated\":true,\"automaticUpdatesAllowed\":true,\"disabled\":false,\"lastUpdateAttemptFailed\":false,\"nextAutomaticUpdate\":\"2026-12-19T04:05+01:00\",\"projectVersion\":\"4.1.2\",\"updateProgress\":[],\"updateablePackages\":[\"eblocker-certificate-validator\",\"eblocker-ui\",\"eblocker-icapserver\",\"eblocker-baseconfig\"],\"beginHour\":2,\"beginMin\":30,\"endHour\":4,\"endMin\":30}"
+    },
+    {
+      "name": "API updateablePackages includes 4 app packages",
+      "ok": true,
+      "detail": "[\"eblocker-certificate-validator\",\"eblocker-ui\",\"eblocker-icapserver\",\"eblocker-baseconfig\"]"
+    },
+    {
+      "name": "no page errors before update",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console errors before update",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no CSP errors before update",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no asset errors before update",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no same-origin HTTP errors before update",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "steps": {
+    "before": {
+      "text": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:05 am\nManual Updates\nCHECK NOW",
+      "autoSwitchDisabled": false,
+      "autoSwitchChecked": true,
+      "checkButtonTextBefore": "CHECK NOW"
+    },
+    "afterCheck": {
+      "text": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\n-\nNext update\nDec 19, 2026 4:05 am\nManual Updates\nUPDATE NOW4 updates available",
+      "updateButtonText": "UPDATE NOW",
+      "packageTitle": "eblocker-certificate-validator, eblocker-ui, eblocker-icapserver, eblocker-baseconfig"
+    }
+  },
+  "observed": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "cspErrors": [],
+    "assetErrors": [],
+    "httpErrors": []
+  },
+  "statusBefore": {
+    "status": 200,
+    "body": {
+      "updating": false,
+      "downloading": false,
+      "checking": false,
+      "recovering": false,
+      "updatesAvailable": false,
+      "automaticUpdatesActivated": true,
+      "automaticUpdatesAllowed": true,
+      "disabled": false,
+      "lastUpdateAttemptFailed": false,
+      "nextAutomaticUpdate": "2026-12-19T04:05+01:00",
+      "projectVersion": "4.1.2",
+      "updateProgress": [],
+      "updateablePackages": [],
+      "beginHour": 2,
+      "beginMin": 30,
+      "endHour": 4,
+      "endMin": 30
+    }
+  },
+  "statusAfter": {
+    "status": 200,
+    "body": {
+      "updating": false,
+      "downloading": false,
+      "checking": false,
+      "recovering": false,
+      "updatesAvailable": true,
+      "automaticUpdatesActivated": true,
+      "automaticUpdatesAllowed": true,
+      "disabled": false,
+      "lastUpdateAttemptFailed": false,
+      "nextAutomaticUpdate": "2026-12-19T04:05+01:00",
+      "projectVersion": "4.1.2",
+      "updateProgress": [],
+      "updateablePackages": [
+        "eblocker-certificate-validator",
+        "eblocker-ui",
+        "eblocker-icapserver",
+        "eblocker-baseconfig"
+      ],
+      "beginHour": 2,
+      "beginMin": 30,
+      "endHour": 4,
+      "endMin": 30
+    }
+  },
+  "ok": true,
+  "checksCount": 15
+}

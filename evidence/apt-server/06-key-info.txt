@@ -1,0 +1,14 @@
+key fingerprint: 28196AD226A85F18512B06D26C9CD2931A932182
+700 root:root 4096 /var/lib/eblocker-apt/keys
+600 root:root 3445 /var/lib/eblocker-apt/keys/eblocker-apt-private.asc
+644 root:root 1696 /var/lib/eblocker-apt/keys/eblocker-apt-public.asc
+644 root:root 1192 /var/lib/eblocker-apt/keys/eblocker-apt.gpg
+644 root:root 41 /var/lib/eblocker-apt/keys/fingerprint
+--- public key listing ---
+pub   rsa4096 2026-12-18 [SC]
+      2819 6AD2 26A8 5F18 512B  06D2 6C9C D293 1A93 2182
+uid                      eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>
+
+--- public keyring sha256 ---
+69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa  /var/lib/eblocker-apt/keys/eblocker-apt.gpg
+2a993a8c83dd9e026b4f99450e223e71982e97b653770065089d28df60f0ba9e  /var/lib/eblocker-apt/keys/eblocker-apt-public.asc

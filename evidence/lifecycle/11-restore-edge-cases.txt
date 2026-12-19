@@ -1,0 +1,18 @@
+upload_tampered 200 {'fileReference': 'eblocker-config17469744280269230796.eblcfg', 'passwordRequired': True}
+import_tampered 200 time_s 0.636 body {'warnings': []}
+epoch_after_tampered_import 6
+old_token_tv5_after_tampered_import 401 error.token.invalid
+state_after_tampered_import_with_old_token_expected_fail device= 401 None None None epoch= 6 pw_exists= 1
+login_p1_after_tampered 200 time_s 0.173 {'iss': 'https://10.0.2.15:3443', 'aud': 'https://10.0.2.15:3443', 'exp': 1797604734, 'iat': 1797601134, 'acx': 'ADMINCONSOLE', 'aut': True, 'tv': 6}
+state_after_tampered_import device= 200 Tampered Marker Device False False epoch= 6 pw_exists= 1
+upload_b0 200 {'fileReference': 'eblocker-config13964271129726308856.eblcfg', 'passwordRequired': True}
+import_b0 200 time_s 0.486 body {'warnings': []}
+state_after_b0_restore device= 200 VM Test Device True True epoch= 6 pw_exists= 1
+old_token_tv6_still_valid_after_b0 200 count 5
+login_p1_after_b0 200 time_s 0.101 {'iss': 'https://10.0.2.15:3443', 'aud': 'https://10.0.2.15:3443', 'exp': 1797604734, 'iat': 1797601134, 'acx': 'ADMINCONSOLE', 'aut': True, 'tv': 6}
+ssl_after_b0 200 True
+upload_b1_again 200 {'fileReference': 'eblocker-config6232297637813010845.eblcfg', 'passwordRequired': True}
+import_b1_no_password 200 time_s 0.407 body {'warnings': [{'id': 'NO_PASSWORD_HTTPS_CA_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_REGISTRATION_NOT_IMPORTED'}, {'id': 'NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED'}]}
+state_after_b1_nopassword_import device= 200 Backup Marker Device False False epoch= 6 pw_exists= 1
+old_token_tv6_still_valid_after_b1_nopass 200 count 5
+ssl_after_b1_nopass 200 True

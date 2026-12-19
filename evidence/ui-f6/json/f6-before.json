@@ -1,0 +1,3104 @@
+{
+  "label": "before",
+  "startedAt": "2026-12-18T16:00:55.237Z",
+  "httpBase": "http://127.0.0.1:13301",
+  "httpsBase": "https://eblocker.box:13744",
+  "xff": "10.0.2.50",
+  "targets": [
+    {
+      "name": "advice",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/advice/",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/advice/",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": {
+          "parent": {
+            "x": 16,
+            "y": 204.81,
+            "width": 1248,
+            "height": 490.38,
+            "top": 204.81,
+            "bottom": 695.19
+          },
+          "frame": {
+            "x": 340,
+            "y": 204.81,
+            "width": 600,
+            "height": 490.38,
+            "top": 204.81,
+            "bottom": 695.19
+          },
+          "frameStyle": {
+            "padding": "20px",
+            "maxWidth": "600px",
+            "width": "600px"
+          },
+          "titleRow": {
+            "x": 361,
+            "y": 225.81,
+            "width": 558,
+            "height": 40,
+            "top": 225.81,
+            "bottom": 265.81
+          },
+          "logo": {
+            "x": 361,
+            "y": 225.81,
+            "width": 179,
+            "height": 40,
+            "top": 225.81,
+            "bottom": 265.81
+          },
+          "title": {
+            "x": 556,
+            "y": 229.31,
+            "width": 142.81,
+            "height": 33,
+            "top": 229.31,
+            "bottom": 262.31
+          },
+          "titleText": "- Welcome",
+          "titleStyle": {
+            "fontSize": "30px",
+            "lineHeight": "33px",
+            "whiteSpace": "normal",
+            "overflowWrap": "normal",
+            "wordBreak": "normal",
+            "scrollWidth": 143,
+            "clientWidth": 143
+          },
+          "headingLines": [
+            {
+              "x": 556,
+              "y": 229.31,
+              "width": 142.81,
+              "height": 33
+            }
+          ],
+          "headingLineCount": 1,
+          "notification": {
+            "x": 850.16,
+            "y": 16,
+            "width": 413.84,
+            "height": 52,
+            "top": 16,
+            "bottom": 68
+          },
+          "notificationText": "This notice will not be shown again on this device",
+          "frameOverflow": {
+            "scrollWidth": 598,
+            "clientWidth": 598,
+            "scrollHeight": 488,
+            "clientHeight": 488
+          }
+        },
+        "settingsToolbar": null,
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/advice.png",
+      "ok": true
+    },
+    {
+      "name": "controlbar",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/controlbar/",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/controlbar/",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": null,
+        "controlbarNav": [
+          {
+            "rect": {
+              "x": 115,
+              "y": 14,
+              "width": 24,
+              "height": 24,
+              "top": 14,
+              "bottom": 38
+            },
+            "icon": null
+          }
+        ],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/controlbar.png",
+      "ok": true
+    },
+    {
+      "name": "dashboard",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/dashboard/",
+      "errors": [
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/dashboard/",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": null,
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "icon": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            }
+          },
+          {
+            "rect": {
+              "x": 873.13,
+              "y": 19,
+              "width": 28,
+              "height": 28,
+              "top": 19,
+              "bottom": 47
+            },
+            "icon": {
+              "x": 875.13,
+              "y": 21,
+              "width": 24,
+              "height": 24,
+              "top": 21,
+              "bottom": 45
+            }
+          },
+          {
+            "rect": {
+              "x": 1240,
+              "y": 19,
+              "width": 28,
+              "height": 28,
+              "top": 19,
+              "bottom": 47
+            },
+            "icon": {
+              "x": 1242,
+              "y": 21,
+              "width": 24,
+              "height": 24,
+              "top": 21,
+              "bottom": 45
+            }
+          }
+        ],
+        "dashboardCardTitleToggles": [
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "Online Time"
+          },
+          {
+            "rect": {
+              "x": 92.8,
+              "y": 90,
+              "width": 265.06,
+              "height": 24,
+              "top": 90,
+              "bottom": 114
+            },
+            "text": "Blocker Statistics (device)"
+          },
+          {
+            "rect": {
+              "x": 92.8,
+              "y": 598.05,
+              "width": 265.06,
+              "height": 24,
+              "top": 598.05,
+              "bottom": 622.05
+            },
+            "text": "Settings"
+          },
+          {
+            "rect": {
+              "x": 92.8,
+              "y": 868.05,
+              "width": 265.06,
+              "height": 24,
+              "top": 868.05,
+              "bottom": 892.05
+            },
+            "text": "Blocker Statistics (total)"
+          },
+          {
+            "rect": {
+              "x": 477.86,
+              "y": 90,
+              "width": 265.08,
+              "height": 24,
+              "top": 90,
+              "bottom": 114
+            },
+            "text": "Pause"
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "User"
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "eBlocker Mobile"
+          },
+          {
+            "rect": {
+              "x": 477.86,
+              "y": 219,
+              "width": 265.08,
+              "height": 24,
+              "top": 219,
+              "bottom": 243
+            },
+            "text": "HTTPS support"
+          },
+          {
+            "rect": {
+              "x": 477.86,
+              "y": 522.38,
+              "width": 265.08,
+              "height": 24,
+              "top": 522.38,
+              "bottom": 546.38
+            },
+            "text": "ControlBar"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 90,
+              "width": 265.06,
+              "height": 24,
+              "top": 90,
+              "bottom": 114
+            },
+            "text": "Function test"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 219,
+              "width": 265.06,
+              "height": 24,
+              "top": 219,
+              "bottom": 243
+            },
+            "text": "Messages"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 423,
+              "width": 265.06,
+              "height": 24,
+              "top": 423,
+              "bottom": 447
+            },
+            "text": "Trackers and Ads"
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "Blocker"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 660,
+              "width": 265.06,
+              "height": 24,
+              "top": 660,
+              "bottom": 684
+            },
+            "text": "Anonymization"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 1021.81,
+              "width": 265.06,
+              "height": 24,
+              "top": 1021.81,
+              "bottom": 1045.81
+            },
+            "text": "Personal Device Firewall"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 1252.7,
+              "width": 265.06,
+              "height": 24,
+              "top": 1252.7,
+              "bottom": 1276.7
+            },
+            "text": "Status"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 1446.59,
+              "width": 265.06,
+              "height": 24,
+              "top": 1446.59,
+              "bottom": 1470.59
+            },
+            "text": "Block Domains"
+          },
+          {
+            "rect": {
+              "x": 862.94,
+              "y": 1639.59,
+              "width": 265.06,
+              "height": 24,
+              "top": 1639.59,
+              "bottom": 1663.59
+            },
+            "text": "Allow Domains"
+          }
+        ],
+        "settingsHelpButtons": [],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/dashboard.png",
+      "ok": true
+    },
+    {
+      "name": "settings",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/home/license",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/home/license",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "License & Update",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/settings.png",
+      "ok": true
+    },
+    {
+      "name": "admin-license",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/home/license",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/home/license",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "License & Update",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/admin-license.png",
+      "ok": true
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/devices/list",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/devices/list",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "Devices",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": [
+          {
+            "rect": {
+              "x": 914.16,
+              "y": 317.83,
+              "width": 28,
+              "height": 24,
+              "top": 317.83,
+              "bottom": 341.83
+            },
+            "label": "Sort by current device"
+          }
+        ]
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/admin-devices.png",
+      "ok": true
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/filter",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/filter",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "Blocker",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 509.33,
+              "y": 322,
+              "width": 65.97,
+              "height": 30,
+              "top": 322,
+              "bottom": 352
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 541.2,
+              "y": 377.02,
+              "width": 65.97,
+              "height": 30,
+              "top": 377.02,
+              "bottom": 407.02
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 547.75,
+              "y": 432.03,
+              "width": 65.97,
+              "height": 30,
+              "top": 432.03,
+              "bottom": 462.03
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 530,
+              "y": 623.05,
+              "width": 65.97,
+              "height": 30,
+              "top": 623.05,
+              "bottom": 653.05
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 561.88,
+              "y": 678.06,
+              "width": 65.97,
+              "height": 30,
+              "top": 678.06,
+              "bottom": 708.06
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 568.42,
+              "y": 733.08,
+              "width": 65.97,
+              "height": 30,
+              "top": 733.08,
+              "bottom": 763.08
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 596.83,
+              "y": 788.09,
+              "width": 65.97,
+              "height": 30,
+              "top": 788.09,
+              "bottom": 818.09
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/admin-filter.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/system",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/admin-system.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/system/status",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system/status",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/admin-system-status.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/system/backup",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system/backup",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/admin-system-backup.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "http",
+      "viewport": "desktop",
+      "url": "http://127.0.0.1:13301/settings/#!/system/reset",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system/reset",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 16,
+            "y": 12,
+            "width": 178.44,
+            "height": 40,
+            "top": 12,
+            "bottom": 52
+          },
+          "brandText": null,
+          "brandTextStyle": null,
+          "heading": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "title": {
+            "x": 206.44,
+            "y": 17.5,
+            "width": 953.56,
+            "height": 29,
+            "top": 17.5,
+            "bottom": 46.5
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "23.2px",
+            "lineHeight": "29px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 954,
+            "clientWidth": 954,
+            "scrollHeight": 29,
+            "clientHeight": 29
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 1190.03,
+              "y": 144,
+              "width": 65.97,
+              "height": 30,
+              "top": 144,
+              "bottom": 174
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/desktop/admin-system-reset.png",
+      "ok": true
+    },
+    {
+      "name": "advice",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/advice/",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/advice/",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.notification-close",
+            "width": 28,
+            "height": 28
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": {
+          "parent": {
+            "x": 12,
+            "y": 178.73,
+            "width": 366,
+            "height": 486.53,
+            "top": 178.73,
+            "bottom": 665.27
+          },
+          "frame": {
+            "x": 12,
+            "y": 178.73,
+            "width": 366,
+            "height": 486.53,
+            "top": 178.73,
+            "bottom": 665.27
+          },
+          "frameStyle": {
+            "padding": "16px",
+            "maxWidth": "600px",
+            "width": "366px"
+          },
+          "titleRow": {
+            "x": 29,
+            "y": 195.73,
+            "width": 332,
+            "height": 66,
+            "top": 195.73,
+            "bottom": 261.73
+          },
+          "logo": {
+            "x": 29,
+            "y": 208.73,
+            "width": 179,
+            "height": 40,
+            "top": 208.73,
+            "bottom": 248.73
+          },
+          "title": {
+            "x": 224,
+            "y": 195.73,
+            "width": 137,
+            "height": 66,
+            "top": 195.73,
+            "bottom": 261.73
+          },
+          "titleText": "- Welcome",
+          "titleStyle": {
+            "fontSize": "30px",
+            "lineHeight": "33px",
+            "whiteSpace": "normal",
+            "overflowWrap": "normal",
+            "wordBreak": "normal",
+            "scrollWidth": 137,
+            "clientWidth": 137
+          },
+          "headingLines": [
+            {
+              "x": 224,
+              "y": 195.73,
+              "width": 10,
+              "height": 33
+            },
+            {
+              "x": 224,
+              "y": 228.73,
+              "width": 124.48,
+              "height": 33
+            }
+          ],
+          "headingLineCount": 2,
+          "notification": {
+            "x": 16,
+            "y": 16,
+            "width": 358,
+            "height": 63.97,
+            "top": 16,
+            "bottom": 79.97
+          },
+          "notificationText": "This notice will not be shown again on this device",
+          "frameOverflow": {
+            "scrollWidth": 364,
+            "clientWidth": 364,
+            "scrollHeight": 485,
+            "clientHeight": 485
+          }
+        },
+        "settingsToolbar": null,
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/advice.png",
+      "ok": true
+    },
+    {
+      "name": "controlbar",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/controlbar/",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/controlbar/",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.controlbar-navigation.controlbar-navigation-left.unselectable",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "element": "button.controlbar-navigation.controlbar-navigation-right.unselectable",
+            "width": 24,
+            "height": 24
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": null,
+        "controlbarNav": [
+          {
+            "rect": {
+              "x": 115,
+              "y": 14,
+              "width": 24,
+              "height": 24,
+              "top": 14,
+              "bottom": 38
+            },
+            "icon": null
+          },
+          {
+            "rect": {
+              "x": 263,
+              "y": 14,
+              "width": 24,
+              "height": 24,
+              "top": 14,
+              "bottom": 38
+            },
+            "icon": {
+              "x": 263,
+              "y": 14,
+              "width": 24,
+              "height": 24,
+              "top": 14,
+              "bottom": 38
+            }
+          }
+        ],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/controlbar.png",
+      "ok": true
+    },
+    {
+      "name": "dashboard",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/dashboard/",
+      "errors": [
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/dashboard/",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.dashboard-dropdown-toggle.icon-pointer",
+            "width": 28,
+            "height": 28
+          },
+          {
+            "element": "button.dashboard-dropdown-toggle.icon-pointer",
+            "width": 28,
+            "height": 28
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Anonymization]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Personal Device Firewall]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Status]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Block Domains]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Allow Domains]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Blocker Statistics (device)]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Pause]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Settings]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Blocker Statistics (total)]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Trackers and Ads]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Messages]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [HTTPS support]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [ControlBar]",
+            "width": 278,
+            "height": 24
+          },
+          {
+            "element": "button.dashboard-card-title-toggle.unselectable [Function test]",
+            "width": 278,
+            "height": 24
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": null,
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [
+          {
+            "rect": {
+              "x": 258.17,
+              "y": 19,
+              "width": 28,
+              "height": 28,
+              "top": 19,
+              "bottom": 47
+            },
+            "icon": {
+              "x": 260.17,
+              "y": 21,
+              "width": 24,
+              "height": 24,
+              "top": 21,
+              "bottom": 45
+            }
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "icon": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            }
+          },
+          {
+            "rect": {
+              "x": 350,
+              "y": 19,
+              "width": 28,
+              "height": 28,
+              "top": 19,
+              "bottom": 47
+            },
+            "icon": {
+              "x": 352,
+              "y": 21,
+              "width": 24,
+              "height": 24,
+              "top": 21,
+              "bottom": 45
+            }
+          }
+        ],
+        "dashboardCardTitleToggles": [
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 90,
+              "width": 278.22,
+              "height": 24,
+              "top": 90,
+              "bottom": 114
+            },
+            "text": "Anonymization"
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "Online Time"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 160,
+              "width": 278.22,
+              "height": 24,
+              "top": 160,
+              "bottom": 184
+            },
+            "text": "Personal Device Firewall"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 230,
+              "width": 278.22,
+              "height": 24,
+              "top": 230,
+              "bottom": 254
+            },
+            "text": "Status"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 300,
+              "width": 278.22,
+              "height": 24,
+              "top": 300,
+              "bottom": 324
+            },
+            "text": "Block Domains"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 370,
+              "width": 278.22,
+              "height": 24,
+              "top": 370,
+              "bottom": 394
+            },
+            "text": "Allow Domains"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 440,
+              "width": 278.22,
+              "height": 24,
+              "top": 440,
+              "bottom": 464
+            },
+            "text": "Blocker Statistics (device)"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 510,
+              "width": 278.22,
+              "height": 24,
+              "top": 510,
+              "bottom": 534
+            },
+            "text": "Pause"
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "User"
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "eBlocker Mobile"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 580,
+              "width": 278.22,
+              "height": 24,
+              "top": 580,
+              "bottom": 604
+            },
+            "text": "Settings"
+          },
+          {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0,
+              "top": 0,
+              "bottom": 0
+            },
+            "text": "Blocker"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 650,
+              "width": 278.22,
+              "height": 24,
+              "top": 650,
+              "bottom": 674
+            },
+            "text": "Blocker Statistics (total)"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 720,
+              "width": 278.22,
+              "height": 24,
+              "top": 720,
+              "bottom": 744
+            },
+            "text": "Trackers and Ads"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 790,
+              "width": 278.22,
+              "height": 24,
+              "top": 790,
+              "bottom": 814
+            },
+            "text": "Messages"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 860,
+              "width": 278.22,
+              "height": 24,
+              "top": 860,
+              "bottom": 884
+            },
+            "text": "HTTPS support"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 930,
+              "width": 278.22,
+              "height": 24,
+              "top": 930,
+              "bottom": 954
+            },
+            "text": "ControlBar"
+          },
+          {
+            "rect": {
+              "x": 19.89,
+              "y": 1000,
+              "width": 278.22,
+              "height": 24,
+              "top": 1000,
+              "bottom": 1024
+            },
+            "text": "Function test"
+          }
+        ],
+        "settingsHelpButtons": [],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/dashboard.png",
+      "ok": true
+    },
+    {
+      "name": "settings",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/home/license",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/home/license",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 946,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 946
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [
+          {
+            "element": "h2.settings-toolbar-title [License & Update]",
+            "clientWidth": 103,
+            "scrollWidth": 139,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          }
+        ],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "License & Update",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 139,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 183,
+              "width": 65.97,
+              "height": 30,
+              "top": 183,
+              "bottom": 213
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/settings.png",
+      "ok": true
+    },
+    {
+      "name": "admin-license",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/home/license",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/home/license",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 946,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 946
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [
+          {
+            "element": "h2.settings-toolbar-title [License & Update]",
+            "clientWidth": 103,
+            "scrollWidth": 139,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          }
+        ],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "License & Update",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 139,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 183,
+              "width": 65.97,
+              "height": 30,
+              "top": 183,
+              "bottom": 213
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/admin-license.png",
+      "ok": true
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/devices/list",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/devices/list",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-icon-button",
+            "width": 28,
+            "height": 24
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "Devices",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 103,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 136,
+              "width": 65.97,
+              "height": 30,
+              "top": 136,
+              "bottom": 166
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": [
+          {
+            "rect": {
+              "x": 242.42,
+              "y": 369.83,
+              "width": 28,
+              "height": 24,
+              "top": 369.83,
+              "bottom": 393.83
+            },
+            "label": "Sort by current device"
+          }
+        ]
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/admin-devices.png",
+      "ok": true
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/filter",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/filter",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 1041,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 1041
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          },
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "Blocker",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 103,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 183,
+              "width": 65.97,
+              "height": 30,
+              "top": 183,
+              "bottom": 213
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 102.28,
+              "y": 382.02,
+              "width": 65.97,
+              "height": 30,
+              "top": 382.02,
+              "bottom": 412.02
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 102.28,
+              "y": 458.05,
+              "width": 65.97,
+              "height": 30,
+              "top": 458.05,
+              "bottom": 488.05
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 102.28,
+              "y": 534.08,
+              "width": 65.97,
+              "height": 30,
+              "top": 534.08,
+              "bottom": 564.08
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 102.28,
+              "y": 746.11,
+              "width": 65.97,
+              "height": 30,
+              "top": 746.11,
+              "bottom": 776.11
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 102.28,
+              "y": 822.14,
+              "width": 65.97,
+              "height": 30,
+              "top": 822.14,
+              "bottom": 852.14
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 102.28,
+              "y": 898.17,
+              "width": 65.97,
+              "height": 30,
+              "top": 898.17,
+              "bottom": 928.17
+            },
+            "text": "Help"
+          },
+          {
+            "rect": {
+              "x": 155.45,
+              "y": 974.2,
+              "width": 65.97,
+              "height": 30,
+              "top": 974.2,
+              "bottom": 1004.2
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/admin-filter.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/system",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 103,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 230,
+              "width": 65.97,
+              "height": 30,
+              "top": 230,
+              "bottom": 260
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/admin-system.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/system/status",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system/status",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 103,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 230,
+              "width": 65.97,
+              "height": 30,
+              "top": 230,
+              "bottom": 260
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/admin-system-status.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/system/backup",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system/backup",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 103,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 230,
+              "width": 65.97,
+              "height": 30,
+              "top": 230,
+              "bottom": 260
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/admin-system-backup.png",
+      "ok": true
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "http",
+      "viewport": "mobile",
+      "url": "http://127.0.0.1:13301/settings/#!/system/reset",
+      "errors": [],
+      "metrics": {
+        "url": "http://127.0.0.1:13301/settings/#!/system/reset",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "clippedText": [],
+        "smallTargets": [
+          {
+            "element": "button.settings-help-button [Help]",
+            "width": 66,
+            "height": 30
+          }
+        ],
+        "cls": {
+          "value": 0,
+          "entries": [],
+          "timeline": [
+            {
+              "t": 0,
+              "event": "init"
+            }
+          ]
+        },
+        "advice": null,
+        "settingsToolbar": {
+          "inner": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 64,
+            "top": 0,
+            "bottom": 64
+          },
+          "logoArea": {
+            "x": 8,
+            "y": 10,
+            "width": 167.27,
+            "height": 44,
+            "top": 10,
+            "bottom": 54
+          },
+          "brandText": {
+            "x": 62,
+            "y": 16,
+            "width": 113.27,
+            "height": 32,
+            "top": 16,
+            "bottom": 48
+          },
+          "brandTextStyle": {
+            "display": "block",
+            "fontSize": "22.4px"
+          },
+          "heading": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "title": {
+            "x": 181.27,
+            "y": 21,
+            "width": 102.73,
+            "height": 21.98,
+            "top": 21,
+            "bottom": 42.98
+          },
+          "titleText": "System",
+          "titleStyle": {
+            "fontSize": "17.6px",
+            "lineHeight": "22px",
+            "whiteSpace": "nowrap",
+            "overflow": "hidden",
+            "textOverflow": "ellipsis",
+            "scrollWidth": 103,
+            "clientWidth": 103,
+            "scrollHeight": 22,
+            "clientHeight": 22
+          }
+        },
+        "controlbarNav": [],
+        "dashboardDropdownToggles": [],
+        "dashboardCardTitleToggles": [],
+        "settingsHelpButtons": [
+          {
+            "rect": {
+              "x": 314.03,
+              "y": 230,
+              "width": 65.97,
+              "height": 30,
+              "top": 230,
+              "bottom": 260
+            },
+            "text": "Help"
+          }
+        ],
+        "settingsIconButtons": []
+      },
+      "screenshot": "/var/lib/eblocker-vm/evidence/ui-f6/screenshots/before-f6/http/mobile/admin-system-reset.png",
+      "ok": true
+    }
+  ],
+  "finishedAt": "2026-12-18T16:01:55.528Z"
+}

@@ -1,0 +1,27 @@
+Signing key fingerprint: 28196AD226A85F18512B06D26C9CD2931A932182
+Public key: /var/lib/eblocker-apt/keys/eblocker-apt.gpg
+Private key: /var/lib/eblocker-apt/keys/eblocker-apt-private.asc (mode 0600, contents not shown)
+Published repo from /var/lib/eblocker-vm/debs
+  Repository: /var/lib/eblocker-apt/repo
+  Suite:      stable/main (amd64)
+  Signing key fingerprint: 28196AD226A85F18512B06D26C9CD2931A932182
+  Packages:
+    eblocker-baseconfig              4.1.2.20261218161713     all   d1d4285a878971351e7cfa17e95325e46087f7224b7780329beaf15f21c9f1a3
+    eblocker-certificate-validator   4.1.2.20261218161713     all   8f0b0d3cd87e2b65f11133d334ccd29973860e9431af44f6c4ef4456a17a6fd6
+    eblocker-coredns                 0.9-3                    amd64 ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4
+    eblocker-icapserver              4.1.2.20261218161713     all   a5ff4cb55db96f79e0a58c3ef8cb1533a9b62861b8b16bb5b8b02e7a4a1fb92d
+    eblocker-network-tools           2.4.4                    amd64 b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899
+    eblocker-squid                   7.2-2                    amd64 572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4
+    eblocker-squid-common            7.2-2                    all   c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7
+    eblocker-ui                      4.1.2.20261218161713     all   6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54
+Replacing existing container eblocker-apt-server
+Started container eblocker-apt-server (06663f758a8d)
+HTTP check OK: http://127.0.0.1:18090/eblocker/dists/stable/InRelease
+Local URL: http://127.0.0.1:18090/eblocker
+QEMU guest URL (slirp host alias 10.0.2.2): http://10.0.2.2:18090/eblocker
+Container: eblocker-apt-server Up 1 second (health: starting) 127.0.0.1:18090->80/tcp
+fingerprint before=28196AD226A85F18512B06D26C9CD2931A932182
+fingerprint after=28196AD226A85F18512B06D26C9CD2931A932182
+KEY_REUSED_OK
+700 root:root /var/lib/eblocker-apt/keys
+600 root:root /var/lib/eblocker-apt/keys/eblocker-apt-private.asc

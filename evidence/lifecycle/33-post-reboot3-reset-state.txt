@@ -1,0 +1,55 @@
+## post-reboot state after factory reset + workarounds 2026-12-18T14:52:38+01:00
+boot=7a0001f1-0a88-4436-9494-dba8bd9072e9
+ 14:52:37 up 0 min,  1 user,  load average: 1.68, 0.43, 0.14
+## units
+icapserver=active  redis-server=active  squid=active  eblocker-coredns=active  certvalidator=active  arpread=active  arpwrite=active  networking=active  ssh=active  tor@eblocker=active  
+## failed
+## interfaces
+-rw-r----- 1 root root 343 Dec 18 14:47 /etc/network/interfaces
+b0b4f8384a0fddab7ffd284bbcf3eb8d55842ca5ed0c6365536e6cf91b4c7db6  /etc/network/interfaces
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 169.254.94.109/16 169.254.93.109/32 169.254.7.53/16 fec0::5054:ff:feeb:2001/64 fe80::5054:ff:feeb:2001/64 
+## resolv
+-rw-r----- 1 root root 21 Dec 18 14:51 /etc/resolv.conf
+nameserver 127.0.0.1
+## redis
+dbsize=1006
+
+epoch=
+
+pw_exists=0
+
+ProductInfo=
+
+dns_flag=yes
+## files
+EXISTS /opt/eblocker-icap/keys/ssl/registration-truststore.jks 1884 640 icapd:proxy
+MISSING /opt/eblocker-icap/keys/ssl/eblocker.jks
+EXISTS /opt/eblocker-icap/keys/systemkey.properties 166 640 icapd:icapd
+EXISTS /opt/eblocker-icap/registration/registration.properties 6399 600 icapd:icapd
+## api
+{'appContext': 'ADMINCONSOLE', 'expiresOn': 1797605558, 'passwordRequired': False}
+/api/adminconsole/setup/info => {"setupRequired":true,"registrationAvailable":true}
+/api/adminconsole/registration => {"registrationState":"NEW","deviceId":"f4044890b5ff05026892d3135b863b53052d6202a1a7c490eb2a3abe3d19422e","licenseType":"NONE","licenseLifetime":false,"licenseAboutToExpire":false,"needsConfirmation":false}
+/api/adminconsole/ssl/status => false
+setup page => http=200
+dns => 2606:4700:10::ac42:93f3 example.com
+## errors since boot
+     16 Cannot get native nameserver addresses
+      3 squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.conf does not exist.
+      2 missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+      2 missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+      2 missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+      2 GET request to license server failed: https://my.eblocker.org/api/register/f4044890b5ff05026892d3135b863b53052d6202a1a7c490eb2a3abe3d19422e/product --> 404
+      2 Caught unchecked exception in channel arp:in:
+      2 Cannot load product info from backend. Will try 9 more times. (org.eblocker.registration.error.ClientRequestException: GET https://my.eblocker.org/api/register/f4044890b5ff05026892d3135b863b53052d6202a1a7c490eb2a3abe3d19422e/product returned 404 error.device.notFound)
+      1 squid_reconfigure: Squid was not running...starting it
+      1 missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/tracking-redirect.txt'}
+      1 missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/eblocker-filter.txt'}
+      1 missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist-cookie.txt'}
+      1 missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/ddgtr.txt'}
+      1 executor lowPrioScheduledExecutor-34: exception in ProblematicRouterDetection
+      1 executor lowPrioScheduledExecutor-34: exception in MessageCenterServiceScheduler$$Lambda$805/0x00007ff5a06771e0
+## journal failed errors
+Dec 18 14:52:10 eblocker-vm systemd[1]: sysinit.target: Job cloud-init.service/start deleted to break ordering cycle starting with sysinit.target/start
+Dec 18 14:52:16 eblocker-vm root[597]: /etc/dhcp/dhclient-exit-hooks.d/updateIP returned non-zero exit status 1

@@ -1,0 +1,10 @@
+=== package info ===
+-rw-r--r-- 1 root root 50158022 18. Dez 15:19 eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218141939_all.deb
+c3662bca2fa67b6eebd253069077f83e9080a4b229d6a1ee5ee0d16ea8e37e19  eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218141939_all.deb
+Package: eblocker-icapserver
+Version: 4.1.2
+Architecture: all
+=== installed in guest ===
+eblocker-icapserver 4.1.2 install ok installed all
+-rw-r--r-- 1 root root 2507987 Dec 18 15:19 /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218141939_all.jar
+0ae31e62e5608e2dcecd1f7ce94ca71cd48fee0be47e65b9bcb30956ea17c50b  /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218141939_all.jar

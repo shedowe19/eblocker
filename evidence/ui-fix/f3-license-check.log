@@ -1,0 +1,2 @@
+[f3] checks=10 failed=0
+[f3] setup row: eBlocker license: eBlocker Family Lifetime (Offline activation) | admin labels: ["License Type","Activation Status","Product","Licensed features","Device Name"] values: ["eBlocker Family","Offline activated","eBlocker Family Lifetime (Cube)","WOL, BAS, PRO, FAM","eBlocker VM"]

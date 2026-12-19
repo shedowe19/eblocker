@@ -1,0 +1,371 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount, type VueWrapper } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import SettingsApp from '../settings/App.vue';
+import { createMockFetch, setLocation, setWindowWidth, settle, type MockHandler, type MockResponseSpec } from './helpers';
+import { makeSettingsRoutes, settingsFallback, settleSettings, type SettingsRouteOptions } from './settings-helpers';
+
+function blobResponse(blob: Blob, headers: Record<string, string> = {}): Response {
+    return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(headers),
+        blob: async () => blob,
+        arrayBuffer: async () => new ArrayBuffer(0),
+        text: async () => ''
+    } as unknown as Response;
+}
+
+describe('Settings Vue app - system pages', () => {
+    let wrapper: VueWrapper | undefined;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date(2026, 11, 18, 12, 0, 0));
+        setWindowWidth(1300);
+        vi.spyOn(console, 'info').mockImplementation(() => undefined);
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+        if (wrapper) {
+            wrapper.unmount();
+            wrapper = undefined;
+        }
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        localStorage.clear();
+        sessionStorage.clear();
+        setLocation('/settings/');
+        document.body.innerHTML = '';
+    });
+
+    async function start(
+        hash: string,
+        routes: Record<string, MockHandler | MockResponseSpec>,
+        extra: SettingsRouteOptions = {}
+    ) {
+        setLocation('/settings/' + hash);
+        const base = makeSettingsRoutes(extra);
+        const mock = createMockFetch({ ...base, ...routes }, settingsFallback);
+        vi.stubGlobal('fetch', mock.fetchFn);
+        wrapper = mount(SettingsApp, { attachTo: document.body });
+        await settleSettings();
+        return mock;
+    }
+
+    it('updates timezone and language from the time and language page', async () => {
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/timezone/continents': { body: ['Europe', 'America'] },
+            'PUT /api/adminconsole/timezone/continent/countries': (request: any) => {
+                if (request.body.timezoneContinent === 'America') {
+                    return { body: ['New_York', 'Chicago'] };
+                }
+                return { body: ['Berlin', 'London'] };
+            }
+        };
+        const mock = await start('#!/system', routes);
+        const selects = wrapper!.findAll('.settings-time-language select');
+        expect(selects).toHaveLength(2);
+        expect((selects[0].element as HTMLSelectElement).value).toBe('Europe');
+        expect((selects[1].element as HTMLSelectElement).value).toBe('Berlin');
+
+        await selects[0].setValue('America');
+        await settleSettings();
+        expect(mock.find('PUT', '/api/adminconsole/timezone/continent/countries')
+            .some((request) => (request.body as any).timezoneContinent === 'America')).toBe(true);
+        expect(wrapper!.findAll('.settings-time-language select')[1].text()).toContain('New_York');
+        await wrapper!.findAll('.settings-time-language select')[1].setValue('New_York');
+        await settleSettings();
+        expect(mock.find('PUT', '/api/adminconsole/settings')
+            .some((request) => (request.body as any).timezone === 'America/New_York')).toBe(true);
+        expect(wrapper!.find('.settings-notification').text()).toContain('Timezone has been set.');
+
+        // Submitting the form persists the timezone again through the explicit action.
+        const settingsBeforeSubmit = mock.count('PUT', '/api/adminconsole/settings');
+        await wrapper!.get('.settings-time-language form').trigger('submit');
+        await settleSettings();
+        expect(mock.count('PUT', '/api/adminconsole/settings')).toBe(settingsBeforeSubmit + 1);
+        const settingsRequests = mock.find('PUT', '/api/adminconsole/settings');
+        expect(settingsRequests[settingsRequests.length - 1].body).toMatchObject({ timezone: 'America/New_York' });
+
+        // Switching the language updates the locale and sends the locale to the backend.
+        const languageButtons = wrapper!.findAll('.settings-language-option');
+        const germanButton = languageButtons.find((button) => button.text().includes('Deutsch'));
+        expect(germanButton).toBeDefined();
+        await germanButton!.trigger('click');
+        await settleSettings();
+        const allSettingsRequests = mock.find('PUT', '/api/adminconsole/settings');
+        const languageRequest = allSettingsRequests[allSettingsRequests.length - 1];
+        expect(languageRequest.body).toMatchObject({
+            language: 'de',
+            country: 'DE',
+            name: 'de_DE',
+            timezone: 'America/New_York'
+        });
+        expect(wrapper!.find('.settings-language-option .lang-selected').text()).toBe('Deutsch');
+    });
+
+    it('enables, changes and disables the administrator password through the password dialog', async () => {
+        const mock = await start('#!/system/adminpassword', {});
+        const checkbox = () => wrapper!.get('.settings-narrow-view input[type="checkbox"]');
+        expect((checkbox().element as HTMLInputElement).checked).toBe(false);
+
+        // Enable password
+        await checkbox().setValue(true);
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Set administrator password');
+        let inputs = wrapper!.findAll('.settings-dialog input[type="password"]');
+        expect(inputs).toHaveLength(2);
+        await inputs[0].setValue('Abcdef1234!xy');
+        await inputs[1].setValue('Abcdef1234!xy');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        const enableRequest = mock.find('POST', '/api/adminconsole/authentication/enable')[0];
+        expect(enableRequest.body).toEqual({
+            currentPassword: '',
+            newPassword: 'Abcdef1234!xy'
+        });
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(wrapper!.find('.settings-notification').text()).toContain('Password successfully enabled');
+        expect((checkbox().element as HTMLInputElement).checked).toBe(true);
+
+        // Change password
+        await wrapper!.findAll('.settings-narrow-view button')
+            .find((button) => button.text().includes('Change password'))!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Change administrator password');
+        inputs = wrapper!.findAll('.settings-dialog input[type="password"]');
+        expect(inputs).toHaveLength(3);
+        await inputs[0].setValue('Abcdef1234!xy');
+        await inputs[1].setValue('Newpass1234!z');
+        await inputs[2].setValue('Newpass1234!z');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(mock.find('POST', '/api/adminconsole/authentication/enable')[1].body).toEqual({
+            currentPassword: 'Abcdef1234!xy',
+            newPassword: 'Newpass1234!z'
+        });
+        expect(wrapper!.find('.settings-notification-region').text()).toContain('Password successfully changed');
+
+        // Disable password
+        await checkbox().setValue(false);
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Remove administrator password');
+        inputs = wrapper!.findAll('.settings-dialog input[type="password"]');
+        expect(inputs).toHaveLength(1);
+        await inputs[0].setValue('Newpass1234!z');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(mock.find('POST', '/api/adminconsole/authentication/disable')[0].body).toMatchObject({
+            currentPassword: 'Newpass1234!z'
+        });
+        expect(wrapper!.find('.settings-notification-region').text()).toContain('Password successfully disabled');
+        expect((checkbox().element as HTMLInputElement).checked).toBe(false);
+    });
+
+    it('generates a diagnostics report, polls status and downloads it with Authorization header', async () => {
+        const createObjectURL = vi.fn(() => 'blob:diagnostics');
+        const revokeObjectURL = vi.fn();
+        Object.defineProperty(window.URL, 'createObjectURL', { value: createObjectURL, configurable: true, writable: true });
+        Object.defineProperty(window.URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true, writable: true });
+        const downloaded: Array<{ download: string; href: string }> = [];
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            downloaded.push({ download: this.download, href: this.href });
+        });
+        let pollCalls = 0;
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'POST /api/adminconsole/diagnostics/report': { body: {} },
+            'GET /api/adminconsole/diagnostics/report': () => {
+                pollCalls++;
+                return { body: pollCalls === 1 ? 'PENDING' : 'FINISHED' };
+            },
+            'GET /api/adminconsole/diagnostics/download': () => blobResponse(
+                new Blob(['zip-bytes'], { type: 'application/zip' }),
+                {
+                    'Content-Type': 'application/zip',
+                    'Content-Disposition': 'attachment; filename="report.zip"'
+                }
+            )
+        };
+        const mock = await start('#!/system/diagnostics', routes);
+        const generateButton = wrapper!.findAll('.settings-narrow-view button')
+            .find((button) => button.text().includes('Generate Report'))!;
+        expect(generateButton).toBeDefined();
+        await generateButton.trigger('click');
+        await settleSettings();
+        expect(mock.count('POST', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(wrapper!.find('.settings-narrow-view .eb-spinner').exists()).toBe(true);
+        expect(generateButton.attributes('disabled')).toBeDefined();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(wrapper!.find('.settings-narrow-view .eb-spinner').exists()).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(2);
+        const downloadRequest = mock.find('GET', '/api/adminconsole/diagnostics/download')[0];
+        expect(downloadRequest).toBeDefined();
+        expect(downloadRequest.headers.get('Authorization')).toBe('Bearer admin-jwt');
+        expect(downloadRequest.url).not.toContain('admin-jwt');
+        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        expect(downloaded).toHaveLength(1);
+        expect(downloaded[0].download).toBe('report.zip');
+        expect(wrapper!.find('.settings-narrow-view .eb-spinner').exists()).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(2);
+    });
+
+    it('lists and deletes events after confirmation and refreshes the table', async () => {
+        let events = [
+            { timestamp: 1766000000, type: 'ICAP_SERVER_STARTED', eventDetails: {} },
+            {
+                timestamp: 1766000100,
+                type: 'CONFIGURATION_BACKUP_RESTORED',
+                eventDetails: { clientFileName: 'backup.eblcfg' }
+            }
+        ];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/events': () => ({ body: events }),
+            'DELETE /api/adminconsole/events/ALL': () => {
+                events = [];
+                return { body: {} };
+            },
+            'DELETE /api/adminconsole/events/WEEK': () => {
+                events = events.slice(1);
+                return { body: {} };
+            }
+        };
+        const mock = await start('#!/system/events', routes);
+        expect(wrapper!.find('.settings-table').text()).toContain("eBlocker's main process started.");
+        expect(wrapper!.find('.settings-table').text()).toContain('Configuration restored (backup.eblcfg).');
+
+        await wrapper!.findAll('.settings-action-bar .eb-button-flat')
+            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        await wrapper!.get('#events-delete-mode').setValue('ALL');
+        await wrapper!.findAll('.settings-action-bar button')
+            .find((button) => button.text().trim() === 'Remove')!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Remove events');
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Are you sure you want to remove all events?');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/adminconsole/events/ALL')).toBe(1);
+        expect(wrapper!.find('.settings-table').text()).toContain('No data available.');
+        expect(wrapper!.find('.settings-notification-region').text()).toContain('All events removed');
+    });
+
+    it('loads tasks, keeps enabled flag while hiding columns and reports shutdown/reboot and factory reset', async () => {
+        const putConfigs: Array<Record<string, any>> = [];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/tasks/log': {
+                body: {
+                    'pool-1': [
+                        {
+                            name: 'Backup Task', running: 0, executions: 2, totalRuntime: 20,
+                            minRuntime: 5, maxRuntime: 15, lastStart: 1766000000,
+                            lastStop: 1766000010, schedule: { type: 'cron' }
+                        }
+                    ]
+                }
+            },
+            'GET /api/adminconsole/tasks/stats': {
+                body: { 'pool-1': { activeCount: 1, completedTaskCount: 4, queueLength: 0 } }
+            },
+            'GET /api/adminconsole/tasks/viewConfig': { body: { enabled: true, hiddenColumns: [] } },
+            'PUT /api/adminconsole/tasks/viewConfig': (request: any) => {
+                putConfigs.push(request.body);
+                return { body: request.body };
+            },
+            'GET /api/adminconsole/factoryreset': { body: {} },
+            'POST /api/adminconsole/systemstatus/reboot': { body: {} }
+        };
+        const mock = await start('#!/system/tasks', routes);
+        expect(wrapper!.find('.settings-tasks-view').text()).toContain('Backup Task');
+        expect(wrapper!.find('.settings-tasks-view').text()).toContain('pool-1');
+
+        await wrapper!.findAll('.settings-tasks-view button')
+            .find((button) => button.text().includes('Show/Hide Columns'))!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Show/Hide Columns');
+        const checkboxes = wrapper!.findAll('.settings-dialog input[type="checkbox"]');
+        expect(checkboxes.length).toBeGreaterThanOrEqual(5);
+        await checkboxes[0].setValue(false);
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(putConfigs).toHaveLength(1);
+        expect(putConfigs[0]).toMatchObject({ enabled: true, hiddenColumns: ['NAME'] });
+        const firstHeader = wrapper!.find('.settings-tasks-view table th');
+        expect((firstHeader.element as HTMLElement).style.display).toBe('none');
+
+        // Reboot flow redirects to the standby state after confirmation.
+        await wrapper!.findAll('.settings-tabs .settings-tab')
+            .find((tab) => tab.text().includes('Reboot'))!.trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe('#!/system/status');
+        await wrapper!.findAll('.settings-narrow-view button')
+            .find((button) => button.text().trim() === 'Reboot')!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Are you sure you want to reboot the eBlocker?');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(mock.count('POST', '/api/adminconsole/systemstatus/reboot')).toBe(1);
+        expect(window.location.hash).toBe('#!/standby');
+    });
+
+    it('performs shutdown and factory reset with confirmation dialogs', async () => {
+        const mock = await start('#!/system/status', {});
+        await wrapper!.findAll('.settings-narrow-view button')
+            .find((button) => button.text().trim() === 'Shutdown')!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Are you sure you want to shutdown the eBlocker?');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(mock.count('POST', '/api/adminconsole/systemstatus/shutdown')).toBe(1);
+        expect(window.location.hash).toBe('#!/standby');
+
+        wrapper!.unmount();
+        wrapper = undefined;
+        setLocation('/settings/#!/system/reset');
+        const resetRoutes = {
+            ...makeSettingsRoutes(),
+            'GET /api/adminconsole/factoryreset': { body: {} }
+        };
+        const resetMock = createMockFetch(resetRoutes, settingsFallback);
+        vi.stubGlobal('fetch', resetMock.fetchFn);
+        wrapper = mount(SettingsApp, { attachTo: document.body });
+        await settleSettings();
+        await wrapper!.findAll('.settings-narrow-view button')
+            .find((button) => button.text().trim() === 'Factory reset')!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Confirm factory reset');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(resetMock.count('GET', '/api/adminconsole/factoryreset')).toBe(1);
+        expect(window.location.hash).toBe('#!/factoryreset');
+    });
+});

@@ -1,0 +1,109 @@
+{
+  "capturedAt": "2026-12-18T14:05:52Z",
+  "setupInfo": {
+    "setupRequired": false,
+    "registrationAvailable": true
+  },
+  "registration": {
+    "registrationState": "OK_UNREGISTERED",
+    "licenseType": "NONE",
+    "licenseLifetime": false,
+    "licenseAboutToExpire": false,
+    "deviceName": "eBlocker VM",
+    "productInfo": {
+      "productId": "FAMLFT",
+      "productName": "eBlocker Family Lifetime (Cube)",
+      "productFeatures": [
+        "WOL",
+        "BAS",
+        "PRO",
+        "FAM"
+      ]
+    }
+  },
+  "devices": [
+    {
+      "id": "device:525600000002",
+      "name": "Device (No. 1)",
+      "ipAddresses": [
+        "fe80::2",
+        "fec0::2"
+      ],
+      "filterMode": "AUTOMATIC",
+      "sslEnabled": false,
+      "iconPosition": "RIGHT"
+    },
+    {
+      "id": "device:52550a000202",
+      "name": "Device (No. 1)",
+      "ipAddresses": [
+        "10.0.2.2"
+      ],
+      "filterMode": "AUTOMATIC",
+      "sslEnabled": false,
+      "iconPosition": "RIGHT"
+    },
+    {
+      "id": "device:52550a000203",
+      "name": "Device (No. 2)",
+      "ipAddresses": [
+        "10.0.2.3"
+      ],
+      "filterMode": "AUTOMATIC",
+      "sslEnabled": false,
+      "iconPosition": "RIGHT"
+    },
+    {
+      "id": "device:a1b2c3d4e5f7",
+      "name": "VM Test Device",
+      "ipAddresses": [
+        "10.0.2.50"
+      ],
+      "filterMode": "AUTOMATIC",
+      "sslEnabled": true,
+      "iconPosition": "LEFT"
+    },
+    {
+      "id": "device:525400eb2002",
+      "name": "eBlocker VM",
+      "ipAddresses": [
+        "fec0::5054:ff:feeb:2002",
+        "fe80::5054:ff:feeb:2002",
+        "10.0.2.15"
+      ],
+      "filterMode": "AUTOMATIC",
+      "sslEnabled": false,
+      "iconPosition": "RIGHT"
+    }
+  ],
+  "settings": {
+    "name": "English (United States)",
+    "country": "US",
+    "language": "en",
+    "timezone": "Europe/Berlin",
+    "clock24": false
+  },
+  "pause": {
+    "pausing": 0,
+    "pausingAllowed": true
+  },
+  "ssl": {
+    "globalSslStatus": true,
+    "deviceSslStatus": true,
+    "executeSslBackgroundCheck": true,
+    "currentCertificateAvailable": true,
+    "currentCertificateInstalled": true
+  },
+  "messages": [
+    {
+      "id": 1002,
+      "titleKey": "MESSAGE_ALERT_EVENT_TITLE",
+      "messageSeverity": "INFO"
+    },
+    {
+      "id": 42,
+      "titleKey": "MESSAGE_RELEASE_NOTES_TITLE",
+      "messageSeverity": "INFO"
+    }
+  ]
+}

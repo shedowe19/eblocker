@@ -1,0 +1,10 @@
+backend_tests: [INFO] Tests run: 2255, Failures: 0, Errors: 0, Skipped: 6
+cert_tests: [INFO] Tests run: 73, Failures: 0, Errors: 0, Skipped: 0
+ Test Files  34 passed (34)
+      Tests  443 passed (443)
+audit: found 0 vulnerabilities
+typecheck_exit: ok
+build_tail:
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 462ms

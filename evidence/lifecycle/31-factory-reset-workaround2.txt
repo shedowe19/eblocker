@@ -1,0 +1,65 @@
+## additional manual workaround: chmod 644 /etc/resolv.conf + restart icapserver 2026-12-18T14:51:30+01:00
+--- units
+icapserver=active  redis-server=active  squid=active  eblocker-coredns=active  certvalidator=active  arpread=active  arpwrite=active  networking=active  ssh=active  
+--- failed
+--- resolv
+-rw-r----- 1 root root 21 Dec 18 14:51 /etc/resolv.conf
+nameserver 127.0.0.1
+--- dns test
+2606:4700:10::6814:179a example.com
+2606:4700:10::ac42:93f3 example.com
+--- network files
+total 48
+-rw-r----- 1 icapd icapd    0 Dec 18 14:51 disabledclients
+-rw-r----- 1 icapd icapd 3890 Dec 18 14:51 firewall.conf
+-rw-r----- 1 icapd icapd   42 Dec 18 14:51 firewall.conf.delta
+-rw-r----- 1 icapd icapd 1113 Dec 18 14:51 firewall.ip6.conf
+-rw-r----- 1 icapd icapd   42 Dec 18 14:51 firewall.ip6.conf.delta
+-rw-r----- 1 icapd icapd  119 Dec 18 14:51 ipwhitelist
+-rw-r----- 1 icapd icapd   21 Dec 18 14:51 mimetypes
+-rw-r----- 1 icapd icapd    0 Dec 18 14:51 mobileClients
+-rw-r----- 1 icapd icapd    0 Dec 18 14:51 mobileClientsPrivateNetworkAccess
+drwxr-xr-x 2 icapd icapd 4096 Dec 18 09:25 openvpn
+-rw-r----- 1 icapd icapd    0 Dec 18 14:51 parentalcontrolfilter
+-rw-r----- 1 icapd icapd 6464 Dec 18 14:51 squid-eblocker.conf
+-rw-r----- 1 icapd icapd    0 Dec 18 14:51 sslclients
+-rw-r----- 1 icapd icapd 3898 Dec 18 14:51 ssldomainwhitelist
+-rw-r----- 1 icapd icapd    0 Dec 18 14:51 torclients
+-rw-r----- 1 icapd icapd   98 Dec 18 14:51 xforward.domains
+-rw-r----- 1 icapd icapd   70 Dec 18 14:51 xforward.ips
+--- squid conf cert
+61:http_port 3128 intercept
+159:http_port 8080
+--- recent errors
+2026-12-18T14:50:48,503 [ERROR]                   org.eblocker.server.app.EblockerServerApp [pool-14-thread-2] - HTTPS_SERVER/SslService/init failed
+2026-12-18T14:50:48,530 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-4] - Optional BPjM list does not exist
+2026-12-18T14:50:48,858 [ERROR]                   org.eblocker.server.http.controller.impl.DeviceRegistrationControllerImpl [main] - Cannot load product info from backend. Will try 9 more times. (jakarta.ws.rs.ProcessingException: java.net.UnknownHostException: my.eblocker.org)
+2026-12-18T14:50:50,896 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-21] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.conf does not exist.
+2026-12-18T14:50:50,965 [ERROR]                   org.eblocker.server.common.network.unix.NetworkServicesUnix [pool-4-thread-1] - Cannot get native nameserver addresses
+java.io.FileNotFoundException: /etc/resolv.conf (Permission denied)
+2026-12-18T14:50:50,966 [ERROR]                   org.eblocker.server.common.network.unix.NetworkServicesUnix [pool-4-thread-1] - Cannot get native nameserver addresses
+java.io.FileNotFoundException: /etc/resolv.conf (Permission denied)
+2026-12-18T14:50:50,966 [ERROR]                   org.eblocker.server.common.executor.LoggingExecutorService [pool-4-thread-1] - executor lowPrioScheduledExecutor-34: exception in ProblematicRouterDetection
+2026-12-18T14:51:02,980 [ERROR]                   org.eblocker.server.common.network.unix.NetworkServicesUnix [pool-4-thread-1] - Cannot get native nameserver addresses
+java.io.FileNotFoundException: /etc/resolv.conf (Permission denied)
+2026-12-18T14:51:02,982 [ERROR]                   org.eblocker.server.common.network.unix.NetworkServicesUnix [pool-4-thread-1] - Cannot get native nameserver addresses
+java.io.FileNotFoundException: /etc/resolv.conf (Permission denied)
+2026-12-18T14:51:02,982 [ERROR]                   org.eblocker.server.common.executor.LoggingExecutorService [pool-4-thread-1] - executor lowPrioScheduledExecutor-34: exception in MessageCenterServiceScheduler$$Lambda$805/0x00007ff5a06771e0
+2026-12-18T14:51:34,685 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-17] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-eblocker.conf does not exist.
+2026-12-18T14:51:34,705 [INFO ]                   STATUS [pool-12-thread-1] - NETWORK_STATE_MACHINE/IpSets/initialize executed in 9ms
+2026-12-18T14:51:34,726 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-12-thread-2] - failed to update malware filter
+2026-12-18T14:51:34,727 [INFO ]                   STATUS [pool-12-thread-2] - NETWORK_STATE_MACHINE/MalwareFilterService/init executed in 22ms
+2026-12-18T14:51:35,033 [INFO ]                   STATUS [pool-12-thread-3] - NETWORK_STATE_MACHINE/NetworkStateMachine/initialize executed in 305ms
+2026-12-18T14:51:35,084 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-4] - Optional BPjM list does not exist
+2026-12-18T14:51:35,743 [ERROR]                   org.eblocker.server.common.registration.DeviceRegistrationClient [main] - GET request to license server failed: https://my.eblocker.org/api/register/f4044890b5ff05026892d3135b863b53052d6202a1a7c490eb2a3abe3d19422e/product --> 404
+2026-12-18T14:51:35,766 [ERROR]                   org.eblocker.server.http.controller.impl.DeviceRegistrationControllerImpl [main] - Cannot load product info from backend. Will try 9 more times. (org.eblocker.registration.error.ClientRequestException: GET https://my.eblocker.org/api/register/f4044890b5ff05026892d3135b863b53052d6202a1a7c490eb2a3abe3d19422e/product returned 404 error.device.notFound)
+2026-12-18T14:51:37,740 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-18] - squid_reconfigure: Squid was not running...starting it
+--- http
+/api/adminconsole/setup/info => {"setupRequired":true,"registrationAvailable":true}
+/api/adminconsole/registration => {"registrationState":"NEW","deviceId":"f4044890b5ff05026892d3135b863b53052d6202a1a7c490eb2a3abe3d19422e","licenseType":"NONE","licenseLifetime":false,"licenseAboutToExpire":false,"needsConfirmation":false}
+/api/adminconsole/ssl/status => false
+setup page: http=200
+-rw-r----- 1 icapd icapd 0 Dec 18 14:51 /opt/eblocker-icap/conf/eblocker/eblocker-dns.enabled
+640 root:root /etc/resolv.conf
+nameserver 127.0.0.1
+16

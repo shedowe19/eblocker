@@ -1,0 +1,10 @@
+shellcheck version: 0.10.0
+== configure-client.sh ==
+bash -n: OK
+shellcheck: OK
+== publish.sh ==
+bash -n: OK
+shellcheck: OK
+== setup-server.sh ==
+bash -n: OK
+shellcheck: OK

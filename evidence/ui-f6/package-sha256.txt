@@ -1,0 +1,8 @@
+after/ui-fixed package:
+cf9a71be3d80f0eee94d83a87dbaadef10150330a5d8c3f2190d3e3122c92148  eblocker-ui_4.1.2.20261218160601_all.deb
+
+before/baseline UI package used for before measurement:
+2d5a0427817f2a9e2288d6a9438efddcdecdf6f721539950360993fbc3161982  eblocker-ui_4.1.2.20261218144426_all.deb
+
+backend package (installed unchanged; not modified by this track):
+72cbcc08cfac183bb57b33bb409252f1a69d60d6a890584733d4bcf26d3f1df2  eblocker-icapserver_4.1.2.20261218144426_all.deb

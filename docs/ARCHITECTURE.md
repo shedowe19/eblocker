@@ -1,0 +1,680 @@
+# eBlocker Architecture
+
+This document describes the architecture of the eBlocker backend and UI in
+this repository. It is written against the `modernization/phase-1` target
+state (JDK 21 build toolchain emitting Java 17 bytecode for the Bookworm
+runtime, Maven Wrapper, Node 24, jdeb 1.15). Statements grounded in
+source files are marked **[verified]**; items that depend on external
+repositories or on concurrent work not present in this checkout are marked
+**[to verify]**.
+
+## 1. System context
+
+eBlocker is a network appliance that sits between local devices and the
+Internet. It redirects traffic transparently with firewall rules, filters
+HTTP(S) through Squid and ICAP, filters DNS through CoreDNS, and offers
+Tor/VPN anonymization and an OpenVPN server for eBlocker Mobile.
+
+```mermaid
+flowchart LR
+    Client[Client devices<br/>browser / app / DNS] --> FW[iptables / DHCP / ARP<br/>eblocker-network-tools]
+    FW --> Squid[Squid proxy<br/>3128 HTTP, 3130 HTTPS bump]
+    FW --> CoreDNS[CoreDNS<br/>port 5300]
+    Squid -->|ICAP 1344| ICAP[Java backend<br/>eblocker-icapserver]
+    Squid -->|TLS validation 7443| CV[certificate-validator]
+    Squid -->|external ACL TCP 7777| BlockSvc[Domain blocking service<br/>in icapserver]
+    CoreDNS -->|line protocol 7777| BlockSvc
+    CoreDNS -->|Redis pub/sub + config| Redis[(Redis 6379)]
+    ICAP --> Redis
+    ICAP -->|root scripts via script_wrapper| HostScripts[Host scripts / systemd]
+    ICAP -->|HTTP 3000 / HTTPS 3443| UI[SPAs: Vue 3 (setup/advice/controlbar/dashboard/settings)]
+    ICAP -->|cloud opt-in only| EblockerCloud[my/api.eblocker.org<br/>apt.eblocker.org]
+    HostScripts --> Updater[eblocker-updater.service<br/>apt-get dist-upgrade]
+    HostScripts --> Tor[Tor instance<br/>9051/9053/12346]
+    HostScripts --> OpenVPN[OpenVPN<br/>1194/udp]
+    HostScripts --> Squid
+    HostScripts --> CoreDNS
+```
+
+**[verified]** The main repository contains the Java backend, certificate
+validator, Debian base configuration, and UI. The production runtime has no
+Docker/OCI containers; components run as host processes managed by systemd
+(with distribution packages such as Squid, Redis, Tor, CoreDNS and network
+tools installed alongside). Docker is only used in the developer workflow
+for Redis.
+
+## 2. Repository modules
+
+| Module | Artifact / package | Role | Evidence |
+| --- | --- | --- | --- |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.1.2` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
+| `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
+| `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
+| `eblocker-ui` | `org.eblocker:eblocker-ui` (pom) / `eblocker-ui` npm | Vue 3 + Vite + TypeScript UI: all five SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`) under `src-vue/`, tested with Vitest (jsdom) and Playwright browser smoke/E2E (`eblocker-ui/e2e/`, 21 tests on the test device); static assets from `src/img`, locales from `src/locale`. Maven runs `npm ci` + Vite build and packages `build/` into `/opt/eblocker-icap/htdocs`. Legacy AngularJS/Gulp/Browserify/Karma removed. | `eblocker-ui/vite.*.config.mts`, `eblocker-ui/pom.xml`, `eblocker-ui/e2e` |
+
+Cross-repository Java dependencies pinned by the POMs **[verified]**:
+
+* `org.eblocker:eblocker-top:2.4.20` (parent of `eblocker-crypto`/`eblocker-registration-api`; `eblocker-parent` is self-contained after consolidating its build settings)
+* `org.eblocker:eblocker-crypto:2.9.7`
+* `org.eblocker:eblocker-registration-api:2.7.9`
+* `org.eblocker:netty-icap:2.1.5`
+
+The HTTP(S) server no longer uses the RestExpress fork; it runs on embedded
+Jetty 12.1.16 with the in-house `org.eblocker.server.http.web` layer (ADR-0009).
+
+See [ECOSYSTEM.md](ECOSYSTEM.md) for the other organization repositories and
+version drift notes.
+
+## 3. Runtime components, services and ports
+
+All ports below are defaults from
+`eblocker-icapserver/src/main/resources/configuration.properties` and the
+certificate validator properties unless noted.
+
+| Port | Protocol | Component / process | Purpose / evidence |
+| --- | --- | --- | --- |
+| 3000 | TCP HTTP | `eblocker-icapserver` (`EblockerHttpsServer`) | REST API and static UI (`httpPort=3000`); baseconfig redirects eth0/tun33 port 80 to 3000. **[verified]** |
+| 3443 | TCP HTTPS | `eblocker-icapserver` | REST/UI over TLS (`httpsPort=3443`); available only when SSL service/CA is enabled; baseconfig redirects 443 to 3443. **[verified]** |
+| 1344 | TCP ICAP | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`); binds `0.0.0.0`; used by Squid as `icap://127.0.0.1:1344/request` and `/response`. **[verified]** |
+| 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static`. **[verified]** |
+| 3130 | TCP HTTPS ssl-bump intercept | Squid | `https_port 3130 ssl-bump intercept ...` in `squid.ssl.template` (SSL enabled). **[verified]** |
+| 8080 | TCP | Squid (exclusive mode config fragments) | `squid.ssl.exclusive` / `squid.no_ssl.exclusive` use `http_port 8080`; mode selection by `SquidConfigController`. **[verified config fragments; runtime selection to verify]** |
+| 7443 | TCP | `eblocker-certificate-validator` | Squid `sslcrtvalidator_program ttl=600 nc -q0 127.0.0.1 7443`; validator `server.port=7443`. **[verified]** |
+| 5300 | TCP/UDP DNS | CoreDNS (`eblocker-coredns` package) | `dns.server.port=5300`; firewall redirects DNS traffic to local port; dyndns CoreDNS plugin listens on 5300; backend publishes config/update commands via Redis channel `dns_config`. **[verified in config/code; CoreDNS internals in separate repo to verify]** |
+| 6379 | TCP | Redis (`redis-server`) | `jedis.port=6379`; persistence and pub/sub backbone. **[verified]** |
+| 7777 | TCP + UDP | `eblocker-icapserver` (`DomainBlockingNetworkService`) | Line-based source ACL/domain check protocol in `RequestHandler`; Squid external ACL helper calls TCP 7777; service binds TCP and UDP on `127.0.0.1:7777`. CoreDNS call path is not in this repo. **[verified service; CoreDNS usage to verify]** |
+| 3001, 3002 | TCP HTTP | `eblocker-icapserver` (`SslTestListeners`) | Test endpoints for current/renewal eBlocker CA certificate, spliced by Squid (`SSL_test_ports`). **[verified]** |
+| 3003, 3004 | TCP HTTP/HTTPS | `eblocker-icapserver` (`AccessDeniedService`) | Parental-control redirect server (`parentalControl.redirect.http.port`/`https.port`, IP `169.254.93.109`). **[verified]** |
+| 9051 | TCP | Tor control port | `tor.telnet.control.port=9051`; cookie authentication (`CookieAuthentication 1`, cookie `/run/tor-instances/eblocker/control.authcookie`, group `_tor-eblocker`; `icapd` added to that group). **[verified config; Tor process from baseconfig `tor@eblocker`]** |
+| 9053 | UDP | Tor DNSPort | `tor.dns.port=9053`; default Tor resolver target `udp:127.0.0.1:9053`. **[verified]** |
+| 12346 | TCP | Tor TransPort | `tor.port=12346`; Squid marks Tor clients with `tcp_outgoing_mark 0x100` and firewall redirects to Tor. **[verified config]** |
+| 1194 | UDP | OpenVPN server (eBlocker Mobile) | `openvpn.server.port=1194`; `openvpn-server.conf` `port 1194`, `proto udp`, `dev tun33`. **[verified]** |
+| 9000 | TCP | LED service (`eblocker-led` package) | `led.service.host=localhost`, `led.service.port=9000`. **[verified config; external service implementation to verify]** |
+
+### systemd units and processes
+
+Units shipped by this repository **[verified]** (under
+`eblocker-icapserver/src/main/package/systemd/` and
+`eblocker-certificate-validator/src/main/package/systemd/`):
+
+| Unit | User | Purpose |
+| --- | --- | --- |
+| `icapserver.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-icapserver.sh` (Java, `ExitOnOutOfMemoryError`, heap 500 MB base scaled with RAM); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
+| `certvalidator.service` | `certvalidatord` | Runs `/opt/eblocker-network/certificate-validator/bin/certificate-validator.sh` (`-Xmx250m`); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
+| `eblocker-reset.service` | root | Oneshot: USB recovery/factory-reset/status logic via `eblocker-reset.sh`. |
+| `eblocker-updater.service` | root | Runs Debian update install script; `OnSuccess=eblocker-reboot.service`. |
+| `eblocker-reboot.service` | root | Reboots when `/run/reboot-required` exists. |
+| `eblocker-network-config-import.service` | `icapd` | Imports network configuration from USB backup before network target. |
+| `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | root | Triggered by udev rule for vfat/exfat USB partitions. |
+
+External units/packages referenced by this repository **[verified
+references; external packaging to verify]**: `squid`, `redis-server`,
+`eblocker-coredns`, `tor@eblocker` (created in `eblocker-baseconfig`
+postinst), `isc-dhcp-server`, `openvpn`, `eblocker-network-tools`
+(`arpread`/`arpwrite`/DHCP helpers), `eblocker-squid`/`eblocker-ui`/
+`eblocker-lists`/`eblocker-dyndns`/`eblocker-led`.
+
+### Startup model (Guice + subsystems)
+
+* `EblockerServerApp.main` creates a Guice injector with `EblockerModule`
+  (`eblocker/eblocker-icapserver/src/main/java/org/eblocker/server/app/EblockerServerApp.java`) **[verified]**.
+* Boot phase initializes Guice and starts the HTTP server with the boot
+  controllers so status/errors are visible even without Redis.
+* Runtime phase runs in order: system requirements → Redis connection and
+  schema migration (`Migrations.run()`) → event listeners → background tasks
+  → ICAP server → network state machine → USB backup restore → HTTPS server
+  → services → REST controllers → startup complete.
+* Services are annotated with `@SubSystemService(SubSystem.X)` and
+  `@SubSystemInit`/`@SubSystemShutdown`; `SubSystemServiceIndex` scans Guice
+  bindings and orders them by `SubSystem` ordinal and `initPriority`
+  (`SubSystem.java`, `SubSystemServiceIndex.java`) **[verified]**.
+* Startup status is recorded in `SystemStatusService` and shown by the boot
+  screen; failures in optional subsystems become warnings.
+
+## 4. Request flows
+
+### 4.1 HTTP/HTTPS filtering (Squid ↔ ICAP)
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Squid
+    participant I as ICAP server (1344)
+    participant D as DomainBlockingNetworkService (7777)
+    participant V as cert-validator (7443)
+    participant U as Upstream
+
+    C->>S: HTTP (3128) or HTTPS (3130 ssl-bump)
+    S->>S: ACLs: disabledClients, sslclients, sslwhitelist, domainblacklist
+    S->>D: external ACL request (TCP 7777)
+    D-->>S: OK blocked metadata / ERR not blocked
+    alt HTTPS bump
+        S->>V: TLS certificate validation (PIN/CRL/OCSP)
+        V-->>S: accept / reject
+    end
+    S->>U: TLS handshake / HTTP request
+    S->>I: ICAP REQMOD icap://127.0.0.1:1344/request
+    I->>I: request processors
+    I-->>S: modified/blocked/redirected request
+    S->>U: forward
+    U-->>S: response
+    S->>I: ICAP RESPMOD icap://127.0.0.1:1344/response
+    I->>I: response processors
+    I-->>S: modified/blocked response
+    S-->>C: final response
+```
+
+**[verified]** Squid static/template configuration:
+`eblocker-icapserver/src/main/package/conf/squid.static`,
+`squid.ssl.template`, `squid.ssl.exclusive`, `squid.no_ssl.exclusive`.
+
+* **Squid** intercepts HTTP on 3128 and (when SSL is enabled) HTTPS on 3130
+  with `ssl_bump ... peek step1` and splice/bump rules. Certificate
+  generation for bumped connections uses `security_file_certgen`; validation
+  uses the external validator on 7443.
+* **ICAP pipeline**: request processors (ordered list in
+  `TransactionProcessorsModule`) include `SuccessfulSSLDetector`,
+  `SessionProcessor`, `IgnoreEBlockerProcessor`, `BpjmFilterProcessor`,
+  `CustomDomainFilterWhitelistProcessor`, `PageContextProcessor`,
+  `SetBaseUrlProcessor`, `RedirectFromSetupPageProcessor`,
+  `MalwareFilterProcessor`, `MalwarePatternFilterProcessor`,
+  `ForwardDecisionProcessor`, `UserAgentSpoofProcessor`,
+  `PatternFilterStatisticsProcessor`, `EBlockerFilterProcessor`,
+  `CaptivePortalCheckProcessor`, `AdBlockerProcessor`,
+  `TrackingBlockerProcessor`, `ReferrerRemoveProcessor`,
+  `RemoveTrackingParametersProcessor`, `SetDntHeaderProcessor`,
+  `FinalizeProcessor`.
+* Response processors include `DomainWhiteListProcessor`,
+  `ResponseShortCutProcessor`, `ContentSecurityPoliciesProcessor`,
+  `DecompressProcessor`, `WebRTCBlocker`, `SetInjectionsProcessor`,
+  `InsertToolbarProcessor`, `InsertClientSslCheckProcessor`,
+  `ContentFilterProcessor`, `HtmlInjectionProcessor`,
+  `CspControlBarProcessor`, `CompressProcessor`, `FinalizeProcessor`.
+* **Blocking**: blocked requests/responses are answered by ICAP (transparent
+  1px SVG/PNG, surrogate script from `src/main/resources/surrogates`, or
+  redirect to dashboard blocked page, e.g.
+  `/dashboard/#!/blocked/EBLKR_BLOCKED_ADS_TRACKERS`). Surrogate and content
+  filter assets are local resources.
+* **Certificate validator**: `CertificateValidatorApp` reads
+  `certificate-validator.properties`; `PinnedCertificateValidator`,
+  `IntermediateProvidingValidator`, `OcspCache`, `CrlCache`,
+  `PinnedCertificatesStore`. It refreshes intermediate CAs from
+  `/opt/eblocker-lists/lists/intermediate.pem`. **[verified]**
+* **Domain blocking service**: `DomainBlockingNetworkService` (Netty TCP+UDP
+  on 7777) uses `RequestHandler`: input line
+  `<clientIp> <proto> <host> <sni>`; `proto` is `http`, `https`, or `dns`;
+  response is `OK message=...` for blocked or `ERR` for allowed/unknown
+  device, `BH` on internal error. Blocked decisions are logged to
+  `BlockedDomainLog` and filter statistics. **[verified]**
+
+### 4.2 DNS filtering (CoreDNS)
+
+```mermaid
+flowchart LR
+    C[Client DNS query] --> FW[iptables DNS redirect]
+    FW --> CD[CoreDNS :5300]
+    CD -->|line protocol :7777| BS[DomainBlockingNetworkService]
+    BS --> DB[(Redis: devices, DnsServerConfig, stats)]
+    CD -->|reads config / state| Redis[(Redis :6379)]
+    ICAP[Java backend] -->|PUBLISH dns_config flush/update| Redis
+    ICAP -->|writes DnsServerConfig / EblockerDnsServerState| Redis
+    CD -->|allowed query| Up[Upstream resolver:<br/>custom, DHCP, Tor :9053, VPN]
+```
+
+**[verified in this repo]**
+
+* `EblockerDnsServer` keeps DNS configuration and state in Redis
+  (`DnsServerConfig`, `EblockerDnsServerState`) and notifies CoreDNS by
+  publishing `flush` or `update` on Redis channel `dns_config`
+  (`Channels.DNS_CONFIG`).
+* Supported resolver configs: `custom` (defaults `1.1.1.1, 9.9.9.9`),
+  `dhcp` (from DHCP lease / router advertisements), `tor`
+  (`udp:127.0.0.1:9053`), and per-VPN resolver entries
+  `vpn_<id>`; per-device resolver mapping is stored in
+  `EblockerDnsServerState.resolverByDeviceId` and mapped to IPs in
+  `DnsServerConfig.resolverConfigNameByIp`.
+* Built-in local names: `eblocker.box`, `www.eblocker.box`,
+  `dnscheck.eblocker.com`, `dnscheck.eblocker.org`; gateway names
+  `easy.box`, `fritz.box`, `router.box`, `speedport.ip`, `kabel.box`,
+  `o2.box` are detected by `DnsGatewayNames`.
+* Filtered peers and local DNS records are pushed in `DnsServerConfig`.
+* DNS blocking also uses the shared domain-blocking service on port 7777;
+  the exact CoreDNS plugin behavior (blocked answer form, caching, plugin
+  ordering) lives in the separate `eblocker-coredns` repository and is
+  **[to verify]**.
+
+### 4.3 REST API, JWT authentication and UI
+
+```mermaid
+sequenceDiagram
+    participant UI as Vue 3 SPA
+    participant S as EblockerHttpsServer (3000/3443)
+    participant SP as SecurityProcessor
+    participant DP as DashboardAuthorizationProcessor
+    participant C as Controller/Service
+    participant R as Redis
+
+    UI->>S: GET /api/adminconsole/authentication/token/adminconsole
+    S->>C: AuthenticationController.generateConsoleToken
+    C-->>UI: JWT (aut=false when password required)
+    UI->>S: POST /api/adminconsole/authentication/login/adminconsole {currentPassword} + appContext
+    S->>C: SecurityService.generateToken -> verifyPassword
+    C->>R: consolePassword hash (PBKDF2-SHA256; legacy hashes rehashed on success)
+    C-->>UI: JWT (aut=true, acx=adminconsole, exp)
+    UI->>S: API request Authorization: Bearer <jwt>
+    S->>SP: verify signature/claims + route AppContext
+    SP->>DP: check VERIFY_DEVICE_ID / VERIFY_USER_ID flags
+    DP->>C: allow/deny
+    C-->>UI: JSON / static UI
+```
+
+**[verified]**
+
+* `EblockerHttpsServer` is an embedded Jetty 12 server (in-house HTTP layer `org.eblocker.server.http.web`) with preprocessors in order:
+  the server itself (boot/update state gating), `SecurityProcessor`,
+  `DashboardAuthorizationProcessor`; postprocessor
+  `CacheControlPostProcessor`; finally `ExceptionLogger`.
+* **Static UI** (`StaticFileController`) serves files from `documentRoot`,
+  supports gzip precompressed `.gz` siblings, guards `..` in paths, and
+  redirects `/` to `/settings/`, `console` to dashboard, `https` to the
+  HTTPS guide. All UI bundles are Vue 3 SPAs (`setup`, `advice`, `controlbar`,
+  `dashboard`, `settings`). Target headers: adds
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` for all
+  paths except framed `controlbar/` and `advice/`, and retains
+  `Referrer-Policy: same-origin`, `Permissions-Policy`, `X-Content-Type-Options:
+  nosniff`, `Strict-Transport-Security` on HTTPS, and strict CSP for the
+  Vue-built `/setup/`, `/advice/`, `/controlbar/` and `/dashboard/` paths
+  (`frame-ancestors 'self'` for setup/dashboard, `*` for embedded
+  advice/controlbar; dashboard allows same-origin APIs, HTTPS/helper HTTP
+  endpoints and iframes for blocker/search pages; `settings` uses the same
+  strict policy with `frame-ancestors 'self'`). All five SPAs have CSP.
+* **Client IP resolution**: `XForwardedForResolver` only honors
+  `X-Forwarded-For` when the direct peer is in `http.trusted.proxies`
+  (default loopback `127.0.0.0/8, ::1`); otherwise the socket address is
+  used. Both REST and ICAP `HttpTransactionIdentifier` use it.
+* **JWT**: `JsonWebTokenHandler` signs with HMAC-SHA256 via
+  `com.auth0:java-jwt`; the 32-byte hex key is persisted at
+  `authentication.token.secret.path`
+  (`/opt/eblocker-icap/keys/jwt-signing.key`, POSIX 0600, generated on first
+  start; corrupt files rotate; unwritable paths fall back to an ephemeral
+  key). Claims `iss`, `aud` (HTTPS base URL), `exp`, `iat`, `acx`
+  (`AppContext`), `aut` (password verified), `tv` (token revocation epoch).
+  Token validity defaults: user 3600 s, dashboard 3600 s, system 300 s,
+  Squid error 157680000 s. Tokens survive restarts while the key persists.
+  `TokenRevocationService` stores a global epoch in Redis
+  (`token_revocation_epoch`); password set/remove, successful reset and
+  password-hash restore increment it. Verified tokens must match the current
+  epoch (`error.token.invalid`, 401); legacy tokens without `tv` count as
+  epoch 0. `SYSTEM` and `SQUID_ERROR` tokens are exempt so diagnostics and
+  Squid blocker/error pages survive credential changes. If Redis persistence
+  fails, the in-memory epoch still rejects tokens until the next restart
+  (error logged). Verified on-device: old dashboard tokens got 401 after
+  password enable/disable and the epoch survived service restart/reinstall.
+* **App contexts**: `PUBLIC`, `CONSOLE`, `ADMINCONSOLE`, `ADVICE`,
+  `CONTROLBAR`, `SQUID_ERROR`, `DASHBOARD`, `ADMINDASHBOARD`, `SYSTEM`.
+  Route names are matched against per-context regex patterns in
+  `AppContext`; `PUBLIC` routes need no token; `NO_AUTHENTICATION_REQUIRED`
+  routes are reachable with an unauthenticated token for the allowed context.
+  `CONSOLE` is restricted to `adminconsole.*`, `admindashboard.*` and
+  `dashboard.*` routes (no legacy default-allow); only `SYSTEM` keeps the
+  empty-pattern default-allow.
+* **Password login**: `SecurityService.verifyPassword` checks the stored
+  hash in Redis (`consolePassword`): target format is versioned
+  PBKDF2-HMAC-SHA256 with 600,000 iterations and a 32-byte salt; legacy
+  PBKDF2-HMAC-SHA1 (3 iterations) hashes still verify and are transparently
+  upgraded after successful verification. A per-resolved-client-IP penalty
+  applies on failures (1 s increment up to 10 s by default), then a token
+  with `aut=true` is returned. PINs use `UserService.verifyPin` with the same
+  hashing/rehash logic.
+* **Password reset**: public `initiateReset` stores a 15-minute token in
+  Redis, pauses auto-updates and calls `prepare-shutdown`; `executeReset`
+  requires the kernel boot ID captured at initiation to differ from the
+  current boot ID (`BootIdProvider`, `/proc/sys/kernel/random/boot_id`,
+  process-start UUID fallback) so physical/reboot proof is needed. See
+  [SECURITY_AUDIT.md](SECURITY_AUDIT.md) and ADR-0008.
+* **Additional request hardening**: `SecurityProcessor` no longer logs
+  `Authorization` headers and attaches the verified token for
+  `adminconsole.authentication.renew.route` / `admindashboard...`;
+  `DecompressProcessor` caps inflated response size
+  (`icap.decompression.max.bytes`, default 16 MiB); `/recorder/results/csv`
+  is an admin-console route; `/summary/whitelist/*` moved from public to
+  `dashboard.domain.whitelist.*`.
+* **Dashboard authorization**: `DashboardAuthorizationProcessor` enforces
+  `VERIFY_DEVICE_ID` / `VERIFY_USER_ID` route flags for
+  `ADMINDASHBOARD`/dashboard contexts: admin can access all; a device can
+  access itself and devices of its operating user. `"me"` resolves to the
+  requesting device; JSON-body `deviceId`/`userId` are supported and must
+  agree with header/query values; all `dashboard.*` routes with
+  `{deviceId}`/`{userId}` placeholders are flagged and guarded by a
+  route-metadata test. `DashboardAccessService` adds profile ownership
+  (`VERIFY_PROFILE_ID`/`VERIFY_PROFILE_UPDATE`), requesting-device, Tor/SSL
+  enabled, parent/child and `DENY_CHILD_ACCESS` checks; global VPN
+  status set/delete and total-stats delete moved to `admindashboard.*`.
+  Dashboard metadata is narrowed for non-admin contexts: `/api/dashboard/users`
+  hides `birthday`; VPN profiles are sanitized (masked credentials,
+  description/keep-alive target cleared); `DASHBOARD` VPN status hides
+  mapped port/external address/port-forwarding mode; per-profile VPN
+  devices/errors are filtered to the requesting device's operating user.
+  Accepted remaining risks (global VPN host/names/flags, users list metadata,
+  aggregate stats, SSL-whitelist side effect) are listed in
+  `SECURITY_AUDIT.md`.
+* **HTTPS**: `SSLContextHandler` loads the server keystore
+  (`icapserver.jks`) and CA; `SslService` generates/manages the eBlocker CA
+  and server certs, and installs aliases for the SSL test endpoints. HTTPS
+  on port 3443 is bound once the CA exists and SSL is enabled (verified
+  on-device after CA creation/SSL enable via admin API; HSTS present).
+* **Keystore secrets**: runtime keystore/truststore passwords come only from
+  `/opt/eblocker-icap/keys/keystore-secrets.properties` (0640
+  `icapd:proxy`), generated/rekeyed by the package postinst
+  `migrate-keystore-secrets`; `KeystoreSecrets` in both Java modules,
+  `ConfigurableModule` and `CertificateValidatorApp` require a complete
+  secure secrets file and fail with an actionable error instead of using a
+  static fallback (ADR-0014). Legacy static values exist only as
+  migration-only constants inside the root-run postinst script; local dev
+  uses `tools/setup-dev-keystore-secrets.sh`. Fresh install, legacy-JKS
+  upgrade and reinstall were verified on disposable Bookworm containers.
+* **Tor control**: `TorController` reads the Debian cookie
+  (`/run/tor-instances/eblocker/control.authcookie`, group `_tor-eblocker`)
+  and authenticates with unquoted `AUTHENTICATE <hex>` on control port 9051;
+  verified on the Bookworm test device with an established socket.
+
+### 4.4 Updates and backup/restore
+
+```mermaid
+sequenceDiagram
+    participant UI as UI
+    participant IC as icapserver
+    participant SR as ScriptRunnerUnix
+    participant SW as script_wrapper (root)
+    participant SH as update scripts / apt
+    participant SD as eblocker-updater.service
+
+    UI->>IC: POST /api/adminconsole/updates/status (check/download/install)
+    IC->>IC: DebianUpdater (pins/unpins eblocker-lists by license)
+    IC->>SR: runScript(updates-start / updates-check / updates-download-start)
+    SR->>SW: script_wrapper <command> args...
+    SW->>SH: /opt/eblocker-icap/scripts/<command>
+    SH->>SH: updates-check.sh: apt-get update; apt-get --just-print dist-upgrade
+    SH->>SD: updates-start triggers systemd unit
+    SD->>SD: install-eblocker-updates.sh: apt-get update + dist-upgrade
+    SD-->>UI: status polled via updates-running-info / updates-running
+    SD->>SD: OnSuccess: eblocker-reboot.service (if /run/reboot-required)
+    Note over SD: Failure: recovery via dpkg --configure -a and reboot
+```
+
+**[verified]**
+
+* **Update orchestration**: `DebianUpdater` invokes scripts through
+  `ScriptRunnerUnix` → `/opt/eblocker-network/bin/script_wrapper`:
+  `updates-start`, `updates-running`, `updates-download-start`,
+  `updates-download-running`, `updates-check`, `updates-running-info`,
+  `updates-failed`, `updates-recovery-start`, `updates-recovery-running`,
+  `pin-eblocker-lists`, `unpin-eblocker-lists`. The wrapper command names are
+  in `configuration.properties`.
+* **apt install**: `install-eblocker-updates.sh` uses
+  `apt-get -y update` and `apt-get -y dist-upgrade`, refuses updates that
+  would remove `eblocker-icapserver` or `eblocker-ui`, and (only if present)
+  chowns `/opt/eblocker-icap/keys/license.{cert,key}` to `_apt` for cloud
+  opt-in `https://apt.eblocker.org`. Default local mode needs no license
+  files; dev/test updates use the self-hosted signed APT repository
+  (`tools/apt-server/`, `http://10.0.2.2:18090/eblocker`). Success is followed
+  by `sync` and the `eblocker-reboot.service` trigger.
+* **Automatic updates**: `AutomaticUpdater` checks a configured time window
+  (`update.automatic.config` default 02:30–04:30) and triggers update checks;
+  in local license mode it allows automatic updates without the `AUP` feature
+  and skips `RegistrationService.checkAndExecuteUpgrade` (cloud upgrade).
+* **Configuration backup**: `ConfigurationBackupService` exports a v7 JAR
+  (`eblocker-config.eblcfg`) with manifest `BackupAttributes` (version 7,
+  schema version, signed/password-required) and `Backup-Auth-*`/
+  `Backup-Encryption-*` metadata; providers in `http/backup/*BackupProvider`
+  cover HTTPS keys, app modules, users, blockers, Tor config, OpenVPN
+  server/client, registration, DNS, general settings, network. Archive
+  authentication is HMAC-SHA256 with PBKDF2-HmacSHA256/random salt and
+  domain-separated keys; private provider values are encrypted per value with
+  AES-256-GCM (`BackupCryptoService`). v6 archives remain readable; legacy
+  v1–v5 need `allowUnsigned=true`. See [DATA_FLOW.md](DATA_FLOW.md),
+  [VM_BACKUP_SECURITY_FIXES.md](VM_BACKUP_SECURITY_FIXES.md) and ADR-0015/0017.
+* **USB restore at boot**: `eblocker-usb-detect@` + `eblocker-usb-mount`
+  mount a vfat/exfat partition at `/opt/eblocker-icap/mnt`;
+  `eblocker-network-config-import.service` and
+  `RestoreFromBackupService` read network + locale settings before Redis is
+  needed (`RestoreBackupReader`), then the UI prompts for the backup password
+  to import the rest. `eblocker-reset.sh` handles `eblocker-factory-reset.txt`,
+  `eblocker-update-recovery.txt`, and writes `eblocker-status.html`.
+* **Factory reset**: `factory_reset_start` launches `factory_reset` in the
+  background; it resets network interfaces, clears Redis, `/var/log`, keys,
+  registration, filters, Squid ACLs/ssl_db, cert caches, eBlocker Mobile
+  data, and powers off.
+
+### 4.5 Registration and license flow
+
+**Default local license mode (`registration.cloud.enabled=false`):**
+`LocalLicenseService` (priority 10 after `ProductInfoService`) and
+`DeviceRegistrationControllerImpl` provision a `NEW` device locally to
+`OK_UNREGISTERED` + `ProductInfo` `FAMLFT` (`WOL, BAS, PRO, FAM`),
+`setupRequired=false`, default name `My eBlocker`; no
+`DeviceRegistrationClient`/cloud/TOS/license-server call is made and
+`license.{cert,key}` are not required or created. The cloud sequence below is
+used only with explicit `registration.cloud.enabled=true` (ADR-0016).
+
+```mermaid
+sequenceDiagram
+    participant UI as Activation UI
+    participant DR as DeviceRegistrationController
+    participant DP as DeviceRegistrationProperties
+    participant CL as DeviceRegistrationClient
+    participant B as my/api.eblocker.org
+    participant R as Redis
+
+    UI->>DR: POST /api/adminconsole/registration (email, license key, device name, TOS version)
+    DR->>DP: generateRequest(...) with device CSR/key
+    DP->>CL: register(request)
+    CL->>B: HTTPS POST my.eblocker.org/api/register (client cert once registered)
+    B-->>CL: registration response / needsConfirmation / confirmation message keys
+    CL-->>DR: DeviceRegistrationResponse
+    DR->>DP: processResponse (store registration.properties, license cert/key)
+    DR->>R: save ProductInfo:0, customer info
+    DR-->>UI: DeviceRegistrationInfo (features, license state, promo)
+    Note over DR,B: TOS via my.eblocker.org/api/tos;<br/>product/upgrade/upsell/mobile/DynDNS via api.eblocker.org
+```
+
+**[verified]**
+
+* **Activation (cloud opt-in)**: In local mode
+  `DeviceRegistrationControllerImpl.register` directly activates the local
+  `FAMLFT` license without availability guard/cloud. In cloud opt-in mode it
+  accepts email, device name, license key, serial number, confirmation and TOS
+  version; waits for `RegistrationServiceAvailabilityCheck` if the license
+  server is reachable; supports a fallback license
+  (`registration.fallback.product.* = FAMLFT / eBlocker Family Lifetime (Cube)`)
+  only when the registration service is determined to be unreachable. In
+  local mode `LocalLicenseService` auto-provisions fresh/reset devices.
+* **PKI**: `DeviceRegistrationProperties` creates its own device key and
+  CSR, stores registration state and credentials in
+  `/opt/eblocker-icap/registration/registration.properties`, the license
+  key/cert under `/opt/eblocker-icap/keys/`, and uses the embedded JKS
+  truststore (`registration.truststore.resource`, default `prod-ca`) for
+  license-server TLS; device-authenticated calls use the device certificate
+  and key from the registration properties.
+* **Client endpoints** (`DeviceRegistrationClient`):
+  * `baseurl.my = https://my.eblocker.org`: `/api/register`,
+    `/api/tos`, `/api/register/{deviceId}/product`
+  * `baseurl.api = https://api.eblocker.org`: `/api/device`,
+    `/api/device/{deviceId}/upgrade`,
+    `/api/device/{deviceId}/upsellInfo/{feature}`,
+    `/api/mobile/tests`, `/api/mobile/dns`,
+    `/api/dyndns/ip/{deviceId}`
+  * `baseurl.apt = https://apt.eblocker.org`: `/check` for license
+    certificate state via `curl` with client cert/key.
+* **Availability check**: only while `RegistrationState.NEW`; calls
+  `getTosContainer`; on failure pings configured targets and HTTP-fetches
+  configured targets (see [DATA_FLOW.md](DATA_FLOW.md)) before assuming
+  the license service has ceased operation. Scheduled rechecks back off up
+  to 2^10 minutes.
+* **Features/licensing**: `ProductInfoService` stores `ProductInfo:0` in
+  Redis; `@RequireFeature` on transaction processors gates features such as
+  `FAM`, `PRO`, `BAS`; `ProductMigrationService` downgrades features on
+  license reset; `eBlockerListHandling` pins/unpins the `eblocker-lists`
+  apt package depending on the `PRO` feature.
+
+## 5. Data stores
+
+| Store | Location / key | Contents | Evidence |
+| --- | --- | --- | --- |
+| Redis | `localhost:6379`; `dump.rdb` under `redis.snapshot.directory` (`/var/lib/redis`) | Devices (`device:<MAC>` hash), users (`UserModule:<id>`), profiles (`UserProfileModule:<id>`), app modules (`AppModuleDetails:<id>`), filter configs, `consolePassword`, `version` schema key, `ProductInfo:0`, `DnsServerConfig`, `EblockerDnsServerState`, DNS/filter stats, events, message containers, OpenVPN profiles/state, Tor config, DynDNS config, sessions/pages, etc. | `JedisDataSource.java`, `JedisDnsDataSource.java`, `JedisEventDataSource.java`, `JedisFilterStatisticsDataSource.java`, `JedisDomainRecordingDataSource.java`, `docs` in `eblocker-docs/DataModel.md` |
+| Redis backups | `dump.rdb.<n>` in snapshot dir; `redis.backup.period=60`, `redis.backup.max=5` | Rotated copies of `dump.rdb`, validated with `redis-check-rdb`; restored automatically if dump is corrupt. | `RedisBackupService.java`, scripts `redis-backup`, `redis-check` |
+| MapDB 3.1.0 filter stats | `/var/cache/eblocker-icap/stats.db` | Domain-based filter statistics (`filter.stats.domains.*`). MapDB 1 files are not migrated; first start recreates an empty DB (statistics reset once). | `configuration.properties`, `BlockedDomainStatisticsDatabaseLoader` |
+| Pattern filter caches | `/opt/eblocker-icap/conf/filter/*.json.enc` | Encrypted/cached filter stores for pattern blocker. | `configuration.properties`, `FilterManager` |
+| Domain blacklist cache | `/var/cache/eblocker-icap/domainblacklist/{index.json,lists/,profiles/}` | Compiled filter files and metadata indexed by `DomainBlacklistService`. | `configuration.properties`, `DomainBlacklistService` |
+| Lists package | `/opt/eblocker-lists/lists/` | `appModules.json`, `parentalcontrol-filter.json`, `parentalcontrol-search-engines.json`, `malware-urls.json`, `malware-ip-ports.json`, `malware-ip6-ports.json`, `intermediate.pem`, compiled domain filters; scriptlets in `/opt/eblocker-lists/scriptlets`. | `configuration.properties`, `eblocker-lists/README.md` |
+| Configuration | Packaged `configuration.properties` in the JAR, overlaid by `localConfiguration.path` (`/opt/eblocker-icap/conf/configuration.properties`); `/etc/eblocker-device.properties` | Runtime defaults/overrides; device info (CPU/memory/serial). | `ConfigurableModule.java`, `configuration.properties` |
+| Registration & keys | `/opt/eblocker-icap/registration/registration.properties`; `/opt/eblocker-icap/keys/{systemkey.properties,jwt-signing.key,keystore-secrets.properties,license.key,license.cert,ssl/,mobile/}` | Device identity, license, eBlocker CA/server certs, mobile OpenVPN CA/client certs, local system key. | `configuration.properties`, `DeviceRegistrationProperties`, `common/openvpn/server/OpenVpnCa.java` |
+| Network state | `/opt/eblocker-icap/network/*`; `/etc/squid/*` ACL files; `/etc/openvpn/*` | Generated `squid-eblocker.conf`, ACL files (`disabledclients`, `sslclients`, `torclients`, `ssldomainwhitelist`, `xforward.*`), `interfaces`, `resolv.conf`, `dhcpd.conf`, `firewall*.conf`, OpenVPN profiles/keys. | `configuration.properties`, `SquidConfigController` |
+| Configuration backup | `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` on USB or downloaded JAR v5 | Network/general settings, users, blockers, app modules, Tor, OpenVPN client/server, registration, DNS, HTTPS keys (password-protected). | `ConfigurationBackupService.java`, `RestoreFromBackupService.java` |
+| Logs / runtime | `/var/log/eblocker/*`, `/var/log/squid/cache.log`, `/var/log/certvalidator/*`, `/var/log/openvpn.log`, `/var/log/sysstat`, journal; `/opt/eblocker-icap/tmp` | Diagnostics, audit and application logs, recordings, diagnostics zip. | `log4j2` configs, `diagnostics-report`, `RUNBOOK.md` |
+
+Schema migrations: `org.eblocker.server.common.data.migrations` currently
+registers migrations `SchemaMigrationVersion1` through
+`SchemaMigrationVersion48` (sequential chain from empty DB to version 48);
+migrations run at startup in `openDatabaseConnection()` before services are
+started, and JSON/Hash entities are converted from older shapes on the way.
+
+## 6. External root scripts (`script_wrapper`)
+
+The backend runs as user `icapd` and never runs privileged commands directly.
+`ScriptRunnerUnix` wraps every command as:
+
+```text
+/opt/eblocker-network/bin/script_wrapper <command-name> [args...]
+```
+
+The wrapper is an external root-owned setuid/sudo helper (implementation
+lives in the ecosystem/packaging, not in this repo) that dispatches to
+scripts in `/opt/eblocker-icap/scripts/`. In development a stub or the
+`eblocker-environment-simulator` replaces it.
+
+**[verified]** command names mapped in `configuration.properties` and
+scripts in `eblocker-icapserver/src/main/package/scripts/` include:
+
+* **Network/firewall**: `apply_network_configuration`,
+  `apply_firewall_configuration`, `enable_ip6`, `ipset-check-support`,
+  `ipset-restore`, `dhcp_discovery`, `dhcpd-enable`, `dhcpd-disable`,
+  `dhcpd-apply-config`, `network_alias_add`, `network_alias_remove`,
+  `ip-monitor`, `get_gateway`, `dump_iptables_rules`,
+  `iproute2_rttables_reconfigure`, `vpn_policy_reconfigure`.
+* **Squid/certificates**: `squid_reconfigure`, `clear_certificate_cache`.
+* **Tor/VPN/OpenVPN**: `openvpn_start`, `openvpn_killall`,
+  `openvpn_setclientroute`, `openvpn_setclientroute_ip6`,
+  `openvpn_clearclientroute`, `openvpn-server-control`,
+  `openvpn_up`, `openvpn_down`, `openvpn_shutdown`, `openvpn_learn.sh`,
+  `openvpn_server_up.sh`, `openvpn_server_down.sh`.
+* **Updates/backup/reset**: `updates-*`, `pin-eblocker-lists`,
+  `unpin-eblocker-lists`, `redis-service`, `redis-backup`, `redis-check`,
+  `redis-dependent-services-restart`, `mountpoint_wait`,
+  `mountpoint_unmount`, `list-block-devices`, `factory_reset_start`,
+  `write_startup_status_file`, `prepare-shutdown`, `shutdown`, `reboot`.
+* **Time/LED/recording/diagnostics**: `set_timezone`, `led_controller`,
+  `recording_start`, `recording_status`, `recording_stop`,
+  `processing-script.sh`, `diagnostics-report`, `ping`, `kill-process`.
+
+`ScriptRunnerUnix.stopScript` kills a running script via
+`script_wrapper kill-process <pid>`. Argument construction is in
+`ScriptRunnerUnix.java`; the wrapper's validation/allowed-command policy is
+**[to verify]** outside this repo.
+
+## 7. External services and egress
+
+The backend and UI contact external services for registration, license
+checks, updates, diagnoses, connection tests, and optional user features
+(Tor/OpenVPN, user-defined filter lists, DNS resolvers). Full inventory,
+including data sent and code references: [DATA_FLOW.md](DATA_FLOW.md).
+
+Summary of always/potentially contacted endpoints **[verified in code]**:
+
+* `https://my.eblocker.org` (`/api/register`, `/api/tos`, product info)
+* `https://api.eblocker.org` (`/api/device`, upgrade, upsell, mobile
+  checks, DynDNS IP update)
+* `https://apt.eblocker.org` (apt packages and license cert check)
+* `controlbar.eblocker.org` (DNS alias/control bar host; fallback IP
+  `139.59.206.208`)
+* `setup.eblocker.org` (redirected locally for setup; connection tests)
+* `eblocker.org`, `ipv4.eblocker.org`, `ipv6.eblocker.org`,
+  `dnscheck.eblocker.org`, `ads.domainblockercheck.eblocker.org`,
+  `tracker.domainblockercheck.eblocker.org` (doctor probes and connection
+  tests)
+* `www.google.com`, `www.youtube.com`, `www.facebook.com`,
+  `www.baidu.com`, `en.wikipedia.org`, `www.yahoo.com`, `www.amazon.com`
+  and ping targets `8.8.8.8`, `8.8.4.4`, `www.microsoft.com`, `1.1.1.1`,
+  `1.0.0.1`, `208.67.222.222`, `208.67.220.220` (availability check while
+  unregistered)
+* Default upstream DNS `1.1.1.1`, `9.9.9.9` (custom resolver default);
+  DHCP/Tor/VPN resolvers as configured
+* Tor network (when enabled) and user-configured OpenVPN providers
+* CA OCSP/CRL responders contacted by `certificate-validator`
+* User-defined blocker/filter list URLs (via `UpdateTask`) and list
+  downloads during `eblocker-lists` package builds (outside appliance
+  runtime)
+
+## 8. Verified vs. to-verify summary
+
+**Verified from this checkout**
+
+* Maven modules, parent POM (JDK 21 toolchain, Java 17 bytecode target,
+  `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
+  Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
+  path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
+* Local runs: backend 2314 tests (0 failures, 6 skipped), cert-validator 73
+  tests, UI 462 Vitest tests in 35 files and 0 `npm audit` findings,
+  Playwright smoke/E2E 21/21 tests against the test device and final main VM,
+  v6-stage live backup-security clone 65/65 API + 37/37 UI checks and final
+  cloud-free local-license/v7/F4/APT clone checks (v7/F4 63/63 API + 15/15
+  v7 UI, local-license UI 18/18 EN + 18/18 DE, APT client upgrade/hash,
+  E2E 21/21 + focused main-VM UI 18/18), final four `.deb`s built
+  (`4.1.2.20261218170058`, class major 61, control Version == filename
+  version), installed/upgraded/reinstalled on Debian Bookworm (fresh install,
+  simulated legacy-JKS upgrade, reinstall, main-VM and clone APT upgrade),
+  including an ARP-created test device, local/fallback license with
+  authenticated admin pages, HTTPS enablement, token revocation and Tor
+  control connection (see `docs/ON_DEVICE_VERIFICATION.md`,
+  `docs/LOCAL_LICENSE.md`, `docs/APT_SERVER.md`, ADR-0016).
+* Ports from `configuration.properties`, certificate-validator properties,
+  Squid config templates, systemd units and scripts listed above.
+* Startup order, Guice module wiring, JWT/AppContext/route flow, Redis data
+  access and migration chain, backup providers, update orchestration
+  scripts, registration endpoints and data fields, diagnostics bundle
+  contents, egress URLs listed in `DATA_FLOW.md`.
+* `keys` 0750 `icapd:proxy`, `keys/ssl` 2750 setgid, `keys/mobile*` 0700,
+  secrets 0600; `UMask=0027` (icapserver) / `0077` (certvalidator); boot-gated
+  password reset (`BootIdProvider`, `PasswordResetToken.bootId`);
+  PBKDF2-SHA256 password hashing with legacy rehash; trusted XFF resolver
+  (`http.trusted.proxies`); auth-header log redaction; decompression size
+  limit (`icap.decompression.max.bytes`); validator SSRF/redirect/response
+  size/cache-key hardening; static `nosniff`/`X-Frame-Options` headers.
+  Corresponding unit tests exist in the tree; full backend/UI suites pass
+  (see `SECURITY_AUDIT.md`).
+* KVM verification VM and disposable labs: real `eblocker-squid` 7.2-2,
+  `eblocker-coredns` 0.9-3 and `eblocker-network-tools` 2.4.4; real Squid
+  reading CA key/cert via the 2750 setgid directory and ssl_bump;
+  backup/restore, factory reset, password reset across real reboot, PBKDF2 on
+  throttled 1-vCPU clones (F1/F2/F7 fixed); TAP/bridge router UPnP lab with
+  emulated IGD and real ARP client (delete/listener fixes); visual/iframe/
+  first-run browser lab (UI F2/F3/F5 fixed) — see
+  [VM_VERIFICATION.md](VM_VERIFICATION.md) §6 and the `VM_*` documents.
+
+**To verify (external or concurrent work)**
+
+* CoreDNS plugin internals and DNS block response details
+  (`eblocker-coredns`, not in this checkout; real binary/basic resolution
+  verified on the VM).
+* `eblocker-squid` fork patch set and Debian packaging details (separate
+  repository; real binary/interception verified on the VM).
+* `script_wrapper` implementation and allowed-command policy (ecosystem
+  tooling).
+* `eblocker-led` port 9000 protocol; `eblocker-network-tools` process
+  details.
+* GitHub Actions workflow runs, real cloud registration/licensing, real
+  hardware router/MiniUPnPd (emulated IGD lab only), real low-end/ARM
+  appliance performance, production filter lists, and the residual lifecycle/
+  backup findings F3–F6 plus UI mobile polish F6 — see
+  [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for status markers.

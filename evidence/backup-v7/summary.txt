@@ -1,0 +1,43 @@
+Backup v7 / F4 verification evidence (no secrets)
+================================================
+Baseline: 2283 backend tests, 73 certificate-validator tests.
+
+New tests added (12):
+- ConfigurationBackupServiceTest: +5
+  * testVersion7WithoutEncryptionMetadataRejected
+  * testVersion6BackupAcceptedAndUsesLegacyCryptoService
+  * testVersion6BackupWithEncryptionMetadataRejected
+  * testVersion6BackupStillRequiresValidPassword
+  * testLegacyVersions1To5AcceptedWithAllowUnsigned
+  plus extended existing v7 metadata/tamper/wrong-password/includeKeys assertions
+- ConfigurationBackupServiceV7Test: +3
+  * full v7 roundtrip for HTTPS CA, OpenVPN server/client, registration, console password hash
+  * tampered payload / manifest rejected before provider mutations
+  * signed v6 archive with legacy CryptoService accepted and imported
+- BackupCryptoServiceTest: +3
+- GeneralSettingsBackupProviderTest: +1
+  * restoreBackupWithoutConsolePasswordClearsPasswordAndRevokesTokens
+
+Requested command:
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./mvnw -B -ntp -pl eblocker-icapserver,eblocker-certificate-validator -am -DargLine='-Duser.language=en -Duser.country=US' test
+Result (full-suite.log):
+- eblocker-icapserver: Tests run 2295, Failures 0, Errors 0, Skipped 6 -> SUCCESS
+- eblocker-certificate-validator: DefaultHttpUrlConnectionBuilderTest failed in @BeforeAll because
+  MockServer could not bind 127.0.0.1:18080; port 18080 is bound by docker-proxy of the
+  eblocker-apt-server container (parallel session). Not touched.
+
+Port-conflict-free verification:
+1) Same command with -Dtest='!DefaultHttpUrlConnectionBuilderTest' -Dsurefire.failIfNoSpecifiedTests=false
+   (full-suite-no-port-conflict.log):
+   - eblocker-icapserver: Tests run 2295, Failures 0, Errors 0, Skipped 6 -> SUCCESS
+   - eblocker-certificate-validator: Tests run 66, Failures 0, Errors 0, Skipped 0 -> SUCCESS
+2) DefaultHttpUrlConnectionBuilderTest in an isolated network namespace (lo up, dummy0 for
+   192.0.2.1 timeout route) so localhost:18080 is free (cert-default-http-ns.log):
+   - Tests run 7, Failures 0, Errors 0, Skipped 0 -> SUCCESS
+Certificate-validator total: 66 + 7 = 73 passed (baseline 73).
+
+git diff --check: clean.
+
+Commits on backup-hardening:
+- a8f6f9c3 Fix F4/SEC-24: restore backup without console password clears password
+- 7e988c55 SEC-30: add backup format v7 with random-salt KDF and AES-256-GCM payloads

@@ -1,0 +1,63 @@
+{
+  "xff": "10.0.2.2",
+  "screenshots": {
+    "afterWizard": "/var/lib/eblocker-vm/evidence/ui/screenshots/setup/setup-after-wizard-fallback.png",
+    "controlbarOpen": "/var/lib/eblocker-vm/evidence/ui/screenshots/setup/setup-controlbar-open-known-device.png",
+    "closed": "/var/lib/eblocker-vm/evidence/ui/screenshots/setup/setup-after-controlbar-closed.png"
+  },
+  "checks": [
+    {
+      "name": "setup-controlbar-postmessage-close-via-keyboard",
+      "passed": true,
+      "details": {
+        "topElementAtCloseIcon": {
+          "tag": "IMG",
+          "className": "",
+          "alt": "Toggle eBlocker control bar"
+        }
+      }
+    },
+    {
+      "name": "setup-controlbar-closes-via-parent-toggle",
+      "passed": true,
+      "details": {}
+    }
+  ],
+  "consoleErrors": [
+    {
+      "text": "Failed to load resource: the server responded with a status of 500 (Server Error)",
+      "url": "http://127.0.0.1:13200/network/setupPageInfo"
+    },
+    {
+      "text": "Unable to get network status:  ApiError: Request failed with status 500 (Server Error)\n    at hf.request (http://127.0.0.1:13200/setup/assets/index-BQOD_ZRM.js:1:68240)\n    at async nm.loadNetworkInfo (http://127.0.0.1:13200/setup/assets/index-BQOD_ZRM.js:49:8111)\n    at async http://127.0.0.1:13200/setup/assets/index-BQOD_ZRM.js:49:11473",
+      "url": "http://127.0.0.1:13200/setup/assets/index-BQOD_ZRM.js"
+    }
+  ],
+  "pageErrors": [],
+  "badResponses": [
+    {
+      "status": 500,
+      "url": "http://127.0.0.1:13200/network/setupPageInfo"
+    }
+  ],
+  "setupTextAfterWizard": "Willkommen bei eBlocker eBlocker ist online: Netzwerkschutz: Internetverbindung: Netzwerkmodus: Individuelle Einstellungen eBlocker-Adresse: Gateway-Adresse: Adresse dieses Geräts: eBlocker-Lizenz: DASHBOARD FÜR DIESES GERÄT EINSTELLUNGEN",
+  "licenseRowText": "eBlocker-Lizenz:",
+  "frameEntries": [
+    "Dashboard",
+    "Tracker",
+    "Werbung",
+    "IP-Anon",
+    "Tarnung",
+    "Pause",
+    "Nachrichten",
+    "Einstellungen",
+    "Hilfe"
+  ],
+  "topElementAtCloseIcon": {
+    "tag": "IMG",
+    "className": "",
+    "alt": "Toggle eBlocker control bar"
+  },
+  "closedByPostMessageKeyboard": true,
+  "closedByParentToggle": true
+}

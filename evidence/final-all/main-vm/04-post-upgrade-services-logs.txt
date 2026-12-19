@@ -1,0 +1,86 @@
+=== timestamp ===
+2026-12-18T18:02:53+01:00
+=== units ===
+icapserver active=active sub=running restarts=0 exec=0
+squid active=active sub=running restarts=0 exec=0
+certvalidator active=active sub=running restarts=0 exec=0
+redis-server active=active sub=running restarts=0 exec=0
+eblocker-coredns active=active sub=running restarts=0 exec=0
+arpread active=active sub=running restarts=0 exec=0
+arpwrite active=active sub=running restarts=0 exec=0
+tor@eblocker active=active sub=running restarts=0 exec=0
+networking active=active sub=exited restarts=0 exec=0
+ssh active=active sub=running restarts=0 exec=0
+failed=
+=== installed packages / jar ===
+eblocker-baseconfig 4.1.2.20261218170058 install ok installed
+eblocker-certificate-validator 4.1.2.20261218170058 install ok installed
+eblocker-icapserver 4.1.2.20261218170058 install ok installed
+eblocker-ui 4.1.2.20261218170058 install ok installed
+-rw-r--r-- 1 root root 2532466 Dec 18 18:01 /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218170058_all.jar
+8230e08ba01353726bc915ddc119ea34f0582a24403ba1c2b6a1fd930f757cfb  /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218170058_all.jar
+=== apt idempotency ===
+Hit:1 http://10.0.2.2:18090/eblocker stable InRelease
+Get:2 file:/etc/apt/mirrors/debian.list Mirrorlist [30 B]
+Get:6 file:/etc/apt/mirrors/debian-security.list Mirrorlist [39 B]
+Hit:3 https://deb.debian.org/debian bookworm InRelease
+Hit:4 https://deb.debian.org/debian bookworm-updates InRelease
+Hit:5 https://deb.debian.org/debian bookworm-backports InRelease
+Hit:7 https://deb.debian.org/debian-security bookworm-security InRelease
+Reading package lists...
+--- apt-get --just-print dist-upgrade ---
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following package was automatically installed and is no longer required:
+  python3-distro-info
+Use 'sudo apt autoremove' to remove it.
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+--- apt-cache policy ---
+eblocker-baseconfig:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-certificate-validator:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+=== UI markers ===
+settings_js=/opt/eblocker-icap/htdocs/settings/assets/index-CS2oEYIw.js
+marker_present: Local license active
+marker_present: Lokale Lizenz aktiv
+marker_present: The backup file failed its integrity check
+marker_present: Restore HTTPS, OpenVPN and license keys
+setup_js=/opt/eblocker-icap/htdocs/setup/assets/index-CoOdoQzZ.js
+marker_present: Local license
+marker_present: Lokale Lizenz
+=== services status (is-active/show) ===
+active active active active active active active active active active 
+=== journal since upgrade (errors/warnings, filtered) ===
+=== journal license/cloud mentions since upgrade ===
+=== journal unit restarts ===
+Dec 18 18:02:15 eblocker-vm systemd[1]: Stopping icapserver.service - eBlocker ICAP server...
+Dec 18 18:02:18 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+Dec 18 18:02:19 eblocker-vm systemd[1]: Stopping icapserver.service - eBlocker ICAP server...
+Dec 18 18:02:19 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.

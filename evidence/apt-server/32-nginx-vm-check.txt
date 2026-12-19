@@ -1,0 +1,56 @@
+timestamp=2026-12-18T19:46:23+01:00
+boot_id=c8b7e3d2-6219-4e34-8481-acaf48203c36
+=== VM curl InRelease ===
+curl_inrelease=200
+=== VM wget InRelease ===
+wget_exit=0 bytes=2068
+=== VM / root redirect ===
+HTTP/1.1 302 Moved Temporarily
+Location: /eblocker/
+=== VM /eblocker/ listing markers ===
+<a href="dists/">dists/</a>                                             18-Dec-2026 18:45       -
+<a href="pool/">pool/</a>                                              18-Dec-2026 18:45       -
+<a href="eblocker-apt.asc">eblocker-apt.asc</a>                                   18-Dec-2026 18:45    1696
+<a href="eblocker-apt.gpg">eblocker-apt.gpg</a>                                   18-Dec-2026 18:45    1192
+=== VM apt-get update ===
+Get:2 file:/etc/apt/mirrors/debian.list Mirrorlist [30 B]
+Get:3 file:/etc/apt/mirrors/debian-security.list Mirrorlist [39 B]
+Hit:4 https://deb.debian.org/debian bookworm InRelease
+Hit:5 https://deb.debian.org/debian bookworm-updates InRelease
+Hit:6 https://deb.debian.org/debian bookworm-backports InRelease
+Hit:7 https://deb.debian.org/debian-security bookworm-security InRelease
+Fetched 2068 B in 0s (5948 B/s)
+Reading package lists...
+=== VM apt-cache policy eblocker-ui ===
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218170058
+  Version table:
+ *** 4.1.2.20261218170058 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+        100 /var/lib/dpkg/status
+=== VM apt-get --just-print dist-upgrade ===
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following package was automatically installed and is no longer required:
+  python3-distro-info
+Use 'sudo apt autoremove' to remove it.
+0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+=== VM packages/units quick ===
+eblocker-baseconfig 4.1.2.20261218170058
+eblocker-certificate-validator 4.1.2.20261218170058
+eblocker-icapserver 4.1.2.20261218170058
+eblocker-ui 4.1.2.20261218170058
+icapserver active=active
+squid active=active
+certvalidator active=active
+redis-server active=active
+eblocker-coredns active=active
+arpread active=active
+arpwrite active=active
+tor@eblocker active=active
+networking active=active
+ssh active=active
+failed=

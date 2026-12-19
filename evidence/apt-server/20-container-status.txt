@@ -1,0 +1,19 @@
+== docker ps ==
+eblocker-apt-server	nginx:alpine	Up 15 seconds (healthy)	127.0.0.1:18090->80/tcp
+== docker inspect ==
+Name=/eblocker-apt-server
+Image=nginx:alpine
+Status=running
+Running=true
+Health=healthy
+RestartPolicy=unless-stopped
+RestartCount=0
+PortBindings={"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"18090"}]}
+Mounts=/var/lib/eblocker-apt/repo->/usr/share/nginx/html/eblocker rw=false; 
+Labels={"eblocker.apt-server":"true","maintainer":"NGINX Docker Maintainers <docker-maint@nginx.com>"}
+== docker port ==
+80/tcp -> 127.0.0.1:18090
+== docker daemon enabled ==
+enabled
+== host listeners on 18080/18090 ==
+LISTEN 0      8192       127.0.0.1:18090      0.0.0.0:*    users:(("docker-proxy",pid=1384542,fd=4))   

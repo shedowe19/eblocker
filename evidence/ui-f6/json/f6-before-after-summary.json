@@ -1,0 +1,314 @@
+{
+  "pages": [
+    "admin-devices",
+    "admin-filter",
+    "admin-license",
+    "admin-system",
+    "admin-system-backup",
+    "admin-system-reset",
+    "admin-system-status",
+    "advice",
+    "controlbar",
+    "dashboard",
+    "settings"
+  ],
+  "before": {
+    "advice": {
+      "clipped": 0,
+      "small": 1,
+      "adviceLines": 2,
+      "titleClient": null,
+      "titleScroll": null
+    },
+    "controlbar": {
+      "clipped": 0,
+      "small": 2,
+      "adviceLines": null,
+      "titleClient": null,
+      "titleScroll": null
+    },
+    "dashboard": {
+      "clipped": 0,
+      "small": 16,
+      "adviceLines": null,
+      "titleClient": null,
+      "titleScroll": null
+    },
+    "settings": {
+      "clipped": 1,
+      "small": 1,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 139
+    },
+    "admin-license": {
+      "clipped": 1,
+      "small": 1,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 139
+    },
+    "admin-devices": {
+      "clipped": 0,
+      "small": 2,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 103
+    },
+    "admin-filter": {
+      "clipped": 0,
+      "small": 8,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 103
+    },
+    "admin-system": {
+      "clipped": 0,
+      "small": 1,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 103
+    },
+    "admin-system-status": {
+      "clipped": 0,
+      "small": 1,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 103
+    },
+    "admin-system-backup": {
+      "clipped": 0,
+      "small": 1,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 103
+    },
+    "admin-system-reset": {
+      "clipped": 0,
+      "small": 1,
+      "adviceLines": null,
+      "titleClient": 103,
+      "titleScroll": 103
+    }
+  },
+  "after": {
+    "advice": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": 1,
+      "titleClient": null,
+      "titleScroll": null
+    },
+    "controlbar": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": null,
+      "titleScroll": null
+    },
+    "dashboard": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": null,
+      "titleScroll": null
+    },
+    "settings": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    },
+    "admin-license": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    },
+    "admin-devices": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    },
+    "admin-filter": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    },
+    "admin-system": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    },
+    "admin-system-status": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    },
+    "admin-system-backup": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    },
+    "admin-system-reset": {
+      "clipped": 0,
+      "small": 0,
+      "adviceLines": null,
+      "titleClient": 185,
+      "titleScroll": 185
+    }
+  },
+  "clsProbe": {
+    "before": 0.11460957059157909,
+    "after": 0,
+    "beforeEntries": [
+      {
+        "value": 0.11461,
+        "startTime": 91,
+        "hadRecentInput": false,
+        "sources": [
+          {
+            "selector": "div.advice-parent",
+            "previousRect": {
+              "x": 12,
+              "y": 192,
+              "width": 366,
+              "height": 461
+            },
+            "currentRect": {
+              "x": 12,
+              "y": 179,
+              "width": 366,
+              "height": 487
+            }
+          }
+        ]
+      }
+    ],
+    "afterEntries": []
+  },
+  "extraAfter": {
+    "startedAt": "2026-12-18T16:09:48.644Z",
+    "mobile390": {
+      "adviceNotificationClose": {
+        "width": 44,
+        "height": 44,
+        "display": "flex",
+        "padding": "0px"
+      },
+      "settingsToolbar": {
+        "title": {
+          "width": 185,
+          "height": 20
+        },
+        "titleScrollWidth": 185,
+        "titleClientWidth": 185,
+        "titleText": "License & Update",
+        "titleWhiteSpace": "normal",
+        "titleOverflow": "visible",
+        "iconDisplay": "block",
+        "iconRect": {
+          "width": 35,
+          "height": 35
+        },
+        "brandDisplay": "none"
+      },
+      "httpsDashboardHttpLink": {
+        "width": 159,
+        "height": 44,
+        "display": "inline-flex",
+        "text": "load dashboard via HTTP"
+      }
+    },
+    "narrow320": {
+      "advice": {
+        "viewport": {
+          "width": 320,
+          "height": 700
+        },
+        "document": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "heading": {
+          "titleText": "- Welcome",
+          "lineCount": 1,
+          "titleRect": {
+            "x": 180,
+            "right": 266,
+            "width": 86,
+            "height": 22
+          },
+          "logoRect": {
+            "x": 29,
+            "right": 172,
+            "width": 143,
+            "height": 32
+          },
+          "frameRect": {
+            "x": 12,
+            "right": 308,
+            "width": 296,
+            "height": 491
+          },
+          "frameOverflow": {
+            "scrollWidth": 294,
+            "clientWidth": 294
+          }
+        }
+      },
+      "settings": {
+        "viewport": {
+          "width": 320,
+          "height": 700
+        },
+        "document": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "horizontalOverflow": false,
+        "overflowElements": [],
+        "toolbar": {
+          "titleText": "License & Update",
+          "rect": {
+            "x": 99,
+            "right": 214,
+            "width": 115,
+            "height": 40
+          },
+          "clientWidth": 115,
+          "scrollWidth": 115,
+          "clientHeight": 40,
+          "scrollHeight": 40
+        }
+      },
+      "dashboard": {
+        "viewport": {
+          "width": 320,
+          "height": 700
+        },
+        "document": {
+          "scrollWidth": 320,
+          "clientWidth": 320
+        },
+        "horizontalOverflow": false,
+        "overflowElements": []
+      }
+    },
+    "finishedAt": "2026-12-18T16:09:58.200Z"
+  }
+}

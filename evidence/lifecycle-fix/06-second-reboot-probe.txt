@@ -1,0 +1,48 @@
+timestamp 2026-12-18T15:12:10+0100
+boot {"uptime_s": 45, "boot_id": "bed2d56f-b5c2-4e5b-8ea9-eea229f069d1"}
+packages:
+eblocker-baseconfig 4.1.2
+eblocker-certificate-validator 4.1.2
+eblocker-coredns 0.9-3
+eblocker-icapserver 4.1.2
+eblocker-network-tools 2.4.4
+eblocker-squid 7.2-2
+eblocker-ui 4.1.2
+units:
+  icapserver active 0
+  squid active 0
+  certvalidator active 0
+  redis-server active 0
+  eblocker-coredns active 0
+  arpread active 0
+  arpwrite active 0
+  tor@eblocker active 0
+  networking active 0
+  ssh active 0
+failed_units: 
+icapserver_state: 0 0 active running
+squid_state: 0 0 active running
+redis: {"dbsize": "1007", "epoch": "", "pw_exists": "0", "product": ""}
+files:
+644 root:root 21 /etc/resolv.conf
+644 root:root 343 /etc/network/interfaces
+640 icapd:proxy 564 /opt/eblocker-icap/keys/keystore-secrets.properties
+2750 icapd:proxy 4096 /opt/eblocker-icap/keys/ssl
+640 icapd:proxy 1884 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+ssl_files: registration-truststore.jks
+ssl_hashes:
+d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480  /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+resolv_conf_content:
+nameserver 127.0.0.1
+resolv_conf_icapd_readable: yes
+interfaces_sha: b0b4f8384a0fddab7ffd284bbcf3eb8d55842ca5ed0c6365536e6cf91b4c7db6
+dns_enabled_flag: yes
+squid_eblocker_conf: yes
+registration_file: yes
+systemkey_file: yes
+token_endpoint: 200 passwordRequired= False
+setup_info: 200 {"registrationAvailable": true, "setupRequired": true}
+registration: 200 {"deviceId": "791b184c371afaf61d81b03639201f9ab778774c19bc406d9e680616fa29b0a2", "licenseAboutToExpire": false, "licenseLifetime": false, "licenseType": "NONE", "needsConfirmation": false, "registrationState": "NEW"}
+ssl_status: 200 false
+devices: 200 [{"areDeviceMessagesSettingsDefault": true, "assignedUser": 103, "controlBarAutoMode": true, "defaultSystemUser": 103, "domainRecordingEnabled": false, "enabled": true, "filterAdsEnabled": true, "filterMode": "AUTOMATIC", "filterTrackersEnabled": true, "gateway": false, "hardwareAddress": "52:56:00:00:00:02", "hasDownloadedRootCA": false, "iconMode": "OFF", "iconPosition": "RIGHT", "id": "device:525600000002", "ipAddressFixed": false, "ipAddresses": ["fe80::2"], "isCurrentDevice": false, "isEblocker": false, "isGateway": false, "isOnline": true, "isVpnClient": false, "lastSeen": 1797603104.771
+factoryreset_without_token: 401 error.token.none

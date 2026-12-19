@@ -1,0 +1,309 @@
+
+=== Environment snapshot (2026-12-18T14:03:50Z) ===
+lab VM: running (pid 1020269, 192.168.77.10)
+bridge: ebupnp-br0 up
+router namespace: ebupnp-router present
+client namespace: ebupnp-client present (client 192.168.77.50)
+UPnP IGD: running (pid 1028963)
+dnsmasq: running (pid 1020247)
+--- host lab links/namespaces ---
+ebupnp-br0       UP             de:97:4c:a3:15:fd <BROADCAST,MULTICAST,UP,LOWER_UP> 
+ebupnp-tap0      UP             8e:04:e9:16:85:6f <BROADCAST,MULTICAST,UP,LOWER_UP> 
+ebupnp-br-r0@if55 UP             0e:86:93:85:f9:23 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+ebupnp-uph@if57  UP             8a:45:ec:7c:6e:e6 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+ebupnp-br-c0@if59 UP             a6:62:40:6b:e7:75 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+ebupnp-client (id: 9)
+ebupnp-router (id: 8)
+--- host EBUPNP-LAB chains ---
+-N EBUPNP-LAB
+-A EBUPNP-LAB -i ebupnp-br0 -o ebupnp-br0 -j ACCEPT
+-A EBUPNP-LAB -i ebupnp-uph -o ens18 -j ACCEPT
+-A EBUPNP-LAB -i ens18 -o ebupnp-uph -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-N EBUPNP-LAB
+-A EBUPNP-LAB -s 10.99.77.0/30 -o ens18 -j MASQUERADE
+--- guest network/services ---
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             192.168.77.10/24 169.254.93.109/32 139.59.206.208/32 fe80::5054:ff:feeb:2003/64 
+default via 192.168.77.1 dev eth0 
+192.168.77.0/24 dev eth0 proto kernel scope link src 192.168.77.10 
+
+nameserver 127.0.0.1
+
+icapserver=active
+squid=active
+eblocker-coredns=active
+arpread=active
+arpwrite=active
+openvpn@eblocker=inactive
+--- API /api/adminconsole/network ---
+{
+  "automatic": true,
+  "expertMode": false,
+  "dhcp": false,
+  "dnsServer": true,
+  "globalIp6AddressAvailable": false,
+  "ipAddress": "192.168.77.10",
+  "networkMask": "255.255.255.0",
+  "gateway": "192.168.77.1",
+  "nameServerPrimary": "8.8.8.8",
+  "nameServerSecondary": "1.1.1.1",
+  "dhcpRangeFirst": "192.168.77.20",
+  "dhcpRangeLast": "192.168.77.200",
+  "ipFixedByDefault": false,
+  "rebootNecessary": false,
+  "advisedNameServer": "192.168.77.10",
+  "dhcpLeaseTime": 600
+}
+--- API /api/adminconsole/openvpn/status ---
+{
+  "isRunning": false,
+  "isFirstStart": false,
+  "host": "lab.eblocker.test",
+  "mappedPort": 1194,
+  "externalAddressType": "FIXED_IP",
+  "portForwardingMode": "AUTO"
+}
+--- API devices (lab subnet only) ---
+[
+  {
+    "id": "device:525400eb2004",
+    "name": "Device (No. 3)",
+    "ipAddresses": [
+      "192.168.77.50",
+      "fe80::78e1:7cff:fec5:c682"
+    ],
+    "hardwareAddress": "52:54:00:eb:20:04",
+    "enabled": true,
+    "filterMode": "AUTOMATIC",
+    "sslEnabled": false,
+    "isGateway": false
+  },
+  {
+    "id": "device:de974ca315fd",
+    "name": "Device (No. 4)",
+    "ipAddresses": [
+      "192.168.77.254",
+      "fe80::90a9:54ff:fec8:939f"
+    ],
+    "hardwareAddress": "de:97:4c:a3:15:fd",
+    "enabled": true,
+    "filterMode": "AUTOMATIC",
+    "sslEnabled": false,
+    "isGateway": false
+  },
+  {
+    "id": "device:aeab123de298",
+    "name": "Device (No. 5)",
+    "ipAddresses": [
+      "192.168.77.1",
+      "fe80::acab:12ff:fe3d:e298"
+    ],
+    "hardwareAddress": "ae:ab:12:3d:e2:98",
+    "enabled": true,
+    "filterMode": "AUTOMATIC",
+    "sslEnabled": false,
+    "isGateway": true
+  },
+  {
+    "id": "device:525400eb2003",
+    "name": "eBlocker VM",
+    "ipAddresses": [
+      "fe80::5054:ff:feeb:2003",
+      "192.168.77.10"
+    ],
+    "hardwareAddress": "52:54:00:eb:20:03",
+    "enabled": true,
+    "filterMode": "AUTOMATIC",
+    "sslEnabled": false,
+    "isGateway": false
+  }
+]
+--- IGD discovery evidence (first M-SEARCH and descriptor GETs) ---
+7:2026-12-18T13:57:37.832Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:39243", "phase": "m-search", "st": "ssdp:all"}
+11:2026-12-18T13:57:37.842Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:39243", "phase": "m-search", "st": "ssdp:all"}
+15:2026-12-18T13:57:38.230Z http {"method": "GET", "path": "/rootDesc.xml", "peer": "192.168.77.10"}
+16:2026-12-18T13:57:38.309Z http {"method": "GET", "path": "/WANCommonInterfaceConfig.xml", "peer": "192.168.77.10"}
+17:2026-12-18T13:57:38.330Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:39243", "phase": "m-search", "st": "ssdp:all"}
+21:2026-12-18T13:57:38.330Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:39243", "phase": "m-search", "st": "ssdp:all"}
+25:2026-12-18T13:57:38.343Z http {"method": "GET", "path": "/WANIPConnection.xml", "peer": "192.168.77.10"}
+26:2026-12-18T13:57:38.830Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:39243", "phase": "m-search", "st": "ssdp:all"}
+30:2026-12-18T13:57:38.830Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:39243", "phase": "m-search", "st": "ssdp:all"}
+76:2026-12-18T13:59:43.672Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+77:2026-12-18T13:59:43.675Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+78:2026-12-18T13:59:44.171Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+79:2026-12-18T13:59:44.172Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+80:2026-12-18T13:59:44.744Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+
+=== Positive port-mapping cycle: temporary mapping (PUT /api/adminconsole/upnpn/1194) ===
+{"mode":"normal","mappings":[]}
+
+HTTP 200
+IGD state: {"counters":{"soap:AddPortMapping":6,"soap:DeletePortMapping":3,"soap:GetGenericPortMappingEntry":1,"soap_error:GetGenericPortMappingEntry:713":1},"mappings":[{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":60,"protocol":"UDP","remoteHost":""}],"mode":"normal","rejectCode":501}
+--- IGD log tail ---
+2026-12-18T14:03:51.429Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:51.448Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+--- DELETE mapping via OpenVPN status running=false ---
+{"isRunning":false,"isFirstStart":false,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+HTTP 200
+IGD state: {"counters":{"soap:AddPortMapping":6,"soap:DeletePortMapping":4,"soap:GetGenericPortMappingEntry":1,"soap_error:GetGenericPortMappingEntry:713":1},"mappings":[],"mode":"normal","rejectCode":501}
+2026-12-18T14:03:51.480Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:51.496Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+
+=== OpenVPN server lifecycle: start -> AddPortMapping lease 0 -> stop -> DeletePortMapping ===
+{"isRunning":true,"isFirstStart":false,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+HTTP 200
+IGD state after start: {"counters":{"soap:AddPortMapping":7,"soap:DeletePortMapping":4,"soap:GetGenericPortMappingEntry":1,"soap_error:GetGenericPortMappingEntry:713":1},"mappings":[{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":0,"protocol":"UDP","remoteHost":""}],"mode":"normal","rejectCode":501}
+active
+UNCONN 0      0                       0.0.0.0:1194       0.0.0.0:*    users:(("openvpn",pid=2538,fd=6))        
+2026-12-18T14:03:51.596Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "0", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:51.613Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+{"isRunning":false,"isFirstStart":false,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+HTTP 200
+IGD state after stop: {"counters":{"soap:AddPortMapping":7,"soap:DeletePortMapping":5,"soap:GetGenericPortMappingEntry":1,"soap_error:GetGenericPortMappingEntry:713":1},"mappings":[],"mode":"normal","rejectCode":501}
+inactive
+2026-12-18T14:03:52.080Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:52.099Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+
+=== Error case: IGD rejects AddPortMapping with UPnP error 501 ===
+{"mode":"reject-add","rejectCode":501}
+"Error: Action Failed (HTTP response was: 500 Internal Server Error)"
+HTTP 500
+--- IGD log tail ---
+2026-12-18T14:03:52.339Z control {"mode": "reject-add", "path": "/_lab/mode", "peer": "192.168.77.1", "rejectCode": 501}
+2026-12-18T14:03:52.350Z http {"action": "AddPortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#AddPortMapping\""}
+2026-12-18T14:03:52.350Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 501, "errorDescription": "Action Failed", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:52.357Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:03:52.357Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+--- eBlocker log excerpt ---
+2026-12-18T15:03:52,354 [ERROR]                   org.eblocker.server.upnp.UpnpPortForwardingAdd [eblocker-http-24] - Port mapping failed: (UpnpPortForwarding) Protocol: UDP, 1194 => 192.168.77.10, Reason: Error: Action Failed (HTTP response was: 500 Internal Server Error)
+2026-12-18T15:03:52,381 [ERROR]                   org.eblocker.server.http.server.ExceptionLogger [eblocker-http-24] - Returning 500 Internal Server Error for PUT https://192.168.77.10:3000/api/adminconsole/upnpn/1194 caused by org.eblocker.server.common.exceptions.UpnpPortForwardingException: Error: Action Failed (HTTP response was: 500 Internal Server Error)
+
+=== Error case: conflicting existing mapping (UPnP error 718 + GetGenericPortMappingEntry conflict analysis) ===
+[{"description":"other-device","enabled":true,"externalPort":1194,"internalClient":"192.168.77.99","internalPort":1194,"leaseDuration":0,"protocol":"UDP","remoteHost":""}]
+"ADMINCONSOLE.SERVICE.VPN_HOME.NOTIFICATION.CONFLICTING_FORWARDINGS"
+HTTP 500
+--- IGD log tail ---
+2026-12-18T14:03:52.668Z http {"action": "AddPortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#AddPortMapping\""}
+2026-12-18T14:03:52.668Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 718, "errorDescription": "ConflictInMappingEntry", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:52.672Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:03:52.672Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "outputs": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.99", "NewInternalPort": "1194", "NewLeaseDuration": "0", "NewPortMappingDescription": "other-device", "NewProtocol": "UDP", "NewRemoteHost": ""}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:52.675Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:03:52.675Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "1"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+
+=== Error case (FINDING): IGD rejects DeletePortMapping 501 while mapping remains ===
+--- add temporary mapping ---
+
+HTTP 200
+IGD state before delete attempt: {"counters":{"soap:AddPortMapping":10,"soap:DeletePortMapping":5,"soap:GetGenericPortMappingEntry":4,"soap_error:AddPortMapping:501":1,"soap_error:AddPortMapping:718":1,"soap_error:GetGenericPortMappingEntry:713":3},"mappings":[{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":60,"protocol":"UDP","remoteHost":""}],"mode":"normal","rejectCode":501}
+{"mode":"reject-delete","rejectCode":501}
+--- POST status running=false triggers disablePortForwarding/DeletePortMapping ---
+{"isRunning":false,"isFirstStart":false,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+HTTP 200
+IGD state after rejected delete (mapping still present on router): {"counters":{"soap:AddPortMapping":10,"soap:DeletePortMapping":6,"soap:GetGenericPortMappingEntry":6,"soap_error:AddPortMapping:501":1,"soap_error:AddPortMapping:718":1,"soap_error:DeletePortMapping:501":1,"soap_error:GetGenericPortMappingEntry:713":4},"mappings":[{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":60,"protocol":"UDP","remoteHost":""}],"mode":"reject-delete","rejectCode":501}
+--- IGD log tail (DeletePortMapping error 501 followed by GetGenericPortMappingEntry) ---
+2026-12-18T14:03:52.769Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 501, "errorDescription": "Action Failed", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:52.772Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:03:52.772Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "outputs": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:03:52.775Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:03:52.775Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "1"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+FINDING: API returned HTTP 200 without error although the IGD rejected DeletePortMapping (501) and the mapping is still present. Suspected cause: UpnpManagementService.removePortForwarding compares existing forwardings by object reference (e == result.getCorrespondingPortForwarding()) instead of equals, so a failed delete is reclassified as success and dropped from activePortForwardings; UpnpPortForwardingDelete also logs the failure at INFO while the root logger is WARN.
+--- clean up mapping and mode ---
+[]
+
+=== Error case: IGD process unreachable (connection refused), then restarted ===
+"Error: Current state of service prevents invoking that action. Connection error or no response received."
+HTTP 500
+--- eBlocker log excerpt ---
+2026-12-18T15:03:53,831 [ERROR]                   org.eblocker.server.upnp.UpnpPortForwardingAdd [eblocker-http-24] - Port mapping failed: (UpnpPortForwarding) Protocol: UDP, 1194 => 192.168.77.10, Reason: Error: Current state of service prevents invoking that action. Connection error or no response received.
+2026-12-18T15:03:53,834 [ERROR]                   org.eblocker.server.http.server.ExceptionLogger [eblocker-http-24] - Returning 500 Internal Server Error for PUT https://192.168.77.10:3000/api/adminconsole/upnpn/1194 caused by org.eblocker.server.common.exceptions.UpnpPortForwardingException: Error: Current state of service prevents invoking that action. Connection error or no response received.
+IGD restarted; state: {"counters":{},"mappings":[],"mode":"normal","rejectCode":501}
+--- earlier no-UPnP run (SSDP disabled + icapserver restart): IGD ignored M-SEARCH ---
+76:2026-12-18T13:59:43.672Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+77:2026-12-18T13:59:43.675Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+78:2026-12-18T13:59:44.171Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+79:2026-12-18T13:59:44.172Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+80:2026-12-18T13:59:44.744Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+81:2026-12-18T13:59:44.744Z ssdp {"ignored": "ssdp-off", "peer": "192.168.77.10:37190", "phase": "m-search", "st": "ssdp:all"}
+--- eBlocker log excerpt (no gateway devices) ---
+1719:2026-12-18T14:59:54,434 [ERROR]                   org.eblocker.server.upnp.UpnpManagementService [eblocker-http-20] - No gateway devices found on which to establish a port forwarding
+
+=== Real LAN client traffic (network namespace ebupnp-client, 192.168.77.50 / 52:54:00:eb:20:04) ===
+--- client ARP/route/resolver ---
+192.168.77.10 dev ebupnp-c0 lladdr 52:54:00:eb:20:03 STALE 
+192.168.77.1 dev ebupnp-c0 lladdr 52:54:00:eb:20:03 REACHABLE 
+fe80::5054:ff:feeb:2003 dev ebupnp-c0 lladdr 52:54:00:eb:20:03 router STALE 
+default via 192.168.77.1 dev ebupnp-c0 
+192.168.77.0/24 dev ebupnp-c0 proto kernel scope link src 192.168.77.50 
+nameserver 192.168.77.1
+--- baseline allowed: DNS example.com / HTTP example.com / HTTP example.org ---
+172.66.147.243
+104.20.23.154
+HTTP example.com: 200 size=577 remote=172.66.147.243
+HTTP example.org: 200 size=577 remote=172.66.157.237
+--- create temporary ADMINCONSOLE blocker via POST /api/blockers/ (DOMAIN, ADS, example.com) ---
+created blocker: {"id":1002,"name":{"de":"Lab Test Blocklist","en":"Lab Test Blocklist"},"type":"DOMAIN","category":"ADS","format":"DOMAINS","updateInterval":"NEVER","enabled":true,"updateStatus":"NEW","content":"example.com\n"}
+blocker updateStatus: READY; filterlists metadata: [{"id":1002,"filterType":"blacklist","disabled":false,"category":"ADS"}]
+--- blocked: DNS example.com ---
+169.254.93.109
+--- blocked: HTTP example.com ---
+HTTP example.com: 200 size=576 remote=169.254.93.109
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Content-Length: 576
+Content-Type: image/svg+xml
+
+<svg id="7448e51858ccfa287a8726081c50f510" xmlns="http://www.w3.org/2000/svg"
+     width="1px" height="1px" onload="redirect();" visibility="hidden">
+  <script>
+  // <![CDATA[
+  function redirect() {
+       var svg = document.getElementById('7448e51858ccfa287a8726081c50f510');
+       if (this == top && (svg == null || svg.parentNode == document)) {
+          document.location = 'http://controlbar.
+--- still allowed: HTTP example.org ---
+HTTP example.org: 200 size=577 remote=172.66.157.237
+--- eBlocker NAT counters (DNS to 5300, HTTP to Squid 3128, block page to 3003) ---
+    0     0 DNAT       17   --  eth0   *       0.0.0.0/0            192.168.77.10        udp dpt:53 to:192.168.77.10:5300
+    0     0 DNAT       17   --  tun33  *       0.0.0.0/0            10.8.0.1             udp dpt:53 to:10.8.0.1:5300
+    0     0 DNAT       6    --  *      *       0.0.0.0/0            192.168.77.10        tcp dpt:80 to:192.168.77.10:3000
+    0     0 DNAT       6    --  *      *       0.0.0.0/0            139.59.206.208       tcp dpt:80 to:139.59.206.208:3000
+    0     0 DNAT       6    --  tun33  *       0.0.0.0/0            10.8.0.1             tcp dpt:80 to:10.8.0.1:3000
+   10   616 DNAT       17   --  eth0   *       0.0.0.0/0            0.0.0.0/0            udp dpt:53 to:192.168.77.10:5300
+    1    60 DNAT       6    --  *      *       0.0.0.0/0            169.254.93.109       tcp dpt:80 to:169.254.93.109:3003
+    0     0 DNAT       17   --  tun33  *       0.0.0.0/0            0.0.0.0/0            udp dpt:53 to:10.8.0.1:5300
+    3   180 DNAT       6    --  eth0   *       0.0.0.0/0            0.0.0.0/0            tcp dpt:80 to:192.168.77.10:3128
+    0     0 DNAT       6    --  tun33  *       0.0.0.0/0            0.0.0.0/0            tcp dpt:80 to:10.8.0.1:3128
+    0     0 DNAT       6    --  eth0   *       192.168.77.50        0.0.0.0/0            match-set malware dst,dst to:192.168.77.10:3128
+    0     0 DNAT       6    --  eth0   *       10.0.2.2             0.0.0.0/0            match-set malware dst,dst to:192.168.77.10:3128
+    0     0 DNAT       6    --  eth0   *       10.0.2.3             0.0.0.0/0            match-set malware dst,dst to:192.168.77.10:3128
+    0     0 DNAT       6    --  eth0   *       10.0.2.50            0.0.0.0/0            match-set malware dst,dst to:192.168.77.10:3128
+    0     0 DNAT       6    --  eth0   *       192.168.77.1         0.0.0.0/0            match-set malware dst,dst to:192.168.77.10:3128
+    0     0 DNAT       6    --  eth0   *       192.168.77.254       0.0.0.0/0            match-set malware dst,dst to:192.168.77.10:3128
+--- router dnsmasq log lines mentioning example.com (expected 0: client DNS was intercepted by eBlocker) ---
+0
+--- delete temporary blocker via DELETE /api/blockers/1002 ---
+HTTP 200
+custom blockers left: []
+--- after removal: DNS example.com / HTTP example.com allowed again ---
+172.66.147.243
+104.20.23.154
+HTTP example.com: 200 size=577 remote=172.66.147.243
+
+=== Evidence collection (2026-12-18T14:04:15Z) ===
+copied logs to /var/lib/eblocker-vm/evidence/upnp
+insgesamt 332
+drwxr-xr-x 2 root root  4096 18. Dez 15:04 .
+drwxr-xr-x 6 root root  4096 18. Dez 15:01 ..
+-rw-r--r-- 1 root root   576 18. Dez 15:04 client-blocked-example.body
+-rw-r--r-- 1 root root   101 18. Dez 15:04 client-blocked-example.headers
+-rw-r----- 1 root root  8068 18. Dez 15:04 dnsmasq.log
+-rw-r--r-- 1 root root  3309 18. Dez 15:04 eblocker-arp-startup-exception.txt
+-rw-r--r-- 1 root root  4597 18. Dez 15:04 eblocker-system-log-upnp.txt
+-rw-r--r-- 1 root root 50619 18. Dez 15:04 igd-calls.jsonl
+-rw-r--r-- 1 root root 45873 18. Dez 15:04 igd.log
+-rw-r--r-- 1 root root  1173 18. Dez 15:04 igd.out
+-rwxr-xr-x 1 root root 39486 18. Dez 15:04 igd.py
+-rw-r----- 1 root root 54757 18. Dez 15:04 serial.log
+-rwxr-xr-x 1 root root 59347 18. Dez 15:04 upnp-lab.sh
+-rw-r--r-- 1 root root 23842 18. Dez 15:04 verification-transcript.log
+-rw-r--r-- 1 root root  9157 18. Dez 15:03 watchdog-test.log

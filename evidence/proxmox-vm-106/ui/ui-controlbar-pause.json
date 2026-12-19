@@ -1,0 +1,39 @@
+{
+  "name": "ui-controlbar-pause",
+  "checks": {
+    "before": {
+      "paused": false,
+      "enabled": true,
+      "showPauseDialog": true
+    },
+    "precondition": {
+      "paused": false,
+      "enabled": true,
+      "showPauseDialog": true
+    },
+    "dialogText": "Pause function for this device This will pause the eBlocker for this device and close the ControlBar. The eBlocker dashboard will be opened in a separate browser tab. From the dashboard, you can extend or end the pause at any time, as well as control other eBlocker functions. Do not show again CANCEL ACTIVATE PAUSE",
+    "doNotShowAgainInitially": false,
+    "welcomeDialog": "Welcome to the eBlocker Dashboard The eBlocker Dashboard gives you a quick overview of how the eBlocker is protecting you while you use this device. You can also use the dashboard to adapt the protect",
+    "popupUrl": "https://10.0.17.90:3443/dashboard/#!/main?anchor=PAUSE",
+    "afterPause": {
+      "paused": true,
+      "enabled": false
+    },
+    "pausedText": "Dashboard for Proxmox Server Solutions GmbH (No. 2) Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:52 15:08 15:24 15:40 15:52 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.17.90 Gateway: 10.0.17.254 This device: 10.0.17.83 + 1 ADDRESS OPEN SETTINGS Blocker Statistics (total) Blocker statistics since Dec 19, 2026 for all devices Total requests 0 Total blocked 0 Trackers 0 Ads 0 Parental ",
+    "afterStop": {
+      "paused": false,
+      "enabled": true
+    },
+    "afterText": "Dashboard for Proxmox Server Solutions GmbH (No. 2) Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:52 15:08 15:24 15:40 15:52 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.17.90 Gateway: 10.0.17.254 This device: 10.0.17.83 + 1 ADDRESS OPEN SETTINGS Blocker Statistics (total) Blocker statistics since Dec 19, 2026 for all devices Total requests 0 Total blocked 0 Trackers 0 Ads 0 Parental ",
+    "pauseReqs": [
+      "200 GET /api/device/pauseStatus",
+      "200 POST /api/device/pause",
+      "200 GET /api/device/pause/device:bc24116fd8d3",
+      "200 GET /api/device/pause/device:bc24116fd8d3",
+      "200 PUT /api/device/pause/device:bc24116fd8d3"
+    ],
+    "pass": true
+  },
+  "errors": [],
+  "errorsAll": []
+}

@@ -1,0 +1,94 @@
+From fe4bb9884404458f2eebfc1837476a9eb35477c0 Mon Sep 17 00:00:00 2001
+From: OpenCode <opencode@local>
+Date: Sat, 19 Dec 2026 16:51:50 +0100
+Subject: [PATCH] Raise JSONCryptoHandler read limit for large encrypted filter
+ caches
+
+---
+ pom.xml                                       |  2 +-
+ .../crypto/json/JSONCryptoHandler.java        | 14 ++++++++++-
+ .../crypto/json/JSONCryptoHandlerTest.java    | 24 +++++++++++++++++++
+ 3 files changed, 38 insertions(+), 2 deletions(-)
+
+diff --git a/pom.xml b/pom.xml
+index d8341fc..185e0f3 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -10,7 +10,7 @@
+     <name>eBlocker - Crypto Library</name>
+ 
+     <artifactId>eblocker-crypto</artifactId>
+-    <version>2.9.7</version>
++    <version>2.9.8</version>
+ 
+     <repositories>
+         <repository>
+diff --git a/src/main/java/org/eblocker/crypto/json/JSONCryptoHandler.java b/src/main/java/org/eblocker/crypto/json/JSONCryptoHandler.java
+index 971d8b8..1adb16c 100644
+--- a/src/main/java/org/eblocker/crypto/json/JSONCryptoHandler.java
++++ b/src/main/java/org/eblocker/crypto/json/JSONCryptoHandler.java
+@@ -19,13 +19,25 @@ package org.eblocker.crypto.json;
+ import org.eblocker.crypto.CryptoException;
+ import org.eblocker.crypto.CryptoService;
+ import org.eblocker.crypto.EncryptedData;
++import com.fasterxml.jackson.core.StreamReadConstraints;
+ import com.fasterxml.jackson.databind.ObjectMapper;
+ 
+ import java.io.*;
+ 
+ public class JSONCryptoHandler {
+ 
+-    private static final ObjectMapper mapper = new ObjectMapper();
++    private static final ObjectMapper mapper = createMapper();
++
++    private static ObjectMapper createMapper() {
++        ObjectMapper objectMapper = new ObjectMapper();
++        // Filter list caches (e.g. EasyList/EasyPrivacy) can produce encrypted
++        // JSON payloads whose base64 "v" string exceeds Jackson's default
++        // 20 MB string limit. This mapper only handles trusted internal data.
++        objectMapper.getFactory().setStreamReadConstraints(StreamReadConstraints.builder()
++                .maxStringLength(Integer.MAX_VALUE)
++                .build());
++        return objectMapper;
++    }
+ 
+     private JSONCryptoHandler() {
+     }
+diff --git a/src/test/java/org/eblocker/crypto/json/JSONCryptoHandlerTest.java b/src/test/java/org/eblocker/crypto/json/JSONCryptoHandlerTest.java
+index 0ba82d2..40ee175 100644
+--- a/src/test/java/org/eblocker/crypto/json/JSONCryptoHandlerTest.java
++++ b/src/test/java/org/eblocker/crypto/json/JSONCryptoHandlerTest.java
+@@ -60,6 +60,30 @@ class JSONCryptoHandlerTest {
+         assertEquals(entity.getWhen(), entity2.getWhen());
+     }
+ 
++    @Test
++    void testLargePayloadOverStreamReadLimit() throws IOException, CryptoException {
++        Path tmp = Files.createTempFile("encrypted-large.", ".data");
++        if (Files.exists(tmp)) {
++            Files.delete(tmp);
++        }
++        SystemKey systemKey = new SystemKey(tmp.toString());
++        CryptoService cryptoService = CryptoServiceFactory.getInstance().setKey(systemKey.get()).build();
++
++        String largeValue = "x".repeat(16 * 1024 * 1024);
++        TestEntity entity = new TestEntity(largeValue, 4711, new Date());
++
++        ByteArrayOutputStream out = new ByteArrayOutputStream();
++        JSONCryptoHandler.encrypt(entity, cryptoService, out);
++        assertTrue(out.size() > 20_000_000, "encrypted payload should exceed Jackson's default 20 MB string limit");
++
++        ByteArrayInputStream in = new ByteArrayInputStream(out.toByteArray());
++        TestEntity entity2 = JSONCryptoHandler.decrypt(TestEntity.class, cryptoService, in);
++
++        assertNotNull(entity2);
++        assertEquals(entity.getWhat(), entity2.getWhat());
++        assertEquals(entity.getHowmuch(), entity2.getHowmuch());
++    }
++
+     @Test
+     void testConstructorIsPrivate() throws Exception {
+         Constructor<JSONCryptoHandler> constructor = JSONCryptoHandler.class.getDeclaredConstructor();
+-- 
+2.47.3
+

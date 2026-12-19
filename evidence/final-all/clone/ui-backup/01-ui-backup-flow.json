@@ -1,0 +1,105 @@
+{
+  "base": "http://127.0.0.1:33100",
+  "checks": [
+    {
+      "name": "export dialog rejects empty password",
+      "ok": true,
+      "detail": "Enter new password"
+    },
+    {
+      "name": "export dialog has two password fields",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "export dialog produced downloadable .eblcfg",
+      "ok": true,
+      "detail": "eblocker-config-2026-12-18.eblcfg"
+    },
+    {
+      "name": "tampered v7 shows integrity error",
+      "ok": true,
+      "detail": "The backup file failed its integrity check and may have been modified or corrupted."
+    },
+    {
+      "name": "v7 includeKeys default checked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v7 password field visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v7 password mandatory initially",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v7 password visible with includeKeys unchecked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v7 password still mandatory with includeKeys unchecked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v7 import reached reboot step",
+      "ok": true,
+      "detail": "The settings have been restored\n\nTo apply the settings, eBlocker must be rebooted."
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no unexpected console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "only expected HTTP 400 for tampered verify",
+      "ok": true,
+      "detail": "[\"400 POST /api/configbackup/verify\"]"
+    }
+  ],
+  "steps": {
+    "exportEmptyError": "Enter new password",
+    "exportDownload": "eblocker-config-2026-12-18.eblcfg",
+    "tamperError": "The backup file failed its integrity check and may have been modified or corrupted.",
+    "verifyV7Text": "The settings from the backup file were verified and can now be imported.",
+    "importV7Text": "The settings have been restored\n\nTo apply the settings, eBlocker must be rebooted."
+  },
+  "observed": {
+    "pageErrors": [],
+    "consoleErrors": [
+      "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+      "eBlocker settings: Error verifying configuration backup ApiError: Request failed with status 400 (Bad Request)\n    at bh.request (http://127.0.0.1:33100/settings/assets/index-CS2oEYIw.js:50:7256)\n    at async bh.request (http://127.0.0.1:33100/settings/assets/index-CS2oEYIw.js:50:42025)\n    at async ie (http://127.0.0.1:33100/settings/assets/index-CS2oEYIw.js:66:20169)"
+    ],
+    "cspErrors": [],
+    "assetErrors": [],
+    "httpErrors": [
+      "400 POST /api/configbackup/verify"
+    ]
+  },
+  "expectedConsoleErrors": [
+    "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "eBlocker settings: Error verifying configuration backup ApiError: Request failed with status 400 (Bad Request)\n    at bh.request (http://127.0.0.1:33100/settings/assets/index-CS2oEYIw.js:50:7256)\n    at async bh.request (http://127.0.0.1:33100/settings/assets/index-CS2oEYIw.js:50:42025)\n    at async ie (http://127.0.0.1:33100/settings/assets/index-CS2oEYIw.js:66:20169)"
+  ],
+  "ok": true,
+  "checksCount": 15
+}

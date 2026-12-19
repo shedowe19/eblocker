@@ -1,0 +1,258 @@
+{
+  "checks": [
+    {
+      "name": "export dialog opened",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "export dialog rejects empty password",
+      "ok": true,
+      "detail": "Enter new password"
+    },
+    {
+      "name": "export dialog has two password fields",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "export dialog created downloadable backup",
+      "ok": true,
+      "detail": "eblocker-config-2026-12-18.eblcfg"
+    },
+    {
+      "name": "export response reference text visible",
+      "ok": true,
+      "detail": "Save Settings\nCreate Backup\nDownload\n\nSave the backup file below.\n\nTransferring backup file...\n\nFile name:: eblocker-config-2026-12-18.eblcfg\n\nCANCEL\nSAVE BACKUP"
+    },
+    {
+      "name": "v6 includeKeys default checked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v6 password field visible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v6 password mandatory initially",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v6 password field still visible when includeKeys unchecked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v6 password still mandatory when includeKeys unchecked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v6 import reached reboot step",
+      "ok": true,
+      "detail": "The settings have been restored\n\nTo apply the settings, eBlocker must be rebooted."
+    },
+    {
+      "name": "tampered v6 English integrity message",
+      "ok": true,
+      "detail": "The backup file failed its integrity check and may have been modified or corrupted."
+    },
+    {
+      "name": "legacy warning shown",
+      "ok": true,
+      "detail": "This backup uses an old format and is not cryptographically authenticated. Only continue if you trust the source of this file.\n\nI understand that this legacy backup is not authenticated and want to continue."
+    },
+    {
+      "name": "legacy verify disabled before confirmation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy verify enabled after confirmation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy verify succeeded after confirmation",
+      "ok": true,
+      "detail": "The settings from the backup file were verified and can now be imported."
+    },
+    {
+      "name": "tampered v6 German integrity message",
+      "ok": true,
+      "detail": "Die Integritätsprüfung der Sicherungsdatei ist fehlgeschlagen. Die Datei wurde möglicherweise verändert oder ist beschädigt."
+    },
+    {
+      "name": "export: no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "export: no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "export: no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "export: no unexpected console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "import-v6: no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "import-v6: no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "import-v6: no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "import-v6: no unexpected console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-en: no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-en: no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-en: no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-en: no unexpected console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "legacy-v5: no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "legacy-v5: no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "legacy-v5: no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "legacy-v5: no unexpected console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-de: no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-de: no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-de: no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "tamper-de: no unexpected console errors",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "steps": {
+    "exportEmptyError": "Enter new password",
+    "exportDownload": "eblocker-config-2026-12-18.eblcfg",
+    "includeKeysFalseWarning": "checkbox",
+    "verifyV6Text": "The settings from the backup file were verified and can now be imported.",
+    "importV6Text": "The settings have been restored\n\nTo apply the settings, eBlocker must be rebooted.",
+    "tamperErrorEn": "The backup file failed its integrity check and may have been modified or corrupted.",
+    "legacyWarning": "This backup uses an old format and is not cryptographically authenticated. Only continue if you trust the source of this file.\n\nI understand that this legacy backup is not authenticated and want to continue.",
+    "legacyVerifyText": "The settings from the backup file were verified and can now be imported.",
+    "tamperErrorDe": "Die Integritätsprüfung der Sicherungsdatei ist fehlgeschlagen. Die Datei wurde möglicherweise verändert oder ist beschädigt."
+  },
+  "observed": {
+    "export": {
+      "pageErrors": [],
+      "consoleErrors": [],
+      "assetErrors": [],
+      "cspErrors": []
+    },
+    "import-v6": {
+      "pageErrors": [],
+      "consoleErrors": [],
+      "assetErrors": [],
+      "cspErrors": []
+    },
+    "tamper-en": {
+      "pageErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+        "eBlocker settings: Error verifying configuration backup ApiError: Request failed with status 400 (Bad Request)\n    at bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:7256)\n    at async bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:42025)\n    at async ie (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:66:20167)"
+      ],
+      "assetErrors": [],
+      "cspErrors": []
+    },
+    "legacy-v5": {
+      "pageErrors": [],
+      "consoleErrors": [],
+      "assetErrors": [],
+      "cspErrors": []
+    },
+    "tamper-de": {
+      "pageErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+        "eBlocker settings: Error verifying configuration backup ApiError: Request failed with status 400 (Bad Request)\n    at bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:7256)\n    at async bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:42025)\n    at async ie (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:66:20167)"
+      ],
+      "assetErrors": [],
+      "cspErrors": []
+    }
+  },
+  "expectedConsoleErrors": [
+    {
+      "label": "tamper-en",
+      "line": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    },
+    {
+      "label": "tamper-en",
+      "line": "eBlocker settings: Error verifying configuration backup ApiError: Request failed with status 400 (Bad Request)\n    at bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:7256)\n    at async bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:42025)\n    at async ie (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:66:20167)"
+    },
+    {
+      "label": "tamper-de",
+      "line": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    },
+    {
+      "label": "tamper-de",
+      "line": "eBlocker settings: Error verifying configuration backup ApiError: Request failed with status 400 (Bad Request)\n    at bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:7256)\n    at async bh.request (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:50:42025)\n    at async ie (http://127.0.0.1:33100/settings/assets/index-Dbne4JVd.js:66:20167)"
+    }
+  ],
+  "ok": true,
+  "checksCount": 37
+}

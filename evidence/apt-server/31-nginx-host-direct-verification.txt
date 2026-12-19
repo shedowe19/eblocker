@@ -1,0 +1,25 @@
+=== timestamp ===
+2026-12-18T19:46:22+01:00
+=== host direct 10.0.17.83:18090 /eblocker ===
+HTTP/1.1 200 OK
+Server: nginx/1.31.11
+Date: Fri, 18 Dec 2026 18:46:22 GMT
+Content-Type: text/html; charset=utf-8
+Transfer-Encoding: chunked
+Connection: keep-alive
+
+HTTP/1.1 302 Moved Temporarily
+Server: nginx/1.31.11
+Date: Fri, 18 Dec 2026 18:46:22 GMT
+Content-Type: text/html
+Content-Length: 146
+Connection: keep-alive
+listing_code=200 inrelease_code=200
+inrelease_code=200
+gpg_code=200
+<a href="dists/">dists/</a>                                             18-Dec-2026 18:45       -
+<a href="pool/">pool/</a>                                              18-Dec-2026 18:45       -
+<a href="eblocker-apt.asc">eblocker-apt.asc</a>                                   18-Dec-2026 18:45    1696
+<a href="eblocker-apt.gpg">eblocker-apt.gpg</a>                                   18-Dec-2026 18:45    1192
+=== host direct / follow redirect ===
+listing_via_root_code=200

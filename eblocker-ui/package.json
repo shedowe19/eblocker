@@ -1,0 +1,52 @@
+{
+    "name": "eblocker-ui",
+    "description": "eBlocker UI",
+    "version": "4.1.2",
+    "scripts": {
+        "init": "npm install",
+        "test": "npm run test:vue",
+        "test:vue": "vitest run --config vitest.config.mts",
+        "build:vue": "npm run build:vue:setup && npm run build:vue:advice && npm run build:vue:controlbar && npm run build:vue:dashboard && npm run build:vue:settings",
+        "build:vue:setup": "vite build --config vite.setup.config.mts",
+        "build:vue:advice": "vite build --config vite.advice.config.mts",
+        "build:vue:controlbar": "vite build --config vite.controlbar.config.mts",
+        "build:vue:dashboard": "vite build --config vite.dashboard.config.mts",
+        "build:vue:settings": "vite build --config vite.settings.config.mts",
+        "typecheck:vue": "vue-tsc --noEmit -p tsconfig.json",
+        "test:e2e": "node e2e/run.mjs",
+        "test:e2e:test-device": "node e2e/run.mjs --netns-container eblocker-test-device --expected-tv 2",
+        "dev:vue:setup": "vite --config vite.setup.config.mts",
+        "dev:vue:advice": "vite --config vite.advice.config.mts",
+        "dev:vue:controlbar": "vite --config vite.controlbar.config.mts",
+        "dev:vue:dashboard": "vite --config vite.dashboard.config.mts",
+        "dev:vue:settings": "vite --config vite.settings.config.mts"
+    },
+    "dependencies": {
+        "moment": "2.31.0",
+        "vue": "3.5.47"
+    },
+    "devDependencies": {
+        "@types/node": "24.19.5",
+        "@vitejs/plugin-vue": "6.1.2",
+        "@vue/test-utils": "2.6.0",
+        "jsdom": "31.3.0",
+        "playwright-core": "1.61.1",
+        "typescript": "5.9.3",
+        "vite": "8.4.4",
+        "vitest": "5.1.2",
+        "vue-tsc": "3.4.3"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git@github.com:eblocker/eblocker.git"
+    },
+    "license": "EUPL-1.2",
+    "homepage": "https://eblocker.org",
+    "authors": "eBlocker Open Source UG",
+    "private": true,
+    "overrides": {
+        "editorconfig": "4.0.3",
+        "glob": "15.0.8",
+        "minimatch": "11.0.18"
+    }
+}

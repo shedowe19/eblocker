@@ -1,0 +1,137 @@
+#!/bin/sh
+#
+# Copyright 2020 eBlocker Open Source UG (haftungsbeschraenkt)
+#
+# Licensed under the EUPL, Version 1.2 or - as soon they will be
+# approved by the European Commission - subsequent versions of the EUPL
+# (the "License"); You may not use this work except in compliance with
+# the License. You may obtain a copy of the License at:
+#
+#   https://joinup.ec.europa.eu/page/eupl-text-11-12
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" basis,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+# implied. See the License for the specific language governing
+# permissions and limitations under the License.
+#
+
+set -e
+
+divert_dhcp_defaults() {
+    # Add diversion of defaults for isc-dhcp-server
+    DHCP_DEFAULTS=/etc/default/isc-dhcp-server
+
+    if [ "$(dpkg-divert --listpackage "$DHCP_DEFAULTS" 2>/dev/null || true)" != "eblocker-icapserver" ]; then
+        dpkg-divert --add --package eblocker-icapserver --rename --divert "$DHCP_DEFAULTS.distrib" "$DHCP_DEFAULTS"
+    fi
+    if [ ! -e "$DHCP_DEFAULTS" ] || [ -L "$DHCP_DEFAULTS" ]; then
+        ln -sf "$DHCP_DEFAULTS.site" "$DHCP_DEFAULTS"
+    fi
+}
+
+add_user_to_group() {
+    user="$1"
+    group="$2"
+    if ! id -nG "$user" 2>/dev/null | tr ' ' '\n' | grep -qx "$group"; then
+        adduser "$user" "$group"
+    fi
+}
+
+ensure_key_permissions() {
+    KEYDIR=/opt/eblocker-icap/keys
+    [ -d "$KEYDIR" ] || return 0
+
+    # keys/ is traversable for the proxy group (Squid and certvalidatord), not world-readable
+    chown icapd:proxy "$KEYDIR"
+    chmod 750 "$KEYDIR"
+
+    # keys/ssl keeps CA/server key material group-readable for Squid and certvalidator
+    if [ -d "$KEYDIR/ssl" ]; then
+        chown -R icapd:proxy "$KEYDIR/ssl"
+        find "$KEYDIR/ssl" -type d -exec chmod 2750 {} +
+        find "$KEYDIR/ssl" -type f -exec chmod 640 {} +
+    fi
+
+    # Mobile VPN key material is only used by icapd and root
+    if [ -d "$KEYDIR/mobile" ]; then
+        chown -R icapd:icapd "$KEYDIR/mobile"
+        find "$KEYDIR/mobile" -type d -exec chmod 700 {} +
+        find "$KEYDIR/mobile" -type f -exec chmod 600 {} +
+    fi
+
+    # Per-install keystore/truststore secrets are group-readable by proxy so certvalidatord can read them.
+    if [ -f "$KEYDIR/keystore-secrets.properties" ]; then
+        chown icapd:proxy "$KEYDIR/keystore-secrets.properties" 2>/dev/null || true
+        chmod 640 "$KEYDIR/keystore-secrets.properties" 2>/dev/null || true
+    fi
+
+    # Other secrets directly in keys/ (e.g. systemkey.properties, license keys) stay owner-only
+    find "$KEYDIR" -maxdepth 1 -type f ! -name 'keystore-secrets.properties' \
+        -exec chown icapd:icapd {} + -exec chmod 600 {} +
+}
+
+if [ "$1" = configure ]; then
+
+    systemctl daemon-reload
+
+    # Install services:
+    systemctl enable eblocker-reset
+    systemctl enable icapserver
+
+    # Install network configuration import service
+    systemctl enable eblocker-network-config-import
+
+    # Show newest release message in all sessions (again)
+    redis-cli del MessageContainer:42 || true
+
+    # Show newest patch release message in all sessions (again)
+    redis-cli del MessageContainer:43 || true
+
+    # Show splash screen in settings (again)
+    redis-cli del showSplashScreen || true
+
+    # Install sysstat
+    echo 'ENABLED="true"' > /etc/default/sysstat
+
+    # add icapd user to group proxy to allow reading of squid's cache.log
+    add_user_to_group icapd proxy
+
+    # add icapd user to group redis to allow reading of redis' backup files
+    add_user_to_group icapd redis
+
+    ensure_key_permissions
+
+    # Generate per-install keystore/truststore secrets and rekey existing JKS files idempotently.
+    # Runtime has no legacy password fallback; if migration cannot complete, services refuse to
+    # start with an actionable error instead of using shared passwords. Keep package configure
+    # successful so the admin can inspect logs/fix the affected keystore.
+    if [ -x /opt/eblocker-icap/scripts/migrate-keystore-secrets ]; then
+        if ! /opt/eblocker-icap/scripts/migrate-keystore-secrets; then
+            echo "WARNING: keystore secret migration did not complete; icapserver/certvalidator will refuse to start until this is resolved." >&2
+        fi
+    fi
+
+    # certvalidator runs as certvalidatord and reads keys/ssl/icapserver.jks
+    if getent passwd certvalidatord >/dev/null 2>&1 && getent group proxy >/dev/null 2>&1; then
+        add_user_to_group certvalidatord proxy
+        # Pick up the new supplementary group and any newly generated secrets file
+        systemctl restart certvalidator || true
+    fi
+
+    divert_dhcp_defaults
+
+    # Reboot or restart?
+    if systemctl status eblocker-updater >/dev/null 2>&1; then
+        echo "Service eblocker-updater is running. Requesting reboot."
+        # Signal to the eblocker-updater service that a reboot is required
+        # https://www.debian.org/doc/debian-policy/ch-opersys.html#signaling-that-a-reboot-is-required
+        touch /run/reboot-required
+    else
+        # Installed manually, just restart the icapserver:
+        echo "Service eblocker-updater is not running. Restarting icapserver."
+        systemctl restart icapserver
+    fi
+fi
+
+exit 0

@@ -1,0 +1,23 @@
+{
+  "checks": [
+    true,
+    true
+  ],
+  "errors": [],
+  "setup": {
+    "httpStatus": 200,
+    "hasProduct": true,
+    "hasFallback": true,
+    "text": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Plug-and-Play (automatic) eBlocker address: 10.0.2.15 Gateway address: 10.0.2.2 Address of this device: 10.0.2.50 eBlocker license: eBlocker Family Lifetime (Offline activation) DASHBOARD FOR THIS DEVICE SETTINGS"
+  },
+  "adminLicense": {
+    "httpStatus": 200,
+    "hasProduct": true,
+    "hasFallback": true,
+    "hasFeatures": true,
+    "hasFeaturesList": true,
+    "hasNoDashPlaceholder": true,
+    "text": "Help License Type eBlocker Family Activation Status Offline activated Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name eBlocker VM Activate a new eBlocker license ACTIVATE NEW LICENSE Reset activation Reset license activation and binding to this device RESET ACTIVATION"
+  },
+  "ok": true
+}

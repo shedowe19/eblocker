@@ -1,0 +1,115 @@
+2026-12-18T14:20:30.747Z start {"httpPort": 5000, "ifname": "ebupnp-r0", "listen": "192.168.77.1", "udn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:20:30.748Z ssdp {"ifindex": 71, "ifname": "ebupnp-r0", "listen": "192.168.77.1", "phase": "bind", "port": 1900}
+2026-12-18T14:20:30.748Z http-listening {"address": "192.168.77.1:5000"}
+2026-12-18T14:20:30.949Z ssdp {"ip": "192.168.77.1", "phase": "notify-alive"}
+2026-12-18T14:20:30.974Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:20:30.981Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:20:47.057Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:40673", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:20:47.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:20:47.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:20:47.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:20:47.058Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:40673", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:20:47.058Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:20:47.058Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:20:47.058Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:20:47.150Z http {"method": "GET", "path": "/rootDesc.xml", "peer": "192.168.77.10"}
+2026-12-18T14:20:47.163Z http {"method": "GET", "path": "/WANCommonInterfaceConfig.xml", "peer": "192.168.77.10"}
+2026-12-18T14:20:47.178Z http {"method": "GET", "path": "/WANIPConnection.xml", "peer": "192.168.77.10"}
+2026-12-18T14:20:47.557Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:40673", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:20:47.557Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:20:47.557Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:20:47.557Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:20:47.557Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:40673", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:20:47.557Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:20:47.557Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:20:47.557Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:20:48.057Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:40673", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:20:48.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:20:48.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:20:48.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:20:48.057Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:40673", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:20:48.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:20:48.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:20:48.057Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:40673", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:22:29.760Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:53179", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:22:29.760Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:22:29.760Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:22:29.760Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:22:29.760Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:53179", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:22:29.760Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:22:29.760Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:22:29.760Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:22:29.871Z http {"method": "GET", "path": "/rootDesc.xml", "peer": "192.168.77.10"}
+2026-12-18T14:22:29.894Z http {"method": "GET", "path": "/WANCommonInterfaceConfig.xml", "peer": "192.168.77.10"}
+2026-12-18T14:22:29.915Z http {"method": "GET", "path": "/WANIPConnection.xml", "peer": "192.168.77.10"}
+2026-12-18T14:22:30.258Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:53179", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:22:30.258Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:22:30.258Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:22:30.258Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:22:30.258Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:53179", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:22:30.259Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:22:30.259Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:22:30.259Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:22:30.759Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:53179", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:22:30.759Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:22:30.759Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:22:30.759Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:22:30.759Z ssdp {"man": "\"ssdp:discover\"", "mx": "3", "peer": "192.168.77.10:53179", "phase": "m-search", "st": "ssdp:all"}
+2026-12-18T14:22:30.759Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "upnp:rootdevice", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::upnp:rootdevice"}
+2026-12-18T14:22:30.759Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001::urn:schemas-upnp-org:device:InternetGatewayDevice:1"}
+2026-12-18T14:22:30.759Z ssdp {"location": "http://192.168.77.1:5000/rootDesc.xml", "phase": "response", "st": "uuid:eb0c1ab0-0000-4000-8000-000000000001", "to": "192.168.77.10:53179", "usn": "uuid:eb0c1ab0-0000-4000-8000-000000000001"}
+2026-12-18T14:22:35.388Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:22:49.311Z control {"cleared": true, "path": "/_lab/clear", "peer": "192.168.77.1"}
+2026-12-18T14:22:49.423Z http {"action": "AddPortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#AddPortMapping\""}
+2026-12-18T14:22:49.423Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.463Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:22:49.491Z control {"mode": "reject-delete", "path": "/_lab/mode", "peer": "192.168.77.1", "rejectCode": 501}
+2026-12-18T14:22:49.553Z http {"action": "DeletePortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#DeletePortMapping\""}
+2026-12-18T14:22:49.554Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 501, "errorDescription": "Action Failed", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.575Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:22:49.575Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "outputs": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.583Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:22:49.583Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "1"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.654Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:22:50.014Z control {"mode": "normal", "path": "/_lab/mode", "peer": "192.168.77.1", "rejectCode": 501}
+2026-12-18T14:22:50.025Z control {"deleted": true, "path": "/_lab/delete", "peer": "192.168.77.1", "port": "1194", "protocol": "UDP"}
+2026-12-18T14:22:55.037Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:00.047Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:05.057Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:10.066Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:15.084Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:20.093Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:25.102Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:30.111Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:35.120Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:40.129Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:45.139Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:50.148Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:23:55.157Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:00.167Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:05.176Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:10.185Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:15.195Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:20.204Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:25.214Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:30.223Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:30.586Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:24:30.586Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:30.594Z http {"action": "AddPortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#AddPortMapping\""}
+2026-12-18T14:24:30.594Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:35.233Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:35.247Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:35.284Z http {"action": "DeletePortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#DeletePortMapping\""}
+2026-12-18T14:24:35.284Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:35.298Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:41.572Z control {"cleared": true, "path": "/_lab/clear", "peer": "192.168.77.1"}
+2026-12-18T14:24:41.582Z http {"action": "AddPortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#AddPortMapping\""}
+2026-12-18T14:24:41.582Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:41.595Z control {"deleted": true, "path": "/_lab/delete", "peer": "192.168.77.1", "port": "1194", "protocol": "UDP"}
+2026-12-18T14:24:41.606Z control {"mode": "reject-delete", "path": "/_lab/mode", "peer": "192.168.77.1", "rejectCode": 501}
+2026-12-18T14:24:41.636Z http {"action": "DeletePortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#DeletePortMapping\""}
+2026-12-18T14:24:41.636Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 501, "errorDescription": "Action Failed", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:41.639Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:24:41.639Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:41.653Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+2026-12-18T14:24:41.666Z control {"cleared": true, "path": "/_lab/clear", "peer": "192.168.77.1"}

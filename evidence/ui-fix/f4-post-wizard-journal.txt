@@ -1,0 +1,17 @@
+--- services
+active
+active
+active
+active
+active
+--- failed
+--- journal matches
+0
+--- journal tail
+Dec 18 15:36:12 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.
+Dec 18 15:36:44 eblocker-vm systemd[1]: Stopping icapserver.service - eBlocker ICAP server...
+Dec 18 15:36:47 eblocker-vm systemd[1]: icapserver.service: Main process exited, code=exited, status=143/n/a
+Dec 18 15:36:47 eblocker-vm systemd[1]: icapserver.service: Failed with result 'exit-code'.
+Dec 18 15:36:47 eblocker-vm systemd[1]: Stopped icapserver.service - eBlocker ICAP server.
+Dec 18 15:36:47 eblocker-vm systemd[1]: icapserver.service: Consumed 8.400s CPU time.
+Dec 18 15:36:47 eblocker-vm systemd[1]: Started icapserver.service - eBlocker ICAP server.

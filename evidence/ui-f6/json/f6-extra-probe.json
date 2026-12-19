@@ -1,0 +1,112 @@
+{
+  "startedAt": "2026-12-18T16:09:48.644Z",
+  "mobile390": {
+    "adviceNotificationClose": {
+      "width": 44,
+      "height": 44,
+      "display": "flex",
+      "padding": "0px"
+    },
+    "settingsToolbar": {
+      "title": {
+        "width": 185,
+        "height": 20
+      },
+      "titleScrollWidth": 185,
+      "titleClientWidth": 185,
+      "titleText": "License & Update",
+      "titleWhiteSpace": "normal",
+      "titleOverflow": "visible",
+      "iconDisplay": "block",
+      "iconRect": {
+        "width": 35,
+        "height": 35
+      },
+      "brandDisplay": "none"
+    },
+    "httpsDashboardHttpLink": {
+      "width": 159,
+      "height": 44,
+      "display": "inline-flex",
+      "text": "load dashboard via HTTP"
+    }
+  },
+  "narrow320": {
+    "advice": {
+      "viewport": {
+        "width": 320,
+        "height": 700
+      },
+      "document": {
+        "scrollWidth": 320,
+        "clientWidth": 320
+      },
+      "horizontalOverflow": false,
+      "overflowElements": [],
+      "heading": {
+        "titleText": "- Welcome",
+        "lineCount": 1,
+        "titleRect": {
+          "x": 180,
+          "right": 266,
+          "width": 86,
+          "height": 22
+        },
+        "logoRect": {
+          "x": 29,
+          "right": 172,
+          "width": 143,
+          "height": 32
+        },
+        "frameRect": {
+          "x": 12,
+          "right": 308,
+          "width": 296,
+          "height": 491
+        },
+        "frameOverflow": {
+          "scrollWidth": 294,
+          "clientWidth": 294
+        }
+      }
+    },
+    "settings": {
+      "viewport": {
+        "width": 320,
+        "height": 700
+      },
+      "document": {
+        "scrollWidth": 320,
+        "clientWidth": 320
+      },
+      "horizontalOverflow": false,
+      "overflowElements": [],
+      "toolbar": {
+        "titleText": "License & Update",
+        "rect": {
+          "x": 99,
+          "right": 214,
+          "width": 115,
+          "height": 40
+        },
+        "clientWidth": 115,
+        "scrollWidth": 115,
+        "clientHeight": 40,
+        "scrollHeight": 40
+      }
+    },
+    "dashboard": {
+      "viewport": {
+        "width": 320,
+        "height": 700
+      },
+      "document": {
+        "scrollWidth": 320,
+        "clientWidth": 320
+      },
+      "horizontalOverflow": false,
+      "overflowElements": []
+    }
+  },
+  "finishedAt": "2026-12-18T16:09:58.200Z"
+}

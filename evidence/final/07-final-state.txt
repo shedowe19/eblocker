@@ -1,0 +1,96 @@
+timestamp 2026-12-18T15:47:34+0100
+boot_id c8b7e3d2-6219-4e34-8481-acaf48203c36
+uptime_s 4550
+packages:
+eblocker-baseconfig 4.1.2 install ok installed
+eblocker-certificate-validator 4.1.2 install ok installed
+eblocker-coredns 0.9-3 install ok installed
+eblocker-dns  unknown ok not-installed
+eblocker-icapserver 4.1.2 install ok installed
+eblocker-network-tools 2.4.4 install ok installed
+eblocker-squid 7.2-2 install ok installed
+eblocker-squid-common 7.2-2 install ok installed
+eblocker-ui 4.1.2 install ok installed
+jar_file: /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218144426_all.jar
+jar_sha256: 945b661c64cf7b9e81bc8d7a5750082c7947c9d8f32de8853ee35bf04f740125  /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218144426_all.jar
+units:
+  icapserver 0 0 active running
+  squid 0 0 active running
+  certvalidator 0 0 active running
+  redis-server 0 0 active running
+  eblocker-coredns 0 0 active running
+  arpread 0 0 active running
+  arpwrite 0 0 active running
+  tor@eblocker 0 0 active running
+  networking 0 0 active exited
+  ssh 0 0 active running
+failed_units: 
+ports:
+LISTEN 0      511             127.0.0.1:6379       0.0.0.0:*    users:...
+LISTEN 0      128               0.0.0.0:22         0.0.0.0:*    users:...
+LISTEN 0      4096            127.0.0.1:9051       0.0.0.0:*    users:...
+LISTEN 0      511                 [::1]:6379          [::]:*    users:...
+LISTEN 0      50                      *:3000             *:*    users:...
+LISTEN 0      128                  [::]:22            [::]:*    users:...
+LISTEN 0      50     [::ffff:127.0.0.1]:7443             *:*    users:...
+LISTEN 0      256                     *:8080             *:*    users:...
+LISTEN 0      4096                    *:5300             *:*    users:...
+LISTEN 0      256                     *:3128             *:*    users:...
+LISTEN 0      256                     *:3130             *:*    users:...
+LISTEN 0      50                      *:3443             *:*    users:...
+redis: {"dbsize": "1015", "epoch": "2", "pw_exists": "0", "product": "{\"productId\":\"FAMLFT\",\"productName\":\"eBlocker Family Lifetime (Cube)\",\"productFeatures\":[\"WOL\",\"BAS\",\"PRO\",\"FAM\"]}"}
+hashes/perms:
+640 icapd:proxy 564 /opt/eblocker-icap/keys/keystore-secrets.properties
+600 icapd:icapd 65 /opt/eblocker-icap/keys/jwt-signing.key
+600 icapd:icapd 166 /opt/eblocker-icap/keys/systemkey.properties
+2750 icapd:proxy 4096 /opt/eblocker-icap/keys/ssl
+640 icapd:proxy 1200 /opt/eblocker-icap/keys/ssl/eblocker.cert
+640 icapd:proxy 2195 /opt/eblocker-icap/keys/ssl/eblocker.jks
+640 icapd:proxy 1704 /opt/eblocker-icap/keys/ssl/eblocker.key
+640 icapd:proxy 2360 /opt/eblocker-icap/keys/ssl/icapserver.jks
+640 icapd:proxy 2277 /opt/eblocker-icap/keys/ssl/parentControlRedirect.jks
+640 icapd:proxy 1884 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+600 icapd:icapd 13 /opt/eblocker-icap/keys/license.cert
+600 icapd:icapd 13 /opt/eblocker-icap/keys/license.key
+hashes:
+04d6de7cb2eaf6be0b52f4b5a9547ec4065eeb3198161810c1fdc9a72c406fb9  /opt/eblocker-icap/keys/keystore-secrets.properties
+e57f8204b1ee66b237a88c2592abe599e3ac7043fe6e9227548e4485af2fba58  /opt/eblocker-icap/keys/jwt-signing.key
+e9a3967cb5b8bbb607a2a02103dd3c5400ce4902814e8180ff14a175f1d82fb2  /opt/eblocker-icap/keys/systemkey.properties
+998893fb7a82558639d98888231e6cfa6563f5ee74d06eb36c1754c8395b3881  /opt/eblocker-icap/keys/ssl/eblocker.cert
+54f6ab799c92da3ae16a8bb490e385f4b91462a687e931a2aab49c121b762b31  /opt/eblocker-icap/keys/ssl/eblocker.jks
+a29422dacc7f33e55d3398ec0274c343cb583148832574f0932446c2aa689f59  /opt/eblocker-icap/keys/ssl/eblocker.key
+35b08fca984119e6834dd0d0b9ff59cab9e08880676e5ae03e77a8b87f21e0aa  /opt/eblocker-icap/keys/ssl/icapserver.jks
+61414410f4fd37ccad51cdc8b73ddc5716205a6594e77b17fd64c769f313aaa7  /opt/eblocker-icap/keys/ssl/parentControlRedirect.jks
+d70ffc4f583092bfa4387e644bfbac3657ea98088b56a4ecec2a9a6c9d7cf480  /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+f4dee573b2c3df57a3d21a0647763b3c42d3b57bd3b04d3e827f99c497477838  /opt/eblocker-icap/keys/license.cert
+f4dee573b2c3df57a3d21a0647763b3c42d3b57bd3b04d3e827f99c497477838  /opt/eblocker-icap/keys/license.key
+htdocs_assets:
+count=20
+combined_sha256=3a0454b0e5fcbefde520ce56ba1f1e62c0c8c597c6cfb844120db824de8cab59
+advice/assets/index-DAT6lAXF.js 657464
+advice/assets/index-DAT6lAXF.js.gz 197720
+advice/assets/index-rU0IRsOk.css 7873
+advice/assets/index-rU0IRsOk.css.gz 2103
+controlbar/assets/index-CI2WTm3B.css 19923
+controlbar/assets/index-CI2WTm3B.css.gz 4372
+controlbar/assets/index-DpVOf7-E.js 733198
+controlbar/assets/index-DpVOf7-E.js.gz 216277
+dashboard/assets/index-BsqaLEOc.js 940483
+dashboard/assets/index-BsqaLEOc.js.gz 259991
+dashboard/assets/index-ipnuxsN5.css 31428
+dashboard/assets/index-ipnuxsN5.css.gz 6637
+settings/assets/index-UDph1k79.js 1333612
+settings/assets/index-UDph1k79.js.gz 322749
+settings/assets/index-lLi0346q.css 17066
+settings/assets/index-lLi0346q.css.gz 4072
+setup/assets/index-BSuiu_i1.js 654389
+setup/assets/index-BSuiu_i1.js.gz 196000
+setup/assets/index-Cle7TA8R.css 7795
+setup/assets/index-Cle7TA8R.css.gz 2276
+http_settings: 200
+https_settings: 200
+token_endpoint: 200 passwordRequired= False claims= {"acx": "ADMINCONSOLE", "aut": true, "tv": 2}
+setup_info: 200 {"registrationAvailable": true, "setupRequired": false}
+registration: 200 {"deviceId": "7dd19d90f076e64f7db636f9604a6f216d3eb59ac89f5d5e29bebc134fc1b9c0", "deviceName": "eBlocker VM", "licenseAboutToExpire": false, "licenseLifetime": false, "licenseType": "NONE", "needsConfirmation": false, "productInfo": {"productFeatures": ["WOL", "BAS", "PRO", "FAM"], "productId": "FAMLFT", "productName": "eBlocker Family Lifetime (Cube)"}, "registrationState": "OK_UNREGISTERED"}
+ssl_status: 200 true
+devices: 200 count= 5 matched= [{"id": "device:a1b2c3d4e5f7", "ipAddresses": ["10.0.2.50"], "name": "VM Test Device", "sslEnabled": true}]

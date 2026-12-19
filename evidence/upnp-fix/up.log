@@ -1,0 +1,8 @@
+Created overlay /var/lib/eblocker-vm/labs/upnp-fix/disk.qcow2
+Started dnsmasq and UPnP IGD emulator in namespace ebupnp-router
+Lab VM started (pid 1078048)
+  SSH:  upnp-lab.sh ssh   (eblocker@192.168.77.10)
+  HTTP: http://192.168.77.10:3000/   HTTPS: https://192.168.77.10:3443/
+  IGD:  http://192.168.77.1:5000/rootDesc.xml (inside ebupnp-router)
+  Logs: /var/lib/eblocker-vm/labs/upnp-fix/logs/
+SSH is ready

@@ -1,0 +1,412 @@
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] eBlocker - Dependencies                                            [pom]
+[INFO] eBlocker - ICAP-Server                                             [jar]
+[INFO] eBlocker - Basic Configuration                                     [jar]
+[INFO] eBlocker - Certificate Validator for Squid                         [jar]
+[INFO] eBlocker - UI                                                      [pom]
+[INFO] eBlocker - Aggregator                                              [pom]
+[INFO] 
+[INFO] --------------------< org.eblocker:eblocker-parent >--------------------
+[INFO] Building eBlocker - Dependencies 4.1.2                             [1/6]
+[INFO]   from eblocker-parent/pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ eblocker-parent ---
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-parent ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.version.RequireMavenVersion passed
+[INFO] Rule 1: org.apache.maven.enforcer.rules.version.RequireJavaVersion passed
+[INFO] 
+[INFO] ------------------< org.eblocker:eblocker-icapserver >------------------
+[INFO] Building eBlocker - ICAP-Server 4.1.2                              [2/6]
+[INFO]   from eblocker-icapserver/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[WARNING] Could not transfer metadata org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-api/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-api/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ eblocker-icapserver ---
+[INFO] Deleting /tmp/opencode/eblocker/eblocker-icapserver/target
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-icapserver ---
+[INFO] 
+[INFO] --- minify:1.7.6:minify (default-minify) @ eblocker-icapserver ---
+[INFO] Starting CSS task:
+[INFO] Skipping the merge step...
+[INFO] Creating the minified file [controlbar-inlay.min.css].
+[INFO] Uncompressed size: 2213 bytes.
+[INFO] Compressed size: 1435 bytes minified (544 bytes gzipped).
+[INFO] 
+[INFO] Starting JavaScript task:
+[INFO] Skipping the merge step...
+[INFO] Creating the minified file [controlbar-inlay.min.js].
+[INFO] Uncompressed size: 11883 bytes.
+[INFO] Compressed size: 5208 bytes minified (1489 bytes gzipped).
+[INFO] Creating the minified file [ssl-test.min.js].
+[INFO] Uncompressed size: 1711 bytes.
+[INFO] Compressed size: 412 bytes minified (256 bytes gzipped).
+[INFO] 
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ eblocker-icapserver ---
+[INFO] Copying 51 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ eblocker-icapserver ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 926 source files with javac [debug release 17] to target/classes
+[WARNING] /tmp/opencode/eblocker/eblocker-icapserver/src/main/java/org/eblocker/server/http/web/serialization/JsonHttpSerializer.java:[112,11] Nicht erreichbare Catch-Klausel
+  Ausgelöster Typ com.fasterxml.jackson.core.JsonProcessingException wurde bereits abgefangen
+[WARNING] /tmp/opencode/eblocker/eblocker-icapserver/src/main/java/org/eblocker/server/http/controller/impl/TransactionRecorderControllerImpl.java:[104,37] Nicht-varargs-Aufruf von varargs-Methode mit ungenauem Argumenttyp für den letzten Parameter.
+  Führen Sie für einen varargs-Aufruf eine Umwandlung mit Cast in java.lang.Object aus
+  Führen Sie für einen Nicht-varargs-Aufruf eine Umwandlung mit Cast in java.lang.Object[] aus, um diese Warnung zu unterdrücken
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/main/java/org/eblocker/server/common/scheduler/ProblematicRouterDetectionScheduler.java: Einige Eingabedateien verwenden oder überschreiben eine veraltete API.
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/main/java/org/eblocker/server/common/scheduler/ProblematicRouterDetectionScheduler.java: Wiederholen Sie die Kompilierung mit -Xlint:deprecation, um Details zu erhalten.
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/main/java/org/eblocker/server/common/blacklist/DomainFilterLoader.java: Einige Eingabedateien verwenden nicht geprüfte oder unsichere Vorgänge.
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/main/java/org/eblocker/server/common/blacklist/DomainFilterLoader.java: Wiederholen Sie die Kompilierung mit -Xlint:unchecked, um Details zu erhalten.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ eblocker-icapserver ---
+[INFO] Copying 168 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ eblocker-icapserver ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 435 source files with javac [debug release 17] to target/test-classes
+[INFO] Die Annotationsverarbeitung ist aktiviert, da mindestens ein Prozessor im
+  Classpath gefunden wurde. In einem zukünftigen Release von javac kann die Annotationsverarbeitung deaktiviert werden,
+  es sei denn, mindestens ein Prozessor ist namentlich angegeben (-processor), oder ein Suchpfad
+  ist angegeben (--processor-path, --processor-module-path), oder die Annotationsverarbeitung
+  wurde explizit aktiviert (-proc:only, -proc:full).
+  Verwenden Sie "-Xlint:-options", um diese Meldung zu unterdrücken.
+  Verwenden Sie "-proc:none", um die Annotationsverarbeitung zu deaktivieren.
+[WARNING] /tmp/opencode/eblocker/eblocker-icapserver/src/test/java/org/eblocker/server/common/openvpn/OpenVpnClientTest.java:[393,33] Integer(int) in java.lang.Integer ist veraltet und wurde zum Entfernen markiert
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/test/java/org/eblocker/server/common/EmbeddedRedisTestBase.java: Einige Eingabedateien verwenden oder überschreiben eine veraltete API.
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/test/java/org/eblocker/server/common/EmbeddedRedisTestBase.java: Wiederholen Sie die Kompilierung mit -Xlint:deprecation, um Details zu erhalten.
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/test/java/org/eblocker/server/common/blacklist/BloomDomainFilterTest.java: Einige Eingabedateien verwenden nicht geprüfte oder unsichere Vorgänge.
+[INFO] /tmp/opencode/eblocker/eblocker-icapserver/src/test/java/org/eblocker/server/common/blacklist/BloomDomainFilterTest.java: Wiederholen Sie die Kompilierung mit -Xlint:unchecked, um Details zu erhalten.
+[INFO] 
+[INFO] --- surefire:3.7.0:test (default-test) @ eblocker-icapserver ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ eblocker-icapserver ---
+[INFO] Building jar: /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218172423_all.jar
+[INFO] 
+[INFO] --- dependency:3.11.0:copy-dependencies (copy-dependencies) @ eblocker-icapserver ---
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-bin) @ eblocker-icapserver ---
+[INFO] Copying 10 resources from src/main/package/bin to target/package/bin
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-scripts) @ eblocker-icapserver ---
+[INFO] Copying 65 resources from src/main/package/scripts to target/package/scripts
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-conf) @ eblocker-icapserver ---
+[INFO] Copying 13 resources from src/main/package/conf to target/package/conf
+[INFO] The encoding used to copy filtered properties files has not been set. This means that the same encoding will be used to copy filtered properties files as when copying other filtered resources. This might not be what you want! Run your build with --debug to see which files might be affected. Read more at https://maven.apache.org/plugins/maven-resources-plugin/examples/filtering-properties-files.html
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-default) @ eblocker-icapserver ---
+[INFO] Copying 2 resources from src/main/package/default to target/package/default
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-systemd) @ eblocker-icapserver ---
+[INFO] Copying 7 resources from src/main/package/systemd to target/package/systemd
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-udev-rules) @ eblocker-icapserver ---
+[INFO] Copying 1 resource from src/main/package/udev-rules to target/package/udev-rules
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (filter-build-config) @ eblocker-icapserver ---
+[INFO] Copying 51 resources from src/main/resources to target
+[INFO] The encoding used to copy filtered properties files has not been set. This means that the same encoding will be used to copy filtered properties files as when copying other filtered resources. This might not be what you want! Run your build with --debug to see which files might be affected. Read more at https://maven.apache.org/plugins/maven-resources-plugin/examples/filtering-properties-files.html
+[INFO] 
+[INFO] --- jdeb:1.15:jdeb (default) @ eblocker-icapserver ---
+[INFO] Creating debian package: /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218172423_all.deb
+[INFO] Building conffiles
+[INFO] Adding control: postinst
+[INFO] Adding control: postrm
+[INFO] Adding control: prerm
+[INFO] Skipping 'conffiles' generation. No entries defined in maven/pom or ant/build.xml.
+[INFO] Adding control: control
+[INFO] Adding control: md5sums
+[INFO] Creating changes file: /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2_all.changes
+[INFO] Attaching created debian package /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218172423_all.deb
+[INFO] 
+[INFO] ------------------< org.eblocker:eblocker-baseconfig >------------------
+[INFO] Building eBlocker - Basic Configuration 4.1.2                      [3/6]
+[INFO]   from eblocker-baseconfig/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ eblocker-baseconfig ---
+[INFO] Deleting /tmp/opencode/eblocker/eblocker-baseconfig/target
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-baseconfig ---
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ eblocker-baseconfig ---
+[INFO] skip non existing resourceDirectory /tmp/opencode/eblocker/eblocker-baseconfig/src/main/resources
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ eblocker-baseconfig ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ eblocker-baseconfig ---
+[INFO] skip non existing resourceDirectory /tmp/opencode/eblocker/eblocker-baseconfig/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ eblocker-baseconfig ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.7.0:test (default-test) @ eblocker-baseconfig ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ eblocker-baseconfig ---
+[WARNING] JAR will be empty - no content was marked for inclusion!
+[INFO] Building jar: /tmp/opencode/eblocker/eblocker-baseconfig/target/eblocker-baseconfig_4.1.2.20261218172423_all.jar
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources) @ eblocker-baseconfig ---
+[INFO] Copying 5 resources from src/main/setup/etc to target/package/etc
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-squid-errors) @ eblocker-baseconfig ---
+[INFO] Copying 4 resources from src/main/squid-errors to target/package/squid-errors
+[INFO] 
+[INFO] --- jdeb:1.15:jdeb (default) @ eblocker-baseconfig ---
+[INFO] Creating debian package: /tmp/opencode/eblocker/eblocker-baseconfig/target/eblocker-baseconfig_4.1.2.20261218172423_all.deb
+[INFO] Building conffiles
+[INFO] Adding conffile: /etc/dhcp/dhclient-enter-hooks.d/eblocker-no-dhcp-nameservers-updates
+[INFO] Adding conffile: /etc/dhcp/dhclient-exit-hooks.d/updateIP
+[INFO] Adding conffile: /etc/issue.eblocker
+[INFO] Adding control: postinst
+[INFO] Adding control: prerm
+[INFO] Adding control: conffiles
+[INFO] Adding control: control
+[INFO] Adding control: md5sums
+[INFO] Creating changes file: /tmp/opencode/eblocker/eblocker-baseconfig/target/eblocker-baseconfig_4.1.2_all.changes
+[INFO] Attaching created debian package /tmp/opencode/eblocker/eblocker-baseconfig/target/eblocker-baseconfig_4.1.2.20261218172423_all.deb
+[INFO] 
+[INFO] ------------< org.eblocker:eblocker-certificate-validator >-------------
+[INFO] Building eBlocker - Certificate Validator for Squid 4.1.2          [4/6]
+[INFO]   from eblocker-certificate-validator/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[WARNING] org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/eblocker-top during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of eblocker-top has elapsed or updates are forced. Original error: Could not transfer metadata org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/netty-icap during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of netty-icap has elapsed or updates are forced. Original error: Could not transfer metadata org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] org.eclipse.collections:eclipse-collections-api/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/eblocker-top during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of eblocker-top has elapsed or updates are forced. Original error: Could not transfer metadata org.eclipse.collections:eclipse-collections-api/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] org.eclipse.collections:eclipse-collections-api/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/netty-icap during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of netty-icap has elapsed or updates are forced. Original error: Could not transfer metadata org.eclipse.collections:eclipse-collections-api/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] org.eclipse.collections:eclipse-collections/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/eblocker-top during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of eblocker-top has elapsed or updates are forced. Original error: Could not transfer metadata org.eclipse.collections:eclipse-collections/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] org.eclipse.collections:eclipse-collections/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/netty-icap during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of netty-icap has elapsed or updates are forced. Original error: Could not transfer metadata org.eclipse.collections:eclipse-collections/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/eblocker-top during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of eblocker-top has elapsed or updates are forced. Original error: Could not transfer metadata org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml failed to transfer from https://maven.pkg.github.com/eblocker/netty-icap during a previous attempt. This failure was cached in the local repository and resolution will not be reattempted until the update interval of netty-icap has elapsed or updates are forced. Original error: Could not transfer metadata org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ eblocker-certificate-validator ---
+[INFO] Deleting /tmp/opencode/eblocker/eblocker-certificate-validator/target
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-certificate-validator ---
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ eblocker-certificate-validator ---
+[INFO] Copying 2 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ eblocker-certificate-validator ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 25 source files with javac [debug release 17] to target/classes
+[INFO] /tmp/opencode/eblocker/eblocker-certificate-validator/src/main/java/org/eblocker/certificate/validator/squid/CachingValidator.java: Einige Eingabedateien verwenden oder überschreiben eine veraltete API.
+[INFO] /tmp/opencode/eblocker/eblocker-certificate-validator/src/main/java/org/eblocker/certificate/validator/squid/CachingValidator.java: Wiederholen Sie die Kompilierung mit -Xlint:deprecation, um Details zu erhalten.
+[INFO] /tmp/opencode/eblocker/eblocker-certificate-validator/src/main/java/org/eblocker/certificate/validator/squid/SunCertificateValidator.java: /tmp/opencode/eblocker/eblocker-certificate-validator/src/main/java/org/eblocker/certificate/validator/squid/SunCertificateValidator.java verwendet nicht geprüfte oder unsichere Vorgänge.
+[INFO] /tmp/opencode/eblocker/eblocker-certificate-validator/src/main/java/org/eblocker/certificate/validator/squid/SunCertificateValidator.java: Wiederholen Sie die Kompilierung mit -Xlint:unchecked, um Details zu erhalten.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ eblocker-certificate-validator ---
+[INFO] Copying 20 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ eblocker-certificate-validator ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 21 source files with javac [debug release 17] to target/test-classes
+[INFO] Die Annotationsverarbeitung ist aktiviert, da mindestens ein Prozessor im
+  Classpath gefunden wurde. In einem zukünftigen Release von javac kann die Annotationsverarbeitung deaktiviert werden,
+  es sei denn, mindestens ein Prozessor ist namentlich angegeben (-processor), oder ein Suchpfad
+  ist angegeben (--processor-path, --processor-module-path), oder die Annotationsverarbeitung
+  wurde explizit aktiviert (-proc:only, -proc:full).
+  Verwenden Sie "-Xlint:-options", um diese Meldung zu unterdrücken.
+  Verwenden Sie "-proc:none", um die Annotationsverarbeitung zu deaktivieren.
+[INFO] /tmp/opencode/eblocker/eblocker-certificate-validator/src/test/java/org/eblocker/certificate/validator/squid/CrlCacheTest.java: /tmp/opencode/eblocker/eblocker-certificate-validator/src/test/java/org/eblocker/certificate/validator/squid/CrlCacheTest.java verwendet oder überschreibt eine veraltete API.
+[INFO] /tmp/opencode/eblocker/eblocker-certificate-validator/src/test/java/org/eblocker/certificate/validator/squid/CrlCacheTest.java: Wiederholen Sie die Kompilierung mit -Xlint:deprecation, um Details zu erhalten.
+[INFO] 
+[INFO] --- surefire:3.7.0:test (default-test) @ eblocker-certificate-validator ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ eblocker-certificate-validator ---
+[INFO] Building jar: /tmp/opencode/eblocker/eblocker-certificate-validator/target/eblocker-certificate-validator_4.1.2.20261218172423_all.jar
+[INFO] 
+[INFO] --- dependency:3.11.0:copy-dependencies (copy-dependencies) @ eblocker-certificate-validator ---
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-bin) @ eblocker-certificate-validator ---
+[INFO] Copying 3 resources from src/main/package/bin to target/package/bin
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-systemd) @ eblocker-certificate-validator ---
+[INFO] Copying 1 resource from src/main/package/systemd to target/package/systemd
+[INFO] 
+[INFO] --- jdeb:1.15:jdeb (default) @ eblocker-certificate-validator ---
+[INFO] Creating debian package: /tmp/opencode/eblocker/eblocker-certificate-validator/target/eblocker-certificate-validator_4.1.2.20261218172423_all.deb
+[INFO] Building conffiles
+[INFO] Adding control: postinst
+[INFO] Adding control: postrm
+[INFO] Adding control: preinst
+[INFO] Adding control: prerm
+[INFO] Skipping 'conffiles' generation. No entries defined in maven/pom or ant/build.xml.
+[INFO] Adding control: control
+[INFO] Adding control: md5sums
+[INFO] Creating changes file: /tmp/opencode/eblocker/eblocker-certificate-validator/target/eblocker-certificate-validator_4.1.2_all.changes
+[INFO] Attaching created debian package /tmp/opencode/eblocker/eblocker-certificate-validator/target/eblocker-certificate-validator_4.1.2.20261218172423_all.deb
+[INFO] 
+[INFO] ----------------------< org.eblocker:eblocker-ui >----------------------
+[INFO] Building eBlocker - UI 4.1.2                                       [5/6]
+[INFO]   from eblocker-ui/pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ eblocker-ui ---
+[INFO] Deleting /tmp/opencode/eblocker/eblocker-ui/target
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-ui ---
+[INFO] 
+[INFO] --- frontend:2.0.2:install-node-and-npm (install node and npm) @ eblocker-ui ---
+[INFO] Node v24.24.0 is already installed.
+[INFO] 
+[INFO] --- frontend:2.0.2:npm (npm install) @ eblocker-ui ---
+[INFO] Running 'npm ci --no-audit --no-fund' in /tmp/opencode/eblocker/eblocker-ui
+[INFO] 
+[INFO] added 124 packages in 975ms
+[INFO] 
+[INFO] --- frontend:2.0.2:npm (vue build) @ eblocker-ui ---
+[INFO] Running 'npm run build:vue' in /tmp/opencode/eblocker/eblocker-ui
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue
+[INFO] > npm run build:vue:setup && npm run build:vue:advice && npm run build:vue:controlbar && npm run build:vue:dashboard && npm run build:vue:settings
+[INFO] 
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:setup
+[INFO] > vite build --config vite.setup.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 52 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/setup/index.html                   1.19 kB │ gzip:   0.72 kB
+[INFO] build/setup/assets/index-y9RfqWe8.css    7.81 kB │ gzip:   2.25 kB
+[INFO] build/setup/assets/index-CoOdoQzZ.js   656.98 kB │ gzip: 198.13 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 116ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:advice
+[INFO] > vite build --config vite.advice.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 54 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/advice/index.html                   1.27 kB │ gzip:   0.74 kB
+[INFO] build/advice/assets/index-3528vWCD.css    8.22 kB │ gzip:   2.17 kB
+[INFO] build/advice/assets/index-CVy0H86L.js   659.79 kB │ gzip: 199.87 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 156ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:controlbar
+[INFO] > vite build --config vite.controlbar.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 111 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/controlbar/index.html                   1.27 kB │ gzip:   0.74 kB
+[INFO] build/controlbar/assets/index-DVH_R1xF.css   20.19 kB │ gzip:   4.41 kB
+[INFO] build/controlbar/assets/index-D4cWtadr.js   735.50 kB │ gzip: 218.66 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 209ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:dashboard
+[INFO] > vite build --config vite.dashboard.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[ERROR] 
+[ERROR] /img/eblocker-beta-feature.svg referenced in /img/eblocker-beta-feature.svg didn't resolve at build time, it will remain unchanged to be resolved at runtime
+[INFO] ✓ 191 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/dashboard/index.html                   1.81 kB │ gzip:   0.92 kB
+[INFO] build/dashboard/assets/index-BmUcXPgn.css   31.91 kB │ gzip:   6.74 kB
+[INFO] build/dashboard/assets/index-Wp2wNwOW.js   942.78 kB │ gzip: 262.61 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 371ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:settings
+[INFO] > vite build --config vite.settings.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 285 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/settings/index.html                     1.85 kB │ gzip:   0.93 kB
+[INFO] build/settings/assets/index-DHMcq43j.css     17.69 kB │ gzip:   4.15 kB
+[INFO] build/settings/assets/index-CS2oEYIw.js   1,339.64 kB │ gzip: 325.96 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 461ms
+[INFO] 
+[INFO] --- jdeb:1.15:jdeb (default) @ eblocker-ui ---
+[INFO] Creating debian package: /tmp/opencode/eblocker/eblocker-ui/target/eblocker-ui_4.1.2.20261218172423_all.deb
+[INFO] Building conffiles
+[INFO] Adding control: postinst
+[INFO] Adding control: prerm
+[INFO] Skipping 'conffiles' generation. No entries defined in maven/pom or ant/build.xml.
+[INFO] Adding control: control
+[INFO] Adding control: md5sums
+[INFO] Creating changes file: /tmp/opencode/eblocker/eblocker-ui/target/eblocker-ui_4.1.2_all.changes
+[INFO] Attaching created debian package /tmp/opencode/eblocker/eblocker-ui/target/eblocker-ui_4.1.2.20261218172423_all.deb
+[INFO] 
+[INFO] -----------------------< org.eblocker:eblocker >------------------------
+[INFO] Building eBlocker - Aggregator 4.1.2                               [6/6]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ eblocker ---
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker ---
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for eBlocker - Aggregator 4.1.2:
+[INFO] 
+[INFO] eBlocker - Dependencies ............................ SUCCESS [  0.215 s]
+[INFO] eBlocker - ICAP-Server ............................. SUCCESS [  9.816 s]
+[INFO] eBlocker - Basic Configuration ..................... SUCCESS [  0.023 s]
+[INFO] eBlocker - Certificate Validator for Squid ......... SUCCESS [  0.694 s]
+[INFO] eBlocker - UI ...................................... SUCCESS [  4.020 s]
+[INFO] eBlocker - Aggregator .............................. SUCCESS [  0.002 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  14.856 s
+[INFO] Finished at: 2026-12-18T18:24:38+01:00
+[INFO] ------------------------------------------------------------------------

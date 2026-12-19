@@ -1,0 +1,14 @@
+final integration tests (package 4.1.2.20261218170058):
+backend_tests: [INFO] Tests run: 2314, Failures: 0, Errors: 0, Skipped: 6
+cert_tests: [INFO] Tests run: 73, Failures: 0, Errors: 0, Skipped: 0
+ui_tests: Test Files 35 passed (35); Tests 462 passed (462)
+ui_audit: found 0 vulnerabilities
+main_vm_e2e: 21/21 passed
+main_vm_ui_license_check: 18/18 checks passed (ok=true, no page/console/CSP/asset/HTTP errors)
+clone_api_v7_f4: 63 checks, 0 failed (epoch 3->4->5; password cleared; old token 401; fresh token tv=5)
+clone_ui_license_en: 18/18 checks passed (ok=true)
+clone_ui_license_de: 18/18 checks passed (ok=true)
+clone_ui_backup_v7: 15/15 checks passed (ok=true)
+clone_apt: candidate 4.1.2.20261218170058; download sha256 match; upgrade exit 0; dist-upgrade 0 upgraded
+config_reference: 418 keys up to date
+shellcheck: tools/apt-server/*.sh + changed update scripts clean

@@ -1,0 +1,33 @@
+2026-12-18T14:57:43,879 [ERROR]                   org.eblocker.server.common.pubsub.JedisSubscriberWrapper [pool-2-thread-7] - Caught unchecked exception in channel arp:in:
+java.util.ConcurrentModificationException
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1513)
+	at org.eblocker.server.http.service.UserService.notifyListeners(UserService.java:451)
+	at org.eblocker.server.http.service.UserService.restoreDefaultSystemUser(UserService.java:554)
+	at org.eblocker.server.common.startup.SubSystemUsageInterceptor.invoke(SubSystemUsageInterceptor.java:59)
+	at org.eblocker.server.http.service.UserService.restoreDefaultSystemUser(UserService.java:525)
+	at org.eblocker.server.common.startup.SubSystemUsageInterceptor.invoke(SubSystemUsageInterceptor.java:59)
+	at org.eblocker.server.http.service.UserService.restoreDefaultSystemUserAsUsers(UserService.java:739)
+	at org.eblocker.server.common.startup.SubSystemUsageInterceptor.invoke(SubSystemUsageInterceptor.java:59)
+	at org.eblocker.server.common.network.DeviceIpUpdater.refresh(DeviceIpUpdater.java:75)
+	at org.eblocker.server.common.network.ArpListener.reactToRespondingDevice(ArpListener.java:120)
+	at org.eblocker.server.common.network.ArpListener.processARPMessage(ArpListener.java:97)
+	at org.eblocker.server.common.network.ArpListener$ArpListenerSubscriber.process(ArpListener.java:48)
+	at org.eblocker.server.common.pubsub.JedisSubscriberWrapper.onMessage(JedisSubscriberWrapper.java:41)
+	at org.eblocker.server.common.pubsub.JedisSubscriberWrapper.onMessage(JedisSubscriberWrapper.java:23)
+	at redis.clients.jedis.JedisPubSubBase.process(JedisPubSubBase.java:152)
+	at redis.clients.jedis.JedisPubSubBase.proceed(JedisPubSubBase.java:100)
+	at redis.clients.jedis.Jedis.subscribe(Jedis.java:9336)
+	at org.eblocker.server.common.pubsub.JedisPubSubService.subscribeAndLoop(JedisPubSubService.java:56)
+	at org.eblocker.server.common.network.ArpListener.run(ArpListener.java:126)
+	at org.eblocker.server.common.executor.LoggingExecutorService$CallableRunnable.call(LoggingExecutorService.java:269)
+	at org.eblocker.server.common.executor.LoggingExecutorService$LoggingCallable.call(LoggingExecutorService.java:213)
+	at org.eblocker.server.common.executor.LoggingExecutorService$RunnableCallable.run(LoggingExecutorService.java:250)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-12-18T14:57:45,753 [INFO ]                   STATUS [pool-14-thread-2] - HTTPS_SERVER/SslService/init executed in 5402ms
+2026-12-18T14:57:45,756 [INFO ]                   STATUS [pool-14-thread-1] - HTTPS_SERVER/SquidConfigController/init executed in 1ms
+2026-12-18T14:57:45,844 [INFO ]                   STATUS [pool-14-thread-2] - HTTPS_SERVER/OpenVpnService/init executed in 82ms
+2026-12-18T14:57:45,846 [INFO ]                   STATUS [main] - Starting internal services...
+2026-12-18T14:57:45,850 [INFO ]                   STATUS [pool-15-thread-1] - SERVICES/AnonymousService/init executed in 1ms
+2026-12-18T14:57:45,854 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-2] - Optional BPjM list does not exist

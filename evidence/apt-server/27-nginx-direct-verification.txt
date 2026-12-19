@@ -1,0 +1,94 @@
+=== timestamp ===
+2026-12-18T19:45:37+01:00
+=== container inspect ===
+image=nginx:alpine status=running health=healthy restart=unless-stopped ports={"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"18090"}]}
+bind /var/lib/eblocker-apt/repo -> /usr/share/nginx/html/eblocker readonly=true
+bind /tmp/opencode/eblocker/tools/apt-server/nginx.conf -> /etc/nginx/conf.d/default.conf readonly=true
+
+=== direct / ===
+HTTP/1.1 302 Moved Temporarily
+Server: nginx/1.31.11
+Date: Fri, 18 Dec 2026 18:45:37 GMT
+Content-Type: text/html
+Content-Length: 146
+Location: http://127.0.0.1/eblocker/
+Connection: keep-alive
+
+=== direct /eblocker (no slash) ===
+HTTP/1.1 301 Moved Permanently
+Server: nginx/1.31.11
+Date: Fri, 18 Dec 2026 18:45:37 GMT
+Content-Type: text/html
+Content-Length: 170
+Location: http://127.0.0.1/eblocker/
+Connection: keep-alive
+
+=== direct /eblocker/ headers ===
+HTTP/1.1 200 OK
+Server: nginx/1.31.11
+Date: Fri, 18 Dec 2026 18:45:37 GMT
+Content-Type: text/html; charset=utf-8
+Transfer-Encoding: chunked
+Connection: keep-alive
+
+=== direct /eblocker/ listing body ===
+<html>
+<head><title>Index of /eblocker/</title></head>
+<body>
+<h1>Index of /eblocker/</h1><hr><pre><a href="../">../</a>
+<a href="dists/">dists/</a>                                             18-Dec-2026 18:45       -
+<a href="pool/">pool/</a>                                              18-Dec-2026 18:45       -
+<a href="eblocker-apt.asc">eblocker-apt.asc</a>                                   18-Dec-2026 18:45    1696
+<a href="eblocker-apt.gpg">eblocker-apt.gpg</a>                                   18-Dec-2026 18:45    1192
+</pre><hr></body>
+</html>
+=== direct / following redirect listing links ===
+curl: (7) Failed to connect to 127.0.0.1 port 80 after 0 ms: Could not connect to server
+=== listing assertions ===
+FOUND href="dists/"
+FOUND href="pool/"
+FOUND href="eblocker-apt.asc"
+FOUND href="eblocker-apt.gpg"
+NO_WELCOME_PAGE
+=== endpoint status codes ===
+302 /
+301 /eblocker
+200 /eblocker/
+200 /eblocker/dists/stable/InRelease
+200 /eblocker/dists/stable/main/binary-amd64/Packages
+200 /eblocker/eblocker-apt.gpg
+200 /eblocker/pool/main/eblocker-ui_4.1.2.20261218170058_all.deb
+404 /index.html
+404 /50x.html
+404 /etc/passwd
+404 /eblocker/index.html
+404 /eblocker/../index.html
+404 /eblocker/%2e%2e/index.html
+404 /eblocker/../etc/passwd
+=== repo gpgv/packages/pool ===
+gpgv: Signatur vom Fr 18 Dez 2026 19:45:26 CET
+gpgv:                mittels RSA-Schlüssel 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Korrekte Signatur von "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"
+packages_count=8
+Package: eblocker-baseconfig	Version: 4.1.2.20261218170058
+Package: eblocker-certificate-validator	Version: 4.1.2.20261218170058
+Package: eblocker-icapserver	Version: 4.1.2.20261218170058
+Package: eblocker-ui	Version: 4.1.2.20261218170058
+SHA256SUMS_OK
+POOL_BYTES_MATCH
+=== container logs tail ===
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/ HTTP/1.1" 200 580 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET / HTTP/1.1" 302 146 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker HTTP/1.1" 301 170 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/ HTTP/1.1" 200 580 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/dists/stable/InRelease HTTP/1.1" 200 2068 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/dists/stable/main/binary-amd64/Packages HTTP/1.1" 200 5682 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/eblocker-apt.gpg HTTP/1.1" 200 1192 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/pool/main/eblocker-ui_4.1.2.20261218170058_all.deb HTTP/1.1" 200 2767138 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /index.html HTTP/1.1" 404 154 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /50x.html HTTP/1.1" 404 154 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /etc/passwd HTTP/1.1" 404 154 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/index.html HTTP/1.1" 404 154 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/../index.html HTTP/1.1" 404 154 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/%2e%2e/index.html HTTP/1.1" 404 154 "-" "curl/8.14.1" "-"
+172.17.0.1 - - [18/Dec/2026:18:45:37 +0000] "GET /eblocker/../etc/passwd HTTP/1.1" 404 154 "-" "curl/8.14.1" "-"

@@ -1,0 +1,12 @@
+timestamp: 2026-12-18T17:53:00+01:00
+== listeners 18080/18090 (ss -ltnp) ==
+LISTEN 0      8192       127.0.0.1:18090      0.0.0.0:*    users:(("docker-proxy",pid=1384542,fd=4))   
+== listeners on port 18080 (expected none) ==
+none
+== bind test 127.0.0.1:18080 (no listen, immediately closed) ==
+bind 127.0.0.1:18080 OK (port is free)
+== container port mapping ==
+80/tcp -> 127.0.0.1:18090
+Running=true Health=healthy RestartPolicy=unless-stopped PortBindings={"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"18090"}]}
+== old evidence archived at archive-port-18080/ ==
+old-port evidence files: 26

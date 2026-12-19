@@ -1,0 +1,1740 @@
+{
+  "startedAt": "2026-12-19T14:42:37.524Z",
+  "mode": "after-ssl",
+  "httpBase": "http://10.0.17.90:3000",
+  "httpsBase": "https://10.0.17.90:3443",
+  "xff": "10.0.17.83",
+  "deviceName": "Proxmox Server Solutions GmbH (No. 2)",
+  "targets": [
+    {
+      "name": "setup",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/setup/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/setup.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/setup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "738",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:37 GMT, Sat, 19 Dec 2026 14:42:37 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:37 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Setup",
+        "url": "http://10.0.17.90:3000/setup/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Individual settings eBlocker address: 10.0.17.90 Gateway address: 10.0.17.254 Address of this device: 10.0.17.83 eBlocker license: eBlocker Family Lifetime (Local license) DASHBOARD FOR THIS DEVICE SETTINGS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/setup/"
+    },
+    {
+      "name": "advice",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/advice/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 11,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/advice.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/advice-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "752",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:38 GMT, Sat, 19 Dec 2026 14:42:38 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:38 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:01 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "http://10.0.17.90:3000/advice/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "- Welcome The eBlocker is now protecting your privacy on this device, too! This dialog will automatically close in 14 seconds WAIT ! Tip: Open the dashboard now and add a bookmark so you can quickly open the eBlocker dashboard for this device at any time! OPEN DASHBOARD Do not show again for this device CONTINUE This notice will not be shown again on this device",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/advice/"
+    },
+    {
+      "name": "controlbar",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/controlbar/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [
+        {
+          "method": "GET",
+          "url": "http://10.0.17.90:3000/api/vpn/profiles/status/me",
+          "failure": "net::ERR_ABORTED",
+          "sameOrigin": true
+        }
+      ],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/controlbar.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/controlbar-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "752",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:40 GMT, Sat, 19 Dec 2026 14:42:40 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:40 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:01 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "http://10.0.17.90:3000/controlbar/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard 0 Trackers 0 Ads IP-Anon Cloaking Pause 4 Messages Settings Help",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/controlbar/"
+    },
+    {
+      "name": "dashboard",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/dashboard/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [
+        {
+          "method": "GET",
+          "url": "http://10.0.17.90:3000/api/dashboard/vpn/profiles/status/me",
+          "failure": "net::ERR_ABORTED",
+          "sameOrigin": true
+        }
+      ],
+      "cspViolations": [],
+      "requestCount": 72,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/dashboard.png",
+        "scroll2": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/dashboard-scroll-2.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/dashboard-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "935",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https: http://setup.eblocker.org http://ipv6.eblocker.org http://ads.domainblockercheck.eblocker.org http://tracker.domainblockercheck.eblocker.org http://dnscheck.eblocker.org http://controlbar.eblocker.org https://setup.eblocker.org; frame-src 'self' https: http:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:41 GMT, Sat, 19 Dec 2026 14:42:41 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:41 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:01 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "welcomeScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/dashboard-welcome.png",
+      "welcomeDialog": {
+        "title": "Welcome to the eBlocker Dashboard",
+        "text": "Welcome to the eBlocker Dashboard The eBlocker Dashboard gives you a quick overview of how the eBlocker is protecting you while you use this device. You can also use the dashboard to adapt the protection settings to your needs. Create a Bookmark for the eBlocker Dashboard now! Never show again on this device CONTINUE"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Dashboard",
+        "url": "http://10.0.17.90:3000/dashboard/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": [
+            {
+              "value": 0.00002292156219482422,
+              "startTime": 149,
+              "sources": [
+                "span.truncate"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "Dashboard for Proxmox Server Solutions GmbH (No. 2) Blocker Statistics (device) Hour Day Week 0 1 2 3 4 14:44 15:00 15:16 15:32 15:44 Trackers Ads Custom blocker list Total Blocked Trackers Ads Custom 0 0 0 0 Settings eBlocker: 10.0.17.90 Gateway: 10.0.17.254 This device: 10.0.17.83 + 1 ADDRESS OPEN SETTINGS Blocker Statistics (total) Blocker statistics since Dec 19, 2026 for all devices Total requests 0 Total blocked 0 Trackers 0 Ads 0 Parental Controls 0 Custom 0 Percentage blocked - Pause PAU",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [
+          {
+            "element": "span.truncate [Proxmox Server Solutions GmbH (No. 2)]",
+            "clientWidth": 162,
+            "scrollWidth": 289,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis"
+          }
+        ],
+        "clippedTextCount": 1,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/dashboard/",
+      "scrollCapture": {
+        "container": ".dashboard-app-screen",
+        "scrollHeight": 1413,
+        "clientHeight": 834,
+        "shots": [
+          {
+            "before": 0,
+            "after": 579,
+            "max": 579,
+            "path": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/dashboard-scroll-2.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/settings.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/settings-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:43 GMT, Sat, 19 Dec 2026 14:42:43 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:43 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/settings-release-notes.png",
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Local license active Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name My eBlocker",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/home/license"
+    },
+    {
+      "name": "admin-license",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/home/license",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-license.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-license-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:45 GMT, Sat, 19 Dec 2026 14:42:45 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:45 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-license-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Local license active Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name My eBlocker",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/home/license"
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/devices/list",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 54,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-devices.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-devices-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:47 GMT, Sat, 19 Dec 2026 14:42:47 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:47 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-devices-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/devices/list",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1017,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 1017
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Devices License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 DEVICE LIST DEVICE DISCOVERY Help REFRESH Search... EDIT IP ADDRESS NAME STATE LAST ONLINE OWNER 10.0.17.83, fe80::be24:11ff:fe6f:d8d3 Proxmox Server Solutions GmbH (No. 2) Device is online - 10.0.17.1, fe80::21b:2cff:fe3d:4e5f ATRON electronic GmbH (No. 1) Device is online - 10.0.17.254, fe80::21a:2bff:fe3c:4d5e Ayecom Techno",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/devices/list"
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/filter",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 48,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-filter.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-filter-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:48 GMT, Sat, 19 Dec 2026 14:42:48 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:48 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-filter-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/filter",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1334,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 1334
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Blocker License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 OVERVIEW ADVANCED SETTINGS ANALYSIS TOOL Help Domain Blocker STATUS BLOCKER DEVICES BLOCKED Domain Ad Blocker Help Proxmox Server Solutions GmbH (No. 3) (fe80::be24:11ff:fe7a:c8ee, 10.0.17.80), Proxmox Server Solutions GmbH (No. 2) (fe80::be24:11ff:fe6f:d8d3, 10.0.17.83), Proxmox Server Solutions GmbH (No. 7) (10.0.17.3), Prox",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/filter"
+    },
+    {
+      "name": "admin-system",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 50,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:50 GMT, Sat, 19 Dec 2026 14:42:50 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:50 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chisinau Copen",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system"
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system/status",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-status.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-status-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:52 GMT, Sat, 19 Dec 2026 14:42:52 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:52 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-status-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system/status",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system/status"
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system/backup",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-backup.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-backup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:54 GMT, Sat, 19 Dec 2026 14:42:54 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:54 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-backup-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system/backup",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FLASH DRIVE...",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system/backup"
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "http",
+      "viewport": "desktop",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system/reset",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-reset.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-reset-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:56 GMT, Sat, 19 Dec 2026 14:42:56 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:56 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/desktop/admin-system-reset-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system/reset",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "document": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 900,
+          "bodyScrollWidth": 1280,
+          "bodyScrollHeight": 900
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBlocker afterwa",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system/reset"
+    },
+    {
+      "name": "setup",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/setup/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/setup.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/setup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "738",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:58 GMT, Sat, 19 Dec 2026 14:42:58 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:58 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Setup",
+        "url": "http://10.0.17.90:3000/setup/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "0 Deutsch Welcome to eBlocker eBlocker is online: Network protection: Internet access: Operation mode: Individual settings eBlocker address: 10.0.17.90 Gateway address: 10.0.17.254 Address of this device: 10.0.17.83 eBlocker license: eBlocker Family Lifetime (Local license) DASHBOARD FOR THIS DEVICE SETTINGS",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/setup/"
+    },
+    {
+      "name": "advice",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/advice/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 11,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/advice.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/advice-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "752",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:42:59 GMT, Sat, 19 Dec 2026 14:42:59 GMT",
+        "expires": "Sat, 19 Dec 2026 15:42:59 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:01 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "",
+        "url": "http://10.0.17.90:3000/advice/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "- Welcome The eBlocker is now protecting your privacy! This dialog will automatically close in 14 seconds WAIT ! Tip: Bookmark the dashboard now! OPEN DASHBOARD Do not show again CONTINUE This notice will not be shown again on this device",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/advice/"
+    },
+    {
+      "name": "controlbar",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/controlbar/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 14,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/controlbar.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/controlbar-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "752",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors *",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:01 GMT, Sat, 19 Dec 2026 14:43:01 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:01 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:01 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-ua-compatible": "IE=edge"
+      },
+      "readyCheckPassed": false,
+      "metrics": {
+        "title": "",
+        "url": "http://10.0.17.90:3000/controlbar/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 100
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Dashboard",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/controlbar/"
+    },
+    {
+      "name": "dashboard",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/dashboard/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [
+        {
+          "method": "GET",
+          "url": "http://10.0.17.90:3000/api/dashboard/vpn/profiles/status/me",
+          "failure": "net::ERR_ABORTED",
+          "sameOrigin": true
+        }
+      ],
+      "cspViolations": [],
+      "requestCount": 73,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/dashboard.png",
+        "scroll2": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/dashboard-scroll-2.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/dashboard-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "935",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https: http://setup.eblocker.org http://ipv6.eblocker.org http://ads.domainblockercheck.eblocker.org http://tracker.domainblockercheck.eblocker.org http://dnscheck.eblocker.org http://controlbar.eblocker.org https://setup.eblocker.org; frame-src 'self' https: http:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:02 GMT, Sat, 19 Dec 2026 14:43:02 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:02 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:01 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "welcomeScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/dashboard-welcome.png",
+      "welcomeDialog": {
+        "title": "Bookmark the Dashboard",
+        "text": "Bookmark the Dashboard Create a Bookmark for the eBlocker Dashboard now! Never show again on this device CONTINUE"
+      },
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Dashboard",
+        "url": "http://10.0.17.90:3000/dashboard/",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.00012488839536398553,
+              "startTime": 142,
+              "sources": [
+                "span.truncate"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "Proxmox Server Solutions GmbH (No. 2) Anonymization Personal Device Firewall Status Block Domains Allow Domains Blocker Statistics (device) Pause Settings Blocker Statistics (total) Messages HTTPS support Function test EBLOCKER FUNCTION TEST",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [
+          {
+            "element": "span.truncate [Proxmox Server Solutions GmbH (No. 2)]",
+            "clientWidth": 146,
+            "scrollWidth": 289,
+            "overflowX": "hidden",
+            "textOverflow": "ellipsis"
+          }
+        ],
+        "clippedTextCount": 1,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/dashboard/",
+      "scrollCapture": {
+        "container": ".dashboard-app-screen",
+        "scrollHeight": 867,
+        "clientHeight": 778,
+        "shots": [
+          {
+            "before": 0,
+            "after": 89,
+            "max": 89,
+            "path": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/dashboard-scroll-2.png"
+          }
+        ]
+      }
+    },
+    {
+      "name": "settings",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/settings.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/settings-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:04 GMT, Sat, 19 Dec 2026 14:43:04 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:04 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/settings-release-notes.png",
+      "readyCheckPassed": true,
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Local license active Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name My eBlocker",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/home/license"
+    },
+    {
+      "name": "admin-license",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/home/license",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 44,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-license.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-license-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:05 GMT, Sat, 19 Dec 2026 14:43:05 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:05 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-license-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/home/license",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "License & Update License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Local license active Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name My eBlocker",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/home/license"
+    },
+    {
+      "name": "admin-devices",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/devices/list",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 54,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-devices.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-devices-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:07 GMT, Sat, 19 Dec 2026 14:43:07 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:07 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-devices-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/devices/list",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 1438,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 1438
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "Devices License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 DEVICE LIST DEVICE DISCOVERY Help REFRESH Search... EDIT NAME STATE Proxmox Server Solutions GmbH (No. 2) ATRON electronic GmbH (No. 1) Ayecom Technology Co., Ltd. (No. 1) Device (No. 1) Device (No. 2) Device (No. 3) Device (No. 4) My eBlocker Proxmox Server Solutions GmbH (No. 1) Proxmox Server Solutions GmbH (No. 3) Proxmox ",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/devices/list"
+    },
+    {
+      "name": "admin-filter",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/filter",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 48,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-filter.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-filter-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:09 GMT, Sat, 19 Dec 2026 14:43:09 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:09 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-filter-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/filter",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 1139,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 1139
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": true,
+        "cls": {
+          "value": 0.0001,
+          "entries": [
+            {
+              "value": 0.000060580745819172635,
+              "startTime": 127,
+              "sources": [
+                "div.settings-toolbar-logo-area"
+              ]
+            }
+          ]
+        },
+        "bodyTextSample": "Blocker License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 OVERVIEW ADVANCED SETTINGS ANALYSIS TOOL Help Domain Blocker STATUS BLOCKER BLOCKED Domain Ad Blocker Help - Domain Tracker Blocker Help - Domain Malware Blocker Help - Pattern Blocker STATUS BLOCKER BLOCKED Pattern Ad Blocker Help - Pattern Tracker Blocker Help - Pattern Malware Blocker Help - Video Ads & Content Blocker Help",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/filter"
+    },
+    {
+      "name": "admin-system",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 50,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:11 GMT, Sat, 19 Dec 2026 14:43:11 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:11 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Timezone Region Africa America Antarctica Arctic Asia Atlantic Australia Brazil Canada Chile Europe Indian Mexico Pacific City Amsterdam Andorra Astrakhan Athens Belfast Belgrade Berlin Bratislava Brussels Bucharest Budapest Busingen Chisinau Copen",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system"
+    },
+    {
+      "name": "admin-system-status",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system/status",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-status.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-status-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:13 GMT, Sat, 19 Dec 2026 14:43:13 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:13 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-status-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system/status",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Reboot Switch off or restart the eBlocker. SHUTDOWN REBOOT",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system/status"
+    },
+    {
+      "name": "admin-system-backup",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system/backup",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-backup.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-backup-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:15 GMT, Sat, 19 Dec 2026 14:43:15 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:15 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-backup-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system/backup",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Save Settings SAVE SETTINGS... Restore Settings RESTORE SETTINGS... Save Settings to USB Flash Drive With this function you can save all settings to a USB flash drive and transfer them to a new eBlockerOS image. SAVE SETTINGS TO USB FLASH DRIVE...",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system/backup"
+    },
+    {
+      "name": "admin-system-reset",
+      "protocol": "http",
+      "viewport": "mobile",
+      "requestedUrl": "http://10.0.17.90:3000/settings/#!/system/reset",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "badResponses": [],
+      "failedRequests": [],
+      "cspViolations": [],
+      "requestCount": 45,
+      "screenshots": {
+        "viewport": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-reset.png",
+        "full": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-reset-full.png"
+      },
+      "ok": true,
+      "httpStatus": 200,
+      "securityHeaders": {
+        "cache-control": "private,max-age=3600",
+        "content-encoding": "gzip",
+        "content-length": "948",
+        "content-security-policy": "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' https:; frame-ancestors 'self'",
+        "content-type": "text/html; charset=UTF-8",
+        "date": "Sat, 19 Dec 2026 14:43:17 GMT, Sat, 19 Dec 2026 14:43:17 GMT",
+        "expires": "Sat, 19 Dec 2026 15:43:17 GMT",
+        "last-modified": "Fri, 18 Dec 2026 19:56:02 GMT",
+        "permissions-policy": "geolocation=(), camera=(), microphone=(), payment=(), usb=()",
+        "referrer-policy": "same-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "SAMEORIGIN",
+        "x-ua-compatible": "IE=edge"
+      },
+      "releaseNotesScreenshot": "/var/lib/eblocker-vm/evidence/proxmox-vm-106/screenshots/after-ssl/http/mobile/admin-system-reset-release-notes.png",
+      "metrics": {
+        "title": "eBlocker Settings",
+        "url": "http://10.0.17.90:3000/settings/#!/system/reset",
+        "iframes": [],
+        "iframeCount": 0,
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "document": {
+          "scrollWidth": 390,
+          "clientWidth": 390,
+          "scrollHeight": 844,
+          "bodyScrollWidth": 390,
+          "bodyScrollHeight": 844
+        },
+        "horizontalOverflow": false,
+        "verticalOverflow": false,
+        "cls": {
+          "value": 0,
+          "entries": []
+        },
+        "bodyTextSample": "System License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 TIMEZONE AND LANGUAGE ADMIN PASSWORD REBOOT EVENTS DIAGNOSTICS BACKUP RESET Help Factory Reset Here you can reset the eBlocker to factory defaults. Please be aware that all settings as well as the license activation will be deleted. You can release the license on the eBlocker license server and re-activate your eBlocker afterwa",
+        "overflowElements": [],
+        "overflowElementCount": 0,
+        "clippedText": [],
+        "clippedTextCount": 0,
+        "smallTargets": [],
+        "smallTargetCount": 0,
+        "brokenImages": [],
+        "brokenImageCount": 0
+      },
+      "finalUrl": "http://10.0.17.90:3000/settings/#!/system/reset"
+    }
+  ],
+  "finishedAt": "2026-12-19T14:43:18.992Z"
+}

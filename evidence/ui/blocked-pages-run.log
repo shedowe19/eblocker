@@ -1,0 +1,13 @@
+[blocked] http desktop blocked-ads-trackers: ok
+[blocked] http desktop blocked-malware: ok
+[blocked] http desktop blocked-whitelisted: ok
+[blocked] http desktop access-denied-time: ok
+[blocked] http desktop access-denied-domain: ok
+[blocked] http mobile blocked-ads-trackers: ok
+[blocked] http mobile blocked-malware: ok
+[blocked] http mobile blocked-whitelisted: ok
+[blocked] http mobile access-denied-time: ok
+[blocked] http mobile access-denied-domain: ok
+[blocked] https desktop blocked-ads-trackers: ok
+[blocked] https desktop access-denied-domain: ok
+[blocked] wrote /var/lib/eblocker-vm/evidence/ui/json/blocked-pages.json

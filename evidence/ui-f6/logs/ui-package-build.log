@@ -1,0 +1,156 @@
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] eBlocker - Dependencies                                            [pom]
+[INFO] eBlocker - UI                                                      [pom]
+[INFO] 
+[INFO] --------------------< org.eblocker:eblocker-parent >--------------------
+[INFO] Building eBlocker - Dependencies 4.1.2                             [1/2]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-parent ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.version.RequireMavenVersion passed
+[INFO] Rule 1: org.apache.maven.enforcer.rules.version.RequireJavaVersion passed
+[INFO] 
+[INFO] ----------------------< org.eblocker:eblocker-ui >----------------------
+[INFO] Building eBlocker - UI 4.1.2                                       [2/2]
+[INFO]   from /tmp/opencode/eblocker/eblocker-ui/pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-ui ---
+[INFO] 
+[INFO] --- frontend:2.0.2:install-node-and-npm (install node and npm) @ eblocker-ui ---
+[INFO] Node v24.24.0 is already installed.
+[INFO] 
+[INFO] --- frontend:2.0.2:npm (npm install) @ eblocker-ui ---
+[INFO] Running 'npm ci --no-audit --no-fund' in /tmp/opencode/eblocker/eblocker-ui
+[INFO] 
+[INFO] added 124 packages in 1s
+[INFO] 
+[INFO] --- frontend:2.0.2:npm (vue build) @ eblocker-ui ---
+[INFO] Running 'npm run build:vue' in /tmp/opencode/eblocker/eblocker-ui
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue
+[INFO] > npm run build:vue:setup && npm run build:vue:advice && npm run build:vue:controlbar && npm run build:vue:dashboard && npm run build:vue:settings
+[INFO] 
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:setup
+[INFO] > vite build --config vite.setup.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 52 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/setup/index.html                   1.19 kB │ gzip:   0.72 kB
+[INFO] build/setup/assets/index-Cle7TA8R.css    7.79 kB │ gzip:   2.25 kB
+[INFO] build/setup/assets/index-Cu4tCqf9.js   656.24 kB │ gzip: 197.93 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 127ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:advice
+[INFO] > vite build --config vite.advice.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 54 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/advice/index.html                   1.27 kB │ gzip:   0.74 kB
+[INFO] build/advice/assets/index-3528vWCD.css    8.22 kB │ gzip:   2.17 kB
+[INFO] build/advice/assets/index-D3eoDt0f.js   659.34 kB │ gzip: 199.72 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 176ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:controlbar
+[INFO] > vite build --config vite.controlbar.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 111 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/controlbar/index.html                   1.27 kB │ gzip:   0.74 kB
+[INFO] build/controlbar/assets/index-DVH_R1xF.css   20.19 kB │ gzip:   4.41 kB
+[INFO] build/controlbar/assets/index-CfR1Bov7.js   735.05 kB │ gzip: 218.50 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 242ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:dashboard
+[INFO] > vite build --config vite.dashboard.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[ERROR] 
+[ERROR] /img/eblocker-beta-feature.svg referenced in /img/eblocker-beta-feature.svg didn't resolve at build time, it will remain unchanged to be resolved at runtime
+[INFO] ✓ 191 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/dashboard/index.html                   1.81 kB │ gzip:   0.92 kB
+[INFO] build/dashboard/assets/index-BmUcXPgn.css   31.91 kB │ gzip:   6.74 kB
+[INFO] build/dashboard/assets/index-MaRwMfwh.js   942.33 kB │ gzip: 262.47 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 450ms
+[INFO] 
+[INFO] > eblocker-ui@4.1.2 build:vue:settings
+[INFO] > vite build --config vite.settings.config.mts
+[INFO] 
+[INFO] vite v8.4.4 building client environment for production...
+[INFO] transforming...
+[INFO] ✓ 285 modules transformed.
+[INFO] rendering chunks...
+[INFO] computing gzip size...
+[INFO] build/settings/index.html                     1.85 kB │ gzip:   0.93 kB
+[INFO] build/settings/assets/index-DHMcq43j.css     17.69 kB │ gzip:   4.15 kB
+[INFO] build/settings/assets/index-Dbne4JVd.js   1,338.25 kB │ gzip: 325.51 kB
+[INFO] 
+[ERROR] [plugin builtin:vite-reporter] 
+[ERROR] (!) Some chunks are larger than 500 kB after minification. Consider:
+[ERROR] - Using dynamic import() to code-split the application
+[ERROR] - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+[ERROR] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[INFO] ✓ built in 645ms
+[INFO] 
+[INFO] --- jdeb:1.15:jdeb (default) @ eblocker-ui ---
+[INFO] Creating debian package: /tmp/opencode/eblocker/eblocker-ui/target/eblocker-ui_4.1.2.20261218160601_all.deb
+[INFO] Building conffiles
+[INFO] Adding control: postinst
+[INFO] Adding control: prerm
+[INFO] Skipping 'conffiles' generation. No entries defined in maven/pom or ant/build.xml.
+[INFO] Adding control: control
+[INFO] Adding control: md5sums
+[INFO] Creating changes file: /tmp/opencode/eblocker/eblocker-ui/target/eblocker-ui_4.1.2_all.changes
+[INFO] Attaching created debian package /tmp/opencode/eblocker/eblocker-ui/target/eblocker-ui_4.1.2.20261218160601_all.deb
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for eBlocker - Dependencies 4.1.2:
+[INFO] 
+[INFO] eBlocker - Dependencies ............................ SUCCESS [  0.183 s]
+[INFO] eBlocker - UI ...................................... SUCCESS [  4.928 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  5.209 s
+[INFO] Finished at: 2026-12-18T17:06:06+01:00
+[INFO] ------------------------------------------------------------------------

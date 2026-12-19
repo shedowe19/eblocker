@@ -1,0 +1,53 @@
+=== E2E DeletePortMapping 501 repro on fixed package (2026-12-18T14:22:48Z) ===
+installed jar:
+-rw-r--r-- 1 root root 2507987 Dec 18 15:19 /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218141939_all.jar
+reset IGD:
+{"mode":"normal","mappings":[]}
+[2026-12-18T14:22:49Z] PUT /api/adminconsole/upnpn/1194 (lease 60) -> add mapping
+
+HTTP 200
+IGD state: {"counters":{"soap:AddPortMapping":1},"mappings":[{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":60,"protocol":"UDP","remoteHost":""}],"mode":"normal","rejectCode":501}
+2026-12-18T14:22:49.423Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.463Z http {"method": "GET", "path": "/_lab/state", "peer": "192.168.77.1"}
+[2026-12-18T14:22:49Z] IGD mode reject-delete 501:
+{"mode":"reject-delete","rejectCode":501}
+[2026-12-18T14:22:49Z] POST /api/adminconsole/openvpn/status (isRunning=false) -> triggers DeletePortMapping
+"Error: Action Failed (HTTP response was: 500 Internal Server Error)"
+HTTP 500
+IGD state after rejected delete: {"counters":{"soap:AddPortMapping":1,"soap:DeletePortMapping":1,"soap:GetGenericPortMappingEntry":2,"soap_error:DeletePortMapping:501":1,"soap_error:GetGenericPortMappingEntry:713":1},"mappings":[{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":60,"protocol":"UDP","remoteHost":""}],"mode":"reject-delete","rejectCode":501}
+--- IGD log tail ---
+2026-12-18T14:22:49.554Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 501, "errorDescription": "Action Failed", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.575Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:22:49.575Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "outputs": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.583Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:22:49.583Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "1"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+--- eBlocker log excerpt (WARN/ERROR) ---
+2026-12-18T15:22:49,568 [WARN ]                   org.eblocker.server.upnp.UpnpPortForwardingDelete [eblocker-http-19] - Removing port mapping failed: (UpnpPortForwarding) Protocol: UDP, 1194 => 192.168.77.10, Reason: Error: Action Failed (HTTP response was: 500 Internal Server Error)
+2026-12-18T15:22:49,631 [ERROR]                   org.eblocker.server.http.server.ExceptionLogger [eblocker-http-19] - Returning 500 Internal Server Error for POST https://192.168.77.10:3000/api/adminconsole/openvpn/status caused by org.eblocker.server.common.exceptions.UpnpPortForwardingException: Error: Action Failed (HTTP response was: 500 Internal Server Error)
+--- API GET openvpn/status after failed removal ---
+{"isRunning":false,"isFirstStart":true,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+[2026-12-18T14:22:50Z] IGD normal; delete mapping directly at IGD to simulate lost forwarding
+[]
+[2026-12-18T14:22:50Z] waiting for watchdog (~120 s after icapserver startup) to re-add mapping from activePortForwardings
+[2026-12-18T14:24:35Z] watchdog re-added mapping after 105s wait: [{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":60,"protocol":"UDP","remoteHost":""}]
+--- IGD log watchdog lines ---
+2026-12-18T14:22:49.575Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:22:49.575Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "outputs": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:22:49.583Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:22:49.583Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "1"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:30.586Z http {"action": "GetGenericPortMappingEntry", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#GetGenericPortMappingEntry\""}
+2026-12-18T14:24:30.586Z soap {"action": "GetGenericPortMappingEntry", "args": {"NewPortMappingIndex": "0"}, "errorCode": 713, "errorDescription": "SpecifiedArrayIndexInvalid", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:30.594Z http {"action": "AddPortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#AddPortMapping\""}
+2026-12-18T14:24:30.594Z soap {"action": "AddPortMapping", "args": {"NewEnabled": "1", "NewExternalPort": "1194", "NewInternalClient": "192.168.77.10", "NewInternalPort": "1194", "NewLeaseDuration": "60", "NewPortMappingDescription": "eBlocker Mobile", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+IGD state after watchdog: {"counters":{"soap:AddPortMapping":2,"soap:DeletePortMapping":1,"soap:GetGenericPortMappingEntry":3,"soap_error:DeletePortMapping:501":1,"soap_error:GetGenericPortMappingEntry:713":2},"mappings":[{"description":"eBlocker Mobile","enabled":true,"externalPort":1194,"internalClient":"192.168.77.10","internalPort":1194,"leaseDuration":60,"protocol":"UDP","remoteHost":""}],"mode":"normal","rejectCode":501}
+[2026-12-18T14:24:35Z] restore normal mode (already normal) and retry POST isRunning=false -> Delete succeeds
+{"isRunning":false,"isFirstStart":true,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+HTTP 200
+IGD state after retry: {"counters":{"soap:AddPortMapping":2,"soap:DeletePortMapping":2,"soap:GetGenericPortMappingEntry":3,"soap_error:DeletePortMapping:501":1,"soap_error:GetGenericPortMappingEntry:713":2},"mappings":[],"mode":"normal","rejectCode":501}
+2026-12-18T14:22:49.554Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "errorCode": 501, "errorDescription": "Action Failed", "result": "error", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+2026-12-18T14:24:35.284Z http {"action": "DeletePortMapping", "method": "POST", "path": "/ctl/IPConn", "peer": "192.168.77.10", "service": "urn:schemas-upnp-org:service:WANIPConnection:1", "soapaction": "\"urn:schemas-upnp-org:service:WANIPConnection:1#DeletePortMapping\""}
+2026-12-18T14:24:35.284Z soap {"action": "DeletePortMapping", "args": {"NewExternalPort": "1194", "NewProtocol": "UDP", "NewRemoteHost": ""}, "outputs": {}, "result": "ok", "service": "urn:schemas-upnp-org:service:WANIPConnection:1"}
+--- final GET openvpn/status ---
+{"isRunning":false,"isFirstStart":true,"host":"lab.eblocker.test","mappedPort":1194,"externalAddressType":"FIXED_IP","portForwardingMode":"AUTO"}
+--- final eBlocker UPnP log excerpt ---
+2026-12-18T15:22:49,568 [WARN ]                   org.eblocker.server.upnp.UpnpPortForwardingDelete [eblocker-http-19] - Removing port mapping failed: (UpnpPortForwarding) Protocol: UDP, 1194 => 192.168.77.10, Reason: Error: Action Failed (HTTP response was: 500 Internal Server Error)

@@ -1,0 +1,66 @@
+=== timestamp ===
+2026-12-18T19:46:07+01:00
+=== /etc/hosts test line ===
+10.0.17.138 apt-eblocker.clawsucht.eu
+=== reverse proxy / ===
+HTTP/2 302 
+date: Fri, 18 Dec 2026 18:46:07 GMT
+content-type: text/html
+content-length: 146
+location: /eblocker/
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+x-frame-options: sameorigin
+x-xss-protection: 1; mode=block
+strict-transport-security: max-age=63072000; preload
+=== reverse proxy /eblocker ===
+HTTP/2 301 
+date: Fri, 18 Dec 2026 18:46:07 GMT
+content-type: text/html
+content-length: 170
+location: /eblocker/
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+x-frame-options: sameorigin
+x-xss-protection: 1; mode=block
+strict-transport-security: max-age=63072000; preload
+=== reverse proxy /eblocker/ headers ===
+HTTP/2 200 
+date: Fri, 18 Dec 2026 18:46:07 GMT
+content-type: text/html; charset=utf-8
+vary: Accept-Encoding
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+x-frame-options: sameorigin
+x-xss-protection: 1; mode=block
+strict-transport-security: max-age=63072000; preload
+
+=== reverse proxy / (follow redirect) listing links ===
+<html>
+<head><title>Index of /eblocker/</title></head>
+<body>
+<h1>Index of /eblocker/</h1><hr><pre><a href="../">../</a>
+<a href="dists/">dists/</a>                                             18-Dec-2026 18:45       -
+<a href="pool/">pool/</a>                                              18-Dec-2026 18:45       -
+<a href="eblocker-apt.asc">eblocker-apt.asc</a>                                   18-Dec-2026 18:45    1696
+<a href="eblocker-apt.gpg">eblocker-apt.gpg</a>                                   18-Dec-2026 18:45    1192
+</pre><hr></body>
+</html>
+FOUND href="dists/"
+FOUND href="pool/"
+FOUND href="eblocker-apt.asc"
+FOUND href="eblocker-apt.gpg"
+NO_WELCOME_PAGE
+=== reverse proxy endpoint status ===
+302 /
+301 /eblocker
+200 /eblocker/
+200 /eblocker/eblocker-apt.gpg
+200 /eblocker/dists/stable/InRelease
+200 /eblocker/dists/stable/main/binary-amd64/Packages
+200 /eblocker/pool/main/eblocker-ui_4.1.2.20261218170058_all.deb
+404 /index.html
+=== gpgv of fetched InRelease ===
+gpgv: Signatur vom Fr 18 Dez 2026 19:45:45 CET
+gpgv:                mittels RSA-Schlüssel 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Korrekte Signatur von "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"

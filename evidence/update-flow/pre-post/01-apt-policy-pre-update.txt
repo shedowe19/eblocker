@@ -1,0 +1,32 @@
+eblocker-baseconfig:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218172423
+  Version table:
+     4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+ *** 4.1.2.20261218170058 100
+        100 /var/lib/dpkg/status
+eblocker-certificate-validator:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218172423
+  Version table:
+     4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+ *** 4.1.2.20261218170058 100
+        100 /var/lib/dpkg/status
+eblocker-icapserver:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218172423
+  Version table:
+     4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+ *** 4.1.2.20261218170058 100
+        100 /var/lib/dpkg/status
+eblocker-ui:
+  Installed: 4.1.2.20261218170058
+  Candidate: 4.1.2.20261218172423
+  Version table:
+     4.1.2.20261218172423 500
+        500 http://10.0.2.2:18090/eblocker stable/main amd64 Packages
+ *** 4.1.2.20261218170058 100
+        100 /var/lib/dpkg/status

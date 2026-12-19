@@ -1,0 +1,50 @@
+=== install downloaded package 2026-12-18T14:22:22Z ===
+(Reading database ... 27943 files and directories currently installed.)
+Preparing to unpack .../eblocker-icapserver_4.1.2.20261218141939_all.deb ...
+Unpacking eblocker-icapserver (4.1.2) over (4.1.2) ...
+Setting up eblocker-icapserver (4.1.2) ...
+1
+0
+1
+Service eblocker-updater is not running. Restarting icapserver.
+DPKG_EXIT=0
+--- package info ---
+Package=
+Version=
+Status=
+Architecture=
+--- installed jar ---
+-rw-r--r-- 1 root root 2507987 Dec 18 15:19 /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218141939_all.jar
+--- SHA256 of installed jar ---
+0ae31e62e5608e2dcecd1f7ce94ca71cd48fee0be47e65b9bcb30956ea17c50b  /opt/eblocker-icap/lib/eblocker-icapserver_4.1.2.20261218141939_all.jar
+--- wait for icapserver health ---
+Fri Dec 18 14:22:30 UTC 2026
+active
+active
+active
+active
+active
+active
+active
+--- failed units ---
+--- system log tail ---
+2026-12-18T15:22:29,290 [INFO ]                   STATUS [main] - Initiating eBlocker Core runtime...
+2026-12-18T15:22:29,291 [INFO ]                   STATUS [main] - Checking system requirements...
+2026-12-18T15:22:29,292 [INFO ]                   STATUS [main] - Opening database connection and checking schema version...
+2026-12-18T15:22:29,441 [INFO ]                   STATUS [main] - Wiring event listeners...
+2026-12-18T15:22:29,801 [INFO ]                   STATUS [pool-7-thread-1] - EVENT_LISTENER/AccessDeniedService/init executed in 44ms
+2026-12-18T15:22:29,850 [INFO ]                   STATUS [pool-7-thread-2] - EVENT_LISTENER/DeviceService/init executed in 46ms
+2026-12-18T15:22:29,859 [INFO ]                   STATUS [pool-7-thread-1] - EVENT_LISTENER/EblockerDnsServer/init executed in 57ms
+2026-12-18T15:22:29,861 [INFO ]                   STATUS [pool-7-thread-1] - EVENT_LISTENER/ParentalControlUsageService/init executed in 0ms
+2026-12-18T15:22:29,873 [INFO ]                   STATUS [pool-7-thread-1] - EVENT_LISTENER/ProductInfoService/init executed in 12ms
+2026-12-18T15:22:29,887 [INFO ]                   STATUS [pool-7-thread-1] - EVENT_LISTENER/TrafficAccounter/init executed in 14ms
+2026-12-18T15:22:29,920 [INFO ]                   STATUS [pool-7-thread-2] - Checked user profiles: OK
+2026-12-18T15:22:29,921 [INFO ]                   STATUS [pool-7-thread-2] - EVENT_LISTENER/ParentalControlService/init executed in 65ms
+2026-12-18T15:22:30,043 [INFO ]                   STATUS [pool-7-thread-1] - Checked device/user relation for 16 devices: OK
+2026-12-18T15:22:30,043 [INFO ]                   STATUS [pool-7-thread-1] - EVENT_LISTENER/UserService/init executed in 156ms
+2026-12-18T15:22:30,052 [INFO ]                   STATUS [pool-7-thread-2] - EVENT_LISTENER/DomainBlockingService/init executed in 9ms
+2026-12-18T15:22:30,055 [INFO ]                   STATUS [main] - Starting background services...
+2026-12-18T15:22:30,070 [INFO ]                   STATUS [pool-9-thread-2] - BACKGROUND_TASKS/AutomaticUpdater/init executed in 12ms
+2026-12-18T15:22:30,324 [INFO ]                   STATUS [pool-9-thread-1] - Checked user defined static AppModules: OK
+2026-12-18T15:22:30,370 [INFO ]                   STATUS [pool-9-thread-2] - BACKGROUND_TASKS/BlockedDomainsStatisticService/init executed in 300ms
+2026-12-18T15:22:30,440 [INFO ]                   STATUS [pool-9-thread-2] - BACKGROUND_TASKS/MessageCenterService/init executed in 60ms

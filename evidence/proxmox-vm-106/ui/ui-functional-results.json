@@ -1,0 +1,62 @@
+{
+  "base": "https://10.0.17.90:3443",
+  "startedAt": "2026-12-19T14:49:54.656Z",
+  "checks": [
+    {
+      "name": "ui-update-check",
+      "before": "License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help eBlockerOS Version 4.1.2 eBlocker Blocker Lists Version - Activation status Offline activated License includes Automatic Updates Automatic Updates Automatic updates daily between 2:30 am and 4:30 am . Last update - Next update Dec 20, 2026 3:42 am Manual Updates CHECK NOW",
+      "after": "License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help eBlockerOS Version 4.1.2 eBlocker Blocker Lists Version - Activation status Offline activated License includes Automatic Updates Automatic Updates Automatic updates daily between 2:30 am and 4:30 am . Last update - Next update Dec 20, 2026 3:42 am Manual Updates UPDATE NOWOne update available",
+      "requests": [
+        "200 GET /api/adminconsole/updates/check",
+        "200 GET /api/adminconsole/updates/status"
+      ],
+      "noUpdatesText": false,
+      "apiUpdatesAvailable": true,
+      "apiUpdateablePackages": [
+        "libexpat1"
+      ],
+      "pass": false
+    },
+    {
+      "name": "ui-license",
+      "text": "License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 LICENSE UPDATE ABOUT EBLOCKER LEGAL INFORMATION Help License Type eBlocker Family Activation Status Local license active Product eBlocker Family Lifetime (Cube) Licensed features WOL, BAS, PRO, FAM Device Name My eBlocker",
+      "pass": true
+    },
+    {
+      "name": "ui-devices-list",
+      "text": "License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 DEVICE LIST DEVICE DISCOVERY Help REFRESH Search... EDIT IP ADDRESS NAME STATE LAST ONLINE OWNER 10.0.17.83, fe80::be24:11ff:fe6f:d8d3 Proxmox Server Solutions GmbH (No. 2) Device is online - 10.0.17.1, fe80::21b:2cff:fe3d:4e5f ATRON electronic GmbH (No. 1) Device is online - 10.0.17.254, fe80::21a:2bff:fe3c:4d5e Ayecom Technology Co., Ltd. (No. 1) Device is online - 10.99.0.1, fe80::6000:e8ff:fe12:223d Device (No. 1) 23 minutes ago - 10.0.17.253, fe80::ac06:d6ff:fefb:4aaa Device (No. 2) Device is online - 10.0.17.7, fe80::3ebe:a5ff:fecf:e6b2 Device (No. 3) Device is online - 10.0.17.4, fe80::461f:4dff:feef:965a Device (No. 4) Device is online - 10.0.17.90, fe80::be24:11ff:feeb:4c01 My eBlocker Device is online 10.0.17.12, fe8",
+      "pass": true
+    },
+    {
+      "name": "ui-https-status",
+      "text": "License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 STATUS CERTIFICATE COMMUNICATION FAILURES TRUSTED APPS TRUSTED WEBSITES MANUAL RECORDING Help HTTPS support activated Auto Trust App deactivated Important: you must add the eBlocker certificate to all activated devices! START HTTPS ASSISTANT TUTORIALS Additional important information and recommendations We suggest to <b>enable HTTPS support</b> for all standard computers like laptops and desktop PCs and also for tablets and smartphones. You must <b>add the eBlocker certificate</b> to your devices' operating systems, for which HTTP",
+      "pass": true
+    },
+    {
+      "name": "ui-network-settings",
+      "text": "License & Update Devices Parental Controls IP-Anonymization eBlocker Mobile Blocker DNS Firewall HTTPS System Network Doctor Support eBlocker New in eBlockerOS 4.1 NETWORK IPV6 Help Network mode Individual EDIT Your current network settings: EDIT IP address (eBlocker) 10.0.17.90 Netmask 255.255.255.0 Gateway/Router 10.0.17.254",
+      "pass": true
+    },
+    {
+      "name": "ui-controlbar-pause",
+      "dialogText": "Pause function for this device This will pause the eBlocker for this device and close the ControlBar. The eBlocker dashboard will be opened in a separate browser tab. From the dashboard, you can extend or end the pause at any time, as well as control other eBlocker functions. Do not show again CANCE",
+      "pauseReqs": [
+        "200 GET /api/device/pauseStatus",
+        "200 POST /api/device/pause",
+        "200 GET /api/device/pause/device:bc24116fd8d3"
+      ],
+      "popupUrl": "https://10.0.17.90:3443/dashboard/#!/main?anchor=PAUSE",
+      "popupText": "Dashboard for Proxmox Server Solutions GmbH (No. 2) Loading DASHBOARD PAUSED Welcome to the eBlocker Dashboard The eBlocker Dashboard gives you a quick overview of how the eBlocker is protecting you while you use this device. You can also use the dashboard to adapt the protection settings to your needs. Create a Bookmark for the eBlocker Dashboard now! Never show again on this device CONTINUE",
+      "pausedAfterPause": true,
+      "stopped": false,
+      "stopErr": "TimeoutError: locator.waitFor: Timeout 8000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /^STOP$/i }).first() to be visible\u001b[22m\n",
+      "pausedAfterStop": true,
+      "controlbarErrors": [],
+      "popupErrors": [],
+      "pass": false
+    }
+  ],
+  "errors": [],
+  "mainErrors": [],
+  "finishedAt": "2026-12-19T14:50:28.681Z"
+}

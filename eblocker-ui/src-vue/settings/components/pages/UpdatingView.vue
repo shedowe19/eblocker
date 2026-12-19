@@ -1,0 +1,75 @@
+<!--
+  Copyright 2026 eBlocker Open Source GmbH
+  Licensed under the EUPL, Version 1.2
+-->
+<script setup lang="ts">
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
+import { settingsContextKey } from '../../context';
+
+const ctx = inject(settingsContextKey)!;
+const i18n = ctx.i18n;
+const systemStatus = ref<Record<string, any>>({});
+const updatingStatus = ref<Record<string, any> | undefined>(undefined);
+const noUpdate = ref(true);
+const exeState = ref('');
+let counter = 0;
+let inter: ReturnType<typeof setInterval> | undefined;
+const TIMEOUT_STABLE_STATE = 2;
+const isCheckingStatus = computed(() => ctx.system.isScanningForStatus());
+const canShowProgress = computed(() => {
+    const u = updatingStatus.value;
+    return !!u && typeof u.progress === 'number' && !String((u as any).progress).includes('NaN');
+});
+
+function poll(): void {
+    ctx.system.getStatusPromise().then((response: any) => {
+        systemStatus.value = response || {};
+        noUpdate.value = false;
+        updatingStatus.value = ctx.update.getUpdatingStatus(response) as Record<string, any> | undefined;
+        if (!updatingStatus.value || typeof updatingStatus.value.progress !== 'number') {
+            noUpdate.value = true;
+        }
+        exeState.value = response && response.executionState ? String(response.executionState) : '';
+        if (exeState.value !== 'UPDATING') {
+            counter++;
+            if (counter > TIMEOUT_STABLE_STATE) {
+                ctx.system.setCurrentProcess('RESTART');
+                ctx.system.reloadAfterBoot(true);
+                ctx.router.goToState('standby');
+            }
+        } else {
+            counter = 0;
+        }
+    }).catch(() => undefined);
+}
+
+function stopPolling(): void {
+    if (inter !== undefined) {
+        clearInterval(inter);
+        inter = undefined;
+    }
+}
+
+onMounted(() => {
+    inter = setInterval(poll, 1000);
+    poll();
+});
+
+onBeforeUnmount(stopPolling);
+</script>
+
+<template>
+    <div>
+        <header class="settings-card-header">
+            <h2>{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.TITLE') }}</h2>
+            <span v-if="isCheckingStatus" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+        </header>
+        <div class="settings-card-content">
+            <p>
+                <span>{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.UPDATING_RUNNING') }}</span>
+                <span v-if="!noUpdate">{{ canShowProgress ? (updatingStatus?.progress ?? 0) + '%' : '' }}</span>
+            </p>
+            <p class="settings-bold">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.UPDATING_DO_NOT_SHUTDOWN_WARNING') }}</p>
+        </div>
+    </div>
+</template>

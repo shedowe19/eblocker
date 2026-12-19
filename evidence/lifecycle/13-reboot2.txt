@@ -1,0 +1,8 @@
+## reboot 2 (password reset across real reboot) 2026-12-18T14:40:22+01:00
+2026-12-18T14:40:22+01:00
+Requested shutdown via SSH (pid 981204)
+eblocker-vm stopped
+eblocker-vm started (pid 986498)
+  SSH:  eblocker-vm.sh ssh   (eblocker@127.0.0.1:22122)
+  HTTP: http://127.0.0.1:23100/   HTTPS: https://127.0.0.1:23543/
+2026-12-18T14:40:27+01:00

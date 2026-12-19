@@ -1,0 +1,30 @@
+package/version/architecture/sha256 from Packages:
+eblocker-baseconfig              4.1.2.20261218161713     all   d1d4285a878971351e7cfa17e95325e46087f7224b7780329beaf15f21c9f1a3
+eblocker-certificate-validator   4.1.2.20261218161713     all   8f0b0d3cd87e2b65f11133d334ccd29973860e9431af44f6c4ef4456a17a6fd6
+eblocker-coredns                 0.9-3                    amd64 ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4
+eblocker-icapserver              4.1.2.20261218161713     all   a5ff4cb55db96f79e0a58c3ef8cb1533a9b62861b8b16bb5b8b02e7a4a1fb92d
+eblocker-network-tools           2.4.4                    amd64 b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899
+eblocker-squid                   7.2-2                    amd64 572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4
+eblocker-squid-common            7.2-2                    all   c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7
+eblocker-ui                      4.1.2.20261218161713     all   6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54
+stanza_count=8
+source SHA256SUMS:
+d1d4285a878971351e7cfa17e95325e46087f7224b7780329beaf15f21c9f1a3  eblocker-baseconfig_4.1.2.20261218161713_all.deb
+8f0b0d3cd87e2b65f11133d334ccd29973860e9431af44f6c4ef4456a17a6fd6  eblocker-certificate-validator_4.1.2.20261218161713_all.deb
+ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4  eblocker-coredns_0.9-3_amd64.deb
+a5ff4cb55db96f79e0a58c3ef8cb1533a9b62861b8b16bb5b8b02e7a4a1fb92d  eblocker-icapserver_4.1.2.20261218161713_all.deb
+b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899  eblocker-network-tools_2.4.4_amd64.deb
+572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4  eblocker-squid_7.2-2_amd64.deb
+c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7  eblocker-squid-common_7.2-2_all.deb
+6cdbb96001caeb4b18d477c2ab0f0abcfa1239d49528038088bbd7e797479f54  eblocker-ui_4.1.2.20261218161713_all.deb
+source sha256sum -c:
+eblocker-baseconfig_4.1.2.20261218161713_all.deb: OK
+eblocker-certificate-validator_4.1.2.20261218161713_all.deb: OK
+eblocker-coredns_0.9-3_amd64.deb: OK
+eblocker-icapserver_4.1.2.20261218161713_all.deb: OK
+eblocker-network-tools_2.4.4_amd64.deb: OK
+eblocker-squid_7.2-2_amd64.deb: OK
+eblocker-squid-common_7.2-2_all.deb: OK
+eblocker-ui_4.1.2.20261218161713_all.deb: OK
+mismatches between Packages SHA256 and source SHA256SUMS:
+NONE

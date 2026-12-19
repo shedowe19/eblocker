@@ -1,0 +1,56 @@
+=== update flow timeline / proof ===
+Pre-update boot_id: 2811481d-5a06-415a-9c82-1439ef8e1f7f
+{
+  "downDetail": "http=ERR:ConnectionResetError tcp=True",
+  "downStartedAt": "2026-12-18T18:27:35.509",
+  "downtimeSeconds": 25.73,
+  "newBootId": "6a56c962-8097-4a0e-a4d1-0ad1f5588f53",
+  "ok": true,
+  "preBootId": "2811481d-5a06-415a-9c82-1439ef8e1f7f",
+  "rebootDoneAt": "2026-12-18T18:28:01.235",
+  "totalSeconds": 40.09
+}
+--- updater log present/installed packages ---
+3706 /var/lib/eblocker-vm/evidence/update-flow/logs/updater-install.log
+   0 /var/lib/eblocker-vm/evidence/update-flow/logs/updater-errors.log
+3706 insgesamt
+Starting eBlocker updates at: Fri Dec 18 18:27:23 CET 2026
+The following packages will be upgraded:
+Get:1 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-certificate-validator all 4.1.2.20261218172423 [15.8 MB]
+Get:2 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-ui all 4.1.2.20261218172423 [2767 kB]
+Get:3 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-icapserver all 4.1.2.20261218172423 [50.2 MB]
+Get:4 http://10.0.2.2:18090/eblocker stable/main amd64 eblocker-baseconfig all 4.1.2.20261218172423 [10.1 kB]
+Preparing to unpack .../eblocker-certificate-validator_4.1.2.20261218172423_all.deb ...
+Unpacking eblocker-certificate-validator (4.1.2.20261218172423) over (4.1.2.20261218170058) ...
+Preparing to unpack .../eblocker-ui_4.1.2.20261218172423_all.deb ...
+Unpacking eblocker-ui (4.1.2.20261218172423) over (4.1.2.20261218170058) ...
+Preparing to unpack .../eblocker-icapserver_4.1.2.20261218172423_all.deb ...
+Unpacking eblocker-icapserver (4.1.2.20261218172423) over (4.1.2.20261218170058) ...
+Preparing to unpack .../eblocker-baseconfig_4.1.2.20261218172423_all.deb ...
+Unpacking eblocker-baseconfig (4.1.2.20261218172423) over (4.1.2.20261218170058) ...
+Setting up eblocker-ui (4.1.2.20261218172423) ...
+Setting up eblocker-certificate-validator (4.1.2.20261218172423) ...
+Setting up eblocker-icapserver (4.1.2.20261218172423) ...
+Service eblocker-updater is running. Requesting reboot.
+Setting up eblocker-baseconfig (4.1.2.20261218172423) ...
+--- remote monitor key transitions (updater active / reboot required / reboot unit) ---
+26:1797614843.089508506 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=no installlog=238 errorslog=0
+27:1797614843.213831676 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=no installlog=494 errorslog=0
+28:1797614843.338984257 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=no installlog=494 errorslog=0
+29:1797614843.461852383 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=no installlog=518 errorslog=0
+30:1797614843.596851160 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=no installlog=518 errorslog=0
+122:1797614857.161834684 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=yes installlog=3706 errorslog=0
+123:1797614857.284877589 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=yes installlog=3706 errorslog=0
+124:1797614857.407209502 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=yes installlog=3706 errorslog=0
+125:1797614857.541878980 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=yes installlog=3706 errorslog=0
+126:1797614857.664857864 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=yes installlog=3706 errorslog=0
+127:1797614857.787672272 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=yes installlog=3706 errorslog=0
+128:1797614857.924339005 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=active rebootunit=inactive rebootreq=yes installlog=3706 errorslog=0
+129:1797614858.060650382 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=inactive rebootunit=activating rebootreq=yes installlog=3706 errorslog=0
+--- monitor first line / last line ---
+1797614839.941016107 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=inactive rebootunit=inactive rebootreq=no installlog=missing errorslog=missing
+1797614858.060650382 boot=2811481d-5a06-415a-9c82-1439ef8e1f7f updater=inactive rebootunit=activating rebootreq=yes installlog=3706 errorslog=0
+--- checks summary ---
+phase1-check.json ok= True checks= 15 fails= []
+phase2-update.json ok= True checks= 5 fails= []
+postreboot-check.json ok= True checks= 16 fails= []

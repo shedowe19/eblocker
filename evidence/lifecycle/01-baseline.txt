@@ -1,0 +1,68 @@
+# Baseline evidence 2026-12-18T14:37:14+01:00
+eblocker-vm: running (pid 978658)
+  disk:          /var/lib/eblocker-vm/labs/lifecycle/disk.qcow2
+  serial socket: /var/lib/eblocker-vm/labs/lifecycle/run/serial.sock
+  serial log:    /var/lib/eblocker-vm/labs/lifecycle/logs/serial.log
+  SSH:           eblocker@127.0.0.1:22122
+  HTTP:          http://127.0.0.1:23100/
+  HTTPS:         https://127.0.0.1:23543/
+Warning: Permanently added '[127.0.0.1]:22122' (ED25519) to the list of known hosts.
+## versions
+eblocker-coredns 0.9-3
+eblocker-icapserver 4.1.2
+eblocker-network-tools 2.4.4
+eblocker-squid 7.2-2
+eblocker-squid-common 7.2-2
+## kernel
+Linux eblocker-vm 6.1.0-59-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.195-1 (2026-12-16) x86_64 GNU/Linux
+## boot_id
+6e5883a0-22e6-421a-9ca3-100c3ffbb6e5
+## units
+active
+active
+active
+active
+active
+active
+active
+active
+active
+active
+## failed
+## interfaces
+# This file describes the network interfaces available on your system
+# and how to activate them. For more information, see interfaces(5).
+
+source /etc/network/interfaces.d/*
+
+auto lo
+iface lo inet loopback
+
+auto eth0
+iface eth0 inet dhcp
+## redis
+dbsize=1017
+consolePassword_exists=0
+token_revocation_epoch=2
+ProductInfo:0={"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]}
+
+## files
+-rw------- 1 icapd icapd   13 Dec 18 14:37 /opt/eblocker-icap/keys/license.cert
+-rw------- 1 icapd icapd   13 Dec 18 14:37 /opt/eblocker-icap/keys/license.key
+-rw-r----- 1 icapd icapd  166 Dec 18 11:52 /opt/eblocker-icap/keys/systemkey.properties
+-rw------- 1 icapd icapd 6438 Dec 18 11:53 /opt/eblocker-icap/registration/registration.properties
+total 24
+-rw-r----- 1 icapd proxy 1200 Dec 18 14:37 eblocker.cert
+-rw-r----- 1 icapd proxy 2195 Dec 18 11:53 eblocker.jks
+-rw-r----- 1 icapd proxy 1704 Dec 18 14:37 eblocker.key
+-rw-r----- 1 icapd proxy 2360 Dec 18 11:53 icapserver.jks
+-rw-r----- 1 icapd proxy 2277 Dec 18 11:53 parentControlRedirect.jks
+-rw-r----- 1 icapd proxy 1884 Dec 18 11:52 registration-truststore.jks
+## /api/adminconsole/setup/info
+{"setupRequired":false,"registrationAvailable":true}
+## /api/adminconsole/registration
+{"registrationState":"OK_UNREGISTERED","deviceId":"7dd19d90f076e64f7db636f9604a6f216d3eb59ac89f5d5e29bebc134fc1b9c0","deviceName":"eBlocker VM","licenseType":"NONE","licenseLifetime":false,"licenseAboutToExpire":false,"productInfo":{"productId":"FAMLFT","productName":"eBlocker Family Lifetime (Cube)","productFeatures":["WOL","BAS","PRO","FAM"]},"needsConfirmation":false}
+## /api/adminconsole/ssl/status
+true
+## device
+VM Test Device True True

@@ -1,0 +1,8 @@
+files in repo matching key extensions:
+dists/stable/Release.gpg
+eblocker-apt.asc
+eblocker-apt.gpg
+private key markers in repo files (expected: none):
+NONE
+repo public key sha256: 69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa
+keys public key sha256: 69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa

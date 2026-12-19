@@ -1,0 +1,229 @@
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] eBlocker - Dependencies                                            [pom]
+[INFO] eBlocker - ICAP-Server                                             [jar]
+[INFO] 
+[INFO] --------------------< org.eblocker:eblocker-parent >--------------------
+[INFO] Building eBlocker - Dependencies 4.1.2                             [1/2]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-parent ---
+[INFO] Rule 0: org.apache.maven.enforcer.rules.version.RequireMavenVersion passed
+[INFO] Rule 1: org.apache.maven.enforcer.rules.version.RequireJavaVersion passed
+[INFO] 
+[INFO] ------------------< org.eblocker:eblocker-icapserver >------------------
+[INFO] Building eBlocker - ICAP-Server 4.1.2                              [2/2]
+[INFO]   from /tmp/opencode/eblocker/eblocker-icapserver/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[WARNING] Could not transfer metadata org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.jetbrains.kotlin:kotlin-stdlib/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-api/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-api/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml from/to netty-icap (https://maven.pkg.github.com/eblocker/netty-icap): status code: 401, reason phrase: Unauthorized (401)
+[WARNING] Could not transfer metadata org.eclipse.collections:eclipse-collections-forkjoin/maven-metadata.xml from/to eblocker-top (https://maven.pkg.github.com/eblocker/eblocker-top): status code: 401, reason phrase: Unauthorized (401)
+[INFO] 
+[INFO] --- enforcer:3.7.0:enforce (enforce-versions) @ eblocker-icapserver ---
+[INFO] 
+[INFO] --- minify:1.7.6:minify (default-minify) @ eblocker-icapserver ---
+[INFO] Starting CSS task:
+[INFO] Skipping the merge step...
+[INFO] Creating the minified file [controlbar-inlay.min.css].
+[INFO] Uncompressed size: 2213 bytes.
+[INFO] Compressed size: 1435 bytes minified (544 bytes gzipped).
+[INFO] 
+[INFO] Starting JavaScript task:
+[INFO] Skipping the merge step...
+[INFO] Creating the minified file [controlbar-inlay.min.js].
+[INFO] Uncompressed size: 11883 bytes.
+[INFO] Compressed size: 5208 bytes minified (1489 bytes gzipped).
+[INFO] Creating the minified file [ssl-test.min.js].
+[INFO] Uncompressed size: 1711 bytes.
+[INFO] Compressed size: 412 bytes minified (256 bytes gzipped).
+[INFO] 
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ eblocker-icapserver ---
+[INFO] Copying 51 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.16.0:compile (default-compile) @ eblocker-icapserver ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ eblocker-icapserver ---
+[INFO] Copying 168 resources from src/test/resources to target/test-classes
+[INFO] 
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ eblocker-icapserver ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.7.0:test (default-test) @ eblocker-icapserver ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.1:jar (default-jar) @ eblocker-icapserver ---
+[INFO] Building jar: /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218141939_all.jar
+[INFO] 
+[INFO] --- dependency:3.11.0:copy-dependencies (copy-dependencies) @ eblocker-icapserver ---
+[INFO] org.eblocker:eblocker-crypto:jar:2.9.7 already exists in destination.
+[INFO] commons-cli:commons-cli:jar:1.3.1 already exists in destination.
+[INFO] org.eblocker:eblocker-registration-api:jar:2.7.9 already exists in destination.
+[INFO] com.fasterxml.jackson.dataformat:jackson-dataformat-xml:jar:2.23.1 already exists in destination.
+[INFO] org.codehaus.woodstox:stax2-api:jar:4.3.1 already exists in destination.
+[INFO] com.fasterxml.woodstox:woodstox-core:jar:7.3.0 already exists in destination.
+[INFO] org.jupnp:org.jupnp:jar:4.0.0 already exists in destination.
+[INFO] org.jupnp:org.jupnp.support:jar:4.0.0 already exists in destination.
+[INFO] org.jupnp:org.jupnp.transport.jetty12:jar:4.0.0 already exists in destination.
+[INFO] org.eclipse.jetty:jetty-client:jar:12.1.16 already exists in destination.
+[INFO] org.eclipse.jetty:jetty-alpn-client:jar:12.1.16 already exists in destination.
+[INFO] org.eclipse.jetty.compression:jetty-compression-gzip:jar:12.1.16 already exists in destination.
+[INFO] org.eclipse.jetty.compression:jetty-compression-common:jar:12.1.16 already exists in destination.
+[INFO] org.slf4j:jul-to-slf4j:jar:2.0.20 already exists in destination.
+[INFO] io.netty:netty-all:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-buffer:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-dns:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-haproxy:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-http:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-http2:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-memcache:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-mqtt:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-redis:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-smtp:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-socks:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-stomp:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-codec-xml:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-common:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-handler:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-native-unix-common:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-handler-proxy:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-handler-ssl-ocsp:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-resolver:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-resolver-dns:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-rxtx:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-sctp:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-udt:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-classes-epoll:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-classes-kqueue:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-resolver-dns-classes-macos:jar:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-native-epoll:jar:linux-x86_64:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-native-epoll:jar:linux-aarch_64:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-native-epoll:jar:linux-riscv64:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-native-kqueue:jar:osx-x86_64:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-transport-native-kqueue:jar:osx-aarch_64:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-resolver-dns-native-macos:jar:osx-x86_64:4.1.142.Final already exists in destination.
+[INFO] io.netty:netty-resolver-dns-native-macos:jar:osx-aarch_64:4.1.142.Final already exists in destination.
+[INFO] org.eclipse.jetty:jetty-server:jar:12.1.16 already exists in destination.
+[INFO] org.eclipse.jetty:jetty-http:jar:12.1.16 already exists in destination.
+[INFO] org.eclipse.jetty:jetty-io:jar:12.1.16 already exists in destination.
+[INFO] org.eclipse.jetty:jetty-util:jar:12.1.16 already exists in destination.
+[INFO] com.strategicgains:Syntaxe:jar:0.4.9 already exists in destination.
+[INFO] org.slf4j:slf4j-api:jar:2.0.20 already exists in destination.
+[INFO] org.apache.logging.log4j:log4j-slf4j2-impl:jar:2.26.1 already exists in destination.
+[INFO] org.apache.logging.log4j:log4j-api:jar:2.26.1 already exists in destination.
+[INFO] org.apache.logging.log4j:log4j-core:jar:2.26.1 already exists in destination.
+[INFO] commons-io:commons-io:jar:2.22.0 already exists in destination.
+[INFO] org.apache.commons:commons-lang3:jar:3.22.0 already exists in destination.
+[INFO] org.apache.commons:commons-csv:jar:1.14.1 already exists in destination.
+[INFO] commons-codec:commons-codec:jar:1.23.0 already exists in destination.
+[INFO] com.fasterxml.jackson.core:jackson-core:jar:2.23.1 already exists in destination.
+[INFO] com.fasterxml.jackson.core:jackson-databind:jar:2.23.1 already exists in destination.
+[INFO] com.fasterxml.jackson.core:jackson-annotations:jar:2.23 already exists in destination.
+[INFO] com.fasterxml.jackson.datatype:jackson-datatype-jsr310:jar:2.23.1 already exists in destination.
+[INFO] redis.clients:jedis:jar:8.1.0 already exists in destination.
+[INFO] org.apache.commons:commons-pool2:jar:2.13.1 already exists in destination.
+[INFO] org.json:json:jar:20260814 already exists in destination.
+[INFO] com.google.code.gson:gson:jar:2.15.0 already exists in destination.
+[INFO] redis.clients.authentication:redis-authx-core:jar:0.2.0 already exists in destination.
+[INFO] com.google.inject:guice:jar:7.0.0 already exists in destination.
+[INFO] aopalliance:aopalliance:jar:1.0 already exists in destination.
+[INFO] com.google.inject.extensions:guice-assistedinject:jar:7.0.0 already exists in destination.
+[INFO] com.google.errorprone:error_prone_annotations:jar:2.18.0 already exists in destination.
+[INFO] jakarta.inject:jakarta.inject-api:jar:2.0.1 already exists in destination.
+[INFO] com.google.guava:guava:jar:33.8.0-jre already exists in destination.
+[INFO] com.google.guava:failureaccess:jar:1.0.3 already exists in destination.
+[INFO] com.google.guava:listenablefuture:jar:9999.0-empty-to-avoid-conflict-with-guava already exists in destination.
+[INFO] org.jspecify:jspecify:jar:1.0.1 already exists in destination.
+[INFO] com.google.j2objc:j2objc-annotations:jar:3.1 already exists in destination.
+[INFO] com.google.code.findbugs:jsr305:jar:3.0.2 already exists in destination.
+[INFO] org.brotli:dec:jar:0.1.2 already exists in destination.
+[INFO] org.eblocker:netty-icap:jar:2.1.5 already exists in destination.
+[INFO] org.glassfish.jersey.core:jersey-client:jar:4.0.3 already exists in destination.
+[INFO] org.glassfish.jersey.core:jersey-common:jar:4.0.3 already exists in destination.
+[INFO] org.glassfish.hk2:osgi-resource-locator:jar:3.0.0 already exists in destination.
+[INFO] org.glassfish.jersey.media:jersey-media-json-jackson:jar:4.0.3 already exists in destination.
+[INFO] org.glassfish.jersey.ext:jersey-entity-filtering:jar:4.0.3 already exists in destination.
+[INFO] com.fasterxml.jackson.module:jackson-module-jakarta-xmlbind-annotations:jar:2.23.1 already exists in destination.
+[INFO] jakarta.xml.bind:jakarta.xml.bind-api:jar:4.0.5 already exists in destination.
+[INFO] org.glassfish.jersey.inject:jersey-hk2:jar:4.0.3 already exists in destination.
+[INFO] org.glassfish.hk2:hk2-locator:jar:4.0.3 already exists in destination.
+[INFO] org.glassfish.hk2.external:aopalliance-repackaged:jar:4.0.3 already exists in destination.
+[INFO] org.glassfish.hk2:hk2-api:jar:4.0.3 already exists in destination.
+[INFO] org.glassfish.hk2:hk2-utils:jar:4.0.3 already exists in destination.
+[INFO] org.javassist:javassist:jar:3.33.0-GA already exists in destination.
+[INFO] jakarta.annotation:jakarta.annotation-api:jar:3.0.0 already exists in destination.
+[INFO] jakarta.activation:jakarta.activation-api:jar:2.1.4 already exists in destination.
+[INFO] jakarta.ws.rs:jakarta.ws.rs-api:jar:4.0.0 already exists in destination.
+[INFO] com.auth0:java-jwt:jar:4.6.2 already exists in destination.
+[INFO] org.jmdns:jmdns:jar:3.6.5 already exists in destination.
+[INFO] org.apache.httpcomponents:httpclient:jar:4.5.13 already exists in destination.
+[INFO] org.apache.httpcomponents:httpcore:jar:4.4.13 already exists in destination.
+[INFO] commons-logging:commons-logging:jar:1.2 already exists in destination.
+[INFO] org.bouncycastle:bcprov-jdk18on:jar:1.87 already exists in destination.
+[INFO] org.bouncycastle:bcpkix-jdk18on:jar:1.87 already exists in destination.
+[INFO] org.bouncycastle:bcutil-jdk18on:jar:1.87 already exists in destination.
+[INFO] org.mapdb:mapdb:jar:3.1.0 already exists in destination.
+[INFO] org.jetbrains.kotlin:kotlin-stdlib:jar:1.9.25 already exists in destination.
+[INFO] org.jetbrains:annotations:jar:13.0 already exists in destination.
+[INFO] org.eclipse.collections:eclipse-collections-api:jar:10.4.0 already exists in destination.
+[INFO] org.eclipse.collections:eclipse-collections:jar:10.4.0 already exists in destination.
+[INFO] org.eclipse.collections:eclipse-collections-forkjoin:jar:10.4.0 already exists in destination.
+[INFO] net.jpountz.lz4:lz4:jar:1.3.0 already exists in destination.
+[INFO] org.mapdb:elsa:jar:3.0.0-M5 already exists in destination.
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-bin) @ eblocker-icapserver ---
+[INFO] Copying 10 resources from src/main/package/bin to target/package/bin
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-scripts) @ eblocker-icapserver ---
+[INFO] Copying 65 resources from src/main/package/scripts to target/package/scripts
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-conf) @ eblocker-icapserver ---
+[INFO] Copying 13 resources from src/main/package/conf to target/package/conf
+[INFO] The encoding used to copy filtered properties files has not been set. This means that the same encoding will be used to copy filtered properties files as when copying other filtered resources. This might not be what you want! Run your build with --debug to see which files might be affected. Read more at https://maven.apache.org/plugins/maven-resources-plugin/examples/filtering-properties-files.html
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-default) @ eblocker-icapserver ---
+[INFO] Copying 2 resources from src/main/package/default to target/package/default
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-systemd) @ eblocker-icapserver ---
+[INFO] Copying 7 resources from src/main/package/systemd to target/package/systemd
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (copy-resources-udev-rules) @ eblocker-icapserver ---
+[INFO] Copying 1 resource from src/main/package/udev-rules to target/package/udev-rules
+[INFO] 
+[INFO] --- resources:3.5.0:copy-resources (filter-build-config) @ eblocker-icapserver ---
+[INFO] Copying 51 resources from src/main/resources to target
+[INFO] The encoding used to copy filtered properties files has not been set. This means that the same encoding will be used to copy filtered properties files as when copying other filtered resources. This might not be what you want! Run your build with --debug to see which files might be affected. Read more at https://maven.apache.org/plugins/maven-resources-plugin/examples/filtering-properties-files.html
+[INFO] 
+[INFO] --- jdeb:1.15:jdeb (default) @ eblocker-icapserver ---
+[INFO] Creating debian package: /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218141939_all.deb
+[INFO] Building conffiles
+[INFO] Adding control: postinst
+[INFO] Adding control: postrm
+[INFO] Adding control: prerm
+[INFO] Skipping 'conffiles' generation. No entries defined in maven/pom or ant/build.xml.
+[INFO] Adding control: control
+[INFO] Adding control: md5sums
+[INFO] Creating changes file: /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2_all.changes
+[INFO] Attaching created debian package /tmp/opencode/eblocker/eblocker-icapserver/target/eblocker-icapserver_4.1.2.20261218141939_all.deb
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for eBlocker - Dependencies 4.1.2:
+[INFO] 
+[INFO] eBlocker - Dependencies ............................ SUCCESS [  0.183 s]
+[INFO] eBlocker - ICAP-Server ............................. SUCCESS [  4.550 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  4.820 s
+[INFO] Finished at: 2026-12-18T15:19:44+01:00
+[INFO] ------------------------------------------------------------------------

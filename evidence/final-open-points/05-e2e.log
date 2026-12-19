@@ -1,0 +1,42 @@
+
+> eblocker-ui@4.1.2 test:e2e
+> node e2e/run.mjs
+
+[e2e] HTTP base: http://127.0.0.1:33000
+[e2e] HTTPS base: https://eblocker.box:33443
+[e2e] X-Forwarded-For: 10.0.2.50
+[e2e] Chromium: /usr/bin/chromium
+[e2e] Chromium host resolver: MAP eblocker.box 127.0.0.1
+[e2e] Expected JWT tv: 2
+[e2e] Expected device name: VM Test Device
+[e2e] Admin console browser checks: enabled (licenseType=NONE, features=WOL,BAS,PRO,FAM)
+✔ HTTP /setup/ renders and sends strict security headers (1143.992712ms)
+✔ HTTPS /setup/ renders and sends strict security headers (1013.773708ms)
+✔ HTTP /advice/ renders and sends strict security headers (987.045742ms)
+✔ HTTPS /advice/ renders and sends strict security headers (998.327531ms)
+✔ HTTP /controlbar/ renders and sends strict security headers (1022.623729ms)
+✔ HTTPS /controlbar/ renders and sends strict security headers (1077.344706ms)
+✔ HTTP /dashboard/ renders and sends strict security headers (1014.687683ms)
+✔ HTTPS /dashboard/ renders and sends strict security headers (1027.532926ms)
+✔ HTTP /settings/ renders and sends strict security headers (1099.905428ms)
+✔ HTTPS /settings/ renders and sends strict security headers (1126.393588ms)
+[e2e] Dashboard token tv=2
+✔ Dashboard token carries the current tv claim and accesses /api/dashboard/users (6.822614ms)
+✔ Dashboard users response hides birthday metadata (4.243108ms)
+✔ Dashboard OpenVPN status hides admin-only network fields (22.885317ms)
+✔ Missing and invalid tokens are rejected on dashboard and admin APIs (13.016392ms)
+✔ Tokens without the current revocation epoch tv are rejected (7.126693ms)
+✔ Token contexts are restricted to their allowed route groups (22.052999ms)
+✔ Admin console: /settings/#!/home/license loads the license page (1291.070002ms)
+✔ Admin console: /settings/#!/devices/list loads and lists the test device (1339.772432ms)
+✔ Admin console: /settings/#!/filter loads the filter page (1329.483073ms)
+✔ Admin console: /settings/#!/system loads the system page (1312.944865ms)
+✔ Admin console: /settings/#!/system/status loads the system status page (1302.103061ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17487.051504

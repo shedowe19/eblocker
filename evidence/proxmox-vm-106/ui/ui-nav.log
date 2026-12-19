@@ -1,0 +1,39 @@
+spa-setup: 200 ok=true title="eBlocker Setup" final=/setup/
+spa-advice: 200 ok=true title="" final=/advice/
+spa-controlbar: 200 ok=true title="" final=/controlbar/
+spa-dashboard: 200 ok=true title="eBlocker Dashboard" final=/dashboard/
+admin-home-license: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-home-update: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-home-about: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-home-legal: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-devices-list: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-devices-discovery: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-https-status: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-https-certificate: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-https-fails: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-https-trusteddomains: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-https-manualrecording: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-anonymization-tor: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-anonymization-vpn: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-dns-status: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-dns-server: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-dns-local: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-filter: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-filter-overview: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-filter-advanced: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-filter-analysis: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-parental-users: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-parental-blacklists: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-parental-whitelists: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-adminpassword: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-diagnostics: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-events: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-backup: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-reset: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-status: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-tasks: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-system-locale: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-network-settings: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-network-ip6: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+admin-mobile: 200 ok=true title="eBlocker Settings" final=/settings/#!/
+TOTAL 38 routes, problems=0

@@ -1,0 +1,39 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Fri, 18 Dec 2026 16:52:36 +0000
+Description: Local eBlocker package repository for development and integration testing
+Label: eBlocker Local APT Repository
+Origin: eBlocker
+Suite: stable
+MD5Sum:
+ 08943764ca2684aebc2b30185da1b268             5682 main/binary-amd64/Packages
+ 89bf234950a2b5b6820b4af0657372c9             2199 main/binary-amd64/Packages.gz
+SHA1:
+ 0e1a14829484cf5aa71d41eb216892e7148f2fa5             5682 main/binary-amd64/Packages
+ 5b76190233731196d11e356b5e08c1cc3879531a             2199 main/binary-amd64/Packages.gz
+SHA256:
+ d4e7db26e25ddcb365caa0e8f18021fa19ee8b14cd76b2da40f91bb8bbed1e0b             5682 main/binary-amd64/Packages
+ b26b7ed63c5827a7426280efc1bada4a9141bba22ab77465ae46ab145c676bdd             2199 main/binary-amd64/Packages.gz
+SHA512:
+ f23bbed7607b4353b3275230b8116cd721f41edb12083edbcc3248f3886aaefe699deabfa0b1bb171ec16c175a7b39a434d934ccd1e932aca8e36b677f8738d9             5682 main/binary-amd64/Packages
+ 3965a4b127ec1e7d6e985e987491148897cd1f5afbd0a4253a02bc16b1c1a5a5955251f4a686fd1493d82febb6a1debff1d1edb681b935572a99a030af92a064             2199 main/binary-amd64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCAAdFiEEKBlq0iaoXxhRKwbSbJzSkxqTIYIFAmslZNQACgkQbJzSkxqT
+IYKPWRAAifh/hP+STZfQUk8VAnvDcqY7DqI1f1GgyryP3D9IB1aXjOv0QRjCmUvB
+mQkotS7KH16fFVHuAtWE0t9RUNGB+Tq6UbVRiBu41oqZP1XeZ61ceM8ygdB7Snsc
+U/N2xsZH5zZ5QPwm1KfgtiVxetR1wMiEX5vgPSG+pW9arLwspBOOtBKjk9Oyccuj
+0eScmNWtde5V4F2loyyVlzw06v8Pav2l+MN2FRpQaxUBNYQLopfT0yHx5byDZWDf
+XAS8sw6rPt/zuMSKMg0rjIACAloOXV3yH7haTUKrg03DNevm1Sg8CmFwfwtLl1T9
+O0OBFcHpdgOKRQ83sdwgcq5gPodewJFU0lSg/iMN9CSa/m8yjEdxNPKTVpb+NKag
+CBSX7cWqymiyE7JhmwxsfeYqZZ8JBSvhMp8tIlnDzU0Q6g8aWEf9WCyhpV2Ujbfg
+D1H73PU/BSWuFUa6JN/kYJm0kjCWf9gPq7/2JKEEr5PgY0/dtx7IoDN0LmsKm+Ot
+Akqp/D3P+zVOooAIRKuLjFuhfgMvZr3Vtbu4ISpQXHj5ciSnrrsUdGIkJm1OTWaL
++QZWXzGmS6MwjfRbQiGX6DyFA2/UmGZD8cy2v87YNNqs7Bq6IxJZBXixyCIK8JZL
+OkV1FbzJpe8mY4Dqb0a3qZwy9e7IKwvyTfYWD5clBJQVeCmSiXY=
+=di9M
+-----END PGP SIGNATURE-----

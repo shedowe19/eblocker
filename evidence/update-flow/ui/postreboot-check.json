@@ -1,0 +1,152 @@
+{
+  "phase": "post-reboot-check",
+  "checks": [
+    {
+      "name": "post-reboot API status 200",
+      "ok": true,
+      "detail": "{\"status\":200,\"body\":{\"updating\":false,\"downloading\":false,\"checking\":false,\"recovering\":false,\"updatesAvailable\":false,\"automaticUpdatesActivated\":true,\"automaticUpdatesAllowed\":true,\"disabled\":false,\"lastUpdateAttemptFailed\":false,\"lastAutomaticUpdate\":\"2026-12-18T18:27:22.970514519+01:00\",\"nextAu"
+    },
+    {
+      "name": "post-reboot updatesAvailable false",
+      "ok": true,
+      "detail": "{\"updating\":false,\"downloading\":false,\"checking\":false,\"recovering\":false,\"updatesAvailable\":false,\"automaticUpdatesActivated\":true,\"automaticUpdatesAllowed\":true,\"disabled\":false,\"lastUpdateAttemptFailed\":false,\"lastAutomaticUpdate\":\"2026-12-18T18:27:22.970514519+01:00\",\"nextAutomaticUpdate\":\"2026-12-19T03:53+01:00\",\"projectVersion\":\"4.1.2\",\"updateProgress\":[],\"updateablePackages\":[],\"beginHour\":2,\"beginMin\":30,\"endHour\":4,\"endMin\":30}"
+    },
+    {
+      "name": "post-reboot page shows 4.1.2",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\nDec 18, 2026 6:27 pm\nNext update\nDec 19, 2026 3:53 am\nManual Updates\nCHECK NOW"
+    },
+    {
+      "name": "post-reboot local license/update mode shown",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\nDec 18, 2026 6:27 pm\nNext update\nDec 19, 2026 3:53 am\nManual Updates\nCHECK NOW"
+    },
+    {
+      "name": "post-reboot automatic updates enabled",
+      "ok": true,
+      "detail": "false/true"
+    },
+    {
+      "name": "post-reboot Check now button available",
+      "ok": true,
+      "detail": "CHECK NOW"
+    },
+    {
+      "name": "UI shows No updates available",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\nDec 18, 2026 6:27 pm\nNext update\nDec 19, 2026 3:53 am\nManual Updates\nCHECK NOWNo updates available"
+    },
+    {
+      "name": "UI shows Check now button",
+      "ok": true,
+      "detail": "CHECK NOW"
+    },
+    {
+      "name": "API updatesAvailable false after check",
+      "ok": true,
+      "detail": "{\"updating\":false,\"downloading\":false,\"checking\":false,\"recovering\":false,\"updatesAvailable\":false,\"automaticUpdatesActivated\":true,\"automaticUpdatesAllowed\":true,\"disabled\":false,\"lastUpdateAttemptFailed\":false,\"lastAutomaticUpdate\":\"2026-12-18T18:27:22.970514519+01:00\",\"nextAutomaticUpdate\":\"2026-12-19T03:53+01:00\",\"projectVersion\":\"4.1.2\",\"updateProgress\":[],\"updateablePackages\":[],\"beginHour\":2,\"beginMin\":30,\"endHour\":4,\"endMin\":30}"
+    },
+    {
+      "name": "API updateablePackages empty after check",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "post-reboot local license shown",
+      "ok": true,
+      "detail": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\nDec 18, 2026 6:27 pm\nNext update\nDec 19, 2026 3:53 am\nManual Updates\nCHECK NOWNo updates available"
+    },
+    {
+      "name": "no page errors after reboot",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console errors after reboot",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no CSP errors after reboot",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no asset errors after reboot",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no same-origin HTTP errors after reboot",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "steps": {
+    "loaded": {
+      "text": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\nDec 18, 2026 6:27 pm\nNext update\nDec 19, 2026 3:53 am\nManual Updates\nCHECK NOW",
+      "autoSwitchDisabled": false,
+      "autoSwitchChecked": true,
+      "checkButtonText": "CHECK NOW"
+    },
+    "afterCheck": {
+      "text": "Help\neBlockerOS Version\n4.1.2\neBlocker Blocker Lists Version\n-\nActivation status\nOffline activated\nLicense includes\nAutomatic Updates\nAutomatic Updates\nAutomatic updates daily between\n2:30 am and 4:30 am .\nLast update\nDec 18, 2026 6:27 pm\nNext update\nDec 19, 2026 3:53 am\nManual Updates\nCHECK NOWNo updates available",
+      "checkButtonTextAfter": "CHECK NOW"
+    }
+  },
+  "observed": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "cspErrors": [],
+    "assetErrors": [],
+    "httpErrors": []
+  },
+  "statusBefore": {
+    "status": 200,
+    "body": {
+      "updating": false,
+      "downloading": false,
+      "checking": false,
+      "recovering": false,
+      "updatesAvailable": false,
+      "automaticUpdatesActivated": true,
+      "automaticUpdatesAllowed": true,
+      "disabled": false,
+      "lastUpdateAttemptFailed": false,
+      "lastAutomaticUpdate": "2026-12-18T18:27:22.970514519+01:00",
+      "nextAutomaticUpdate": "2026-12-19T03:53+01:00",
+      "projectVersion": "4.1.2",
+      "updateProgress": [],
+      "updateablePackages": [],
+      "beginHour": 2,
+      "beginMin": 30,
+      "endHour": 4,
+      "endMin": 30
+    }
+  },
+  "statusAfter": {
+    "status": 200,
+    "body": {
+      "updating": false,
+      "downloading": false,
+      "checking": false,
+      "recovering": false,
+      "updatesAvailable": false,
+      "automaticUpdatesActivated": true,
+      "automaticUpdatesAllowed": true,
+      "disabled": false,
+      "lastUpdateAttemptFailed": false,
+      "lastAutomaticUpdate": "2026-12-18T18:27:22.970514519+01:00",
+      "nextAutomaticUpdate": "2026-12-19T03:53+01:00",
+      "projectVersion": "4.1.2",
+      "updateProgress": [],
+      "updateablePackages": [],
+      "beginHour": 2,
+      "beginMin": 30,
+      "endHour": 4,
+      "endMin": 30
+    }
+  },
+  "ok": true,
+  "checksCount": 16
+}

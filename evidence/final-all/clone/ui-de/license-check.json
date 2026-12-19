@@ -1,0 +1,150 @@
+{
+  "base": "http://127.0.0.1:33100",
+  "locale": "de",
+  "checks": [
+    {
+      "name": "setup page HTTP 200",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "setup shows local license label",
+      "ok": true,
+      "detail": "0\nEnglish\nWillkommen bei eBlocker\neBlocker ist online:\nNetzwerkschutz:\nInternetverbindung:\nNetzwerkmodus:\nPlug-and-Play (automatisch)\neBlocker-Adresse:\n10.0.2.15\nGateway-Adresse:\n10.0.2.2\nAdresse dieses Geräts:\n10.0.2.50\neBlocker-Lizenz:\neBlocker Family Lifetime\n(Lokale Lizenz)\nDASHBOARD FÜR DIESES GERÄT\nEINSTELLUNGEN"
+    },
+    {
+      "name": "setup shows local product name",
+      "ok": true,
+      "detail": "0\nEnglish\nWillkommen bei eBlocker\neBlocker ist online:\nNetzwerkschutz:\nInternetverbindung:\nNetzwerkmodus:\nPlug-and-Play (automatisch)\neBlocker-Adresse:\n10.0.2.15\nGateway-Adresse:\n10.0.2.2\nAdresse dieses Geräts:\n10.0.2.50\neBlocker-Lizenz:\neBlocker Family Lifetime\n(Lokale Lizenz)\nDASHBOARD FÜR DIESES GERÄT\nEINSTELLUNGEN"
+    },
+    {
+      "name": "setup has no offline activation/cloud activation button",
+      "ok": true,
+      "detail": "[\"\",\"English\",\"DASHBOARD FÜR DIESES GERÄT\",\"EINSTELLUNGEN\"]"
+    },
+    {
+      "name": "license page shows local license active",
+      "ok": true,
+      "detail": "Hilfe\nLizenztyp\neBlocker Family\nAktivierungsstatus\nLokale Lizenz aktiv\nProdukt\neBlocker Family Lifetime (Cube)\nLizenzierte Funktionen\nWOL, BAS, PRO, FAM\nGerätename\nMy eBlocker"
+    },
+    {
+      "name": "license page shows product",
+      "ok": true,
+      "detail": "Hilfe\nLizenztyp\neBlocker Family\nAktivierungsstatus\nLokale Lizenz aktiv\nProdukt\neBlocker Family Lifetime (Cube)\nLizenzierte Funktionen\nWOL, BAS, PRO, FAM\nGerätename\nMy eBlocker"
+    },
+    {
+      "name": "license page shows features",
+      "ok": true,
+      "detail": "Hilfe\nLizenztyp\neBlocker Family\nAktivierungsstatus\nLokale Lizenz aktiv\nProdukt\neBlocker Family Lifetime (Cube)\nLizenzierte Funktionen\nWOL, BAS, PRO, FAM\nGerätename\nMy eBlocker"
+    },
+    {
+      "name": "license page has no activate/reset/upsell buttons",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "update page shows update controls",
+      "ok": true,
+      "detail": "Hilfe\neBlockerOS Version\n4.1.2\neBlocker Blockierlisten Version\n-\nAktivierungsstatus\nOffline aktiviert\nLizenz umfasst\nAutomatische Aktualisierung\nAutomatische Aktualisierung\nAktualisierungen täglich:\n02:30 - 04:30 Uhr.\nLetzte Aktualisierung\n-\nNächste Aktualisierung\n19. Dec 2026 04:10\nManuelle Aktualisierung\nJETZT PRÜFEN"
+    },
+    {
+      "name": "update page automatic update switch enabled and active",
+      "ok": true,
+      "detail": "false/true"
+    },
+    {
+      "name": "update page check/update button enabled",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "update page has no license-disabled/donation block",
+      "ok": true,
+      "detail": "Hilfe\neBlockerOS Version\n4.1.2\neBlocker Blockierlisten Version\n-\nAktivierungsstatus\nOffline aktiviert\nLizenz umfasst\nAutomatische Aktualisierung\nAutomatische Aktualisierung\nAktualisierungen täglich:\n02:30 - 04:30 Uhr.\nLetzte Aktualisierung\n-\nNächste Aktualisierung\n19. Dec 2026 04:10\nManuelle Aktualisierung\nJETZT PRÜFEN"
+    },
+    {
+      "name": "update page shows automatic update license type",
+      "ok": true,
+      "detail": "Hilfe\neBlockerOS Version\n4.1.2\neBlocker Blockierlisten Version\n-\nAktivierungsstatus\nOffline aktiviert\nLizenz umfasst\nAutomatische Aktualisierung\nAutomatische Aktualisierung\nAktualisierungen täglich:\n02:30 - 04:30 Uhr.\nLetzte Aktualisierung\n-\nNächste Aktualisierung\n19. Dec 2026 04:10\nManuelle Aktualisierung\nJETZT PRÜFEN"
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no console errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no CSP errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no asset errors",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no same-origin HTTP errors",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "pages": {
+    "setup": {
+      "status": 200,
+      "text": "0\nEnglish\nWillkommen bei eBlocker\neBlocker ist online:\nNetzwerkschutz:\nInternetverbindung:\nNetzwerkmodus:\nPlug-and-Play (automatisch)\neBlocker-Adresse:\n10.0.2.15\nGateway-Adresse:\n10.0.2.2\nAdresse dieses Geräts:\n10.0.2.50\neBlocker-Lizenz:\neBlocker Family Lifetime\n(Lokale Lizenz)\nDASHBOARD FÜR DIESES GERÄT\nEINSTELLUNGEN",
+      "buttons": [
+        "",
+        "English",
+        "DASHBOARD FÜR DIESES GERÄT",
+        "EINSTELLUNGEN"
+      ]
+    },
+    "license": {
+      "text": "Hilfe\nLizenztyp\neBlocker Family\nAktivierungsstatus\nLokale Lizenz aktiv\nProdukt\neBlocker Family Lifetime (Cube)\nLizenzierte Funktionen\nWOL, BAS, PRO, FAM\nGerätename\nMy eBlocker",
+      "buttons": [
+        "Hilfe"
+      ],
+      "bodyExcerpt": "Lizenz & Aktualisierung\nLizenz & Aktualisierung\nGeräte\nJugendschutz\nIP-Anonymisierung\neBlocker Mobile\nBlocker\nDNS-Firewall\nHTTPS\nSystem\nNetzwerk\nDoktor\neBlocker unterstützen\nNeu in eBlockerOS 4.1\nLIZENZ\nAKTUALISIERUNG\nÜBER EBLOCKER\nRECHTLICHE HINWEISE\nHilfe\nLizenztyp\neBlocker Family\nAktivierungsstatus\nLokale Lizenz aktiv\nProdukt\neBlocker Family Lifetime (Cube)\nLizenzierte Funktionen\nWOL, BAS, PRO, FAM\nGerätename\nMy eBlocker"
+    },
+    "update": {
+      "text": "Hilfe\neBlockerOS Version\n4.1.2\neBlocker Blockierlisten Version\n-\nAktivierungsstatus\nOffline aktiviert\nLizenz umfasst\nAutomatische Aktualisierung\nAutomatische Aktualisierung\nAktualisierungen täglich:\n02:30 - 04:30 Uhr.\nLetzte Aktualisierung\n-\nNächste Aktualisierung\n19. Dec 2026 04:10\nManuelle Aktualisierung\nJETZT PRÜFEN",
+      "buttons": [
+        {
+          "text": "Hilfe",
+          "disabled": false,
+          "tag": "BUTTON",
+          "href": null
+        },
+        {
+          "text": "02:30 - 04:30 Uhr.",
+          "disabled": false,
+          "tag": "BUTTON",
+          "href": null
+        },
+        {
+          "text": "JETZT PRÜFEN",
+          "disabled": false,
+          "tag": "BUTTON",
+          "href": null
+        }
+      ],
+      "autoSwitchDisabled": false,
+      "autoSwitchChecked": true,
+      "checkButtonDisabled": false
+    }
+  },
+  "observed": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "cspErrors": [],
+    "assetErrors": [],
+    "httpErrors": []
+  },
+  "ok": true,
+  "checksCount": 18
+}

@@ -1,0 +1,45 @@
+=== timestamp ===
+2026-12-18T19:46:15+01:00
+=== hosts test line ===
+10.0.17.138 apt-eblocker.clawsucht.eu
+=== keyring used (repo public key copy, 0644) ===
+-rw-r--r-- 1 root root 1192 18. Dez 19:46 /tmp/opencode/apt-nginx-test/eblocker-apt.gpg
+=== isolated apt-get update against https://apt-eblocker.clawsucht.eu/eblocker ===
+Holen:1 https://apt-eblocker.clawsucht.eu/eblocker stable InRelease [2.068 B]
+Holen:2 https://apt-eblocker.clawsucht.eu/eblocker stable/main amd64 Packages [2.197 B]
+Fehler: GDBus.Error:org.freedesktop.systemd1.UnitMasked: Unit packagekit.service is masked.
+Es wurden 4.265 B in 0 s geholt (135 kB/s).
+Paketlisten werden gelesen…
+APT_UPDATE_EXIT=0
+=== apt-cache policy (isolated) ===
+eblocker-ui:
+  Installiert:           (keine)
+  Installationskandidat: 4.1.2.20261218170058
+  Versionstabelle:
+     4.1.2.20261218170058 500
+        500 https://apt-eblocker.clawsucht.eu/eblocker stable/main amd64 Packages
+=== apt-get -s install eblocker-ui (isolated) ===
+Paketlisten werden gelesen…
+Abhängigkeitsbaum wird aufgebaut…
+Die folgenden NEUEN Pakete werden installiert:
+  eblocker-ui
+0 aktualisiert, 1 neu installiert, 0 zu entfernen und 0 nicht aktualisiert.
+Inst eblocker-ui (4.1.2.20261218170058 eBlocker Local APT Repository:stable [all])
+Conf eblocker-ui (4.1.2.20261218170058 eBlocker Local APT Repository:stable [all])
+APT_SIMULATE_EXIT=0
+=== downloaded InRelease signature check ===
+gpgv: Signatur vom Fr 18 Dez 2026 19:45:45 CET
+gpgv:                mittels RSA-Schlüssel 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Korrekte Signatur von "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"
+=== temp list files ===
+apt-eblocker.clawsucht.eu_eblocker_dists_stable_InRelease 2068
+apt-eblocker.clawsucht.eu_eblocker_dists_stable_main_binary-amd64_Packages 5682
+lock 0
+=== system apt sources untouched ===
+04e0a61057e14e234a0a604b952398f1db593a81b594a043306ffb0f681e3b05  /etc/apt/sources.list.d/nvidia-container-toolkit.list
+4377e894b3e7956b74d467118164b7023e9b0f0f4c151e464d00991e30f924ac  /etc/apt/sources.list.d/google-chrome.sources
+8fc5ca1204c1b50477df8f48f5bdb2b7af1920f4adb7fa00faefc25e921d55b1  /etc/apt/sources.list
+90e6e83505da3fe9c6c5d9fc43468fc11165d90be149f746d5cb9011c9569e64  /etc/apt/sources.list.d/xanmod-release.list
+b51e6e3efeb77e2da2b136f33ff5db14cdceffb849a330d38ccc726fb08e9bca  /etc/apt/sources.list.d/adoptium.list
+bcd8cec0b636c147c66bd1db3fc71c4b3d4953618feff9164ebe4e9d657b3a89  /etc/apt/sources.list.d/nodesource.sources
+e7054d0092c95ba11ecf85d882afd84c73423f9c5ef256c21103b3063dbe69bf  /etc/apt/sources.list.d/github-cli.list

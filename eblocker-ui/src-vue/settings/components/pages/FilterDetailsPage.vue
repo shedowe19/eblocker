@@ -1,0 +1,309 @@
+<!--
+  Copyright 2026 eBlocker Open Source GmbH
+  Licensed under the EUPL, Version 1.2
+-->
+<script setup lang="ts">
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { settingsContextKey } from '../../context';
+import { formatLocaleDate } from '../../services/utils';
+import type { BlockerData, DeviceData } from '../../types';
+
+const ctx = inject(settingsContextKey)!;
+const i18n = ctx.i18n;
+const blocker = reactive<Record<string, any>>({});
+const lists = ref<BlockerData[]>([]);
+const filteredTableData = ref<BlockerData[]>([]);
+const searchTerm = ref('');
+const editMode = ref(false);
+const loading = ref(false);
+const status = reactive<{ imageClass?: string; imagePath?: string }>({});
+let listUpdateInterval: ReturnType<typeof setInterval> | undefined;
+
+const displayDevices = computed(() => {
+    const devices = blocker.devices as DeviceData[] | undefined;
+    return devices && devices.length > 0 ? devices.map((device) => device.name || device.displayName || '').join(', ') : '-';
+});
+
+const filteredData = computed(() => {
+    const term = searchTerm.value.trim().toLowerCase();
+    if (!term) {
+        return filteredTableData.value;
+    }
+    return filteredTableData.value.filter((entry) =>
+        [entry.localizedName, entry.url].some((value) => String(value || '').toLowerCase().includes(term)));
+});
+
+function formatListForType(type: string): Array<{ key: string; availableTypeList: string[] }> {
+    return ctx.blockers.getFormatList(type);
+}
+
+function goBack(): void {
+    const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
+    ctx.router.goToState('filteroverview', param && typeof param.getTableData === 'function'
+        ? { getTableData: param.getTableData } : undefined);
+}
+
+function goToDevice(device: DeviceData): void {
+    ctx.router.goToState('devices', { id: device.id });
+}
+
+function goToHttps(): void {
+    ctx.router.goToState('https');
+}
+
+function atLeastOneActive(list: BlockerData[]): boolean {
+    return list.some((entry) => entry.enabled === true && (entry.updateStatus === 'READY' || entry.updateStatus === 'UPDATE_FAILED'));
+}
+
+function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
+    Object.assign(blocker, entry);
+    loading.value = true;
+    ctx.blockers.getBlockers(reload, { params: { type: entry.type, category: entry.category } }).then((response) => {
+        const data = (response.data || []).map((item) => {
+            const lang = i18n.locale.value;
+            const name = item.name;
+            const localizedName = name && typeof name === 'object'
+                ? (name[lang] || name.en || '')
+                : String(name || '');
+            return { ...item, localizedName, _checked: false };
+        });
+        lists.value = data;
+        filteredTableData.value = data;
+        status.imagePath = '/img/icons/eblocker-blocked-24px-2.svg';
+        status.imageClass = atLeastOneActive(data) ? 'orange' : 'disabled';
+    }).catch((error) => {
+        ctx.logger.error('Error loading blocker ', error);
+    }).finally(() => {
+        loading.value = false;
+    });
+}
+
+function formatUpdated(entry: BlockerData): string {
+    if (!entry.lastUpdate) {
+        return i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.UPDATE_UNKNOWN');
+    }
+    return formatLocaleDate(entry.lastUpdate, 'ADMINCONSOLE.FILTER_DETAILS.DATE_TIME_FORMAT', i18n);
+}
+
+function isSelectable(entry: BlockerData): boolean {
+    return entry.providedByEblocker !== true;
+}
+
+function updateBlockerStatuses(): void {
+    if (!blocker.type) {
+        return;
+    }
+    ctx.blockers.getBlockers(true, { params: { type: blocker.type, category: blocker.category } }).then((response) => {
+        (response.data || []).forEach((updated) => {
+            const item = filteredTableData.value.find((entry) => entry.id === updated.id);
+            if (item) {
+                item.updateStatus = updated.updateStatus;
+            }
+        });
+        status.imageClass = atLeastOneActive(filteredTableData.value) ? 'orange' : 'disabled';
+    }).catch(() => undefined);
+}
+
+function saveBlockerList(entry: BlockerData): Promise<unknown> {
+    return entry.id !== undefined ? ctx.blockers.updateBlocker(entry) : ctx.blockers.createBlocker(entry);
+}
+
+function openUpdateListDialog(entry: BlockerData, isEdit: boolean, isProcessing: boolean, messageKeys: { headingKey?: string } = {}): void {
+    ctx.dialogService.openBlockerList({
+        blockerName: blocker.name ? i18n.t(blocker.name) : (messageKeys.headingKey ? i18n.t(messageKeys.headingKey) : ''),
+        edit: isEdit,
+        formatList: formatListForType(blocker.type),
+        blockerList: JSON.parse(JSON.stringify(entry)),
+        isProcessing,
+        okAction: saveBlockerList
+    }).then(() => {
+        updateDisplayData(blocker, true);
+    }).catch(() => undefined);
+}
+
+function newCustomList(): void {
+    const newList: BlockerData = {
+        category: blocker.category,
+        type: blocker.type,
+        providedByEblocker: false,
+        enabled: true
+    };
+    openUpdateListDialog(newList, false, false);
+}
+
+function updateCustomList(entry: BlockerData): void {
+    const isProcessing = entry.updateStatus === 'INITIAL_UPDATE' || entry.updateStatus === 'UPDATE';
+    openUpdateListDialog(entry, true, isProcessing);
+}
+
+function onChangeEnabled(entry: BlockerData): void {
+    saveBlockerList(entry).then(() => updateBlockerStatuses()).catch((error) => {
+        ctx.notifications.error('ADMINCONSOLE.SERVICE.FILTER_SERVICE.ERROR_SERVICE_FILTERLIST_UPDATE', error);
+        entry.enabled = !entry.enabled;
+    });
+}
+
+function toggleEditMode(): void {
+    editMode.value = !editMode.value;
+    if (!editMode.value) {
+        filteredTableData.value.forEach((entry) => {
+            entry._checked = false;
+        });
+    }
+}
+
+const selectedDeletable = computed(() => filteredData.value.filter((entry) => entry._checked && isSelectable(entry)));
+
+function deleteSelected(): void {
+    const selected = selectedDeletable.value;
+    if (selected.length === 0) {
+        return;
+    }
+    ctx.dialogService.confirm({
+        titleKey: 'ADMINCONSOLE.DIALOG.DELETE_ALL_CUSTOM_BLOCKER_LISTS_CONFIRM.TITLE',
+        textKey: 'ADMINCONSOLE.DIALOG.DELETE_ALL_CUSTOM_BLOCKER_LISTS_CONFIRM.TEXT',
+        okKey: 'ADMINCONSOLE.DIALOG.DELETE_ALL_CUSTOM_BLOCKER_LISTS_CONFIRM.ACTION.OK',
+        cancelKey: 'ADMINCONSOLE.DIALOG.DELETE_ALL_CUSTOM_BLOCKER_LISTS_CONFIRM.ACTION.CANCEL',
+        danger: true
+    }).then(async () => {
+        for (const entry of selected) {
+            try {
+                await ctx.blockers.deleteBlocker(entry.id);
+            } catch (e) {
+                ctx.logger.error('Could not delete blocker list', e);
+            }
+        }
+        updateDisplayData(blocker, true);
+    }).catch(() => undefined);
+}
+
+function formatLabel(entry: BlockerData): string {
+    return entry.format ? i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.FORMAT_LIST.' + entry.format) : '';
+}
+
+function isUpdating(entry: BlockerData): boolean {
+    return entry.updateStatus === 'INITIAL_UPDATE' || entry.updateStatus === 'UPDATE';
+}
+
+onMounted(() => {
+    const param = ctx.router.current.value.params.param as Record<string, any> | undefined;
+    if (!param || !param.entry || typeof param.entry !== 'object') {
+        goBack();
+        return;
+    }
+    updateDisplayData(param.entry, true);
+    listUpdateInterval = setInterval(updateBlockerStatuses, 5000);
+});
+
+onBeforeUnmount(() => {
+    if (listUpdateInterval !== undefined) {
+        clearInterval(listUpdateInterval);
+        listUpdateInterval = undefined;
+    }
+});
+</script>
+
+<template>
+    <div class="settings-child-view settings-filter-details">
+        <button type="button" class="eb-button eb-button-flat" @click="goBack">
+            &larr; {{ i18n.t('ADMINCONSOLE.DETAILS_VIEW.NAV_BACK') }}
+        </button>
+        <div class="config-frame">
+            <div class="settings-filter-details-summary">
+                <img :src="status.imagePath" alt="" aria-hidden="true"
+                     class="settings-filter-status-image" :class="{ 'settings-icon-orange': status.imageClass === 'orange' }">
+                <div class="settings-definition-grid">
+                    <div class="settings-label-value">
+                        <span class="settings-label">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.STATUS') }}</span>
+                        <span class="settings-value">{{ blocker.name ? i18n.t(blocker.name) : '' }}</span>
+                    </div>
+                    <div class="settings-label-value">
+                        <span class="settings-label">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.DEVICES') }}</span>
+                        <span class="settings-value">
+                            <template v-if="blocker.sslGloballyDisabled || (blocker.sslDisabledDevices && blocker.sslDisabledDevices.length > 0)">
+                                <span class="settings-warning-text">
+                                    {{ blocker.sslGloballyDisabled
+                                        ? i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.GLOBAL_NO_SSL')
+                                        : i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.DEVICES_NO_SSL') }}
+                                </span>
+                                <button type="button" class="settings-link-button" @click="goToHttps">
+                                    {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.GO_TO_HTTPS') }}
+                                </button>
+                            </template>
+                            <span v-for="device in (blocker.devices || [])" :key="String(device.id)" class="settings-device-chip" @click="goToDevice(device)">
+                                {{ device.name || device.displayName }}
+                            </span>
+                            <span v-if="!blocker.devices || blocker.devices.length === 0">{{ displayDevices }}</span>
+                        </span>
+                    </div>
+                    <div class="settings-label-value">
+                        <span class="settings-label">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.BLOCKED') }}</span>
+                        <span class="settings-value">{{ blocker.numBlocked ? blocker.numBlocked() : '-' }}</span>
+                    </div>
+                </div>
+                <p v-if="blocker.needsDns && !blocker.dnsEnabled" class="settings-warning-text">
+                    {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.LABEL.DNS_DISABLED') }}
+                </p>
+            </div>
+        </div>
+
+        <div class="settings-action-bar">
+            <div class="settings-action-bar-left">
+                <button v-if="!editMode" type="button" class="eb-button eb-button-primary" @click="newCustomList">
+                    {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.ACTION.ADD') }}
+                </button>
+                <button v-else type="button" class="eb-button eb-button-danger-outline" :disabled="selectedDeletable.length === 0" @click="deleteSelected">
+                    {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.ACTION.REMOVE') }}
+                </button>
+                <span v-if="loading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+            </div>
+            <div class="settings-action-bar-search">
+                <input v-model="searchTerm" class="settings-input settings-input-search" type="search" :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
+            </div>
+            <button type="button" class="eb-button eb-button-flat" @click="toggleEditMode">
+                {{ i18n.t(editMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
+            </button>
+        </div>
+
+        <div class="settings-table-scroll">
+            <table class="settings-table">
+                <thead>
+                    <tr>
+                        <th v-if="editMode" class="settings-col-check"></th>
+                        <th aria-hidden="true"><img src="/img/icons/eblocker-blocked-24px-2.svg" alt="" class="settings-table-header-icon"></th>
+                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.TABLE.COLUMN.NAME') }}</th>
+                        <th>{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.TABLE.COLUMN.URL') }}</th>
+                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.TABLE.COLUMN.LAST_UPDATED') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-if="filteredData.length === 0 && !loading">
+                        <td :colspan="editMode ? 6 : 5" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</td>
+                    </tr>
+                    <tr v-for="entry in filteredData" :key="String(entry.id)">
+                        <td v-if="editMode" class="settings-col-check">
+                            <input v-model="entry._checked" type="checkbox" :disabled="!isSelectable(entry)" :aria-label="entry.localizedName">
+                        </td>
+                        <td>
+                            <span v-if="isUpdating(entry)" class="eb-spinner eb-spinner-tiny" aria-hidden="true"></span>
+                            <input v-else type="checkbox" :checked="entry.enabled === true" :disabled="editMode"
+                                   :aria-label="entry.localizedName" @change="entry.enabled = !entry.enabled; onChangeEnabled(entry)">
+                        </td>
+                        <td>
+                            {{ i18n.t(entry.localizedName || '') || entry.localizedName }}
+                            <span v-if="entry.format" class="settings-muted">({{ formatLabel(entry) }})</span>
+                        </td>
+                        <td>{{ entry.url || '-' }}</td>
+                        <td class="hide-sm">{{ formatUpdated(entry) }}</td>
+                        <td>
+                            <button v-if="!editMode" type="button" class="settings-icon-button" :aria-label="i18n.t('SHARED.LABEL_CONTAINER.EDIT_TOOLTIP')" @click="updateCustomList(entry)">
+                                <img src="/img/icons/ic_edit_black.svg" alt="" aria-hidden="true" class="settings-table-icon settings-icon-orange">
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</template>

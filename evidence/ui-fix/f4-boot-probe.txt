@@ -1,0 +1,18 @@
+active
+active
+active
+active
+active
+active
+active
+--- truststore
+-rw-r----- 1 icapd proxy 1884 Dec 18 11:52 /opt/eblocker-icap/keys/ssl/registration-truststore.jks
+--- resolv
+nameserver 127.0.0.1
+--- dns/internet
+2606:4700:10::ac42:93f3 example.com
+google=200
+--- api
+setup=200
+--- journal errors
+0

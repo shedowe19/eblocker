@@ -1,0 +1,25 @@
+{
+  "tokenStatus": 200,
+  "exportStatus": 200,
+  "reference": "eblocker-config16797601442204315644.eblcfg",
+  "downloadStatus": 200,
+  "size": 11639,
+  "sha256": "90f04fa75b7f881198df51c448576b5a7a9c3373ecf8b9dbd06897a51c9a36d9",
+  "entries": [
+    "META-INF/MANIFEST.MF",
+    "eblocker-config/httpsKeys.json",
+    "eblocker-config/appModules.json",
+    "eblocker-config/users.json",
+    "eblocker-config/blockers.json",
+    "eblocker-config/tor.json",
+    "eblocker-config/openVpnServer.json",
+    "eblocker-config/openVpnClients.json",
+    "eblocker-config/registration.json",
+    "eblocker-config/dns.json",
+    "eblocker-config/general.json",
+    "eblocker-config/network.json"
+  ],
+  "manifest": "Manifest-Version: 1.0\r\neBlocker-Backup-Version: 7\r\nSchema-Version: 48\r\nPassword-Required: true\r\nBackup-Auth-Algorithm: HmacSHA256\r\nBackup-Auth-KDF: PBKDF2WithHmacSHA256\r\nBackup-Auth-Iterations: 120000\r\nBackup-Auth-Salt: Us+kTEYZEPsJxX0dcsDhOGbn5nDJBvXsMAHKj17oct0=\r\nBackup-Auth-MAC: +RyRlHHTzk79NAUJ1uvSkTcCsqPdT+/GrgkcqCtUywQ=\r\nBackup-Auth-Key-Check: hMQtv00KSL/7eo97:RsmDF5qWh+OpBZff8qGGwhEixU8mMClZ\r\n aSP8oZXcL4AyGSwSufWOAuy1OWU8DrGtGQ==\r\nBackup-Encryption-Algorithm: AES-256-GCM\r\nBackup-Encryption-KDF: PBKDF2WithHmacSHA256\r\nBackup-Encryption-Iterations: 120000\r\nBackup-Encryption-Salt: Us+kTEYZEPsJxX0dcsDhOGbn5nDJBvXsMAHKj17oct0=\r\n\r\n",
+  "warnings": [],
+  "passwordRequiredFlag": true
+}

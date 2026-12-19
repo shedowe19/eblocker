@@ -1,0 +1,184 @@
+# eBlocker Documentation
+
+Documentation index for the eBlocker backend/UI repository
+(`modernization/phase-1` target state: JDK 21 build toolchain with Java 17
+bytecode/runtime, Node 24, Maven Wrapper, jdeb 1.15). Existing docs are in
+English. Statements verified from source are marked **[verified]**; items
+depending on external repositories or concurrent work are marked
+**[to verify]**.
+
+## Getting started
+
+* [README.md](../README.md) — what eBlocker is, module overview,
+  prerequisites, Maven GitHub Packages auth, build/test commands, local
+  development setup and troubleshooting.
+* [CONTRIBUTING.md](../CONTRIBUTING.md) — development workflow, branch/PR
+  policy, tests, EUPL header requirement, docs expectations.
+* [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
+  secrets policy, dependency triage.
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with `[Unreleased]`
+  modernization/security entries and the 4.1.2 baseline note.
+* [eblocker-icapserver/readme.md](../eblocker-icapserver/readme.md) —
+  backend module map, runtime, build/run notes.
+
+## Architecture and operations
+
+* [ARCHITECTURE.md](ARCHITECTURE.md) — repository modules, runtime
+  components/ports (Java 3000/3443, ICAP 1344, Squid 3128/3130,
+  cert-validator 7443, CoreDNS 5300, Redis 6379, blocking service 7777),
+  five request flows, data stores, root scripts via `script_wrapper`,
+  external services/egress, verified-vs-to-verify summary.
+* [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
+  `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
+  fallback, `setup.eblocker.org`, doctor/connection-test probes, OCSP/CRL,
+  stored data, backups, diagnostics bundle, code-verified vs inferred.
+* [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
+  keys/migrations/backups, backup/restore, updates/recovery, factory reset,
+  diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
+  troubleshooting, security-sensitive files and permissions.
+* [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
+  install, runtime checks, legacy-JKS upgrade, test-device license activation
+  and Playwright browser smoke/E2E on Debian Bookworm.
+* [VM_VERIFICATION.md](VM_VERIFICATION.md) — persistent KVM Debian Bookworm
+  verification VM with real `eblocker-squid`, `eblocker-coredns` and
+  `eblocker-network-tools` packages, final package state
+  (`4.1.2.20261218170058`), Playwright E2E results and verification summary;
+  helpers under `tools/vm/` (`eblocker-vm.sh`, `upnp-lab.sh`,
+  `visual-check.mjs`).
+* [VM_IMAGE.md](VM_IMAGE.md) — reproducible distributable eBlocker KVM image
+  build (`tools/vm/build-vm-image.sh`) from Debian 12 genericcloud and the
+  local signed APT repository: first-boot keystore secrets, factory reset,
+  final HTTPS APT source, qcow2/VDI/VMDK artifacts, checksums and seedless
+  boot verification.
+* [LOCAL_LICENSE.md](LOCAL_LICENSE.md) — cloud-free local FAMLFT license
+  default (`registration.cloud.enabled=false`), auto-provisioning, UI
+  behavior, verification and remaining Mobile/DynDNS/Doctor touchpoints
+  (ADR-0016).
+* [APT_SERVER.md](APT_SERVER.md) — local signed APT repository
+  (`eblocker-apt-server`, 127.0.0.1:18090, gpgv-verified), jdeb
+  build-qualified control versions, client configuration and APT upgrade
+  verification on main VM/clone (ADR-0016).
+* [VM_LIFECYCLE_VERIFICATION.md](VM_LIFECYCLE_VERIFICATION.md) /
+  [VM_LIFECYCLE_FIXES.md](VM_LIFECYCLE_FIXES.md) — backup/restore, factory
+  reset, password reset and PBKDF2 verification on disposable KVM clones,
+  fixed F1/F2/F7; F3/F4/F5/F6 and SEC-30 fixed in
+  `VM_BACKUP_SECURITY_FIXES.md` / ADR-0015 / ADR-0017.
+* [VM_BACKUP_SECURITY_FIXES.md](VM_BACKUP_SECURITY_FIXES.md) — authenticated
+  configuration backups v6/v7 (PBKDF2-HMAC-SHA256/HMAC/key-check, v7
+  AES-256-GCM/random-salt KDF, ADR-0015/0017), F4 restore semantics, backup
+  API 400 error mapping (F5) and session-IP fix (F6), with v6 stage 65/65 API
+  + 37/37 UI and final v7/F4 63/63 API + 15/15 UI checks and main-VM
+  evidence.
+* [VM_UPNP_VERIFICATION.md](VM_UPNP_VERIFICATION.md) /
+  [VM_UPNP_FIXES.md](VM_UPNP_FIXES.md) — router UPnP/real LAN-client lab
+  verification and fixed delete-failure/listener-race defects.
+* [VM_BROWSER_VERIFICATION.md](VM_BROWSER_VERIFICATION.md) /
+  [VM_BROWSER_FIXES.md](VM_BROWSER_FIXES.md) — visual browser, iframe/Pause
+  and first-run verification and fixes.
+* [VM_UI_F6_FIXES.md](VM_UI_F6_FIXES.md) — UI-F6 mobile polish (heading wrap,
+  settings header, 44 px touch targets, CLS 0), local-license UI and
+  backup-dialog UI contract (password v6/v7, legacy opt-in, error codes;
+  37/37 v6 + 15/15 v7 live backup-flow checks).
+* [eblocker-ui/e2e/README.md](../eblocker-ui/e2e/README.md) — Playwright
+  smoke/E2E suite for all five SPAs, headers/CSP/HSTS, auth and admin pages
+  (21 tests, passing on the test device and final main VM; `playwright-core`,
+  no browser download).
+* [configuration-reference.md](configuration-reference.md) — generated
+  reference for all **418** keys in
+  `eblocker-icapserver/src/main/resources/configuration.properties`
+  (credential-like values redacted; includes `registration.cloud.enabled`).
+
+## Security and modernization
+
+* [SECURITY_AUDIT.md](SECURITY_AUDIT.md) — fixed findings (committed PAT
+  removal, boot-gated password reset, PBKDF2-SHA256 password/PIN hashing
+  with legacy rehash, trusted X-Forwarded-For handling, auth-header log
+  redaction, decompression limit, validator OCSP/CRL SSRF/size hardening,
+  keys 0750/2750 + `UMask=0027` (icapserver) / `UMask=0077` (certvalidator),
+  persistent JWT key, Tor cookie auth, security headers + Vue CSP, dashboard
+  route ownership audit + wave 4 dashboard profile/global checks, wave 6
+  token revocation epoch / restricted `CONSOLE` context / dashboard metadata
+  narrowing, per-install keystore secrets with postinst migration and removal
+  of legacy static password fallback from runtime config (ADR-0014),
+  Cling→jUPnP 4 / MapDB 3, Jetty 12 HTTP layer, full Vue 3/Vite migration
+  (all five SPAs; AngularJS/Gulp/Karma removed) with 462 Vitest tests in 35
+  files and `npm audit` 0 findings, Playwright smoke/E2E suite (21 tests),
+  JUnit 5 migration, Java 17 runtime compatibility for Bookworm packages,
+  build/CI modernization, docs redaction, on-device verification, offline
+  fallback/license activation on a Bookworm test device, KVM verification VM
+  lifecycle/factory-reset/UPnP/browser fixes, UI-F6 mobile polish/local-license
+  UI, authenticated backup v6/v7/F4/F5/F6 fixes (v6 stage 65/65 API + 37/37
+  UI; v7/F4 63/63 API + 15/15 UI), cloud-free local FAMLFT license default
+  (no cloud registration/license calls; EN/DE UI 18/18 each), signed local
+  APT repository + jdeb version alignment (main VM and clone upgraded via APT
+  to `4.1.2.20261218170058`, idempotent dist-upgrade), main-VM E2E 21/21 and
+  focused UI 18/18; current suites: 2314 backend tests, 73 cert-validator
+  tests, 462 UI tests, 21 E2E tests), and remaining risks (accepted global
+  dashboard metadata, Squid token lifetime, old raw-JKS backup restore,
+  legacy `allowUnsigned` opt-in, explicit cloud opt-in/Mobile/DynDNS/Doctor
+  touchpoints, production APT transport/key protection, fork maintenance,
+  external CI/PAT/hardware follow-ups). No secret values.
+* [UI_MIGRATION.md](UI_MIGRATION.md) — AngularJS 1.8 → Vue 3 +
+  Vite + TypeScript migration record (all five SPAs migrated; legacy AngularJS/Gulp/Karma removed), SPA-by-SPA order, test/security/build
+  prerequisites, risks, exit criteria.
+* [GLOSSARY.md](GLOSSARY.md) — English/German domain glossary mapped to
+  code identifiers.
+* [ECOSYSTEM.md](ECOSYSTEM.md) — overview of the 26 repositories in the
+  eblocker GitHub organization, versions/pinning drift, legacy/archive
+  candidates.
+* [adr/](adr/) — architecture decision records:
+  * [0000-template.md](adr/0000-template.md)
+  * [0001-license-eupl-and-squid-boundary.md](adr/0001-license-eupl-and-squid-boundary.md)
+  * [0002-guice-dependency-injection.md](adr/0002-guice-dependency-injection.md)
+  * [0003-restexpress-fork-and-icap-stack.md](adr/0003-restexpress-fork-and-icap-stack.md) (HTTP layer superseded by ADR-0009)
+  * [0009-replace-restexpress-with-jetty-12.md](adr/0009-replace-restexpress-with-jetty-12.md)
+  * [0010-security-wave3-jwt-tor-headers-route-authz.md](adr/0010-security-wave3-jwt-tor-headers-route-authz.md)
+  * [0011-replace-cling-and-mapdb.md](adr/0011-replace-cling-and-mapdb.md)
+  * [0012-security-wave4-dashboard-ownership-and-keystore-secrets.md](adr/0012-security-wave4-dashboard-ownership-and-keystore-secrets.md)
+  * [0013-security-wave6-token-revocation-and-java17-runtime.md](adr/0013-security-wave6-token-revocation-and-java17-runtime.md)
+  * [0014-remove-legacy-keystore-passwords.md](adr/0014-remove-legacy-keystore-passwords.md)
+  * [0015-authenticated-configuration-backups.md](adr/0015-authenticated-configuration-backups.md)
+  * [0016-local-license-and-self-hosted-apt.md](adr/0016-local-license-and-self-hosted-apt.md)
+  * [0017-backup-v7-aead-and-f4.md](adr/0017-backup-v7-aead-and-f4.md)
+  * [0004-redis-persistence-and-migrations.md](adr/0004-redis-persistence-and-migrations.md)
+  * [0005-angularjs-legacy-ui-vue-migration.md](adr/0005-angularjs-legacy-ui-vue-migration.md)
+  * [0006-squid-fork-patch-cadence.md](adr/0006-squid-fork-patch-cadence.md)
+  * [0007-maven-github-packages-auth.md](adr/0007-maven-github-packages-auth.md)
+  * [0008-security-baseline-and-password-reset-boot-proof.md](adr/0008-security-baseline-and-password-reset-boot-proof.md)
+
+## Community templates
+
+* `.github/ISSUE_TEMPLATE/bug_report.yml` — bug report form with
+  environment, component, steps, redacted logs/diagnostics reminder.
+* `.github/ISSUE_TEMPLATE/feature_request.yml` — feature request form.
+* `.github/PULL_REQUEST_TEMPLATE.md` — summary, testing, docs/changelog/
+  licence/secrets checklist.
+* `.github/CODEOWNERS` — commented placeholder (maintainer handles are not
+  known in this repository; add real handles when confirmed).
+
+## Maintaining these docs
+
+* **Configuration reference:** edit keys/comments in
+  `eblocker-icapserver/src/main/resources/configuration.properties`, then run:
+
+  ```sh
+  python3 tools/generate-config-reference.py
+  python3 tools/generate-config-reference.py --check
+  ```
+
+  The script attaches contiguous `#`/`!` comments directly above a key as
+  the description and redacts values of credential keys ending in
+  `password`, `passwd`, `secret`, or `token`. Current count: **418 keys**.
+* **ADRs:** copy `docs/adr/0000-template.md`, number sequentially, set an
+  honest status (e.g. proposed/accepted, implementation pending), and link
+  from this index.
+* **Verified vs to-verify:** cite paths/observations for claims; mark
+  unverified external components (CoreDNS internals, Squid fork patch set,
+  `script_wrapper` policy, concurrent security changes) as **[to verify]**
+  until checked.
+* **No secrets:** never include credential values, tokens, private keys, or
+  real registration properties in docs, examples, issues, or changelogs.
+* **Ecosystem docs:** older developer docs live in
+  [`eblocker-docs`](https://github.com/eblocker/eblocker-docs); some pages
+  still mention Debian Buster/Java 11 and are referenced as historical
+  context only.

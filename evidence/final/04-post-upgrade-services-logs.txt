@@ -1,0 +1,70 @@
+=== units ===
+icapserver active=active sub=running restarts=0
+squid active=active sub=running restarts=0
+certvalidator active=active sub=running restarts=0
+redis-server active=active sub=running restarts=0
+eblocker-coredns active=active sub=running restarts=0
+arpread active=active sub=running restarts=0
+arpwrite active=active sub=running restarts=0
+tor@eblocker active=active sub=running restarts=0
+networking active=active sub=exited restarts=0
+ssh active=active sub=running restarts=0
+failed=
+=== scripts/ui markers ===
+1
+1
+1
+1
+1
+=== recent app warnings/errors ===
+1578:2026-12-18T14:48:15,642 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-4-thread-2] - failed to update malware filter
+1608:2026-12-18T14:48:30,641 [ERROR]                   org.eblocker.server.icap.filter.content.ContentFilterManager [pool-4-thread-2] - Could not check whether filters at '/opt/eblocker-icap/conf/easylist/ubofilters.txt' need to be updated
+1628:2026-12-18T15:03:00,641 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+1629:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+1630:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+1631:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/tracking-redirect.txt'}
+1632:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/eblocker-filter.txt'}
+1633:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+1634:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+1635:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+1636:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/ddgtr.txt'}
+1637:2026-12-18T15:03:00,643 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-1] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist-cookie.txt'}
+1638:2026-12-18T15:03:15,643 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-4-thread-2] - failed to update malware filter
+1668:2026-12-18T15:03:30,641 [ERROR]                   org.eblocker.server.icap.filter.content.ContentFilterManager [pool-4-thread-2] - Could not check whether filters at '/opt/eblocker-icap/conf/easylist/ubofilters.txt' need to be updated
+1688:2026-12-18T15:18:15,641 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-4-thread-2] - failed to update malware filter
+1718:2026-12-18T15:18:30,641 [ERROR]                   org.eblocker.server.icap.filter.content.ContentFilterManager [pool-4-thread-1] - Could not check whether filters at '/opt/eblocker-icap/conf/easylist/ubofilters.txt' need to be updated
+1738:2026-12-18T15:33:00,639 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+1739:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+1740:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+1741:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/tracking-redirect.txt'}
+1742:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/eblocker-filter.txt'}
+1743:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist.txt'}
+1744:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylistgermany.txt'}
+1745:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easyprivacy.txt'}
+1746:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/ddgtr.txt'}
+1747:2026-12-18T15:33:00,640 [ERROR]                   org.eblocker.server.icap.filter.FilterManager [pool-4-thread-2] - missing filter resource: SimpleResource{path='/opt/eblocker-icap/conf/easylist/easylist-cookie.txt'}
+1748:2026-12-18T15:33:15,641 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-4-thread-2] - failed to update malware filter
+1778:2026-12-18T15:33:30,641 [ERROR]                   org.eblocker.server.icap.filter.content.ContentFilterManager [pool-4-thread-1] - Could not check whether filters at '/opt/eblocker-icap/conf/easylist/ubofilters.txt' need to be updated
+1836:2026-12-18T15:45:28,936 [WARN ]                   org.eblocker.server.common.malware.MalwareFilterService [pool-12-thread-2] - failed to update malware filter
+1894:2026-12-18T15:45:29,221 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-4] - Optional BPjM list does not exist
+=== certvalidator log tail ===
+2026-12-18T15:45:23,450 [INFO ]                   STATUS [main] - ocsp cache refresh period: 15
+2026-12-18T15:45:23,450 [INFO ]                   STATUS [main] - ocsp cache write to disk period: 360
+2026-12-18T15:45:23,450 [INFO ]                   STATUS [main] - ocsp cache file: /var/cache/certvalidator/ocsp.cache
+2026-12-18T15:45:23,450 [INFO ]                   STATUS [main] - -----------------------------------------------------------------------
+2026-12-18T15:45:23,454 [INFO ]                   STATUS [pool-3-thread-1] - finished refresh in 1ms
+2026-12-18T15:45:23,454 [INFO ]                   STATUS [pool-3-thread-1] - finished refresh in 0ms
+2026-12-18T15:45:23,456 [INFO ]                   STATUS [main] - listening on port 7443
+2026-12-18T15:45:23,457 [INFO ]                   STATUS [pool-3-thread-1] - loaded 0 intermediate certificates.
+2026-12-18T15:45:28,916 [INFO ]                   STATUS [main] - connection from /127.0.0.1:41260
+2026-12-18T15:45:28,928 [INFO ]                   STATUS [main] - connection from /127.0.0.1:41274
+2026-12-18T15:45:28,938 [INFO ]                   STATUS [main] - connection from /127.0.0.1:41278
+2026-12-18T15:45:31,979 [INFO ]                   STATUS [pool-2-thread-3] - Empty request received, shutting down.
+2026-12-18T15:45:31,979 [INFO ]                   STATUS [pool-2-thread-3] - reader terminated
+2026-12-18T15:45:31,987 [INFO ]                   STATUS [pool-2-thread-5] - Empty request received, shutting down.
+2026-12-18T15:45:31,988 [INFO ]                   STATUS [pool-2-thread-5] - reader terminated
+2026-12-18T15:45:31,995 [INFO ]                   STATUS [pool-2-thread-1] - Empty request received, shutting down.
+2026-12-18T15:45:31,995 [INFO ]                   STATUS [pool-2-thread-1] - reader terminated
+2026-12-18T15:45:32,006 [INFO ]                   STATUS [main] - connection from /127.0.0.1:41290
+2026-12-18T15:45:32,019 [INFO ]                   STATUS [main] - connection from /127.0.0.1:41294
+2026-12-18T15:45:32,020 [INFO ]                   STATUS [main] - connection from /127.0.0.1:41306

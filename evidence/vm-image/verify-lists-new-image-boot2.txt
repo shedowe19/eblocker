@@ -1,0 +1,43 @@
+=== boot2 ===
+Sat Dec 19 17:02:53 CET 2026
+ 17:02:53 up 0 min,  0 user,  load average: 0.44, 0.10, 0.03
+boot_id=14e887d7-871a-49f7-975f-6481a24bee46
+running
+failed_units=0
+icapserver=active certvalidator=active eblocker-coredns=active squid=active tor@eblocker=active eblocker-firstboot-keystore=inactive eblocker-lists-version=active 
+lists-version=[20261219152326]
+cache:
+total 96136
+drwxr-xr-x 2 icapd icapd     4096 Dec 19 17:01 .
+drwxr-xr-x 7 root  root      4096 Dec 19 16:54 ..
+-rw------- 1 icapd icapd     6079 Dec 19 17:01 0.json.enc
+-rw------- 1 icapd icapd     2727 Dec 19 17:01 1.json.enc
+-rw------- 1 icapd icapd    21671 Dec 19 17:01 2.json.enc
+-rw------- 1 icapd icapd 43442815 Dec 19 17:01 3.json.enc
+-rw------- 1 icapd icapd 39016359 Dec 19 17:01 4.json.enc
+-rw------- 1 icapd icapd 14109095 Dec 19 17:01 5.json.enc
+-rw------- 1 icapd icapd  1819647 Dec 19 17:01 6.json.enc
+startup timing:
+2026-12-19T17:00:00,348 [INFO ]                   STATUS [main] - Initializing eBlocker 4.1.2
+2026-12-19T17:01:06,907 [INFO ]                   STATUS [pool-10-thread-2] - ICAP_SERVER/FilterManager/init executed in 60523ms
+2026-12-19T17:01:09,977 [INFO ]                   STATUS [main] - eBlocker Core start-up complete!
+2026-12-19T17:02:49,080 [INFO ]                   STATUS [main] - Initializing eBlocker 4.1.2
+failed-to-load:
+0
+recent errors/warns:
+2026-12-19T17:00:14,040 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-15] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-
+2026-12-19T17:00:28,940 [WARN ]                   org.eblocker.server.common.data.messagecenter.provider.LocalDnsIsNotGatewayMessageProvider [pool-4-thread-2] - Cannot check whether local DNS is not gateway due to incomp
+2026-12-19T17:01:02,554 [ERROR]                   org.eblocker.server.common.data.RedisBackupService [pool-4-thread-2] - failed to backup redis snapshot: 
+2026-12-19T17:01:07,873 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-18] - squid_reconfigure: Could not find prepared squid config file here: /opt/eblocker-icap/network/squid-
+2026-12-19T17:01:08,745 [WARN ]                   org.eblocker.server.icap.filter.bpjm.BpjmFilterService [pool-15-thread-2] - Optional BPjM list does not exist
+2026-12-19T17:01:18,570 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-17] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directo
+2026-12-19T17:01:18,684 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-15] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directo
+2026-12-19T17:01:26,983 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-20] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directo
+2026-12-19T17:01:30,280 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-20] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directo
+2026-12-19T17:02:02,480 [ERROR]                   org.eblocker.server.common.data.RedisBackupService [pool-4-thread-2] - failed to backup redis snapshot: 
+2026-12-19T17:02:18,668 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-17] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directo
+2026-12-19T17:02:21,456 [ERROR]                   org.eblocker.server.common.system.LoggingProcess [pool-2-thread-15] - updates-failed: grep: /var/log/eblocker/install-eblocker-updates.errors.log: No such file or directo
+journal err:
+      1 /etc/dhcp/dhclient-exit-hooks.d/updateIP returned non-zero exit status 1
+
+[exit] 0

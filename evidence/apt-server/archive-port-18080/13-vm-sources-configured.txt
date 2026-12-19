@@ -1,0 +1,14 @@
+== /etc/apt/keyrings ==
+total 12
+drwxr-xr-x  2 root root 4096 Dec 18 17:40 .
+drwxr-xr-x 10 root root 4096 Dec 17 05:44 ..
+-rw-r--r--  1 root root 1192 Dec 18 17:40 eblocker-apt.gpg
+69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa  /etc/apt/keyrings/eblocker-apt.gpg
+== /etc/apt/sources.list.d/eblocker-apt.list ==
+-rw-r--r-- 1 root root 153 Dec 18 17:40 /etc/apt/sources.list.d/eblocker-apt.list
+# Managed by eBlocker tools/apt-server/configure-client.sh
+deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] http://10.0.2.2:18080/eblocker stable main
+== gpgv check on client with installed keyring ==
+gpgv: Signature made Fri Dec 18 17:39:25 2026 CET
+gpgv:                using RSA key 28196AD226A85F18512B06D26C9CD2931A932182
+gpgv: Good signature from "eBlocker Local APT Repository Signing Key <apt-server@eblocker.local>"

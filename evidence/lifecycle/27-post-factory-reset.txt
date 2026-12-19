@@ -1,0 +1,96 @@
+## post factory reset state 2026-12-18T14:50:34+01:00
+## boot
+56a40ebd-58e5-4662-8209-00ba8fbede4d
+ 14:50:34 up 2 min,  1 user,  load average: 0.31, 0.20, 0.08
+## interfaces file (sudo)
+# Initial network configuration provided by eBlocker
+
+auto lo
+iface lo inet loopback
+
+auto eth0
+allow-hotplug eth0
+iface eth0 inet dhcp
+
+auto eth0:0
+allow-hotplug eth0:0
+iface eth0:0 inet static
+	address 169.254.94.109
+	netmask 255.255.0.0
+
+auto eth0:1
+allow-hotplug eth0:1
+iface eth0:1 inet static
+	address 169.254.7.53
+	netmask 255.255.0.0
+
+-rw-r----- 1 root root 343 Dec 18 14:47 /etc/network/interfaces
+## interfaces up
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             10.0.2.15/24 169.254.94.109/16 169.254.7.53/16 fec0::5054:ff:feeb:2001/64 fe80::5054:ff:feeb:2001/64 
+## units
+icapserver=activating redis-server=active squid=failed eblocker-coredns=active certvalidator=active arpread=active arpwrite=active networking=active ssh=active tor@eblocker=active 
+## failed units
+● squid.service loaded failed failed Squid Web Proxy Server
+## redis
+dbsize=0
+consolePassword_exists=0
+token_revocation_epoch=
+
+ProductInfo:0=
+
+PasswordResetToken_exists=0
+setup keys: 
+## files after reset
+MISSING /opt/eblocker-icap/registration/registration.properties
+MISSING /opt/eblocker-icap/keys/systemkey.properties
+MISSING /opt/eblocker-icap/keys/license.cert
+MISSING /opt/eblocker-icap/keys/license.key
+MISSING /opt/eblocker-icap/conf/eblocker/eblocker-dns.enabled
+ssl files: 
+key dir:
+total 16
+-rw------- 1 icapd icapd   65 Dec 18 11:52 jwt-signing.key
+-rw-r----- 1 icapd proxy  564 Dec 18 11:52 keystore-secrets.properties
+drwx------ 3 icapd icapd 4096 Dec 18 11:52 mobile
+drwxr-s--- 2 icapd proxy 4096 Dec 18 14:48 ssl
+filter files: 0
+squid lists:
+/etc/squid/sslclients size=0
+/etc/squid/torclients size=0
+/etc/squid/ssldomainwhitelist size=0
+/etc/squid/parentalcontroltime size=0
+/etc/squid/parentalcontrolfilter size=0
+network dir files: 0
+openvpn dir: 0
+cache domainfilter/stats: 0
+redis files: 
+log files: 13
+2026-12-18 14:48 /var/log/btmp
+2026-12-18 14:48 /var/log/certvalidator/certificate-validator.log
+2026-12-18 14:48 /var/log/cloud-init-output.log
+2026-12-18 14:48 /var/log/cloud-init.log
+2026-12-18 14:48 /var/log/eblocker/eblocker-audit.log
+2026-12-18 14:48 /var/log/eblocker/eblocker-system.log
+2026-12-18 14:48 /var/log/eblocker/icapserver-optimize.log
+2026-12-18 14:48 /var/log/eblocker/lastreceived_dhcp_ip.log
+2026-12-18 14:48 /var/log/lastlog
+2026-12-18 14:48 /var/log/redis/redis-server.log
+2026-12-18 14:48 /var/log/wtmp
+2026-12-18 14:50 /var/log/journal/c3059d84d905427f92e8d8d07a3012d9/system.journal
+2026-12-18 14:50 /var/log/journal/c3059d84d905427f92e8d8d07a3012d9/user-1000.journal
+## api
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.11/json/__init__.py", line 293, in load
+    return loads(fp.read(),
+           ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/json/decoder.py", line 337, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/json/decoder.py", line 355, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)

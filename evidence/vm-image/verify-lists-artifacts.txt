@@ -1,0 +1,40 @@
+=== timestamp ===
+2026-12-19T17:03:54+01:00
+=== files ===
+insgesamt 12172128
+drwxr-xr-x  2 root root       4096 19. Dez 16:59 .
+drwxr-xr-x 11 root root       4096 18. Dez 18:29 ..
+-rw-r--r--  1 root root  348520960 18. Dez 11:39 debian-12-genericcloud-amd64.qcow2
+-rw-r--r--  1 root root 1381957632 19. Dez 16:40 eblocker-vm-4.1.2.20261218170058-amd64.qcow2
+-rw-r--r--  1 root root 3240137216 19. Dez 16:40 eblocker-vm-4.1.2.20261218170058-amd64.vdi
+-rw-r--r--  1 root root 1350862848 19. Dez 16:41 eblocker-vm-4.1.2.20261218170058-amd64.vmdk
+-rw-r--r--  1 root root 1413742592 19. Dez 16:58 eblocker-vm-4.1.2.20261219154847-amd64.qcow2
+-rw-r--r--  1 root root 3353383424 19. Dez 16:58 eblocker-vm-4.1.2.20261219154847-amd64.vdi
+-rw-r--r--  1 root root 1382056448 19. Dez 16:59 eblocker-vm-4.1.2.20261219154847-amd64.vmdk
+-rw-r--r--  1 root root     374784 18. Dez 11:40 seed.iso
+-rw-r--r--  1 root root        330 19. Dez 16:59 SHA256SUMS
+=== sha256sum -c ===
+eblocker-vm-4.1.2.20261219154847-amd64.qcow2: OK
+eblocker-vm-4.1.2.20261219154847-amd64.vdi: OK
+eblocker-vm-4.1.2.20261219154847-amd64.vmdk: OK
+=== qemu-img info/check ===
+--- eblocker-vm-4.1.2.20261219154847-amd64.qcow2
+file format: qcow2
+virtual size: 9 GiB (9663676416 bytes)
+disk size: 1.31 GiB
+    disk size: 1.31 GiB
+48543/147456 = 32.92% allocated, 90.23% fragmented, 89.51% compressed clusters
+Image end offset: 1413742592
+--- eblocker-vm-4.1.2.20261219154847-amd64.vdi
+file format: vdi
+virtual size: 9 GiB (9663676416 bytes)
+disk size: 3.12 GiB
+    disk size: 3.12 GiB
+No errors were found on the image.
+--- eblocker-vm-4.1.2.20261219154847-amd64.vmdk
+file format: vmdk
+virtual size: 9 GiB (9663676416 bytes)
+disk size: 1.29 GiB
+            virtual size: 9663676416
+    disk size: 1.29 GiB
+No errors were found on the image.

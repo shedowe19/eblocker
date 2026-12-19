@@ -1,0 +1,40 @@
+Attaching to /var/lib/eblocker-vm/run/serial.sock; press Ctrl-] to exit.
+[?2004l
+logout
+
+
+
+                    *%@@@&(
+                @@@@@@@@@@@@@@@*
+             /@@@@@@*     ,@@@@@@&
+            @@@@@             @@@@@
+           @@@@                 @@@@
+          %@@@                ,,,@@@@,,
+          @@@@              .@@@@@@@@@@@@
+          @@@@               ,&&&&&&&&&%
+          @@@@
+           @@@&                 #@@@*
+           *@@@@               @@@@&
+             @@@@@*         ,@@@@@.
+               @@@@@@@@@@@@@@@@@,
+                  #@@@@@@@@@%
+
+               eBlocker OS 4.1.2
+
+Settings: http://10.0.2.15:3000/
+
+       or http://:3000/
+
+eblocker-vm login: eblocker (automatic login)
+
+Linux eblocker-vm 6.1.0-59-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.195-1 (2026-12-16) x86_64
+
+The programs included with the Debian GNU/Linux system are free software;
+the exact distribution terms for each program are described in the
+individual files in /usr/share/doc/*/copyright.
+
+Debian GNU/Linux comes with ABSOLUTELY NO WARRANTY, to the extent
+permitted by applicable law.
+Last login: Fri Dec 18 11:57:21 CET 2026 on ttyS0
+[?2004heblocker@eblocker-vm:~$ 
+Session terminated, killing shell... ...killed.
