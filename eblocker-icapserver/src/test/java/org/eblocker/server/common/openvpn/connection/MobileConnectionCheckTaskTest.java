@@ -104,9 +104,13 @@ public class MobileConnectionCheckTaskTest {
     }
 
     @AfterEach
-    public void tearDown() {
-        bossGroup.shutdownGracefully(100, 100, TimeUnit.MILLISECONDS);
-        workerGroup.shutdownGracefully(100, 100, TimeUnit.MILLISECONDS);
+    public void tearDown() throws InterruptedException {
+        // Wait for the Netty event loops and their listening sockets to be
+        // fully shut down before the next test binds the fixed TCP/UDP port.
+        // Without waiting, the next test can bind while the previous listening
+        // socket is still closing, causing intermittent connection resets.
+        bossGroup.shutdownGracefully(10, 1000, TimeUnit.MILLISECONDS).syncUninterruptibly();
+        workerGroup.shutdownGracefully(10, 1000, TimeUnit.MILLISECONDS).syncUninterruptibly();
     }
 
     @Test
