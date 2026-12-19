@@ -52,10 +52,12 @@ fi
 
 echo "[lists] building fresh eblocker-lists package from $LISTS_DIR"
 # Java may reject long certificate chains (UT Capitole); force IPv4 for hosts
-# with broken IPv6 paths and keep a download cache.
+# with broken IPv6 paths, keep a download cache and allow enough heap for
+# compiling large parental-control blocklists on CI runners.
+LISTS_JAVA_XMX="${EBLOCKER_LISTS_JAVA_XMX:-4g}"
 (
     cd "$LISTS_DIR"
-    JAVA_TOOL_OPTIONS="-Djdk.tls.maxCertificateChainLength=30 -Djava.net.preferIPv4Stack=true -DhttpCachePath=$HTTP_CACHE" \
+    JAVA_TOOL_OPTIONS="-Xmx$LISTS_JAVA_XMX -Djdk.tls.maxCertificateChainLength=30 -Djava.net.preferIPv4Stack=true -DhttpCachePath=$HTTP_CACHE" \
         "$MVN_BIN" "${MVN_ARGS[@]}"
 )
 
@@ -73,5 +75,8 @@ version="$(dpkg-deb -f "$built_deb" Version)"
 # Debian-canonical tilde (3.1.0~daily+...). publish.sh requires filename and
 # control metadata to agree, so write the canonical filename here.
 target_deb="$OUTPUT_DIR/eblocker-lists_${version}_all.deb"
+for old_deb in "$OUTPUT_DIR"/eblocker-lists_*_all.deb; do
+    [[ "$old_deb" == "$target_deb" ]] || rm -f "$old_deb"
+done
 install -m 0644 "$built_deb" "$target_deb"
 echo "[lists] built $target_deb ($(stat -c '%s' "$target_deb") bytes)"

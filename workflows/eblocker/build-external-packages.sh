@@ -102,16 +102,16 @@ build_squid() {
         cd "$dir"
         dpkg-buildpackage -us -uc -b -a"$ARCH" -j"$(nproc)"
     )
-    local deb
+    local deb version common
     deb="$(ls -t "$ROOT_DIR/subprojects"/eblocker-squid_*_"$ARCH".deb | head -1)"
+    version="$(dpkg-deb -f "$deb" Version)"
     copy_deb "$deb" eblocker-squid
-    local common
     common="$(ls -t "$ROOT_DIR/subprojects"/eblocker-squid-common_*_all.deb | head -1)"
     copy_deb "$common" eblocker-squid-common
     rm -f "$ROOT_DIR/subprojects"/eblocker-squid-dbgsym_*_"$ARCH".deb "$ROOT_DIR/subprojects"/eblocker-squid-dbgsym_*_"$ARCH".buildinfo
     cleanup_dpkg_artifacts "$ROOT_DIR/subprojects" "$(basename "$deb" .deb)"
     cleanup_dpkg_artifacts "$ROOT_DIR/subprojects" "$(basename "$common" .deb)"
-    cleanup_dpkg_artifacts "$ROOT_DIR/subprojects" "squid_$(dpkg-deb -f "$deb" Version)_$ARCH"
+    cleanup_dpkg_artifacts "$ROOT_DIR/subprojects" "squid_${version}_${ARCH}"
 }
 
 for package in "${PACKAGES[@]}"; do

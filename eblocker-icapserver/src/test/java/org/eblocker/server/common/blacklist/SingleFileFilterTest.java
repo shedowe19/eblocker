@@ -115,4 +115,16 @@ public class SingleFileFilterTest {
         blockedDomains.forEach(domain -> Assertions.assertTrue(filter.isBlocked(domain).isBlocked()));
         nonBlockedDomains.forEach(domain -> Assertions.assertFalse(filter.isBlocked(domain).isBlocked()));
     }
+
+    @Test
+    public void testCreationFromLargeCollection() throws IOException {
+        List<String> largeList = java.util.stream.IntStream.range(0, 300_000)
+                .mapToObj(i -> "host" + i + ".large-collection.example")
+                .collect(Collectors.toList());
+        SingleFileFilter filter = new SingleFileFilter(Charsets.UTF_8, storagePath, 0, "large-unit-test", largeList);
+        Assertions.assertEquals(largeList.size(), filter.getSize());
+        Assertions.assertTrue(filter.isBlocked(largeList.get(0)).isBlocked());
+        Assertions.assertTrue(filter.isBlocked(largeList.get(largeList.size() - 1)).isBlocked());
+        Assertions.assertFalse(filter.isBlocked("not-blocked.large-collection.example").isBlocked());
+    }
 }

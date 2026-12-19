@@ -213,6 +213,14 @@ public class SingleFileFilter implements DomainFilter<String> {
     }
 
     private void initStorageFile(Collection<String> domains) throws IOException {
+        // Building the bucket map and a second in-memory byte copy of all
+        // domains needs several times the raw list size and exhausts small
+        // heaps for very large parental-control blocklists. Use the streaming
+        // writer (same on-disk format) for large collections.
+        if (domains.size() >= 250_000) {
+            initStorageFileFromStream(domains::stream);
+            return;
+        }
         try (FileOutputStream fos = new FileOutputStream(storagePath.toFile())) {
             writeFilter(fos, domains.stream().collect(Collectors.groupingBy(domainBucketFn)));
         }
@@ -297,7 +305,7 @@ public class SingleFileFilter implements DomainFilter<String> {
     }
 
     private void initStorageFileFromStreamWriteDomains(Stream<String> domains) throws IOException {
-        try (SeekableByteChannel channel = Files.newByteChannel(storagePath, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+        try (SeekableByteChannel channel = Files.newByteChannel(storagePath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
             ByteBuffer headerBuffer = createHeader();
             for (int i = 0; i < buckets.length; ++i) {
                 buckets[i] += headerBuffer.limit();
