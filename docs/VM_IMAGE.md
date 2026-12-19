@@ -1,11 +1,14 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-19 (updated). Status: built and verified; release packages
-`4.1.2.20261219154847` (backend, certificate validator, baseconfig, UI) and
-`eblocker-lists 3.1.0~daily+20261219152326` in the local signed APT
-repository. The image now ships the real filter lists and has an automatic
-refresh path; the previous image (`4.1.2.20261218170058`, 8 packages without
-lists) is superseded.
+Date: 2026-12-19 (updated). Latest build: **`4.1.2.20261219185039`** (backend,
+certificate validator, baseconfig, UI) with
+`eblocker-lists 3.1.0~daily+20261219185451` from the signed APT repository.
+The image was rebuilt after upgrading all backend and UI dependencies (JUnit
+6.1.3, Jakarta JAXB 4.0.10/JAX-WS 4.0.5, Syntaxe 1.0, MockServer 9.4.1,
+TypeScript 7.1.2, @types/node 26.6.12, playwright-core 1.66.1, Vue 3.5.48).
+Verification of this build is summarized in
+[VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md). Earlier
+images `20261219154847` and `20261218170058` are superseded.
 
 This document describes the reproducible build of the distributable eBlocker
 appliance VM image from the Debian 12 `genericcloud` base image and the local
@@ -26,9 +29,9 @@ file) with a 9 GiB virtual disk (`9663676416` bytes):
 
 | File | Format | File size | SHA-256 |
 | --- | --- | --- | --- |
-| `eblocker-vm-4.1.2.20261219154847-amd64.qcow2` | qcow2, compressed (`-c`) | 1,413,742,592 B (1.32 GiB) | `43ecee67e448f6274b7c5b17dcab7a963ad1960890bf31311e966b1ec8686920` |
-| `eblocker-vm-4.1.2.20261219154847-amd64.vdi` | VDI (converted from qcow2) | 3,353,383,424 B (3.12 GiB) | `96451470814572922223be04f085fefe3d3c7f1ade7c7c9187197df3caf31058` |
-| `eblocker-vm-4.1.2.20261219154847-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,382,056,448 B (1.29 GiB) | `1466d45ea62428f7a3ea7a53d7dc76f489da5c813c08d08c338f2dda6559ec57` |
+| `eblocker-vm-4.1.2.20261219185039-amd64.qcow2` | qcow2, compressed (`-c`) | 1,347,682,304 B (1.26 GiB) | `ac523db35aa1a2086d6c9dee7516ea1b00ff311cd515aaeb9aea5058d9458d72` |
+| `eblocker-vm-4.1.2.20261219185039-amd64.vdi` | VDI (converted from qcow2) | 3,024,130,560 B (2.82 GiB) | `5bfe815083498bfeb19ee60d8797505c4a8ea1ec793ac992eb4febf8caf432fc` |
+| `eblocker-vm-4.1.2.20261219185039-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,316,190,720 B (1.23 GiB) | `605137f95e21b24fa730285ad2807913f7c27240ff38391df4de680c82efcb97` |
 
 `/var/lib/eblocker-vm/images/SHA256SUMS` lists the three files;
 `sha256sum -c SHA256SUMS` and `qemu-img check` pass for all formats
@@ -59,7 +62,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | `4.1.2.20261219154847` | Build fails on eblocker-icapserver version mismatch |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | `4.1.2.20261219185039` | Build fails on eblocker-icapserver version mismatch |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -235,7 +238,11 @@ secrets:
   with `SAN IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`. No public DNS or
   OPNsense hairpin is involved.
 
-## 5. Verification (2026-12-19)
+## 5. Verification (reference build `4.1.2.20261219154847`)
+
+The tables below document the reference build `20261219154847` (with lists
+`20261219152326`). The latest build `20261219185039` was verified separately;
+see [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md).
 
 Evidence: `/var/lib/eblocker-vm/evidence/vm-image/verify-lists-*.txt`,
 `serial-lists-boot1.log`, `serial-lists-boot2.log`,
@@ -297,7 +304,8 @@ update-flow tests on Proxmox VM 106 are documented in
   image yourself). `qemu-guest-agent` is active for host management.
 * **Old image:** `eblocker-vm-4.1.2.20261218170058-*` artifacts from the
   previous build (8 packages, manual list placeholders, APT hostname mapping)
-  are superseded by the `20261219154847` image.
+  are superseded by the `20261219154847` and `20261219185039` images (latest:
+  `20261219185039`).
 
 ## 7. Rebuilding and re-verifying
 
@@ -315,13 +323,13 @@ update-flow tests on Proxmox VM 106 are documented in
 ```sh
 cd /var/lib/eblocker-vm/images
 sha256sum -c SHA256SUMS
-for f in eblocker-vm-4.1.2.20261219154847-amd64.{qcow2,vdi,vmdk}; do
+for f in eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}; do
   qemu-img info "$f" | grep -E 'file format:|virtual size:|disk size:|backing file'
   qemu-img check "$f"
 done
 
 qemu-img create -f qcow2 \
-  -b /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261219154847-amd64.qcow2 \
+  -b /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261219185039-amd64.qcow2 \
   -F qcow2 /tmp/eblocker-image-test.qcow2
 qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 3072 \
   -drive file=/tmp/eblocker-image-test.qcow2,if=virtio,format=qcow2,cache=writeback \

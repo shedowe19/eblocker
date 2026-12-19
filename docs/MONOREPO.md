@@ -101,18 +101,25 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ## Current release state
 
-* App packages: `4.1.2.20261219154847` (icapserver, ui, baseconfig,
-  certificate-validator) built with `eblocker-crypto 2.9.8`.
-* Lists package: `eblocker-lists 3.1.0~daily+20261219152326` (public
+* App packages: `4.1.2.20261219185039` (icapserver, ui, baseconfig,
+  certificate-validator) built with `eblocker-crypto 2.9.8` and the upgraded
+  backend/UI dependency stack (JUnit 6.1.3, Jakarta JAXB 4.0.10/JAX-WS 4.0.5,
+  Syntaxe 1.0, MockServer 9.4.1, TypeScript 7.1.2, @types/node 26.6.12,
+  playwright-core 1.66.1, Vue 3.5.48).
+* Lists package: `eblocker-lists 3.1.0~daily+20261219185451` (public
   EasyList/EasyPrivacy/EasyList Germany/Cookie/DDG/uBO, parental-control
   domain lists incl. Video ID 7 with 3,621 domains, malware URLs/IPs,
   intermediate CAs, scriptlets; proprietary BPjM/MalwarePatrol/URLhaus need
   API keys and are skipped).
-* VM image: `eblocker-vm-4.1.2.20261219154847-amd64.{qcow2,vdi,vmdk}`,
-  checksums in `artifacts/SHA256SUMS`.
+* VM image: `eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}`,
+  checksums in `artifacts/SHA256SUMS`; verification summary in
+  `docs/VM_LATEST_BUILD_VERIFICATION.md`.
 * Proxmox VM 106: `eblocker-vm` on `intern1`, `10.0.17.90/24`, gw
-  `10.0.17.254`; HTTPS/SSL enabled; APT `https://10.0.17.138/eblocker`;
-  automatic updates 02:30–04:30; daily list refresh cron 01:30 on APT host.
+  `10.0.17.254`; updated via the UI updater to build `4.1.2.20261219185039`
+  and lists `3.1.0~daily+20261219185451`; HTTPS/SSL enabled; APT
+  `https://10.0.17.138/eblocker`; automatic updates 02:30–04:30; GitHub
+  release sync cron every 15 minutes on the APT host (local list refresh cron
+  removed).
 
 ## Reproducing
 
