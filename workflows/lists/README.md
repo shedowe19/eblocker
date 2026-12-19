@@ -29,12 +29,14 @@ app modules and search-engine metadata.
 Free public domain/DNS blocklists are combined with the existing sources:
 HaGeZi DNS blocklists (Threat Intelligence mini, NSFW, Gambling mini,
 Anti-Piracy, Pop-Up Ads), Phishing Army extended, The Block List Project
-(Phishing and Scam) and Spam404 main blacklist. Malware URL feeds use the
-public OpenPhish community feed, DigitalSide Threat-Intel latest URLs and
-PhishTank. No API-key or paid list providers are configured anymore: the
-proprietary BPjM, MalwarePatrol and URLhaus integrations were removed from the
-active build and package. The optional Disconnect.me services.json is not
-integrated because its download was not stable enough for the build.
+(Phishing and Scam), Spam404 main blacklist and Disconnect.me services.json
+(Advertising into the ads list; Analytics, FingerprintingInvasive,
+FingerprintingGeneral, Cryptomining and Social into the trackers list; the
+Disconnect list is published under CC BY-NC-SA 4.0, review before commercial
+redistribution). Malware URL feeds use the public OpenPhish community feed,
+DigitalSide Threat-Intel latest URLs and PhishTank. No API-key or paid list
+providers are configured anymore: the proprietary BPjM, MalwarePatrol and
+URLhaus integrations were removed from the active build and package.
 
 Verified on VM 106 and the rebuilt VM image before this list refresh (see
 `docs/VM_IMAGE.md`, `docs/APT_SERVER.md`, `evidence/proxmox-vm-106/`):

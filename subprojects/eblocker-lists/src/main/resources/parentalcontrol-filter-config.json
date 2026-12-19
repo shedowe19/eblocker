@@ -202,6 +202,13 @@
           }
         },
         {
+          "provider": "disconnect.me",
+          "sourceParameters": {
+            "url": "https://raw.githubusercontent.com/disconnectme/disconnect-tracking-protection/master/services.json",
+            "categories": ["Advertising"]
+          }
+        },
+        {
           "provider": "list",
           "sourceParameters": {
             "url": "https://justdomains.github.io/blocklists/lists/easylist-justdomains.txt"
@@ -267,6 +274,13 @@
     "providerParameters": {
       "contentType": "string",
       "providers": [
+        {
+          "provider": "disconnect.me",
+          "sourceParameters": {
+            "url": "https://raw.githubusercontent.com/disconnectme/disconnect-tracking-protection/master/services.json",
+            "categories": ["Analytics", "FingerprintingInvasive", "FingerprintingGeneral", "Cryptomining", "Social"]
+          }
+        },
         {
           "provider": "list",
           "sourceParameters": {

@@ -572,8 +572,9 @@ only free public sources: EasyList/EasyPrivacy/EasyList Germany/cookie/DDG/uBO,
 AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, Peter Lowe
 (pattern), free DNS lists from HaGeZi (ads popups, NSFW, gambling mini,
 anti-piracy, threat-intelligence mini), Phishing Army, BlocklistProject
-(phishing, scam), Spam404, public PhishTank and free OpenPhish/Threat-Intel
-malware URL feeds. The package contains no BPjM filter files and has 14
+(phishing, scam), Spam404, Disconnect.me (Advertising in ads; Analytics,
+Fingerprinting, Cryptomining and Social in trackers), public PhishTank and
+free OpenPhish/Threat-Intel malware URL feeds. The package contains no BPjM filter files and has 14
 builtin domain-list metadata entries (IDs 0, 2-13, 15). See
 `workflows/lists/README.md` for sources and licenses.
 

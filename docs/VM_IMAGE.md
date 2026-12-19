@@ -172,8 +172,8 @@ secrets:
   (BPjM, MalwarePatrol, URLhaus) are removed; free public pattern lists
   (AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, Peter Lowe)
   and free DNS/malware/phishing/scam/adult/gambling/piracy lists (HaGeZi,
-  Phishing Army, BlocklistProject, Spam404, public PhishTank, OpenPhish,
-  Threat-Intel) replace them.
+  Phishing Army, BlocklistProject, Spam404, Disconnect.me, public PhishTank,
+  OpenPhish, Threat-Intel) replace them.
   `eblocker-lists-version.service` writes the package timestamp to Redis
   `lists-version` on every boot (needed because factory reset clears Redis;
   on first boot this yields `20261219152326`), so the UI shows e.g.

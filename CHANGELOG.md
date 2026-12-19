@@ -99,8 +99,10 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   category MALWARE) and Privacy, and Peter Lowe's list (with a line normalizer
   for modern uBO/AdGuard options). Added free DNS/domain sources: HaGeZi
   (pop-up ads, NSFW, gambling mini, anti-piracy, threat-intelligence mini),
-  Phishing Army, BlocklistProject (phishing, scam), Spam404, public PhishTank,
-  and free malware URL feeds OpenPhish and DigitalSide Threat-Intel
+  Phishing Army, BlocklistProject (phishing, scam), Spam404, Disconnect.me
+  (Advertising in ads; Analytics, FingerprintingInvasive/General,
+  Cryptomining and Social in trackers), public PhishTank, and free malware
+  URL feeds OpenPhish and DigitalSide Threat-Intel
   (`malware-urls.json` ~78k entries). The local signed APT repository syncs
   the latest GitHub release automatically every 15 minutes
   (`tools/apt-server/sync-github-releases.sh`), and a daily GitHub Actions
@@ -482,6 +484,10 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Fixed
 
+- **CI flake `MobileConnectionCheckTaskTest`:** tear down now awaits the Netty
+  event-loop shutdown futures so the next test no longer binds the fixed
+  TCP/UDP port while the previous listener is still closing (intermittent
+  `SocketException: Connection reset` in `testConnectionTestFailure`).
 - **Large encrypted filter caches failed to load with Jackson 2.16:**
   `eblocker-crypto 2.9.8` (dependency bump in `eblocker-parent`; local
   `eblocker-crypto` commit `fe4bb98`) configures

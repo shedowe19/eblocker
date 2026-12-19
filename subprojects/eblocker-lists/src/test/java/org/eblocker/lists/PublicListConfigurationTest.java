@@ -65,6 +65,8 @@ public class PublicListConfigurationTest {
         assertFalse(providers.contains("malwarepatrol"));
         assertFalse(providers.contains("urlhaus"));
         assertTrue(providers.contains("phishtank"));
+        assertTrue(providers.contains("disconnect.me"));
+        assertTrue(urls.contains("https://raw.githubusercontent.com/disconnectme/disconnect-tracking-protection/master/services.json"));
         assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/gambling.mini-onlydomains.txt")));
         assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/nsfw-onlydomains.txt")));
         assertTrue(urls.stream().anyMatch(u -> u.endsWith("/wildcard/popupads-onlydomains.txt")));

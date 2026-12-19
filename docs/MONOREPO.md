@@ -111,7 +111,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Germany/Cookie/DDG/uBO plus free AdGuard Base/German/Annoyances, uBlock
   Badware/Privacy and Peter Lowe pattern lists; free domain lists from HaGeZi
   (ads popups, NSFW, gambling, anti-piracy, threat-intelligence mini),
-  Phishing Army, BlocklistProject, Spam404; PhishTank and free
+  Phishing Army, BlocklistProject, Spam404, Disconnect.me; PhishTank and free
   OpenPhish/Threat-Intel malware URL feeds; intermediate CAs and scriptlets.
   API-key filters (BPjM, MalwarePatrol, URLhaus) were removed; 14 builtin
   domain list metadata entries).
