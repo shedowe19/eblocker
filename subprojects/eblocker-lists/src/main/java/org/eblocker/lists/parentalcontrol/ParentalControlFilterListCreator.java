@@ -16,7 +16,7 @@
  */
 package org.eblocker.lists.parentalcontrol;
 
-import com.auth0.jwt.internal.org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.eblocker.lists.malware.MalwarePatrolDownloader;
 import org.eblocker.lists.malware.MalwarePatrolSquidGuardParser;
 import org.eblocker.lists.parentalcontrol.provider.MalwarePatrolDomainProvider;

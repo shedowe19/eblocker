@@ -1,54 +1,57 @@
 #!/usr/bin/env bash
-# Rebuild the four eBlocker app packages (with eblocker-crypto 2.9.8) and
-# publish them into the local signed APT repository.
+# Rebuild the four eBlocker app packages from this monorepo.
 #
-# The eblocker-crypto change (`fe4bb98`) raises JSONCryptoHandler's Jackson
-# maxStringLength so encrypted filter caches >20 MB load on boot. The local
-# eblocker-crypto artifact 2.9.8 must be installed in ~/.m2 first; this script
-# does that from the sibling checkout when CRYPTO_DIR exists.
+# Self-contained: all org.eblocker build dependencies (eblocker-top,
+# netty-icap, eblocker-crypto 2.9.8, eblocker-registration-api) are built
+# from subprojects/ and installed into the local Maven repository first, so no
+# GitHub Packages credentials are required. The root reactor is installed so
+# the lists builder (subprojects/eblocker-lists) can resolve
+# eblocker-icapserver 4.1.2 from the local repository.
+#
+# By default the packages are copied to the local APT source directory,
+# checksummed and published to the local signed APT repository. For CI/release
+# use set EBLOCKER_DEB_OUTPUT_DIR to a staging directory and
+# EBLOCKER_SKIP_APT_PUBLISH=1.
 #
 # Environment:
-#   EBLOCKER_DIR   eblocker monorepo root (default: repository root)
-#   CRYPTO_DIR     eblocker-crypto subproject (default: $ROOT/subprojects/eblocker-crypto)
-#   SOURCE_DIR     APT .deb source dir (default /var/lib/eblocker-vm/debs)
-#   JAVA_HOME      JDK 21 (default /usr/lib/jvm/java-21-openjdk-amd64)
+#   EBLOCKER_DIR             eblocker monorepo root (default: repository root)
+#   EBLOCKER_DEB_OUTPUT_DIR  output directory (default: $SOURCE_DIR)
+#   SOURCE_DIR               default APT source dir (default /var/lib/eblocker-vm/debs)
+#   EBLOCKER_SKIP_APT_PUBLISH  1 = do not call tools/apt-server/publish.sh
 #   EBLOCKER_MAVEN_SETTINGS  optional Maven settings.xml (never committed)
+#   EBLOCKER_MVN_OFFLINE     1 = pass -o to Maven
+#   MVN                      Maven executable (default: mvn)
+#   JAVA_HOME                JDK 21 (default /usr/lib/jvm/java-21-openjdk-amd64)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 EBLOCKER_DIR="${EBLOCKER_DIR:-$ROOT_DIR}"
-CRYPTO_DIR="${CRYPTO_DIR:-$ROOT_DIR/subprojects/eblocker-crypto}"
 SOURCE_DIR="${SOURCE_DIR:-/var/lib/eblocker-vm/debs}"
+OUTPUT_DIR="${EBLOCKER_DEB_OUTPUT_DIR:-$SOURCE_DIR}"
+SKIP_PUBLISH="${EBLOCKER_SKIP_APT_PUBLISH:-0}"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
 export PATH="$JAVA_HOME/bin:$PATH"
+MVN_BIN="${MVN:-mvn}"
 
 [[ -f "$EBLOCKER_DIR/pom.xml" ]] || { echo "missing $EBLOCKER_DIR/pom.xml" >&2; exit 1; }
-[[ -d "$SOURCE_DIR" ]] || { echo "missing $SOURCE_DIR" >&2; exit 1; }
+[[ -x "$SCRIPT_DIR/build-dependencies.sh" ]] || { echo "missing $SCRIPT_DIR/build-dependencies.sh" >&2; exit 1; }
+mkdir -p "$OUTPUT_DIR"
 
-MVN_CRED=()
+echo "[build] installing eBlocker build dependencies from subprojects/"
+"$SCRIPT_DIR/build-dependencies.sh"
+
+MVN_ARGS=(-B -ntp)
 if [[ -n "${EBLOCKER_MAVEN_SETTINGS:-}" ]]; then
-    [[ -r "$EBLOCKER_MAVEN_SETTINGS" ]] || { echo "missing EBLOCKER_MAVEN_SETTINGS=$EBLOCKER_MAVEN_SETTINGS" >&2; exit 1; }
-    MVN_CRED=(-s "$EBLOCKER_MAVEN_SETTINGS")
-elif [[ -r "$ROOT_DIR/settings.xml" ]]; then
-    MVN_CRED=(-s "$ROOT_DIR/settings.xml")
+    MVN_ARGS+=(-s "$EBLOCKER_MAVEN_SETTINGS")
 fi
-
-if [[ -f "$CRYPTO_DIR/pom.xml" ]]; then
-    echo "[build] installing eblocker-crypto from $CRYPTO_DIR"
-    (cd "$CRYPTO_DIR" && mvn -o "${MVN_CRED[@]}" -B -DskipTests install)
+if [[ "${EBLOCKER_MVN_OFFLINE:-0}" == "1" ]]; then
+    MVN_ARGS+=(-o)
 fi
 
 cd "$EBLOCKER_DIR"
 echo "[build] building eblocker packages (JAVA_HOME=$JAVA_HOME)"
-if ! mvn -o "${MVN_CRED[@]}" -B -DskipTests clean package; then
-    echo "[build] offline build failed, retrying with configured repositories"
-    if ((${#MVN_CRED[@]})); then
-        mvn "${MVN_CRED[@]}" -B -DskipTests clean package
-    else
-        mvn -B -DskipTests clean package
-    fi
-fi
+"$MVN_BIN" "${MVN_ARGS[@]}" -DskipTests clean install
 
 shopt -s nullglob
 for pkg in eblocker-baseconfig eblocker-certificate-validator eblocker-icapserver eblocker-ui; do
@@ -57,11 +60,18 @@ for pkg in eblocker-baseconfig eblocker-certificate-validator eblocker-icapserve
     latest="$(ls -t "${debs[@]}" | head -1)"
     version="$(dpkg-deb -f "$latest" Version)"
     [[ "$(basename "$latest")" == "${pkg}_${version}_all.deb" ]] || { echo "filename/version mismatch: $latest" >&2; exit 1; }
-    rm -f "$SOURCE_DIR/${pkg}_"*"_all.deb"
-    install -m 0644 "$latest" "$SOURCE_DIR/"
+    for old_deb in "$OUTPUT_DIR/${pkg}_"*"_all.deb"; do
+        [[ "$old_deb" == "$OUTPUT_DIR/$(basename "$latest")" ]] || rm -f "$old_deb"
+    done
+    install -m 0644 "$latest" "$OUTPUT_DIR/"
     echo "  $pkg $version"
 done
 shopt -u nullglob
 
-(cd "$SOURCE_DIR" && sha256sum ./*.deb > SHA256SUMS)
-"$EBLOCKER_DIR/tools/apt-server/publish.sh" "$SOURCE_DIR"
+(cd "$OUTPUT_DIR" && sha256sum ./*.deb > SHA256SUMS)
+
+if [[ "$SKIP_PUBLISH" == "1" ]]; then
+    echo "[build] EBLOCKER_SKIP_APT_PUBLISH=1: packages written to $OUTPUT_DIR (not published)"
+else
+    "$EBLOCKER_DIR/tools/apt-server/publish.sh" "$OUTPUT_DIR"
+fi

@@ -624,3 +624,247 @@ window 02:30-04:30 was restored afterwards. Evidence:
    and a protected signing setup for any shared/production environment.
 2. **Key protection:** the test signing key is passphrase-less on the host; use a
    passphrase-protected key or restricted signer/HSM for any shared environment.
+
+## GitHub release sync
+
+### Purpose
+
+`tools/apt-server/sync-github-releases.sh` automatically synchronizes `.deb`
+packages from a GitHub release into the local APT source directory and
+republishes the signed repository with `publish.sh`. It is intended to replace
+manual copying of downloaded packages and SHA256SUMS into
+`/var/lib/eblocker-vm/debs` once the GitHub Actions workflows publish release
+assets.
+
+Typical workflow:
+
+1. GitHub Actions builds packages and publishes a release with `.deb` assets
+   and a `SHA256SUMS` asset (some releases, such as daily filter-list updates,
+   may contain only `eblocker-lists`).
+2. `sync-github-releases.sh` fetches the release metadata via the GitHub API,
+   downloads and verifies `SHA256SUMS` and all `.deb` assets, builds a merged
+   candidate package set, calls `publish.sh` on that candidate to rebuild, sign
+   and verify `/var/lib/eblocker-apt/repo`, and finally updates the source
+   directory.
+3. APT clients (including the VM and appliance updater) receive the new
+   packages on their next `apt-get update`.
+
+Because the sync merges by package name, a daily release containing only
+`eblocker-lists` replaces only `eblocker-lists` and leaves
+`eblocker-coredns`, `eblocker-squid`, `eblocker-squid-common` and other local
+packages untouched.
+
+**Replacing the local list-refresh cron:** once the GitHub Actions
+list-release workflow and this sync are active, the local daily refresh job
+`/etc/cron.d/eblocker-lists-refresh` (which runs
+`tools/apt-server/refresh-eblocker-lists.sh`) is redundant and can be disabled
+or removed. `install-github-sync-cron.sh` does not remove or modify that cron
+file automatically; disable it explicitly when switching over.
+
+### Asset format and verification
+
+For the selected release (default `latest`), the script expects:
+
+- **`SHA256SUMS` asset (required, exactly one):** standard `sha256sum` output
+  (`<64-hex-sha256>  <filename>`). Entries for non-`.deb` assets such as VM
+  images are allowed and ignored, but every downloaded `.deb` must have an
+  entry. Missing `SHA256SUMS` or a missing entry fails the sync.
+- **One or more `*.deb` assets:** filename schema
+  `<package>_<version>_<architecture>.deb`, with architecture `all` or
+  `amd64`. The Debian control fields `Package`, `Version` and `Architecture`
+  read with `dpkg-deb -f` must match the filename. Duplicate package names in
+  one release are rejected.
+- **Other assets** (for example `.qcow2` VM images, tarballs, signatures) are
+  ignored and not downloaded.
+- **Draft releases** are rejected. The release is fetched from
+  `GET <api>/repos/<owner>/<repo>/releases/latest` or
+  `GET <api>/repos/<owner>/<repo>/releases/tags/<tag>`; an explicit tag must
+  match the returned `tag_name`.
+
+Each `.deb` is downloaded into a private temporary staging directory and
+verified with `sha256sum -c` against the filtered entries from the release
+`SHA256SUMS` before its control metadata is checked. Any mismatch, malformed
+checksum line, unsafe filename, missing asset or metadata mismatch aborts
+before `publish.sh` is called. Download and verification logs include UTC
+timestamps and never contain the GitHub token.
+
+### Merge behavior and atomic publication
+
+The sync maintains the source directory (default
+`/var/lib/eblocker-vm/debs`) with the following merge semantics:
+
+- For every package name present in the release, all existing `.deb` files of
+  that package name in the source directory are replaced by the release's
+  `.deb` file(s). For example, a new `eblocker-ui` replaces an older
+  `eblocker-ui` version instead of keeping both.
+- Packages present in the source directory but not in the release are kept
+  byte-identically (for example `eblocker-coredns` and `eblocker-squid` when a
+  lists-only release is synced).
+- The merged candidate directory is built under a temporary directory, with a
+  fresh `SHA256SUMS` generated for all merged `.deb` files.
+- `publish.sh <candidate>` is invoked on the candidate. It rebuilds the
+  complete repository snapshot from that candidate, generates
+  `Packages`/`Packages.gz`/`Release`, signs `InRelease` and `Release.gpg`,
+  verifies both signatures with `gpgv`, and updates
+  `/var/lib/eblocker-apt/repo` in place (no container restart required).
+- Only after `publish.sh` succeeds is the source directory updated. The update
+  prepares a sibling temporary directory in the same parent directory, copies
+  the candidate `.deb` files and new `SHA256SUMS` (preserving unrelated
+  non-package entries), and swaps it into place with `mv`; the previous
+  directory is kept as a backup until the swap succeeds and is restored if the
+  second rename fails. If `publish.sh` fails, the source directory is not
+  modified and the previously published repository stays as it was; temporary
+  staging directories are removed by an `EXIT` trap.
+- The merge plan (add/replace/keep per package) and the `publish.sh` summary are
+  logged.
+
+State and idempotency:
+
+- Sync state is stored in `$EBLOCKER_APT_SYNC_STATE_DIR/last-sync.json`
+  (default `/var/lib/eblocker-apt/sync/last-sync.json`) and records the
+  repository, release tag, requested release selector, and each processed
+  asset's ID, name and SHA-256 (including `SHA256SUMS`; ignored VM images are
+  not included). The state file never contains tokens or private keys.
+- On subsequent runs, if the release tag, asset IDs/names, `SHA256SUMS`
+  content hash and all expected `.deb` files in the source directory match the
+  state, the script logs `already up to date` and exits successfully without
+  publishing. If a source package is missing or changed, or the release state
+  changed, a full verified sync runs again.
+- Concurrent runs are serialized with `flock` on
+  `$EBLOCKER_GITHUB_SYNC_LOCK` (default
+  `$EBLOCKER_APT_BASE/.github-sync.lock`, usually
+  `/var/lib/eblocker-apt/.github-sync.lock`). `publish.sh` additionally takes
+  its own `.publish.lock`.
+
+### Configuration (environment and config files)
+
+Settings can be provided in the environment and optionally in KEY=VALUE config
+files:
+
+- `EBLOCKER_GITHUB_SYNC_CONFIG` — regular config file, default
+  `/etc/eblocker-github-sync.conf`; read if present and readable. Lines are
+  `KEY=VALUE`, `#` comments and blank lines are ignored, surrounding quotes
+  are stripped, unknown keys are rejected. No secret is ever logged.
+- `EBLOCKER_GITHUB_SYNC_ENV` — optional secret env file, default
+  `/etc/eblocker-github-sync.env`; read if present and readable. Intended for
+  `GITHUB_TOKEN` in private-repository setups. If the file contains
+  `GITHUB_TOKEN`, it must have mode `0600` or `0400` (the script refuses
+  group/world-accessible token files).
+- Precedence: environment variables override the secret env file, which
+  overrides the regular config file.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EBLOCKER_GITHUB_REPO` | derived from `git remote get-url origin` | `owner/repo`; if not set and no usable `origin` remote exists, the script fails with a clear message |
+| `EBLOCKER_GITHUB_RELEASE` | `latest` | Release tag, or `latest` for `/releases/latest` |
+| `EBLOCKER_GITHUB_API_URL` | `https://api.github.com` | GitHub API base URL (override for GitHub Enterprise or local mock tests) |
+| `GITHUB_TOKEN` | unset | Optional token for private repositories; sent as `Authorization: Bearer <token>` only when set, never printed or logged |
+| `EBLOCKER_APT_SOURCE_DIR` | `/var/lib/eblocker-vm/debs` | Local APT source directory to merge and publish |
+| `EBLOCKER_APT_SYNC_STATE_DIR` | `/var/lib/eblocker-apt/sync` | Directory for `last-sync.json` |
+| `EBLOCKER_GITHUB_SYNC_LOCK` | `$EBLOCKER_APT_BASE/.github-sync.lock` | Lock file (default base `/var/lib/eblocker-apt`) |
+| `EBLOCKER_GITHUB_SYNC_DRY_RUN` | `0` | `1` = download/verify/print merge plan only; write nothing to source, APT repo or state |
+| `EBLOCKER_APT_BASE`, `EBLOCKER_APT_KEYS_DIR`, `EBLOCKER_APT_REPO_DIR`, `EBLOCKER_APT_SUITE`, `EBLOCKER_APT_COMPONENT`, `EBLOCKER_APT_ARCH` | as in `publish.sh` | Passed through to `publish.sh` |
+
+`GITHUB_TOKEN` is accepted from the environment/env file/secure config; do not
+put it in a world-readable config file, and never place tokens or private keys
+in logs, the repository, or documentation.
+
+### Cron installation
+
+`tools/apt-server/install-github-sync-cron.sh` installs
+`/etc/cron.d/eblocker-github-sync` to run the sync every 15 minutes as `root`,
+with output appended to `/var/log/eblocker-github-sync.log`:
+
+```bash
+# install/update cron and write a mode 0600 config with only EBLOCKER_GITHUB_REPO
+sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker \
+  tools/apt-server/install-github-sync-cron.sh
+```
+
+Behavior:
+
+- Writes `/etc/cron.d/eblocker-github-sync` with mode `0644`, containing
+  `SHELL=/bin/bash`, a standard `PATH`, explicit
+  `EBLOCKER_GITHUB_SYNC_CONFIG`/`EBLOCKER_GITHUB_SYNC_ENV` paths, and
+  `*/15 * * * * root <abs-script-path> >> /var/log/eblocker-github-sync.log 2>&1`.
+- If `EBLOCKER_GITHUB_REPO` is set, writes a `0600` config file at
+  `/etc/eblocker-github-sync.conf` containing only comments and
+  `EBLOCKER_GITHUB_REPO=...`. It never writes `GITHUB_TOKEN` to the config or
+  cron file. If `EBLOCKER_GITHUB_REPO` is unset, an existing config is kept
+  untouched (and a note is printed if none exists).
+- Idempotent: re-running with the same settings reports `unchanged` and keeps
+  modes/content. `--dry-run` prints the planned cron/config contents without
+  creating or changing any files. The installer does not execute the sync.
+- The cron line uses the absolute path of `tools/apt-server/sync-github-releases.sh`
+  in this checkout; re-run the installer after moving the checkout or changing
+  the repo/configuration paths.
+- Log output is appended to `/var/log/eblocker-github-sync.log`; the log can
+  contain package names, versions, hashes and publish summaries, but no tokens.
+
+### Token handling for private repositories
+
+For a private repository, store a fine-grained read-only token (for example
+with read access to repository contents/releases) in a root-only env file and
+never in the world-readable config, repository, logs or shell history:
+
+```bash
+sudo install -m 0600 -o root -g root /dev/null /etc/eblocker-github-sync.env
+sudo editor /etc/eblocker-github-sync.env
+# content: GITHUB_TOKEN=<read-only-token>
+```
+
+The installed cron file already points `EBLOCKER_GITHUB_SYNC_ENV` at
+`/etc/eblocker-github-sync.env`. The sync script loads it only if readable and
+refuses to load a `GITHUB_TOKEN` from any file whose mode is not `0400`/`0600`.
+For interactive or one-off runs, `GITHUB_TOKEN` can also be passed via the
+process environment. The token is sent only as an HTTP `Authorization: Bearer`
+header on GitHub API/download requests; it is passed to `curl` through a mode
+`0600` temporary config file inside the `0700` staging directory (removed on
+exit) rather than on the command line, and it is never logged. Without
+`GITHUB_TOKEN`, no `Authorization` header is sent (public repositories).
+
+### Dry run
+
+```bash
+sudo EBLOCKER_GITHUB_SYNC_DRY_RUN=1 \
+  EBLOCKER_GITHUB_REPO=shedowe19/eblocker \
+  tools/apt-server/sync-github-releases.sh
+```
+
+Dry-run fetches the release metadata, downloads `SHA256SUMS` and all `.deb`
+assets into a temporary staging directory, verifies checksums and control
+metadata, builds the candidate and prints the merge plan (add/replace/keep).
+It does not create the lock file or write to the source directory, the APT
+repository, or the state directory; the staging directory is always removed.
+If the state and source already match the release, it reports `already up to
+date` without publishing.
+
+### Local tests and security
+
+`tests/apt-sync/test-sync.sh` runs a complete isolated end-to-end test using a
+local Python mock GitHub API on `127.0.0.1` (no external network access),
+temporary copies of real `.deb` files from `/var/lib/eblocker-vm/debs`, and a
+temporary `EBLOCKER_APT_BASE` with a temporary copy of the signing keys
+(mode `0700`/`0600`, deleted on exit). It covers dry-run, first sync
+(replacement/addition/keep semantics, signed `InRelease`, `gpgv`,
+`dpkg-scanpackages`/`apt-ftparchive` consistency, package versions), idempotent
+second run with token handling, tampered SHA-256 rejection, missing
+`SHA256SUMS` rejection, cron installer idempotency/`--dry-run`, and verifies
+that production metadata was not touched. Run:
+
+```bash
+./tests/apt-sync/test-sync.sh
+```
+
+Security properties:
+
+- Drafts, missing/malformed `SHA256SUMS`, checksum mismatches, invalid asset
+  names, wrong filename schemas, control metadata mismatches and unsupported
+  architectures fail closed before any repository or source modification.
+- The signing key is never copied to the repository, state directory, staging
+  directory or logs; only `publish.sh` reads `/var/lib/eblocker-apt/keys`.
+- The sync holds its own `flock` while `publish.sh` holds `.publish.lock`;
+  candidate and source-directory updates use temporary directories and backup
+  rename rollback.
+- Logs are timestamped in UTC and omit token values; token-bearing temporary
+  files are mode `0600` and removed by the exit trap.

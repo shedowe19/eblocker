@@ -1,10 +1,11 @@
 # eBlocker Monorepo
 
 Date: 2026-12-19. This repository consolidates the eBlocker main project and
-all formerly separate eBlocker repositories into one local Git repository,
-together with the operational workflows, tests, documentation, patches and
-verification evidence. No remote has been configured and nothing has been
-pushed.
+all formerly separate eBlocker repositories into one Git repository, together
+with the operational workflows, tests, documentation, patches and verification
+evidence. It is hosted as the private GitHub repository
+`https://github.com/shedowe19/eblocker` (`origin`, branch `main`); see
+`docs/GITHUB_ACTIONS.md` for the CI/release and APT sync automation.
 
 ## Layout
 
@@ -29,14 +30,29 @@ subprojects/               former sibling repositories (source snapshots):
   help/
   netty-icap/
   RestExpress/
+  eblocker-coredns/        Go DNS server
+  eblocker-dns/            Ruby DNS component
+  async-dns/               Ruby async DNS library
+  eblocker-squid/          maintained Squid fork (Debian packaging 7.2-2)
+  squid/                   older Squid fork/upstream mirror (4.6)
+  eblocker-led/            Ruby LED component
+  async-io/                Ruby async I/O library
+  eblocker-async-redis/    Ruby async Redis library
+  process-daemon/          Ruby process daemon/library
+  eblocker.github.io/      website
+  ddg-tr-as-easylist/      generated DuckDuckGo Tracker Radar EasyList
+                           data (~197 MB, imported in full)
 workflows/                 operational workflow scripts/docs:
   proxmox/                 provisioning, static network, ShieldPM APT LAN CA,
                            guest APT LAN config, QGA helper, README
-  eblocker/                build-eblocker-packages.sh (crypto 2.9.8 + 4 debs)
-  lists/                   eblocker-lists workflow notes
+  eblocker/                build-dependencies.sh (subprojects -> ~/.m2),
+                           build-eblocker-packages.sh (4 app debs),
+                           build-external-packages.sh (coredns/network-tools/squid)
+  lists/                   build-eblocker-lists-deb.sh + notes
   vm-image/                VM image workflow notes (scripts in tools/vm/)
-tools/apt-server/          signed APT server + refresh-eblocker-lists.sh +
-                           install-lists-cron.sh
+tools/apt-server/          signed APT server + publish.sh +
+                           sync-github-releases.sh + install-github-sync-cron.sh
+                           (GitHub release -> APT) + local lists refresh scripts
 tools/vm/                  build-vm-image.sh, eblocker-apt-lan-ca.crt,
                            eblocker-vm.sh, upnp-lab.sh, visual-check.mjs
 tests/                     verification scripts (Playwright/API/QGA)
@@ -46,11 +62,13 @@ patches/                   local git patches for eblocker/crypto changes
 artifacts/                 SHA256SUMS + notes for image binaries (outside git)
 ```
 
-`subprojects/README.md` records upstream URLs, branches and imported commit
-hashes. Tracked files were imported with `git archive` (no nested `.git`,
-`target/`, `node_modules/` or generated list data). Local Maven
-`settings.xml` files and the upstream private license key/cert from
-`eblocker-build` are excluded; see `subprojects/README.md`.
+`subprojects/` contains all 25 sibling repositories of the eblocker GitHub
+organisation. `subprojects/README.md` records upstream URLs, branches and
+imported commit hashes. Tracked files were imported with `git archive` (no
+nested `.git`, `target/` or `node_modules/`; generated outputs of
+`eblocker-lists` are excluded, while `ddg-tr-as-easylist` is imported in
+full). Local Maven `settings.xml` files and the upstream private license
+key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ## What changed relative to separate repositories
 
@@ -61,16 +79,25 @@ hashes. Tracked files were imported with `git archive` (no nested `.git`,
   settings are optional: `EBLOCKER_MAVEN_SETTINGS`, local
   `subprojects/eblocker-lists/settings.xml`, root `settings.xml`, or offline
   mode (`-o`) with the local `~/.m2` cache.
-* `workflows/eblocker/build-eblocker-packages.sh` defaults to this monorepo
-  root and `subprojects/eblocker-crypto`; it installs crypto 2.9.8 locally and
-  builds/publishes the four app packages.
+* `workflows/eblocker/build-dependencies.sh` builds and installs the local
+  Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
+  `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
+  needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
+  root reactor (including `eblocker-icapserver:4.1.2` for the lists builder)
+  and builds/publishes the four app packages.
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.1.2` from
+  this repository; its pom and sources were adapted for the current
+  dependencies and the atomic temp-file handling. The stale
+  `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
+  files were removed.
 * `tools/vm/build-vm-image.sh` uses the built packages from the local APT
   repository (now including `eblocker-lists`) and writes the final image with
   the local APT LAN CA and `https://10.0.17.138/eblocker`.
 * The Proxmox deployment workflow is in `workflows/proxmox/` (see its README
   for the exact VM 106 / `10.0.17.90` deployment).
 * Tests and evidence are kept in-tree: `tests/`, `evidence/`,
-  `docs/PROXMOX_VM_106_REPORT.md`, `docs/VM_IMAGE.md`, `docs/APT_SERVER.md`.
+  `docs/PROXMOX_VM_106_REPORT.md`, `docs/VM_IMAGE.md`, `docs/APT_SERVER.md`,
+  `docs/GITHUB_ACTIONS.md`.
 
 ## Current release state
 
@@ -90,21 +117,31 @@ hashes. Tracked files were imported with `git archive` (no nested `.git`,
 ## Reproducing
 
 ```sh
-# 1) build/publish lists from subprojects/eblocker-lists
-tools/apt-server/refresh-eblocker-lists.sh
-tools/apt-server/install-lists-cron.sh
-
-# 2) build app packages (installs subprojects/eblocker-crypto 2.9.8 first)
+# 1) build app packages (installs subprojects dependencies + root reactor,
+#    including eblocker-icapserver 4.1.2; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
-# 3) build the VM image (requires root, KVM, running eblocker-apt-server)
+# 2) build lists package (manual/local; the GitHub workflow does this daily)
+workflows/lists/build-eblocker-lists-deb.sh /tmp/eblocker-release-assets
+
+# 3) build native external packages (coredns/network-tools/squid; Debian 12)
+EBLOCKER_EXTERNAL_PACKAGES="coredns network-tools squid" \
+  EBLOCKER_DEB_OUTPUT_DIR=/tmp/eblocker-release-assets \
+  workflows/eblocker/build-external-packages.sh
+
+# 4) GitHub: push a tag or dispatch the release workflow (see docs/GITHUB_ACTIONS.md)
+# 5) APT server: sync latest GitHub release and install 15-minute cron
+sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-sync-cron.sh
+
+# 6) build the VM image (requires root, KVM, running eblocker-apt-server)
 EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-lists-build-serial.log \
   tools/vm/build-vm-image.sh
 
-# 4) Proxmox deployment/test scripts
+# 7) Proxmox deployment/test scripts
 workflows/proxmox/provision-vm.sh
 tests/proxmox-vm-106/ui-nav2.mjs
 ```
 
 No credentials, tokens, private keys or production secrets are included in
-this repository. No push has been performed.
+this repository. The repository remote is `origin`
+(`https://github.com/shedowe19/eblocker.git`).

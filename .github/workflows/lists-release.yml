@@ -1,0 +1,73 @@
+name: Lists release
+
+# Daily build of the eblocker-lists package with fresh upstream filter lists.
+# Publishes a GitHub release tagged lists-<UTC timestamp> and marks it latest;
+# the APT server sync downloads it and republishes the signed APT repository.
+# The local Maven list refresh cron is no longer needed once this workflow and
+# the APT GitHub release sync are active.
+
+on:
+  schedule:
+    # 00:00 UTC = 01:00 CET / 02:00 CEST, before the appliance update window
+    # (02:30-04:30 local time).
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lists-release
+  cancel-in-progress: false
+
+jobs:
+  lists:
+    name: Build and release eblocker-lists
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+
+      - name: Install eBlocker Maven dependencies from subprojects
+        run: workflows/eblocker/build-dependencies.sh
+
+      - name: Install current icapserver for the lists builder
+        run: mvn -B -ntp -DskipTests -pl eblocker-icapserver -am install
+
+      - name: Build eblocker-lists package with fresh lists
+        run: workflows/lists/build-eblocker-lists-deb.sh release-assets
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          rm -f SHA256SUMS
+          sha256sum -- *.deb > SHA256SUMS
+          ls -l
+
+      - name: Publish lists release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="lists-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "${tag}" release-assets/* \
+            --target "${GITHUB_SHA}" \
+            --title "eBlocker filter lists ${tag}" \
+            --latest \
+            --generate-notes
+          echo "published release ${tag}"

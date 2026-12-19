@@ -48,7 +48,10 @@ public class EasyListSyntaxValidator {
     public static void verifyAndRepair(EasyListDescription list) throws IOException {
 
         Path src = Paths.get(list.getFilename());
-        Path tmp = Files.createTempFile("easylist.", ".tmp");
+        // Keep temporary files next to the target so the atomic move below
+        // cannot fail with a cross-device link error (e.g. /tmp on another fs).
+        Path tmpDir = src.toAbsolutePath().getParent();
+        Path tmp = Files.createTempFile(tmpDir, "easylist.", ".tmp");
         boolean appliedFix = false;
 
         try (BufferedReader reader = Files.newBufferedReader(src);
@@ -101,6 +104,7 @@ public class EasyListSyntaxValidator {
         if (appliedFix) {
             Path tmp2 = recalculateChecksum(tmp);
             Files.move(tmp2, src, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.deleteIfExists(tmp);
         }
     }
 
@@ -110,7 +114,7 @@ public class EasyListSyntaxValidator {
      * @return
      */
     private static Path recalculateChecksum(Path source) throws IOException {
-        Path tmp = Files.createTempFile("easylist.recalculated.checksum.", ".tmp");
+        Path tmp = Files.createTempFile(source.toAbsolutePath().getParent(), "easylist.recalculated.checksum.", ".tmp");
         ChecksumValidator checksumValidator = new ChecksumValidator();
         Checksums checksums;
         try {

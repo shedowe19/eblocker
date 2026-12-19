@@ -22,12 +22,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
-class HostnameFilter implements DomainFilter<String> {
+public class HostnameFilter implements DomainFilter<String> {
 
     @Nonnull
     private final DomainFilter<String> filter;
 
-    HostnameFilter(@Nonnull DomainFilter<String> filter) {
+    public HostnameFilter(@Nonnull DomainFilter<String> filter) {
         this.filter = filter;
     }
 

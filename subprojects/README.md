@@ -1,8 +1,10 @@
 # Subprojects
 
-All sibling eBlocker repositories are vendored here as source snapshots
-(tracked files only, no `.git`, `target/`, `node_modules/` or generated list
-data) so the whole eBlocker project lives in one repository.
+All 25 sibling eBlocker repositories are vendored here as source snapshots
+(tracked files only, no `.git`, `target/` or `node_modules/`) so the whole
+eBlocker project lives in one repository. Generated outputs of
+`eblocker-lists/` stay excluded; `ddg-tr-as-easylist/` is imported in full
+because its generated EasyList files are the repository's tracked content.
 
 | Directory | Upstream repository | Branch | Imported commit | Notes |
 | --- | --- | --- | --- | --- |
@@ -20,6 +22,20 @@ data) so the whole eBlocker project lives in one repository.
 | `help/` | https://github.com/eblocker/help.git | master | `2756d3f163` | Help/FAQ content sources. |
 | `netty-icap/` | https://github.com/eblocker/netty-icap.git | master | `1dcfc33699` | ICAP protocol Netty fork. `settings.xml` excluded. |
 | `RestExpress/` | https://github.com/eblocker/RestExpress.git | eblocker | `3f3ca4b3d9` | Legacy HTTP framework fork (no longer used after ADR-0009). `settings.xml` excluded. |
+| `eblocker-coredns/` | https://github.com/eblocker/eblocker-coredns.git | develop | `5d5fc03db7` | Go DNS server. |
+| `eblocker-squid/` | https://github.com/eblocker/eblocker-squid.git | eblocker/develop | `4e6eed57df` | Maintained Squid fork with Debian packaging (7.2-2). |
+| `squid/` | https://github.com/eblocker/squid.git | eblocker/develop | `699f7aef2e` | Older Squid fork/upstream mirror (4.6). |
+| `eblocker-dns/` | https://github.com/eblocker/eblocker-dns.git | develop | `fa0e85399e` | Ruby DNS component. |
+| `eblocker-led/` | https://github.com/eblocker/eblocker-led.git | develop | `75863e8238` | Ruby LED component. |
+| `async-dns/` | https://github.com/eblocker/async-dns.git | eblocker | `b6fc6d2c04` | Ruby async DNS library. |
+| `async-io/` | https://github.com/eblocker/async-io.git | eblocker | `f0944e4def` | Ruby async I/O library. |
+| `eblocker-async-redis/` | https://github.com/eblocker/eblocker-async-redis.git | develop | `28b3ce3588` | Ruby async Redis library. |
+| `process-daemon/` | https://github.com/eblocker/process-daemon.git | eblocker | `2e7d13db4b` | Ruby process daemon/library. |
+| `eblocker.github.io/` | https://github.com/eblocker/eblocker.github.io.git | master | `3778cb332e` | eBlocker website. |
+| `ddg-tr-as-easylist/` | https://github.com/eblocker/ddg-tr-as-easylist.git | master | `cdafc57755` | Generated DuckDuckGo Tracker Radar EasyList data (~197 MB), imported in full. |
+
+All 25 sibling repositories of the eblocker GitHub organisation are now
+imported under `subprojects/`.
 
 ## Excluded credentials/secrets
 
@@ -34,13 +50,22 @@ data) so the whole eBlocker project lives in one repository.
 
 ## Build notes
 
-* Root main project: `mvn -o -B -DskipTests clean package` (JDK 21) or
-  `workflows/eblocker/build-eblocker-packages.sh`.
-* `eblocker-crypto` 2.9.8 must be installed locally before building the root
-  project (`mvn -o -B -DskipTests install` in `subprojects/eblocker-crypto`); the
-  build script does this automatically.
-* `eblocker-lists`: `tools/apt-server/refresh-eblocker-lists.sh` builds and
-  publishes the list package (uses `subprojects/eblocker-lists` by default).
-* Optional Maven offline mode requires the local `~/.m2` cache to contain the
-  upstream GitHub Packages artifacts (`eblocker-icapserver:3.1.0` for lists,
-  etc.); with network/credentials use a local `settings.xml`.
+* Self-contained dependency install: `workflows/eblocker/build-dependencies.sh`
+  builds and installs `eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8 and
+  `eblocker-registration-api` from `subprojects/` into the local Maven
+  repository. No GitHub Packages token or `settings.xml` is needed.
+* Root main project: `mvn -B -DskipTests clean install` (JDK 21) or
+  `workflows/eblocker/build-eblocker-packages.sh` (runs the dependency install
+  and the root install automatically).
+* `eblocker-lists` now depends on `eblocker-icapserver:4.1.2` built from the
+  root reactor (not the historical `3.1.0` artifact). Build it after a root
+  `install` with `workflows/lists/build-eblocker-lists-deb.sh` (CI/daily
+  release) or `tools/apt-server/refresh-eblocker-lists.sh` (local APT publish).
+* Native external packages are built with
+  `workflows/eblocker/build-external-packages.sh` (coredns needs Go >= 1.22.5;
+  network-tools and squid must be built on Debian 12/bookworm).
+* Maven settings are optional (`EBLOCKER_MAVEN_SETTINGS`, gitignored local
+  `settings.xml`, or none); the old `.mvn/maven.config` files referencing
+  missing `settings.xml` files were removed.
+* `ddg-tr-as-easylist/` is imported in full (~197 MB of generated EasyList
+  data); see `docs/MONOREPO.md`.

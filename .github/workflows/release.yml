@@ -1,0 +1,250 @@
+name: Release packages
+
+# Build all eBlocker Debian packages from source and attach them together with
+# SHA256SUMS to a GitHub release.
+#
+# Triggers:
+#   * push of a version tag v* (e.g. v4.1.2): builds and creates/updates the
+#     GitHub release for that tag
+#   * manual workflow_dispatch: builds all packages; if release_tag is set the
+#     release is created/updated, otherwise the packages stay as workflow
+#     artifacts only (dry run)
+#
+# The APT server picks up the latest release via
+# tools/apt-server/sync-github-releases.sh; private repositories need a
+# read-only token for the sync (see docs/APT_SERVER.md).
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to create/update (empty = build artifacts only)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.release_tag || '' }}
+  cancel-in-progress: false
+
+jobs:
+  app:
+    name: Build app and lists packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: eblocker-ui/package-lock.json
+
+      - name: Install eBlocker Maven dependencies from subprojects
+        run: workflows/eblocker/build-dependencies.sh
+
+      - name: Build app packages
+        env:
+          EBLOCKER_DEB_OUTPUT_DIR: release-assets
+          EBLOCKER_SKIP_APT_PUBLISH: '1'
+        run: workflows/eblocker/build-eblocker-packages.sh
+
+      - name: Build eblocker-lists package with fresh lists
+        run: workflows/lists/build-eblocker-lists-deb.sh release-assets
+
+      - name: Upload app and lists packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-app
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  coredns:
+    name: Build eblocker-coredns
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: subprojects/eblocker-coredns/go.mod
+          cache-dependency-path: subprojects/eblocker-coredns/go.sum
+
+      - name: Install packaging tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debhelper dpkg-dev fakeroot
+
+      - name: Build eblocker-coredns package
+        env:
+          EBLOCKER_EXTERNAL_PACKAGES: coredns
+          EBLOCKER_DEB_OUTPUT_DIR: release-assets
+        run: workflows/eblocker/build-external-packages.sh
+
+      - name: Upload eblocker-coredns package
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-coredns
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  native:
+    name: Build network-tools and squid (Debian 12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    container:
+      image: debian:bookworm
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates debhelper devscripts dpkg-dev equivs fakeroot \
+            libnet1-dev libpcap-dev libhiredis-dev
+          groupadd --system icapd || true
+          cd subprojects/eblocker-squid
+          mk-build-deps --install --remove \
+            --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build network-tools and squid packages
+        shell: bash
+        env:
+          EBLOCKER_EXTERNAL_PACKAGES: network-tools squid
+          EBLOCKER_DEB_OUTPUT_DIR: release-assets
+        run: workflows/eblocker/build-external-packages.sh
+
+      - name: Upload native packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-native
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release assets
+    needs:
+      - app
+      - coredns
+      - native
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Download app and lists packages
+        uses: actions/download-artifact@v8
+        with:
+          name: release-app
+          path: release-assets
+
+      - name: Download eblocker-coredns package
+        uses: actions/download-artifact@v8
+        with:
+          name: release-coredns
+          path: release-assets
+
+      - name: Download native packages
+        uses: actions/download-artifact@v8
+        with:
+          name: release-native
+          path: release-assets
+
+      - name: Verify package set and create SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l release-assets
+          for prefix in \
+            eblocker-baseconfig_ eblocker-certificate-validator_ \
+            eblocker-icapserver_ eblocker-ui_ eblocker-lists_ \
+            eblocker-coredns_ eblocker-network-tools_ \
+            eblocker-squid_ eblocker-squid-common_; do
+            compgen -G "release-assets/${prefix}*.deb" >/dev/null || {
+              echo "::error::missing expected package matching ${prefix}*.deb"
+              exit 1
+            }
+          done
+          cd release-assets
+          rm -f SHA256SUMS
+          sha256sum -- *.deb > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Resolve release tag
+        id: tag
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          else
+            tag="${INPUT_TAG}"
+          fi
+          if [ -n "${tag}" ]; then
+            if [[ ! "${tag}" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; then
+              echo "::error::invalid release tag: ${tag}"
+              exit 1
+            fi
+          fi
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload combined release bundle as workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-bundle
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create or update GitHub release
+        if: steps.tag.outputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            gh release create "${TAG}" release-assets/* \
+              --target "${GITHUB_SHA}" \
+              --title "eBlocker ${TAG}" \
+              --generate-notes
+          fi

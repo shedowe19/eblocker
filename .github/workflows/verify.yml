@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,10 +25,8 @@ jobs:
   build:
     name: Build and verify
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
-      GITHUB_ACTOR: ${{ github.actor }}
-      GITHUB_TOKEN: ${{ secrets.MAVEN_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
       CHROME_BIN: /usr/bin/google-chrome
     steps:
       - name: Checkout
@@ -51,13 +48,27 @@ jobs:
           cache: npm
           cache-dependency-path: eblocker-ui/package-lock.json
 
-      - name: Configure Maven settings
-        run: |
-          mkdir -p "$HOME/.m2"
-          cp settings.xml.example "$HOME/.m2/settings.xml"
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: subprojects/eblocker-coredns/go.mod
+          cache-dependency-path: subprojects/eblocker-coredns/go.sum
+
+      # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
+      # eblocker-registration-api from subprojects/ and installs them into the
+      # local Maven repository. No GitHub Packages credentials are needed.
+      - name: Install eBlocker Maven dependencies from subprojects
+        run: workflows/eblocker/build-dependencies.sh
 
       - name: Build and verify with Maven
-        run: ./mvnw -B -ntp verify
+        run: mvn -B -ntp verify
+
+      - name: Compile eblocker-lists against the current icapserver
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -DskipTests -pl eblocker-icapserver -am install
+          cd subprojects/eblocker-lists
+          mvn -B -ntp -DskipTests compile
 
       - name: Upload test reports
         if: always()
@@ -76,6 +87,6 @@ jobs:
         with:
           name: debian-packages
           path: |
-            **/target/*.deb
+            eblocker-*/target/*.deb
           if-no-files-found: error
           retention-days: 7
