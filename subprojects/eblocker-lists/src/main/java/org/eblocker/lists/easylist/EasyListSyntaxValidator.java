@@ -105,6 +105,8 @@ public class EasyListSyntaxValidator {
             Path tmp2 = recalculateChecksum(tmp);
             Files.move(tmp2, src, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             Files.deleteIfExists(tmp);
+        } else {
+            Files.deleteIfExists(tmp);
         }
     }
 

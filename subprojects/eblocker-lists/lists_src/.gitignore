@@ -4,3 +4,5 @@ easyprivacy.txt_src
 easylist-cookie.txt_src
 ddgtr.txt_src
 ubofilters.txt_src
+easylist.*.tmp
+easylist.recalculated.checksum.*.tmp
