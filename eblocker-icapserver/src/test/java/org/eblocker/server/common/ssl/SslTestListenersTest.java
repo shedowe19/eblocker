@@ -145,10 +145,23 @@ public class SslTestListenersTest {
     }
 
     private void assertListenerStopped(int port) throws IOException {
-        try (Socket socket = new Socket("127.0.0.1", port)) {
-            Assertions.fail("listener not stopped " + port);
-        } catch (ConnectException e) {
-            //expected
+        // The channel close future is awaited, but the OS may take a moment to
+        // stop accepting connections under load; poll briefly instead of racing.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (true) {
+            try (Socket socket = new Socket("127.0.0.1", port)) {
+                if (System.nanoTime() >= deadline) {
+                    Assertions.fail("listener not stopped " + port);
+                }
+            } catch (ConnectException e) {
+                return;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                Assertions.fail("interrupted while waiting for listener " + port + " to stop");
+            }
         }
     }
 

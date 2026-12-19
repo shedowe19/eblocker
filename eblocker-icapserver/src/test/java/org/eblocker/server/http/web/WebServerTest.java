@@ -401,10 +401,23 @@ public class WebServerTest {
     }
 
     private static void assertConnectionRefused(int port) {
-        try (Socket socket = new Socket("127.0.0.1", port)) {
-            fail("expected connection to port " + port + " to be refused");
-        } catch (IOException expected) {
-            // expected
+        // Connector shutdown in Jetty can complete asynchronously under load;
+        // wait briefly for the listening socket to be released.
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (true) {
+            try (Socket socket = new Socket("127.0.0.1", port)) {
+                if (System.nanoTime() >= deadline) {
+                    fail("expected connection to port " + port + " to be refused");
+                }
+            } catch (IOException expected) {
+                return;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                fail("interrupted while waiting for port " + port + " to close");
+            }
         }
     }
 

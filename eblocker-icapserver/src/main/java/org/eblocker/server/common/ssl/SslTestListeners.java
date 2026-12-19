@@ -104,6 +104,7 @@ public class SslTestListeners {
                 .channel(NioServerSocketChannel.class)
                 .localAddress(port)
                 .group(bossGroup, workerGroup)
+                .option(io.netty.channel.ChannelOption.SO_REUSEADDR, true)
                 .childHandler(new ChannelInitializer() {
                     @Override
                     protected void initChannel(Channel ch) {

@@ -129,6 +129,7 @@ public class AccessDeniedService {
                 .group(bossGroup, workerGroup)
                 .channel(NioServerSocketChannel.class)
                 .localAddress(port)
+                .option(ChannelOption.SO_REUSEADDR, true)
                 .childOption(ChannelOption.SO_REUSEADDR, true)
                 .childHandler(new ChannelInitializer() {
                     @Override
@@ -193,6 +194,7 @@ public class AccessDeniedService {
                         .group(bossGroup, workerGroup)
                         .channel(NioServerSocketChannel.class)
                         .localAddress(sslPort)
+                        .option(ChannelOption.SO_REUSEADDR, true)
                         .childOption(ChannelOption.SO_REUSEADDR, true)
                         .childHandler(new ChannelInitializer() {
                             @Override
@@ -205,6 +207,10 @@ public class AccessDeniedService {
                                         .addLast("handler", requestHandler);
                             }
                         }).bind().awaitUninterruptibly();
+                if (!httpsChannelFuture.isSuccess()) {
+                    log.error("failed to setup ssl listener on port {}", sslPort, httpsChannelFuture.cause());
+                    httpsChannelFuture = null;
+                }
 
             } catch (NoSuchAlgorithmException | KeyManagementException | IOException | CryptoException e) {
                 log.error("failed to setup ssl listener", e);
