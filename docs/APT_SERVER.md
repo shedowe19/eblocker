@@ -672,8 +672,15 @@ For the selected release (default `latest`), the script expects:
 - **One or more `*.deb` assets:** filename schema
   `<package>_<version>_<architecture>.deb`, with architecture `all` or
   `amd64`. The Debian control fields `Package`, `Version` and `Architecture`
-  read with `dpkg-deb -f` must match the filename. Duplicate package names in
-  one release are rejected.
+  read with `dpkg-deb -f` define the canonical filename and must match the
+  asset filename. GitHub release uploads replace `~` in asset names with `.`
+  (for example `eblocker-lists_3.1.0.daily+<timestamp>_all.deb` while the
+  control `Version` and the `SHA256SUMS` entry use
+  `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`); the sync accepts exactly
+  the canonical name or this `~` -> `.` alias, verifies the bytes against the
+  canonical `SHA256SUMS` entry, and stores the package under the canonical
+  filename required by `publish.sh`. Duplicate package names in one release
+  are rejected.
 - **Other assets** (for example `.qcow2` VM images, tarballs, signatures) are
   ignored and not downloaded.
 - **Draft releases** are rejected. The release is fetched from
@@ -681,12 +688,16 @@ For the selected release (default `latest`), the script expects:
   `GET <api>/repos/<owner>/<repo>/releases/tags/<tag>`; an explicit tag must
   match the returned `tag_name`.
 
-Each `.deb` is downloaded into a private temporary staging directory and
-verified with `sha256sum -c` against the filtered entries from the release
-`SHA256SUMS` before its control metadata is checked. Any mismatch, malformed
-checksum line, unsafe filename, missing asset or metadata mismatch aborts
-before `publish.sh` is called. Download and verification logs include UTC
-timestamps and never contain the GitHub token.
+Assets are downloaded via the GitHub API asset endpoint
+(`GET <api>/repos/<owner>/<repo>/releases/assets/<id>` with
+`Accept: application/octet-stream`), which also works for private repositories
+with a bearer token and follows the redirect to the signed download URL. Each
+`.deb` is downloaded into a private temporary staging directory, its control
+metadata is read and its SHA-256 is compared against the canonical
+`SHA256SUMS` entry before it is accepted. Any mismatch, malformed checksum
+line, unsafe filename, missing asset or metadata mismatch aborts before
+`publish.sh` is called. Download and verification logs include UTC timestamps
+and never contain the GitHub token.
 
 ### Merge behavior and atomic publication
 
@@ -722,9 +733,10 @@ State and idempotency:
 
 - Sync state is stored in `$EBLOCKER_APT_SYNC_STATE_DIR/last-sync.json`
   (default `/var/lib/eblocker-apt/sync/last-sync.json`) and records the
-  repository, release tag, requested release selector, and each processed
-  asset's ID, name and SHA-256 (including `SHA256SUMS`; ignored VM images are
-  not included). The state file never contains tokens or private keys.
+  repository, release tag, requested release selector, each processed asset's
+  ID, name and SHA-256 (including `SHA256SUMS`; ignored VM images are not
+  included) as well as the canonical package filenames and hashes in the
+  source directory. The state file never contains tokens or private keys.
 - On subsequent runs, if the release tag, asset IDs/names, `SHA256SUMS`
   content hash and all expected `.deb` files in the source directory match the
   state, the script logs `already up to date` and exits successfully without

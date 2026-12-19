@@ -100,7 +100,13 @@ gh workflow run lists-release.yml --repo shedowe19/eblocker
 ```
 
 Release packages use the Maven build timestamp (`4.1.2.<UTC timestamp>`) and
-the build tag is kept independent of that timestamp.
+the build tag is kept independent of that timestamp. When the workflow updates
+an existing release tag it first deletes the old `*.deb`/`SHA256SUMS` assets
+from that release, so a release never contains two builds of the same package.
+GitHub normalizes the `~` in the lists package filename to `.` in release asset
+names (`3.1.0.daily+...`); `SHA256SUMS` still lists the canonical
+`3.1.0~daily+...` name and `tools/apt-server/sync-github-releases.sh` maps the
+asset back to the canonical filename before verification and publishing.
 
 ## APT server release sync
 

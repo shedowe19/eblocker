@@ -276,7 +276,11 @@ fetch_url() {
     local url="$1"
     local dest="$2"
     local label="$3"
+    local accept="${4:-}"
     local -a curl_args=(--fail --silent --show-error --location --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 300 --output "$dest")
+    if [[ -n "$accept" ]]; then
+        curl_args+=(-H "Accept: $accept")
+    fi
     if ((${#CURL_AUTH_ARGS[@]} > 0)); then
         curl_args+=("${CURL_AUTH_ARGS[@]}")
     fi
@@ -413,7 +417,10 @@ fi
 [[ "$SHA_NAME" == "SHA256SUMS" && -n "$SHA_ID" && -n "$SHA_URL" ]] || die "internal error: invalid SHA256SUMS manifest"
 
 log "downloading SHA256SUMS (asset id $SHA_ID)"
-fetch_url "$SHA_URL" "$DOWNLOADS_DIR/SHA256SUMS" "asset $SHA_NAME"
+# Use the GitHub API asset endpoint (not browser_download_url): it also works
+# for private repositories with a bearer token and redirects to the signed
+# download URL. The Accept header requests the raw asset bytes.
+fetch_url "$API_URL/repos/$REPO/releases/assets/$SHA_ID" "$DOWNLOADS_DIR/SHA256SUMS" "asset $SHA_NAME" "application/octet-stream"
 [[ -s "$DOWNLOADS_DIR/SHA256SUMS" ]] || die "downloaded asset is empty: SHA256SUMS"
 SHA_ASSET_SHA256="$(sha256sum "$DOWNLOADS_DIR/SHA256SUMS" | awk '{print $1}')"
 
@@ -467,12 +474,12 @@ if len(sha_rows) != 1:
 expected = {}
 sha_id, sha_name = sha_rows[0][0], sha_rows[0][1]
 expected[sha_name] = str(sha_id)
-deb_names = []
+deb_asset_names = set()
 for row in deb_rows:
     if len(row) != 6:
         result(False, "invalid package manifest")
     expected[row[1]] = str(row[0])
-    deb_names.append(row[1])
+    deb_asset_names.add(row[1])
 
 if set(assets.keys()) != set(expected.keys()):
     result(False, "release asset set changed")
@@ -496,19 +503,36 @@ sha_entry = assets.get(sha_name)
 if not isinstance(sha_entry, dict) or sha_entry.get("sha256") != sha_asset_sha256:
     result(False, "SHA256SUMS asset content changed")
 
-for name in deb_names:
-    path = os.path.join(source_dir, name)
+packages = state.get("packages")
+if not isinstance(packages, dict) or len(packages) != len(deb_rows):
+    result(False, "invalid state packages")
+mapped_assets = set()
+for canonical, pkg_entry in packages.items():
+    if not isinstance(pkg_entry, dict):
+        result(False, f"invalid package state for {canonical}")
+    asset_name = pkg_entry.get("asset")
+    if not isinstance(asset_name, str) or asset_name not in deb_asset_names:
+        result(False, f"invalid asset mapping for {canonical}")
+    mapped_assets.add(asset_name)
+    digest = pkg_entry.get("sha256")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        result(False, f"invalid package sha256 for {canonical}")
+    if assets[asset_name]["sha256"] != digest:
+        result(False, f"package hash differs from asset state for {canonical}")
+    path = os.path.join(source_dir, canonical)
     if not os.path.isfile(path):
-        result(False, f"source package missing: {name}")
+        result(False, f"source package missing: {canonical}")
     hasher = hashlib.sha256()
     try:
         with open(path, "rb") as fh:
             for chunk in iter(lambda: fh.read(1024 * 1024), b""):
                 hasher.update(chunk)
     except OSError:
-        result(False, f"source package unreadable: {name}")
-    if hasher.hexdigest() != assets[name]["sha256"]:
-        result(False, f"source package hash mismatch: {name}")
+        result(False, f"source package unreadable: {canonical}")
+    if hasher.hexdigest() != digest:
+        result(False, f"source package hash mismatch: {canonical}")
+if mapped_assets != deb_asset_names:
+    result(False, "release asset mapping changed")
 
 result(True, "state and source packages match release")
 PY
@@ -525,30 +549,20 @@ else
     log "no sync state found; full sync required"
 fi
 
-while IFS=$'\t' read -r asset_id name url pkg version arch; do
+while IFS=$'\t' read -r asset_id name _rest; do
     log "downloading $name (asset id $asset_id)"
-    fetch_url "$url" "$DOWNLOADS_DIR/$name" "asset $name"
+    fetch_url "$API_URL/repos/$REPO/releases/assets/$asset_id" "$DOWNLOADS_DIR/$name" "asset $name" "application/octet-stream"
+    # Asset bytes are verified against canonical filenames in SHA256SUMS below.
     [[ -s "$DOWNLOADS_DIR/$name" ]] || die "downloaded asset is empty: $name"
 done < "$DEBS_TSV"
 
-if ! python3 - "$DOWNLOADS_DIR/SHA256SUMS" "$DEBS_TSV" "$WORK_DIR/verify.sha256" 2> "$WORK_DIR/sums-parse.err" <<'PY'
+if ! python3 - "$DOWNLOADS_DIR/SHA256SUMS" "$WORK_DIR/sums.tsv" 2> "$WORK_DIR/sums-parse.err" <<'PY'
 import re
 import sys
 
-sums_path, debs_path, out_path = sys.argv[1:4]
-
-deb_names = []
-with open(debs_path, encoding="utf-8") as fh:
-    for raw in fh:
-        raw = raw.rstrip("\n")
-        if not raw:
-            continue
-        parts = raw.split("\t")
-        if len(parts) != 6:
-            raise SystemExit("error: malformed package manifest")
-        deb_names.append(parts[1])
-
-entries = {}
+sums_path, out_path = sys.argv[1:3]
+entries = []
+seen = set()
 with open(sums_path, encoding="utf-8") as fh:
     for lineno, raw in enumerate(fh, 1):
         line = raw.rstrip("\n").rstrip("\r")
@@ -561,17 +575,15 @@ with open(sums_path, encoding="utf-8") as fh:
         name = match.group(2)
         if "/" in name or "\\" in name or name in (".", "..") or any(ord(c) < 32 or ord(c) == 127 for c in name):
             raise SystemExit(f"error: unsafe filename in SHA256SUMS line {lineno}")
-        if name in entries:
+        if name in seen:
             raise SystemExit(f"error: duplicate SHA256SUMS entry for {name}")
-        entries[name] = digest
-
-missing = [name for name in deb_names if name not in entries]
-if missing:
-    raise SystemExit("error: SHA256SUMS has no entry for: " + ", ".join(missing))
-
+        seen.add(name)
+        entries.append((digest, name))
+if not entries:
+    raise SystemExit("error: SHA256SUMS is empty")
 with open(out_path, "w", encoding="utf-8") as out:
-    for name in deb_names:
-        out.write(f"{entries[name]}  {name}\n")
+    for digest, name in entries:
+        out.write(f"{digest}\t{name}\n")
 PY
 then
     if [[ -s "$WORK_DIR/sums-parse.err" ]]; then
@@ -580,18 +592,9 @@ then
     die "invalid SHA256SUMS for release $TAG_NAME"
 fi
 
-if ! (
-    cd "$DOWNLOADS_DIR"
-    LC_ALL=C sha256sum -c "$WORK_DIR/verify.sha256" > "$WORK_DIR/sha256-check.log" 2>&1
-); then
-    log_file_lines "checksum: " "$WORK_DIR/sha256-check.log"
-    die "SHA256 verification failed for release $TAG_NAME"
-fi
-log_file_lines "checksum: " "$WORK_DIR/sha256-check.log"
-
 VERIFIED_DEBS_TSV="$WORK_DIR/verified-debs.tsv"
 : > "$VERIFIED_DEBS_TSV"
-while IFS=$'\t' read -r asset_id name url pkg version arch; do
+while IFS=$'\t' read -r asset_id name _rest; do
     file="$DOWNLOADS_DIR/$name"
     [[ -f "$file" && ! -L "$file" ]] || die "downloaded package missing or not a regular file: $name"
     if ! ctl_pkg="$(dpkg-deb -f "$file" Package 2>/dev/null)"; then
@@ -606,24 +609,33 @@ while IFS=$'\t' read -r asset_id name url pkg version arch; do
     if [[ -z "$ctl_pkg" || -z "$ctl_ver" || -z "$ctl_arch" ]]; then
         die "incomplete control metadata in $name"
     fi
-    if [[ "$ctl_pkg" != "$pkg" || "$ctl_ver" != "$version" || "$ctl_arch" != "$arch" ]]; then
-        die "package metadata mismatch for $name: filename=$pkg $version $arch control=$ctl_pkg $ctl_ver $ctl_arch"
-    fi
     case "$ctl_arch" in
         all|amd64) ;;
         *) die "unsupported architecture '$ctl_arch' in $name (expected all or amd64)" ;;
     esac
+    # The canonical Debian filename uses the control metadata. GitHub release
+    # asset uploads replace '~' in filenames with '.', so accept the asset name
+    # when it equals the canonical name or the '~' -> '.' alias (eblocker-lists
+    # uses 3.1.0~daily+<timestamp>).
+    canonical="${ctl_pkg}_${ctl_ver}_${ctl_arch}.deb"
+    alias="$(printf '%s' "$canonical" | tr '~' '.')"
+    if [[ "$name" != "$canonical" && "$name" != "$alias" ]]; then
+        die "package filename/control mismatch for release asset $name: control=$ctl_pkg $ctl_ver $ctl_arch (expected $canonical)"
+    fi
+    expected_sha="$(awk -F'\t' -v n="$canonical" '$2 == n { print $1; exit }' "$WORK_DIR/sums.tsv")"
+    [[ -n "$expected_sha" ]] || die "SHA256SUMS has no entry for $canonical (release asset $name)"
     sha256="$(sha256sum "$file" | awk '{print $1}')"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$asset_id" "$name" "$sha256" "$pkg" "$version" "$arch" >> "$VERIFIED_DEBS_TSV"
-    log "verified package $name ($pkg $version $arch)"
+    [[ "$sha256" == "$expected_sha" ]] || die "SHA256 verification failed for release $TAG_NAME: FAILED $name ($canonical): expected $expected_sha, got $sha256"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$asset_id" "$name" "$canonical" "$sha256" "$ctl_pkg" "$ctl_ver" "$ctl_arch" >> "$VERIFIED_DEBS_TSV"
+    log "verified package $name -> $canonical (sha256 $sha256)"
 done < "$DEBS_TSV"
 
 declare -A RELEASE_PKG_NAMES=()
-while IFS=$'\t' read -r asset_id name sha256 pkg version arch; do
+while IFS=$'\t' read -r asset_id name canonical sha256 pkg _rest; do
     if [[ -n "${RELEASE_PKG_NAMES[$pkg]+x}" ]]; then
         die "release $TAG_NAME contains duplicate package name $pkg"
     fi
-    RELEASE_PKG_NAMES["$pkg"]="$name"
+    RELEASE_PKG_NAMES["$pkg"]="$canonical"
 done < "$VERIFIED_DEBS_TSV"
 
 shopt -s nullglob
@@ -657,12 +669,12 @@ if ((${#KEPT_FILES[@]} > 0)); then
     mapfile -t kept_names < <(printf '%s\n' "${!KEPT_FILES[@]}" | LC_ALL=C sort)
 fi
 log "merge plan for release $TAG_NAME:"
-while IFS=$'\t' read -r asset_id name sha256 pkg version arch; do
+while IFS=$'\t' read -r asset_id name canonical sha256 pkg _rest; do
     old_list="${REMOVED_BY_PKG[$pkg]:-}"
     if [[ -n "$old_list" ]]; then
-        log "  replace package $pkg: remove [$old_list], add $name"
+        log "  replace package $pkg: remove [$old_list], add $canonical"
     else
-        log "  add package $pkg: $name"
+        log "  add package $pkg: $canonical"
     fi
 done < "$VERIFIED_DEBS_TSV"
 for base in "${kept_names[@]}"; do
@@ -675,8 +687,8 @@ chmod 0755 "$CANDIDATE_DIR"
 for base in "${kept_names[@]}"; do
     install -m 0644 "${KEPT_FILES[$base]}" "$CANDIDATE_DIR/$base"
 done
-while IFS=$'\t' read -r asset_id name sha256 pkg version arch; do
-    install -m 0644 "$DOWNLOADS_DIR/$name" "$CANDIDATE_DIR/$name"
+while IFS=$'\t' read -r asset_id name canonical sha256 pkg _rest; do
+    install -m 0644 "$DOWNLOADS_DIR/$name" "$CANDIDATE_DIR/$canonical"
 done < "$VERIFIED_DEBS_TSV"
 
 (
@@ -749,16 +761,25 @@ assets = {
         "sha256": sha_hash,
     }
 }
+packages = {}
 with open(verified_path, encoding="utf-8") as fh:
     for raw in fh:
         raw = raw.rstrip("\n")
         if not raw:
             continue
-        asset_id, name, sha256, pkg, version, arch = raw.split("\t")
+        asset_id, name, canonical, sha256, pkg, version, arch = raw.split("\t")
         assets[name] = {
             "id": int(asset_id),
             "kind": "deb",
             "name": name,
+            "canonical": canonical,
+            "sha256": sha256,
+            "package": pkg,
+            "version": version,
+            "architecture": arch,
+        }
+        packages[canonical] = {
+            "asset": name,
             "sha256": sha256,
             "package": pkg,
             "version": version,
@@ -770,6 +791,7 @@ state = {
     "tag": tag,
     "requested_release": requested,
     "assets": assets,
+    "packages": packages,
 }
 with open(state_path, "w", encoding="utf-8") as out:
     json.dump(state, out, indent=2, sort_keys=True)

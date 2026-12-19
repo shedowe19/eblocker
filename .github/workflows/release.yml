@@ -249,6 +249,18 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "${TAG}" >/dev/null 2>&1; then
+            # Replace the package assets of an existing release: old builds
+            # use different version timestamps in their filenames and must not
+            # remain next to the new set (the APT sync rejects duplicate
+            # package entries in one release).
+            gh release view "${TAG}" --json assets --jq '.assets[].name' > /tmp/existing-assets.txt
+            while IFS= read -r asset; do
+              case "${asset}" in
+                *.deb|SHA256SUMS)
+                  gh release delete-asset "${TAG}" "${asset}" --yes
+                  ;;
+              esac
+            done < /tmp/existing-assets.txt
             gh release upload "${TAG}" release-assets/* --clobber
           else
             gh release create "${TAG}" release-assets/* \
