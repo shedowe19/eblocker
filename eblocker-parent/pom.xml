@@ -60,7 +60,7 @@
         <maven.build.timestamp.format>yyyyMMddHHmmss</maven.build.timestamp.format>
         <build.timestamp>${maven.build.timestamp}</build.timestamp>
         <debTargetDir>${project.build.directory}</debTargetDir>
-        <version.syntaxe>0.4.9</version.syntaxe>
+        <version.syntaxe>1.0</version.syntaxe>
         <version.jaxb>2.3.3</version.jaxb>
         <version.jaxws>2.3.3</version.jaxws>
         <version.brotli>0.1.2</version.brotli>
