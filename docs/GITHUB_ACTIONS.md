@@ -71,9 +71,14 @@ security scans can be added again.
 
 Dependabot (`.github/dependabot.yml`) checks Maven, npm (`eblocker-ui`) and
 GitHub Actions weekly. Only minor and patch updates are proposed automatically
-(major updates would need code migrations, e.g. JUnit 6 or Jakarta JAXB 4) and
-minor/patch updates are grouped into one pull request per ecosystem with an
-open-PR limit of 3.
+and minor/patch updates are grouped into one pull request per ecosystem with
+an open-PR limit of 3; major updates stay manual. The previously deferred
+majors are now applied: JUnit Jupiter 6.1.3, Jakarta JAXB/JAX-WS 4
+(`jaxb-impl` 4.0.10, `jaxws-ri` 4.0.5 with `jakarta.xml.ws.Holder`),
+MockServer 9.4.1, Syntaxe 1.0, plexus-utils 4.3.0, and TypeScript 7.1.2
+(installed as `@typescript/native` alongside the `@typescript/typescript6`
+compatibility package that `vue-tsc` still requires for the TypeScript 6
+programmatic API).
 
 ### Release assets
 

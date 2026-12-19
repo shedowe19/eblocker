@@ -15,3 +15,6 @@
  * permissions and limitations under the License.
  */
 /// <reference types="vite/client" />
+
+// moment ships locale files as plain JavaScript without type declarations.
+declare module 'moment/locale/*';

@@ -26,7 +26,7 @@ import org.eblocker.server.icap.filter.TestFilter;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import javax.xml.ws.Holder;
+import jakarta.xml.ws.Holder;
 import java.util.ConcurrentModificationException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;

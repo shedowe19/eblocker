@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
-import javax.xml.ws.Holder;
+import jakarta.xml.ws.Holder;
 import java.util.Collections;
 import java.util.Set;
 

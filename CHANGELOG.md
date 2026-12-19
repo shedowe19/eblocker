@@ -118,6 +118,24 @@ confirmation before release.
 
 ### Changed
 
+- **Major dependency refresh:** JUnit Jupiter `5.14.5 -> 6.1.3`,
+  Jakarta `jaxb-impl` `2.3.9 -> 4.0.10`, Jakarta `jaxws-ri`
+  `2.3.7 -> 4.0.5` with `javax.xml.ws.Holder -> jakarta.xml.ws.Holder` in
+  nine tests, Syntaxe `0.4.10 -> 1.0`, MockServer
+  `5.15.0 -> 9.4.1`, plexus-utils `3.7.0 -> 4.3.0`,
+  sonar-maven-plugin `3.11.0.3922 -> 5.9.0.7382`,
+  maven-project-info-reports-plugin `2.9 -> 3.9.0`, and aligned
+  netty-tcnative classifier dependencies to `2.0.87.Final`. UI:
+  vue `3.5.47 -> 3.5.48`, `@types/node` `24.19.5 -> 26.6.12`,
+  playwright-core `1.61.1 -> 1.66.1`, TypeScript `7.1.2`
+  (`@typescript/native` alias, with `@typescript/typescript6` under the
+  `typescript` alias because vue-tsc 3.4.3 still needs the TypeScript 6
+  API); removed deprecated `baseUrl` from `tsconfig.json` and declared
+  `moment/locale/*`. `SettingsServiceTest` pins `Locale.US` for its
+  locale-display assertion. Full backend suite: 2315 tests, 0 failures,
+  6 skipped; certificate-validator: 73 tests, 0 failures; UI typecheck,
+  462 Vitest tests, build and `npm audit` (0 vulnerabilities) pass;
+  `eblocker-lists` compiles.
 - **Build/runtime target:** JDK 21 build/test toolchain with Java 17
   bytecode (`java.release=17` in `eblocker-parent`), because the Debian
   Bookworm packages run on OpenJDK 17 via `default-jre-headless`; `unzip`

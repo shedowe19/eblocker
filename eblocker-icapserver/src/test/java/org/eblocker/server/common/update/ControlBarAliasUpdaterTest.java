@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 
-import javax.xml.ws.Holder;
+import jakarta.xml.ws.Holder;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;

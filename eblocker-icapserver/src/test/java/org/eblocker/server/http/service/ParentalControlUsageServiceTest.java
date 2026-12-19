@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 
-import javax.xml.ws.Holder;
+import jakarta.xml.ws.Holder;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDateTime;

@@ -39,7 +39,7 @@ import org.mockito.Mockito;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 
-import javax.xml.ws.Holder;
+import jakarta.xml.ws.Holder;
 import java.util.HashMap;
 import java.util.Map;
 

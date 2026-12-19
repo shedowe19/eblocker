@@ -189,7 +189,9 @@ Modernization branch `npm audit` progression (December 2026):
   `minimatch 11.0.18`): **0 findings** (`npm audit`, 0 vulnerabilities;
   462 Vitest tests in 35 files pass).
 
-All five SPAs now use Vue 3.5 + Vite 8 + TypeScript 5.9 + Vitest 5; runtime
+All five SPAs now use Vue 3.5 + Vite 8 + TypeScript 7.1 (with the
+`@typescript/typescript6` API packaged under `typescript` for `vue-tsc`)
++ Vitest 5; runtime
 UI dependencies are minimal (`vue`, `moment`). Legacy AngularJS, Angular
 Material, angular-translate, ui-router, jQuery, Gulp, Browserify, Babel 6,
 Karma, jshint, browser-sync and Express dev server were removed. 462 Vitest

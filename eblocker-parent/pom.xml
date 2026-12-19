@@ -41,7 +41,7 @@
         <version.mockito>5.25.0</version.mockito>
         <version.jsr305>3.0.2</version.jsr305>
         <version.checker-qual>4.5.0</version.checker-qual>
-        <version.junit5>5.14.5</version.junit5>
+        <version.junit5>6.1.3</version.junit5>
         <version.mapdb>3.1.0</version.mapdb>
         <version.jupnp>4.0.0</version.jupnp>
 
@@ -60,21 +60,22 @@
         <maven.build.timestamp.format>yyyyMMddHHmmss</maven.build.timestamp.format>
         <build.timestamp>${maven.build.timestamp}</build.timestamp>
         <debTargetDir>${project.build.directory}</debTargetDir>
-        <version.syntaxe>0.4.10</version.syntaxe>
-        <version.jaxb>2.3.9</version.jaxb>
-        <version.jaxws>2.3.7</version.jaxws>
+        <version.syntaxe>1.0</version.syntaxe>
+        <version.jaxb>4.0.10</version.jaxb>
+        <version.jaxws>4.0.5</version.jaxws>
         <version.brotli>0.1.2</version.brotli>
         <version.log4j2>2.26.1</version.log4j2>
         <version.commons.cli>1.11.0</version.commons.cli>
         <version.commons.lang>2.6</version.commons.lang>
         <version.commons.collections>3.2.2</version.commons.collections>
         <version.httpclient>4.5.14</version.httpclient>
-        <version.jbrowserdriver>[0.14.0, 2.0)</version.jbrowserdriver>
-        <version.lukehutch>1.99.0</version.lukehutch>
-        <version.mockserver>5.15.0</version.mockserver>
+        <version.jbrowserdriver>1.1.1</version.jbrowserdriver>
+        <version.lukehutch>3.1.15</version.lukehutch>
+        <version.mockserver>9.4.1</version.mockserver>
         <version.javax.inject>1</version.javax.inject>
         <version.cling-core>2.1.2</version.cling-core>
         <version.cling-support>2.1.2</version.cling-support>
+        <version.jakarta.xml.ws>4.0.3</version.jakarta.xml.ws>
 
     </properties>
 
@@ -198,6 +199,69 @@
                 <groupId>io.netty</groupId>
                 <artifactId>netty-tcnative-classes</artifactId>
                 <version>${version.netty-tcnative}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>linux-x86_64</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>linux-x86_64-fedora</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>osx-x86_64</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>osx-aarch_64</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>linux-x86_64</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>linux-aarch_64</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>osx-x86_64</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>osx-aarch_64</classifier>
+                <scope>runtime</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-tcnative-boringssl-static</artifactId>
+                <version>${version.netty-tcnative}</version>
+                <classifier>windows-x86_64</classifier>
+                <scope>runtime</scope>
             </dependency>
             <dependency>
                 <groupId>com.auth0</groupId>
@@ -518,7 +582,7 @@
             <dependency>
                 <groupId>org.sonarsource.scanner.maven</groupId>
                 <artifactId>sonar-maven-plugin</artifactId>
-                <version>3.11.0.3922</version>
+                <version>5.9.0.7382</version>
             </dependency>
 
             <dependency>
@@ -527,6 +591,13 @@
                 <version>${version.jaxws}</version>
                 <scope>test</scope>
                 <type>pom</type>
+            </dependency>
+
+            <dependency>
+                <groupId>jakarta.xml.ws</groupId>
+                <artifactId>jakarta.xml.ws-api</artifactId>
+                <version>${version.jakarta.xml.ws}</version>
+                <scope>test</scope>
             </dependency>
 
         </dependencies>
@@ -620,7 +691,7 @@
                 <plugin>
                     <groupId>org.sonarsource.scanner.maven</groupId>
                     <artifactId>sonar-maven-plugin</artifactId>
-                    <version>3.11.0.3922</version>
+                    <version>5.9.0.7382</version>
                 </plugin>
 
                 <plugin>
@@ -712,7 +783,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-project-info-reports-plugin</artifactId>
-                <version>2.9</version>
+                <version>3.9.0</version>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

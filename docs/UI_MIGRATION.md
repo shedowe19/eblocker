@@ -8,7 +8,7 @@
 
 ## 1. Current state
 
-* **Framework:** Vue 3.5 + Vite 8 + TypeScript 5.9 + Vitest 5 across all SPAs; runtime npm dependencies limited to `vue` and `moment`; Chart.js 4 for dashboard charts; self-contained CSS per app (orange/dark eBlocker design). Legacy AngularJS 1.8, Angular Material, ui-router, angular-translate, jQuery, Gulp, Browserify, Babel 6, Karma/Jasmine, Bower and the dev Express server are removed.
+* **Framework:** Vue 3.5 + Vite 8 + TypeScript 7.1 (`@typescript/native`, with the `@typescript/typescript6` API under the `typescript` alias for `vue-tsc`) + Vitest 5 across all SPAs; runtime npm dependencies limited to `vue` and `moment`; Chart.js 4 for dashboard charts; self-contained CSS per app (orange/dark eBlocker design). Legacy AngularJS 1.8, Angular Material, ui-router, angular-translate, jQuery, Gulp, Browserify, Babel 6, Karma/Jasmine, Bower and the dev Express server are removed.
 * **Build/test:** Vite builds per SPA into `build/{setup,advice,controlbar,dashboard,settings}` (`npm run build:vue`); `src/img` copied to `build/img` by `vite.static-assets.mts`; locales imported from `src/locale`. `npm ci` + `npm test` (Vitest/jsdom, 462 tests in 35 files) + `npm run typecheck:vue`; Playwright smoke/E2E (`npm run test:e2e` / `test:e2e:test-device`, `playwright-core`, no browser download) lives in `eblocker-ui/e2e/`; Maven runs `npm ci` and `npm run build:vue` only.
 * **SPAs:**
 

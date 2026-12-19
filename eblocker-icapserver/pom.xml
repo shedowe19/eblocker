@@ -229,6 +229,11 @@
             <type>pom</type>
         </dependency>
         <dependency>
+            <groupId>jakarta.xml.ws</groupId>
+            <artifactId>jakarta.xml.ws-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.checkerframework</groupId>
             <artifactId>checker-qual</artifactId>
             <scope>test</scope>
@@ -660,7 +665,7 @@
                     <dependency>
                         <groupId>org.codehaus.plexus</groupId>
                         <artifactId>plexus-utils</artifactId>
-                        <version>3.7.0</version>
+                        <version>4.3.0</version>
                     </dependency>
                 </dependencies>
                 <executions>

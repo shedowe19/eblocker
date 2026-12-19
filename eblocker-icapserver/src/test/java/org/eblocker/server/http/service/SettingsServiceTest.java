@@ -27,6 +27,7 @@ import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.time.ZoneId;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -73,12 +74,20 @@ public class SettingsServiceTest {
         Mockito.when(dataSource.getCurrentLanguage()).thenReturn(new Language("en", "English"));
         Mockito.when(dataSource.getTimezone()).thenReturn(TIMEZONE_ID);
 
-        LocaleSettings result = settingsService.getLocaleSettings();
-        assertEquals("en", result.getLanguage());
-        assertEquals("US", result.getCountry());
-        assertFalse(result.isClock24());
-        assertEquals("English (United States)", result.getName());
-        assertEquals(TIMEZONE_ID, result.getTimezone());
+        // Locale#getDisplayName() depends on the JVM default locale; pin it so the
+        // expected name does not vary with the host locale (e.g. de_DE).
+        Locale previousLocale = Locale.getDefault();
+        Locale.setDefault(Locale.US);
+        try {
+            LocaleSettings result = settingsService.getLocaleSettings();
+            assertEquals("en", result.getLanguage());
+            assertEquals("US", result.getCountry());
+            assertFalse(result.isClock24());
+            assertEquals("English (United States)", result.getName());
+            assertEquals(TIMEZONE_ID, result.getTimezone());
+        } finally {
+            Locale.setDefault(previousLocale);
+        }
     }
 
     @Test
