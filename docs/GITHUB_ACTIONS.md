@@ -57,13 +57,23 @@ Notes:
 | `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests), compiles `eblocker-lists` against the current icapserver, uploads test reports and app `.deb`s |
 | `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds the four app packages, `eblocker-lists` with fresh lists, `eblocker-coredns`, `eblocker-network-tools`, `eblocker-squid` and `eblocker-squid-common`; creates `SHA256SUMS`; creates/updates a GitHub release |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
-| `.github/workflows/codeql.yml` | push/PR/schedule | CodeQL analysis (Java, JavaScript/TypeScript) |
-| `.github/workflows/dependency-review.yml` | pull requests | dependency review |
-| `.github/workflows/osv-scanner.yml` | push/PR/schedule | OSV vulnerability scan |
 
 The former `deployPackage.yml` (which expected a manually published release
 with a tag equal to the POM version and deployed Maven artifacts to GitHub
 Packages) was removed; `release.yml` replaces it and needs no package token.
+
+The former `codeql.yml`, `dependency-review.yml` and `osv-scanner.yml`
+workflows were removed because they require GitHub code scanning / dependency
+review, which are not available for this private repository without GitHub
+Advanced Security. They failed on every push and pull request for that reason.
+If the repository is made public or GitHub Advanced Security is enabled, those
+security scans can be added again.
+
+Dependabot (`.github/dependabot.yml`) checks Maven, npm (`eblocker-ui`) and
+GitHub Actions weekly. Only minor and patch updates are proposed automatically
+(major updates would need code migrations, e.g. JUnit 6 or Jakarta JAXB 4) and
+minor/patch updates are grouped into one pull request per ecosystem with an
+open-PR limit of 3.
 
 ### Release assets
 

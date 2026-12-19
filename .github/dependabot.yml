@@ -1,10 +1,17 @@
 version: 2
 updates:
+  # Only minor and patch updates are proposed automatically; major upgrades
+  # (for example JUnit 6, Jakarta JAXB/JAX-WS 4, TypeScript 7, @types/node 26)
+  # need deliberate code migrations and are handled manually.
   - package-ecosystem: maven
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
     groups:
       maven-minor-patch:
         patterns:
@@ -17,7 +24,11 @@ updates:
     directory: /eblocker-ui
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
     groups:
       npm-minor-patch:
         patterns:
@@ -30,7 +41,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
     groups:
       github-actions:
         patterns:
