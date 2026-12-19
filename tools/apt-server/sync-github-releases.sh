@@ -277,7 +277,9 @@ fetch_url() {
     local dest="$2"
     local label="$3"
     local accept="${4:-}"
-    local -a curl_args=(--fail --silent --show-error --location --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 300 --output "$dest")
+    # Abort stalled transfers after 20 s below 1 KiB/s so --retry can open a
+    # fresh connection (some GitHub asset CDN endpoints occasionally stall).
+    local -a curl_args=(--fail --silent --show-error --location --retry 4 --retry-delay 2 --connect-timeout 15 --max-time 300 --speed-limit 1024 --speed-time 20 --output "$dest")
     if [[ -n "$accept" ]]; then
         curl_args+=(-H "Accept: $accept")
     fi
