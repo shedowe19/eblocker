@@ -566,9 +566,16 @@ The repository now also carries the **`eblocker-lists`** package
   (`scriptlets/*.js`), `appModules.json` and
   `parentalcontrol-search-engines.json`.
 
-Proprietary lists (MalwarePatrol, BPjM, URLhaus) require API keys and are
-not included (`includeProprietaryLists=false`); BPjM stays an empty
-optional list.
+The former API-key/proprietary integrations (BPjM, MalwarePatrol, URLhaus)
+were removed from the active build and package. The lists package now uses
+only free public sources: EasyList/EasyPrivacy/EasyList Germany/cookie/DDG/uBO,
+AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, Peter Lowe
+(pattern), free DNS lists from HaGeZi (ads popups, NSFW, gambling mini,
+anti-piracy, threat-intelligence mini), Phishing Army, BlocklistProject
+(phishing, scam), Spam404, public PhishTank and free OpenPhish/Threat-Intel
+malware URL feeds. The package contains no BPjM filter files and has 14
+builtin domain-list metadata entries (IDs 0, 2-13, 15). See
+`workflows/lists/README.md` for sources and licenses.
 
 **Build and publish helper:** `tools/apt-server/refresh-eblocker-lists.sh`
 runs `mvn -s settings.xml -B -Pupdate-lists -DskipTests clean package` in
@@ -598,6 +605,17 @@ store (`/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`,
 `update-ca-certificates`). Verified: `apt-get update`, `updates-check`
 and UI `CHECK NOW` use `https://10.0.17.138/eblocker` directly, TLS
 verifies against the local CA, and no OPNsense/DNS resolution is needed.
+
+**Both TLS paths work:** the same repository is also served as
+`https://apt-eblocker.clawsucht.eu/eblocker` with the public **ZeroSSL**
+wildcard certificate (`CN=*.clawsucht.eu`, issuer ZeroSSL ECC DV SSL CA 2,
+valid until 2027-02-21), via public DNS/IPv6, via DNS/hosts mapping to
+ShieldPM `10.0.17.138` (SNI selects the ZeroSSL vhost) and from a test VM
+using `curl --resolve apt-eblocker.clawsucht.eu:443:10.0.17.138` (HTTP 200,
+TLS verification against the system trust store without the local CA). The
+IP endpoint with the local CA remains the default VM APT source so no
+name resolution/hairpin is required. Verified 2026-12-19 from the host and
+from the test VM.
 
 **Appliance update flow verified on Proxmox VM 106:** installing
 `eblocker-lists` once (`apt-get install -y eblocker-lists`) populated

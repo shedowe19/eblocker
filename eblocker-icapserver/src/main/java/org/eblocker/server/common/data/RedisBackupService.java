@@ -118,6 +118,10 @@ public class RedisBackupService {
     }
 
     private void backup() {
+        if (!Files.exists(snapshotPath)) {
+            log.debug("redis snapshot {} does not exist yet, skipping backup", snapshotPath);
+            return;
+        }
         try {
             long lastModification = Files.getLastModifiedTime(snapshotPath).toMillis();
             if (lastModification > lastBackup) {

@@ -133,6 +133,17 @@ touch /etc/squid/parentalcontrolfilter
 
 rm -f /etc/squid/openvpn/*
 
+# Replace the generated squid configuration with a minimal valid placeholder.
+# The previous configuration references SSL certificates removed above; without
+# this, squid fails on the first boot after reset before icapserver has
+# regenerated the certificates and squid configuration.
+cat > /etc/squid/squid.conf <<'EOF'
+# eBlocker factory reset placeholder. icapserver replaces this configuration
+# with the generated squid-eblocker.conf during startup.
+http_port 3128
+EOF
+chmod 0644 /etc/squid/squid.conf
+
 # Remove squid's certificate database
 rm -rf /var/lib/ssl_db
 

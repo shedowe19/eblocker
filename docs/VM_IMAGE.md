@@ -166,10 +166,14 @@ secrets:
   DuckDuckGo Tracker Radar (`ddgtr.txt`), uBlock Origin filters
   (`ubofilters.txt`), eBlocker CSV rules (`eblocker-filter.txt`,
   `tracking-redirect.txt`), parental-control domain lists (28
-  `.filter`/`.bloom` files + `parentalcontrol-filter.json`, 15 metadata
-  entries), malware URLs + IP lists, intermediate CAs, scriptlets, app modules
-  and search engines. Proprietary lists (MalwarePatrol, BPjM, URLhaus) require
-  API keys and are not included; BPjM stays an empty optional list.
+  `.filter`/`.bloom` files + `parentalcontrol-filter.json`, 14 metadata
+  entries after removing BPjM), malware URLs + IP lists, intermediate CAs,
+  scriptlets, app modules and search engines. The former API-key lists
+  (BPjM, MalwarePatrol, URLhaus) are removed; free public pattern lists
+  (AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, Peter Lowe)
+  and free DNS/malware/phishing/scam/adult/gambling/piracy lists (HaGeZi,
+  Phishing Army, BlocklistProject, Spam404, public PhishTank, OpenPhish,
+  Threat-Intel) replace them.
   `eblocker-lists-version.service` writes the package timestamp to Redis
   `lists-version` on every boot (needed because factory reset clears Redis;
   on first boot this yields `20261219152326`), so the UI shows e.g.
@@ -266,10 +270,12 @@ update-flow tests on Proxmox VM 106 are documented in
 
 ## 6. Known limitations and notes
 
-* **Proprietary list data:** `eblocker-lists` is built with
-  `includeProprietaryLists=false`; MalwarePatrol, BPjM and URLhaus require API
-  keys and are not included (BPjM is an empty optional list and logs
-  `Optional BPjM list does not exist`). Public lists are real and updated.
+* **Filter list sources:** proprietary/API-key lists (BPjM, MalwarePatrol,
+  URLhaus) were removed from the active build and package; all included lists
+  are free public sources. The legacy `BpjmFilterService` code remains dormant
+  and logs `Optional BPjM list does not exist` once at startup because no
+  BPjM file is shipped. See `workflows/lists/README.md` for the full list of
+  sources and licenses.
 * **First-boot filter initialization:** on a factory-reset image, icapserver
   parses the full EasyList/EasyPrivacy/DDG/cookie/uBO lists and builds
   encrypted filter caches on the first boot (`FilterManager/init` ~60 s in the

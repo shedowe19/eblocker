@@ -10,8 +10,8 @@ version (baseline `4.1.2`). The project is licensed under EUPL-1.2 (see
 ## [Unreleased]
 
 Modernization/phase-1 work on the backend, UI build, security baseline, and
-documentation. Items marked *(verify)* still need test/CI/on-device
-confirmation before release.
+documentation. Implemented and verified items are recorded below; remaining
+external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Added
 
@@ -19,9 +19,15 @@ confirmation before release.
   with Maven 3.9.9).
 - `settings.xml.example` for GitHub Packages authentication via
   `GITHUB_ACTOR`/`GITHUB_TOKEN`; `settings.xml` is now gitignored.
-- CI/security automation: updated `verify.yml` and `deployPackage.yml`,
-  new `codeql.yml`, `dependency-review.yml`, `osv-scanner.yml`, and
-  `dependabot.yml` (weekly Maven/npm/GitHub Actions updates).
+- CI/security automation: `verify.yml` (self-contained Maven/UI build and
+  tests), `release.yml` (builds all Debian packages and publishes GitHub
+  release assets with `SHA256SUMS`), `lists-release.yml` (daily free filter
+  lists release), and `dependabot.yml` (grouped weekly minor/patch updates,
+  majors manual). The former `deployPackage.yml`, `codeql.yml`,
+  `dependency-review.yml` and `osv-scanner.yml` workflows were removed
+  because they required GitHub Advanced Security/code scanning on this
+  private repository; they can be re-added if the repository becomes public
+  or GHAS is enabled.
 - Security regression tests for boot-gated password reset, PBKDF2 hash
   upgrade, trusted-proxy XFF resolution, token log redaction, decompression
   limits, static security headers, recorder route authorization, and
@@ -47,19 +53,18 @@ confirmation before release.
     start/stop/status/SSH/console commands, offline fallback license and HTTPS
     setup, and Playwright E2E results (21/21); final integrated package state
     and completed verification summary;
-  - `VM_IMAGE.md` and `tools/vm/build-vm-image.sh` — reproducible
-    distributable eBlocker KVM image build from Debian 12 `genericcloud` and
-    the local signed APT repository: temporary cloud-init build VM with early
-    `eth0`/ifupdown reboot and cloud-init/netplan purge, final HTTPS APT
-    source (`https://apt-eblocker.clawsucht.eu/eblocker` mapped via
-    `/etc/hosts`), `/opt/eblocker-lists` metadata/placeholders, first-boot
-    keystore-secret unit (no baked-in keystore/JWT/SSL secrets), cleanup and
-    factory reset, offline journal/DHCP-lease cleanup, qcow2/VDI/VMDK
-    conversion, `qemu-img check` and `SHA256SUMS`; final artifacts
-    `eblocker-vm-4.1.2.20261218170058-amd64.{qcow2,vdi,vmdk}` verified on a
-    seedless overlay boot (package/service/API state, local FAMLFT license,
-    HTTP/UI Playwright 36/36 plus update-check 16/16, HTTPS after enabling
-    SSL, second boot, main VM untouched);
+  - `VM_IMAGE.md`, `VM_LATEST_BUILD_VERIFICATION.md` and
+    `tools/vm/build-vm-image.sh` — reproducible distributable eBlocker KVM
+    image build from Debian 12 `genericcloud` and the local signed APT
+    repository: temporary cloud-init build VM, cloud-init/netplan/SSH purge,
+    final HTTPS APT source (`https://10.0.17.138/eblocker` with local CA; the
+    ZeroSSL `apt-eblocker.clawsucht.eu` endpoint also remains functional),
+    first-boot keystore-secret unit (no baked-in keystore/JWT/SSL secrets),
+    cleanup and factory reset, qcow2/VDI/VMDK conversion, `qemu-img check`
+    and `SHA256SUMS`. Latest verified image:
+    `eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}` (see
+    `docs/VM_LATEST_BUILD_VERIFICATION.md` for first-boot, UI/E2E, network,
+    lifecycle and update evidence);
   - `VM_LIFECYCLE_VERIFICATION.md`/`VM_LIFECYCLE_FIXES.md`,
     `VM_UPNP_VERIFICATION.md`/`VM_UPNP_FIXES.md`,
     `VM_BROWSER_VERIFICATION.md`/`VM_BROWSER_FIXES.md`,
@@ -83,23 +88,28 @@ confirmation before release.
     authenticated configuration backups v6 (ADR-0015), cloud-free local
     license/self-hosted APT (ADR-0016), and backup v7/F4 (ADR-0017).
 - **Filter lists in the distributable VM image and automatic refresh
-  (2026-12-19):** `eblocker-lists 3.1.0~daily+20261219152326` (real EasyList,
-  EasyPrivacy, EasyList Germany, cookie, DDG tracker radar, uBO filters,
-  eBlocker CSV rules, 28 parental-control domain filter/bloom files, malware
-  URL/IP lists, intermediate CAs, scriptlets, app modules/search engines) is
-  built from `../eblocker-lists` and published to the local signed APT
-  repository (`tools/apt-server/refresh-eblocker-lists.sh`, cron
-  `/etc/cron.d/eblocker-lists-refresh` daily 01:30). The rebuilt VM image
-  (`eblocker-vm-4.1.2.20261219154847-amd64.{qcow2,vdi,vmdk}`, app packages
-  `4.1.2.20261219154847`) installs `eblocker-lists` via the build repository,
-  ships the local APT LAN CA and uses `https://10.0.17.138/eblocker` (no
-  public-DNS/OPNsense hairpin), syncs Redis `lists-version` on every boot
-  (`eblocker-lists-version.service`), and was verified seedless on first and
-  second boot (lists active, caches >20 MB load, update check no updates).
-  On Proxmox VM 106, real ads/trackers HTTP/HTTPS filtering, parental-control
-  DNS blocking and an end-to-end automatic `eblocker-lists` update (16:26
-  window, no reboot, errors log 0 bytes) were verified. See `docs/VM_IMAGE.md`
-  and `docs/APT_SERVER.md`.
+  (2026-12-19):** `eblocker-lists` ships free public lists only. The former
+  API-key/proprietary filters (BPjM, MalwarePatrol, URLhaus) and the unused
+  SquidBlacklist credential provider were removed from the active build and
+  package (14 builtin parental-control/ads/trackers/malware metadata entries,
+  no BPjM filter files). Added pattern lists: EasyList, EasyPrivacy, EasyList
+  Germany, Fanboy Cookie Monster, DuckDuckGo Tracker Radar, uBlock Origin
+  filters plus AdGuard Base, AdGuard German, AdGuard Annoyances, uBlock Origin
+  Badware risks (new builtin pattern group id 7 "Malware & Badware",
+  category MALWARE) and Privacy, and Peter Lowe's list (with a line normalizer
+  for modern uBO/AdGuard options). Added free DNS/domain sources: HaGeZi
+  (pop-up ads, NSFW, gambling mini, anti-piracy, threat-intelligence mini),
+  Phishing Army, BlocklistProject (phishing, scam), Spam404, public PhishTank,
+  and free malware URL feeds OpenPhish and DigitalSide Threat-Intel
+  (`malware-urls.json` ~78k entries). The local signed APT repository syncs
+  the latest GitHub release automatically every 15 minutes
+  (`tools/apt-server/sync-github-releases.sh`), and a daily GitHub Actions
+  `lists-release.yml` workflow builds and publishes fresh lists. The rebuilt
+  VM image (`eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}`) uses
+  `https://10.0.17.138/eblocker` (local CA, no public-DNS/OPNsense hairpin),
+  while the ZeroSSL `https://apt-eblocker.clawsucht.eu/eblocker` path remains
+  verified as well. See `docs/VM_IMAGE.md`, `docs/VM_LATEST_BUILD_VERIFICATION.md`,
+  `docs/APT_SERVER.md` and `workflows/lists/README.md`.
 - Community files: `CONTRIBUTING.md`, `SECURITY.md`, issue templates
   (`.github/ISSUE_TEMPLATE/bug_report.yml`,
   `feature_request.yml`), `.github/PULL_REQUEST_TEMPLATE.md`, and a
@@ -118,11 +128,12 @@ confirmation before release.
 
 ### Changed
 
-- **Major dependency refresh:** JUnit Jupiter `5.14.5 -> 6.1.3`,
+- **Major dependency refresh (2026-12-19):** JUnit Jupiter `5.14.5 -> 6.1.3`,
   Jakarta `jaxb-impl` `2.3.9 -> 4.0.10`, Jakarta `jaxws-ri`
   `2.3.7 -> 4.0.5` with `javax.xml.ws.Holder -> jakarta.xml.ws.Holder` in
   nine tests, Syntaxe `0.4.10 -> 1.0`, MockServer
-  `5.15.0 -> 9.4.1`, plexus-utils `3.7.0 -> 4.3.0`,
+  `5.15.0 -> 9.4.1` (and the standalone `eblocker-lists` test dependency
+  `3.10.4 -> 9.4.1` to match Netty 4.2), plexus-utils `3.7.0 -> 4.3.0`,
   sonar-maven-plugin `3.11.0.3922 -> 5.9.0.7382`,
   maven-project-info-reports-plugin `2.9 -> 3.9.0`, and aligned
   netty-tcnative classifier dependencies to `2.0.87.Final`. UI:
@@ -135,7 +146,7 @@ confirmation before release.
   locale-display assertion. Full backend suite: 2315 tests, 0 failures,
   6 skipped; certificate-validator: 73 tests, 0 failures; UI typecheck,
   462 Vitest tests, build and `npm audit` (0 vulnerabilities) pass;
-  `eblocker-lists` compiles.
+  `eblocker-lists` compiles and its 109 unit tests pass.
 - **Build/runtime target:** JDK 21 build/test toolchain with Java 17
   bytecode (`java.release=17` in `eblocker-parent`), because the Debian
   Bookworm packages run on OpenJDK 17 via `default-jre-headless`; `unzip`
@@ -648,6 +659,15 @@ confirmation before release.
 
 - Committed `settings.xml` and `.mvn/maven.config` from the repository tree
   (old PAT must be revoked externally).
+- API-key/proprietary filter integrations BPjM (list id 14, `bpjm.properties`,
+  `download-bpjm` build step, `*.ebpjm` packaging), MalwarePatrol (list id 15,
+  downloader/provider registration) and URLhaus from the active `eblocker-lists`
+  build; unused `squidblacklists.properties` credential provider. Legacy source
+  classes/tests remain dormant where not removed.
+- Removed obsolete `deployPackage.yml`, `codeql.yml`, `dependency-review.yml`
+  and `osv-scanner.yml` GitHub workflows (replaced by self-contained
+  `verify.yml`/`release.yml`/`lists-release.yml`; GHAS-only scans can be
+  restored if available).
 
 ## [4.1.2] — baseline
 

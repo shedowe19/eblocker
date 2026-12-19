@@ -78,6 +78,22 @@ public class RedisBackupServiceTest {
     }
 
     @Test
+    public void testMissingSnapshotIsSkippedQuietly() throws IOException, InterruptedException, RedisBackupService.RedisServiceException {
+        Files.delete(snapshotPath);
+        Mockito.when(scriptRunner.runScript("redis-service", "status")).thenReturn(0);
+
+        RedisBackupService service = new RedisBackupService(PERIOD, MAX_BACKUPS, TIMEOUT, snapshotDirectory.toString(), eventLogger, scheduledExecutorService, scriptRunner);
+        service.check();
+
+        ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(scheduledExecutorService).scheduleAtFixedRate(captor.capture(), Mockito.anyLong(), Mockito.anyLong(), Mockito.any(TimeUnit.class));
+        captor.getValue().run();
+
+        Mockito.verify(scriptRunner, Mockito.never()).runScript(Mockito.eq("redis-backup"), Mockito.anyString(), Mockito.anyString());
+        Mockito.verifyNoInteractions(eventLogger);
+    }
+
+    @Test
     public void testBackup() throws IOException, InterruptedException, RedisBackupService.RedisServiceException {
         Mockito.when(scriptRunner.runScript("redis-service", "status")).thenReturn(0);
 

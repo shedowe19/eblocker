@@ -143,6 +143,8 @@ public class BlockerUtils {
                 return Category.ADS;
             case TRACKER_BLOCKER:
                 return Category.TRACKER;
+            case MALWARE:
+                return Category.MALWARE;
             case CONTENT:
                 return Category.CONTENT;
             default:
