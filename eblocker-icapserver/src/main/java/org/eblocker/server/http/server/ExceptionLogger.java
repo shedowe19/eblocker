@@ -16,6 +16,8 @@
  */
 package org.eblocker.server.http.server;
 
+import io.netty.handler.codec.http.HttpMethod;
+import org.eblocker.server.http.web.exception.MethodNotAllowedException;
 import org.eblocker.server.http.web.exception.ServiceNotAvailableServiceException;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -47,7 +49,15 @@ public class ExceptionLogger implements Postprocessor {
         }
     }
 
-    private boolean isExpectedException(Request request, Response response, Throwable e) {
+    boolean isExpectedException(Request request, Response response, Throwable e) {
+        // OPTIONS requests for routes without an OPTIONS handler are expected to fail with 405
+        if (e instanceof MethodNotAllowedException && HttpMethod.OPTIONS.equals(request.getHttpMethod())) {
+            if (log.isDebugEnabled()) {
+                log.debug(getLogMessage(request, response, e));
+            }
+            return true;
+        }
+
         // Do not log Unauthorized exceptions by default, as they are expected and quite frequent
         if (e instanceof UnauthorizedException) {
             String error = e.getMessage();
