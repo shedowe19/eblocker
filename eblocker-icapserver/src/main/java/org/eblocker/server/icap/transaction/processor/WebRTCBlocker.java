@@ -27,7 +27,7 @@ import org.eblocker.server.icap.transaction.TransactionProcessor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -60,12 +60,13 @@ public class WebRTCBlocker extends HtmlInjectionProcessor implements Transaction
 
     //public static final String MIME_JAVASCRIPT = "text/javascript";
     private final String WEBRTC_UNIVERSAL_STRING = "RTCPeerConnection";
-    //FIXME: Constructors like "new RTCPeerConnection(var1.get(), var); will not be recognized."
     private final String WEBRTC_CONSTRUCTOR_REGEX = "(new RTCPeerConnection\\s?[(](\\w*|,|\\s)*[)])\\s?";
     private final String WEBRTC_SUM_REGEX = "(\\w+\\.mozRTCPeerConnection)|(\\w+\\.RTCPeerConnection)|(\\w+\\.webkitRTCPeerConnection)|(\\w+\\.msRTCPeerConnection)";
+    private final String WEBRTC_TOKEN_REGEX = "\\b(?:(?:moz|webkit|ms)?RTCPeerConnection)\\b";
 
     private final Pattern WEBRTC_CONSTRUCTOR = Pattern.compile(WEBRTC_CONSTRUCTOR_REGEX);
     private final Pattern WEBRTC_SUM_WO_CONSTRUCTOR = Pattern.compile(WEBRTC_SUM_REGEX);
+    private final Pattern WEBRTC_TOKEN = Pattern.compile(WEBRTC_TOKEN_REGEX);
     private final Pattern WEBRTC_CONTAINS = Pattern.compile(WEBRTC_UNIVERSAL_STRING, Pattern.LITERAL);
 
     /*private final String WEBRTC_WINDOW_REGEX = "[.]*(\\w+.RTCPeerConnection)[.]*";
@@ -86,9 +87,10 @@ public class WebRTCBlocker extends HtmlInjectionProcessor implements Transaction
 
         this.featureService = featureService;
 
-        patterns = new HashSet<>();
+        patterns = new LinkedHashSet<>();
         patterns.add(WEBRTC_CONSTRUCTOR);
         patterns.add(WEBRTC_SUM_WO_CONSTRUCTOR);
+        patterns.add(WEBRTC_TOKEN);
         /*patterns.add(WEBRTC_WINDOW);
         patterns.add(WEBRTC_WINDOW_MOZ);
         patterns.add(WEBRTC_WINDOW_WEBKIT);

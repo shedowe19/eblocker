@@ -115,6 +115,51 @@ public class WebRTCBlockerTest {
     }
 
     @Test
+    public void testWebRtcIssue243PropertyAccessOnExpressionResult() throws IOException {
+        transaction = makeTransaction(new StringBuilder("(document.getElementById('rtc_iframe').contentWindow).RTCPeerConnection"), false);
+        Mockito.when(featureService.getWebRTCBlockingState()).thenReturn(true);
+
+        assertTrue(processor.process(transaction));
+        assertEquals("(document.getElementById('rtc_iframe').contentWindow).undefined", new String(transaction.getContent()));
+    }
+
+    @Test
+    public void testWebRtcComplexConstructorArguments() throws IOException {
+        transaction = makeTransaction(new StringBuilder("var pc = new RTCPeerConnection(foo(), bar);"), false);
+        Mockito.when(featureService.getWebRTCBlockingState()).thenReturn(true);
+
+        assertTrue(processor.process(transaction));
+        assertEquals("var pc = new undefined(foo(), bar);", new String(transaction.getContent()));
+    }
+
+    @Test
+    public void testWebRtcPrefixedTokens() throws IOException {
+        transaction = makeTransaction(new StringBuilder("var a = mozRTCPeerConnection; var b = webkitRTCPeerConnection; var c = msRTCPeerConnection;"), false);
+        Mockito.when(featureService.getWebRTCBlockingState()).thenReturn(true);
+
+        assertTrue(processor.process(transaction));
+        assertEquals("var a = undefined; var b = undefined; var c = undefined;", new String(transaction.getContent()));
+    }
+
+    @Test
+    public void testWebRtcQualifiedPrefixedProperties() throws IOException {
+        transaction = makeTransaction(new StringBuilder("var a = window.mozRTCPeerConnection; var b = document.webkitRTCPeerConnection; var c = window.msRTCPeerConnection;"), false);
+        Mockito.when(featureService.getWebRTCBlockingState()).thenReturn(true);
+
+        assertTrue(processor.process(transaction));
+        assertEquals("var a = undefined; var b = undefined; var c = undefined;", new String(transaction.getContent()));
+    }
+
+    @Test
+    public void testWebRtcLongerIdentifiersUntouched() throws IOException {
+        transaction = makeTransaction(new StringBuilder("var status = RTCPeerConnectionStatus; var x = myRTCPeerConnection;"), false);
+        Mockito.when(featureService.getWebRTCBlockingState()).thenReturn(true);
+
+        assertTrue(processor.process(transaction));
+        assertEquals("var status = RTCPeerConnectionStatus; var x = myRTCPeerConnection;", new String(transaction.getContent()));
+    }
+
+    @Test
     public void testWebRtcPreview() throws IOException {
         transaction = makeTransaction(null, true);
         Mockito.when(featureService.getWebRTCBlockingState()).thenReturn(true);
