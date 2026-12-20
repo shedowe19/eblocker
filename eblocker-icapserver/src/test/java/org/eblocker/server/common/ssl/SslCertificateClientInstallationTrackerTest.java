@@ -100,6 +100,59 @@ public class SslCertificateClientInstallationTrackerTest {
         Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.UNKNOWN, tracker.isFutureCaCertificateInstalled("device:000000000000", "NCSA Mosaic/1.0 (X11;SunOS 4.1.4 sun4m)"));
     }
 
+    @Test
+    public void testNullArgumentsAreHandled() {
+        tracker = new SslCertificateClientInstallationTracker(sslService);
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.NOT_AVAILABLE,
+                tracker.isCaCertificateInstalled("device:000000000000", "NCSA Mosaic/1.0 (X11;SunOS 4.1.4 sun4m)"));
+
+        listener.onInit(true);
+        tracker.markCertificateAsInstalled(null, "ua", currentSerialNumber, true);
+        tracker.markCertificateAsInstalled("device", null, currentSerialNumber, true);
+        tracker.markCertificateAsInstalled("device", "ua", null, true);
+        tracker.markCurrentCaObservedInHttpsTraffic(null, "ua");
+        tracker.markCurrentCaObservedInHttpsTraffic("device", null);
+
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.UNKNOWN,
+                tracker.isCaCertificateInstalled(null, "ua"));
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.UNKNOWN,
+                tracker.isCaCertificateInstalled("device", null));
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.UNKNOWN,
+                tracker.isCaCertificateInstalled("device", "ua"));
+    }
+
+    @Test
+    public void testHttpsVerificationBlocksFalseNegativeAndClearsOnRotation() {
+        tracker = new SslCertificateClientInstallationTracker(sslService);
+        listener.onInit(true);
+        String deviceId = "device:000000000000";
+        String userAgent = "Chrome/130";
+
+        tracker.markCurrentCaObservedInHttpsTraffic(deviceId, userAgent);
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.INSTALLED,
+                tracker.isCaCertificateInstalled(deviceId, userAgent));
+
+        tracker.markCertificateAsInstalled(deviceId, userAgent, currentSerialNumber, false);
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.INSTALLED,
+                tracker.isCaCertificateInstalled(deviceId, userAgent));
+
+        // False negative on another serial is still recorded
+        tracker.markCertificateAsInstalled(deviceId, userAgent, renewalSerialNumber, false);
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.NOT_INSTALLED,
+                tracker.isFutureCaCertificateInstalled(deviceId, userAgent));
+
+        EblockerCa newCa = createEblockerCaMock(BigInteger.valueOf(3000));
+        Mockito.when(sslService.getCa()).thenReturn(newCa);
+        listener.onCaChange();
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.UNKNOWN,
+                tracker.isCaCertificateInstalled(deviceId, userAgent));
+
+        // After rotation a false negative for the new serial is no longer ignored
+        tracker.markCertificateAsInstalled(deviceId, userAgent, BigInteger.valueOf(3000), false);
+        Assertions.assertEquals(SslCertificateClientInstallationTracker.Status.NOT_INSTALLED,
+                tracker.isCaCertificateInstalled(deviceId, userAgent));
+    }
+
     private EblockerCa createEblockerCaMock(BigInteger serialNumber) {
         X509Certificate certificate = Mockito.mock(X509Certificate.class);
         Mockito.when(certificate.getSerialNumber()).thenReturn(serialNumber);
