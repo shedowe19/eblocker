@@ -611,6 +611,35 @@ describe('Settings dialogs', () => {
         record.wrapper.unmount();
     });
 
+    it('DnsServerDialog accepts IPv4 and IPv6 addresses and rejects invalid entries', async () => {
+        const dialog = await openDialog('dnsServer', { entry: { server: '', orderNumber: 0 }, update: false });
+        expect(dialog.wrapper.findAll('input')[0].attributes('maxlength')).toBe('39');
+        for (const invalid of ['999.1.1.1', 'invalid', '2001:4860:4860::zzzz', '2001:4860:4860:0000:0000:0000:0000:88888']) {
+            await dialog.wrapper.findAll('input')[0].setValue(invalid);
+            await dialog.wrapper.findAll('input')[1].setValue('1');
+            await dialog.wrapper.get('form').trigger('submit');
+            expect(dialog.wrapper.find('.settings-field-error').exists(), invalid).toBe(true);
+            expect(dialog.ctx.dialog.entries).toHaveLength(1);
+        }
+        await dialog.wrapper.findAll('input')[0].setValue(' 2001:4860:4860::8888 ');
+        await dialog.wrapper.findAll('input')[1].setValue('2');
+        await dialog.wrapper.get('form').trigger('submit');
+        expect(await dialog.result).toEqual({ ok: true, value: { server: '2001:4860:4860::8888', orderNumber: 2 } });
+        dialog.wrapper.unmount();
+
+        const full = await openDialog('dnsServer', {
+            entry: { server: '2001:4860:4860:0000:0000:0000:0000:8888', orderNumber: 3 },
+            update: true
+        });
+        await full.wrapper.findAll('input')[1].setValue('3');
+        await full.wrapper.get('form').trigger('submit');
+        expect(await full.result).toEqual({
+            ok: true,
+            value: { server: '2001:4860:4860:0000:0000:0000:0000:8888', orderNumber: 3 }
+        });
+        full.wrapper.unmount();
+    });
+
     it('TorCountriesDialog, TasksConfigDialog and MobileSaveConfirmDialog handle selection and validation', async () => {
         const tor = await openDialog('torCountries', {
             countryList: [{ code: 'de', name: 'Germany' }, { code: 'fr', name: 'France' }],

@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue';
 import type { DialogEntry } from '../../dialog';
-import { isIpv4Address } from '../../services/utils';
+import { isIpv4Address, isIpv6Address } from '../../services/utils';
 import DialogFrame from './DialogFrame.vue';
 import { useDialog } from './useDialog';
 
@@ -22,7 +22,8 @@ function submit(): void {
         error.value = i18n.t('ADMINCONSOLE.DIALOG.ADD_DNS_SERVER.ERROR.REQUIRED');
         return;
     }
-    if (String(form.server).length > 16 || !isIpv4Address(String(form.server).trim())) {
+    const server = String(form.server).trim();
+    if (server.length > 39 || !(isIpv4Address(server) || isIpv6Address(server))) {
         error.value = i18n.t('ADMINCONSOLE.DIALOG.ADD_DNS_SERVER.ERROR.IPS_INVALID');
         return;
     }
@@ -45,7 +46,7 @@ function submit(): void {
             <div class="settings-dialog-content">
                 <label class="settings-field">
                     <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIALOG.ADD_DNS_SERVER.LABEL_ADD_DNS_IPS') }}</span>
-                    <input v-model="form.server" class="settings-input" type="text" maxlength="16" required>
+                    <input v-model="form.server" class="settings-input" type="text" maxlength="39" required>
                 </label>
                 <label class="settings-field">
                     <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIALOG.ADD_DNS_SERVER.LABEL_ORDER_NUMBER') }}</span>
