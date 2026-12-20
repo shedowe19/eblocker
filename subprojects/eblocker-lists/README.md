@@ -26,8 +26,8 @@ The built package contains two directories, `lists` and `lists_src`. The former 
 | `lists_src/adguard-annoyances.txt_src`      | AdGuard Annoyances filter (optimized)                               | Download  |
 | `lists_src/ubofilters-badware.txt_src`      | uBlock Origin Badware risks                                         | Download  |
 | `lists_src/ubofilters-privacy.txt_src`      | uBlock Origin Privacy                                               | Download  |
-| `lists_src/hagezi-pro.txt_src`              | HaGeZi Multi PRO (adblock format)                                   | Download  |
-| `lists_src/hagezi-tif-mini.txt_src`         | HaGeZi Threat Intelligence Feeds mini (adblock format)              | Download  |
+| `lists_src/peterlowe.txt_src`               | Peter Lowe's Ad and tracking server list                            | Download  |
+| `lists_src/hagezi-fake.txt_src`             | HaGeZi Fake (adblock format, eBlocker-ready)                        | Download  |
 | `lists_src/eblocker-filter.txt_src`         | eBlocker Ads patterns                                               | Source    |
 | `lists_src/tracking-redirect.txt_src`       | eBlocker Tracking patterns                                          | Source    |
 | `lists`                                     | Ready to use filters                                                |           |
