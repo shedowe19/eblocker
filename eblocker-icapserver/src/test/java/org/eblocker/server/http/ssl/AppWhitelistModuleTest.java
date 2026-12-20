@@ -212,11 +212,50 @@ public class AppWhitelistModuleTest {
                 Map.of("de", "Test-Modul", "en", "Test Module"),
                 List.of("example.com", "https://eblocker.org/download",
                         "1.2.3.4", "17.0.0.0/7", "2603:1000::/25"),
+                List.of("ads.example.com", "tracker.example.com"),
                 null,
                 false, false, false, true,
                 null, false, false);
         AppWhitelistModule module = new AppWhitelistModule(display);
         assertEquals(List.of("example.com", "eblocker.org"), module.getWhitelistedDomains());
         assertEquals(List.of("1.2.3.4", "17.0.0.0/8", "2603:1000::/32"), module.getWhitelistedIPs());
+        assertEquals(List.of("ads.example.com", "tracker.example.com"), module.getBlacklistedDomains());
+    }
+
+    @Test
+    public void testDisplayRoundTrip() throws IOException {
+        AppWhitelistModule module = new AppWhitelistModule(0,
+                "Temp Module",
+                Map.of("en", "Temp Module"),
+                List.of("example.com"),
+                List.of("ads.example.com", "tracker.example.com"),
+                List.of("1.2.3.4"),
+                Map.of(),
+                false, false, true, true,
+                null, false, true);
+        AppWhitelistModuleDisplay display = new AppWhitelistModuleDisplay(module);
+        assertEquals(List.of("example.com", "1.2.3.4"), display.getWhitelistedDomainsIps());
+        assertEquals(List.of("ads.example.com", "tracker.example.com"), display.getBlacklistedDomains());
+
+        String json = objectMapper.writeValueAsString(display);
+        AppWhitelistModuleDisplay parsed = objectMapper.readValue(json, AppWhitelistModuleDisplay.class);
+        assertEquals(List.of("example.com", "1.2.3.4"), parsed.getWhitelistedDomainsIps());
+        assertEquals(List.of("ads.example.com", "tracker.example.com"), parsed.getBlacklistedDomains());
+
+        AppWhitelistModule converted = new AppWhitelistModule(parsed);
+        assertEquals(List.of("example.com"), converted.getWhitelistedDomains());
+        assertEquals(List.of("1.2.3.4"), converted.getWhitelistedIPs());
+        assertEquals(List.of("ads.example.com", "tracker.example.com"), converted.getBlacklistedDomains());
+    }
+
+    @Test
+    public void testDisplayJsonWithoutBlacklistedDomains() throws IOException {
+        String json = "{\"id\":0,\"name\":\"Temp Module\",\"whitelistedDomainsIps\":[\"example.com\"]}";
+        AppWhitelistModuleDisplay display = objectMapper.readValue(json, AppWhitelistModuleDisplay.class);
+        assertEquals(List.of("example.com"), display.getWhitelistedDomainsIps());
+        assertTrue(display.getBlacklistedDomains().isEmpty());
+        AppWhitelistModule module = new AppWhitelistModule(display);
+        assertEquals(List.of("example.com"), module.getWhitelistedDomains());
+        assertTrue(module.getBlacklistedDomains().isEmpty());
     }
 }

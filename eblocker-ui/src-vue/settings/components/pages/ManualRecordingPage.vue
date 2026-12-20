@@ -100,26 +100,32 @@ function recommendedRuleLabel(entry: RecordedUrl): string {
 
 function updateTesting(): void {
     updating.value = true;
-    const testing: Record<string, any> = {
-        id: 0,
-        whitelistedDomains: [],
-        blacklistedDomains: [],
-        whitelistedIPs: []
-    };
+    const testing: Record<string, any> = JSON.parse(JSON.stringify(testingRuleSet.value || {}));
+    const allowedDomains: string[] = [];
+    const allowedIPs: string[] = [];
+    const filteredDomains: string[] = [];
     filteredTableData.value.forEach((recordedUrl) => {
         if (recordedUrl.testingConfig === 'FILTER') {
             if (recordedUrl.flag === 'domain') {
-                testing.blacklistedDomains.push(recordedUrl.selectedDomain || recordedUrl.recordedDomain);
+                const domain = recordedUrl.selectedDomain || recordedUrl.recordedDomain;
+                if (domain) {
+                    filteredDomains.push(domain);
+                }
             }
         } else if (recordedUrl.testingConfig === 'ALLOW') {
             if (recordedUrl.flag === 'domain') {
-                testing.whitelistedDomains.push(recordedUrl.selectedDomain || recordedUrl.recordedDomain);
+                const domain = recordedUrl.selectedDomain || recordedUrl.recordedDomain;
+                if (domain) {
+                    allowedDomains.push(domain);
+                }
             } else if (recordedUrl.flag === 'iprange') {
                 const ip = recordedUrl.selectedIp || recordedUrl.recordedIp;
-                testing.whitelistedIPs.push(ip + '/' + (recordedUrl.iprangemask || 32));
+                allowedIPs.push(ip + '/' + (recordedUrl.iprangemask || 32));
             }
         }
     });
+    testing.whitelistedDomainsIps = [...allowedDomains, ...allowedIPs];
+    testing.blacklistedDomains = filteredDomains;
     ctx.trustedApps.save(testing).catch(() => undefined).finally(() => {
         updating.value = false;
     });
@@ -284,9 +290,9 @@ async function initialize(): Promise<void> {
         loadTrustedApps();
         const response = await ctx.trustedApps.get(0);
         const module: Record<string, any> = { ...(response.data || {}) };
-        module.whitelistedDomains = [];
+        module.whitelistedDomainsIps = [];
         module.blacklistedDomains = [];
-        module.whitelistedIPs = [];
+        module.domainsIps = '';
         testingRuleSet.value = module;
         await ctx.trustedApps.save(module as TrustedAppModule);
         testingRuleSet.value.enabled = true;

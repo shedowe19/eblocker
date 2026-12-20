@@ -267,6 +267,7 @@ export class TrustedAppsService {
     initModule(param: TrustedAppModule): TrustedAppModule {
         const module: TrustedAppModule = JSON.parse(JSON.stringify(param));
         module.whitelistedDomainsIps = Array.isArray(module.whitelistedDomainsIps) ? module.whitelistedDomainsIps : [];
+        module.blacklistedDomains = Array.isArray(module.blacklistedDomains) ? module.blacklistedDomains : [];
         module.domainsIps = module.whitelistedDomainsIps.join('\n');
         const langId = this.i18n.locale.value;
         if (module.description && typeof module.description === 'object' && module.description[langId] !== undefined) {

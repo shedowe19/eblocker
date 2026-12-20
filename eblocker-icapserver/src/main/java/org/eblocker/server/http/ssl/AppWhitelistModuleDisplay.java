@@ -30,6 +30,7 @@ import java.util.Objects;
 public class AppWhitelistModuleDisplay extends AppWhitelistModuleBase {
 
     private List<String> whitelistedDomainsIps;
+    private List<String> blacklistedDomains;
 
     @JsonCreator
     public AppWhitelistModuleDisplay(
@@ -37,6 +38,7 @@ public class AppWhitelistModuleDisplay extends AppWhitelistModuleBase {
             @JsonProperty("name") String name,
             @JsonProperty("description") Map<String, String> description,
             @JsonProperty("whitelistedDomainsIps") List<String> whitelistedDomainsIps,
+            @JsonProperty("blacklistedDomains") List<String> blacklistedDomains,
             @JsonProperty("labels") Map<String, String> labels,
             @JsonProperty("enabledPerDefault") Boolean enabledPerDefault,
             @JsonProperty("enabled") Boolean enabled,
@@ -49,6 +51,7 @@ public class AppWhitelistModuleDisplay extends AppWhitelistModuleBase {
         super(id, name, description, labels, enabledPerDefault, enabled, builtin, modified, version,
                 updatedVersionAvailable, hidden);
         this.whitelistedDomainsIps = whitelistedDomainsIps == null ? Collections.emptyList() : whitelistedDomainsIps;
+        this.blacklistedDomains = blacklistedDomains == null ? Collections.emptyList() : blacklistedDomains;
     }
 
     public AppWhitelistModuleDisplay(AppWhitelistModule module) {
@@ -57,10 +60,17 @@ public class AppWhitelistModuleDisplay extends AppWhitelistModuleBase {
         this.whitelistedDomainsIps = new ArrayList<>();
         this.whitelistedDomainsIps.addAll(module.getWhitelistedDomains());
         this.whitelistedDomainsIps.addAll(module.getWhitelistedIPs());
+        this.blacklistedDomains = module.getBlacklistedDomains() == null
+                ? new ArrayList<>()
+                : new ArrayList<>(module.getBlacklistedDomains());
     }
 
     public List<String> getWhitelistedDomainsIps() {
         return whitelistedDomainsIps;
+    }
+
+    public List<String> getBlacklistedDomains() {
+        return blacklistedDomains;
     }
 
     //equality------------

@@ -220,6 +220,7 @@ export interface TrustedAppModule {
     localizedDescription?: string;
     domainsIps?: string;
     whitelistedDomainsIps?: string[];
+    blacklistedDomains?: string[];
     labels?: Record<string, string>;
     builtin?: boolean;
     hidden?: boolean;

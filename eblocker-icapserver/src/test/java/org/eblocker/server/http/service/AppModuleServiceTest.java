@@ -19,6 +19,7 @@ package org.eblocker.server.http.service;
 import org.eblocker.server.common.data.SSLWhitelistUrl;
 import org.eblocker.server.common.data.messagecenter.provider.AppModuleRemovalMessageProvider;
 import org.eblocker.server.http.ssl.AppWhitelistModule;
+import org.eblocker.server.http.ssl.AppWhitelistModuleDisplay;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -419,6 +420,45 @@ public class AppModuleServiceTest extends EmbeddedRedisServiceTestBase {
         allBlacklistedDomains = appModuleService.getBlacklistedDomains();
         assertEquals(3, allBlacklistedDomains.size());
         assertTrue(allBlacklistedDomains.contains("black2.com"));
+    }
+
+    @Test
+    public void test_updateTempModuleWithWhitelistedDomainsIpsAndBlacklistedDomains() throws IOException {
+        Path resourcePath = ResourceTestUtil.provideResourceAsFile("test-data/appwhitelistmodules/app-whitelist-modules-test.json");
+        AppModuleService appModuleService = createService(resourcePath);
+        int tempId = appModuleService.getTempAppModuleId();
+        assertEquals(0, tempId);
+
+        AppWhitelistModuleDisplay display = new AppWhitelistModuleDisplay(
+                tempId,
+                null,
+                null,
+                List.of("tracker.example.com", "1.2.3.4"),
+                List.of("ads.example.com", " tracker2.example.com "),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        AppWhitelistModule module = new AppWhitelistModule(display);
+        appModuleService.update(module, tempId);
+
+        AppWhitelistModule stored = appModuleService.get(tempId);
+        assertNotNull(stored);
+        assertTrue(stored.isModified());
+        assertEquals(List.of("tracker.example.com"), stored.getWhitelistedDomains());
+        assertEquals(List.of("1.2.3.4"), stored.getWhitelistedIPs());
+        assertEquals(List.of("ads.example.com", "tracker2.example.com"), stored.getBlacklistedDomains());
+
+        AppWhitelistModuleDisplay reloaded = new AppWhitelistModuleDisplay(stored);
+        assertEquals(List.of("tracker.example.com", "1.2.3.4"), reloaded.getWhitelistedDomainsIps());
+        assertEquals(List.of("ads.example.com", "tracker2.example.com"), reloaded.getBlacklistedDomains());
+
+        appModuleService.storeAndActivateEnabledState(tempId, true);
+        assertEquals(List.of("ads.example.com", "tracker2.example.com"), appModuleService.getBlacklistedDomains());
     }
 
     @Test

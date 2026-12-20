@@ -76,7 +76,10 @@ public class AppWhitelistModule extends AppWhitelistModuleBase {
                 }
             }
         }
-
+        this.blacklistedDomains = new ArrayList<>();
+        if (module.getBlacklistedDomains() != null) {
+            this.blacklistedDomains.addAll(module.getBlacklistedDomains());
+        }
     }
 
     //Getters and setters------------------------------------

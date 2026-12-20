@@ -437,8 +437,8 @@ public class AppModuleService extends Observable {
         //
         if (original.isEnabled() && (
                 !original.getWhitelistedDomains().equals(module.getWhitelistedDomains())
-                        || !original.getWhitelistedIPs().equals(module.getWhitelistedIPs()
-                ))) {
+                        || !original.getWhitelistedIPs().equals(module.getWhitelistedIPs())
+                        || !original.getBlacklistedDomains().equals(module.getBlacklistedDomains()))) {
             activateEnabledState(module);
         }
 
@@ -834,6 +834,20 @@ public class AppModuleService extends Observable {
             }
         }
         module.setWhitelistedDomains(normalizedDomains);
+
+        List<String> normalizedBlacklistedDomains = new ArrayList<>();
+        if (module.getBlacklistedDomains() != null) {
+            for (String domain : module.getBlacklistedDomains()) {
+                if (domain == null) {
+                    continue;
+                }
+                String normalizedDomain = domain.trim().replaceAll("\\s+", "");
+                if (!normalizedDomain.isEmpty()) {
+                    normalizedBlacklistedDomains.add(normalizedDomain);
+                }
+            }
+        }
+        module.setBlacklistedDomains(normalizedBlacklistedDomains);
     }
 
     private void normalizeAndValidateIPs(AppWhitelistModule module) {

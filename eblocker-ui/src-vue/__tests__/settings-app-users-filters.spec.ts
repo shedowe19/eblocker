@@ -640,6 +640,13 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         };
         const mock = await start('#!/https/manualrecording', routes);
         expect(wrapper!.find('.settings-manual-recording').exists()).toBe(true);
+        const trustedSaves = () => mock.requests.filter((request) => request.url === '/api/adminconsole/trustedapps/id/0' && request.method === 'PUT');
+        expect(trustedSaves()[0].body).toMatchObject({
+            id: 0,
+            whitelistedDomainsIps: [],
+            blacklistedDomains: [],
+            domainsIps: ''
+        });
         const primaryButtons = () => wrapper!.findAll('.settings-manual-recording button');
         await primaryButtons().find((button) => button.text().trim() === 'Record')!.trigger('click');
         await settleSettings();
@@ -652,12 +659,24 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         expect(wrapper!.text()).toContain('tracker.example.com');
         expect(wrapper!.text()).toContain('eBlocker enabled');
 
-        // Mark as temporary ALLOW and save temporary rule set
+        // Mark as temporary FILTER and save temporary rule set
         const tempSelect = wrapper!.get('.settings-manual-recording tbody select');
+        await tempSelect.setValue('FILTER');
+        await settleSettings();
+        expect(trustedSaves()[trustedSaves().length - 1].body).toMatchObject({
+            id: 0,
+            whitelistedDomainsIps: [],
+            blacklistedDomains: ['tracker.example.com']
+        });
+
+        // Mark as temporary ALLOW and save temporary rule set
         await tempSelect.setValue('ALLOW');
         await settleSettings();
-        const trustedSave = mock.requests.filter((request) => request.url === '/api/adminconsole/trustedapps/id/0' && request.method === 'PUT');
-        expect(trustedSave[trustedSave.length - 1].body).toMatchObject({ whitelistedDomains: ['tracker.example.com'] });
+        expect(trustedSaves()[trustedSaves().length - 1].body).toMatchObject({
+            id: 0,
+            whitelistedDomainsIps: ['tracker.example.com'],
+            blacklistedDomains: []
+        });
 
         // Save as new TrustedApp
         await primaryButtons().find((button) => button.text().trim() === 'Create new')!.trigger('click');
