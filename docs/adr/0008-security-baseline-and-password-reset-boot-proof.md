@@ -106,7 +106,7 @@ A security review of the baseline (4.1.2) identified several issues:
      identifiers.
    * `SecurityProcessor` no longer logs the `Authorization` header value.
    * `DecompressProcessor` caps decompressed output at
-     `icap.decompression.max.bytes` (default 16 MiB).
+     `icap.decompression.max.bytes` (default 32 MiB).
    * Certificate validator: `UrlSecurityPolicy` restricts OCSP/CRL fetches
      to HTTP(S) public addresses (rejects loopback/private/link-local/
      unique-local/multicast, with test-only

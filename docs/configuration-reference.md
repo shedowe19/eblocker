@@ -142,13 +142,13 @@ generation time.
 | `maxHttpHeaderSize` | `65536` |  |
 | `maxIcapHeaderSize` | `65536` |  |
 | `maxChunkSize` | `16384` |  |
-| `maxAggregationSize` | `8388608` |  |
+| `maxAggregationSize` | `33554432` | Maximum aggregated ICAP message size in bytes. Raised to 32 MiB so large HTML pages (> 8 MiB; upstream issue #342 reported ~16.3 MB) are not rejected before processing. Keep aligned with icap.decompression.max.bytes. |
 | `separationSize` | `1048576` |  |
 | `http.server.useSystemOut` | `false` |  |
 | `http.server.cacheElementsForSeconds` | `3600` |  |
 | `http.trusted.proxies` | `127.0.0.0/8, ::1` | Comma-separated IP addresses or CIDR ranges of proxies whose X-Forwarded-For header is trusted. |
-| `icap.decompression.max.bytes` | `16777216` | Maximum number of bytes a response may expand to during transparent decompression. |
-| `http.server.maxContentSize` | `1048576` |  |
+| `icap.decompression.max.bytes` | `33554432` | Maximum number of bytes a response may expand to during transparent decompression. Raised to 32 MiB so large HTML pages (~16.3 MB in upstream issue #342) can be decompressed for ControlBar/content injection. Keep aligned with maxAggregationSize. |
+| `http.server.maxContentSize` | `1048576` | Maximum HTTP request body size accepted by the admin web server (1 MiB). Covers backup imports with many ATA entries (upstream issue #393 reported ~26 KB). |
 | `jedis.port` | `6379` | Jedis pool |
 | `jedis.timeout` | `20000` |  |
 | `jedis.pool.max.total` | `32` |  |

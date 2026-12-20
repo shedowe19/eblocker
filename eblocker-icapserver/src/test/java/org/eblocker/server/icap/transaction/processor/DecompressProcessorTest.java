@@ -186,6 +186,19 @@ public class DecompressProcessorTest {
     }
 
     @Test
+    public void largeHtmlBeyondPreviousLimitIsAccepted() throws IOException {
+        byte[] data = new byte[16 * 1024 * 1024 + 1024];
+        Arrays.fill(data, (byte) 'A');
+
+        Transaction transaction = makeTransaction(gzip(data), "gzip");
+        processor.process(transaction);
+
+        Assertions.assertEquals(ContentEncoding.GZIP, transaction.getContentEncoding());
+        Assertions.assertNotNull(transaction.getContent());
+        Assertions.assertEquals(data.length, transaction.getContent().length());
+    }
+
+    @Test
     public void oversizedDecompressedContentRejected() throws IOException {
         DecompressProcessor limitedProcessor = new DecompressProcessor(1024);
         byte[] data = new byte[10000];

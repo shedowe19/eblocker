@@ -39,7 +39,7 @@ public class DecompressProcessor implements TransactionProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(DecompressProcessor.class);
 
-    private static final int DEFAULT_MAX_DECOMPRESSED_BYTES = 16 * 1024 * 1024;
+    private static final int DEFAULT_MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024;
     private static final int READ_BUFFER_SIZE = 8192;
 
     private final int maxDecompressedBytes;

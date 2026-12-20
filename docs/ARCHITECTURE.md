@@ -337,7 +337,7 @@ sequenceDiagram
   `Authorization` headers and attaches the verified token for
   `adminconsole.authentication.renew.route` / `admindashboard...`;
   `DecompressProcessor` caps inflated response size
-  (`icap.decompression.max.bytes`, default 16 MiB); `/recorder/results/csv`
+  (`icap.decompression.max.bytes`, default 32 MiB); `/recorder/results/csv`
   is an admin-console route; `/summary/whitelist/*` moved from public to
   `dashboard.domain.whitelist.*`.
 * **Dashboard authorization**: `DashboardAuthorizationProcessor` enforces
