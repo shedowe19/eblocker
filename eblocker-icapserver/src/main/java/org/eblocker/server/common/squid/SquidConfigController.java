@@ -241,6 +241,7 @@ public class SquidConfigController {
             @Override
             public void onInit(boolean sslEnabled) {
                 writeKeys();
+                clearCertificateCache();
                 updateSquidConfig();
                 updateAcls();
             }

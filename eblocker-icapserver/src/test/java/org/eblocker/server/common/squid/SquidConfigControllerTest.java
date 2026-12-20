@@ -177,6 +177,15 @@ public class SquidConfigControllerTest {
     }
 
     @Test
+    public void initClearsCertificateCache() throws Exception {
+        Assertions.assertNotNull(sslStateListener);
+
+        sslStateListener.onInit(true);
+
+        verify(scriptRunner).runScript(squidClearCertCacheScript);
+    }
+
+    @Test
     public void initTestSslDisabled() {
         Mockito.when(sslService.getCa()).thenReturn(null);
         Mockito.when(sslService.isSslEnabled()).thenReturn(false);
@@ -237,6 +246,7 @@ public class SquidConfigControllerTest {
 
         // make ssl-initialized callback
         sslStateListener.onInit(true);
+        Mockito.clearInvocations(scriptRunner);
 
         // verify correct key / cert has been written to disk
         Assertions.assertTrue(Files.exists(Paths.get(sslKeyFilePath)));
