@@ -51,6 +51,10 @@ public class SubstringUrlFilterTest {
         assertEquals(Decision.NO_DECISION, filter(StringMatchType.EQUALS, "ads", FilterType.BLOCK, url));
         assertEquals(Decision.NO_DECISION, filter(StringMatchType.EQUALS, "ads", FilterType.PASS, url));
 
+        assertEquals(Decision.NO_DECISION, filter(StringMatchType.CONTAINS, "", FilterType.BLOCK, url));
+        assertEquals(Decision.NO_DECISION, filter(StringMatchType.CONTAINS, null, FilterType.BLOCK, url));
+        assertEquals(Decision.NO_DECISION, filter(StringMatchType.STARTSWITH, "", FilterType.BLOCK, url));
+        assertEquals(Decision.NO_DECISION, filter(StringMatchType.ENDSWITH, "", FilterType.BLOCK, url));
     }
 
     private Decision filter(StringMatchType matchType, String substring, FilterType type, String url) {

@@ -159,6 +159,11 @@ public class UrlFilter extends AbstractFilter {
     }
 
     protected boolean isUrlMatching(String url) {
+        if (matchType != StringMatchType.DOMAIN && (matchString == null || matchString.isEmpty())) {
+            // An empty match string would match every URL (e.g. String.contains("")),
+            // including stale rules loaded from a cache.
+            return false;
+        }
         switch (matchType) {
             case REGEX:
                 return pattern.matcher(url).find();

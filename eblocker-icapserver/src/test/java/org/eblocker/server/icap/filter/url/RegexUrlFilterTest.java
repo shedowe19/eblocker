@@ -37,6 +37,7 @@ public class RegexUrlFilterTest {
         assertEquals(Decision.NO_DECISION, filter(".*xyt.*", FilterType.PASS, url));
 
         assertEquals(Decision.BLOCK, filter("http://world.*", FilterType.BLOCK, url));
+        assertEquals(Decision.NO_DECISION, filter("", FilterType.BLOCK, url));
     }
 
     private Decision filter(String regex, FilterType type, String url) {
