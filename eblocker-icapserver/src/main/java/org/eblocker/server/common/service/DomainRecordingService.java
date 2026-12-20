@@ -22,6 +22,8 @@ import com.google.inject.name.Named;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.executor.NamedRunnable;
 import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Executor;
@@ -33,6 +35,8 @@ import java.util.concurrent.LinkedBlockingDeque;
  */
 @Singleton
 public class DomainRecordingService {
+    private static final Logger log = LoggerFactory.getLogger(DomainRecordingService.class);
+
     private final DomainRequestRecorder recorder;
     private final BlockingQueue<DomainRequestLogEntry> queue;
 
@@ -46,13 +50,19 @@ public class DomainRecordingService {
 
     private void runRecorderInBackground(Executor executor) {
         executor.execute(new NamedRunnable("DomainRecordingService", () -> {
-            try {
-                while (true) {
+            while (true) {
+                try {
                     DomainRequestLogEntry entry = queue.take();
                     recorder.recordRequest(entry.deviceId, entry.hostname, entry.blocked, entry.patternRequest);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (Error e) {
+                    log.error("Fatal error in domain recording service; rethrowing", e);
+                    throw e;
+                } catch (Exception e) {
+                    log.error("Failed to record domain request; continuing", e);
                 }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
             }
         }));
     }

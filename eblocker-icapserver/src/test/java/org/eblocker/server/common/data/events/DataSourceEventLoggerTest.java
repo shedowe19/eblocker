@@ -75,6 +75,25 @@ public class DataSourceEventLoggerTest {
         Mockito.verify(dataSource, Mockito.atLeast(2)).addEvent(Mockito.argThat(event -> event.getType() == EventType.NETWORK_INTERFACE_DOWN));
     }
 
+    @Test
+    public void loggerContinuesAfterRuntimeFailureAndExitsOnInterrupt() throws InterruptedException {
+        TestExecutor testExecutor = new TestExecutor();
+        logger = new DataSourceEventLogger(dataSource, testExecutor);
+        Mockito.doThrow(new RuntimeException("data source failed"))
+                .doNothing()
+                .when(dataSource).addEvent(Mockito.any());
+
+        logger.log(Events.powerFailure());
+        logger.log(Events.networkInterfaceDown());
+
+        Mockito.verify(dataSource, Mockito.timeout(5000).times(2)).addEvent(Mockito.any());
+
+        testExecutor.interrupt();
+        testExecutor.join(5000);
+        Assertions.assertFalse(testExecutor.isRunning());
+        Assertions.assertTrue(testExecutor.isInterrupted());
+    }
+
     private static class TestExecutor implements Executor {
         private Thread thread;
 
@@ -88,8 +107,16 @@ public class DataSourceEventLoggerTest {
             thread.interrupt();
         }
 
+        public void join(long millis) throws InterruptedException {
+            thread.join(millis);
+        }
+
         public boolean isRunning() {
             return thread.isAlive();
+        }
+
+        public boolean isInterrupted() {
+            return thread.isInterrupted();
         }
     }
 }

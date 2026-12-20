@@ -29,10 +29,13 @@ import java.nio.file.Path;
 import java.nio.file.WatchEvent;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.FileTime;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Timeout;
 public class FileSystemWatchServiceTest {
@@ -119,6 +122,51 @@ public class FileSystemWatchServiceTest {
         Files.delete(file);
 
         Assertions.assertFalse(semaphore.tryAcquire(2500, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    @Timeout(value = 15000, unit = TimeUnit.MILLISECONDS)
+    public void testCallbackRuntimeExceptionDoesNotStopWatchLoop() throws IOException, InterruptedException {
+        Path file = directory.resolve("failing-callback-test.txt");
+        CountDownLatch firstCall = new CountDownLatch(1);
+        CountDownLatch secondCall = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        watchService.watch(file, path -> {
+            if (calls.incrementAndGet() == 1) {
+                firstCall.countDown();
+                throw new RuntimeException("callback failed");
+            }
+            secondCall.countDown();
+        });
+
+        Files.createFile(file);
+        Assertions.assertTrue(firstCall.await(5, TimeUnit.SECONDS));
+
+        Files.write(file, "updated".getBytes());
+        Assertions.assertTrue(secondCall.await(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    @Timeout(value = 10000, unit = TimeUnit.MILLISECONDS)
+    public void testWatchLoopExitsOnInterrupt() throws IOException, InterruptedException {
+        Thread[] threadHolder = new Thread[1];
+        Executor capturingExecutor = command -> {
+            Thread thread = new Thread(command, "file-system-watch-test");
+            threadHolder[0] = thread;
+            thread.start();
+        };
+        new FileSystemWatchService(capturingExecutor);
+        Thread thread = threadHolder[0];
+        long deadline = System.currentTimeMillis() + 5000;
+        while (thread.getState() != Thread.State.WAITING && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+
+        thread.interrupt();
+        thread.join(5000);
+
+        Assertions.assertFalse(thread.isAlive());
+        Assertions.assertTrue(thread.isInterrupted());
     }
 
     private void registerWatcher(Path file, Semaphore semaphore) throws IOException {

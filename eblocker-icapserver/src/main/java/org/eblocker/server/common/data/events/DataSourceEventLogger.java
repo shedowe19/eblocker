@@ -51,6 +51,11 @@ public class DataSourceEventLogger implements EventLogger {
                     log.info("Interrupted while waiting for next event", e);
                     Thread.currentThread().interrupt();
                     return;
+                } catch (Error e) {
+                    log.error("Fatal error in event logger loop; rethrowing", e);
+                    throw e;
+                } catch (Exception e) {
+                    log.error("Failed to write event to data source; continuing event logger loop", e);
                 }
             }
         });

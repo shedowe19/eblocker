@@ -1,0 +1,71 @@
+/*
+ * Copyright 2021 eBlocker Open Source UG (haftungsbeschraenkt)
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+package org.eblocker.server.common.service;
+
+import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.recorder.DomainRequestRecorder;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+public class DomainRecordingServiceTest {
+
+    @Test
+    public void consumerContinuesAfterRuntimeFailureAndExitsOnInterrupt() throws InterruptedException {
+        DomainRequestRecorder recorder = Mockito.mock(DomainRequestRecorder.class);
+        CountDownLatch secondRequestRecorded = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        Mockito.doAnswer(invocation -> {
+            if (calls.incrementAndGet() == 1) {
+                throw new RuntimeException("recorder failed");
+            }
+            secondRequestRecorded.countDown();
+            return null;
+        }).when(recorder).recordRequest(Mockito.anyString(), Mockito.anyString(), Mockito.anyBoolean(), Mockito.anyBoolean());
+
+        Thread[] threadHolder = new Thread[1];
+        Executor capturingExecutor = command -> {
+            Thread thread = new Thread(command, "domain-recording-service-test");
+            threadHolder[0] = thread;
+            thread.start();
+        };
+        DomainRecordingService service = new DomainRecordingService(recorder, capturingExecutor);
+
+        Device device = Mockito.mock(Device.class);
+        Mockito.when(device.getId()).thenReturn("device:1");
+        Mockito.when(device.isDomainRecordingEnabled()).thenReturn(true);
+
+        service.log(device, "first.example", false, false);
+        service.log(device, "second.example", true, false);
+
+        assertTrue(secondRequestRecorded.await(5, TimeUnit.SECONDS));
+        Mockito.verify(recorder, Mockito.times(2))
+                .recordRequest(Mockito.eq("device:1"), Mockito.anyString(), Mockito.anyBoolean(), Mockito.anyBoolean());
+
+        threadHolder[0].interrupt();
+        threadHolder[0].join(5000);
+        assertFalse(threadHolder[0].isAlive());
+        assertTrue(threadHolder[0].isInterrupted());
+    }
+}

@@ -66,21 +66,35 @@ public class FileSystemWatchService {
 
     @SuppressWarnings("unchecked")
     private void watch() {
-        try {
-            WatchKey watchKey;
-            while ((watchKey = watchService.take()) != null) {
+        while (true) {
+            try {
+                WatchKey watchKey = watchService.take();
+                if (watchKey == null) {
+                    return;
+                }
                 Path directory = watchKeys.get(watchKey);
-                watchKey.pollEvents().forEach(e -> handleEvent(directory, (WatchEvent<Path>) e));
+                if (directory != null) {
+                    watchKey.pollEvents().forEach(e -> handleEvent(directory, (WatchEvent<Path>) e));
+                }
                 watchKey.reset();
+            } catch (InterruptedException e) {
+                log.info("thread interrupted, exiting", e);
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Error e) {
+                log.error("Fatal error in file system watch loop; rethrowing", e);
+                throw e;
+            } catch (Exception e) {
+                log.error("error in file system watch loop; continuing", e);
             }
-        } catch (InterruptedException e) {
-            log.info("thread interrupted, exiting", e);
-            Thread.currentThread().interrupt();
         }
     }
 
     private void handleEvent(Path directory, WatchEvent<Path> event) {
         Path file = event.context();
+        if (file == null) {
+            return;
+        }
         Path fullPath = directory.resolve(file);
         Consumer<Path> callback = callbacksByPath.get(fullPath);
         if (callback != null) {
@@ -89,6 +103,9 @@ public class FileSystemWatchService {
                 callback.accept(fullPath);
             } catch (Exception e) {
                 log.error("exception in callback for {}", fullPath, e);
+            } catch (Error e) {
+                log.error("Fatal error in callback for {}; rethrowing", fullPath, e);
+                throw e;
             }
         } else {
             log.debug("no callback registered for {}", fullPath);
