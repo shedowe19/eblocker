@@ -194,6 +194,33 @@ body.eblocker-dashboard {
     background-color: #ffffff;
 }
 
+.dashboard-error-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 240px;
+    padding: 32px 24px;
+    box-sizing: border-box;
+    text-align: center;
+    color: #333333;
+    background-color: #ffffff;
+}
+
+.dashboard-error-screen .dashboard-error-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.dashboard-error-screen .dashboard-error-text {
+    margin: 0;
+    max-width: 560px;
+    font-size: 15px;
+    line-height: 1.5;
+}
+
 .dashboard-main-wrapper {
     height: 100%;
     display: flex;

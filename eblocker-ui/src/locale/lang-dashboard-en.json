@@ -27,6 +27,12 @@
             "SELECT_LOCAL" : "This device",
             "SELECT_OTHER" : "Other devices..."
         },
+        "ERROR" : {
+            "DEVICE_NOT_FOUND" : {
+                "TITLE" : "This device is not known to eBlocker.",
+                "TEXT" : "The dashboard cannot be loaded until this device is recognized by eBlocker. Please check the network connection and try again."
+            }
+        },
         "DRAG_DROP" : {
             "TOOLTIP" : "Drag here to reorder this card."
         },

@@ -495,4 +495,47 @@ describe('Dashboard Vue app', () => {
         expect(wrapper!.find('.dashboard-app-shell').exists()).toBe(true);
         expect(wrapper!.text()).toContain('Dashboard for');
     });
+
+    it('shows an accessible device error instead of loading dashboard cards when GET /api/device returns 404', async () => {
+        const mock = await start({ cards: ['PAUSE'] }, (routes) => ({
+            ...routes,
+            'GET /api/device': { status: 404, statusText: 'Not Found', body: 'error.device.notfound' }
+        }));
+        const error = wrapper!.find('.dashboard-error-screen');
+        expect(error.exists()).toBe(true);
+        expect(error.attributes('role')).toBe('alert');
+        expect(error.text()).toContain('This device is not known to eBlocker.');
+        expect(error.text()).toContain('The dashboard cannot be loaded');
+        expect(wrapper!.find('.dashboard-toolbar').exists()).toBe(true);
+        expect(mock.count('GET', '/api/dashboardcard')).toBe(0);
+        expect(mock.count('GET', '/api/dashboardcard/columns')).toBe(0);
+        expect(wrapper!.find('.dashboard-loading-screen').exists()).toBe(false);
+        expect(wrapper!.find('.dashboard-paused-overlay-visible').exists()).toBe(false);
+    });
+
+    it.each([
+        ['null body', { body: null }],
+        ['device without id', { body: { name: 'Unknown device' } }]
+    ])('shows device error when GET /api/device returns %s', async (_label, response) => {
+        const mock = await start({ cards: ['PAUSE'] }, (routes) => ({
+            ...routes,
+            'GET /api/device': response as MockResponseSpec
+        }));
+        expect(wrapper!.find('.dashboard-error-screen').exists()).toBe(true);
+        expect(wrapper!.find('.dashboard-error-screen').text()).toContain('This device is not known to eBlocker.');
+        expect(mock.count('GET', '/api/dashboardcard')).toBe(0);
+        expect(wrapper!.find('.dashboard-loading-screen').exists()).toBe(false);
+        expect(wrapper!.find('.dashboard-paused-overlay-visible').exists()).toBe(false);
+    });
+
+    it('still renders non-main routes when the device cannot be resolved', async () => {
+        setLocation('/dashboard/#!/mobileSetup');
+        const mock = await start({}, (routes) => ({
+            ...routes,
+            'GET /api/device': { status: 404, statusText: 'Not Found', body: 'error.device.notfound' }
+        }));
+        expect(wrapper!.find('.dashboard-error-screen').exists()).toBe(false);
+        expect(wrapper!.text()).toContain('eBlocker Mobile Assistant');
+        expect(mock.count('GET', '/api/dashboardcard')).toBe(0);
+    });
 });

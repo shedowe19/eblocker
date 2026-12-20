@@ -27,6 +27,12 @@
             "SELECT_LOCAL": "Dieses Gerät",
             "SELECT_OTHER": "Andere Geräte..."
         },
+        "ERROR": {
+            "DEVICE_NOT_FOUND": {
+                "TITLE": "Dieses Gerät ist eBlocker nicht bekannt.",
+                "TEXT": "Das Dashboard kann nicht geladen werden, bis dieses Gerät von eBlocker erkannt wurde. Bitte prüfen Sie die Netzwerkverbindung und versuchen Sie es erneut."
+            }
+        },
         "DRAG_DROP": {
             "TOOLTIP": "Ziehe hier, um die Karte umzusortieren."
         },

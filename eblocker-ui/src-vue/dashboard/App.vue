@@ -166,6 +166,7 @@ const productInfo = ref<ProductInfo>({ productFeatures: [] });
 const ready = ref(false);
 const appBootstrapped = ref(false);
 const mainInitialized = ref(false);
+const deviceUnresolved = ref(false);
 const shellScreenSize = ref(getScreenSize(window.innerWidth));
 const isRemoteBackground = ref(false);
 const isShutDown = ref(false);
@@ -304,6 +305,7 @@ async function bootstrapApp(seq: number): Promise<void> {
     ready.value = false;
     appBootstrapped.value = false;
     mainInitialized.value = false;
+    deviceUnresolved.value = false;
     try {
         await security.requestInitialToken();
     } catch (error) {
@@ -346,14 +348,18 @@ async function bootstrapApp(seq: number): Promise<void> {
         return;
     }
 
-    const device = (deviceResponse && deviceResponse.data ? deviceResponse.data : {}) as DashboardDevice;
+    const rawDevice = deviceResponse && deviceResponse.data ? deviceResponse.data : undefined;
+    const device = (rawDevice || {}) as DashboardDevice;
+    const deviceId = device.id;
+    const unresolved = !rawDevice || deviceId === undefined || deviceId === null || (deviceId as unknown) === '';
+    deviceUnresolved.value = unresolved;
     deviceSelector.initSelectedDevice(device);
     productInfo.value = registration.getProductInfo() || { productFeatures: [] };
     settings.setHeaderTitle(routeTitleKind(route.value));
     system.startTokenWatcher((contextName) => security.requestToken(contextName), APP_CONTEXT);
     void system.loadSystemStatus().catch(() => undefined);
 
-    if (route.value.name === 'main') {
+    if (route.value.name === 'main' && !unresolved) {
         await initializeMainCards(seq);
         if (seq !== routeSequence || tokenGeneration !== bootstrapSeq) {
             return;
@@ -361,7 +367,9 @@ async function bootstrapApp(seq: number): Promise<void> {
     }
     appBootstrapped.value = true;
     ready.value = true;
-    await syncRouteToDevice(route.value);
+    if (!(route.value.name === 'main' && unresolved)) {
+        await syncRouteToDevice(route.value);
+    }
 }
 
 async function handleAction(actionRoute: ActionRoute): Promise<void> {
@@ -422,6 +430,9 @@ async function handleAppRoute(current: DashboardRoute, seq: number): Promise<voi
     }
     settings.setHeaderTitle(routeTitleKind(current));
     if (current.name === 'main') {
+        if (deviceUnresolved.value) {
+            return;
+        }
         if (!mainInitialized.value) {
             await initializeMainCards(seq);
         }
@@ -498,7 +509,7 @@ const routeViewKey = computed(() => {
     return current.name;
 });
 
-const isDashboardPaused = computed(() => !dataService.isRunning() && route.value.name === 'main');
+const isDashboardPaused = computed(() => !deviceUnresolved.value && !dataService.isRunning() && route.value.name === 'main');
 const isServerNotRunning = computed(() => system.serverIsRunning.value === false);
 const showDashboardOverlay = computed(() => isDashboardPaused.value || isServerNotRunning.value);
 const currentStatus = computed(() => system.currentStatus.value || 'DOWN');
@@ -558,7 +569,11 @@ onBeforeUnmount(() => {
             <template v-if="ready">
                 <DashboardToolbar />
                 <div class="dashboard-app-screen">
-                    <MainDashboard v-if="route.name === 'main'" />
+                    <div v-if="route.name === 'main' && deviceUnresolved" class="dashboard-error-screen" role="alert">
+                        <h1 class="dashboard-error-title">{{ i18n.t('APP.ERROR.DEVICE_NOT_FOUND.TITLE') }}</h1>
+                        <p class="dashboard-error-text">{{ i18n.t('APP.ERROR.DEVICE_NOT_FOUND.TEXT') }}</p>
+                    </div>
+                    <MainDashboard v-else-if="route.name === 'main'" />
                     <component
                         v-else-if="route.name === 'blocked' && blockerComponent"
                         :is="blockerComponent"
