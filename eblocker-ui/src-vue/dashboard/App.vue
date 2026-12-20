@@ -490,10 +490,10 @@ const routeViewKey = computed(() => {
         return JSON.stringify([current.type, current.view, current.params]);
     }
     if (current.name === 'redirect-options') {
-        return [current.name, current.txid, current.originalDomain, current.targetDomain].join('|');
+        return [current.name, current.txid, current.originalDomain, current.targetDomain, current.listName || ''].join('|');
     }
     if (current.name === 'block-options') {
-        return [current.name, current.txid, current.originalDomain].join('|');
+        return [current.name, current.txid, current.originalDomain, current.listName || ''].join('|');
     }
     return current.name;
 });

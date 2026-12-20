@@ -25,11 +25,12 @@ const t = ctx.i18n.t;
 const route = ctx.route;
 const params = route.value.name === 'redirect-options'
     ? route.value
-    : { txid: '', originalDomain: '', targetDomain: '' };
+    : { txid: '', originalDomain: '', targetDomain: '', listName: '' };
 
 const txid = params.txid;
 const originalDomain = params.originalDomain;
 const targetDomain = params.targetDomain;
+const listName = params.listName || '';
 const remember = ref(false);
 
 async function redirect(decision: string): Promise<void> {
@@ -47,6 +48,9 @@ async function redirect(decision: string): Promise<void> {
 
 <template>
     <WizardPage :title="t('REDIRECT.REDIRECT_OPTIONS.TITLE')">
+        <p v-if="listName" class="redirect-source-list">
+            {{ t('SQUID_BLOCKER.SOURCE_LIST') }}: <strong>{{ listName }}</strong>
+        </p>
         <div class="redirect-text-block">
             <p>{{ t('REDIRECT.REDIRECT_OPTIONS.TEXT_1') }}</p>
             <p class="redirect-link">

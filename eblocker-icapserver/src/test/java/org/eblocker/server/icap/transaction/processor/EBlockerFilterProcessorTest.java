@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.util.UUID;
+
 public class EBlockerFilterProcessorTest {
 
     private Filter filter;
@@ -84,6 +86,46 @@ public class EBlockerFilterProcessorTest {
         Mockito.verify(transaction).block();
         Mockito.verify(transaction).setDecision(Decision.BLOCK);
         Mockito.verify(transaction).setFilterResult(result);
+    }
+
+    @Test
+    public void testRedirectWarningIncludesBlockingListName() {
+        UUID transactionId = UUID.randomUUID();
+        TransactionCache cache = Mockito.mock(TransactionCache.class);
+        Mockito.when(cache.add(transaction)).thenReturn(transactionId);
+        Mockito.when(transaction.getUrl()).thenReturn("https://evil.org/analytics.js");
+        Mockito.when(transaction.getBaseUrl()).thenReturn("http://eblocker.box");
+        Mockito.when(filterManager.getSourceName(filter)).thenReturn("Ads & Trackers");
+        Mockito.when(filter.filter(transaction)).thenReturn(FilterResult.redirect(filter, null));
+
+        EBlockerFilterProcessor namedProcessor = new EBlockerFilterProcessor(filterManager, cache, dataSource,
+                featureServiceSubscriber, connectionTestPatternBlockerUrl);
+        Assertions.assertFalse(namedProcessor.process(transaction));
+        Mockito.verify(transaction).redirect("http://eblocker.box/dashboard/#!/redirect/"
+                + transactionId + "/evil.org?listName=Ads+%26+Trackers");
+        Mockito.verify(filterManager).getSourceName(filter);
+    }
+
+    @Test
+    public void testAskWarningIncludesBlockingListName() {
+        UUID transactionId = UUID.randomUUID();
+        TransactionCache cache = Mockito.mock(TransactionCache.class);
+        DataSource source = Mockito.mock(DataSource.class);
+        Mockito.when(cache.add(transaction)).thenReturn(transactionId);
+        Mockito.when(transaction.getUrl()).thenReturn("https://evil.org/analytics.js");
+        Mockito.when(transaction.getDomain()).thenReturn("evil.org");
+        Mockito.when(transaction.getBaseUrl()).thenReturn("http://eblocker.box");
+        Mockito.when(source.getRedirectDecision(Mockito.any(), Mockito.any())).thenReturn(Decision.NO_DECISION);
+        Mockito.when(filterManager.getSourceName(filter)).thenReturn("Ads & Trackers");
+        Mockito.when(filter.filter(transaction)).thenReturn(
+                FilterResult.ask(filter, "https://target.example/path"));
+
+        EBlockerFilterProcessor namedProcessor = new EBlockerFilterProcessor(filterManager, cache, source,
+                featureServiceSubscriber, connectionTestPatternBlockerUrl);
+        Assertions.assertFalse(namedProcessor.process(transaction));
+        Mockito.verify(transaction).redirect("http://eblocker.box/dashboard/#!/redirect/"
+                + transactionId + "/evil.org/target.example?listName=Ads+%26+Trackers");
+        Mockito.verify(filterManager).getSourceName(filter);
     }
 
     @Test

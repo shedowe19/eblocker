@@ -120,18 +120,21 @@ export function parseDashboardHash(hash: string): DashboardRoute {
     }
 
     if (segments[0] === 'redirect' && segments.length >= 3) {
+        const listName = queryParams.listName ? { listName: queryParams.listName } : {};
         if (segments.length >= 4) {
             return {
                 name: 'redirect-options',
                 txid: segments[1],
                 originalDomain: segments[2],
-                targetDomain: segments[3]
+                targetDomain: segments[3],
+                ...listName
             };
         }
         return {
             name: 'block-options',
             txid: segments[1],
-            originalDomain: segments[2]
+            originalDomain: segments[2],
+            ...listName
         };
     }
 

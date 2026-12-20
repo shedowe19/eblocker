@@ -178,6 +178,8 @@ public class FilterManagerTest {
 
         Assertions.assertSame(savedConfiguration, manager.getFilterStoreConfigurationById(savedConfiguration.getId()));
         assertEquals(Decision.BLOCK, decisionForURL(manager.getFilter(Category.ADS), TRACKER_URL)); // Now the list has been updated with easyprivacy.txt
+        assertEquals("test", manager.getSourceName(
+                manager.getFilter(Category.ADS).filter(new TestContext(TRACKER_URL)).getDecider()));
 
         // check for issue with "null.json.enc" file
         Assertions.assertTrue(Files.exists(cacheDirectory.resolve(savedConfiguration.getId() + FILE_SUFFIX)));
@@ -371,6 +373,27 @@ public class FilterManagerTest {
                     .findFirst().orElseThrow();
             Assertions.assertArrayEquals(previousCache, Files.readAllBytes(backup));
         }
+    }
+
+    @Test
+    public void testSourceNameWithTwoListsInSameCategory() throws IOException {
+        FilterManager manager = createManager();
+        writeEasyListToCache();
+        manager.addFilter(new FilterStoreConfiguration(null, "first list", Category.ADS, false,
+                System.currentTimeMillis(), new String[]{resourceFile.toString()},
+                FilterLearningMode.NONE, FilterDefinitionFormat.EASYLIST, true, new String[0], true));
+
+        Path secondResource = Files.createTempFile(tempDirectory, "second-list", ".txt");
+        Files.write(secondResource, "||second.example^".getBytes(Charset.forName("UTF-8")));
+        manager.addFilter(new FilterStoreConfiguration(null, "second list", Category.ADS, false,
+                System.currentTimeMillis(), new String[]{secondResource.toString()},
+                FilterLearningMode.NONE, FilterDefinitionFormat.EASYLIST, true, new String[0], true));
+
+        Filter filter = manager.getFilter(Category.ADS);
+        assertEquals("first list", manager.getSourceName(
+                filter.filter(new TestContext(TRACKER_URL)).getDecider()));
+        assertEquals("second list", manager.getSourceName(
+                filter.filter(new TestContext("http://second.example/path")).getDecider()));
     }
 
     @Test

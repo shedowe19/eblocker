@@ -226,11 +226,24 @@ describe('Dashboard action, console and redirect routes', () => {
         expect(wrapper!.find('.dashboard-loading-screen').exists()).toBe(true);
     });
 
+    it('shows blocking list on redirect and block option pages when listName is present', async () => {
+        await start('/dashboard/#!/redirect/tx-1/tracker.com/target.com?listName=Tracker+%26+Ads');
+        expect(wrapper!.text()).toContain('Blocking list: Tracker & Ads');
+        expect(wrapper!.find('.redirect-source-list strong').text()).toBe('Tracker & Ads');
+
+        wrapper!.unmount();
+        wrapper = undefined;
+        await start('/dashboard/#!/redirect/tx-2/tracker.org?listName=Custom%20List');
+        expect(wrapper!.text()).toContain('Blocking list: Custom List');
+        expect(wrapper!.find('.redirect-source-list strong').text()).toBe('Custom List');
+    });
+
     it('handles redirect options with remember decision and fallback navigation', async () => {
         const mock = await start('/dashboard/#!/redirect/tx-1/tracker.com/target.com');
         expect(wrapper!.text()).toContain('Tracking Link Detected');
         expect(wrapper!.text()).toContain('tracker.com');
         expect(wrapper!.text()).toContain('target.com');
+        expect(wrapper!.text()).not.toContain('Blocking list');
         expect(wrapper!.find('.dashboard-toolbar .toolbar-logo-block').exists()).toBe(true);
         expect(document.title).toBe('Website blocked');
 
@@ -254,6 +267,7 @@ describe('Dashboard action, console and redirect routes', () => {
         expect(wrapper!.text()).toContain('Tracking Link Detected');
         expect(wrapper!.text()).toContain('tracker.org');
         expect(wrapper!.text()).toContain('Unfortunately, eBlocker could not determine the target website');
+        expect(wrapper!.text()).not.toContain('Blocking list');
         const continueButton = findButton(wrapper!, 'Continue and allow data collection');
         await continueButton.trigger('click');
         expect(replaceSpy).toHaveBeenCalledWith('/redirect/PASS/tx-2');

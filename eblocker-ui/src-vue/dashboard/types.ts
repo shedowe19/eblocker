@@ -421,12 +421,14 @@ export interface RedirectOptionsRoute {
     txid: string;
     originalDomain: string;
     targetDomain: string;
+    listName?: string;
 }
 
 export interface BlockOptionsRoute {
     name: 'block-options';
     txid: string;
     originalDomain: string;
+    listName?: string;
 }
 
 export interface LogoutRoute {

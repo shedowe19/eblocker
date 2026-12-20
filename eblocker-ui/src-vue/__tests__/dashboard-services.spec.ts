@@ -93,6 +93,13 @@ describe('Dashboard router', () => {
         expect(parseDashboardHash('#!/redirect/tx-1/tracker.com/target.com')).toEqual({
             name: 'redirect-options', txid: 'tx-1', originalDomain: 'tracker.com', targetDomain: 'target.com'
         });
+        expect(parseDashboardHash('#!/redirect/tx-1/tracker.com?listName=Tracker+%26+Ads')).toEqual({
+            name: 'block-options', txid: 'tx-1', originalDomain: 'tracker.com', listName: 'Tracker & Ads'
+        });
+        expect(parseDashboardHash('#!/redirect/tx-1/tracker.com/target.com?listName=Custom%20List')).toEqual({
+            name: 'redirect-options', txid: 'tx-1', originalDomain: 'tracker.com', targetDomain: 'target.com',
+            listName: 'Custom List'
+        });
     });
 
     it('parses blocked routes, query parameters and dispatches views', () => {

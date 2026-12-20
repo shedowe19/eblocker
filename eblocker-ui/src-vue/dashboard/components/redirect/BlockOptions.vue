@@ -25,10 +25,11 @@ const t = ctx.i18n.t;
 const route = ctx.route;
 const params = route.value.name === 'block-options'
     ? route.value
-    : { txid: '', originalDomain: '' };
+    : { txid: '', originalDomain: '', listName: '' };
 
 const txid = params.txid;
 const originalDomain = params.originalDomain;
+const listName = params.listName || '';
 const isHistoryDisabled = computed(() => window.history.length <= 1);
 
 function redirect(decision: string): void {
@@ -42,6 +43,9 @@ function back(): void {
 
 <template>
     <WizardPage :title="t('REDIRECT.BLOCK_OPTIONS.TITLE')">
+        <p v-if="listName" class="redirect-source-list">
+            {{ t('SQUID_BLOCKER.SOURCE_LIST') }}: <strong>{{ listName }}</strong>
+        </p>
         <div class="redirect-text-block">
             <p>{{ t('REDIRECT.BLOCK_OPTIONS.TEXT_1') }}</p>
             <p class="redirect-link">

@@ -234,6 +234,7 @@ describe('Dashboard blocker pages', () => {
             encodeURIComponent('https://malware.example/file') + '&malware=b%20trojan,a%20virus', { cards: [] });
         expect(wrapper!.text()).toContain('Access has been blocked');
         expect(wrapper!.text()).toContain('malware.example');
+        expect(wrapper!.text()).not.toContain('Blocking list');
         const malwareItems = wrapper!.findAll('.wizard-message-block li').map((item) => item.text());
         expect(malwareItems).toEqual(['a virus', 'b trojan']);
         await findButton(wrapper!, 'Back').trigger('click');
@@ -248,6 +249,17 @@ describe('Dashboard blocker pages', () => {
         expect(wrapper!.text()).toContain('cached DNS responses');
         await findButton(wrapper!, 'Retry').trigger('click');
         expect(replaceSpy).toHaveBeenCalledWith('https://whitelisted.example/');
+    });
+
+    it('shows blocking list on blocked malware page when listName is present', async () => {
+        await start('/dashboard/#!/blocked/EBLKR_BLOCKED_MALWARE?target=' +
+            encodeURIComponent('https://malware.example/file') +
+            '&malware=b%20trojan,a%20virus&listName=Malware+URLs+%26+More', { cards: [] });
+        expect(wrapper!.text()).toContain('Access has been blocked');
+        expect(wrapper!.text()).toContain('Blocking list: Malware URLs & More');
+        const source = wrapper!.find('.redirect-source-list strong');
+        expect(source.exists()).toBe(true);
+        expect(source.text()).toBe('Malware URLs & More');
     });
 
     it('handles SSL whitelist options page and Tor handshake redirect', async () => {
