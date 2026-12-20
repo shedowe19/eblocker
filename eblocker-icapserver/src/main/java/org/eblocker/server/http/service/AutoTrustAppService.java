@@ -154,6 +154,7 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
         this.deviceService = deviceService;
 
         squidWarningService.addListener(this);
+        appModuleService.addAutoTrustAppResetListener(pendingDomains::clear);
     }
 
     @Override

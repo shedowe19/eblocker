@@ -320,6 +320,43 @@ public class AppModuleServiceTest extends EmbeddedRedisServiceTestBase {
     }
 
     @Test
+    public void test_deleteAutoTrustAppResetsModuleAndNotifiesListener() throws IOException {
+        Path resourcePath = ResourceTestUtil.provideResourceAsFile("test-data/appwhitelistmodules/app-whitelist-modules-test.json");
+        AppModuleService appModuleService = createService(resourcePath);
+
+        int autoTrustId = appModuleService.getAutoSslAppModule().getId();
+        AppWhitelistModule module = appModuleService.getAutoSslAppModule();
+        module.setWhitelistedDomains(Arrays.asList("example.com", "example.org"));
+        module.setBlacklistedDomains(Collections.singletonList("blacklisted.example"));
+        module.setWhitelistedIPs(Collections.singletonList("192.168.1.10"));
+        module.setLabels(Collections.singletonMap("example.com", "Example"));
+        module = appModuleService.update(module, autoTrustId);
+        assertTrue(module.isModified());
+        appModuleService.storeAndActivateEnabledState(autoTrustId, true);
+        assertTrue(appModuleService.get(autoTrustId).isEnabled());
+
+        List<Boolean> listenerInvocations = new ArrayList<>();
+        appModuleService.addAutoTrustAppResetListener(() -> listenerInvocations.add(true));
+        AppModuleObserver observer = new AppModuleObserver(appModuleService);
+
+        appModuleService.delete(autoTrustId);
+
+        AppWhitelistModule reset = appModuleService.get(autoTrustId);
+        assertNotNull(reset);
+        assertTrue(reset.getWhitelistedDomains().isEmpty());
+        assertTrue(reset.getBlacklistedDomains().isEmpty());
+        assertTrue(reset.getWhitelistedIPs().isEmpty());
+        assertTrue(reset.getLabels().isEmpty());
+        assertFalse(reset.isModified());
+        assertTrue(reset.isEnabled());
+        assertFalse(reset.isEnabledPerDefault());
+        assertTrue(reset.isBuiltin());
+        assertEquals(AppModuleService.AUTO_TRUST_APP_NAME, reset.getName());
+        assertEquals(1, listenerInvocations.size());
+        assertEquals(1, observer.size());
+    }
+
+    @Test
     public void test_isUnique() throws IOException {
         Path resourcePath = ResourceTestUtil.provideResourceAsFile("test-data/appwhitelistmodules/app-whitelist-modules-test-unique.json");
         AppModuleService appModuleService = createService(resourcePath);

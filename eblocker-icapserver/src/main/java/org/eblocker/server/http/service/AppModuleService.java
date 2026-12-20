@@ -52,6 +52,7 @@ import java.util.Observable;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -76,6 +77,7 @@ public class AppModuleService extends Observable {
 
     private final EblockerResource builtinAppModulesResource;
     private Date lastBuiltinAppModulesUpdate;
+    private final List<Runnable> autoTrustAppResetListeners = new CopyOnWriteArrayList<>();
 
     @Inject
     public AppModuleService(
@@ -195,6 +197,12 @@ public class AppModuleService extends Observable {
 
     public AppWhitelistModule getAutoSslAppModule() {
         return get(autoTrustAppModuleId);
+    }
+
+    public void addAutoTrustAppResetListener(Runnable listener) {
+        if (listener != null) {
+            autoTrustAppResetListeners.add(listener);
+        }
     }
 
     private void provideDefaultAppModules() {
@@ -501,6 +509,10 @@ public class AppModuleService extends Observable {
             return;
         }
         if (module.isBuiltin()) {
+            if (id == autoTrustAppModuleId) {
+                resetAutoTrustAppModule(module);
+                return;
+            }
             try {
                 List<AppWhitelistModule> builtinModules = loadBuiltin(builtinAppModulesResource);
                 for (AppWhitelistModule builtinModule : builtinModules) {
@@ -523,6 +535,17 @@ public class AppModuleService extends Observable {
                 activateEnabledState(module);
             }
         }
+    }
+
+    private void resetAutoTrustAppModule(AppWhitelistModule module) {
+        module.setWhitelistedDomains(Collections.emptyList());
+        module.setBlacklistedDomains(Collections.emptyList());
+        module.setWhitelistedIPs(Collections.emptyList());
+        module.setLabels(Collections.emptyMap());
+        module.setModified(false);
+        dataSource.save(module, module.getId());
+        autoTrustAppResetListeners.forEach(Runnable::run);
+        activateEnabledState(module);
     }
 
     public void storeAndActivateEnabledState(int id, boolean enabled) {

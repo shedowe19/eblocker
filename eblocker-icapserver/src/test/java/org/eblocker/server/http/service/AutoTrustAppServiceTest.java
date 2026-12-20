@@ -25,6 +25,7 @@ import org.eblocker.server.http.service.AutoTrustAppService.KnownError;
 import org.eblocker.server.http.ssl.AppWhitelistModule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -320,6 +321,22 @@ public class AutoTrustAppServiceTest {
         autoTrustAppService.onChange(newArrayList(failedConnection(now(), "foo.com", "bar.com")));
 
         verify(appModuleService).addDomainsToModule(whitelistUrls("foo.com", "bar.com"), autoTrustAppModuleId);
+    }
+
+    @Test
+    public void testRegistersResetListenerThatClearsPendingDomains() {
+        ArgumentCaptor<Runnable> listenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(appModuleService).addAutoTrustAppResetListener(listenerCaptor.capture());
+
+        AppWhitelistModule sslCollectingAppModule = collectingModule();
+        when(appModuleService.getAutoSslAppModule()).thenReturn(sslCollectingAppModule);
+        when(domainBlockingService.isDomainBlockedByMalwareAdsTrackersFilters("foo.com")).thenReturn(notBlocked());
+
+        autoTrustAppService.onChange(newArrayList(failedConnection(now(), "foo.com")));
+        listenerCaptor.getValue().run();
+        autoTrustAppService.onChange(newArrayList(failedConnection(now(), "foo.com")));
+
+        verify(appModuleService, never()).addDomainsToModule(whitelistUrls("foo.com"), autoTrustAppModuleId);
     }
 
     @Test
