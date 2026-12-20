@@ -66,6 +66,16 @@ public abstract class FirewallConfigurationBase {
 
     abstract protected TableGeneratorBase getTableGenerator();
 
+    static Comparator<Device> deviceComparator() {
+        return Comparator
+                .comparing((Device d) -> d.getHardwareAddress(), Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(Device::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
+    }
+
+    static Comparator<OpenVpnClientState> openVpnClientComparator() {
+        return Comparator.comparing(OpenVpnClientState::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
+    }
+
     public synchronized void enable(Set<Device> allDevices, Collection<OpenVpnClientState> anonVpnClients,
                                     boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
                                     boolean enableOpenVpnServer, boolean enableMalwareSet,
@@ -83,9 +93,9 @@ public abstract class FirewallConfigurationBase {
         tableGenerator.setServerEnvironment(environment.isServer());
 
         // ensure stable order to prevent deltas due to rule order changes
-        Set<Device> devicesByMac = new TreeSet<>(Comparator.comparing(Device::getHardwareAddress));
+        Set<Device> devicesByMac = new TreeSet<>(deviceComparator());
         devicesByMac.addAll(allDevices);
-        Set<OpenVpnClientState> anonVpnClientsById = new TreeSet<>(Comparator.comparing(OpenVpnClientState::getId));
+        Set<OpenVpnClientState> anonVpnClientsById = new TreeSet<>(openVpnClientComparator());
         anonVpnClientsById.addAll(anonVpnClients);
 
         IpAddressFilter ipAddressFilter = getIpAddressFilter(devicesByMac);

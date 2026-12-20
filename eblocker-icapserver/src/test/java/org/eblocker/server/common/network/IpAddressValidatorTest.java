@@ -184,6 +184,20 @@ public class IpAddressValidatorTest {
     }
 
     @Test
+    public void testNullHardwareAddressDeviceIsSkippedWithoutNpe() {
+        Device noMacDevice = new Device();
+        noMacDevice.setId("vpn:client-without-mac");
+        noMacDevice.setIpAddresses(Arrays.asList(IpAddress.parse("192.168.7.99"), IpAddress.parse("fe80::99")));
+        Mockito.when(deviceService.getDevices(Mockito.anyBoolean())).thenReturn(Arrays.asList(devices.get(0), noMacDevice));
+
+        validator.run();
+
+        Mockito.verify(pubSubService).publish("arp:out", "1/001122334455/192.168.7.1/00aabbccddee/192.168.7.20");
+        Mockito.verify(pubSubService).publish("ip6:out", "001122334455/fe800000000000000192016800070001/00aabbccddee/fe800000000000000192016800070020/icmp6/135/fe800000000000000192016800070020/1/001122334455");
+        Mockito.verifyNoMoreInteractions(pubSubService);
+    }
+
+    @Test
     public void catchesRuntimeExceptions() {
         long now = System.currentTimeMillis();
         long lastActivity = ZonedDateTime.now().minusHours(4).toInstant().toEpochMilli();
