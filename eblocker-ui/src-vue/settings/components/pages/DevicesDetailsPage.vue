@@ -58,6 +58,10 @@ let spinnerTimer: ReturnType<typeof setTimeout> | undefined;
 
 const torObject = { id: 'tor', label: 'Tor', name: 'SHARED.ANONYMIZATION.IP_ANON.LABEL_TOR' };
 const isGatewayOrEblocker = computed(() => device.isGateway === true || device.isEblocker === true);
+const showFixedIpMultipleIpv4Warning = computed(() => dhcpActive.value === true &&
+    device.ipAddressFixed === true &&
+    (Array.isArray(device.ipAddresses) ? device.ipAddresses : [])
+        .filter((address) => typeof address === 'string' && isIpv4Address(address)).length > 1);
 const editable = computed(() => typeof device === 'object' && !device.isEblocker);
 const devicePausedOrEnabled = computed(() => device.enabled === true || device.paused === true);
 const deviceHeading = computed(() => device.name || device.displayName || '');
@@ -999,6 +1003,9 @@ onBeforeUnmount(stopPollers);
                                 ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.GENERAL.LABEL_IP_ADDRESS_FIXED'
                                 : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.GENERAL.LABEL_IP_ADDRESS_NOT_FIXED') }}</span>
                         </label>
+                        <p v-if="showFixedIpMultipleIpv4Warning" class="settings-warning-text">
+                            {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.GENERAL.WARNING_FIXED_IP_MULTIPLE_IPV4') }}
+                        </p>
                         <hr class="settings-card-divider">
                         <button type="button" class="eb-button eb-button-danger-outline" @click="onResetDevice">
                             {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.GENERAL.LABEL_RESET_DEVICE') }}

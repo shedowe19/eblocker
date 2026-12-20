@@ -523,6 +523,7 @@
                     "LABEL_RESET_DEVICE": "Gerät zurücksetzen",
                     "LABEL_VENDOR": "Hersteller",
                     "LABEL_VENDOR_PRIVATE_MAC": "Unbekannt (private MAC-Adresse)",
+                    "WARNING_FIXED_IP_MULTIPLE_IPV4": "Dieses Gerät hat derzeit mehrere IPv4-Adressen. Bei aktivierter fester IP-Zuweisung weist der DHCP-Server des eBlockers der gemeinsamen Hardware-Adresse (MAC) eine Adresse zu. Verwenden mehrere Geräte dieselbe MAC-Adresse, können sie um dieselbe IP-Adresse konkurrieren. Deaktiviere die feste IP-Zuweisung für dieses Gerät, wenn du IP-Adressenkonflikte bemerkst.",
                     "TOOLTIP": {
                         "EDIT_DEVICE": "Gerätenamen ändern"
                     }

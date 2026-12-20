@@ -405,6 +405,55 @@ describe('Settings Vue app - devices pages', () => {
             .find((button) => button.text().includes('Download configuration'))!.attributes('disabled')).toBeUndefined();
     });
 
+    it('warns about multiple IPv4 addresses with DHCP active and fixed IP enabled', async () => {
+        const warning = 'This device currently has multiple IPv4 addresses.';
+        async function openDetails(overrides: Record<string, unknown>, dhcpActive: boolean = true) {
+            if (wrapper) {
+                wrapper.unmount();
+                wrapper = undefined;
+            }
+            const devices = makeDevices();
+            Object.assign(devices[0], overrides);
+            await start('#!/devices/list', baseDeviceRoutes(devices, {
+                'GET /api/adminconsole/network/dhcpstate': { body: dhcpActive }
+            }));
+            await wrapper!.findAll('.settings-devices-table tbody tr')
+                .find((row) => row.text().includes('Laptop'))!.trigger('click');
+            await settleSettings();
+            return wrapper!.find('.settings-device-details');
+        }
+
+        const positive = await openDetails({
+            ipAddressFixed: true,
+            ipAddresses: ['192.168.3.50', '192.168.3.51', 'fe80::1']
+        });
+        expect(positive.text()).toContain(warning);
+
+        const dhcpOff = await openDetails({
+            ipAddressFixed: true,
+            ipAddresses: ['192.168.3.50', '192.168.3.51']
+        }, false);
+        expect(dhcpOff.text()).not.toContain(warning);
+
+        const fixedOff = await openDetails({
+            ipAddressFixed: false,
+            ipAddresses: ['192.168.3.50', '192.168.3.51']
+        });
+        expect(fixedOff.text()).not.toContain(warning);
+
+        const singleIpv4 = await openDetails({
+            ipAddressFixed: true,
+            ipAddresses: ['192.168.3.50', 'fe80::1']
+        });
+        expect(singleIpv4.text()).not.toContain(warning);
+
+        const multipleIpv6 = await openDetails({
+            ipAddressFixed: true,
+            ipAddresses: ['fe80::1', '2001:db8::2']
+        });
+        expect(multipleIpv6.text()).not.toContain(warning);
+    });
+
     it('supports discovery settings, manual scan progress and unavailable scan state', async () => {
         const mock = await start('#!/devices/discovery', baseDeviceRoutes(makeDevices(), {
             'GET /api/adminconsole/devices/scanningInterval': { body: 10 },
