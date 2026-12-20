@@ -110,6 +110,14 @@ public class EasyListLineNormalizerTest {
     }
 
     @Test
+    public void dropsEmptyAndWhitespaceLines() {
+        assertNull(EasyListLineNormalizer.normalize(null));
+        assertNull(EasyListLineNormalizer.normalize(""));
+        assertNull(EasyListLineNormalizer.normalize("   "));
+        assertNull(EasyListLineNormalizer.normalize("\t"));
+    }
+
+    @Test
     public void leavesCommentsLiteralsAndCosmeticRulesUntouched() {
         assertEquals("! ||example.com^$doc", EasyListLineNormalizer.normalize("! ||example.com^$doc"));
         assertNull(EasyListLineNormalizer.normalize("! *$strict3p,ipaddress=::,domain=~localhost"));

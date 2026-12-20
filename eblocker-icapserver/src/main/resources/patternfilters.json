@@ -3,7 +3,7 @@
         "id": 0,
         "name": "Content Security Policies",
         "category": "CONTENT_SECURITY_POLICIES",
-        "version": 1,
+        "version": 2,
         "builtin": true,
         "resources": [
             "/opt/eblocker-icap/conf/easylist/easylist.txt",
@@ -75,7 +75,7 @@
         "id": 4,
         "name": "Tracking Blocker",
         "category": "TRACKER_BLOCKER",
-        "version": 2,
+        "version": 3,
         "builtin": true,
         "resources": [
             "/opt/eblocker-icap/conf/easylist/easyprivacy.txt",
@@ -93,7 +93,7 @@
         "id": 5,
         "name": "DuckDuckGo Tracker Radar",
         "category": "TRACKER_BLOCKER",
-        "version": 1,
+        "version": 2,
         "builtin": true,
         "resources": [
             "/opt/eblocker-icap/conf/easylist/ddgtr.txt"
@@ -108,7 +108,7 @@
         "id": 6,
         "name": "Consent & Cookie-Banner Blocker",
         "category": "TRACKER_BLOCKER",
-        "version": 2,
+        "version": 3,
         "builtin": true,
         "resources": [
             "/opt/eblocker-icap/conf/easylist/easylist-cookie.txt",

@@ -64,7 +64,10 @@ public final class EasyListLineNormalizer {
      * be dropped because it cannot be represented safely by the parser.
      */
     public static String normalize(String line) {
-        if (line == null || line.isEmpty() || line.startsWith("[")) {
+        if (line == null || line.trim().isEmpty()) {
+            return null;
+        }
+        if (line.startsWith("[")) {
             return line;
         }
         if (line.startsWith("!")) {

@@ -16,6 +16,7 @@
  */
 package org.eblocker.lists.easylist;
 
+import org.eblocker.server.icap.filter.Filter;
 import org.eblocker.server.icap.filter.easylist.EasyListLineParser;
 import org.junit.After;
 import org.junit.Before;
@@ -30,6 +31,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class EasyListNormalizationIntegrationTest {
@@ -44,6 +46,9 @@ public class EasyListNormalizationIntegrationTest {
         Files.write(source, Arrays.asList(
                 "! Title: test",
                 "||example.com^$doc,domain=example.org",
+                "",
+                "   ",
+                "\t",
                 "@@||example.org^$generichide",
                 "*$doc,ipaddress=178.16.53.131",
                 "||com^$document,ipaddress=206.82.7.123",
@@ -73,7 +78,15 @@ public class EasyListNormalizationIntegrationTest {
         assertFalse(lines.stream().anyMatch(line -> line.contains("*$document")));
         assertFalse(lines.stream().anyMatch(line -> line.startsWith("||com^$document")));
         assertFalse(lines.stream().anyMatch(line -> line.contains("$dummy")));
-        assertTrue(new EasyListLineParser().parseLine("||example.com^$document,domain=example.org") != null);
+        assertFalse(lines.stream().anyMatch(line -> line.trim().isEmpty()));
+        for (String line : lines) {
+            if (line.startsWith("!") || line.startsWith("[")) {
+                continue;
+            }
+            Filter filter = new EasyListLineParser().parseLine(line);
+            assertNotNull("Line should parse: " + line, filter);
+            assertFalse("Match-all CONTAINS rule: " + filter, filter.toString().contains("CONTAINS\t"));
+        }
         assertEquals(3, lines.size());
     }
 }

@@ -7,4 +7,3 @@
 ASK	HIGH	-	REGEX	https?://[^:/]+\.google\.[^:/]+(:|/|$).*	-	-	url
 REDIRECT	HIGH	msn.com	CONTAINS	&u=	-	-	u
 ASK	DEFAULT	-	REGEX	.*	-	-	-
-

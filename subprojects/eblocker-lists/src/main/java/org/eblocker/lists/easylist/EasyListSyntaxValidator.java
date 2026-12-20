@@ -57,6 +57,11 @@ public class EasyListSyntaxValidator {
             String line;
 
             while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty()) {
+                    appliedFix = true;
+                    continue;
+                }
+
                 // Hotfix for global $ping rule matching all URLs
                 if (line.startsWith("$ping")) {
                     LOG.info("Removing global '$ping' rule: [{}]", line);

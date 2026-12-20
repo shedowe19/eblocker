@@ -147,6 +147,11 @@ public class PublicListConfigurationTest {
             groupsById.put(group.get("id").asInt(), group);
         }
 
+        assertEquals(2, groupsById.get(0).get("version").asInt());
+        assertEquals(3, groupsById.get(4).get("version").asInt());
+        assertEquals(2, groupsById.get(5).get("version").asInt());
+        assertEquals(3, groupsById.get(6).get("version").asInt());
+
         JsonNode adBlocker = groupsById.get(3);
         assertEquals("Ad Blocker", adBlocker.get("name").asText());
         assertEquals(4, adBlocker.get("version").asInt());

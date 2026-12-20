@@ -82,6 +82,9 @@ public class EasyListLineParser implements FilterLineParser {
 
     @Override
     public Filter parseLine(String definition) {
+        if (definition == null || definition.trim().isEmpty()) {
+            return null;
+        }
         this.definition = definition;
         return doParse();
     }
