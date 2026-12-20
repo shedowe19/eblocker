@@ -7,6 +7,7 @@ import { onBeforeUnmount, ref } from 'vue';
 import type { DialogEntry } from '../../dialog';
 import { configBackupErrorKey, type ConfigBackupExportResult } from '../../services/system';
 import DialogFrame from './DialogFrame.vue';
+import SafeRichText from '../SafeRichText.vue';
 import { useDialog } from './useDialog';
 
 const props = defineProps<{ entry: DialogEntry }>();
@@ -114,7 +115,7 @@ function saveDownload(): void {
                         <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIALOG.PASSWORD.LABEL_REPEAT_PASSWORD') }}</span>
                         <input v-model="repeatPassword" class="settings-input" type="password" maxlength="50" :disabled="exporting">
                     </label>
-                    <p class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.PASSWORD.WARNING') }}</p>
+                    <p class="settings-warning-text"><SafeRichText :text="i18n.t('ADMINCONSOLE.CONFIG_BACKUP.PASSWORD.WARNING')" /></p>
                     <p v-if="error" class="settings-field-error" role="alert">{{ error }}</p>
                 </template>
                 <template v-else>

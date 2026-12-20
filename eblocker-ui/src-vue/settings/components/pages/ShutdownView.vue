@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
+import SafeRichText from '../SafeRichText.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -51,7 +52,7 @@ onBeforeUnmount(stopPolling);
             <span v-if="isCheckingStatus" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
         </header>
         <div class="settings-card-content">
-            <p>{{ i18n.t(isReboot ? 'ADMINCONSOLE.SHUTDOWN.CARD.HINT1_REBOOT' : 'ADMINCONSOLE.SHUTDOWN.CARD.HINT1_SHUTDOWN') }}</p>
+            <p><SafeRichText :text="i18n.t(isReboot ? 'ADMINCONSOLE.SHUTDOWN.CARD.HINT1_REBOOT' : 'ADMINCONSOLE.SHUTDOWN.CARD.HINT1_SHUTDOWN')" /></p>
             <p class="settings-bold">{{ i18n.t('ADMINCONSOLE.SHUTDOWN.CARD.HINT2') }}</p>
         </div>
     </div>

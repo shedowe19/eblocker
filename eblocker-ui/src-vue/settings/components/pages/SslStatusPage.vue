@@ -7,6 +7,7 @@ import { inject, onMounted, reactive, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import type { DeviceData } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
+import SafeRichText from '../SafeRichText.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -165,7 +166,7 @@ onMounted(async () => {
                     <input v-model="ataEnabled" type="checkbox" @change="toggleATAState">
                     <span>{{ i18n.t(ataEnabled ? 'ADMINCONSOLE.SSL_STATUS.SWITCH.ATA_ON' : 'ADMINCONSOLE.SSL_STATUS.SWITCH.ATA_OFF') }}</span>
                 </label>
-                <p v-if="ataEnabled" class="settings-muted">{{ i18n.t('ADMINCONSOLE.SSL_STATUS.ATA_TEXT') }}</p>
+                <p v-if="ataEnabled" class="settings-muted"><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_STATUS.ATA_TEXT')" /></p>
             </template>
         </div>
 
@@ -199,15 +200,15 @@ onMounted(async () => {
         <div v-if="ssl.enabled" class="config-frame">
             <h4>{{ i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_TITLE') }}</h4>
             <ol class="settings-info-list">
-                <li>{{ i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_1') }}</li>
-                <li>{{ i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_2') }}</li>
-                <li>{{ i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_4') }}</li>
-                <li>{{ i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_3') }}</li>
+                <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_1')" /></li>
+                <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_2')" /></li>
+                <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_4')" /></li>
+                <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_STATUS.INFO_3')" /></li>
             </ol>
         </div>
 
         <div v-if="!ssl.enabled" class="config-frame">
-            <span class="settings-muted">{{ i18n.t('ADMINCONSOLE.SSL_STATUS.LABEL_TEXT_OFF') }}</span>
+            <span class="settings-muted"><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_STATUS.LABEL_TEXT_OFF')" /></span>
         </div>
     </div>
 </template>

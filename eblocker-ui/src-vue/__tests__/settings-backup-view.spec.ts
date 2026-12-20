@@ -167,6 +167,16 @@ describe('RestoreFromBackupView', () => {
         });
         expect(wrapper.text()).toContain('legacy backup file is not authenticated');
         expect(wrapper.find('.backup-legacy-warning').exists()).toBe(true);
+        const includeKeys = wrapper.get('.settings-checkbox input[type="checkbox"]');
+        await includeKeys.setValue(false);
+        await settle(5);
+        const noPasswordWarning = wrapper.get('.settings-warning-text');
+        expect(noPasswordWarning.find('b').text()).toBe('Warning:');
+        expect(noPasswordWarning.text()).toContain('without the password the HTTPS, OpenVPN and license keys are not restored');
+        expect(noPasswordWarning.text()).not.toContain('<b>');
+        expect(noPasswordWarning.text()).not.toContain('</b>');
+        await includeKeys.setValue(true);
+        await settle(5);
         expect(findButton(wrapper, 'Verify').attributes('disabled')).toBeDefined();
         const confirm = wrapper.get('.backup-legacy-confirm input[type="checkbox"]');
         await confirm.setValue(true);

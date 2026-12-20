@@ -67,6 +67,9 @@ function convertNode(node: Node): VNodeChild | VNodeChild[] | null {
         if (!isSafeHref(href)) {
             return children;
         }
+        if (href.trim().startsWith('#')) {
+            return h('a', { href }, children);
+        }
         return h('a', {
             href,
             target: '_blank',

@@ -36,7 +36,8 @@ const paragraphs = computed(() => {
 function openHelp(): void {
     void ctx.dialogService.information({
         titleKey: content.value && content.value.titleKey ? content.value.titleKey : 'HELP_ICON.ICON',
-        textKeys: content.value ? content.value.keys.filter((key) => i18n.has(key)) : []
+        textKeys: content.value ? content.value.keys.filter((key) => i18n.has(key)) : [],
+        richText: true
     }).catch(() => undefined);
 }
 </script>

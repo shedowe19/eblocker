@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import type { DialogEntry } from '../../dialog';
 import DialogFrame from './DialogFrame.vue';
+import SafeRichText from '../SafeRichText.vue';
 import { useDialog } from './useDialog';
 
 const props = defineProps<{ entry: DialogEntry }>();
@@ -16,7 +17,7 @@ const { i18n, resolve, cancel } = useDialog();
         <form class="settings-dialog-form" @submit.prevent="resolve(entry, true)">
             <h2 class="settings-dialog-title">{{ i18n.t('ADMINCONSOLE.DIALOG.UPDATE_OS.CONFIRM.TITLE') }}</h2>
             <div class="settings-dialog-content">
-                <p>{{ i18n.t('ADMINCONSOLE.DIALOG.UPDATE_OS.CONFIRM.TEXT1') }}</p>
+                <p><SafeRichText :text="i18n.t('ADMINCONSOLE.DIALOG.UPDATE_OS.CONFIRM.TEXT1')" /></p>
                 <p>{{ i18n.t('ADMINCONSOLE.DIALOG.UPDATE_OS.CONFIRM.TEXT2') }}</p>
             </div>
             <div class="settings-dialog-actions">

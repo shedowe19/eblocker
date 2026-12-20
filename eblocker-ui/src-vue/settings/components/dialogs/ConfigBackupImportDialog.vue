@@ -11,6 +11,7 @@ import {
     type ConfigBackupReference
 } from '../../services/system';
 import DialogFrame from './DialogFrame.vue';
+import SafeRichText from '../SafeRichText.vue';
 import { useDialog } from './useDialog';
 
 const props = defineProps<{ entry: DialogEntry }>();
@@ -189,7 +190,7 @@ async function reboot(): Promise<void> {
                         <input v-model="password" class="settings-input" type="password" maxlength="50" :required="passwordMandatory">
                     </label>
                     <p v-if="!includeKeys && !isUnsignedBackup" class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.INCLUDE_KEYS.WARNING_SKIPPED') }}</p>
-                    <p v-else-if="!includeKeys && isUnsignedBackup" class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.PASSWORD.WARNING_NO_PASSWORD') }}</p>
+                    <p v-else-if="!includeKeys && isUnsignedBackup" class="settings-warning-text"><SafeRichText :text="i18n.t('ADMINCONSOLE.CONFIG_BACKUP.PASSWORD.WARNING_NO_PASSWORD')" /></p>
                 </template>
                 <template v-else-if="currentStep === 2">
                     <p>{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.EXPLAIN.VERIFIED') }}</p>

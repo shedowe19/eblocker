@@ -87,6 +87,7 @@ export interface InformationDialogOptions {
     textKeys?: string[];
     textParams?: Record<string, unknown>;
     okKey?: string;
+    richText?: boolean;
 }
 
 export interface PromptDialogOptions {

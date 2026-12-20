@@ -8,6 +8,7 @@ import { settingsContextKey } from '../../context';
 import { formatLocaleDate } from '../../services/utils';
 import type { TrustedAppModule } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
+import SafeRichText from '../SafeRichText.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -230,7 +231,7 @@ onMounted(loadAll);
                     : 'ADMINCONSOLE.SSL_FAILS.SWITCH.RECORDING_DISABLED') }}</span>
             </label>
             <h4>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.RECORDING_TITLE') }}</h4>
-            <p>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.RECORDING_DESCRIPTION') }}</p>
+            <p><SafeRichText :text="i18n.t('ADMINCONSOLE.SSL_FAILS.RECORDING_DESCRIPTION')" /></p>
         </div>
 
         <template v-if="ssl.recordingEnabled">

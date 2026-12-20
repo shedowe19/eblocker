@@ -18,6 +18,7 @@
 import { computed } from 'vue';
 import type { DialogEntry } from '../../dialog';
 import DialogFrame from './DialogFrame.vue';
+import SafeRichText from '../SafeRichText.vue';
 import { useDialog } from './useDialog';
 
 const props = defineProps<{ entry: DialogEntry }>();
@@ -54,6 +55,7 @@ const texts = computed<string[]>(() => {
     }
     return result;
 });
+const richText = computed(() => props.entry.props.richText === true);
 const okLabel = computed(() => i18n.t(props.entry.props.okKey || 'HELP_ICON.BUTTON.CLOSE'));
 </script>
 
@@ -62,7 +64,10 @@ const okLabel = computed(() => i18n.t(props.entry.props.okKey || 'HELP_ICON.BUTT
         <form class="settings-dialog-form" @submit.prevent="resolve(entry, true)">
             <h2 class="settings-dialog-title">{{ title }}</h2>
             <div class="settings-dialog-content">
-                <p v-for="(text, index) in texts" :key="index" class="settings-pre-line">{{ text }}</p>
+                <template v-for="(text, index) in texts" :key="index">
+                    <SafeRichText v-if="richText" tag="p" class="settings-pre-line" :text="text" />
+                    <p v-else class="settings-pre-line">{{ text }}</p>
+                </template>
             </div>
             <div class="settings-dialog-actions">
                 <button type="submit" class="eb-button eb-button-primary">{{ okLabel }}</button>

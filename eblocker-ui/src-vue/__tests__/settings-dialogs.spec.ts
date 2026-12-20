@@ -952,6 +952,11 @@ describe('Settings dialogs', () => {
         const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
         const dialog = await openDialog('configBackupExport', {});
         expect(dialog.wrapper.findAll('input[type="checkbox"]')).toHaveLength(0);
+        const warning = dialog.wrapper.get('.settings-warning-text');
+        expect(warning.find('b').text()).toBe('Warning:');
+        expect(warning.text()).toContain('this password is required to restore the backup later');
+        expect(warning.text()).not.toContain('<b>');
+        expect(warning.text()).not.toContain('</b>');
         await primaryButton(dialog.wrapper).trigger('click');
         expect(dialog.wrapper.text()).toContain('Enter new password');
         const passwordInputs = dialog.wrapper.findAll('input[type="password"]');
@@ -1139,6 +1144,15 @@ describe('Settings dialogs', () => {
         expect(dialog.wrapper.find('input[type="password"]').exists()).toBe(true);
         const checkboxes = dialog.wrapper.findAll('input[type="checkbox"]');
         expect(checkboxes).toHaveLength(2);
+        await checkboxes[0].setValue(false);
+        await settle(5);
+        const noPasswordWarning = dialog.wrapper.get('.settings-warning-text');
+        expect(noPasswordWarning.find('b').text()).toBe('Warning:');
+        expect(noPasswordWarning.text()).toContain('without the password the HTTPS, OpenVPN and license keys are not restored');
+        expect(noPasswordWarning.text()).not.toContain('<b>');
+        expect(noPasswordWarning.text()).not.toContain('</b>');
+        await checkboxes[0].setValue(true);
+        await settle(5);
         const verifyButton = findButton(dialog.wrapper, 'Verify');
         expect(verifyButton.attributes('disabled')).toBeDefined();
         await checkboxes[1].setValue(true);
@@ -1259,6 +1273,9 @@ describe('Settings dialogs', () => {
             })
         });
         const passwords = dialog.wrapper.findAll('input[type="password"]');
+        const warning = dialog.wrapper.get('.settings-warning-text');
+        expect(warning.find('b').text()).toBe('Warning:');
+        expect(warning.text()).not.toContain('<b>');
         await passwords[0].setValue('secret-pass');
         await passwords[1].setValue('secret-pass');
         await primaryButton(dialog.wrapper).trigger('click');
@@ -1272,6 +1289,14 @@ describe('Settings dialogs', () => {
         expect(dialog.wrapper.text()).toContain('Please remove the USB flash drive');
         await vi.advanceTimersByTimeAsync(3000);
         await settle(10);
+        const content = dialog.wrapper.get('.settings-dialog-content');
+        expect(content.text()).toContain('In order to transfer the settings to a new eBlockerOS image');
+        expect(content.html()).not.toContain('&lt;');
+        expect(content.text()).not.toContain('<p>');
+        expect(content.text()).not.toContain('<ol>');
+        expect(content.text()).not.toContain('<li>');
+        expect(content.findAll('p').length).toBeGreaterThanOrEqual(1);
+        expect(content.findAll('ol li')).toHaveLength(5);
         const okButton = findButton(dialog.wrapper, 'OK');
         await okButton.trigger('click');
         expect((await dialog.result).ok).toBe(true);
@@ -1391,6 +1416,11 @@ describe('Settings dialogs', () => {
         tor.wrapper.unmount();
 
         const start = await openDialog('updateStartConfirm', {});
+        const updateText = start.wrapper.get('.settings-dialog-content');
+        expect(updateText.find('b').text()).toBe('30 minutes');
+        expect(updateText.text()).toContain('The update process can take up to 30 minutes.');
+        expect(updateText.text()).not.toContain('<b>');
+        expect(updateText.text()).not.toContain('</b>');
         await start.wrapper.get('form').trigger('submit');
         expect(await start.result).toEqual({ ok: true, value: true });
         start.wrapper.unmount();

@@ -10,6 +10,7 @@ import {
     type RestoreBackupCredentials
 } from '../../services/system';
 import WizardFrame from '../WizardFrame.vue';
+import SafeRichText from '../SafeRichText.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -205,7 +206,7 @@ onMounted(() => {
                     <input v-model="password" class="settings-input" type="password" maxlength="50" :required="passwordRequired || includeKeys">
                 </label>
                 <p v-if="!includeKeys && !legacyWarning" class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.INCLUDE_KEYS.WARNING_SKIPPED') }}</p>
-                <p v-else-if="!includeKeys && legacyWarning" class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.PASSWORD.WARNING_NO_PASSWORD') }}</p>
+                <p v-else-if="!includeKeys && legacyWarning" class="settings-warning-text"><SafeRichText :text="i18n.t('ADMINCONSOLE.CONFIG_BACKUP.PASSWORD.WARNING_NO_PASSWORD')" /></p>
                 <p v-if="error" class="settings-field-error" role="alert">{{ error }}</p>
                 <div class="settings-wizard-actions">
                     <button type="button" class="eb-button eb-button-secondary" :disabled="verifying" @click="cancel">

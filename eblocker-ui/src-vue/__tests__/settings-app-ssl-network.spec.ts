@@ -88,6 +88,14 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         const switches = () => wrapper!.findAll('.settings-ssl-view input[type="checkbox"]');
         expect((switches()[0].element as HTMLInputElement).checked).toBe(false);
         expect(wrapper!.find('.settings-ssl-view').text()).toContain('HTTPS support deactivated');
+        const disabledView = wrapper!.find('.settings-ssl-view');
+        expect(disabledView.text()).not.toContain('<br');
+        expect(disabledView.text()).not.toContain('<a');
+        expect(disabledView.find('.settings-muted br').exists()).toBe(true);
+        const docsLink = disabledView.get('a[href="https://eblocker.org/docs/which-functions-require-the-activation-of-https-ssl/"]');
+        expect(docsLink.text()).toBe('advanced functions of the eBlocker');
+        expect(docsLink.attributes('target')).toBe('_blank');
+        expect(docsLink.attributes('rel')).toBe('noopener noreferrer');
 
         // Enabling opens the SSL wizard; existing certificates can be enabled directly.
         await switches()[0].setValue(true);
@@ -106,6 +114,15 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         await settleSettings();
         expect(mock.find('POST', '/api/adminconsole/ata/status')[0].body).toBe(true);
         expect((switches()[1].element as HTMLInputElement).checked).toBe(true);
+        await nextTick();
+        const enabledView = wrapper!.find('.settings-ssl-view');
+        expect(enabledView.text()).not.toContain('<b>');
+        expect(enabledView.text()).not.toContain('<ol>');
+        expect(enabledView.findAll('.settings-info-list b')).toHaveLength(4);
+        const trustedDomainsLink = enabledView.get('a[href="#!/https/trustedapps/9997"]');
+        expect(trustedDomainsLink.text()).toBe('Review the trusted domains');
+        expect(trustedDomainsLink.attributes('target')).toBeUndefined();
+        expect(enabledView.text()).toContain('added by Auto Trust App');
 
         // Disabling with an active pattern-blocker/controlbar device shows an information dialog.
         await switches()[0].setValue(false);
@@ -151,6 +168,13 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
             'PUT /api/adminconsole/trustedapps/enable': (request: any) => ({ body: request.body })
         };
         const mock = await start('#!/https/fails', routes, { devices });
+        const failsView = wrapper!.find('.settings-ssl-fails');
+        const recordingDescription = failsView.get('.config-frame p');
+        expect(recordingDescription.text()).toContain('Sometimes, apps or websites do not function correctly');
+        expect(recordingDescription.text()).not.toContain('<br');
+        expect(recordingDescription.findAll('br').length).toBeGreaterThanOrEqual(3);
+        expect(failsView.text()).not.toContain('<br');
+        expect(failsView.text()).not.toContain('<p>');
         expect(wrapper!.find('.settings-ssl-fails').text()).toContain('App Five');
         expect(wrapper!.find('.settings-ssl-fails').text()).toContain('a.com');
         expect(wrapper!.find('.settings-ssl-fails').text()).toContain('b.com');

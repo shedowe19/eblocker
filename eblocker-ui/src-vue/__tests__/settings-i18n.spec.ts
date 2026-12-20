@@ -16,11 +16,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { createI18n, formatMessage, translateMessage } from '../shared/i18n';
 import { settingsMessages } from '../shared/i18n/locales';
 import SafeRichText from '../settings/components/SafeRichText.vue';
 import HelpIcon from '../settings/components/HelpIcon.vue';
 import HelpInline from '../settings/components/HelpInline.vue';
+import DialogHost from '../settings/components/DialogHost.vue';
 import { settingsContextKey, type SettingsContext } from '../settings/context';
 import { DialogController, DialogService } from '../settings/dialog';
 import { helpContent } from '../settings/helpContent';
@@ -105,6 +107,7 @@ describe('Settings i18n, safe rich text and static content', () => {
                 text: 'Hello <b>bold</b> <strong>strong</strong> <i>italic</i><br><a href="https://example.org" onclick="evil()">link</a>' +
                     '<script>window.__evil = true</script><img src=x onerror="window.__evil=true">' +
                     '<a href="javascript:alert(1)">bad</a><a href="/local">local</a>' +
+                    '<a href="#!/https/trustedapps/9997" target="_blank">hash</a>' +
                     '<ol start="3"><li>third</li></ol>'
             }
         });
@@ -119,11 +122,16 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(wrapper.html()).not.toContain('onerror');
         expect(wrapper.html()).not.toContain('javascript:');
         const links = wrapper.findAll('a');
-        expect(links).toHaveLength(2);
+        expect(links).toHaveLength(3);
         expect(links[0].attributes('href')).toBe('https://example.org');
         expect(links[0].attributes('target')).toBe('_blank');
         expect(links[0].attributes('rel')).toBe('noopener noreferrer');
         expect(links[1].attributes('href')).toBe('/local');
+        expect(links[1].attributes('target')).toBe('_blank');
+        expect(links[1].attributes('rel')).toBe('noopener noreferrer');
+        expect(links[2].attributes('href')).toBe('#!/https/trustedapps/9997');
+        expect(links[2].attributes('target')).toBeUndefined();
+        expect(links[2].attributes('rel')).toBeUndefined();
         expect(wrapper.find('ol').attributes('start')).toBe('3');
         expect(wrapper.text()).toContain('bad');
 
@@ -136,7 +144,58 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(amp.text()).toBe('A & B < C');
     });
 
-    it('filters missing legacy help keys and opens valid help dialogs', async () => {
+    it('renders rich-text information dialogs only when opted in', async () => {
+        const i18n = createI18n(settingsMessages, 'en');
+        const dialog = new DialogController();
+        const dialogService = new DialogService(dialog);
+        const ctx = { i18n, dialog, dialogService } as unknown as SettingsContext;
+        const host = mount(DialogHost, {
+            global: { provide: { [settingsContextKey]: ctx } }
+        });
+
+        const rich = dialogService.information({
+            titleText: 'Rich help',
+            textKeys: [
+                'HELP_ICON.MOBILE.OVERVIEW.P2',
+                'HELP_ICON.FILTER.STATUS.OVERVIEW.P3',
+                'ADMINCONSOLE.SSL_STATUS.LABEL_TEXT_OFF'
+            ],
+            richText: true
+        });
+        await nextTick();
+        await nextTick();
+        const richText = host.find('.settings-dialog-content').text();
+        expect(host.find('.settings-dialog-content b').text()).toBe('settings');
+        expect(richText).not.toContain('<b>');
+        expect(richText).not.toContain('</b>');
+        expect(richText).not.toContain('<a');
+        expect(richText).not.toContain('<br');
+        const helpLink = host.find('.settings-dialog-content a[href="https://eBlocker.org/docs/easylist-format"]');
+        expect(helpLink.exists()).toBe(true);
+        expect(helpLink.attributes('target')).toBe('_blank');
+        expect(helpLink.attributes('rel')).toBe('noopener noreferrer');
+        expect(host.findAll('.settings-dialog-content br').length).toBeGreaterThanOrEqual(1);
+        expect(host.find('.settings-dialog-content a[href^="https://eblocker.org/docs/which-functions"]').exists()).toBe(true);
+        dialog.cancelAll();
+        await expect(rich).rejects.toBe('cancel');
+        await nextTick();
+        expect(host.find('.settings-dialog').exists()).toBe(false);
+
+        const plain = dialogService.information({
+            titleText: 'Plain help',
+            textKeys: ['HELP_ICON.MOBILE.OVERVIEW.P2']
+        });
+        await nextTick();
+        await nextTick();
+        const plainText = host.find('.settings-dialog-content').text();
+        expect(host.find('.settings-dialog-content b').exists()).toBe(false);
+        expect(plainText).toContain('<b>settings</b>');
+        dialog.cancelAll();
+        await expect(plain).rejects.toBe('cancel');
+        host.unmount();
+    });
+
+    it('filters missing legacy help keys and opens valid rich-text help dialogs', async () => {
         const i18n = createI18n(settingsMessages, 'en');
         const dialog = new DialogController();
         const dialogService = new DialogService(dialog);
@@ -152,6 +211,7 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(Array.isArray(props.textKeys)).toBe(true);
         expect(props.textKeys).not.toContain('HELP_ICON.SYSTEM.DIAGNOSTICS.OVERVIEW.P2');
         expect(props.textKeys.every((key: string) => i18n.has(key))).toBe(true);
+        expect(props.richText).toBe(true);
         dialog.cancelAll();
 
         const inline = mount(HelpInline, {
@@ -161,6 +221,7 @@ describe('Settings i18n, safe rich text and static content', () => {
         await inline.get('button').trigger('click');
         expect(dialog.entries).toHaveLength(1);
         expect(dialog.entries[0].props.textKeys.every((key: string) => i18n.has(key))).toBe(true);
+        expect(dialog.entries[0].props.richText).toBe(true);
     });
 
     it('ships generated help and open source license data', () => {

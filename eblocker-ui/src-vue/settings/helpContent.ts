@@ -16,8 +16,9 @@
  */
 
 /*
- * Translation keys of the legacy help templates. Rendered as plain text to
- * avoid any unsafe HTML injection while preserving the help content.
+ * Translation keys of the legacy help templates. The help dialogs enable the
+ * opt-in richText mode, which renders whitelisted formatting tags through
+ * SafeRichText (Vue VNodes, never v-html) while discarding unsafe markup.
  */
 export interface HelpContent { titleKey?: string; keys: string[]; }
 

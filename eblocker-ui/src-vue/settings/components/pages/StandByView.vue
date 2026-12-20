@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
+import SafeRichText from '../SafeRichText.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -132,7 +133,7 @@ onBeforeUnmount(() => {
         </header>
         <div class="settings-card-content">
             <template v-if="exeState === 'DOWN' || exeState === ''">
-                <p v-if="isReboot && !showRebootHint">{{ i18n.t('ADMINCONSOLE.STAND_BY.CARD.DOWN.WAIT') }}</p>
+                <p v-if="isReboot && !showRebootHint"><SafeRichText :text="i18n.t('ADMINCONSOLE.STAND_BY.CARD.DOWN.WAIT')" /></p>
                 <p v-else-if="isReboot && showRebootHint && countdown > 0">
                     {{ i18n.t('ADMINCONSOLE.STAND_BY.CARD.DOWN.WAIT_LONGER', { sec: countdown }) }}
                 </p>
