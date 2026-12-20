@@ -100,7 +100,7 @@ Units shipped by this repository **[verified]** (under
 
 | Unit | User | Purpose |
 | --- | --- | --- |
-| `icapserver.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-icapserver.sh` (Java, `ExitOnOutOfMemoryError`, heap 500 MB base scaled with RAM); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
+| `icapserver.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-icapserver.sh` (Java, `ExitOnOutOfMemoryError`, JVM heap sized dynamically from system RAM and the total pattern-list size: `max(512 MB, 400 MB + 80 MB per MB of *.txt lists)`, capped at 60% of RAM with a warning, e.g. 2000 MB for the ~20 MB full public list set on a 4 GB system); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
 | `certvalidator.service` | `certvalidatord` | Runs `/opt/eblocker-network/certificate-validator/bin/certificate-validator.sh` (`-Xmx250m`); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
 | `eblocker-reset.service` | root | Oneshot: USB recovery/factory-reset/status logic via `eblocker-reset.sh`. |
 | `eblocker-updater.service` | root | Runs Debian update install script; `OnSuccess=eblocker-reboot.service`. |

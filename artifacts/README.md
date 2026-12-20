@@ -1,6 +1,6 @@
 # VM image artifacts
 
-The final distributable VM image `4.1.2.20261219185039` is **not committed
+The final distributable VM image `4.1.2.20261220014119` is **not committed
 to git** (1.3–3.2 GiB binaries). It lives in:
 
 * `/var/lib/eblocker-vm/images/` (qcow2, VDI, VMDK and `SHA256SUMS`), and
@@ -10,9 +10,9 @@ Checksums (`SHA256SUMS`):
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| `eblocker-vm-4.1.2.20261219185039-amd64.qcow2` | 1,347,682,304 B (1.26 GiB) | `ac523db35aa1a2086d6c9dee7516ea1b00ff311cd515aaeb9aea5058d9458d72` |
-| `eblocker-vm-4.1.2.20261219185039-amd64.vdi` | 3,024,130,560 B (2.82 GiB) | `5bfe815083498bfeb19ee60d8797505c4a8ea1ec793ac992eb4febf8caf432fc` |
-| `eblocker-vm-4.1.2.20261219185039-amd64.vmdk` | 1,316,190,720 B (1.23 GiB) | `605137f95e21b24fa730285ad2807913f7c27240ff38391df4de680c82efcb97` |
+| `eblocker-vm-4.1.2.20261220014119-amd64.qcow2` | 1,538,967,552 B (1.43 GiB) | `47d5c95a0c018a53a8a74906ff893a8c86d6b01c6bd7c0867484d7bc44470638` |
+| `eblocker-vm-4.1.2.20261220014119-amd64.vdi` | 3,419,443,712 B (3.18 GiB) | `aac080ec24bea222d9c61eb671c22520043b5c56e8f8905cdb9d86da577a823a` |
+| `eblocker-vm-4.1.2.20261220014119-amd64.vmdk` | 1,507,139,584 B (1.40 GiB) | `744176632e095352d92e0b10dd645395bdbfbe73c83b45bec669939c83070b79` |
 
 Rebuild with `tools/vm/build-vm-image.sh` (see `docs/VM_IMAGE.md`).
 Virtual disk size is 9 GiB; all formats pass `qemu-img check` and

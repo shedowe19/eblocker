@@ -48,11 +48,11 @@ PhishTank. No API-key or paid list providers are configured anymore: the
 proprietary BPjM, MalwarePatrol and URLhaus integrations were removed from the
 active build and package.
 
-Verified on VM 106 and the rebuilt VM image before this list refresh (see
-`docs/VM_IMAGE.md`, `docs/APT_SERVER.md`, `evidence/proxmox-vm-106/`):
-ads/trackers HTTP/HTTPS pattern blocking, Plug&Play DNS blocking,
-parental-control DNS blocking, video filter present (3,621 domains, ID 7),
-automatic `eblocker-lists` upgrade in an automatic update window, and >20 MB
-filter-cache reload after the eblocker-crypto 2.9.8 fix. The refreshed lists
-are validated by the fresh package build and the `eblocker-lists` unit tests,
-not on a VM during this change.
+Verified on fresh 4 GB VM overlays and VM 106 with the final package
+(`4.1.2.20261220014119` / lists `3.1.0~daily+20261220014211`; evidence under
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261220014119/`):
+HaGeZi Multi PRO + TIF Mini pattern blocking, Plug&Play DNS blocking via
+HaGeZi PRO onlydomains and Disconnect.me, parental/malware DNS lists,
+malware URL/IP feeds active on first boot (M1 fix), no D1 overblocking,
+APT via local CA and ZeroSSL, and memory stability with the dynamic
+`-Xmx1920m` heap on 4 GB (0 OOM; 2 GB is insufficient for the full set).

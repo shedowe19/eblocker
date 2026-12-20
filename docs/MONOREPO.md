@@ -101,26 +101,28 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ## Current release state
 
-* App packages: `4.1.2.20261219185039` (icapserver, ui, baseconfig,
+* App packages: `4.1.2.20261220014119` (icapserver, ui, baseconfig,
   certificate-validator) built with `eblocker-crypto 2.9.8` and the upgraded
   backend/UI dependency stack (JUnit 6.1.3, Jakarta JAXB 4.0.10/JAX-WS 4.0.5,
   Syntaxe 1.0, MockServer 9.4.1, TypeScript 7.1.2, @types/node 26.6.12,
   playwright-core 1.66.1, Vue 3.5.48).
-* Lists package: `eblocker-lists 3.1.0~daily+20261219185451` (later replaced
-  by the free-lists build). Public EasyList/EasyPrivacy/EasyList
-  Germany/Cookie/DDG/uBO plus free AdGuard Base/German/Annoyances, uBlock
-  Badware/Privacy and Peter Lowe pattern lists; free domain lists from HaGeZi
-  (ads popups, NSFW, gambling, anti-piracy, threat-intelligence mini),
-  Phishing Army, BlocklistProject, Spam404, Disconnect.me; PhishTank and free
-  OpenPhish/Threat-Intel malware URL feeds; intermediate CAs and scriptlets.
-  API-key filters (BPjM, MalwarePatrol, URLhaus) were removed; 14 builtin
-  domain list metadata entries).
-* VM image: `eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}`,
+* Lists package: `eblocker-lists 3.1.0~daily+20261220014211`. Public
+  EasyList/EasyPrivacy/EasyList Germany/Cookie/DDG/uBO plus free AdGuard
+  Base/German/Annoyances and uBlock Badware/Privacy pattern lists; HaGeZi
+  Multi PRO + TIF Mini adblock pattern lists; free domain lists from HaGeZi
+  (Multi PRO in ads/trackers, NSFW, gambling mini, anti-piracy,
+  threat-intelligence mini), Phishing Army, BlocklistProject, Spam404,
+  Disconnect.me; PhishTank and free OpenPhish/Threat-Intel malware URL feeds;
+  intermediate CAs and scriptlets. Stale justdomains/umbrella lists, the
+  separate pop-up-ads list and Peter Lowe's list were removed; API-key filters
+  (BPjM, MalwarePatrol, URLhaus) remain removed; 14 builtin domain list
+  metadata entries.
+* VM image: `eblocker-vm-4.1.2.20261220014119-amd64.{qcow2,vdi,vmdk}`,
   checksums in `artifacts/SHA256SUMS`; verification summary in
   `docs/VM_LATEST_BUILD_VERIFICATION.md`.
 * Proxmox VM 106: `eblocker-vm` on `intern1`, `10.0.17.90/24`, gw
-  `10.0.17.254`; updated via the UI updater to build `4.1.2.20261219185039`
-  and lists `3.1.0~daily+20261219185451`; HTTPS/SSL enabled; APT
+  `10.0.17.254`; updated via the UI updater to build `4.1.2.20261220014119`
+  and lists `3.1.0~daily+20261220014211`; HTTPS/SSL enabled; APT
   `https://10.0.17.138/eblocker`; automatic updates 02:30–04:30; GitHub
   release sync cron every 15 minutes on the APT host (local list refresh cron
   removed).

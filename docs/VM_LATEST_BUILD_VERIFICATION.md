@@ -1,125 +1,198 @@
-# eBlocker VM Latest Build Verification (`4.1.2.20261219185039`)
+# eBlocker VM Latest Build Verification (`4.1.2.20261220014119`)
 
-Date: 2026-12-19. This document summarizes the verification of the latest
-dependency-upgraded build and the rebuilt distributable VM image.
+Date: 2026-12-20. This document summarizes verification of the final build
+with the free filter lists (including HaGeZi Multi PRO/TIF Mini), dynamic
+icapserver heap sizing, the D1/M1 fixes and the rebuilt distributable VM image.
 
 ## Build and artifacts
 
 | Item | Value |
 | --- | --- |
-| Main/backend/UI packages | `4.1.2.20261219185039` (icapserver, ui, baseconfig, certificate-validator) |
-| Lists package | `eblocker-lists 3.1.0~daily+20261219185451` |
+| Main/backend/UI packages | `4.1.2.20261220014119` (icapserver, ui, baseconfig, certificate-validator) |
+| Lists package | `eblocker-lists 3.1.0~daily+20261220014211` (15 list sources, 14 builtin domain-list metadata entries) |
 | Cryptography | `eblocker-crypto 2.9.8` (Jackson 20 MB cache fix) |
 | External packages | `eblocker-squid 7.2-2`, `eblocker-squid-common 7.2-2`, `eblocker-coredns 0.9-3`, `eblocker-network-tools 2.4.4` |
-| Git commit (main) | `42f06eb` (`deps: upgrade backend and UI majors to latest stable`), release workflow run `50525794651`, verify run `50525792766` |
-| APT repository | `https://10.0.17.138/eblocker` synchronized from GitHub release `v4.1.2`, signature verified, 9 packages |
-| VM image (qcow2) | `eblocker-vm-4.1.2.20261219185039-amd64.qcow2`, 1,347,682,304 B, SHA-256 `ac523db35aa1a2086d6c9dee7516ea1b00ff311cd515aaeb9aea5058d9458d72` |
-| VM image (VDI) | 3,024,130,560 B, SHA-256 `5bfe815083498bfeb19ee60d8797505c4a8ea1ec793ac992eb4febf8caf432fc` |
-| VM image (VMDK) | 1,316,190,720 B, SHA-256 `605137f95e21b24fa730285ad2807913f7c27240ff38391df4de680c82efcb97` |
+| Git tag / source commit | `v4.1.2` -> `66a65f1` (`fix(malware): do not consume initial filter load before init`) |
+| GitHub runs | `Verify` `50565452082` green; `Release packages` `50566106812` green; release `v4.1.2` updated (9 `.deb` assets + `SHA256SUMS`) |
+| APT repository | `https://10.0.17.138/eblocker` synchronized from GitHub release `v4.1.2`; local CA and ZeroSSL (`https://apt-eblocker.clawsucht.eu/eblocker`, `--resolve` and public DNS) return HTTP 200 / `ssl_verify=0` |
+| VM image (qcow2) | `eblocker-vm-4.1.2.20261220014119-amd64.qcow2`, 1,538,967,552 B (1.43 GiB), SHA-256 `47d5c95a0c018a53a8a74906ff893a8c86d6b01c6bd7c0867484d7bc44470638` |
+| VM image (VDI) | 3,419,443,712 B (3.18 GiB), SHA-256 `aac080ec24bea222d9c61eb671c22520043b5c56e8f8905cdb9d86da577a823a` |
+| VM image (VMDK) | 1,507,139,584 B (1.40 GiB), SHA-256 `744176632e095352d92e0b10dd645395bdbfbe73c83b45bec669939c83070b79` |
 
 Artifact checks: `sha256sum -c SHA256SUMS` and `qemu-img check` pass for all
 three formats; 9 GiB virtual disk, standalone images with no backing file.
-Artifacts are in `/var/lib/eblocker-vm/images/` and the latest qcow2 plus
-`SHA256SUMS` is copied to the chat context folder; `artifacts/SHA256SUMS`
-matches.
+Artifacts are in `/var/lib/eblocker-vm/images/`; the latest qcow2 and
+`SHA256SUMS` are copied to the chat context folder; `artifacts/SHA256SUMS`
+matches. Only the base image, latest build and `SHA256SUMS` are kept in the
+images directory.
 
-## Dependency upgrade (all to latest stable)
+## Changes verified in this final build
 
-* Backend: JUnit Jupiter 6.1.3, `jaxb-impl` 4.0.10 and `jaxws-ri` 4.0.5
-  (Jakarta; `javax.xml.ws.Holder` migrated to `jakarta.xml.ws.Holder` in 9
-  tests, `jakarta.xml.ws-api` 4.0.3 test dependency), MockServer 9.4.1,
-  Syntaxe 1.0, `plexus-utils` 4.3.0, `sonar-maven-plugin` 5.9.0.7382,
-  `maven-project-info-reports-plugin` 3.9.0, Netty 4.2.22.Final with aligned
-  `netty-tcnative` 2.0.87.Final classifiers.
-* UI: Vue 3.5.48, `@types/node` 26.6.12, `playwright-core` 1.66.1,
-  TypeScript 7.1.2 (`@typescript/native`) with the TypeScript 6.0.2 API
-  package (`npm:@typescript/typescript6`) required by `vue-tsc` 3.4.3;
-  `npm outdated` empty, `npm audit` 0 vulnerabilities.
-* Local checks: `mvn verify` 2315 backend tests + 73 certificate-validator
-  tests, UI 462 Vitest tests, typecheck + build of all five SPAs,
-  `eblocker-lists` compiles against icapserver 4.1.2.
-* GitHub Actions: `Verify` run `50525792766` green (9m11s); `Release packages`
-  run `50525794651` green, updated `v4.1.2` release (9 `.deb` assets +
-  `SHA256SUMS`, old assets replaced, release marked latest); APT sync cron
-  picked it up.
+* **Filter lists (free public sources only):**
+  * Pattern lists (15 `lists-source` files): EasyList, EasyList Germany,
+    EasyPrivacy, EasyList Cookie, DuckDuckGo Tracker Radar, uBlock Origin
+    filters, AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy,
+    **HaGeZi Multi PRO** (`adblock/pro.txt`, 235,866 rules) and **HaGeZi
+    TIF Mini** (`adblock/tif.mini.txt`, 125,820 rules) as eBlocker-ready
+    adblock lists (group id 3 v4 / id 7 v3), plus eBlocker CSV rules.
+  * DNS/domain lists (id 8 ads / id 9 trackers): **HaGeZi Multi PRO**
+    `wildcard/pro-onlydomains.txt` (all-in-one, deduplicated in the combined
+    top-level bloom filter; metadata Ads 226,814 / Trackers 224,449), plus
+    Disconnect.me Advertising/Analytics/Fingerprinting/Cryptomining/Social,
+    UT Capitole publicite and eBlocker local blacklists. Stale static
+    lists were removed: justdomains EasyList/EasyPrivacy (last updated
+    2022-10-03), legacy umbrella EasyList/Germany/EasyPrivacy snapshots,
+    the separate pop-up-ads domain list (99.6% contained in Multi PRO) and
+    Peter Lowe's pattern list (82% covered by Multi PRO).
+  * Parental/malware DNS: HaGeZi NSFW (id 5), Gambling mini (id 2),
+    Anti-Piracy (id 11), TIF Mini (id 15), Phishing Army, BlocklistProject
+    Phishing/Scam, Spam404 and UT Capitole; metadata IDs `[0,2..13,15]`
+    (14 entries, no BPjM). Malware metadata 449,716; top-level bloom 231,718.
+  * Malware URL/IP feeds: OpenPhish community feed, DigitalSide Threat-Intel
+    latest URLs and PhishTank (`Phishing: <brand/Other>` labels); final
+    `malware-urls.json` 78,337 entries (`Phishing: Other` 37,327,
+    `Malware: Threat-Intel` 36,990, `Phishing: OpenPhish` 298, other brand
+    labels), `malware-ip-ports.json` 21,404 IPs / 22,748 ipset entries.
+* **D1 fix (pattern overblocking):** unsupported EasyList modifiers
+  (`ipaddress=`, `to=`, `denyallow=`, `header=`, `method=`, unknown `=`),
+  global `*$document` rules and empty/whitespace lines are rejected by the
+  normalizer/parser/validator. After >120 s of async learning, `example.com`,
+  `example.org`, `neverssl.com` and fresh domains remain unblocked; real
+  badware (`flexytalk.net`, `allegro.00123192s.casa`, `etcher.net` toggle)
+  is blocked by group 7 as `EBLKR_BLOCKED_MALWARE`. EASYLIST builtin groups
+  were version-bumped (id 0 v2, 3 v4, 4 v3, 5 v2, 6 v3, 7 v3).
+* **M1 fix (first-boot malware filter):** `MalwareFilterService` ignores
+  scheduler `checkUpdate()` calls before `@SubSystemInit` has loaded the
+  enabled flag/created ipsets and serializes init/update/enable. On the first
+  boot without any toggle, `ipset malware` has 22,748 entries and OpenPhish/
+  Threat-Intel URLs are blocked over HTTP and HTTPS with the correct labels;
+  active immediately after reboot.
+* **Dynamic JVM heap (RAM + filter lists):**
+  `/opt/eblocker-icap/bin/eblocker-icapserver.sh` reads `MemTotal` from
+  `/proc/meminfo` and sums `*.txt` in `/opt/eblocker-icap/conf/easylist`:
+  `heap = clamp(400 MB + 80 MB * ceil(list_bytes/MiB), 512 MB, 60% RAM)` with
+  a warning when RAM-capped. For the final ~19.9 MB list set on a 4 GB VM it
+  selects `-Xmx1920m` (older builds used 500 MB on 2 GB / 981 MB on 4 GB).
+  `IcapserverMemorySettingsTest` covers 2/4/8 GB, small/large lists,
+  fallbacks and `sh -n`.
+* **List download retry:** transient HTTP 404/408/429/5xx responses are
+  retried up to four attempts with no-cache headers (fixes a transient
+  PhishTank 404 in release builds); 401/403 fail immediately.
+* **Product polish:** factory reset writes a minimal valid `squid.conf`
+  (clean first Squid start after reset), missing `updates-failed` log is
+  silent (`grep -s`, exit 2), missing Redis snapshot is skipped without
+  error, absent BPjM list logs at debug, and `MobileConnectionCheckTaskTest`
+  awaits Netty shutdown.
+
+## Memory check (4 GB RAM / dynamic heap)
+
+Measured on fresh disposable clones of the final qcow2 with `MEMORY_MB=4096`
+and on VM 106 (4 GB). The 2 GiB harness default is **insufficient** for the
+full HaGeZi pattern set (Java heap OOM at 500 MB, kernel OOM at 1400 MB, and
+OOM at 4096 MiB with the old 981 MB heap); **4 GB RAM is required**.
+
+| Measurement | UI run (`ui-20014119`) | Network run (`net-20014119`) | VM 106 | Tryout VM |
+| --- | ---: | ---: | ---: | ---: |
+| JVM heap | `-Xmx1920m` | `-Xmx1920m` | `-Xmx1920m` | `-Xmx1920m` |
+| First boot FilterManager/init | 36.9 s | 45.8 s | 4.7 s (warm cache) | first boot |
+| First boot idle RSS / VmHWM | 1,546,468 kB | 1,890,672 kB | 2,258,980 kB | 1,830,208 kB |
+| Peak RSS / VmHWM under load | 2,177,272 kB | 2,216,824 kB | — | — |
+| Min `MemAvailable` under load | 1,245 MB | 1,103 MB | 1,105 MB | 1,582 MB |
+| Java OOM / kernel OOM / NRestarts | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| After reboot idle RSS | 1,656,496 kB | 1,510,952 kB | — | — |
+
+Lifecycle run detail (14 checkpoints across resets/reboots): max VmRSS/VmHWM
+2,155,744 kB (2,105 MiB), min MemAvailable 1,216 MiB, 0 OOM/NRestarts;
+FilterManager/init 189 s on the slowest first boot under host load and
+~110–131 s on later boots (5.6 s warm cache restart).
+Network run detail: first-boot RSS/HWM 1,890,672 kB, available 1,477 MB; under
+pattern/HTTPS/DNS/parental/reboot load peak RSS/VmHWM 2,216,824 / 2,216,828 kB
+(2,165 MiB), cgroup peak 3,097,993,216 B (2,955 MiB), min MemAvailable
+1,103 MiB; after reboot idle 1,510,952 kB / 1,862 MB available, after load
+2,197,944 kB / 1,146 MB available. Full evidence:
+`.../new-build-4.1.2.20261220014119/{ui,network}/memory-check.{json,txt}`.
 
 ## Test evidence
 
-Root: `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261219185039/`.
+Root: `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261220014119/`.
 
-### A. First boot, UI, Playwright, visual and reboots (`ui/`)
+### A. First boot, UI, Playwright, E2E and reboots (`ui/`, 4 GB clone)
 
-Fresh disposable overlay from the qcow2 image, QGA-controlled, 2 vCPU/2 GiB,
-with guest relay so `X-Forwarded-For` is trusted from loopback.
-
-| Area | Result |
-| --- | --- |
-| First boot / packages / security | **21/21 checks PASS**: HTTP `/settings/` and `/setup/` 200; systemd running, 0 failed units; core start-up complete; all 4 app packages `4.1.2.20261219185039`, `eblocker-lists 3.1.0~daily+20261219185451`; no sshd/cloud-init/netplan, root locked, key permissions correct; local FAMLFT license (`setupRequired=false`, `localMode=true`); 15 filter lists, `listsPacketVersion=20261219185451`; SSL initially off; APT `10.0.17.138` with local CA, `apt-get update` OK; `libexpat1 2.5.0-1+deb12u6`, no pending upgrades. |
-| SSL / HTTPS | SSL and certificates enabled; all 5 SPAs return 200 over HTTPS with SNI `eblocker.box`; HTTP serves 200 directly; Root CA API and certificate file match; TLS SAN includes `IP:10.0.2.15`, `eblocker.box`, controlbar/dnscheck names. IP-literal HTTPS returns expected Jetty `400 Invalid SNI` (not in SAN). |
-| Playwright E2E (`eblocker-ui/e2e`) | **20 pass, 0 fail, 1 skip** — identical on three runs (initial, after reboot 1, after reboot 2). The skip is by design: stale-`tv` revocation test requires epoch > 0; fresh image epoch is 0. Console/page/HTTP errors: 0. |
-| Navigation (38 routes) | **38/38 HTTP 200**, 0 console/page/HTTP/request errors, 0 overflow. One allowed hash redirect: `#!/anonymization/vpn/details` → `#!/anonymization/vpn`. |
-| Admin / functional / license | `ui-functional` 5/6; the single miss is a fixed 5 s wait in the generic script while CHECK NOW takes ~10 s; a polled re-check passes cleanly (`No updates available`, `updatesAvailable=false`, `updateablePackages=[]`), audio/console errors 0. License page EN/DE PASS (local license active, product FAMLFT, features WOL/BAS/PRO/FAM, no activation/upsell controls). Controlbar pause/resume PASS (`paused=true/enabled=false` → STOP PAUSE → `paused=false/enabled=true`), device flags restored. |
-| Visual matrix | **48/48 targets ok** (5 SPAs + admin pages × desktop/mobile × HTTP/HTTPS), 0 console/CSP/page/HTTP/request errors, 0 overflow, 0 broken images, 0 clipped text; 138 baseline screenshots + total 224 PNGs. |
-| Blocked pages / iframe / pause | Blocked pages **12/12**, iframe checks **80/80**, pause **top-level 3/3** and **cross-site 2/2**, all with 0 console errors; test device state restored. |
-| Update page / lists | UI shows `Blocker Lists Version 2026-12-19-18-54-51` matching API `20261219185451`; CHECK NOW completes with "No updates available" (image equals APT state); automatic updates active. |
-| Reboot persistence | Two real reboots: boot ID changed each time; HTTP 200 after 28.5 s / 24.5 s, HTTPS after 44.8 s / 37.1 s, core ready 45.0 s / 37.4 s (incl. relay restart); 0 failed units, 0 `failed to load` cache errors; SSL/CA, license, device, settings, filter lists unchanged; E2E repeated 20 pass/0 fail/1 skip after each boot. |
-
-### B. Network and filtering (`network/`)
-
-Isolated bridge/tap + client network namespace; client recognized as device in
-automatic mode; test user/profile/device/custom filters cleaned up afterwards.
+Fresh disposable overlay, QGA-controlled, 2 vCPU / 4 GiB.
 
 | Area | Result |
 | --- | --- |
-| System / lists / APT | PASS: packages as above, crypto 2.9.8 jar only, 0 failed units, lists 161 MB + 8 EasyList files + 146 MB cache, 15 filter lists, `listsPacketVersion=20261219185451`, malware ipset 5 entries, 0 `missing filter resource` / `failed to load`; APT update via `10.0.17.138` OK, dist-upgrade simulation empty. |
-| DNS Plug & Play | PASS for listed ad/tracker domains (`doubleclick.net`, `google-analytics.com`, `googletagmanager.com` → `169.254.93.109`), `example.com` real A records. Note: `trackersimulator.org` is not in the Plug&Play DNS ad/tracker list and pattern filters are disabled in Plug&Play mode, so it resolves normally in Plug&Play; it is blocked in SSL/Advanced mode. |
-| Transparent HTTP/HTTPS | PASS: ad/tracker domains return eBlocker block placeholders (`EBLKR_BLOCKED_ADS_TRACKERS`), `example.com` real 200; HTTPS with eBlocker CA works, blocks `trackersimulator.org` via placeholder, `example.com` 200 original. Note: top-level `https://google-analytics.com/` returns its real 301 in Advanced/SSL mode because EasyPrivacy only blocks its script/xhr subresources (list semantics, not a regression); `www.google-analytics.com/analytics.js` is blocked. |
-| EasyList/EasyPrivacy/Cookie/uBO + custom | PASS: EasyList/EasyPrivacy representative domains blocked, `example.com` allowed; cookie/uBO content filters are disabled by default and worked when temporarily enabled; custom-domain filter blocks DNS + HTTP/HTTPS and is removed cleanly. |
-| Parental control + Video ID 7 | PASS: temporary profile (blacklists 5 and 7) blocked `pornhub.com` and video-list domain `voe.sx` via DNS (`169.254.93.109`) and HTTP/HTTPS placeholder `EBLKR_ACCESS_DENIED`; `example.com` allowed; cleanup restored user/device and domains resolve normally again. |
-| Malware | PASS: dynamically chosen malware URL (`qr-codes.io/RJt2By`) redirected to `EBLKR_BLOCKED_MALWARE` over HTTP and HTTPS; pattern stats `MALWARE: 2`; ipset 5 entries; 0 failed malware updates. DNS itself returns real A records for malware domains (URL/IP sets are enforced by the proxy/pattern blocker). |
-| Pause / bypass | PASS: pause 600 s → requests pass (real 302/301), DNS real; unpause → blocked again; state restored. |
-| Lists refresh / reboot | PASS: `systemctl restart eblocker-lists-version` exit 0; no newer APT candidate (image == APT), so update-install flow tested separately on VM 106; reboot changed boot ID, 0 failed units, lists/SSL/device persistent, DNS/HTTPS filtering re-verified; bridge/tap/netns/iptables cleanly removed. |
+| First boot / packages / security | **21/21 PASS**: HTTP `/settings/` + `/setup/` 200; systemd running, 0 failed units; core start-up complete; app packages `4.1.2.20261220014119`, lists `3.1.0~daily+20261220014211`; 14 filter lists IDs `[0,2..13,15]`, no BPjM; local FAMLFT license; SSL initially off; 0 BPjM warnings, 0 updates-failed/Redis errors; Squid active; no sshd/cloud-init/netplan. |
+| Patterns / M1 | id 3 Ad Blocker v4 (HaGeZi PRO) and id 7 Malware & Badware v3 (uBO Badware + HaGeZi TIF Mini) active, no Peter Lowe; `MalwareFilterService/init` 990 ms; dynamic heap `-Xmx1920m`. |
+| Browser E2E | **21/21 Pass, 0 Fail, 0 Skip** after incrementing the revocation epoch to 2 (enable/disable admin password, password removed); repeated **21/21** after both reboots; 0 page/console/HTTP errors. |
+| Navigation / functional | **38/38 routes HTTP 200**, 0 errors (one allowed VPN redirect); Blocked **12/12**; Pause **3/3 + 2/2**; controlbar pause/resume green with restored device flags; license EN/DE green; update page "No updates available" with lists version `2026-12-20-01-42-11`; filter UI shows enabled pattern groups and no Peter Lowe/BPjM. |
+| Reboots | Two real QGA reboots: HTTP 24.2 s / 29.8 s, HTTPS 52.5 s / 71.8 s; persistence diff `{}` for SSL/CA, license, devices, settings, lists and epoch 2; E2E 21/21 after each; 0 OOM/restarts. |
+| Note | Visual 48/48, Iframe 80/80, Blocked 12/12 and Pause 3/3+2/2 were fully green on the immediately preceding build `4.1.2.20261220004536` (same UI and list configuration); the final focused UI run repeated E2E 21/21, navigation 38/38, Blocked 12/12, Pause 3/3+2/2 and license/update/filter UI. |
 
-### C. Lifecycle, backup v7, password reset, factory reset (`lifecycle/`)
+### B. Network, filters, M1/D1, APT and memory (`network/`, 4 GB clone)
 
-| Area | Result |
-| --- | --- |
-| Preparation / first boot | **21/21 PASS** |
-| Backup v7 API | **111/111 PASS** — export/verify/wrong/missing/empty passwords, tamper/integrity failures, includeKeys false/true, restore round-trip, token epoch behavior, local license preserved, key permissions |
-| Backup v7 UI | **15/15 PASS** |
-| Password reset over real reboot | **66/66 PASS** — old tokens invalid after reset, execute only after reboot, replay rejected |
-| Factory reset + key persistence | **81/81 PASS** — serial markers, VM power off, reboot: automatic local FAMLFT license (no activation wizard), SSL off, admin password cleared, Redis/custom state cleared, lists version restored; `keystore-secrets.properties`, `jwt-signing.key`, `registration-truststore.jks` preserved byte-identically with permissions; `systemkey.properties` regenerated; 0 failed units; `/setup/` 200; second reboot clean |
-| Key persistence over restart/reboot | **62/62 PASS** |
-| **Total primary checks** | **356/356 PASS, 0 FAIL** |
-
-Observations (non-blocking): after factory reset the first boot briefly starts
-Squid before icapserver signs its certificate, then `squid_reconfigure`
-recovers (~39 s later) and all units are active; a new `registration.properties`
-is created for the automatic local license; the harness SSL helper probes
-HTTPS via IP literal which correctly returns `400 Invalid SNI` (use SNI
-`eblocker.box`); v7 restore resets device IPs as documented in the lifecycle
-report.
-
-### D. Proxmox VM 106 remote update and regression (`vm106/`)
-
-VM 106 (`eblocker-vm`, 10.0.17.90) was updated through the built-in UI updater
-from `4.1.2.20261219154847` / lists `3.1.0~daily+20261219152326` to
-`4.1.2.20261219185039` / lists `3.1.0~daily+20261219185451`.
+Isolated bridge/tap + client network namespace; cleanup verified.
 
 | Area | Result |
 | --- | --- |
-| Update via UI | PASS — UI `/settings/#!/home/update` → UPDATE NOW → dialog → START UPDATE at 19:38:17Z; updater installed all 5 packages (`eblocker-ui`, `eblocker-baseconfig`, `eblocker-icapserver`, `eblocker-certificate-validator` `4.1.2.20261219185039`, lists `3.1.0~daily+20261219185451`); automatic updater restart, HTTPS/API downtime ~22.3 s; complete at 19:38:53Z (40.8 s to stable confirmation), no manual reboot needed. |
-| Build verification | PASS — all 5 SPA `index.html` and all 10 JS/CSS assets SHA-256 identical to `eblocker-ui_4.1.2.20261219185039_all.deb`; updater timeline confirms package versions. |
-| API regression | PASS — `api-regression.json` 33/33 and `final-api-check.json` 13/13: updating/checking/updatesAvailable=false, `lastUpdateAttemptFailed=false`, `listsPacketVersion=20261219185451`; local license FAMLFT/OK_UNREGISTERED; SSL true with unchanged Root-CA fingerprint; 15 filter lists incl. video ID 7; 15 devices unchanged; system RUNNING, no warnings. |
-| Backup v7 | PASS — export 200 (11,810 bytes, schema 48, 12 entries), verify with correct password 200 `warnings=[]`, wrong password 400 `invalid_password`; export/verify only (no import/restore on VM 106); temporary backup/password removed. |
-| UI regression | PASS — 38/38 navigation routes with 0 console/page/HTTP/asset errors; license EN/DE local license; CHECK NOW → "No updates available", lists version `2026-12-19-18-54-51`; HTTPS/network/devices/filter pages load; controlbar pause/resume PASS with device flags restored. |
-| Limits | Repo E2E suite not forced on VM 106 (its 10.0.17.83 device is the host, not the test-device netns/Test Device); no QGA/SSH on VM 106, so no dpkg/boot-ID checks there; destructive tests were performed only on disposable clones. |
+| Packages / lists / patterns | App/lists final; 14 metadata IDs; Ads 226,814 / Trackers 224,449 / Top-Level 231,718 / Malware 449,716; 15 Easylist files incl. `hagezi-pro.txt` + `hagezi-tif-mini.txt`, no `peterlowe`/umbrella/justdomains; `ubofilters-badware.txt` 6,065 lines with 0 blank lines / 0 `ipaddress=` / 0 match-all `$document`; `ubofilters-privacy.txt` 0 blank lines / 0 `ipaddress=`; 0 missing resource/failed-to-load; 0 failed units. |
+| **M1 (first-boot malware)** | **PASS**: first boot without any toggle -> `ipset malware` **22,748** entries, Blocker 17 enabled/effective; OpenPhish and Threat-Intel URLs over HTTP+HTTPS return **303 `EBLKR_BLOCKED_MALWARE`** with labels `Phishing: OpenPhish` / `Malware: Threat-Intel`; after reboot immediately active without toggle. Pause/unpause includes malware URLs. |
+| **D1 (pattern overblock)** | **PASS**: after >120 s async learning, `example.com`, `example.org`, `neverssl.com` 3x HTTP/HTTPS return originals; fresh domains (iana/ietf/w3/kernel/example.edu/net) originals; after reboot >120 s identical; stats `MALWARE` contains only real badware/feed domains. `trackersimulator.org` returns the intended built-in/EasyPrivacy SVG placeholder (not a MALWARE block). |
+| HaGeZi pattern lists | id 3 v4 blocks `telemetry.001-studio.com` HTTP/HTTPS (SVG placeholder); id 7 v3 blocks `flexytalk.net` and `allegro.00123192s.casa` HTTP/HTTPS (303 MALWARE); `etcher.net` runtime toggle on/off/on -> MALWARE/real/MALWARE; AdGuard Base/German, EasyList HTTP, EasyPrivacy, uBO Privacy and Cookie tests pass. |
+| DNS Plug&Play / Disconnect.me / parental | `telemetry.001-studio.com`, `doubleclick.net`, `adf.ly` (Disconnect Advertising), `ioam.de` (Analytics), `2o7.net` (Fingerprinting) -> DNS `169.254.93.109` + HTTP/HTTPS SVG `EBLKR_BLOCKED_ADS_TRACKERS`; `example.com` allowed. Parental profile [2,5,11,15]: HaGeZi NSFW/Gambling/Anti-Piracy -> Access Denied, TIF/Phishing Army/BlocklistProject/Spam404 -> Malware block; `example.com` original; cleanup complete. |
+| APT / TLS | Guest `apt-get update` via `https://10.0.17.138/eblocker` (local CA) exit 0, versions = installed, dist-upgrade simulation empty; ZeroSSL `curl --resolve apt-eblocker.clawsucht.eu:443:10.0.17.138 .../InRelease` -> 200 / `ssl_verify=0`; host LAN-CA, ZeroSSL-resolve and public ZeroSSL all 200. |
+| Logs / memory / reboot | 0 BPjM, 0 updates-failed-grep, 0 Redis-backup errors, 0 OOM/NRestarts/kernel OOM, 0 failed units. Reboot: boot ID changed, packages/lists/SSL/CA/device/blockers persistent, caches loaded without errors, M1 active immediately, D1 >120 s passes again, DNS/HTTPS probes pass; cleanup verified and token scan 0 hits. |
+| Notes | OpenPhish label count is 298 in this fresh feed (nominal 300); one EasyList HTTPS control hit a transient Squid 503 (JWT body removed from evidence; HTTP blocked); 5 `squid_reconfigure` startup lines (harmless); `journal_boot_oom=3/2` raw baseline lines match qemu-ga echo, actual OOM count 0. |
+
+### C. Lifecycle, backup v7, password reset, factory reset (`lifecycle/`, 4 GB clone)
+
+| Area | Result |
+| --- | --- |
+| Core lifecycle | **356/356 PASS**: Erstboot/Setup 21/21, Backup v7 API 111/111, Backup v7 UI 15/15, Passwort-Reset mit echtem Reboot 66/66, Factory-Reset + Key-Persistenz 81/81 (inkl. 2. Boot), Key-Persistenz Service-Restart/Reboot 62/62. |
+| Additional final checks | **70/70 PASS** (memory wrapper dry-run, M1/D1 traffic, pattern/list metadata, polish/logs, serial markers): **426/426 PASS, 0 FAIL**. |
+| M1 / D1 on lifecycle boots | M1: `ipset malware` 22,748 + Blocker 17 enabled/effective + feed URLs 303 `EBLKR_BLOCKED_MALWARE` without toggle on factory-reset first boot and second boot (8/8 each); D1: `example.com`/`neverssl.com` originals and `flexytalk.net` MALWARE (initial boot 11/11 HTTP+HTTPS, reset boots 6/6 HTTP since SSL is intentionally off after factory reset). |
+| Factory reset Squid / logs | Squid starts cleanly once after reset (active/running, NRestarts=0, 0 failed units; no `No valid signing certificate`/FATAL/`eblocker.cert`/3130); 0 BPjM warnings, 0 updates-failed-grep errors (script exit 2, empty stdout/stderr), 0 Redis-snapshot errors; 15 pattern sources, 14 metadata IDs `[0,2..13,15]`, pattern versions id0 v2/id3 v4/id4 v3/id5 v2/id6 v3/id7 v3. |
+| Lifecycle memory (14 checkpoints) | `-Xmx1920m`; max VmRSS/VmHWM **2,155,744 kB (2,105 MiB)**, min MemAvailable **1,216 MiB**, 0 Java/OOM/kernel OOM, 0 NRestarts. FilterManager/init: first boot 188,958 ms, password reboot 130,571 ms, factory-reset first boot 131,071 ms, second boot 111,579 ms, warm service restart 5,643 ms, key-persistence reboot 109,215 ms (all within service timeout, no OOM). |
+| Evidence | `.../new-build-4.1.2.20261220014119/lifecycle/99-summary.json/.txt`, `memory-check.json/.txt`, `json/`, `logs/`, `scripts/`, `screenshots/`. |
+
+### D. Proxmox VM 106 final build (`vm106/`)
+
+VM 106 (`eblocker-vm`, `https://10.0.17.90:3443`, 4 GB RAM) runs the final
+packages `4.1.2.20261220014119` / lists `3.1.0~daily+20261220014211` after
+recovering from the broken intermediate OOM build via Proxmox QGA/apt. Final
+health checks: `icapserver` active/running, `NRestarts=0`, 0 OOM lines since
+start, `-Xmx1920m`, VmRSS/VmHWM 2,258,980 kB, 1,105 MB available; `ipset
+malware` **22,748** entries without toggle (M1 fix); API `projectVersion 4.1.2`,
+`listsPacketVersion 20261220014211`, `updatesAvailable=false`,
+`lastUpdateAttemptFailed=false`, system `RUNNING`/no warnings; local
+setup/license/SSL OK; 14 filter lists IDs `[0,2..13,15]`; `/settings/` HTTP
+200. The immediately preceding final-config build `20261220004536` had
+already passed the full non-destructive VM 106 regression (51/51 API checks,
+38/38 routes in two continuous runs, license EN/DE, pause/resume, backup v7
+export/verify, 486 s stability, 0 OOM after recovery) with identical UI and
+list configuration. Evidence: `.../new-build-4.1.2.20261220014119/vm106/REPORT.md`.
 
 ## User-facing test VM
 
-The local QEMU test VM `eblocker-tryout` was recreated from the new qcow2 image
-(overlay `/var/lib/eblocker-vm/disks/eblocker-tryout.qcow2` backed by the
-`4.1.2.20261219185039` image), runs with QGA and is reachable at
-`http://127.0.0.1:23444/` and (after enabling SSL) `https://127.0.0.1:23445/`.
-The previous overlay (built from `20261218170058` with a missing backing file)
-is archived as `/var/lib/eblocker-vm/disks/eblocker-tryout-old-20261218170058.qcow2`.
+`eblocker-tryout` was recreated from the final qcow2 image
+(`eblocker-vm-4.1.2.20261220014119-amd64.qcow2`) with a fresh overlay
+`/var/lib/eblocker-vm/disks/eblocker-tryout.qcow2`, 4 GB RAM, QGA socket and
+host ports `23444` (HTTP) / `23445` (HTTPS). Verified: HTTP `/settings/` 200
+after 15 s, core start-up complete, active/running, `NRestarts=0`, 0 OOM,
+`-Xmx1920m`, RSS 1,830,208 kB, available 1,582 MB, packages final, lists
+`20261220014211`, `ipset malware` 22,748.
+
+## Notes and remaining limits
+
+* Full HaGeZi Multi PRO + TIF Mini pattern lists require **4 GB RAM**; a 2 GiB
+  VM is below the measured requirement. Smaller legacy list sets scale down
+  automatically (512 MB floor); the wrapper logs a warning when RAM caps the
+  estimated heap.
+* VM 106 has no SSH/QGA access from the child test sessions; final recovery
+  and package installation were performed by the lead via Proxmox QGA. Deep
+  destructive tests (factory reset/restore) ran only on disposable 4 GB
+  clones. `trackersimulator.org` is intentionally answered with an SVG
+  placeholder by built-in/EasyPrivacy rules, not by the malware list.
+* OpenPhish/PhishTank are live feeds; counts vary slightly per build.
+* Cloud opt-in/mobile/DynDNS/doctor, real router/ARM hardware and physical
+  mobile devices remain outside this lab.

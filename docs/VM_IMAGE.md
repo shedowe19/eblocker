@@ -1,14 +1,16 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-19 (updated). Latest build: **`4.1.2.20261219185039`** (backend,
+Date: 2026-12-20 (updated). Latest build: **`4.1.2.20261220014119`** (backend,
 certificate validator, baseconfig, UI) with
-`eblocker-lists 3.1.0~daily+20261219185451` from the signed APT repository.
-The image was rebuilt after upgrading all backend and UI dependencies (JUnit
-6.1.3, Jakarta JAXB 4.0.10/JAX-WS 4.0.5, Syntaxe 1.0, MockServer 9.4.1,
-TypeScript 7.1.2, @types/node 26.6.12, playwright-core 1.66.1, Vue 3.5.48).
-Verification of this build is summarized in
-[VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md). Earlier
-images `20261219154847` and `20261218170058` are superseded.
+`eblocker-lists 3.1.0~daily+20261220014211` from the signed APT repository.
+The image was rebuilt after the free filter-list migration (API-key filters
+BPjM/MalwarePatrol/URLhaus removed; free pattern, domain and malware URL
+lists incl. Disconnect.me added) and the product polish fixes (minimal
+factory-reset `squid.conf` placeholder, `updates-failed`/Redis backup log
+noise, MALWARE pattern group mapping). Verification of this build is
+summarized in [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md).
+Earlier images `20261219185039`, `20261219154847` and `20261218170058` are
+superseded.
 
 This document describes the reproducible build of the distributable eBlocker
 appliance VM image from the Debian 12 `genericcloud` base image and the local
@@ -29,14 +31,14 @@ file) with a 9 GiB virtual disk (`9663676416` bytes):
 
 | File | Format | File size | SHA-256 |
 | --- | --- | --- | --- |
-| `eblocker-vm-4.1.2.20261219185039-amd64.qcow2` | qcow2, compressed (`-c`) | 1,347,682,304 B (1.26 GiB) | `ac523db35aa1a2086d6c9dee7516ea1b00ff311cd515aaeb9aea5058d9458d72` |
-| `eblocker-vm-4.1.2.20261219185039-amd64.vdi` | VDI (converted from qcow2) | 3,024,130,560 B (2.82 GiB) | `5bfe815083498bfeb19ee60d8797505c4a8ea1ec793ac992eb4febf8caf432fc` |
-| `eblocker-vm-4.1.2.20261219185039-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,316,190,720 B (1.23 GiB) | `605137f95e21b24fa730285ad2807913f7c27240ff38391df4de680c82efcb97` |
+| `eblocker-vm-4.1.2.20261220014119-amd64.qcow2` | qcow2, compressed (`-c`) | 1,538,967,552 B (1.43 GiB) | `47d5c95a0c018a53a8a74906ff893a8c86d6b01c6bd7c0867484d7bc44470638` |
+| `eblocker-vm-4.1.2.20261220014119-amd64.vdi` | VDI (converted from qcow2) | 3,419,443,712 B (3.18 GiB) | `aac080ec24bea222d9c61eb671c22520043b5c56e8f8905cdb9d86da577a823a` |
+| `eblocker-vm-4.1.2.20261220014119-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,507,139,584 B (1.40 GiB) | `744176632e095352d92e0b10dd645395bdbfbe73c83b45bec669939c83070b79` |
 
 `/var/lib/eblocker-vm/images/SHA256SUMS` lists the three files;
 `sha256sum -c SHA256SUMS` and `qemu-img check` pass for all formats
 (evidence: `/var/lib/eblocker-vm/evidence/vm-image/verify-lists-artifacts.txt`).
-The qcow2 file is compressed (`1.32 GiB` reported disk size); VDI/VMDK are
+The qcow2 file is compressed (`1.43 GiB` file size); VDI/VMDK are
 converted from the verified compressed qcow2.
 
 ## 2. Build inputs and invocation
@@ -62,15 +64,18 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | `4.1.2.20261219185039` | Build fails on eblocker-icapserver version mismatch |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | `4.1.2.20261220014119` | Build fails on eblocker-icapserver version mismatch |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
 
 The script creates a temporary disposable qcow2 overlay, temporary NoCloud
-seed and temporary SSH key under a `mktemp` directory. The trap removes the
-lab directory, overlay, seed and key on exit; no seed or SSH key exists in the
-final image.
+seed and temporary SSH key under a `mktemp` directory. The conversion
+temporary directory uses `${TMPDIR:-/tmp}` and needs about 6 GB free (qcow2 +
+VDI + VMDK); if `/tmp` is a small tmpfs, point `TMPDIR` to a directory on the
+image disk (for example `TMPDIR=/var/lib/eblocker-vm/tmp`). The trap removes
+the lab directory, overlay, seed and key on exit; no seed or SSH key exists in
+the final image.
 
 ## 3. Build flow
 
@@ -170,10 +175,12 @@ secrets:
   entries after removing BPjM), malware URLs + IP lists, intermediate CAs,
   scriptlets, app modules and search engines. The former API-key lists
   (BPjM, MalwarePatrol, URLhaus) are removed; free public pattern lists
-  (AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, Peter Lowe)
-  and free DNS/malware/phishing/scam/adult/gambling/piracy lists (HaGeZi,
-  Phishing Army, BlocklistProject, Spam404, Disconnect.me, public PhishTank,
-  OpenPhish, Threat-Intel) replace them.
+  (AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, HaGeZi Multi
+  PRO and TIF Mini eBlocker-ready adblock lists) and free
+  DNS/malware/phishing/scam/adult/gambling/piracy lists (HaGeZi Multi PRO in
+  ads/trackers plus NSFW, gambling mini, anti-piracy, TIF Mini; Phishing Army,
+  BlocklistProject, Spam404, Disconnect.me, public PhishTank, OpenPhish,
+  Threat-Intel) replace them.
   `eblocker-lists-version.service` writes the package timestamp to Redis
   `lists-version` on every boot (needed because factory reset clears Redis;
   on first boot this yields `20261219152326`), so the UI shows e.g.
@@ -245,7 +252,7 @@ secrets:
 ## 5. Verification (reference build `4.1.2.20261219154847`)
 
 The tables below document the reference build `20261219154847` (with lists
-`20261219152326`). The latest build `20261219185039` was verified separately;
+`20261219152326`). The latest build `20261220014119` was verified separately;
 see [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md).
 
 Evidence: `/var/lib/eblocker-vm/evidence/vm-image/verify-lists-*.txt`,
@@ -270,6 +277,20 @@ update-flow tests on Proxmox VM 106 are documented in
 
 ## 6. Known limitations and notes
 
+* **Memory sizing (hardware + filter lists):**
+  `/opt/eblocker-icap/bin/eblocker-icapserver.sh` derives the JVM heap from
+  the system RAM (`MemTotal`) and the total size of the pattern lists in
+  `/opt/eblocker-icap/conf/easylist/*.txt`:
+  `max(512 MB, 400 MB + 80 MB per list MB)`, capped at 60% of RAM with a
+  warning when capped. The full public list set (~19 MB incl. HaGeZi Multi
+  PRO and TIF Mini) therefore gets 1920 MB heap on a 4 GB VM (instead of
+  the former fixed 500 MB / 981 MB). **4 GB RAM is required for the full
+  pattern filter list set**; a 2 GiB VM is below the measured requirement
+  (Java/kernel OOM during first-boot filter initialization). Memory check
+  on a fresh 4 GB overlay: heap -Xmx1920m, 0 Java/kernel OOM, 0 restarts,
+  peak RSS ~2.2 GB and >=1.1 GB MemAvailable under UI/SSL/network load.
+  With smaller/legacy list sets the formula scales down automatically
+  (e.g. ~1.4 GB for 12 MB lists, 512 MB floor).
 * **Filter list sources:** proprietary/API-key lists (BPjM, MalwarePatrol,
   URLhaus) were removed from the active build and package; all included lists
   are free public sources. The legacy `BpjmFilterService` code remains dormant
@@ -281,13 +302,14 @@ update-flow tests on Proxmox VM 106 are documented in
   encrypted filter caches on the first boot (`FilterManager/init` ~60 s in the
   3 GiB/2 vCPU QEMU test; `eBlocker Core start-up complete` ~70 s while the UI
   HTTP port is already reachable after ~19 s). Subsequent boots load the
-  caches in ~28 s (QEMU test) and have no load errors. Transient first-boot
-  log entries observed and resolved during startup: `squid_reconfigure`
-  before the first prepared Squid config exists, `RedisBackupService` missing
-  `/var/lib/redis/dump.rdb` until the first Redis save, `dhclient-exit-hooks
-  updateIP` returning non-zero once, and fresh-install
-  `updates-failed: ... install-eblocker-updates.errors.log` log noise when
-  querying update status before any update attempt (upstream behavior).
+  caches in ~28 s (QEMU test) and have no load errors. The earlier transient
+  first-boot log noise was fixed in build `4.1.2.20261220014119`:
+  `factory_reset` now writes a minimal valid `/etc/squid/squid.conf` so Squid
+  starts cleanly on the first boot, `RedisBackupService` skips a missing
+  `/var/lib/redis/dump.rdb`, and `updates-failed` suppresses the missing-log
+  error (`grep -s`, exit code 2 unchanged). The remaining
+  `squid_reconfigure`/`dhclient-exit-hooks updateIP` startup messages were
+  observed on the reference build and are harmless.
 * **HTTPS disabled until enabled:** the shipped image is factory-reset, so
   port 3443 is unbound (`ssl/status=false`) until the user enables HTTPS.
   Use SSL API/UI, then access via the device IP or `eblocker.box`. In the
@@ -308,10 +330,10 @@ update-flow tests on Proxmox VM 106 are documented in
   user, no authorized keys and no cloud-init; console login is locked. Use the
   Web UI (or attach a cloud-init-free console for debugging if you modify the
   image yourself). `qemu-guest-agent` is active for host management.
-* **Old image:** `eblocker-vm-4.1.2.20261218170058-*` artifacts from the
-  previous build (8 packages, manual list placeholders, APT hostname mapping)
-  are superseded by the `20261219154847` and `20261219185039` images (latest:
-  `20261219185039`).
+* **Old images:** `eblocker-vm-4.1.2.20261218170058-*`, `20261219154847-*` and
+  `20261219185039-*` artifacts are superseded by the latest
+  `20261220014119` image (only the base image, latest build and
+  `SHA256SUMS` are kept in `/var/lib/eblocker-vm/images`).
 
 ## 7. Rebuilding and re-verifying
 
@@ -329,15 +351,15 @@ update-flow tests on Proxmox VM 106 are documented in
 ```sh
 cd /var/lib/eblocker-vm/images
 sha256sum -c SHA256SUMS
-for f in eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}; do
+for f in eblocker-vm-4.1.2.20261220014119-amd64.{qcow2,vdi,vmdk}; do
   qemu-img info "$f" | grep -E 'file format:|virtual size:|disk size:|backing file'
   qemu-img check "$f"
 done
 
 qemu-img create -f qcow2 \
-  -b /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261219185039-amd64.qcow2 \
+  -b /var/lib/eblocker-vm/images/eblocker-vm-4.1.2.20261220014119-amd64.qcow2 \
   -F qcow2 /tmp/eblocker-image-test.qcow2
-qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 3072 \
+qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 4096 \
   -drive file=/tmp/eblocker-image-test.qcow2,if=virtio,format=qcow2,cache=writeback \
   -netdev user,id=net0,hostfwd=tcp:127.0.0.1:24420-:3000,hostfwd=tcp:127.0.0.1:24860-:3443 \
   -device virtio-net-pci,netdev=net0,mac=52:54:00:eb:20:11 \

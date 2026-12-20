@@ -569,12 +569,15 @@ The repository now also carries the **`eblocker-lists`** package
 The former API-key/proprietary integrations (BPjM, MalwarePatrol, URLhaus)
 were removed from the active build and package. The lists package now uses
 only free public sources: EasyList/EasyPrivacy/EasyList Germany/cookie/DDG/uBO,
-AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, Peter Lowe
-(pattern), free DNS lists from HaGeZi (ads popups, NSFW, gambling mini,
-anti-piracy, threat-intelligence mini), Phishing Army, BlocklistProject
-(phishing, scam), Spam404, Disconnect.me (Advertising in ads; Analytics,
-Fingerprinting, Cryptomining and Social in trackers), public PhishTank and
-free OpenPhish/Threat-Intel malware URL feeds. The package contains no BPjM filter files and has 14
+AdGuard Base/German/Annoyances, uBlock Origin Badware/Privacy, HaGeZi Multi
+PRO and TIF Mini (eBlocker-ready adblock pattern lists), free DNS lists from
+HaGeZi (Multi PRO in ads/trackers; NSFW, gambling mini, anti-piracy,
+threat-intelligence mini), Phishing Army, BlocklistProject (phishing, scam),
+Spam404, Disconnect.me (Advertising in ads; Analytics, Fingerprinting,
+Cryptomining and Social in trackers), public PhishTank and free
+OpenPhish/Threat-Intel malware URL feeds. Stale justdomains (2022) and legacy
+umbrella lists, the redundant pop-up-ads domain list and Peter Lowe's list
+were removed. The package contains no BPjM filter files and has 14
 builtin domain-list metadata entries (IDs 0, 2-13, 15). See
 `workflows/lists/README.md` for sources and licenses.
 

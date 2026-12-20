@@ -62,7 +62,7 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
     first-boot keystore-secret unit (no baked-in keystore/JWT/SSL secrets),
     cleanup and factory reset, qcow2/VDI/VMDK conversion, `qemu-img check`
     and `SHA256SUMS`. Latest verified image:
-    `eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}` (see
+    `eblocker-vm-4.1.2.20261220014119-amd64.{qcow2,vdi,vmdk}` (see
     `docs/VM_LATEST_BUILD_VERIFICATION.md` for first-boot, UI/E2E, network,
     lifecycle and update evidence);
   - `VM_LIFECYCLE_VERIFICATION.md`/`VM_LIFECYCLE_FIXES.md`,
@@ -96,18 +96,25 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   Germany, Fanboy Cookie Monster, DuckDuckGo Tracker Radar, uBlock Origin
   filters plus AdGuard Base, AdGuard German, AdGuard Annoyances, uBlock Origin
   Badware risks (new builtin pattern group id 7 "Malware & Badware",
-  category MALWARE) and Privacy, and Peter Lowe's list (with a line normalizer
-  for modern uBO/AdGuard options). Added free DNS/domain sources: HaGeZi
-  (pop-up ads, NSFW, gambling mini, anti-piracy, threat-intelligence mini),
+  category MALWARE) and Privacy. HaGeZi lists are integrated in their
+  eBlocker-ready formats: Multi PRO and TIF Mini adblock lists as pattern
+  lists (groups id 3 and id 7) and Multi PRO onlydomains in the DNS
+  ads/trackers lists; HaGeZi NSFW, Gambling mini, Anti-Piracy and TIF Mini
+  cover the parental/malware DNS lists. Added free DNS/domain sources:
   Phishing Army, BlocklistProject (phishing, scam), Spam404, Disconnect.me
   (Advertising in ads; Analytics, FingerprintingInvasive/General,
   Cryptomining and Social in trackers), public PhishTank, and free malware
   URL feeds OpenPhish and DigitalSide Threat-Intel
-  (`malware-urls.json` ~78k entries). The local signed APT repository syncs
+  (`malware-urls.json` ~78k entries). The stale static justdomains lists
+  (last updated 2022), legacy umbrella snapshots, the separate pop-up-ads
+  domain list (99.6% contained in Multi PRO) and Peter Lowe's list (82%
+  covered by Multi PRO) were removed. Current build
+  `4.1.2.20261220014119` with lists
+  `eblocker-lists 3.1.0~daily+20261220014211`. The local signed APT repository syncs
   the latest GitHub release automatically every 15 minutes
   (`tools/apt-server/sync-github-releases.sh`), and a daily GitHub Actions
   `lists-release.yml` workflow builds and publishes fresh lists. The rebuilt
-  VM image (`eblocker-vm-4.1.2.20261219185039-amd64.{qcow2,vdi,vmdk}`) uses
+  VM image (`eblocker-vm-4.1.2.20261220014119-amd64.{qcow2,vdi,vmdk}`) uses
   `https://10.0.17.138/eblocker` (local CA, no public-DNS/OPNsense hairpin),
   while the ZeroSSL `https://apt-eblocker.clawsucht.eu/eblocker` path remains
   verified as well. See `docs/VM_IMAGE.md`, `docs/VM_LATEST_BUILD_VERIFICATION.md`,
@@ -145,7 +152,7 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   `typescript` alias because vue-tsc 3.4.3 still needs the TypeScript 6
   API); removed deprecated `baseUrl` from `tsconfig.json` and declared
   `moment/locale/*`. `SettingsServiceTest` pins `Locale.US` for its
-  locale-display assertion. Full backend suite: 2315 tests, 0 failures,
+  locale-display assertion. Full backend suite: 2317 tests, 0 failures,
   6 skipped; certificate-validator: 73 tests, 0 failures; UI typecheck,
   462 Vitest tests, build and `npm audit` (0 vulnerabilities) pass;
   `eblocker-lists` compiles and its 109 unit tests pass.
@@ -484,6 +491,39 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Fixed
 
+- **Malware/tracker pattern overblocking (D1):** `EasyListLineNormalizer`
+  now rejects rules with modifiers the eBlocker parser cannot evaluate
+  (`ipaddress=`, `to=`, `denyallow=`, `header=`, `method=`, unknown `=`
+  options) and patternless/global `*$document` rules; the parser/normalizer
+  and list validator ignore empty/whitespace lines. Previously uBlock
+  Badware/Privacy rules like `*$doc,ipaddress=...` or blank lines became
+  match-all document/contains filters and caused the async learner to block
+  normal sites as malware/trackers after ~90-120 s. EASYLIST built-in
+  pattern groups were version-bumped (id 0 v2, 3 v4, 4 v3, 5 v2, 6 v3,
+  7 v3) so existing caches reload. The absent BPjM list is now logged at
+  debug instead of warn.
+- **Dynamic icapserver heap (RAM + filter lists):**
+  `/opt/eblocker-icap/bin/eblocker-icapserver.sh` now derives the JVM heap
+  from `/proc/meminfo` and the total size of the pattern lists in
+  `/opt/eblocker-icap/conf/easylist/*.txt`:
+  `max(512 MB, 400 MB + 80 MB per list MB)`, capped at 60% of RAM with a
+  warning. The full public list set (~19 MB, incl. HaGeZi Multi PRO and
+  TIF Mini) gets 1920 MB on a 4 GB system instead of the previous 981 MB;
+  the 2 GiB harness default is below the memory requirement of this full
+  list set (kernel/Java OOM), so verification uses 4 GB VM memory (VM 106
+  already has 4 GB). Memory check on a fresh 4 GB overlay: 0 Java/kernel
+  OOM, 0 restarts, peak RSS ~2.2 GB, >=1.1 GB MemAvailable under load. `IcapserverMemorySettingsTest` covers 2/4/8 GB,
+  small/large lists, fallbacks and JVM options.
+- **First-boot malware filter init (M1):** `MalwareFilterService` now ignores
+  `checkUpdate()` calls from the update scheduler before `@SubSystemInit`
+  has loaded the enabled flag and created the ipsets, and serializes
+  init/update/enable operations. Previously the scheduler could consume the
+  initial update while `enabled` was still false, leaving the malware URL
+  map and ipset empty on first boot until a manual toggle.
+- **Resilient list downloads:** `DefaultHttpClient` retries transient HTTP
+  statuses (404, 408, 429, 5xx) up to four attempts with backoff and sends
+  `Cache-Control: no-cache`/`Pragma: no-cache`, so a transient PhishTank 404
+  no longer fails a fresh list/release build; 401/403 still fail immediately.
 - **CI flake `MobileConnectionCheckTaskTest`:** tear down now awaits the Netty
   event-loop shutdown futures so the next test no longer binds the fixed
   TCP/UDP port while the previous listener is still closing (intermittent
