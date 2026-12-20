@@ -147,7 +147,7 @@ public class IpAddressValidatorTest {
         Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.20"), IpAddress.parse("fe80::192:168:7:20")), devices.get(0).getIpAddresses());
         Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.21")), devices.get(1).getIpAddresses());
         Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.100"), IpAddress.parse("10.8.0.9")), devices.get(2).getIpAddresses());
-        Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.200"), IpAddress.parse("10.8.0.10")), devices.get(3).getIpAddresses());
+        Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.200"), IpAddress.parse("10.8.0.10"), IpAddress.parse("fe80::a:b:c:d")), devices.get(3).getIpAddresses());
         Assertions.assertTrue(ipResponseTable.contains("00aabbccddee", Ip4Address.parse("192.168.7.20")));
         Assertions.assertTrue(ipResponseTable.contains("00ff00112233", Ip4Address.parse("192.168.7.21")));
         Assertions.assertFalse(ipResponseTable.contains("00ff00112233", Ip4Address.parse("192.168.7.22")));
@@ -195,6 +195,79 @@ public class IpAddressValidatorTest {
         Mockito.verify(pubSubService).publish("arp:out", "1/001122334455/192.168.7.1/00aabbccddee/192.168.7.20");
         Mockito.verify(pubSubService).publish("ip6:out", "001122334455/fe800000000000000192016800070001/00aabbccddee/fe800000000000000192016800070020/icmp6/135/fe800000000000000192016800070020/1/001122334455");
         Mockito.verifyNoMoreInteractions(pubSubService);
+    }
+
+    @Test
+    public void testOnlyIpv6ActivityPreservesIpv4Addresses() {
+        long now = System.currentTimeMillis();
+        ipResponseTable.put("00aabbccddee", Ip6Address.parse("fe80::192:168:7:20"), now);
+
+        validator.run();
+        validator.run();
+
+        Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.20"), IpAddress.parse("fe80::192:168:7:20")), devices.get(0).getIpAddresses());
+        Mockito.verify(deviceService, Mockito.never()).updateDevice(devices.get(0));
+    }
+
+    @Test
+    public void testOnlyIpv4ActivityPreservesIpv6Addresses() {
+        long now = System.currentTimeMillis();
+        ipResponseTable.put("00aabbccddee", Ip4Address.parse("192.168.7.20"), now);
+        ipResponseTable.put("00aabbccddee", Ip6Address.parse("fe80::192:168:7:20"), System.currentTimeMillis() - 4 * 60 * 60 * 1000);
+
+        validator.run();
+        validator.run();
+
+        Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.20"), IpAddress.parse("fe80::192:168:7:20")), devices.get(0).getIpAddresses());
+        Assertions.assertTrue(ipResponseTable.contains("00aabbccddee", Ip6Address.parse("fe80::192:168:7:20")));
+        Mockito.verify(deviceService, Mockito.never()).updateDevice(devices.get(0));
+    }
+
+    @Test
+    public void testStaleSiblingOfRespondingFamilyIsDropped() {
+        long now = System.currentTimeMillis();
+        long lastActivity = ZonedDateTime.now().minusHours(4).toInstant().toEpochMilli();
+        Device device = createDevice("00ccddeeff00", Arrays.asList(
+                IpAddress.parse("192.168.7.30"),
+                IpAddress.parse("192.168.7.31"),
+                IpAddress.parse("fe80::30")), false);
+        Mockito.when(deviceService.getDeviceById("device:00ccddeeff00")).thenReturn(device);
+        ipResponseTable.put("00ccddeeff00", Ip4Address.parse("192.168.7.30"), now);
+        ipResponseTable.put("00ccddeeff00", Ip4Address.parse("192.168.7.31"), lastActivity);
+        ipResponseTable.put("00ccddeeff00", Ip6Address.parse("fe80::30"), lastActivity);
+
+        validator.run();
+        validator.run();
+
+        Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.30"), IpAddress.parse("fe80::30")), device.getIpAddresses());
+        Assertions.assertTrue(ipResponseTable.contains("00ccddeeff00", Ip4Address.parse("192.168.7.30")));
+        Assertions.assertFalse(ipResponseTable.contains("00ccddeeff00", Ip4Address.parse("192.168.7.31")));
+        Assertions.assertTrue(ipResponseTable.contains("00ccddeeff00", Ip6Address.parse("fe80::30")));
+    }
+
+    @Test
+    public void testBothFamiliesActiveDropsInactiveAddressesInBothFamilies() {
+        long now = System.currentTimeMillis();
+        long lastActivity = ZonedDateTime.now().minusHours(4).toInstant().toEpochMilli();
+        Device device = createDevice("00ccddeeff11", Arrays.asList(
+                IpAddress.parse("192.168.7.40"),
+                IpAddress.parse("192.168.7.41"),
+                IpAddress.parse("fe80::40"),
+                IpAddress.parse("fe80::41")), false);
+        Mockito.when(deviceService.getDeviceById("device:00ccddeeff11")).thenReturn(device);
+        ipResponseTable.put("00ccddeeff11", Ip4Address.parse("192.168.7.40"), now);
+        ipResponseTable.put("00ccddeeff11", Ip6Address.parse("fe80::40"), now);
+        ipResponseTable.put("00ccddeeff11", Ip4Address.parse("192.168.7.41"), lastActivity);
+        ipResponseTable.put("00ccddeeff11", Ip6Address.parse("fe80::41"), lastActivity);
+
+        validator.run();
+        validator.run();
+
+        Assertions.assertEquals(Arrays.asList(IpAddress.parse("192.168.7.40"), IpAddress.parse("fe80::40")), device.getIpAddresses());
+        Assertions.assertTrue(ipResponseTable.contains("00ccddeeff11", Ip4Address.parse("192.168.7.40")));
+        Assertions.assertTrue(ipResponseTable.contains("00ccddeeff11", Ip6Address.parse("fe80::40")));
+        Assertions.assertFalse(ipResponseTable.contains("00ccddeeff11", Ip4Address.parse("192.168.7.41")));
+        Assertions.assertFalse(ipResponseTable.contains("00ccddeeff11", Ip6Address.parse("fe80::41")));
     }
 
     @Test

@@ -137,35 +137,49 @@ public class IpAddressValidator {
         }
 
         List<IpAddress> deviceIpAddresses = device.getIpAddresses();
+
+        // IPv4 and IPv6 activity is tracked separately: an address family is only pruned if the device
+        // responded with at least one address of that same family.
+        boolean ipv4Responded = activeIpAddresses.stream().anyMatch(IpAddress::isIpv4);
+        boolean ipv6Responded = activeIpAddresses.stream().anyMatch(IpAddress::isIpv6);
+        Set<IpAddress> effectiveActiveAddresses = new HashSet<>(activeIpAddresses);
+
         if (device.isVpnClient()) {
-            if (deviceIpAddresses.stream().anyMatch(ip -> activeIpAddresses.contains(ip))) {
+            if (deviceIpAddresses.stream().anyMatch(effectiveActiveAddresses::contains)) {
                 // Preserve vpn ip addresses for mobile clients
                 deviceIpAddresses.stream()
                         .filter(IpAddress::isIpv4)
                         .filter(ip -> Ip4Utils.isInSubnet(ip.toString(), vpnSubnetIp, vpnSubnetNetmask))
-                        .forEach(activeIpAddresses::add);
+                        .forEach(effectiveActiveAddresses::add);
             } else {
                 log.debug("ignoring vpn client {}", hardwareAddress);
                 return;
             }
         }
 
-        if (activeIpAddresses.size() == deviceIpAddresses.size()
-                && activeIpAddresses.containsAll(deviceIpAddresses)) {
+        Set<IpAddress> keepAddresses = deviceIpAddresses.stream()
+                .filter(ip -> {
+                    boolean familyResponded = ip.isIpv4() ? ipv4Responded : ipv6Responded;
+                    return !familyResponded || effectiveActiveAddresses.contains(ip);
+                })
+                .collect(Collectors.toSet());
+
+        if (keepAddresses.size() == deviceIpAddresses.size()
+                && keepAddresses.containsAll(deviceIpAddresses)) {
             log.trace("{}: ip-addresses unchanged", hardwareAddress);
             return;
         }
 
-        log.debug("{}: ip-address has changed from {} to {}\n{}", hardwareAddress, deviceIpAddresses, activeIpAddresses, ipResponseTable);
+        log.debug("{}: ip-address has changed from {} to {}\n{}", hardwareAddress, deviceIpAddresses, keepAddresses, ipResponseTable);
 
-        keepIpAddresses(device, activeIpAddresses);
+        keepIpAddresses(device, keepAddresses);
 
         // TODO: refactor to use DeviceIpUpdater
         deviceService.updateDevice(device);
         networkStateMachine.deviceStateChanged(device); // this may take some time!
 
-        Set<IpAddress> inactiveIpAddresses = new HashSet(deviceIpAddresses);
-        inactiveIpAddresses.removeAll(activeIpAddresses);
+        Set<IpAddress> inactiveIpAddresses = new HashSet<>(deviceIpAddresses);
+        inactiveIpAddresses.removeAll(keepAddresses);
         ipResponseTable.removeAll(hardwareAddress, inactiveIpAddresses);
     }
 
