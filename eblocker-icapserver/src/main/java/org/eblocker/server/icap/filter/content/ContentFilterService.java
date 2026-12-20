@@ -106,7 +106,7 @@ public class ContentFilterService {
     private String getScriptletCode(String scriptlet) {
         try {
             return scriptletService.resolve(scriptlet);
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             log.error("Could not resolve scriptlet: {}", scriptlet, e);
             return "";
         }

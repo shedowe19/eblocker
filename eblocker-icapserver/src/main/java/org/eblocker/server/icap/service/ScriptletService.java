@@ -23,6 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 /**
  * Responsible for:
@@ -33,6 +34,8 @@ import java.nio.file.Path;
  * </ul>
  */
 public class ScriptletService {
+    private static final Pattern SCRIPTLET_NAME_PATTERN = Pattern.compile("[A-Za-z0-9_.-]+");
+
     private final Path scriptletDirectory;
 
     @Inject
@@ -46,7 +49,11 @@ public class ScriptletService {
         if (parameters[0].isEmpty()) {
             throw new IllegalArgumentException("Expected at least a scriptlet name in parameter list");
         }
-        String scriptletFilename = parameters[0] + ".js";
+        String scriptletName = parameters[0];
+        if (!SCRIPTLET_NAME_PATTERN.matcher(scriptletName).matches() || scriptletName.contains("..")) {
+            throw new IllegalArgumentException("Invalid scriptlet name");
+        }
+        String scriptletFilename = scriptletName + ".js";
         String scriptlet = Files.readString(scriptletDirectory.resolve(scriptletFilename));
         for (int i = 1; i < parameters.length; i++) {
             String value = parameters[i].replace("\\,", ",");

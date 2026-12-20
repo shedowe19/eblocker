@@ -65,6 +65,25 @@ public class ScriptletServiceTest {
         });
     }
 
+    @Test
+    public void testPathTraversalScriptletNameIsRejected() {
+        for (String name : new String[]{"../secret", "/etc/passwd", "foo/bar"}) {
+            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+                service.resolve(name);
+            });
+            Assertions.assertEquals("Invalid scriptlet name", exception.getMessage());
+        }
+    }
+
+    @Test
+    public void testDottedScriptletNameIsAccepted() throws IOException {
+        Files.writeString(scriptletDirectory.resolve("smartadserver.com.js"), helloScriptlet);
+
+        String scriptlet = service.resolve("smartadserver.com, value");
+
+        Assertions.assertTrue(scriptlet.contains("alert('value {{1}} {{2}}')"));
+    }
+
     @AfterEach
     public void tearDown() throws Exception {
         FileUtils.deleteDirectory(scriptletDirectory);

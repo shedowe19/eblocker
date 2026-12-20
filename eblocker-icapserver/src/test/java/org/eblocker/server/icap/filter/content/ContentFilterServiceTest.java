@@ -84,6 +84,25 @@ public class ContentFilterServiceTest {
         Assertions.assertTrue(service.getHtmlToInject("www.google.com").isEmpty());
     }
 
+    @Test
+    public void testInvalidScriptletDoesNotAbortOtherInjections() throws IOException {
+        Mockito.reset(scriptletService);
+        Mockito.when(scriptletService.resolve("bad, arg"))
+                .thenThrow(new IllegalArgumentException("Invalid scriptlet name"));
+        Mockito.when(scriptletService.resolve("good, arg")).thenReturn("alert('good')\n");
+        service.setFilterList(getFilterList(Stream.of(
+                "example.com##+js(bad, arg)",
+                "example.com##+js(good, arg)",
+                "example.com##.ad"
+        )));
+
+        String html = service.getHtmlToInject("www.example.com");
+
+        Assertions.assertTrue(html.contains("<style>\n.ad {display: none;}\n</style>\n"));
+        Assertions.assertTrue(html.contains("alert('good')"));
+        Assertions.assertTrue(html.contains("<script type=\"text/javascript\">\n</script>"));
+    }
+
     private ContentFilterList getFilterList(Stream<String> filters) {
         return new ContentFilterList(new ContentFilterParser().parse(filters));
     }
