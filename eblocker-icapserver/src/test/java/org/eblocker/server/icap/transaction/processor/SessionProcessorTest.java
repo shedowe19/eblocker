@@ -16,13 +16,18 @@
  */
 package org.eblocker.server.icap.transaction.processor;
 
+import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpHeaders;
+import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.session.SessionStore;
 import org.eblocker.server.icap.transaction.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class SessionProcessorTest {
 
@@ -102,6 +107,78 @@ public class SessionProcessorTest {
         processor.process(transaction);
 
         Mockito.verify(sessionStore).findSession("12345");
+        Mockito.verify(sessionStore).getSession(transaction);
+        Mockito.verify(transaction).setSession(session);
+    }
+
+    @Test
+    public void testDisabledDeviceIsCompletedAndSkipped() {
+        Transaction transaction = Mockito.mock(Transaction.class);
+        Mockito.when(sessionStore.isDeviceDisabled(transaction)).thenReturn(true);
+
+        assertFalse(processor.process(transaction));
+
+        Mockito.verify(transaction).setComplete(true);
+        Mockito.verify(sessionStore, Mockito.never()).getSession(Mockito.any());
+        Mockito.verify(transaction, Mockito.never()).setSession(Mockito.any());
+    }
+
+    @Test
+    public void testUnknownDeviceIsCompletedAndSkipped() {
+        Transaction transaction = Mockito.mock(Transaction.class);
+        Mockito.when(transaction.isRequest()).thenReturn(true);
+        Mockito.when(sessionStore.getSession(transaction)).thenThrow(new EblockerException("unknown device"));
+
+        assertFalse(processor.process(transaction));
+
+        Mockito.verify(transaction).setComplete(true);
+        Mockito.verify(sessionStore, Mockito.never()).findSession(Mockito.any());
+        Mockito.verify(transaction, Mockito.never()).setSession(Mockito.any());
+    }
+
+    @Test
+    public void testNullSessionIsCompletedAndSkipped() {
+        Transaction transaction = Mockito.mock(Transaction.class);
+        Mockito.when(transaction.isRequest()).thenReturn(true);
+        Mockito.when(sessionStore.getSession(transaction)).thenReturn(null);
+
+        assertFalse(processor.process(transaction));
+
+        Mockito.verify(transaction).setComplete(true);
+        Mockito.verify(transaction, Mockito.never()).setSession(Mockito.any());
+    }
+
+    @Test
+    public void testResponseWithNullRequestFallsBackToSession() {
+        Transaction transaction = Mockito.mock(Transaction.class);
+        Mockito.when(transaction.isRequest()).thenReturn(false);
+        Mockito.when(transaction.getRequest()).thenReturn(null);
+
+        Session session = Mockito.mock(Session.class);
+        Mockito.when(sessionStore.getSession(transaction)).thenReturn(session);
+
+        assertTrue(processor.process(transaction));
+
+        Mockito.verify(sessionStore, Mockito.never()).findSession(Mockito.any());
+        Mockito.verify(sessionStore).getSession(transaction);
+        Mockito.verify(transaction).setSession(session);
+    }
+
+    @Test
+    public void testResponseWithNullHeadersFallsBackToSession() {
+        FullHttpRequest request = Mockito.mock(FullHttpRequest.class);
+        Mockito.when(request.headers()).thenReturn(null);
+
+        Transaction transaction = Mockito.mock(Transaction.class);
+        Mockito.when(transaction.isRequest()).thenReturn(false);
+        Mockito.when(transaction.getRequest()).thenReturn(request);
+
+        Session session = Mockito.mock(Session.class);
+        Mockito.when(sessionStore.getSession(transaction)).thenReturn(session);
+
+        assertTrue(processor.process(transaction));
+
+        Mockito.verify(sessionStore, Mockito.never()).findSession(Mockito.any());
         Mockito.verify(sessionStore).getSession(transaction);
         Mockito.verify(transaction).setSession(session);
     }

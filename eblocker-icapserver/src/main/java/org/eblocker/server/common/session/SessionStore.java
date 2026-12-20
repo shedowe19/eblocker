@@ -80,6 +80,18 @@ public class SessionStore {
         return session;
     }
 
+    public boolean isDeviceDisabled(TransactionIdentifier transactionId) {
+        if (transactionId == null) {
+            return false;
+        }
+        IpAddress ip = transactionId.getOriginalClientIP();
+        if (ip == null) {
+            return false;
+        }
+        Device device = deviceService.getDeviceByIp(ip);
+        return device != null && !device.isEnabled();
+    }
+
     /**
      * Return the session with sessionId. If there is none, return null.
      *

@@ -84,6 +84,32 @@ class SessionStoreTest {
     }
 
     @Test
+    void disabledDevice() {
+        IpAddress disabledIp = IpAddress.parse("192.168.23.43");
+        tdf.addDevice("fedcba654321", disabledIp.toString(), false);
+        Mockito.when(transactionIdentifier.getOriginalClientIP()).thenReturn(disabledIp);
+
+        assertTrue(sessionStore.isDeviceDisabled(transactionIdentifier));
+    }
+
+    @Test
+    void enabledDevice() {
+        assertFalse(sessionStore.isDeviceDisabled(transactionIdentifier));
+    }
+
+    @Test
+    void unknownDeviceIsNotDisabled() {
+        Mockito.when(transactionIdentifier.getOriginalClientIP()).thenReturn(IpAddress.parse("9.9.9.9"));
+
+        assertFalse(sessionStore.isDeviceDisabled(transactionIdentifier));
+    }
+
+    @Test
+    void nullTransactionIsNotDisabled() {
+        assertFalse(sessionStore.isDeviceDisabled(null));
+    }
+
+    @Test
     void purgeSessions() {
         Session session = sessionStore.getSession(transactionIdentifier);
         sessionStore.purgeSessions();
