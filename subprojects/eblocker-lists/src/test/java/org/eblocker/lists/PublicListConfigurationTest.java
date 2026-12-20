@@ -109,30 +109,30 @@ public class PublicListConfigurationTest {
         List<String> lists = Arrays.asList(properties.getProperty("list.all").split("\\s+"));
         assertTrue(lists.containsAll(Arrays.asList(
                 "adguard-base", "adguard-german", "adguard-annoyances",
-                "ubofilters-badware", "ubofilters-privacy", "peterlowe", "hagezi-fake")));
-        assertFalse(lists.contains("hagezi-pro"));
-        assertFalse(lists.contains("hagezi-tif-mini"));
+                "ubofilters-badware", "ubofilters-privacy", "hagezi-pro", "hagezi-tif-mini")));
+        assertFalse(lists.contains("peterlowe"));
+        assertFalse(lists.contains("hagezi-fake"));
         for (String list : Arrays.asList(
                 "adguard-base", "adguard-german", "adguard-annoyances",
-                "ubofilters-badware", "ubofilters-privacy", "peterlowe", "hagezi-fake")) {
+                "ubofilters-badware", "ubofilters-privacy", "hagezi-pro", "hagezi-tif-mini")) {
             assertTrue(properties.getProperty("list." + list + ".url").startsWith("https://"));
             assertTrue(properties.getProperty("list." + list + ".filename").endsWith(".txt_src"));
             assertEquals("false", properties.getProperty("list." + list + ".has_checksum"));
         }
-        assertEquals("https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext",
-                properties.getProperty("list.peterlowe.url"));
-        assertEquals("peterlowe.txt_src", properties.getProperty("list.peterlowe.filename"));
-        assertEquals("0", properties.getProperty("list.peterlowe.minimum_bytes_json"));
-        assertEquals("3650", properties.getProperty("list.peterlowe.max_age_days"));
-        assertEquals("false", properties.getProperty("list.peterlowe.has_checksum"));
-        assertEquals("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt",
-                properties.getProperty("list.hagezi-fake.url"));
-        assertEquals("hagezi-fake.txt_src", properties.getProperty("list.hagezi-fake.filename"));
-        assertEquals("0", properties.getProperty("list.hagezi-fake.minimum_bytes_json"));
-        assertEquals("3650", properties.getProperty("list.hagezi-fake.max_age_days"));
-        assertEquals("false", properties.getProperty("list.hagezi-fake.has_checksum"));
-        assertNull(properties.getProperty("list.hagezi-pro.url"));
-        assertNull(properties.getProperty("list.hagezi-tif-mini.url"));
+        assertEquals("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt",
+                properties.getProperty("list.hagezi-pro.url"));
+        assertEquals("hagezi-pro.txt_src", properties.getProperty("list.hagezi-pro.filename"));
+        assertEquals("0", properties.getProperty("list.hagezi-pro.minimum_bytes_json"));
+        assertEquals("3650", properties.getProperty("list.hagezi-pro.max_age_days"));
+        assertEquals("false", properties.getProperty("list.hagezi-pro.has_checksum"));
+        assertEquals("https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.mini.txt",
+                properties.getProperty("list.hagezi-tif-mini.url"));
+        assertEquals("hagezi-tif-mini.txt_src", properties.getProperty("list.hagezi-tif-mini.filename"));
+        assertEquals("0", properties.getProperty("list.hagezi-tif-mini.minimum_bytes_json"));
+        assertEquals("3650", properties.getProperty("list.hagezi-tif-mini.max_age_days"));
+        assertEquals("false", properties.getProperty("list.hagezi-tif-mini.has_checksum"));
+        assertNull(properties.getProperty("list.peterlowe.url"));
+        assertNull(properties.getProperty("list.hagezi-fake.url"));
     }
 
     @Test
@@ -152,8 +152,9 @@ public class PublicListConfigurationTest {
         assertEquals(4, adBlocker.get("version").asInt());
         Set<String> adResources = new HashSet<>();
         adBlocker.get("resources").forEach(node -> adResources.add(node.asText()));
-        assertTrue(adResources.contains("/opt/eblocker-icap/conf/easylist/peterlowe.txt"));
-        assertFalse(adResources.stream().anyMatch(r -> r.endsWith("/hagezi-pro.txt")));
+        assertTrue(adResources.contains("/opt/eblocker-icap/conf/easylist/hagezi-pro.txt"));
+        assertFalse(adResources.stream().anyMatch(r -> r.endsWith("/peterlowe.txt")));
+        assertFalse(adResources.stream().anyMatch(r -> r.endsWith("/hagezi-fake.txt")));
         assertTrue(adResources.containsAll(Arrays.asList(
                 "/opt/eblocker-icap/conf/easylist/easylist.txt",
                 "/opt/eblocker-icap/conf/easylist/easylistgermany.txt",
@@ -166,8 +167,8 @@ public class PublicListConfigurationTest {
         Set<String> malwareResources = new HashSet<>();
         malware.get("resources").forEach(node -> malwareResources.add(node.asText()));
         assertTrue(malwareResources.contains("/opt/eblocker-icap/conf/easylist/ubofilters-badware.txt"));
-        assertTrue(malwareResources.contains("/opt/eblocker-icap/conf/easylist/hagezi-fake.txt"));
-        assertFalse(malwareResources.stream().anyMatch(r -> r.endsWith("/hagezi-tif-mini.txt")));
+        assertTrue(malwareResources.contains("/opt/eblocker-icap/conf/easylist/hagezi-tif-mini.txt"));
+        assertFalse(malwareResources.stream().anyMatch(r -> r.endsWith("/hagezi-fake.txt")));
     }
 
     @Test

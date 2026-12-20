@@ -61,7 +61,7 @@
             "/opt/eblocker-icap/conf/easylist/easylistgermany.txt",
             "/opt/eblocker-icap/conf/easylist/adguard-base.txt",
             "/opt/eblocker-icap/conf/easylist/adguard-german.txt",
-            "/opt/eblocker-icap/conf/easylist/peterlowe.txt"
+            "/opt/eblocker-icap/conf/easylist/hagezi-pro.txt"
         ],
         "learningMode": "ASYNCHRONOUS",
         "format": "EASYLIST",
@@ -130,7 +130,7 @@
         "builtin": true,
         "resources": [
             "/opt/eblocker-icap/conf/easylist/ubofilters-badware.txt",
-            "/opt/eblocker-icap/conf/easylist/hagezi-fake.txt"
+            "/opt/eblocker-icap/conf/easylist/hagezi-tif-mini.txt"
         ],
         "learningMode": "ASYNCHRONOUS",
         "format": "EASYLIST",
