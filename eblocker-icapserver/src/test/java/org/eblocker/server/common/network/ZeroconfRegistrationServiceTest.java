@@ -17,9 +17,13 @@
 package org.eblocker.server.common.network;
 
 import org.eblocker.server.common.registration.DeviceRegistrationProperties;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+
+import javax.jmdns.JmDNS;
+import java.lang.reflect.Field;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -32,6 +36,7 @@ public class ZeroconfRegistrationServiceTest {
     public void setUp() throws Exception {
         String defaultName = "Default name with.dots.";
         deviceRegistrationProperties = Mockito.mock(DeviceRegistrationProperties.class);
+        networkInterface = Mockito.mock(NetworkInterfaceWrapper.class);
         service = new ZeroconfRegistrationService(3000, defaultName, deviceRegistrationProperties, networkInterface);
     }
 
@@ -45,5 +50,33 @@ public class ZeroconfRegistrationServiceTest {
     public void useDeviceNameIfPossible() {
         Mockito.when(deviceRegistrationProperties.getDeviceName()).thenReturn("Registered Device Name");
         assertEquals("Registered Device Name", service.getServiceName());
+    }
+
+    @Test
+    public void testRegisterWithNullIpv4AddressDoesNotThrow() {
+        Mockito.when(networkInterface.getFirstIPv4Address()).thenReturn(null);
+
+        Assertions.assertDoesNotThrow(() -> service.registerConsoleService());
+        Assertions.assertDoesNotThrow(() -> service.unregisterConsoleService());
+        Mockito.verify(networkInterface).getFirstIPv4Address();
+    }
+
+    @Test
+    public void testRegisterCatchesRuntimeExceptionFromNetworkInterface() {
+        Mockito.when(networkInterface.getFirstIPv4Address()).thenThrow(new IllegalStateException("no interface"));
+
+        Assertions.assertDoesNotThrow(() -> service.registerConsoleService());
+    }
+
+    @Test
+    public void testUnregisterCatchesRuntimeException() throws Exception {
+        JmDNS jmdns = Mockito.mock(JmDNS.class);
+        Mockito.doThrow(new IllegalStateException("unregister failed")).when(jmdns).unregisterAllServices();
+        Field jmdnsField = ZeroconfRegistrationService.class.getDeclaredField("jmdns");
+        jmdnsField.setAccessible(true);
+        jmdnsField.set(service, jmdns);
+
+        Assertions.assertDoesNotThrow(() -> service.unregisterConsoleService());
+        Mockito.verify(jmdns).unregisterAllServices();
     }
 }

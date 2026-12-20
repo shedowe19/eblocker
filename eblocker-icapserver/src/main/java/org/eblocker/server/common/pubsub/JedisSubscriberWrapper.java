@@ -24,7 +24,7 @@ public class JedisSubscriberWrapper extends JedisPubSub {
     private final static Logger logger = LoggerFactory.getLogger(JedisSubscriberWrapper.class);
     final static String UNSUBSCRIBE_REQUEST = "UNSUBSCRIBE-" + Math.random();
 
-    private Subscriber subscriber;
+    private final Subscriber subscriber;
 
     public JedisSubscriberWrapper(Subscriber subscriber) {
         this.subscriber = subscriber;
@@ -32,6 +32,10 @@ public class JedisSubscriberWrapper extends JedisPubSub {
 
     @Override
     public void onMessage(String channel, String message) {
+        if (message == null) {
+            logger.warn("Ignoring null pubsub message on channel {}", channel);
+            return;
+        }
         if (UNSUBSCRIBE_REQUEST.equals(message)) {
             unsubscribe();
             return;
@@ -39,6 +43,9 @@ public class JedisSubscriberWrapper extends JedisPubSub {
 
         try {
             subscriber.process(message);
+        } catch (Error e) {
+            logger.error("Fatal error in pubsub subscriber on channel {}:", channel, e);
+            throw e;
         } catch (Exception e) {
             logger.error("Caught unchecked exception in channel {}:", channel, e);
         }

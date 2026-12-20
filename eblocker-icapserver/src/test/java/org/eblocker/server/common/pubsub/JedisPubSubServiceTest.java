@@ -19,8 +19,11 @@ package org.eblocker.server.common.pubsub;
 import org.eblocker.server.http.service.EmbeddedRedisServiceTestBase;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.JedisPubSub;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -179,5 +182,96 @@ public class JedisPubSubServiceTest extends EmbeddedRedisServiceTestBase {
         Assertions.assertEquals(2, messages.size());
         Assertions.assertEquals("beforeConnectionLost", messages.get(0));
         Assertions.assertEquals("afterConnectionLost", messages.get(1));
+    }
+
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void testDisconnectsSubscribedJedisOnRuntimeExceptionBeforePoolReturn() {
+        JedisPool mockPool = Mockito.mock(JedisPool.class);
+        Jedis firstJedis = Mockito.mock(Jedis.class);
+        Jedis secondJedis = Mockito.mock(Jedis.class);
+        Jedis publishJedis = Mockito.mock(Jedis.class);
+        JedisPubSubService service = new JedisPubSubService(mockPool, 10);
+        Subscriber subscriber = Mockito.mock(Subscriber.class);
+
+        Mockito.when(mockPool.getResource()).thenReturn(firstJedis, secondJedis, publishJedis);
+        Mockito.doThrow(new IllegalStateException("unexpected runtime failure"))
+                .when(firstJedis).subscribe(Mockito.any(JedisPubSub.class), Mockito.eq(CHANNEL));
+        Mockito.doAnswer(invocation -> {
+            service.unsubscribe(subscriber);
+            return null;
+        }).when(secondJedis).subscribe(Mockito.any(JedisPubSub.class), Mockito.eq(CHANNEL));
+
+        service.subscribeAndLoop(CHANNEL, subscriber);
+
+        InOrder firstOrder = Mockito.inOrder(firstJedis);
+        firstOrder.verify(firstJedis).disconnect();
+        firstOrder.verify(firstJedis).close();
+
+        Mockito.verify(secondJedis, Mockito.never()).disconnect();
+        Mockito.verify(secondJedis).close();
+    }
+
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void testDisconnectsSubscribedJedisAndRethrowsOnFatalError() {
+        JedisPool mockPool = Mockito.mock(JedisPool.class);
+        Jedis mockJedis = Mockito.mock(Jedis.class);
+        JedisPubSubService service = new JedisPubSubService(mockPool, 10);
+        Subscriber subscriber = Mockito.mock(Subscriber.class);
+
+        Mockito.when(mockPool.getResource()).thenReturn(mockJedis);
+        OutOfMemoryError oom = new OutOfMemoryError("simulated OOM");
+        Mockito.doThrow(oom).when(mockJedis).subscribe(Mockito.any(JedisPubSub.class), Mockito.eq(CHANNEL));
+
+        OutOfMemoryError thrown = Assertions.assertThrows(OutOfMemoryError.class,
+                () -> service.subscribeAndLoop(CHANNEL, subscriber));
+
+        Assertions.assertSame(oom, thrown);
+        InOrder inOrder = Mockito.inOrder(mockJedis);
+        inOrder.verify(mockJedis).disconnect();
+        inOrder.verify(mockJedis).close();
+
+        service.unsubscribe(subscriber);
+        Mockito.verify(mockPool, Mockito.times(1)).getResource();
+        Mockito.verify(mockJedis, Mockito.never()).publish(Mockito.anyString(), Mockito.anyString());
+    }
+
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void testInterruptedReconnectSleepStopsRetryLoop() {
+        JedisPool mockPool = Mockito.mock(JedisPool.class);
+        Jedis mockJedis = Mockito.mock(Jedis.class);
+        JedisPubSubService service = new JedisPubSubService(mockPool, 60000);
+        Subscriber subscriber = Mockito.mock(Subscriber.class);
+
+        Mockito.when(mockPool.getResource()).thenReturn(mockJedis);
+        Mockito.doThrow(new IllegalStateException("connection failed"))
+                .when(mockJedis).subscribe(Mockito.any(JedisPubSub.class), Mockito.eq(CHANNEL));
+
+        Thread.currentThread().interrupt();
+        try {
+            service.subscribeAndLoop(CHANNEL, subscriber);
+            Assertions.assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+
+        Mockito.verify(mockJedis, Mockito.times(1))
+                .subscribe(Mockito.any(JedisPubSub.class), Mockito.eq(CHANNEL));
+        InOrder inOrder = Mockito.inOrder(mockJedis);
+        inOrder.verify(mockJedis).disconnect();
+        inOrder.verify(mockJedis).close();
+    }
+
+    @Test
+    public void testUnsubscribeNullAndUnknownSubscriberDoesNothing() {
+        JedisPool mockPool = Mockito.mock(JedisPool.class);
+        JedisPubSubService service = new JedisPubSubService(mockPool, 10);
+
+        service.unsubscribe(null);
+        service.unsubscribe(Mockito.mock(Subscriber.class));
+
+        Mockito.verifyNoInteractions(mockPool);
     }
 }

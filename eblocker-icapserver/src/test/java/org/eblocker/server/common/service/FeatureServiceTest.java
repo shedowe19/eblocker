@@ -17,6 +17,7 @@
 package org.eblocker.server.common.service;
 
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -95,6 +96,26 @@ public class FeatureServiceTest {
         //
         // Assert that the database is still called only once for all flags
         //
+        verify(dataSource, times(1)).getGoogleCaptivePortalRedirectorState();
+        verify(dataSource, times(1)).getHTTPRefererRemovingState();
+        verify(dataSource, times(1)).getWebRTCBlockingState();
+    }
+
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void test_ignoresNullAndEmptyMessages() throws InterruptedException {
+        when(dataSource.getGoogleCaptivePortalRedirectorState()).thenReturn(true);
+        when(dataSource.getHTTPRefererRemovingState()).thenReturn(true);
+        when(dataSource.getWebRTCBlockingState()).thenReturn(true);
+
+        new FeatureServiceSubscriber(dataSource, pubSubService, executorService);
+        Thread.sleep(100);
+
+        pubSubService.publish(Channels.FEATURES_IN, null);
+        pubSubService.publish(Channels.FEATURES_IN, "");
+        pubSubService.publish(Channels.FEATURES_IN, "   ");
+        Thread.sleep(100);
+
         verify(dataSource, times(1)).getGoogleCaptivePortalRedirectorState();
         verify(dataSource, times(1)).getHTTPRefererRemovingState();
         verify(dataSource, times(1)).getWebRTCBlockingState();
