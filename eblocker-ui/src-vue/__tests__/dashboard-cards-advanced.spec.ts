@@ -405,6 +405,43 @@ describe('Dashboard advanced cards', () => {
         expect(card.text()).not.toContain('IPv6 filtering');
     });
 
+    it('shows an IPv6 connectivity warning instead of an error when eBlocker has IPv6 but the client test fails', async () => {
+        await start(
+            { cards: ['CONNECTION_TEST'] },
+            (routes) => ({
+                ...routes,
+                'GET /api/dashboard/network/info': {
+                    body: {
+                        automatic: true,
+                        ipAddress: '192.168.3.10',
+                        gateway: '192.168.3.1',
+                        userIpAddress: '192.168.3.50',
+                        globalIp6AddressAvailable: true
+                    }
+                },
+                'GET http://ipv6.eblocker.org/_check_/routing': { status: 500, body: 'failed' }
+            })
+        );
+        const card = wrapper!.find('.dashboard-card-wrapper#CONNECTION_TEST');
+        await findButton(card, 'eBlocker function test').trigger('click');
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(2000);
+        await settleDashboard();
+
+        const ipv6Detail = card.findAll('.connection-test-detail')
+            .find((detail) => detail.text().includes('IPv6 filtering'))!;
+        const toggle = ipv6Detail.find('.detail-toggle');
+        expect(toggle.exists()).toBe(true);
+        expect(toggle.attributes('aria-label')).toBe('Warning');
+        expect(toggle.find('img.content-warn').exists()).toBe(true);
+        expect(toggle.find('img.content-warn').attributes('src')).toBe('/img/icons/ic_warning.svg');
+        expect(ipv6Detail.find('.content-error').exists()).toBe(false);
+
+        await toggle.trigger('click');
+        await nextTick();
+        expect(ipv6Detail.text()).toContain('There is no IPv6 connectivity.');
+    });
+
     it('renders filter statistics chart and updates bins when clicking and switching tabs', async () => {
         const mock = await start({ cards: ['DNS_STATISTICS'] });
         const card = wrapper!.find('.dashboard-card-wrapper#DNS_STATISTICS');

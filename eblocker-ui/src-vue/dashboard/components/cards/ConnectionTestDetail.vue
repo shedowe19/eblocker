@@ -122,7 +122,7 @@ function toggleExplanations(): void {
                         v-else
                         type="button"
                         class="detail-icon detail-toggle icon-pointer"
-                        :aria-label="t('CONNECTION_TEST.CARD.RESULT.TOOLTIP.ERROR_UNEXPECTED')"
+                        :aria-label="t(checkResult.warning ? 'CONNECTION_TEST.CARD.RESULT.TOOLTIP.WARNING' : 'CONNECTION_TEST.CARD.RESULT.TOOLTIP.ERROR_UNEXPECTED')"
                         :aria-expanded="showExplanations ? 'true' : 'false'"
                         @click="toggleExplanations"
                     >
@@ -131,7 +131,14 @@ function toggleExplanations(): void {
                             alt=""
                             aria-hidden="true"
                         >
-                        <img src="/img/icons/ic_error.svg" class="content-error" alt="" aria-hidden="true">
+                        <img
+                            v-if="checkResult.warning"
+                            src="/img/icons/ic_warning.svg"
+                            class="content-warn"
+                            alt=""
+                            aria-hidden="true"
+                        >
+                        <img v-else src="/img/icons/ic_error.svg" class="content-error" alt="" aria-hidden="true">
                     </button>
                 </template>
             </span>

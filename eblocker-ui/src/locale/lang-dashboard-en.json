@@ -137,7 +137,8 @@
                     "OK_EXPECTED" : "Test passed",
                     "OK_UNEXPECTED" : "",
                     "ERROR_EXPECTED" : "",
-                    "ERROR_UNEXPECTED" : "Test failed"
+                    "ERROR_UNEXPECTED" : "Test failed",
+                    "WARNING" : "Warning"
                 },
                 "EXPLANATION": {
                     "CERT_NOT_INSTALLED" : "HTTPS is active for your device but eBlocker's certificate has not been added on the device.",

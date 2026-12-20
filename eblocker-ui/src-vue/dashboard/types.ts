@@ -299,6 +299,7 @@ export interface ConnectionTestEvaluation {
     ok: boolean;
     expected: boolean;
     expl: string[];
+    warning?: boolean;
 }
 
 export interface StatisticsReasonMap {

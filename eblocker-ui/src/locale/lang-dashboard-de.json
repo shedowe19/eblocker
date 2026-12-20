@@ -137,7 +137,8 @@
                     "OK_EXPECTED": "Test bestanden",
                     "OK_UNEXPECTED": "",
                     "ERROR_EXPECTED": "",
-                    "ERROR_UNEXPECTED": "Test fehlgeschlagen"
+                    "ERROR_UNEXPECTED": "Test fehlgeschlagen",
+                    "WARNING": "Warnung"
                 },
                 "EXPLANATION": {
                     "CERT_NOT_INSTALLED": "Für dieses Gerät ist HTTPS aktiviert, das Zertifikat des eBlockers wurde jedoch nicht korrekt auf dem Gerät hinterlegt.",

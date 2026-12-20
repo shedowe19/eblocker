@@ -229,18 +229,20 @@ function evaluateIpv6(cfgData: ConfigurationData, testresult: ConnectionTestResu
     }
     const ok = testresult.checkStatus === 'passed';
     const ip6Leak = testresult.checkDetails?.httpcode === 200;
-    const expected = shouldRouteIpv6(networkConfig) === ok && !ip6Leak;
+    const routeIpv6 = shouldRouteIpv6(networkConfig);
+    const expected = routeIpv6 === ok && !ip6Leak;
+    const warning = routeIpv6 && !ok && !ip6Leak;
     const expl: string[] = [];
     if (!expected) {
         if (ip6Leak) {
             expl.push('IPV6_LEAK');
-        } else if (shouldRouteIpv6(networkConfig)) {
+        } else if (routeIpv6) {
             expl.push('NO_IPV6_ON_CLIENT');
         } else {
             expl.push('NO_IPV6_ON_EBLOCKER');
         }
     }
-    return { ok, expected, expl };
+    return warning ? { ok, expected, expl, warning: true } : { ok, expected, expl };
 }
 
 function combinedDomainBlockerResult(
