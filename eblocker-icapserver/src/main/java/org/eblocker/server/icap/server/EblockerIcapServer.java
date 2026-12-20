@@ -76,12 +76,14 @@ public class EblockerIcapServer {
 
         SocketAddress address = new InetSocketAddress("0.0.0.0", serverPort);
         log.info("Binding ICAP server to address {}", address);
-        channelFuture = bootstrap.bind(address);
+        channelFuture = bootstrap.bind(address).syncUninterruptibly();
     }
 
     @SubSystemShutdown
     public void shutdown() {
-        channelFuture.channel().close().awaitUninterruptibly();
+        if (channelFuture != null) {
+            channelFuture.channel().close().awaitUninterruptibly();
+        }
         STATUS.info("ICAP server stopped");
     }
 }

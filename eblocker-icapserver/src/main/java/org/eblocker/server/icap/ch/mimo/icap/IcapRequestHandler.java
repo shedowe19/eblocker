@@ -64,21 +64,39 @@ public class IcapRequestHandler extends ChannelInboundHandlerAdapter {
         }
 
         IcapRequest icapRequest = (IcapRequest) msg;
-        if (icapRequest.getMethod().equals(IcapMethod.OPTIONS)) {
-            IcapResponse icapResponse = generateOptionsReponse(icapRequest);
-            icapRequest.release();
-            log.debug("Responding with direct IcapResponse without processing payload: {}", icapResponse);
-            ctx.channel().writeAndFlush(icapResponse);
-            return;
-        }
+        try {
+            if (icapRequest.getMethod().equals(IcapMethod.OPTIONS)) {
+                IcapResponse icapResponse = generateOptionsReponse(icapRequest);
+                icapRequest.release();
+                log.debug("Responding with direct IcapResponse without processing payload: {}", icapResponse);
+                ctx.channel().writeAndFlush(icapResponse);
+                return;
+            }
 
-        Transaction transaction = new IcapTransaction(icapRequest);
-        ctx.fireChannelRead(transaction);
+            Transaction transaction = new IcapTransaction(icapRequest);
+            ctx.fireChannelRead(transaction);
+        } catch (Error e) {
+            log.error("Fatal error in ICAP request handler", e);
+            releaseIfNeeded(icapRequest);
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn("Failed to decode or dispatch ICAP request; closing channel", e);
+            releaseIfNeeded(icapRequest);
+            ctx.channel().close();
+        }
+    }
+
+    private void releaseIfNeeded(IcapRequest icapRequest) {
+        if (icapRequest.refCnt() > 0) {
+            icapRequest.release();
+        }
     }
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        if (cause instanceof IOException && "Connection reset by peer".equals(cause.getMessage())) {
+        if (cause instanceof Error) {
+            log.error("Fatal error in ICAP request handler pipeline", cause);
+        } else if (cause instanceof IOException && "Connection reset by peer".equals(cause.getMessage())) {
             log.debug("Connection already closed", cause);
         } else {
             log.warn("Unexpected error in ICAP request handler: ", cause);

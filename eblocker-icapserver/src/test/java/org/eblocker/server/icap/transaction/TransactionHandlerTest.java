@@ -19,6 +19,7 @@ package org.eblocker.server.icap.transaction;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import org.eblocker.server.common.recorder.TransactionRecorder;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -155,5 +156,52 @@ public class TransactionHandlerTest {
         Mockito.verify(configuration, Mockito.times(n)).getResponseProcessors();
         Mockito.verify(successProcessor, Mockito.times(n)).process(transaction);
         Mockito.verify(channel, Mockito.times(n)).writeAndFlush(Mockito.any());
+    }
+
+    @Test
+    public void testProcessorRuntimeExceptionFailsOpen() {
+        Mockito.when(transaction.isRequest()).thenReturn(true);
+        TransactionProcessor failingProcessor = Mockito.mock(TransactionProcessor.class);
+        Mockito.when(failingProcessor.process(transaction)).thenThrow(new RuntimeException("processor failed"));
+        Mockito.when(configuration.getRequestProcessors()).thenReturn(Collections.singletonList(failingProcessor));
+
+        handler.channelRead(channelHandlerContext, transaction);
+
+        Mockito.verify(transaction).setComplete(true);
+        Mockito.verify(channel, Mockito.times(1)).writeAndFlush(transaction);
+    }
+
+    @Test
+    public void testProcessorErrorIsRethrownAfterWritingTransaction() {
+        Mockito.when(transaction.isRequest()).thenReturn(true);
+        TransactionProcessor failingProcessor = Mockito.mock(TransactionProcessor.class);
+        Mockito.when(failingProcessor.process(transaction)).thenThrow(new AssertionError("fatal processor error"));
+        Mockito.when(configuration.getRequestProcessors()).thenReturn(Collections.singletonList(failingProcessor));
+
+        Assertions.assertThrows(AssertionError.class, () -> handler.channelRead(channelHandlerContext, transaction));
+
+        Mockito.verify(transaction).setComplete(true);
+        Mockito.verify(channel, Mockito.times(1)).writeAndFlush(transaction);
+    }
+
+    @Test
+    public void testRecorderRuntimeExceptionFailsOpen() {
+        Mockito.when(transaction.isRequest()).thenReturn(true);
+        Mockito.when(configuration.getRequestProcessors()).thenReturn(Collections.singletonList(successProcessor));
+        Mockito.doThrow(new RuntimeException("recorder failed")).when(recorder).addTransaction(transaction, true);
+
+        handler.channelRead(channelHandlerContext, transaction);
+
+        Mockito.verify(transaction).setComplete(true);
+        Mockito.verify(channel, Mockito.times(1)).writeAndFlush(transaction);
+    }
+
+    @Test
+    public void testExceptionCaughtClosesChannel() {
+        Throwable cause = new RuntimeException("pipeline failure");
+
+        handler.exceptionCaught(channelHandlerContext, cause);
+
+        Mockito.verify(channelHandlerContext).close();
     }
 }

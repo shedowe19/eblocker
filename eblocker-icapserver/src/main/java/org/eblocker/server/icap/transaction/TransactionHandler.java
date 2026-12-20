@@ -58,22 +58,38 @@ public class TransactionHandler extends ChannelInboundHandlerAdapter {
 
         log.debug("Received transaction:\n>>>>---------------------------{}>>>>---------------------------\n", transaction);
 
-        boolean outbound;
-        if (transaction.isRequest()) {
-            log.debug("Handling REQMOD Transaction for {}", transaction.getUrl());
-            outbound = true;
-            processRequest(transaction);
-        } else {//isResponse
-            log.debug("Handling RESPMOD Transaction for {}, ContentType={}{}", transaction.getUrl(), transaction.getContentType(), (transaction.isPreview() ? " [PREVIEW]" : ""));
-            outbound = false;
-            processResponse(transaction);
-        }
+        try {
+            boolean outbound;
+            if (transaction.isRequest()) {
+                log.debug("Handling REQMOD Transaction for {}", transaction.getUrl());
+                outbound = true;
+                processRequest(transaction);
+            } else {//isResponse
+                log.debug("Handling RESPMOD Transaction for {}, ContentType={}{}", transaction.getUrl(), transaction.getContentType(), (transaction.isPreview() ? " [PREVIEW]" : ""));
+                outbound = false;
+                processResponse(transaction);
+            }
 
-        transactionRecorder.addTransaction(transaction, outbound);
+            transactionRecorder.addTransaction(transaction, outbound);
+        } catch (Error e) {
+            log.error("Fatal error processing ICAP transaction for {}", transaction.getUrl(), e);
+            transaction.setComplete(true);
+            ctx.channel().writeAndFlush(transaction);
+            throw e;
+        } catch (RuntimeException e) {
+            log.error("Failed to process ICAP transaction for {}, failing open", transaction.getUrl(), e);
+            transaction.setComplete(true);
+        }
 
         ctx.channel().writeAndFlush(transaction);
         log.debug("Processed transaction:\n>>>>---------------------------{}>>>>---------------------------\n", transaction);
 
+    }
+
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        log.error("Unhandled ICAP TransactionHandler exception", cause);
+        ctx.close();
     }
 
     private void processRequest(Transaction transaction) {
