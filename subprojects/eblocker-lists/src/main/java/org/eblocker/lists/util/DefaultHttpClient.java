@@ -36,7 +36,7 @@ public class DefaultHttpClient implements HttpClient {
     private static final Logger log = LoggerFactory.getLogger(DefaultHttpClient.class);
     private static final int CONNECT_TIMEOUT_MILLIS = 30000;
     private static final int SOCKET_TIMEOUT_MILLIS = 60000;
-    private static final int MAX_ATTEMPTS = 3;
+    private static final int MAX_ATTEMPTS = 4;
 
     @Override
     public InputStream download(String url, String username, String password) throws IOException {
@@ -45,21 +45,31 @@ public class DefaultHttpClient implements HttpClient {
             try {
                 return downloadOnce(url, username, password);
             } catch (HttpStatusException e) {
-                throw e;
+                lastFailure = e;
+                if (!e.isRetryable() || attempt == MAX_ATTEMPTS) {
+                    throw e;
+                }
+                log.warn("download attempt {} for {} failed ({}), retrying", attempt, url, e.toString());
+                sleepBeforeRetry(attempt, e);
             } catch (IOException e) {
                 lastFailure = e;
-                if (attempt < MAX_ATTEMPTS) {
-                    log.warn("download attempt {} for {} failed ({}), retrying", attempt, url, e.toString());
-                    try {
-                        Thread.sleep(1000L * attempt);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        throw e;
-                    }
+                if (attempt == MAX_ATTEMPTS) {
+                    throw e;
                 }
+                log.warn("download attempt {} for {} failed ({}), retrying", attempt, url, e.toString());
+                sleepBeforeRetry(attempt, e);
             }
         }
         throw lastFailure;
+    }
+
+    private void sleepBeforeRetry(int attempt, IOException failure) throws IOException {
+        try {
+            Thread.sleep(1000L * attempt);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw failure;
+        }
     }
 
     private InputStream downloadOnce(String url, String username, String password) throws IOException {
@@ -75,13 +85,16 @@ public class DefaultHttpClient implements HttpClient {
             request.setHeader("User-agent", "eBlockerLists/1.0");
             request.addHeader("Accept", "*/*");
             request.addHeader("Accept-Encoding", "gzip");
+            request.addHeader("Cache-Control", "no-cache");
+            request.addHeader("Pragma", "no-cache");
             if (!Strings.isNullOrEmpty(username)) {
                 request.addHeader("Authorization", encodeBasicAuthzHeader(username, password));
             }
             HttpResponse response = client.execute(request);
             log.debug("downloaded {}: {} {}", url, response.getStatusLine().getStatusCode(), response.getStatusLine().getReasonPhrase());
-            if (response.getStatusLine().getStatusCode() != 200) {
-                throw new HttpStatusException("Could not download " + url + ". Status " + response.getStatusLine().getStatusCode() + " returned");
+            int status = response.getStatusLine().getStatusCode();
+            if (status != 200) {
+                throw new HttpStatusException("Could not download " + url + ". Status " + status + " returned", status);
             }
 
             return new ByteArrayInputStream(EntityUtils.toByteArray(response.getEntity()));
@@ -89,8 +102,15 @@ public class DefaultHttpClient implements HttpClient {
     }
 
     private static class HttpStatusException extends IOException {
-        HttpStatusException(String message) {
+        private final int status;
+
+        HttpStatusException(String message, int status) {
             super(message);
+            this.status = status;
+        }
+
+        boolean isRetryable() {
+            return status == 404 || status == 408 || status == 429 || status >= 500;
         }
     }
 
