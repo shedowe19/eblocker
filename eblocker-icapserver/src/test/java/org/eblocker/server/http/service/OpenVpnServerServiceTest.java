@@ -219,6 +219,72 @@ public class OpenVpnServerServiceTest {
     }
 
     @Test
+    public void importingBackupWithEblockerDynDnsAlreadyEnabledKeepsBackedUpHost() {
+        VpnServerStatus statusIn = startServerRequest();
+        statusIn.setExternalAddressType(ExternalAddressType.EBLOCKER_DYN_DNS);
+        statusIn.setHost("backed-up.home.eblocker.com");
+        Mockito.when(dynDnsService.isEnabled()).thenReturn(true);
+
+        createAndInitService();
+
+        service.setOpenVpnServerStatus(statusIn, true);
+
+        Mockito.verify(dataSource).setOpenVpnServerHost("backed-up.home.eblocker.com");
+        Mockito.verify(dynDnsService, Mockito.never()).enable();
+        Mockito.verify(dynDnsService, Mockito.never()).update();
+        Mockito.verify(dynDnsService, Mockito.never()).disable();
+    }
+
+    @Test
+    public void restoreWithEblockerDynDnsBeforeRegistrationWithoutHostUsesEmptyValue() {
+        VpnServerStatus statusIn = startServerRequest();
+        statusIn.setExternalAddressType(ExternalAddressType.EBLOCKER_DYN_DNS);
+        statusIn.setHost(null);
+
+        createAndInitService();
+
+        service.setOpenVpnServerStatus(statusIn, true);
+
+        Mockito.verify(dataSource).setOpenVpnServerHost("");
+        Mockito.verify(dynDnsService).enable();
+        Mockito.verify(dynDnsService, Mockito.never()).update();
+    }
+
+    @Test
+    public void restoreWithEblockerDynDnsAlreadyEnabledWithoutHostUsesDynDnsHostname() {
+        VpnServerStatus statusIn = startServerRequest();
+        statusIn.setExternalAddressType(ExternalAddressType.EBLOCKER_DYN_DNS);
+        statusIn.setHost(null);
+        Mockito.when(dynDnsService.isEnabled()).thenReturn(true);
+        Mockito.when(dynDnsService.getHostname()).thenReturn("dyn.example.com");
+
+        createAndInitService();
+
+        service.setOpenVpnServerStatus(statusIn, true);
+
+        Mockito.verify(dataSource).setOpenVpnServerHost("dyn.example.com");
+        Mockito.verify(dynDnsService, Mockito.never()).enable();
+        Mockito.verify(dynDnsService, Mockito.never()).update();
+    }
+
+    @Test
+    public void restoreWithEblockerDynDnsWithoutHostFallsBackToExistingHost() {
+        VpnServerStatus statusIn = startServerRequest();
+        statusIn.setExternalAddressType(ExternalAddressType.EBLOCKER_DYN_DNS);
+        statusIn.setHost(null);
+        Mockito.when(dynDnsService.getHostname()).thenReturn(null);
+        Mockito.when(dataSource.getOpenVpnServerHost()).thenReturn("existing.home.eblocker.com");
+
+        createAndInitService();
+
+        service.setOpenVpnServerStatus(statusIn, true);
+
+        Mockito.verify(dataSource).setOpenVpnServerHost("existing.home.eblocker.com");
+        Mockito.verify(dynDnsService).enable();
+        Mockito.verify(dynDnsService, Mockito.never()).update();
+    }
+
+    @Test
     public void testSetAndMapManualMode() {
         createAndInitService();
 
