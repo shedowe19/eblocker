@@ -34,6 +34,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -234,7 +235,7 @@ public class BlockerService {
             throw new UnsupportedOperationException("can not change blocker category");
         }
 
-        boolean needsUpdate = blocker.getFormat() != definition.getFormat() || blocker.getContent() != null || !blocker.getUrl().equals(definition.getUrl());
+        boolean needsUpdate = blocker.getFormat() != definition.getFormat() || blocker.getContent() != null || !Objects.equals(blocker.getUrl(), definition.getUrl());
         definition.setName(BlockerUtils.firstValue(blocker.getName()));
         definition.setDescription(BlockerUtils.firstValue(blocker.getDescription()));
         definition.setFormat(blocker.getFormat());
@@ -312,7 +313,16 @@ public class BlockerService {
 
         long start = System.currentTimeMillis();
         log.info("Updating {} custom blockers", tasks.size());
-        tasks.forEach(Runnable::run);
+        for (UpdateTask task : tasks) {
+            try {
+                task.run();
+            } catch (RuntimeException e) {
+                log.error("Scheduled blocker update task failed", e);
+            } catch (Error e) {
+                log.error("Fatal error in scheduled blocker update task", e);
+                throw e;
+            }
+        }
         long elapsed = System.currentTimeMillis() - start;
         log.info("Updating {} blockers finished in {}ms", tasks.size(), elapsed);
     }

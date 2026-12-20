@@ -643,6 +643,85 @@ public class BlockerServiceTest {
     }
 
     @Test
+    public void testUpdateContinuesAfterTaskRuntimeException() {
+        Mockito.doThrow(new IllegalStateException("update failed"))
+                .doNothing()
+                .doNothing()
+                .when(updateTask).run();
+
+        blockerService.update();
+
+        Mockito.verify(updateTask, Mockito.times(3)).run();
+    }
+
+    @Test
+    public void testUpdateRethrowsError() {
+        AssertionError error = new AssertionError("fatal");
+        Mockito.doThrow(error).when(updateTask).run();
+
+        AssertionError thrown = Assertions.assertThrows(AssertionError.class, () -> blockerService.update());
+
+        Assertions.assertSame(error, thrown);
+        Mockito.verify(updateTask, Mockito.times(1)).run();
+    }
+
+    @Test
+    public void testUpdateBlockerWithNullUrlDoesNotFail() {
+        blockerService.updateBlocker(new Blocker(
+                1006,
+                Collections.singletonMap("en", "test-6"),
+                Collections.emptyMap(),
+                BlockerType.DOMAIN,
+                Category.ADS,
+                null,
+                true,
+                null,
+                null,
+                Format.DOMAINS,
+                null,
+                UpdateInterval.DAILY,
+                null,
+                true,
+                "blacklist"
+        ));
+
+        ArgumentCaptor<ExternalDefinition> definitionCaptor = ArgumentCaptor.forClass(ExternalDefinition.class);
+        Mockito.verify(dataSource).save(definitionCaptor.capture(), Mockito.eq(1006));
+        Assertions.assertNull(definitionCaptor.getValue().getUrl());
+        Assertions.assertEquals(UpdateStatus.READY, definitionCaptor.getValue().getUpdateStatus());
+        Mockito.verify(updateTaskFactory, Mockito.never()).create(1006);
+        Mockito.verify(executorService, Mockito.never()).submit(Mockito.any(UpdateTask.class));
+    }
+
+    @Test
+    public void testUpdateBlockerClearingUrlTriggersUpdate() {
+        blockerService.updateBlocker(new Blocker(
+                1001,
+                Collections.singletonMap("en", definitions.get(1).getName()),
+                Collections.emptyMap(),
+                BlockerType.DOMAIN,
+                Category.TRACKER,
+                null,
+                true,
+                null,
+                null,
+                Format.DOMAINS,
+                null,
+                UpdateInterval.DAILY,
+                null,
+                true,
+                "blacklist"
+        ));
+
+        ArgumentCaptor<ExternalDefinition> definitionCaptor = ArgumentCaptor.forClass(ExternalDefinition.class);
+        Mockito.verify(dataSource).save(definitionCaptor.capture(), Mockito.eq(1001));
+        Assertions.assertNull(definitionCaptor.getValue().getUrl());
+        Assertions.assertEquals(UpdateStatus.INITIAL_UPDATE, definitionCaptor.getValue().getUpdateStatus());
+        Mockito.verify(updateTaskFactory).create(1001);
+        Mockito.verify(executorService).submit(Mockito.any(UpdateTask.class));
+    }
+
+    @Test
     public void testInit() {
         Mockito.when(dataSource.getAll(ExternalDefinition.class)).thenReturn(Arrays.asList(
                 new ExternalDefinition(1000, "test-0", null, Category.ADS, Type.DOMAIN, null, Format.DOMAINS, "http://unit.test/domains-ads", UpdateInterval.DAILY, UpdateStatus.INITIAL_UPDATE, null, blockerFiles.get(0).toString(), true, "blacklist"),

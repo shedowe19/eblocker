@@ -30,6 +30,7 @@ import org.mockito.Mockito;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.Date;
 import java.util.concurrent.Callable;
@@ -156,6 +157,25 @@ public class RegistrationServiceAvailabilityCheckTest {
         initService();
         Assertions.assertTrue(registrationServiceAvailabilityCheck.isRegistrationAvailable());
         Mockito.verify(scheduledExecutorService).schedule(Mockito.any(Runnable.class), Mockito.anyLong(), Mockito.any(TimeUnit.class));
+    }
+
+    @Test
+    public void testHttpTaskClosesDownloadStream() throws IOException, InterruptedException {
+        mockPingResult("www.eblocker.com", 0);
+        mockPingResult("8.8.8.8", 0);
+        mockPingResult("google.com", 0);
+        mockPingResult("1.1.1.1", 0);
+        InputStream stream = Mockito.mock(InputStream.class);
+        Mockito.when(httpClient.download("https://www.eblocker.com")).thenReturn(stream);
+        Mockito.when(httpClient.download("https://www.google.com")).thenThrow(new IOException("error"));
+        Mockito.when(registrationClient.getTosContainer()).thenThrow(new RuntimeException());
+        Mockito.when(registrationProperties.getRegistrationState()).thenReturn(RegistrationState.NEW);
+
+        initService();
+
+        Assertions.assertFalse(registrationServiceAvailabilityCheck.isRegistrationAvailable());
+        Mockito.verify(httpClient).download("https://www.eblocker.com");
+        Mockito.verify(stream).close();
     }
 
     @Test
