@@ -31,6 +31,7 @@ import org.eblocker.server.http.security.PasswordUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.eblocker.server.http.web.exception.BadRequestException;
 
@@ -163,7 +164,8 @@ public class UserServiceTest {
     private UserModule copyUser(UserModule user) {
         return new UserModule(user.getId(), user.getAssociatedProfileId(),
                 user.getName(), user.getNameKey(), null, user.getUserRole(), user.isSystem(), user.getPin(),
-                new HashMap<>(user.getWhiteListConfigByDomains()), null, null, null);
+                new HashMap<>(user.getWhiteListConfigByDomains()), null,
+                user.getCustomBlacklistId(), user.getCustomWhitelistId());
     }
 
     @Test
@@ -241,6 +243,44 @@ public class UserServiceTest {
             }
         }
         assertTrue(userFound);
+    }
+
+    @Test
+    public void testDeleteUserNotifiesDeleteListener() {
+        UserModule user = userService.updateUser(100, 7, 8);
+        UserService.UserDeleteListener deleteListener = Mockito.mock(UserService.UserDeleteListener.class);
+        userService.addDeleteListener(deleteListener);
+
+        assertTrue(userService.deleteUser(100));
+
+        ArgumentCaptor<UserModule> userCaptor = ArgumentCaptor.forClass(UserModule.class);
+        Mockito.verify(deleteListener).onDelete(userCaptor.capture());
+        assertEquals(user.getId(), userCaptor.getValue().getId());
+        assertEquals(Integer.valueOf(7), userCaptor.getValue().getCustomBlacklistId());
+        assertEquals(Integer.valueOf(8), userCaptor.getValue().getCustomWhitelistId());
+    }
+
+    @Test
+    public void testDeleteUserDoesNotNotifyDeleteListenerWhenAssigned() {
+        UserService.UserDeleteListener deleteListener = Mockito.mock(UserService.UserDeleteListener.class);
+        userService.addDeleteListener(deleteListener);
+
+        assertFalse(userService.deleteUser(users.get(2).getId()));
+
+        Mockito.verify(deleteListener, Mockito.never()).onDelete(Mockito.any());
+        Mockito.verify(dataSource, Mockito.never()).delete(UserModule.class, users.get(2).getId());
+    }
+
+    @Test
+    public void testDeleteListenerFailureDoesNotBreakUserDeletion() {
+        UserService.UserDeleteListener deleteListener = Mockito.mock(UserService.UserDeleteListener.class);
+        Mockito.doThrow(new IllegalStateException("cleanup failed")).when(deleteListener).onDelete(Mockito.any());
+        userService.addDeleteListener(deleteListener);
+
+        assertTrue(userService.deleteUser(100));
+
+        Mockito.verify(dataSource).delete(UserModule.class, 100);
+        assertTrue(userService.getUsers(false).stream().noneMatch(user -> user.getId().equals(100)));
     }
 
     @Test

@@ -65,6 +65,7 @@ public class UserService {
     private final DashboardCardService dashboardCardService;
     private final ConcurrentMap<Integer, UserModule> cache;
     private final List<UserChangeListener> listeners = new CopyOnWriteArrayList<>();
+    private final List<UserDeleteListener> deleteListeners = new CopyOnWriteArrayList<>();
     private final String standardUserTranslation;
 
     @Inject
@@ -448,8 +449,22 @@ public class UserService {
         listeners.add(listener);
     }
 
+    public void addDeleteListener(UserDeleteListener listener) {
+        deleteListeners.add(listener);
+    }
+
     private void notifyListeners(UserModule user) {
         listeners.forEach(listener -> listener.onChange(user));
+    }
+
+    private void notifyDeleteListeners(UserModule user) {
+        for (UserDeleteListener listener : deleteListeners) {
+            try {
+                listener.onDelete(user);
+            } catch (Exception e) {
+                LOG.error("User delete listener failed for user {}", user != null ? user.getId() : null, e);
+            }
+        }
     }
 
     private void updateCacheEntries(List<UserModule> users) {
@@ -494,8 +509,10 @@ public class UserService {
                 return false;
             }
         }
+        UserModule deletedUser = cache.get(userId);
         dataSource.delete(UserModule.class, userId);
         cache.remove(userId);
+        notifyDeleteListeners(deletedUser);
         return true;
     }
 
@@ -621,6 +638,10 @@ public class UserService {
 
     public interface UserChangeListener {
         void onChange(UserModule user);
+    }
+
+    public interface UserDeleteListener {
+        void onDelete(UserModule user);
     }
 
     private UserModule findUpdatableUser(Integer id) {

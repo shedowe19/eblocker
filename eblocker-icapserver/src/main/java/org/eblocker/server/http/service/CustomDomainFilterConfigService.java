@@ -22,6 +22,8 @@ import org.eblocker.server.common.data.UserModule;
 import org.eblocker.server.common.data.parentalcontrol.Category;
 import org.eblocker.server.common.data.parentalcontrol.ParentalControlFilterSummaryData;
 import org.eblocker.server.http.model.CustomDomainFilterConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,6 +39,7 @@ import java.util.Set;
  */
 @Singleton
 public class CustomDomainFilterConfigService {
+    private static final Logger log = LoggerFactory.getLogger(CustomDomainFilterConfigService.class);
 
     private final ParentalControlFilterListsService filterListsService;
     private final UserService userService;
@@ -46,6 +49,7 @@ public class CustomDomainFilterConfigService {
                                            UserService userService) {
         this.filterListsService = filterListsService;
         this.userService = userService;
+        userService.addDeleteListener(this::deleteCustomDomainFilters);
     }
 
     public CustomDomainFilterConfig getCustomDomainFilterConfig(int userId) {
@@ -80,6 +84,29 @@ public class CustomDomainFilterConfigService {
             return Collections.emptySet();
         }
         return new HashSet<>(filterListsService.getFilterListDomains(listId));
+    }
+
+    private void deleteCustomDomainFilters(UserModule user) {
+        if (user == null) {
+            return;
+        }
+        deleteCustomDomainFilterList(user.getCustomBlacklistId());
+        deleteCustomDomainFilterList(user.getCustomWhitelistId());
+    }
+
+    private void deleteCustomDomainFilterList(Integer listId) {
+        if (listId == null) {
+            return;
+        }
+        try {
+            if (filterListsService.getFilterById(listId) == null) {
+                log.warn("Custom domain filter list {} no longer exists", listId);
+                return;
+            }
+            filterListsService.deleteFilterList(listId);
+        } catch (Exception e) {
+            log.error("Failed to delete custom domain filter list {}", listId, e);
+        }
     }
 
     private Integer updateDnsFilter(Integer id, int userId, String type, Set<String> domains) {

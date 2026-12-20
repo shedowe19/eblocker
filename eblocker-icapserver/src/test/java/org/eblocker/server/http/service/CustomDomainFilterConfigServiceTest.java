@@ -36,6 +36,7 @@ public class CustomDomainFilterConfigServiceTest {
     private ParentalControlFilterListsService filterListsService;
     private UserService userService;
     private CustomDomainFilterConfigService customDomainFilterConfigService;
+    private UserService.UserDeleteListener deleteListener;
 
     @BeforeEach
     public void setUp() {
@@ -61,6 +62,10 @@ public class CustomDomainFilterConfigServiceTest {
         Mockito.when(userService.getUserById(3)).thenReturn(mockUser(3, 2, 1));
 
         customDomainFilterConfigService = new CustomDomainFilterConfigService(filterListsService, userService);
+
+        ArgumentCaptor<UserService.UserDeleteListener> deleteListenerCaptor = ArgumentCaptor.forClass(UserService.UserDeleteListener.class);
+        Mockito.verify(userService).addDeleteListener(deleteListenerCaptor.capture());
+        deleteListener = deleteListenerCaptor.getValue();
     }
 
     @Test
@@ -152,6 +157,35 @@ public class CustomDomainFilterConfigServiceTest {
         Assertions.assertEquals("whitelist", captor.getAllValues().get(1).getFilterType());
         Assertions.assertEquals("user-0-whitelist", captor.getAllValues().get(1).getCustomerCreatedName());
         Assertions.assertEquals("user-0-whitelist", captor.getAllValues().get(1).getCustomerCreatedDescription());
+    }
+
+    @Test
+    public void deleteUserDeletesCustomFilterLists() {
+        deleteListener.onDelete(mockUser(3, 2, 1));
+
+        Mockito.verify(filterListsService).deleteFilterList(2);
+        Mockito.verify(filterListsService).deleteFilterList(1);
+    }
+
+    @Test
+    public void deleteUserIgnoresMissingFilterLists() {
+        Mockito.when(filterListsService.getFilterById(2)).thenReturn(null);
+
+        deleteListener.onDelete(mockUser(3, 2, 1));
+
+        Mockito.verify(filterListsService, Mockito.never()).deleteFilterList(2);
+        Mockito.verify(filterListsService).deleteFilterList(1);
+    }
+
+    @Test
+    public void deleteUserContinuesAfterFilterListCleanupFailure() {
+        Mockito.doThrow(new IllegalStateException("cleanup failed"))
+                .when(filterListsService).deleteFilterList(2);
+
+        deleteListener.onDelete(mockUser(3, 2, 1));
+
+        Mockito.verify(filterListsService).deleteFilterList(2);
+        Mockito.verify(filterListsService).deleteFilterList(1);
     }
 
     private UserModule mockUser(int id, Integer blacklistId, Integer whitelistId) {
