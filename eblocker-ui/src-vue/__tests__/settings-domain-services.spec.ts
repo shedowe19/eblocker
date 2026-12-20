@@ -893,7 +893,9 @@ describe('Settings domain services', () => {
                 'PUT /api/adminconsole/trustedapps/id/1': (request) => ({ body: request.body }),
                 'POST /api/adminconsole/trustedapps/id': (request) => ({ body: { id: 2, ...(request.body as object) } }),
                 'PUT /api/adminconsole/trustedapps/enable': (request) => ({ body: request.body }),
-                'DELETE /api/adminconsole/trustedapps/id/1': { body: {} }
+                'DELETE /api/adminconsole/trustedapps/id/1': { body: {} },
+                'GET /api/adminconsole/trustedapps/unique?name=Taken&id=1': { status: 409, body: 'exists' },
+                'GET /api/adminconsole/trustedapps/unique?name=Free%20%26%20Co': { body: {} }
             });
             const api = makeApi(mock);
             const i18n = makeI18n();
@@ -921,6 +923,9 @@ describe('Settings domain services', () => {
             await service.deleteById(1);
             await service.reset(1);
             expect(mock.count('DELETE', '/api/adminconsole/trustedapps/id/1')).toBe(2);
+            await expect(service.uniqueName('Taken', 1)).rejects.toBeInstanceOf(ApiError);
+            await expect(service.uniqueName('Free & Co')).resolves.toMatchObject({ data: {} });
+            expect(mock.count('GET', '/api/adminconsole/trustedapps/unique?name=Free%20%26%20Co')).toBe(1);
             await service.getAll();
             expect(mock.count('GET', '/api/adminconsole/trustedapps/all')).toBe(2);
             i18n.setLanguage('de');

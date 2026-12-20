@@ -13,6 +13,7 @@ const app = reactive<TrustedAppModule>({});
 const editMode = ref(false);
 const searchTerm = ref('');
 const loading = ref(false);
+const resetting = ref(false);
 
 const editable = computed(() => app.builtin !== true);
 const domainRows = computed(() => {
@@ -57,10 +58,36 @@ function editName(): void {
         value: app.name || '',
         maxLength: 50,
         minLength: 1,
+        uniqueCheck: (value: string) => ctx.trustedApps.uniqueName(value, app.id),
         okAction: async (value: string) => {
             app.name = value;
             const response = await saveApp();
             updateData(response);
+        }
+    }).catch(() => undefined);
+}
+
+function resetApp(): void {
+    const id = app.id;
+    if (app.builtin !== true || app.modified !== true || id === undefined || resetting.value) {
+        return;
+    }
+    ctx.dialogService.confirm({
+        titleKey: 'ADMINCONSOLE.DIALOG.RESET_TRUSTED_APP_CONFIRM.TITLE',
+        textKey: 'ADMINCONSOLE.DIALOG.RESET_TRUSTED_APP_CONFIRM.TEXT',
+        okKey: 'ADMINCONSOLE.DIALOG.RESET_TRUSTED_APP_CONFIRM.ACTION.OK',
+        cancelKey: 'ADMINCONSOLE.DIALOG.RESET_TRUSTED_APP_CONFIRM.ACTION.CANCEL',
+        danger: true
+    }).then(async () => {
+        resetting.value = true;
+        try {
+            await ctx.trustedApps.reset(id);
+            const response = await ctx.trustedApps.get(id);
+            updateData(response);
+        } catch (e) {
+            ctx.logger.error('Could not reset trusted app', e);
+        } finally {
+            resetting.value = false;
         }
     }).catch(() => undefined);
 }
@@ -178,6 +205,10 @@ onMounted(() => {
             <p v-if="app.modified && app.updatedVersionAvailable" class="settings-warning-text">
                 {{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.DETAILS.STATUS.UPDATES_MODIFIED') }}
             </p>
+            <button v-if="app.builtin === true && app.modified === true" type="button"
+                    class="eb-button eb-button-danger-outline" :disabled="resetting" @click="resetApp">
+                {{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.DETAILS.ACTION.RESET') }}
+            </button>
             <label class="settings-switch-row">
                 <input v-model="app.enabled" type="checkbox" @change="toggleAppModule">
                 <span>{{ i18n.t(app.enabled

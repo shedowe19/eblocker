@@ -483,4 +483,116 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         expect(vpnMock.count('DELETE', '/api/adminconsole/vpn/profile/1')).toBe(1);
         expect(wrapper!.find('.settings-vpn-connect').text()).not.toContain('Office VPN');
     });
+
+    it('resets a modified builtin trusted app from its details page after confirmation', async () => {
+        const apps = [
+            {
+                id: 42, name: 'Builtin Modified', description: { en: 'Modified builtin' },
+                builtin: true, modified: true, enabled: true, hidden: false,
+                whitelistedDomainsIps: ['old.example']
+            },
+            {
+                id: 43, name: 'Builtin Default', description: { en: 'Default builtin' },
+                builtin: true, modified: false, enabled: true, hidden: false,
+                whitelistedDomainsIps: []
+            }
+        ];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/trustedapps/all': { body: apps },
+            'DELETE /api/adminconsole/trustedapps/id/42': { body: {} },
+            'GET /api/adminconsole/trustedapps/id/42': {
+                body: {
+                    id: 42, name: 'Builtin Original', description: { en: 'Original builtin' },
+                    localizedDescription: 'Original builtin', domainsIps: '',
+                    builtin: true, modified: false, enabled: true, hidden: false,
+                    whitelistedDomainsIps: []
+                }
+            }
+        };
+        const mock = await start('#!/https/trustedapps', routes);
+        await wrapper!.findAll('.settings-trusted-apps tbody tr')
+            .find((row) => row.text().includes('Builtin Modified'))!.trigger('click');
+        await settleSettings();
+        const details = () => wrapper!.find('.settings-trusted-app-details');
+        expect(details().text()).toContain('Builtin Modified');
+        const resetButton = details().findAll('button')
+            .find((button) => button.text().trim() === 'Reset app');
+        expect(resetButton).toBeDefined();
+
+        await resetButton!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Reset trusted app');
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Do you really want to reset this trusted app');
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+
+        expect(mock.count('DELETE', '/api/adminconsole/trustedapps/id/42')).toBe(1);
+        expect(mock.count('GET', '/api/adminconsole/trustedapps/id/42')).toBe(1);
+        expect(details().text()).toContain('Builtin Original');
+        expect(details().findAll('button')
+            .find((button) => button.text().trim() === 'Reset app')).toBeUndefined();
+
+        // An unmodified builtin app does not offer reset on its details page.
+        await details().findAll('button')
+            .find((button) => button.text().includes('Back to overview'))!.trigger('click');
+        await settleSettings();
+        await wrapper!.findAll('.settings-trusted-apps tbody tr')
+            .find((row) => row.text().includes('Builtin Default'))!.trigger('click');
+        await settleSettings();
+        expect(details().findAll('button')
+            .find((button) => button.text().trim() === 'Reset app')).toBeUndefined();
+        expect(mock.count('DELETE', '/api/adminconsole/trustedapps/id/42')).toBe(1);
+    });
+
+    it('checks trusted app names for uniqueness before saving and keeps the edit dialog open on conflict', async () => {
+        const apps = [
+            {
+                id: 50, name: 'Original App', description: { en: 'Custom app' },
+                builtin: false, modified: true, enabled: true, hidden: false,
+                whitelistedDomainsIps: ['example.org']
+            }
+        ];
+        const putRequests: Array<Record<string, any>> = [];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/trustedapps/all': { body: apps },
+            'GET /api/adminconsole/trustedapps/unique?name=Taken%20Name&id=50': { status: 409, body: 'exists' },
+            'GET /api/adminconsole/trustedapps/unique?name=Renamed%20App%20%26%20Co&id=50': { body: {} },
+            'PUT /api/adminconsole/trustedapps/id/50': (request: Record<string, any>) => {
+                putRequests.push(request.body as Record<string, any>);
+                return {
+                    body: {
+                        ...(request.body as Record<string, any>),
+                        id: 50,
+                        localizedDescription: 'Custom app',
+                        domainsIps: 'example.org'
+                    }
+                };
+            }
+        };
+        const mock = await start('#!/https/trustedapps', routes);
+        await wrapper!.findAll('.settings-trusted-apps tbody tr')
+            .find((row) => row.text().includes('Original App'))!.trigger('click');
+        await settleSettings();
+        const nameRow = wrapper!.findAll('.settings-trusted-app-details .settings-label-value')
+            .find((row) => row.find('.settings-label').text().trim() === 'Name')!;
+        await nameRow.get('button.settings-icon-button').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(true);
+        await wrapper!.get('.settings-dialog input').setValue('Taken Name');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/trustedapps/unique?name=Taken%20Name&id=50')).toBe(1);
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(true);
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Input has already been used.');
+        expect(putRequests).toHaveLength(0);
+
+        await wrapper!.get('.settings-dialog input').setValue('Renamed App & Co');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/trustedapps/unique?name=Renamed%20App%20%26%20Co&id=50')).toBe(1);
+        expect(putRequests).toHaveLength(1);
+        expect(putRequests[0]).toMatchObject({ id: 50, name: 'Renamed App & Co' });
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(wrapper!.find('.settings-trusted-app-details').text()).toContain('Renamed App & Co');
+    });
 });

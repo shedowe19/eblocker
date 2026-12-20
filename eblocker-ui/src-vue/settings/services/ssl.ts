@@ -236,6 +236,12 @@ export class TrustedAppsService {
         return this.api.get(TRUSTED_APPS_PATH + '/id/' + id);
     }
 
+    uniqueName(name: string, id?: number | string): Promise<unknown> {
+        const url = TRUSTED_APPS_PATH + '/unique?name=' + encodeURIComponent(name) +
+            (id !== undefined && id !== null ? '&id=' + encodeURIComponent(String(id)) : '');
+        return this.api.get(url);
+    }
+
     getAll(reload: boolean = false): Promise<{ data: TrustedAppModule[] }> {
         if (this.trustedAppsCache && !reload) {
             return this.trustedAppsCache;

@@ -1275,6 +1275,14 @@
                 "TEXT" : "Are you sure you want to reset this device?",
                 "TITLE" : "Reset device"
             },
+            "RESET_TRUSTED_APP_CONFIRM" : {
+                "ACTION" : {
+                    "CANCEL" : "Cancel",
+                    "OK" : "Reset"
+                },
+                "TEXT" : "Do you really want to reset this trusted app to its default state? Your local changes will be lost.",
+                "TITLE" : "Reset trusted app"
+            },
             "RESET_OPEN_VPN_CONFIRM" : {
                 "ACTION" : {
                     "CANCEL" : "Cancel",
@@ -2947,7 +2955,8 @@
             "DETAILS" : {
                 "ACTION" : {
                     "ADD_DOMAIN" : "New",
-                    "REMOVE_DOMAIN" : "{num, select, 0{Remove domain/IP} 1{Remove {num} domain/IP} other{Remove {num} Domains/IPs}}"
+                    "REMOVE_DOMAIN" : "{num, select, 0{Remove domain/IP} 1{Remove {num} domain/IP} other{Remove {num} Domains/IPs}}",
+                    "RESET" : "Reset app"
                 },
                 "FEEDBACK" : {
                     "BUTTON" : "Share app via email...",

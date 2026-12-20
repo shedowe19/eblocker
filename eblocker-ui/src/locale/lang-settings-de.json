@@ -1275,6 +1275,14 @@
                 "TEXT": "Möchtest du das Gerät wirklich zurücksetzen?",
                 "TITLE": "Gerät zurücksetzen"
             },
+            "RESET_TRUSTED_APP_CONFIRM": {
+                "ACTION": {
+                    "CANCEL": "Abbrechen",
+                    "OK": "Zurücksetzen"
+                },
+                "TEXT": "Möchtest du diese vertrauenswürdige App wirklich auf den Standardzustand zurücksetzen? Deine lokalen Änderungen gehen verloren.",
+                "TITLE": "Vertrauenswürdige App zurücksetzen"
+            },
             "RESET_OPEN_VPN_CONFIRM": {
                 "ACTION": {
                     "CANCEL": "Abbrechen",
@@ -2947,7 +2955,8 @@
             "DETAILS": {
                 "ACTION": {
                     "ADD_DOMAIN": "Neu",
-                    "REMOVE_DOMAIN": "{num, select, 0{Domain/IP löschen} 1{{num} Domain/IP löschen} other{{num} Domains/IPs löschen}}"
+                    "REMOVE_DOMAIN": "{num, select, 0{Domain/IP löschen} 1{{num} Domain/IP löschen} other{{num} Domains/IPs löschen}}",
+                    "RESET": "App zurücksetzen"
                 },
                 "FEEDBACK": {
                     "BUTTON": "App per E-Mail teilen...",
