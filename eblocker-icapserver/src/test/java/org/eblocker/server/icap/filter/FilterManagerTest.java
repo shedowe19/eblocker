@@ -189,6 +189,148 @@ public class FilterManagerTest {
     }
 
     @Test
+    public void testCustomPatternListCspRuleIsAppliedToCspCategory() throws IOException {
+        Files.writeString(resourceFile, "||example.com^$csp=script-src 'none'\n");
+        FilterManager manager = createManager();
+        manager.addFilter(new FilterStoreConfiguration(null, "custom csp", Category.ADS, false,
+                0, new String[]{resourceFile.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[0], true));
+
+        FilterResult result = manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                .filter(new TestContext("http://example.com/page"));
+        assertEquals(Decision.SET_CSP_HEADER, result.getDecision());
+        assertEquals("script-src 'none'", result.getValue());
+    }
+
+    @Test
+    public void testCustomPatternListCspRuleIsCombinedWithBuiltinCspRules() throws IOException {
+        Path builtinResource = Files.createTempFile(tempDirectory, "builtin-csp", ".txt");
+        Files.writeString(builtinResource, "||builtin.example^$csp=script-src 'self'\n");
+        List<FilterStoreConfiguration> configurations = new ArrayList<>();
+        configurations.add(new FilterStoreConfiguration(0, "csp", Category.CONTENT_SECURITY_POLICIES, true, 0,
+                new String[]{builtinResource.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[]{"csp"}, true));
+        objectMapper.writeValue(defaultConfigurationsPath.toFile(), configurations);
+        Files.writeString(resourceFile, "||custom.example^$csp=script-src 'none'\n");
+
+        FilterManager manager = createManager();
+        manager.addFilter(new FilterStoreConfiguration(null, "custom csp", Category.ADS, false,
+                0, new String[]{resourceFile.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[0], true));
+
+        Filter cspFilter = manager.getFilter(Category.CONTENT_SECURITY_POLICIES);
+        FilterResult builtinResult = cspFilter.filter(new TestContext("http://builtin.example/page"));
+        assertEquals(Decision.SET_CSP_HEADER, builtinResult.getDecision());
+        assertEquals("script-src 'self'", builtinResult.getValue());
+
+        FilterResult customResult = cspFilter.filter(new TestContext("http://custom.example/page"));
+        assertEquals(Decision.SET_CSP_HEADER, customResult.getDecision());
+        assertEquals("script-src 'none'", customResult.getValue());
+    }
+
+    @Test
+    public void testDisabledCustomPatternListDoesNotContributeCspRule() throws IOException {
+        Files.writeString(resourceFile, "||example.com^$csp=script-src 'none'\n");
+        FilterManager manager = createManager();
+        FilterStoreConfiguration added = manager.addFilter(new FilterStoreConfiguration(null, "custom csp", Category.ADS, false,
+                0, new String[]{resourceFile.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[0], true));
+        Filter cspFilter = manager.getFilter(Category.CONTENT_SECURITY_POLICIES);
+        assertEquals(Decision.SET_CSP_HEADER,
+                cspFilter.filter(new TestContext("http://example.com/page")).getDecision());
+
+        manager.updateFilter(new FilterStoreConfiguration(added.getId(), null, null, false, 0,
+                null, null, null, false, null, false));
+        assertEquals(Decision.NO_DECISION,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://example.com/page")).getDecision());
+
+        manager.updateFilter(new FilterStoreConfiguration(added.getId(), null, null, false, 0,
+                null, null, null, false, null, true));
+        assertEquals(Decision.SET_CSP_HEADER,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://example.com/page")).getDecision());
+    }
+
+    @Test
+    public void testRefreshCustomPatternListRebuildsCspRules() throws IOException {
+        Files.writeString(resourceFile, "||old.example^$csp=script-src 'none'\n");
+        FilterManager manager = createManager();
+        int id = manager.addFilter(new FilterStoreConfiguration(null, "custom csp", Category.ADS, false,
+                0, new String[]{resourceFile.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[0], true)).getId();
+        assertEquals(Decision.SET_CSP_HEADER,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://old.example/page")).getDecision());
+
+        Files.writeString(resourceFile, "||new.example^$csp=default-src 'self'\n");
+        manager.refreshCustomFilter(id);
+
+        assertEquals(Decision.NO_DECISION,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://old.example/page")).getDecision());
+        FilterResult newResult = manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                .filter(new TestContext("http://new.example/page"));
+        assertEquals(Decision.SET_CSP_HEADER, newResult.getDecision());
+        assertEquals("default-src 'self'", newResult.getValue());
+    }
+
+    @Test
+    public void testUpdateCustomPatternListRebuildsCspRules() throws IOException {
+        Files.writeString(resourceFile, "||old.example^$csp=script-src 'none'\n");
+        FilterManager manager = createManager();
+        manager.addFilter(new FilterStoreConfiguration(null, "custom csp", Category.ADS, false,
+                0, new String[]{resourceFile.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[0], true));
+        assertEquals(Decision.SET_CSP_HEADER,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://old.example/page")).getDecision());
+
+        waitForLastModificationTime();
+        Files.writeString(resourceFile, "||new.example^$csp=script-src 'self'\n");
+        manager.update();
+
+        assertEquals(Decision.NO_DECISION,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://old.example/page")).getDecision());
+        assertEquals(Decision.SET_CSP_HEADER,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://new.example/page")).getDecision());
+    }
+
+    @Test
+    public void testRemoveAndFormatChangeRebuildCspRules() throws IOException {
+        Files.writeString(resourceFile, "||old.example^$csp=script-src 'none'\n");
+        FilterManager manager = createManager();
+        int firstId = manager.addFilter(new FilterStoreConfiguration(null, "first csp", Category.ADS, false,
+                0, new String[]{resourceFile.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[0], true)).getId();
+        assertEquals(Decision.SET_CSP_HEADER,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://old.example/page")).getDecision());
+
+        Files.writeString(resourceFile, "new.example/path\n");
+        manager.changeCustomFilterFormat(firstId, FilterDefinitionFormat.URL);
+        assertEquals(Decision.NO_DECISION,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://old.example/page")).getDecision());
+
+        Path secondResource = Files.createTempFile(tempDirectory, "second-csp", ".txt");
+        Files.writeString(secondResource, "||second.example^$csp=script-src 'self'\n");
+        int secondId = manager.addFilter(new FilterStoreConfiguration(null, "second csp", Category.ADS, false,
+                0, new String[]{secondResource.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, new String[0], true)).getId();
+        assertEquals(Decision.SET_CSP_HEADER,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://second.example/page")).getDecision());
+
+        manager.removeFilter(secondId);
+        assertEquals(Decision.NO_DECISION,
+                manager.getFilter(Category.CONTENT_SECURITY_POLICIES)
+                        .filter(new TestContext("http://second.example/page")).getDecision());
+    }
+
+    @Test
     public void testRefreshCustomFilterUpdatesOnlyRequestedList() throws IOException {
         FilterManager manager = createManager();
         Files.writeString(resourceFile, "||old.example^\n");

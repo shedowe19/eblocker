@@ -357,12 +357,23 @@ public class FilterManager {
     private synchronized void updateCache(List<FilterStoreConfiguration> configurations, Function<FilterStoreConfiguration, FilterStore> storeLoader) {
         Cache cache = new Cache();
         Map<Category, List<Filter>> filtersByCategory = new EnumMap<>(Category.class);
+        List<Filter> customCspFilters = new ArrayList<>();
         for (FilterStoreConfiguration configuration : configurations) {
             FilterStore filterStore = storeLoader.apply(configuration);
             cache.storeById.put(configuration.getId(), filterStore);
             if (configuration.isEnabled()) {
                 filtersByCategory.computeIfAbsent(configuration.getCategory(), k -> new ArrayList<>()).add(filterStore.getFilter());
+                if (!configuration.isBuiltin() && configuration.getCategory() != Category.CONTENT_SECURITY_POLICIES) {
+                    for (Filter filter : filterStore.getFilters()) {
+                        if (filter instanceof UrlFilter && ((UrlFilter) filter).getContentSecurityPolicies() != null) {
+                            customCspFilters.add(filter);
+                        }
+                    }
+                }
             }
+        }
+        if (!customCspFilters.isEmpty()) {
+            filtersByCategory.computeIfAbsent(Category.CONTENT_SECURITY_POLICIES, k -> new ArrayList<>()).addAll(customCspFilters);
         }
         for (Map.Entry<Category, List<Filter>> e : filtersByCategory.entrySet()) {
             if (e.getValue().size() > 1) {
@@ -385,6 +396,7 @@ public class FilterManager {
                 log.error("Cannot update current filter configuration: {} ({})", configuration.getId(), configuration.getName(), e);
             }
         }
+        updateCache(configurations, c -> cache.storeById.get(c.getId()));
     }
 
     /** Refresh exactly one custom list, reporting load and cache errors to its update task. */

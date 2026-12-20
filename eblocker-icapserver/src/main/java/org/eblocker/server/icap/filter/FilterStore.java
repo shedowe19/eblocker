@@ -17,12 +17,14 @@
 package org.eblocker.server.icap.filter;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.collect.Sets;
 import org.eblocker.server.common.util.UrlUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +79,11 @@ public class FilterStore {
 
     public Filter get(String definition) {
         return store.get(definition);
+    }
+
+    @JsonIgnore
+    public List<Filter> getFilters() {
+        return new ArrayList<>(store.values());
     }
 
     public FilterDomainContainer getFilter() {
