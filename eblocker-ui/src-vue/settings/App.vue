@@ -347,8 +347,7 @@ const idle = new IdleWatcher({
         hideIdleDialog();
         if (activeSecurity.isPasswordRequired()) {
             logger.info('... idle timed out. Logging out...');
-            activeSecurity.logout();
-            router.goToState(STATES.EXPIRED);
+            router.goToState(STATES.LOGOUT);
         } else {
             logger.info('... idle timed out. Restarting idle...');
             idle.reset();

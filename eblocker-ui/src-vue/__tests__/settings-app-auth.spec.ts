@@ -255,7 +255,7 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(wrapper!.find('.settings-status-frame .eb-spinner').exists()).toBe(true);
     });
 
-    it('logs out after the idle timeout and renews the token with keepalive', async () => {
+    it('logs out after the idle timeout, redirects to login and renews the token with keepalive', async () => {
         vi.useFakeTimers();
         const mock = await start({ passwordRequired: true });
 
@@ -284,13 +284,9 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(wrapper!.find('.settings-dialog').exists()).toBe(true);
         await vi.advanceTimersByTimeAsync(30 * 1000);
         await settleSettings();
-        expect(window.location.hash).toBe('#!/');
-        expect(wrapper!.text()).toContain('Your Session has expired');
-
-        const resumeButton = findButton(wrapper!, 'Continue working');
-        await resumeButton.trigger('click');
-        await settleSettings();
         expect(window.location.hash).toBe('#!/login');
+        expect(wrapper!.find('form.settings-status-card').exists()).toBe(true);
+        expect(wrapper!.text()).not.toContain('Your Session has expired');
     });
 
     it('handles visibility changes while idle by closing the idle dialog', async () => {
