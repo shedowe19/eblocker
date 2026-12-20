@@ -93,4 +93,5 @@ if [ "${EBLOCKER_ICAP_DRY_RUN:-}" = "1" ]; then
 fi
 
 # Run the ICAP server:
-exec java $MEMORY_SETTINGS -Dlog4j2.configurationFile=$LOG4JCONF -jar $BASEDIR/lib/${project.build.finalName}.jar
+# Keep child process creation working when a JDK update replaces jspawnhelper.
+exec java -Djdk.lang.Process.launchMechanism=FORK $MEMORY_SETTINGS -Dlog4j2.configurationFile=$LOG4JCONF -jar $BASEDIR/lib/${project.build.finalName}.jar
