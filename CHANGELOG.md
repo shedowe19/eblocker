@@ -62,7 +62,7 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
     first-boot keystore-secret unit (no baked-in keystore/JWT/SSL secrets),
     cleanup and factory reset, qcow2/VDI/VMDK conversion, `qemu-img check`
     and `SHA256SUMS`. Latest verified image:
-    `eblocker-vm-4.1.2.20261220014119-amd64.{qcow2,vdi,vmdk}` (see
+    `eblocker-vm-4.1.2.20261220045224-amd64.{qcow2,vdi,vmdk}` (see
     `docs/VM_LATEST_BUILD_VERIFICATION.md` for first-boot, UI/E2E, network,
     lifecycle and update evidence);
   - `VM_LIFECYCLE_VERIFICATION.md`/`VM_LIFECYCLE_FIXES.md`,
@@ -109,12 +109,12 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   (last updated 2022), legacy umbrella snapshots, the separate pop-up-ads
   domain list (99.6% contained in Multi PRO) and Peter Lowe's list (82%
   covered by Multi PRO) were removed. Current build
-  `4.1.2.20261220014119` with lists
-  `eblocker-lists 3.1.0~daily+20261220014211`. The local signed APT repository syncs
+  `4.1.2.20261220045224` with lists
+  `eblocker-lists 3.1.0~daily+20261220045319`. The local signed APT repository syncs
   the latest GitHub release automatically every 15 minutes
   (`tools/apt-server/sync-github-releases.sh`), and a daily GitHub Actions
   `lists-release.yml` workflow builds and publishes fresh lists. The rebuilt
-  VM image (`eblocker-vm-4.1.2.20261220014119-amd64.{qcow2,vdi,vmdk}`) uses
+  VM image (`eblocker-vm-4.1.2.20261220045224-amd64.{qcow2,vdi,vmdk}`) uses
   `https://10.0.17.138/eblocker` (local CA, no public-DNS/OPNsense hairpin),
   while the ZeroSSL `https://apt-eblocker.clawsucht.eu/eblocker` path remains
   verified as well. See `docs/VM_IMAGE.md`, `docs/VM_LATEST_BUILD_VERIFICATION.md`,
@@ -126,7 +126,7 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 - Expanded `eblocker-icapserver/readme.md` module documentation.
 - New configuration keys `http.trusted.proxies` (trusted reverse proxies for
   `X-Forwarded-For`), `icap.decompression.max.bytes` (decompressed response
-  size limit, default 16 MiB), and `registration.cloud.enabled` (default
+  size limit, default 32 MiB), and `registration.cloud.enabled` (default
   `false`: cloud-free local FAMLFT license mode; explicit `true` restores
   cloud registration/licensing). Configuration reference now has 418 keys.
 - Self-hosted signed APT repository tooling `tools/apt-server/`
@@ -491,6 +491,43 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Fixed
 
+- **Upstream issue/PR backlog and UI HTML rendering (2026-12-20, build
+  `4.1.2.20261220045224`):**
+  - Custom-list hardening (PRs #471–#476): EasyList option/empty/wildcard
+    guards, host/ACL/URL parser validation, `BlockerListValidator`, staged
+    fail-closed updates with size caps and rollback, serialized update tasks,
+    and custom pattern format changes with cache/metadata rollback.
+  - Network/filter/proxy fixes: conditional Squid reloads for unchanged
+    device/SSL ACLs (#467/#468, PRs #477/#478), JDK spawn-helper FORK flag
+    (#459, PR #480), ARP spoofing suppressed before registration (#455),
+    IPv6 disabled-device MAC bypass (#484, PR #485), CA cache clear on SSL
+    init after CA rollover (#402), IPv4/IPv6 activity pruning separated
+    (#336), disabled/unknown-session fail-open (#502, PR #502), null-MAC
+    guards (PR #508), ICAP connect/I/O timeouts (PR #494 partial, no
+    fail-open bypass), zstd stripping for HTML (#401, selective PR #515),
+    32 MiB ICAP/decompression limits (#342), CSP rules from custom pattern
+    lists (#169), scriptlet name validation/failure isolation (PR #492
+    guards), request/transaction error isolation (PR #503 core), queue-loop
+    resilience (PR #496), Redis pub/sub/Zeroconf guards (PR #498), streaming
+    HTTP downloads/timeouts (PR #500), HTTPS CA-installation detection
+    (PR #514), custom-list/runtime diagnostics (PR #479), warning-page list
+    attribution (PR #486 + Vue UI).
+  - UI/state fixes: user custom-domain filter cleanup (#423), ATA reset
+    (#279), trusted-app conflict message and details reset (#255/#457), DHCP
+    multi-IPv4 warning (#422), IPv6 DNS server dialog (#322), IPv6 dashboard
+    warning (#365), WebRTC indirect token replacement (#243), OPTIONS 405
+    log suppression (#295), auto-login redirect after idle timeout (#415
+    partial), Mobile backup DynDNS host restore (#482/PR #482), manual
+    recording temp-rule payload/DTO (#371), dashboard error view for unknown
+    client IP (#406), and safe `SafeRichText` rendering of all HTML-bearing
+    settings translations and help dialogs (About/License, HTTPS status/
+    failures, update/backup/shutdown/standby dialogs) without `v-html`.
+  - Release `v4.1.2` rebuilt (tag -> `dd85d5b`), GitHub release assets and
+    signed APT repo synchronized (both local-CA `https://10.0.17.138` and
+    ZeroSSL `apt-eblocker.clawsucht.eu` paths 200/verified), and new VM image
+    `4.1.2.20261220045224` built and verified on a fresh 4 GB overlay
+    (21/21 first boot, E2E 21/21 before/after reboot, 38/38 routes, 12/12
+    blocked pages, HTML rendering fix, APT/TLS, memory, 0 OOM).
 - **Malware/tracker pattern overblocking (D1):** `EasyListLineNormalizer`
   now rejects rules with modifiers the eBlocker parser cannot evaluate
   (`ipaddress=`, `to=`, `denyallow=`, `header=`, `method=`, unknown `=`

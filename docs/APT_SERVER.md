@@ -117,19 +117,20 @@ key must never be placed in the repository, documentation, logs, or chat output.
 
 ### Package set and APT version metadata
 
-The repository publishes all eight packages currently present in
-`/var/lib/eblocker-vm/debs`:
+The repository publishes all nine packages currently present in
+`/var/lib/eblocker-vm/debs` (release `v4.1.2`, build `4.1.2.20261220045224`):
 
 | Package | APT version | Architecture | SHA-256 (matches `SHA256SUMS`) |
 | --- | --- | --- | --- |
-| `eblocker-baseconfig` | `4.1.2.20261218170058` | `all` | `995854f0c2d83b807ee70279d3a230440335cbce9cd84a066a608bd54e26e7c9` |
-| `eblocker-certificate-validator` | `4.1.2.20261218170058` | `all` | `865bcd978a0486d980b1a56d30b0141e4bf5c1fee4ae6301281a2128d65e2faf` |
-| `eblocker-coredns` | `0.9-3` | `amd64` | `ff4157106ce31f5aecab5853f824c7be05b27bd2f8be63cabdbbc0e53acffac4` |
-| `eblocker-icapserver` | `4.1.2.20261218170058` | `all` | `d57d54dbc9149a7b19859138427894be2812e599496999dd161b01f17d372a56` |
+| `eblocker-baseconfig` | `4.1.2.20261220045224` | `all` | `6232fb68dd67ede7e73675d3a24e75f08b59a529489de2e3f609c58e999dc2df` |
+| `eblocker-certificate-validator` | `4.1.2.20261220045224` | `all` | `a490277d0ea6a26185919140e59459ff4705dea084f2b0b3ad2a271c24b67b66` |
+| `eblocker-coredns` | `0.9-3` | `amd64` | `41b6b57971139f6892af5a09cdc99c43d162c276f4d95f0357739cba71003b8a` |
+| `eblocker-icapserver` | `4.1.2.20261220045224` | `all` | `c0964f788d6479d9787bed4b15004e82ed9968ac63f5a4d2a26066a0c0115b89` |
+| `eblocker-lists` | `3.1.0~daily+20261220045319` | `all` | `2066fbcb92245d89516bb392a06cbb1f9eac583af4816d39973589bbf74a371b` |
 | `eblocker-network-tools` | `2.4.4` | `amd64` | `b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899` |
-| `eblocker-squid` | `7.2-2` | `amd64` | `572a0f695eac741ddbc816e41ed3a9129fbe3d70be57757b49dc19150c3858e4` |
+| `eblocker-squid` | `7.2-2` | `amd64` | `ec2fb20215cdbbaabcb6e993e137366d4f841881c2cc11801eaf3284a54be463` |
 | `eblocker-squid-common` | `7.2-2` | `all` | `c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7` |
-| `eblocker-ui` | `4.1.2.20261218170058` | `all` | `c1b281b9cab08baf0d3ec122136b7fed1bc813fa4b98a2a96316c39672f07aad` |
+| `eblocker-ui` | `4.1.2.20261220045224` | `all` | `e308e2ebf432ebf4d78a747a51e04dd1879da30044fdba2abf87987ad6c6d54b` |
 
 **Build-qualified package version (resolved):** Previously the jdeb control files
 said `Version: 4.1.2` while filenames carried the build timestamp, and `publish.sh`
@@ -138,11 +139,11 @@ packaging source: `eblocker-parent` defines `build.timestamp=${maven.build.times
 all four control templates use `Version: [[version]].[[build.timestamp]]`, and jdeb
 substitutes the same reactor timestamp used in the `.deb` filenames. A clean build now
 produces `dpkg-deb -f <deb> Version` == filename version == `4.1.2.<timestamp>`
-(`4.1.2.20261218170058` for the final build) for all four application packages.
+(`4.1.2.20261220045224` for the latest build) for all four application packages.
 `publish.sh` no longer rewrites versions: it validates every staged `.deb` so control
 `Package`/`Version` match the filename, and fails on mismatch. The
 `eblocker-icapserver` dependency remains `eblocker-certificate-validator (>= 1.10)`,
-which is satisfied by `4.1.2.20261218170058` (`4.1.2... > 1.10`). APT, `dpkg` and
+which is satisfied by `4.1.2.20261220045224` (`4.1.2... > 1.10`). APT, `dpkg` and
 filenames now agree, and installed package versions are build-qualified.
 
 ## Scripts
@@ -902,3 +903,20 @@ Security properties:
   rename rollback.
 - Logs are timestamped in UTC and omit token values; token-bearing temporary
   files are mode `0600` and removed by the exit trap.
+
+
+## GitHub release sync — build 4.1.2.20261220045224 (2026-12-20)
+
+- GitHub release `v4.1.2` rebuilt from tag `v4.1.2` -> `dd85d5b`; workflow
+  `Release packages` `50582826032` green, `Verify` `50582826517` green.
+- `sudo EBLOCKER_GITHUB_RELEASE=v4.1.2 tools/apt-server/sync-github-releases.sh`
+  verified and merged all nine `.deb` assets plus `SHA256SUMS`, republished and
+  re-signed `/var/lib/eblocker-apt/repo`, and updated
+  `/var/lib/eblocker-vm/debs` (app packages `4.1.2.20261220045224`, lists
+  `3.1.0~daily+20261220045319`).
+- Both TLS paths verified after sync: `https://10.0.17.138/eblocker` (local CA)
+  and `https://apt-eblocker.clawsucht.eu/eblocker` (ZeroSSL via `--resolve`
+  and public) returned HTTP 200 / `verify=0`.
+- Fresh overlay guest verification: `apt-get update` OK, installed == candidate
+  == new versions, `apt-get --just-print dist-upgrade` empty; evidence
+  `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261220045224/ui/11-apt-guest.txt`.
