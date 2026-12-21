@@ -50,7 +50,9 @@ Notes:
   network-tools/squid in a `debian:bookworm` container and arm64
   network-tools/squid in a temporary Debian 12 arm64 chroot via
   `qemu-user`/binfmt_misc (`workflows/eblocker/build-external-arm64.sh`, run
-  on `ubuntu-latest`).
+  on `ubuntu-latest`; the workflow installs `qemu-user-static` when available
+  and falls back to `qemu-user-binfmt`/`qemu-user-binfmt-hwe` on newer Ubuntu
+  runners).
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
   manual/local list builds but requires the current `eblocker-icapserver:4.3.0`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
@@ -155,8 +157,10 @@ plus `SHA256SUMS`.
 ### Building the arm64 native packages locally
 
 `workflows/eblocker/build-external-arm64.sh` is also usable directly. On a
-Debian/Ubuntu host install `qemu-user-static`, `binfmt-support`, `debootstrap`,
-`fakeroot`, `debian-archive-keyring`, `gpgv` and `curl`, then:
+Debian/Ubuntu host install `qemu-user-static`, or on newer Ubuntu releases
+`qemu-user-binfmt` / `qemu-user-binfmt-hwe` (provides `qemu-aarch64` and the
+binfmt registration without `qemu-debootstrap`), plus `binfmt-support`,
+`debootstrap`, `fakeroot`, `debian-archive-keyring`, `gpgv` and `curl`, then:
 
 ```bash
 # verify prerequisites only (root, tools, Debian keyring, qemu-aarch64 binfmt)

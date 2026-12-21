@@ -4,7 +4,11 @@
 #   - eblocker-squid          (C++, Architecture: arm64)
 #
 # The packages are built inside a temporary Debian 12 (bookworm) arm64 chroot
-# created with qemu-debootstrap and executed through qemu-user (binfmt_misc).
+# created with debootstrap/qemu-debootstrap and executed through qemu-user
+# (binfmt_misc). On newer Ubuntu releases qemu-user-static is a virtual package
+# provided by qemu-user-binfmt (providing qemu-aarch64 instead of
+# qemu-aarch64-static) and qemu-debootstrap is absent; the script supports both
+# layouts once the qemu-aarch64 binfmt handler is enabled.
 # eblocker-coredns is built on the host with Go (see
 # build-external-packages.sh) and eblocker-squid-common is Architecture: all,
 # so it is intentionally not copied by this helper (the amd64 job provides it).
@@ -57,8 +61,10 @@ Environment:
   TMPDIR                        base directory for the temporary chroot (/tmp)
 
 Host prerequisites (Debian/Ubuntu):
-  qemu-user-static binfmt-support debootstrap fakeroot debian-archive-keyring
-  ca-certificates curl gpgv
+  qemu-user-static, or on newer Ubuntu releases qemu-user-binfmt /
+  qemu-user-binfmt-hwe (provides qemu-aarch64 and binfmt registration;
+  qemu-debootstrap is not required), plus binfmt-support debootstrap
+  fakeroot debian-archive-keyring ca-certificates curl gpgv
 
 The script needs root (use sudo). It builds eblocker-squid including its test
 suite under qemu-user, which can take several hours on a 4-core runner.
@@ -106,10 +112,12 @@ check_root() {
 check_tools() {
     local tool
     for tool in awk chroot cp curl debootstrap dpkg-deb gpgv install \
-        mount mountpoint mktemp nproc qemu-aarch64-static qemu-debootstrap \
-        umount; do
+        mount mountpoint mktemp nproc umount; do
         command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
     done
+    if ! command -v qemu-aarch64-static >/dev/null 2>&1 && ! command -v qemu-aarch64 >/dev/null 2>&1; then
+        die "required QEMU user binary not found: qemu-aarch64-static or qemu-aarch64 (install qemu-user-static or qemu-user-binfmt)"
+    fi
     [[ -r "$DEBIAN_KEYRING" ]] || die "Debian archive keyring not found: $DEBIAN_KEYRING (install debian-archive-keyring)"
     [[ -f "$ROOT_DIR/subprojects/eblocker-network-tools/debian/control" ]] || die "missing subprojects/eblocker-network-tools"
     [[ -f "$ROOT_DIR/subprojects/eblocker-squid/debian/control" ]] || die "missing subprojects/eblocker-squid"
@@ -149,7 +157,7 @@ ensure_binfmt() {
             done
         fi
         if [[ ! -r "$entry" ]] || ! grep -qx 'enabled' "$entry"; then
-            die "qemu-aarch64 binfmt handler is not enabled (install qemu-user-static and binfmt-support)"
+            die "qemu-aarch64 binfmt handler is not enabled (install qemu-user-static, or qemu-user-binfmt/qemu-user-binfmt-hwe on newer Ubuntu, and binfmt-support)"
         fi
     fi
     interpreter="$(awk '/^interpreter / {print $2; exit}' "$entry")"
@@ -228,9 +236,17 @@ SHIM
 }
 
 run_debootstrap() {
+    local -a bootstrap_cmd
+    if command -v qemu-debootstrap >/dev/null 2>&1; then
+        bootstrap_cmd=(qemu-debootstrap)
+    else
+        # Newer Ubuntu releases dropped qemu-debootstrap; plain debootstrap
+        # works directly once the qemu-aarch64 binfmt handler is enabled.
+        bootstrap_cmd=(debootstrap)
+    fi
     echo "[arm64] bootstrapping Debian 12 (bookworm) arm64 chroot: $CHROOT"
     DEBIAN_FRONTEND=noninteractive LANG=C LC_ALL=C PATH="$SHIM_DIR:$PATH" \
-        qemu-debootstrap --arch=arm64 --variant=minbase --components=main \
+        "${bootstrap_cmd[@]}" --arch=arm64 --variant=minbase --components=main \
         --keyring="$DEBIAN_KEYRING" bookworm "$CHROOT" "$MIRROR"
 }
 
