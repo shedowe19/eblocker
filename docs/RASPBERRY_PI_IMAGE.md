@@ -27,17 +27,25 @@ Status: **final image built and verified (2026-12-21)** for build
   with `PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`, port
   22, `ssh.service` enabled, `ssh.socket` disabled,
   `eblocker-firstboot-sshkeys.service` enabled, no host keys baked into the
-  image. Real SSH login test in a throwaway chroot copy succeeded (correct
-  password → login OK, wrong password → rejected).
+  image. Real SSH login test succeeded in a throwaway chroot copy (correct
+  password → login OK, wrong password → rejected) and on real Raspberry Pi 4
+  hardware (see the hardware verification section below).
 * **USB Ethernet:** `firmware-realtek` with `rtl8153a-2.fw`, kernel modules
   `r8152`, `cdc_ether`, `cdc_ncm`, `ax88179_178a`, `asix` and `rndis_host`
   present for both kernels, no blacklists, `/usr/lib/eblocker/eblocker-usb-ethernet`
   + enabled `eblocker-usb-ethernet.service` (USB NIC becomes `eth0` at boot,
   onboard NIC becomes `eth1`, Pi Zero automatic; see hotplug limits below).
-* **Verification:** 0 errors; `e2fsck`/`fsck.vfat`/`xz -t`/`sha256sum` OK; APT
-  in the throwaway chroot: 9 eBlocker packages installed == candidate, 209
-  base OS updates available (0 eBlocker updates) but not applied.
-* **Evidence:** `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`.
+  Verified on a Raspberry Pi 4 with a Realtek `r8152` USB 2.5GbE adapter:
+  adapter became `eth0` (`192.168.50.131/24`), onboard `bcmgenet` became
+  `eth1` (down), service active.
+* **Verification:** software/offline 0 errors; `e2fsck`/`fsck.vfat`/`xz -t`/
+  `sha256sum` OK; APT in the throwaway chroot: 9 eBlocker packages installed
+  == candidate, 209 base OS updates available (0 eBlocker updates) but not
+  applied. Hardware verification on Raspberry Pi 4 Model B Rev. 1.4: **47/47
+  target checks PASS** (see hardware section).
+* **Evidence:** software/offline
+  `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`;
+  hardware `/var/lib/eblocker-vm/evidence/pi4-4.1.2.20261221033032/REPORT.md`.
 
 ## 1. Base image
 
@@ -427,13 +435,17 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
-* **No hardware boot:** the final image was verified by build-time checks,
-  independent offline image inspection, filesystem checks (`e2fsck -f -n`,
-  `fsck.vfat -vn`), `xz -t`, `sha256sum -c` and a throwaway qemu-user chroot
-  SSH login test. A real Raspberry Pi hardware boot (serial console, DHCP/UI,
-  first-boot keystore/registration, factory reset after first boot) has not
-  been performed; qemu-user/image inspection verifies the filesystem and
-  configuration, not ARM hardware/firmware boot.
+* **Hardware coverage:** the final image passed build-time/offline checks
+  (`e2fsck -f -n`, `fsck.vfat -vn`, `xz -t`, `sha256sum -c`, throwaway qemu-user
+  chroot SSH login test) and a real hardware test on a **Raspberry Pi 4 Model B
+  Rev. 1.4** (8 GB, arm64, kernel `6.12.25+rpt-rpi-v8`): **47/47 target checks
+  PASS**, including real boot/reboot, USB Ethernet `eth0` swap, root SSH
+  password login with first-boot host keys, HTTPS/SSL, UI/E2E, ICAP filter
+  matrix, backup v7 and APT (see hardware section below). There is still no
+  test on other Pi models (Pi Zero/Pi 3B+/CM/Pi 5), no separate real
+  LAN-client/TAP/bridge traffic (filter checks used direct ICAP probes and
+  DNS/config; parental tests were config/API only), and no hardware-specific
+  late USB hotplug test.
 * **Root SSH is intentionally active:** root password login over SSH port 22
   is enabled (`PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM
   yes`) and the password set at build time is not documented in this
@@ -441,18 +453,23 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   change it after first login with `passwd`; the active root password is also
   usable on the local console. First-boot SSH host keys are not yet generated
   in the image (the image contains none; `eblocker-firstboot-sshkeys.service`
-  creates them on the real first boot). The SSH login test ran in a throwaway
-  chroot copy, not on hardware.
+  creates them on first boot; verified on the Pi 4 hardware test, where host
+  keys existed after first boot and remained unchanged after reboot). SSH root
+  password login was verified both in a throwaway chroot copy and on the real
+  Pi 4. SSL and root SSH remain active on the test Pi.
 * **USB Ethernet rename is boot-only / hotplug limits:** the final image was
-  verified statically (helper, unit, firmware, modules, no blacklists) and by
-  host-side fake-sysfs/mock-`ip` tests; no real USB Ethernet adapter or
-  onboard-swap hardware test was performed. `eblocker-usb-ethernet.service`
-  runs once at boot with a bounded wait (max 5 s); attach the adapter before
-  boot for automatic `eth0` selection/swap. Late hotplug after the service
-  started is not renamed; on Pi Zero/Pi 1-3 without onboard Ethernet a later
-  adapter normally appears as `eth0` and `allow-hotplug eth0` + ifupdown can
-  bring it up, while models with onboard `eth0` require a reboot with the
-  adapter attached. Multiple USB adapters: only the first is used.
+  verified statically (helper, unit, firmware, modules, no blacklists), by
+  host-side fake-sysfs/mock-`ip` tests and on real Raspberry Pi 4 hardware with
+  a Realtek `r8152` USB 2.5GbE adapter (adapter became `eth0`
+  `192.168.50.131/24`, onboard `bcmgenet` became `eth1` down, service active).
+  No hardware test was performed with other USB Ethernet adapters or on other
+  Pi models. `eblocker-usb-ethernet.service` runs once at boot with a bounded
+  wait (max 5 s); attach the adapter before boot for automatic `eth0`
+  selection/swap. Late hotplug after the service started is not renamed; on Pi
+  Zero/Pi 1-3 without onboard Ethernet a later adapter normally appears as
+  `eth0` and `allow-hotplug eth0` + ifupdown can bring it up, while models with
+  onboard `eth0` require a reboot with the adapter attached. Multiple USB
+  adapters: only the first is used.
 * **Base OS not updated:** `EBLOCKER_RPI_APT_UPGRADE=none`; the image keeps the
   base package state (kernel `6.12.25+rpt`) and does not apply the 209
   available Debian/Raspberry Pi OS updates (including 19 kernel/RPi packages;
@@ -466,3 +483,59 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   The final-image report and evidence are in
   `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`
   (0 verification errors; no password/hash values in evidence).
+
+## Hardware verification: Raspberry Pi 4 (2026-12-21)
+
+Hardware test of the final image on a **Raspberry Pi 4 Model B Rev. 1.4**
+(8 GB RAM, arm64, kernel `6.12.25+rpt-rpi-v8`, Debian 12 Bookworm). Image
+build `4.1.2.20261221033032`, lists `3.1.0~daily+20261221033125`, CoreDNS
+`0.9-4` arm64: **47/47 target checks PASS**.
+
+* **USB Ethernet and boot network:** Realtek `r8152` (`0bda:8156` 2.5GbE) USB
+  adapter was detected at boot and became `eth0` (`192.168.50.131/24`); the
+  onboard `bcmgenet` NIC became `eth1` and stayed down;
+  `eblocker-usb-ethernet.service` was active. This worked across the real
+  reboot.
+* **Root SSH:** root SSH password login worked on hardware; SSH host keys were
+  generated on first boot (`ssh-keygen -A` via
+  `eblocker-firstboot-sshkeys.service`) and remained unchanged after reboot;
+  `passwd -S root` reported an active password (`P`). The password value is not
+  documented or stored in evidence.
+* **HTTPS/SSL:** activated via API (`POST /api/adminconsole/ssl/status`,
+  `enabled=true` + CA options); Root-CA fingerprint
+  `91:D4:A9:A3:BB:2E:77:B9:18:89:73:94:A0:40:2E:56:A1:AB:31:39:2F:77:FF:5C:E4:90:FB:70:C2:06:96:5E`;
+  server certificate SAN includes `192.168.50.131`; all 5 SPAs returned
+  HTTP+HTTPS 200, CA download 200, SSL self-test on port 3001 returned 200.
+* **UI and features:** navigation **38/38** before and after reboot; E2E
+  **20 pass / 1 skip / 0 fail** (skip: token-revocation epoch 0 legacy-token
+  case by design); license EN/DE, update page with **209 base updates / 0
+  eBlocker updates** and lists version `2026-12-21-03-31-25`; `#410` system
+  parameters with real CPU temperature `38.5–45.8 °C`, `aarch64`, model
+  `Raspberry Pi 4 Model B Rev. 1.4`; `#414` DNS test, `#411` sort persistence,
+  `#445` duplicate-name `409`, Controlbar Pause/Resume and SafeRichText EN/DE
+  passed.
+* **Filtering/CoreDNS:** direct ICAP-REQMOD matrix (36 cases) before and after
+  reboot: `#516` **10/10**, M1 **4/4**, D1 **8/8**, Pattern **14/14**;
+  CoreDNS HTTPS/SVCB queries returned `NOERROR`, 0 answers, no `alpn=h3` with
+  normal A resolution. No real LAN-client traffic was generated; see limits.
+* **Backup, APT, reboot:** backup v7 export/verify passed before and after
+  reboot (no restore; `.eblcfg` deleted); guest `apt-get update` OK, all 9
+  eBlocker packages `Installed == Candidate`, 209 base updates / 0 eBlocker
+  updates in dist-upgrade simulation (not installed), Squid parse OK, host
+  Local-CA + ZeroSSL `200 verify=0`; real reboot: SSH reachable after **44.5 s**,
+  HTTP/HTTPS 200 after **143.5 s**, boot ID `8b48dd23…` → `4876d068…`,
+  packages/lists/CoreDNS/SSL/CA/filters/ipset 22,748/Redis persisted, 0 failed
+  units, `NRestarts=0`, 0 OOM.
+* **Limits / notes:** no real LAN-client traffic (ICAP direct probe + CoreDNS/
+  configuration only; parental tests were configuration/API only, not browser/
+  Squid client sessions); the 209 base-OS updates remain uninstalled;
+  root-SSH and SSL remain active on the test Pi; one orphaned system auto-user
+  (`id 103`) was removed by core after reboot (13 instead of 14 users); two
+  online devices whose `sslEnabled` changed when enabling global SSL were reset
+  to baseline; for Tailscale test access, iptables rules/timer were added
+  manually on the test Pi and are not part of the image. No test on other Pi
+  models or with other USB Ethernet adapters; no destructive lifecycle/factory
+  reset/restore tests.
+* **Evidence:** `/var/lib/eblocker-vm/evidence/pi4-4.1.2.20261221033032/REPORT.md`
+  (47/47 checks; `after/api-regression.json`, logs/JSON/UI/ICAP evidence under
+  the same directory; no secrets/passwords).

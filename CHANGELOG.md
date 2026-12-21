@@ -238,6 +238,21 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   applied; no hardware boot. Evidence:
   `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`;
   docs `docs/RASPBERRY_PI_IMAGE.md`.
+- **Raspberry Pi 4 hardware verification (2026-12-21):** the final image
+  (build `4.1.2.20261221033032`) passed **47/47** target checks on a Raspberry
+  Pi 4 Model B Rev. 1.4 (8 GB, arm64, kernel `6.12.25+rpt-rpi-v8`): Realtek
+  `r8152` USB 2.5GbE adapter became `eth0` (`192.168.50.131/24`) with onboard
+  `bcmgenet` on `eth1` down and `eblocker-usb-ethernet.service` active; root
+  SSH password login worked with first-boot host keys; HTTPS/SSL via API
+  (Root-CA fingerprint documented in the report, certificate SAN
+  `192.168.50.131`, 5 SPAs HTTP+HTTPS 200); UI navigation 38/38, E2E 20/1/0,
+  license/update EN/DE (209 base/0 eBlocker updates), #410/#414/#411/#445,
+  Pause/Resume, SafeRichText; ICAP matrix #516 10/10, M1 4/4, D1 8/8, Pattern
+  14/14 and CoreDNS HTTPS/SVCB NOERROR without `alpn=h3` before/after reboot;
+  backup v7 and APT installed==candidate; real reboot SSH 44.5 s, HTTP/HTTPS
+  143.5 s, persistence complete, 0 failed/NRestarts/OOM. No real LAN-client
+  traffic/other Pi models tested (limits in the report). Evidence:
+  `/var/lib/eblocker-vm/evidence/pi4-4.1.2.20261221033032/REPORT.md`.
 - **VM image, APT and multiarch release — build `4.1.2.20261221033032`
   (2026-12-21):** new `eblocker-vm-4.1.2.20261221033032-amd64.{qcow2,vdi,vmdk}`
   images (9 GiB virtual, `qemu-img check` and `sha256sum -c` OK): qcow2
