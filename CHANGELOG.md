@@ -38,6 +38,12 @@ below). The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 - **Cosmetic filtering and scriptlets (PR #518):** added the domain-based
   cosmetic index, HTML injection/CSP integration and expanded scriptlet
   handling.
+- **Pi-hole/AdGuard domain rule parity (PR #521):** added domain rule-set
+  compiler/parser/filter support for `AUTO`, `EASYLIST`, `REGEX`, `DNSMASQ`,
+  `UNBOUND` and `RPZ` lists, `!#include` expansion for domain EASYLIST/AUTO
+  lists with depth/include/byte limits, and Vue 3 filter format selection.
+  `UpdateTask` keeps fail-closed staging/rollback for both domain and pattern
+  include expansion.
 
 ## [4.2.0] - 2026-12-21
 
