@@ -189,6 +189,7 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
             }
         },
         'PUT /api/adminconsole/dns/config/resolvers': (request) => ({ body: request.body }),
+        'POST /api/adminconsole/dns/config/resolvers/test': { body: { reachable: true, responseTimeMs: 1 } },
         'GET /api/adminconsole/dns/config/records': { body: [] },
         'PUT /api/adminconsole/dns/config/records': (request) => ({ body: request.body }),
         'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } },
@@ -364,6 +365,9 @@ const ARRAY_PATHS = [
 
 export function settingsFallback(request: { method: string; url: string }): MockResponseSpec {
     const path = request.url.split('?')[0];
+    if (request.method === 'POST' && path === '/api/adminconsole/dns/config/resolvers/test') {
+        return { body: { reachable: true, responseTimeMs: 1 } };
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
         return { body: {} };
     }

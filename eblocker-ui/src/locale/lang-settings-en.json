@@ -647,7 +647,9 @@
             "ADD_DNS_SERVER" : {
                 "ACTION" : {
                     "CANCEL" : "Cancel",
-                    "OK" : "Save"
+                    "CHECKING" : "Checking…",
+                    "OK" : "Save",
+                    "SAVE_ANYWAY" : "Save anyway"
                 },
                 "ERROR" : {
                     "IPS_INVALID" : "Invalid IP address.",
@@ -658,7 +660,10 @@
                 "LABEL_ADD_DNS_IPS" : "IP address",
                 "LABEL_ORDER_NUMBER" : "Order",
                 "TITLE_ADD" : "Add DNS Server",
-                "TITLE_EDIT" : "Update DNS Server"
+                "TITLE_EDIT" : "Update DNS Server",
+                "WARNING" : {
+                    "NO_RESPONSE" : "The DNS server did not respond. The address may not be a DNS server. Do you still want to save it?"
+                }
             },
             "ADD_DOMAINIP_TO_APP" : {
                 "ACTION" : {

@@ -1053,6 +1053,9 @@ describe('Settings domain services', () => {
                     body: { defaultResolver: 'dhcp', dhcpNameServers: ['192.168.3.1'], customNameServers: [] }
                 },
                 'PUT /api/adminconsole/dns/config/resolvers': (request) => ({ body: request.body }),
+                'POST /api/adminconsole/dns/config/resolvers/test': (request: any) => ({
+                    body: { reachable: request.body.server === '9.9.9.9', responseTimeMs: 3 }
+                }),
                 'GET /api/adminconsole/dns/config/records': {
                     body: [
                         { name: 'local', ipAddress: '192.168.3.10', builtin: true },
@@ -1121,6 +1124,11 @@ describe('Settings domain services', () => {
             expect(mock.find('PUT', '/api/adminconsole/dns/config/resolvers')[0].body).toMatchObject({
                 defaultResolver: 'dhcp',
                 customNameServers: []
+            });
+            const probe = await dns.testDnsServer('9.9.9.9');
+            expect(probe.data).toMatchObject({ reachable: true, responseTimeMs: 3 });
+            expect(mock.find('POST', '/api/adminconsole/dns/config/resolvers/test')[0].body).toEqual({
+                server: '9.9.9.9'
             });
 
             const records = await dns.loadDnsRecords();

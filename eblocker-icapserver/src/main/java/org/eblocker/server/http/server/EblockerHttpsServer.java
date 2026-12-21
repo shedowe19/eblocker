@@ -1327,6 +1327,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("setDnsResolvers", HttpMethod.PUT)
                 .name("adminconsole.dns.config.resolvers.set");
         server
+                .uri("/api/adminconsole/dns/config/resolvers/test", dnsController)
+                .action("testDnsResolver", HttpMethod.POST)
+                .name("adminconsole.dns.config.resolvers.test");
+        server
                 .uri("/api/adminconsole/dns/config/records", dnsController)
                 .action("getLocalDnsRecords", HttpMethod.GET)
                 .name("adminconsole.dns.config.records.get");

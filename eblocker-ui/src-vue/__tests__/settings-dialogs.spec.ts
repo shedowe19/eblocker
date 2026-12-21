@@ -76,6 +76,9 @@ function makeHarnessContext(overrides: Record<string, unknown> = {}) {
             invalidateCache: vi.fn()
         },
         configBackup: makeBackupMocks(),
+        dns: {
+            testDnsServer: vi.fn(async () => ({ data: { reachable: true, responseTimeMs: 1 } }))
+        },
         network: {
             getDhcpLeaseTimes: vi.fn(() => ({ 600: '10 minutes', 1800: '30 minutes' })),
             setNetworkConfig: vi.fn(async (config: Record<string, unknown>) => ({ data: { ...config, rebootNecessary: false } })),
@@ -607,6 +610,7 @@ describe('Settings dialogs', () => {
         await server.wrapper.get('form').trigger('submit');
         const serverResult = await server.result;
         expect(serverResult).toEqual({ ok: true, value: { server: '9.9.9.9', orderNumber: 2 } });
+        expect(server.ctx.dns.testDnsServer).toHaveBeenCalledWith('9.9.9.9');
         server.wrapper.unmount();
 
         const save = vi.fn(async () => ({ name: 'local', ipAddress: '192.168.3.10' }));
@@ -655,6 +659,36 @@ describe('Settings dialogs', () => {
             value: { server: '2001:4860:4860:0000:0000:0000:0000:8888', orderNumber: 3 }
         });
         full.wrapper.unmount();
+    });
+
+    it('DnsServerDialog warns when the server does not answer and saves after confirmation', async () => {
+        const testDnsServer = vi.fn(async () => ({ data: { reachable: false, responseTimeMs: 150, error: 'timeout' } }));
+        const dialog = await openDialog('dnsServer', { entry: { server: '', orderNumber: 0 }, update: false }, {
+            dns: { testDnsServer }
+        });
+        await dialog.wrapper.findAll('input')[0].setValue('192.168.3.99');
+        await dialog.wrapper.findAll('input')[1].setValue('1');
+        await dialog.wrapper.get('form').trigger('submit');
+        await settle(10);
+
+        expect(dialog.ctx.dialog.entries).toHaveLength(1);
+        expect(dialog.wrapper.find('.settings-warning-text').text()).toContain('did not respond');
+        expect(dialog.wrapper.get('button[type="submit"]').text()).toContain('Save anyway');
+        expect(testDnsServer).toHaveBeenCalledTimes(1);
+
+        await dialog.wrapper.findAll('input')[0].setValue('192.168.3.100');
+        await nextTick();
+        expect(dialog.wrapper.find('.settings-warning-text').exists()).toBe(false);
+        expect(dialog.wrapper.get('button[type="submit"]').text()).toContain('Save');
+
+        await dialog.wrapper.findAll('input')[0].setValue('192.168.3.99');
+        await dialog.wrapper.get('form').trigger('submit');
+        await settle(10);
+        expect(dialog.ctx.dialog.entries).toHaveLength(1);
+        expect(dialog.wrapper.get('button[type="submit"]').text()).toContain('Save anyway');
+        await dialog.wrapper.get('form').trigger('submit');
+        expect(await dialog.result).toEqual({ ok: true, value: { server: '192.168.3.99', orderNumber: 1 } });
+        dialog.wrapper.unmount();
     });
 
     it('TorCountriesDialog, TasksConfigDialog and MobileSaveConfirmDialog handle selection and validation', async () => {

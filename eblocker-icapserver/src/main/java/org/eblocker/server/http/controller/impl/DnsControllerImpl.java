@@ -20,9 +20,12 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import org.eblocker.server.common.data.dns.DnsResolvers;
+import org.eblocker.server.common.data.dns.DnsServerTestRequest;
+import org.eblocker.server.common.data.dns.DnsServerTestResult;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
 import org.eblocker.server.common.data.dns.NameServerStats;
 import org.eblocker.server.http.controller.DnsController;
+import org.eblocker.server.http.service.DnsServerTestService;
 import org.eblocker.server.http.service.DnsService;
 import org.eblocker.server.http.utils.ControllerUtils;
 import org.eblocker.server.http.web.Request;
@@ -40,12 +43,15 @@ public class DnsControllerImpl implements DnsController {
 
     private final ObjectMapper objectMapper;
     private final DnsService dnsService;
+    private final DnsServerTestService dnsServerTestService;
 
     @Inject
     public DnsControllerImpl(ObjectMapper objectMapper,
-                             DnsService dnsService) {
+                             DnsService dnsService,
+                             DnsServerTestService dnsServerTestService) {
         this.objectMapper = objectMapper;
         this.dnsService = dnsService;
+        this.dnsServerTestService = dnsServerTestService;
     }
 
     public DnsResolvers getDnsResolvers(Request request, Response response) {
@@ -94,6 +100,19 @@ public class DnsControllerImpl implements DnsController {
         String lengthValue = request.getHeader("length");
 
         return dnsService.getResolverStats(resolver, hours, lengthValue);
+    }
+
+    @Override
+    public DnsServerTestResult testDnsResolver(Request request, Response response) {
+        DnsServerTestRequest testRequest = request.getBodyAs(DnsServerTestRequest.class);
+        if (testRequest == null || testRequest.getServer() == null || testRequest.getServer().trim().isEmpty()) {
+            throw new BadRequestException("DNS server address is required.");
+        }
+        try {
+            return dnsServerTestService.test(testRequest.getServer());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid DNS server address.", e);
+        }
     }
 
 }

@@ -647,7 +647,9 @@
             "ADD_DNS_SERVER": {
                 "ACTION": {
                     "CANCEL": "Abbrechen",
-                    "OK": "Speichern"
+                    "CHECKING": "Prüfe…",
+                    "OK": "Speichern",
+                    "SAVE_ANYWAY": "Trotzdem speichern"
                 },
                 "ERROR": {
                     "IPS_INVALID": "Ungültige IP-Adresse",
@@ -658,7 +660,10 @@
                 "LABEL_ADD_DNS_IPS": "IP-Adresse",
                 "LABEL_ORDER_NUMBER": "Reihenfolge",
                 "TITLE_ADD": "DNS-Server hinzufügen",
-                "TITLE_EDIT": "DNS-Server bearbeiten"
+                "TITLE_EDIT": "DNS-Server bearbeiten",
+                "WARNING": {
+                    "NO_RESPONSE": "Der DNS-Server hat nicht geantwortet. Die Adresse ist möglicherweise kein DNS-Server. Möchten Sie trotzdem speichern?"
+                }
             },
             "ADD_DOMAINIP_TO_APP": {
                 "ACTION": {

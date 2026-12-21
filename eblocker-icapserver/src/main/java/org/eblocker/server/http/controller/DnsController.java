@@ -18,6 +18,7 @@ package org.eblocker.server.http.controller;
 
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
+import org.eblocker.server.common.data.dns.DnsServerTestResult;
 import org.eblocker.server.common.data.dns.NameServerStats;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -41,4 +42,6 @@ public interface DnsController {
     void flushCache(Request request, Response response);
 
     Object getResolverStats(Request request, Response response);
+
+    DnsServerTestResult testDnsResolver(Request request, Response response);
 }

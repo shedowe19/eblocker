@@ -275,6 +275,78 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         expect(flushButton.attributes('disabled')).toBeDefined();
     });
 
+    it('tests custom DNS servers before saving and allows saving unreachable servers after confirmation', async () => {
+        let customConfig: Record<string, any> = {
+            defaultResolver: 'custom',
+            customResolverMode: 'given',
+            dhcpNameServers: ['192.168.3.1'],
+            customNameServers: ['1.1.1.1']
+        };
+        const testBodies: Array<Record<string, any>> = [];
+        let reachable = true;
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/dns/status': { body: true },
+            'GET /api/adminconsole/dns/config/resolvers': () => ({ body: customConfig }),
+            'PUT /api/adminconsole/dns/config/resolvers': (request: any) => {
+                const body = request.body as Record<string, any>;
+                customConfig = {
+                    defaultResolver: body.defaultResolver,
+                    customResolverMode: body.customResolverMode,
+                    customNameServers: body.customNameServers || [],
+                    dhcpNameServers: ['192.168.3.1']
+                };
+                return { body: customConfig };
+            },
+            'POST /api/adminconsole/dns/config/resolvers/test': (request: any) => {
+                testBodies.push(request.body);
+                return {
+                    body: {
+                        reachable,
+                        responseTimeMs: 4,
+                        error: reachable ? undefined : 'timeout'
+                    }
+                };
+            },
+            'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } }
+        };
+        const mock = await start('#!/dns/server', routes);
+        expect(wrapper!.find('.settings-dns-server').text()).toContain('1.1.1.1');
+
+        await wrapper!.find('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        await wrapper!.findAll('.settings-dialog input')[0].setValue('9.9.9.9');
+        await wrapper!.findAll('.settings-dialog input')[1].setValue('2');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(testBodies[testBodies.length - 1]).toEqual({ server: '9.9.9.9' });
+        expect(mock.count('PUT', '/api/adminconsole/dns/config/resolvers')).toBe(1);
+        expect((mock.find('PUT', '/api/adminconsole/dns/config/resolvers')[0].body as Record<string, any>).customNameServers)
+            .toEqual(['1.1.1.1', '9.9.9.9']);
+
+        reachable = false;
+        await wrapper!.find('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        await wrapper!.findAll('.settings-dialog input')[0].setValue('8.8.4.4');
+        await wrapper!.findAll('.settings-dialog input')[1].setValue('3');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('did not respond');
+        expect(testBodies[testBodies.length - 1]).toEqual({ server: '8.8.4.4' });
+        expect(mock.count('PUT', '/api/adminconsole/dns/config/resolvers')).toBe(1);
+
+        const saveAnyway = wrapper!.findAll('.settings-dialog button[type="submit"]')
+            .find((button) => button.text().includes('Save anyway'))!;
+        expect(saveAnyway).toBeDefined();
+        await saveAnyway.trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(mock.count('PUT', '/api/adminconsole/dns/config/resolvers')).toBe(2);
+        expect((mock.find('PUT', '/api/adminconsole/dns/config/resolvers')[1].body as Record<string, any>).customNameServers)
+            .toEqual(['1.1.1.1', '9.9.9.9', '8.8.4.4']);
+        expect(wrapper!.find('.settings-dns-server').text()).toContain('8.8.4.4');
+    });
+
     it('adds and removes local DNS records through the DNS record dialog', async () => {
         let records: Array<Record<string, any>> = [
             { name: 'local', ipAddress: '192.168.3.10', builtin: true },

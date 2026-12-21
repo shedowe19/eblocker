@@ -119,6 +119,7 @@ const DNS_PATH = '/api/adminconsole/dns';
 const PATH_STATUS = DNS_PATH + '/status';
 const PATH_CACHE = DNS_PATH + '/cache';
 const PATH_CONFIG_RESOLVE = DNS_PATH + '/config/resolvers';
+const PATH_TEST_RESOLVE = DNS_PATH + '/config/resolvers/test';
 const PATH_CONFIG_RECORD = DNS_PATH + '/config/records';
 const PATH_CONFIG_STATS = DNS_PATH + '/stats';
 
@@ -194,6 +195,10 @@ export class DnsService {
             }).finally(() => {
                 this.invalidateCache();
             });
+    }
+
+    testDnsServer(server: string): Promise<ApiResponse<Record<string, any>>> {
+        return this.api.post<Record<string, any>>(PATH_TEST_RESOLVE, { server });
     }
 
     loadDnsRecords(): Promise<Record<string, DnsRecord>> {
