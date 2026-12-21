@@ -86,6 +86,24 @@ public class NeighborDiscoveryListenerTest {
     }
 
     @Test
+    public void testNullAndEmptyMessagesAreIgnored() {
+        listener.run();
+        Assertions.assertDoesNotThrow(() -> subscriber.process(null));
+        Assertions.assertDoesNotThrow(() -> subscriber.process("   "));
+        Mockito.verifyNoInteractions(deviceIpUpdater);
+        Assertions.assertTrue(ipResponseTable.isEmpty());
+    }
+
+    @Test
+    public void testRuntimeExceptionDoesNotPropagate() {
+        listener.run();
+        Mockito.doThrow(new RuntimeException("boom"))
+                .when(deviceIpUpdater).refresh(Mockito.anyString(), Mockito.any());
+        Assertions.assertDoesNotThrow(() -> subscriber.process("000010101010/fe800000000000000010001000100010/000010101000/fe800000000000000010001000100000/icmp6/135/fe800000000000000010001000100010/1/000010101010"));
+        Assertions.assertTrue(ipResponseTable.isEmpty());
+    }
+
+    @Test
     public void testNeighborSolicitation() {
         listener.run();
         subscriber.process("000010101010/fe800000000000000010001000100010/000010101000/fe800000000000000010001000100000/icmp6/135/fe800000000000000010001000100010/1/000010101010");

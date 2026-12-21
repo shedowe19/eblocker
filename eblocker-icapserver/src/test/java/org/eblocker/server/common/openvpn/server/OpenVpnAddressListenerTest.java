@@ -121,6 +121,23 @@ public class OpenVpnAddressListenerTest {
     }
 
     @Test
+    public void nullAndEmptyMessagesAreIgnored() {
+        Assertions.assertDoesNotThrow(() -> listener.process(null));
+        Assertions.assertDoesNotThrow(() -> listener.process("   "));
+        Mockito.verifyNoInteractions(deviceService);
+        Mockito.verifyNoInteractions(networkStateMachine);
+        Mockito.verifyNoInteractions(dnsServer);
+    }
+
+    @Test
+    public void unexpectedCommandIsIgnored() {
+        Assertions.assertDoesNotThrow(() -> listener.process("replace 10.8.0.6 device:abcdef012345"));
+        Mockito.verifyNoInteractions(deviceService);
+        Mockito.verifyNoInteractions(networkStateMachine);
+        Mockito.verifyNoInteractions(dnsServer);
+    }
+
+    @Test
     public void missingDeviceId() {
         String message = "add 10.8.0.6";
         listener.process(message);

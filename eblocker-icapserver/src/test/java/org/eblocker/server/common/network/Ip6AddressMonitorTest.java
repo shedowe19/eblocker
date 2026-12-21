@@ -16,8 +16,10 @@
  */
 package org.eblocker.server.common.network;
 
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.common.system.LoggingProcess;
 import org.eblocker.server.common.system.ScriptRunner;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -60,5 +62,34 @@ public class Ip6AddressMonitorTest {
                 .thenReturn(null);
         monitor.run();
         Mockito.verify(networkInterface, Mockito.never()).notifyIp6AddressChanged();
+    }
+
+    @Test
+    public void testRuntimeExceptionInOneLineDoesNotStopProcessing() throws Exception {
+        Mockito.doThrow(new RuntimeException("boom"))
+                .doNothing()
+                .when(networkInterface).notifyIp6AddressChanged();
+        Mockito.when(process.takeStdout())
+                .thenReturn("inet6 2001:db8::1/128")
+                .thenReturn("inet6 2001:db8::2/128")
+                .thenReturn(null);
+
+        monitor.run();
+
+        Mockito.verify(networkInterface, Mockito.times(2)).notifyIp6AddressChanged();
+    }
+
+    @Test
+    public void testErrorIsEscalated() throws Exception {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        monitor = new Ip6AddressMonitor("ip-monitor", "kill-process", scriptRunner, networkInterface, fatalErrorHandler);
+        OutOfMemoryError error = new OutOfMemoryError("simulated");
+        Mockito.when(process.takeStdout()).thenReturn("inet6 2001:db8::1/128");
+        Mockito.doThrow(error).when(networkInterface).notifyIp6AddressChanged();
+
+        OutOfMemoryError thrown = Assertions.assertThrows(OutOfMemoryError.class, monitor::run);
+
+        Assertions.assertSame(error, thrown);
+        Mockito.verify(fatalErrorHandler).onFatalError("Ip6AddressMonitor", error);
     }
 }

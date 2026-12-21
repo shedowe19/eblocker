@@ -81,6 +81,14 @@ public class DhcpBindListenerTest {
     }
 
     @Test
+    public void emptyGatewayListIsIgnored() {
+        dhcpBindListener.process("eth1 192.168.1.23 , 8.8.8.8");
+        Mockito.verify(networkInterfaceWrapper).notifyIPAddressChanged(Ip4Address.parse("192.168.1.23"));
+        Mockito.verify(dataSource, Mockito.never()).setGateway(Mockito.anyString());
+        Mockito.verify(listener).updateDhcpNameServers(Collections.singletonList("8.8.8.8"));
+    }
+
+    @Test
     public void noMessage() {
         dhcpBindListener.process(null);
         Mockito.verifyNoInteractions(networkInterfaceWrapper);

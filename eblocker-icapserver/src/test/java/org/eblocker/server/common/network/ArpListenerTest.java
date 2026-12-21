@@ -92,6 +92,25 @@ public class ArpListenerTest {
     }
 
     @Test
+    public void testNullAndEmptyMessagesAreIgnored() {
+        listener.run();
+        Assertions.assertDoesNotThrow(() -> subscriber.process(null));
+        Assertions.assertDoesNotThrow(() -> subscriber.process("   "));
+        Assertions.assertDoesNotThrow(() -> listener.processARPMessage(null));
+        Mockito.verifyNoInteractions(deviceIpUpdater);
+    }
+
+    @Test
+    public void testRuntimeExceptionIsIsolated() {
+        listener.run();
+        Assertions.assertDoesNotThrow(() -> subscriber.process("2/012345abcdef/not-an-ip/abcdef012345/192.168.0.99"));
+        Mockito.verifyNoInteractions(deviceIpUpdater);
+
+        subscriber.process(response("012345abcdef", "192.168.0.100"));
+        Mockito.verify(deviceIpUpdater).refresh("device:012345abcdef", Ip4Address.parse("192.168.0.100"));
+    }
+
+    @Test
     public void testResponseMessageRefresh() {
         listener.run();
         subscriber.process(response("012345abcdef", "192.168.0.100"));

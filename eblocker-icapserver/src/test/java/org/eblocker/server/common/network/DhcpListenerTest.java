@@ -72,4 +72,13 @@ public class DhcpListenerTest {
         subscriber.process("001122334455");
         Assertions.assertTrue(arpProbeCache.isEmpty());
     }
+
+    @Test
+    public void testNullEmptyAndBlankRequests() {
+        listener.run();
+        Assertions.assertDoesNotThrow(() -> subscriber.process(null));
+        Assertions.assertDoesNotThrow(() -> subscriber.process("   "));
+        Assertions.assertDoesNotThrow(() -> subscriber.process("1/   "));
+        Assertions.assertTrue(arpProbeCache.isEmpty());
+    }
 }
