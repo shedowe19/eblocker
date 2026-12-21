@@ -577,6 +577,16 @@ systemctl enable eblocker-lists-version.service >/dev/null 2>&1 || true
 # Disable DHCP server; factory reset also does this.
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 
+# eBlocker manages /etc/resolv.conf itself (nameserver 127.0.0.1) and does not
+# use the resolvconf framework. Debian's unbound-resolvconf helper fails on
+# boot against the systemd-resolved /sbin/resolvconf compatibility symlink
+# when resolvconf is not installed, leaving a failed unit; disable it and make
+# the helper a no-op if it is ever started.
+printf 'RESOLVCONF=false\n' > /etc/default/unbound
+chmod 0644 /etc/default/unbound
+systemctl disable --now unbound-resolvconf.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/unbound.service.wants/unbound-resolvconf.service
+
 # Remove SSH server/host keys/build user and lock root.
 systemctl disable --now ssh >/dev/null 2>&1 || true
 apt-get purge -y openssh-server openssh-sftp-server >/dev/null 2>&1 || true
@@ -720,6 +730,12 @@ done
     || die "CoreDNS DNSSEC Unbound config missing in finalized disk"
 [[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/unbound.service" ]] \
     || die "unbound.service is not enabled in finalized disk"
+if [[ -L "$OFFLINE_MNT/etc/systemd/system/unbound.service.wants/unbound-resolvconf.service" ]]; then
+    die "unbound-resolvconf.service is still enabled in finalized disk"
+fi
+if [[ ! -f "$OFFLINE_MNT/etc/default/unbound" ]] || ! grep -q '^RESOLVCONF=false$' "$OFFLINE_MNT/etc/default/unbound"; then
+    die "unbound RESOLVCONF=false default missing in finalized disk"
+fi
 sync
 cleanup_offline_mount
 

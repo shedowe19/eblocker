@@ -2672,7 +2672,7 @@
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Sicheres DNS:</strong> DNSSEC-Validierung sowie DoT- und DoH-Upstreams mit unabhängigen Serverlisten; CoreDNS 0.9-5 nutzt Unbound mit Root-Trust-Anchor.",
+                    "LI_1": "<strong>Sicheres DNS:</strong> DNSSEC-Validierung sowie DoT- und DoH-Upstreams mit unabhängigen Serverlisten; CoreDNS 0.9-6 nutzt Unbound mit Root-Trust-Anchor.",
                     "LI_2": "<strong>Moderne Filter:</strong> EasyList-, uBO- und AdGuard-Regeln für Netzwerk-, Cosmetic- und Scriptlet-Filter; Pi-hole-/AdGuard-Domainlisten (Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include) und $removeparam.",
                     "LI_3": "<strong>HTTPS und UI:</strong> uTLS/HTTP2-Upstream-TLS-Forwarder mit Chrome-Fingerprint und neue Vue-3-Oberflächen für DNS-Sicherheit und Listenformate."
                 },

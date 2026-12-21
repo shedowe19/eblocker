@@ -27,13 +27,23 @@ No unreleased changes.
   on install/upgrade (and verified in VM/RPi image builds). `squid.static`
   REQMOD methods now include `HEAD PUT DELETE PATCH OPTIONS`; Go tests and
   package-content checks run in Verify/Release CI.
-- **CoreDNS DNSSEC and secure DNS (upstream #8, package 0.9-5):** added
+- **CoreDNS DNSSEC and secure DNS (upstream #8, package 0.9-6):** added
   configurable DNSSEC validation via loopback Unbound, DoT/DoH upstreams with
   independent ordered multi-server lists and IPv4/IPv6 endpoints, a shared
   upstream aggregator and per-server resolver stats labels. The package now
   depends on `unbound`, `unbound-anchor` and `dns-root-data` and ships
   `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`; VM/RPi image builds
   verify the dependencies, config and Unbound service.
+- **CoreDNS 0.9-6 `unbound-resolvconf` fix and Secure DNS validation:** the
+  `eblocker-coredns` package `postinst` now writes `RESOLVCONF=false` to
+  `/etc/default/unbound`, removes a stale
+  `/etc/systemd/system/unbound.service.wants/unbound-resolvconf.service`
+  link, masks `unbound-resolvconf.service` and reloads systemd (with
+  `command -v systemctl` guards). This prevents the failed helper unit and
+  degraded systemd on Debian 12 installs/upgrades where eBlocker manages
+  `/etc/resolv.conf` itself and the `resolvconf` package is absent. Invalid
+  Secure DNS resolver configurations now return HTTP 400 with the validation
+  message instead of HTTP 500 and leave the stored configuration unchanged.
 - **Secure DNS modes (PR #493):** added DNSSEC, DoT and DoH configuration in
   the backend and Vue 3 settings UI with independent ordered server lists,
   legacy configuration compatibility, validation rules, DNSSEC/DoT/DoH
@@ -76,7 +86,31 @@ No unreleased changes.
   `subprojects/eblocker-network-tools/**`, `subprojects/eblocker-squid/**`
   and `workflows/eblocker/build-external-packages.sh`, so unchanged native
   sources skip the build while any change triggers a fresh build with tests.
+- **VM image build fix:** VM finalization now writes
+  `/etc/default/unbound` with `RESOLVCONF=false`, disables the Debian
+  `unbound-resolvconf.service` helper and verifies offline that it is not
+  enabled and the default is present. Without this, the first boot of the
+  fresh 4.3.0 image ended degraded with a failed `unbound-resolvconf.service`
+  because the helper invokes the systemd-resolved `/sbin/resolvconf`
+  compatibility symlink even though eBlocker manages `/etc/resolv.conf`
+  itself and the `resolvconf` package is not installed.
 
+- **VM image `4.3.0.20261221161218`:** built with
+  `tools/vm/build-vm-image.sh` from the signed multiarch APT repository and
+  verified on a fresh disposable 4 GB overlay (**PASS**: first boot 21/21,
+  post-reboot 20/20, 0 failed units, services incl. Unbound and
+  `eblocker-tls-forwarder`, lists `3.1.0~daily+20261221161308`, UI/API smoke
+  41/41 routes + 6/6 functional pre/post, DNSSEC/DoT/DoH live, TLS-forwarder
+  live 200/400 smoke, filter smoke 15/15 pre/post, real reboot and
+  persistence; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.0/vm-image-fresh/REPORT.md`).
+  Artifacts: `eblocker-vm-4.3.0.20261221161218-amd64.qcow2` 1,351,286,784 B
+  SHA-256 `5a7bce0cafacf490e489cf44155ab734eab9a9f5e2e97d65dcbc74b211d0f58f`;
+  VDI 3,170,931,200 B `7313da621595b8024f8ee7d56d5b164a57abaca176c88fc320df8e0368979b58`;
+  VMDK 1,317,301,248 B `34c979ab249d8d60fd1065a71af1bdf2e6366c920ba6e32fc3ce9371acaa7183`;
+  `artifacts/README.md`/`artifacts/SHA256SUMS` and the chat context copies/
+  3-line `SHA256SUMS` updated; old 4.2.0 VM artifacts retained (not deleted).
+  Latest RPi image remains `4.2.0.20261221103325` (no 4.3.0 RPi build).
 ## [4.2.0] - 2026-12-21
 
 Release overview / highlights:

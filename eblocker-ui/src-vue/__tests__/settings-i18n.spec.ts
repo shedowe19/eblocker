@@ -65,7 +65,7 @@ describe('Settings i18n, safe rich text and static content', () => {
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
             expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('CoreDNS 0.9-5');
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('CoreDNS 0.9-6');
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('<strong>');
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('$removeparam');
             expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('<strong>');

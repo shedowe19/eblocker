@@ -2672,7 +2672,7 @@
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Secure DNS:</strong> DNSSEC validation plus DoT and DoH upstreams with independent server lists; CoreDNS 0.9-5 uses Unbound with a root trust anchor.",
+                    "LI_1": "<strong>Secure DNS:</strong> DNSSEC validation plus DoT and DoH upstreams with independent server lists; CoreDNS 0.9-6 uses Unbound with a root trust anchor.",
                     "LI_2": "<strong>Modern filters:</strong> EasyList, uBO and AdGuard rules for network, cosmetic and scriptlet filtering; Pi-hole/AdGuard domain lists (Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include) and $removeparam.",
                     "LI_3": "<strong>HTTPS and UI:</strong> uTLS/HTTP2 upstream TLS forwarder with Chrome fingerprint and new Vue 3 interfaces for DNS security and list formats."
                 },
