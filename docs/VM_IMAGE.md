@@ -11,16 +11,16 @@ includes the hardening PRs #495–#516 (including disabled-device isolation
 [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md). VM 106
 update verification passed **78/78** checks
 (`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`);
-fresh-overlay verification is running separately (evidence
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/`,
-see follow-up update). Earlier images `20261220045224`, `20261220014119`,
-`20261219185039`, `20261219154847` and `20261218170058` are superseded.
+fresh-overlay verification completed **PASS** on a 4 GB overlay (21/21 first
+boot, 20/20 post-reboot, E2E 21/21, real reboot; evidence
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`).
+Earlier images `20261220045224`, `20261220014119`, `20261219185039`,
+`20261219154847` and `20261218170058` are superseded.
 
 This document describes the reproducible build of the distributable eBlocker
 appliance VM image from the Debian 12 `genericcloud` base image and the local
 signed multiarch APT repository, the resulting first-boot state, and the
-verification performed on VM 106 and reference builds; fresh-overlay
-verification of the latest build is tracked separately (see
+verification performed on VM 106, fresh overlays and reference builds (see
 [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md)).
 
 The persistent verification VM in [VM_VERIFICATION.md](VM_VERIFICATION.md)
@@ -46,11 +46,12 @@ file) with a 9 GiB virtual disk (`9663676416` bytes):
 file is compressed (`1.24 GiB` file size); VDI/VMDK are converted from the
 verified compressed qcow2. The image was verified on Proxmox VM 106 (78/78
 checks; evidence
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`);
-fresh-overlay verification is tracked separately in
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/`
-(see follow-up update). The final Raspberry Pi ARM64 image for the same build
-is in `/var/lib/eblocker-vm/images/rpi/` (see
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`)
+and on a fresh 4 GB overlay (**PASS**: 21/21 first boot, 20/20 post-reboot,
+E2E 21/21 before/after reboot, real reboot; evidence
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`).
+The final Raspberry Pi ARM64 image for the same build is in
+`/var/lib/eblocker-vm/images/rpi/` (see
 [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)).
 
 ## 2. Build inputs and invocation
@@ -269,10 +270,9 @@ secrets:
 The tables below document the reference build `20261219154847` (with lists
 `20261219152326`). The latest build `20261221033032` was verified on VM 106
 (78/78 checks; see [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md)
-and `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`);
-fresh-overlay verification is running separately (evidence
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/`,
-see follow-up update).
+and `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`)
+and on a fresh 4 GB overlay (**PASS**; evidence
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`).
 
 Evidence: `/var/lib/eblocker-vm/evidence/vm-image/verify-lists-*.txt`,
 `serial-lists-boot1.log`, `serial-lists-boot2.log`,

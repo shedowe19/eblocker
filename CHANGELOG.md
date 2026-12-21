@@ -64,8 +64,8 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
     and `SHA256SUMS`. Latest verified build:
     `eblocker-vm-4.1.2.20261221033032-amd64.{qcow2,vdi,vmdk}` (VM 106 update
     verification 78/78; see `docs/VM_LATEST_BUILD_VERIFICATION.md` and
-    `artifacts/README.md` for artifacts, VM 106 evidence and fresh-overlay
-    verification tracking);
+    `artifacts/README.md` for artifacts, VM 106 and fresh-overlay PASS
+    evidence);
   - `VM_LIFECYCLE_VERIFICATION.md`/`VM_LIFECYCLE_FIXES.md`,
     `VM_UPNP_VERIFICATION.md`/`VM_UPNP_FIXES.md`,
     `VM_BROWSER_VERIFICATION.md`/`VM_BROWSER_FIXES.md`,
@@ -251,11 +251,16 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   #414, sort #411, unique names #445, #516, UI 38/38, E2E 20/1/0, M1 4/4,
   D1 24/24, Pattern 14/14, backup v7, APT; evidence
   `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`).
-  Fresh-overlay verification is tracked separately in
-  `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/`
-  (see follow-up update; not claimed here). The multiarch release assets and
-  signed APT repository sync for this build are recorded in the multiarch
-  release workflow entry above; previous `20261220045224` images were removed.
+  Fresh-overlay verification completed **PASS** on a 4 GB overlay: 21/21
+  first boot, 20/20 post-reboot, E2E 21/21 before/after reboot, navigation
+  38/38, blocked 12/12, functional 6/6, M1 4/4, D1 24/24, Pattern 14/14,
+  #516 10/10 before/after reboot, backup v7 PASS, APT installed==candidate and
+  empty dist-upgrade, real reboot (QGA 23.3 s, HTTP 79.1 s, HTTPS 126.6 s,
+  core ready 127.0 s), 0 failed units/OOM/NRestarts; evidence
+  `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`.
+  The multiarch release assets and signed APT repository sync for this build
+  are recorded in the multiarch release workflow entry above; previous
+  `20261220045224` images were removed.
   See `docs/VM_IMAGE.md`, `docs/VM_LATEST_BUILD_VERIFICATION.md`,
   `docs/APT_SERVER.md` and `artifacts/README.md`.
 

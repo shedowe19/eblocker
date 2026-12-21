@@ -2,10 +2,10 @@
 
 Date: 2026-12-21. This document summarizes build `4.1.2.20261221033032` with
 the hardening PRs and issue fixes since `4.1.2.20261220045224`, the multiarch
-release `v4.1.2`, the rebuilt distributable VM image, and the VM 106 update
-verification. Fresh-overlay verification of the new VM image is running
-separately and is intentionally not claimed as passed here (see the neutral
-section below).
+release `v4.1.2`, the rebuilt distributable VM image, the VM 106 update
+verification and the completed fresh-overlay verification of the new VM image
+(**PASS**; evidence
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`).
 
 ## Build and artifacts
 
@@ -32,8 +32,8 @@ kept in `/var/lib/eblocker-vm/images/`.
 
 Verification evidence: VM 106 update verification is in
 `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`;
-fresh-overlay verification evidence is expected in
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/`.
+fresh-overlay verification (PASS) is in
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`.
 
 ## Changes included since `4.1.2.20261220045224`
 
@@ -81,11 +81,33 @@ installed; Java heap is `-Xmx2000m` because the non-referenced legacy
 `peterlowe.txt` remains in `easylist`; OpenPhish rotated one sample URL. See
 the VM 106 report for the full deviation list and cleanup state.
 
-## Verification on fresh overlay
+## Fresh overlay verification (PASS)
 
-Verifikation auf frischem Overlay: Evidenz
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay`
-(siehe Folge-Update). No fresh-overlay result is claimed in this document yet.
+Evidence: `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`
+(disposable overlay `ui-21033032`, 4096 MiB RAM, 2 vCPU, base image read-only,
+overlay/VM removed afterwards; base-xz unchanged). Result: **PASS**; all
+requested checks green with the notes/limits below.
+
+| Area | Result |
+| --- | --- |
+| First boot / packages / runtime | **21/21** first-boot checks and **20/20** post-reboot (`--allow-ssl-enabled`); app packages `4.1.2.20261221033032`, `eblocker-lists 3.1.0~daily+20261221033125`, CoreDNS `0.9-4`, Squid `7.2-2`, network-tools `2.4.4`; systemd `running`, **0 failed units**; Java `-Xmx1920m` + `FORK` + `ExitOnOutOfMemoryError`, no `peterlowe.txt`; `ipset malware` **22,748** entries; Redis subscribers **1/1/1**; no OOM/restarts (`NRestarts=0`, `ExecMainStatus=0`); root locked/no sshd/cloud-init/build user |
+| E2E / navigation / UI | E2E **21/21** before and after reboot (token epoch `0→1→2`), navigation **38/38** before/after reboot, blocked pages **12/12**, Controlbar Pause/Resume PASS; functional pages **6/6** including update page `No updates available` and lists version `2026-12-21-03-31-25`; license EN/DE and SafeRichText EN/DE PASS |
+| New features | **#399** HTTPS/SVCB `NOERROR`, 0 answers, no `alpn=h3`; **#410** system-parameters API+UI (polling stops on leave); **#411** `aria-sort`/persistence; **#414** reachable/timeout/HTTP 400; **#445** duplicate names `409`; **#516** blocked subresources **10/10**; **#513** PNA header present, `OPTIONS` returns `405 Allow: GET` |
+| Network / filters | Guest loopback `10.0.2.50/32` + Squid proxy `8080`: M1 **4/4**, D1 **24/24**, Pattern **14/14**, #516 **10/10** before and after reboot; PnP DNS **7/7**; Pause/Unpause **13/13**; no host routes via `10.0.17.90` |
+| Backup / APT / TLS | Backup v7 export/download/upload/verify before and after reboot PASS (no restore; `.eblcfg` deleted); guest `apt-get update` OK, all 9 packages `Installed == Candidate`, dist-upgrade simulation empty, `squid -k parse` OK; host Local-CA and ZeroSSL (`--resolve` + public) `200 verify=0` |
+| Real reboot / persistence | Boot ID `1bbc57a5…` → `c0b3f90e…`; QGA ready **23.3 s**, HTTP **79.1 s**, HTTPS **126.6 s**, systemd/core ready **127.0 s**; packages, lists, CoreDNS template, patterns, ipset, Redis, pub/sub, keys/SSL (`ssl/status=true`, keys identical), update status, UI/E2E and network checks persistent; 0 failed units/OOM/NRestarts |
+
+Notes/limits (see the report for details): early journal OOM probes had a
+`qemu-ga` self-match artifact, corrected kernel/icapserver OOM count is **0**;
+reboot timings are slower on the shared host with other VMs running; PnP
+HTTP/HTTPS was not representative via the explicit Squid proxy (real client
+routing over TAP/bridge was not covered); `OPTIONS /filter/badge/...` returns
+`405 Allow: GET`; back-to-back `CHECK NOW` hit the 60 s rate limit once.
+**Not covered:** real LAN/TAP/bridge client routing, UPnP/router, Mobile/VPN/Tor
+egress, cloud registration, destructive update installation, backup restore,
+password reset/factory reset/lifecycle, and ARM64/RPi execution (amd64 fresh
+overlay only; Pi 4 is separate). No secrets in evidence; overlay was stopped and
+deleted, base image hash unchanged.
 
 ## Automated tests, CI and release
 
@@ -103,15 +125,18 @@ Verifikation auf frischem Overlay: Evidenz
 
 ## Notes and remaining limits
 
-* Fresh-overlay verification of the new VM image is being performed by a
-  separate session/run; this document does not pre-claim its results and
-  points to the evidence folder above (follow-up update).
+* Fresh-overlay verification of the new VM image completed **PASS** (see
+  section above and `.../fresh-overlay/REPORT.md`); it covered first boot,
+  post-reboot persistence, UI/E2E, new features, proxy-path network/filter
+  checks, backup v7, APT/TLS and a real reboot. Real LAN/TAP/bridge routing,
+  UPnP, Mobile/VPN/Tor egress, cloud, destructive updates/restore/factory reset
+  and ARM64/RPi execution remain out of scope for this fresh-overlay run.
 * VM 106 verification covers update/reboot/packages/network/UI/E2E/backup/APT
   (78/78 checks). The full 426-check lifecycle suite and the isolated
   bridge/tap network namespace suite were last executed on build
   `4.1.2.20261220014119` and were not re-run in their entirety for this
-  incremental build; related unit/integration tests and the VM 106 suite
-  passed.
+  incremental build; related unit/integration tests, the VM 106 suite and the
+  fresh-overlay suite above passed.
 * Full public HaGeZi Multi PRO + TIF Mini pattern lists require **4 GB RAM**
   (dynamic heap; VM 106 already has 4 GB).
 * The VM image remains factory-reset with no SSH server, no cloud-init, no

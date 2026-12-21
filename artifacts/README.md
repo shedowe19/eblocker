@@ -11,8 +11,10 @@ The final distributable images for build `4.1.2.20261221033032` (lists
   `SHA256SUMS` (the read-only Raspberry Pi OS base image is kept there too);
 * the chat context folder
   `/root/.config/openchamber/chats/2026-12-18/session-e72c6495-acb8-4b1b-b32c-e0f56216e3bf/`:
-  a copy of `eblocker-vm-4.1.2.20261221033032-amd64.qcow2` plus the combined
-  `SHA256SUMS`.
+  copies of `eblocker-vm-4.1.2.20261221033032-amd64.qcow2` and
+  `eblocker-rpi-4.1.2.20261221033032-arm64.img.xz` plus a matching 2-line
+  `SHA256SUMS` (`sha256sum -c` OK); the combined 4-line list for all artifacts
+  (including VDI/VMDK) is `artifacts/SHA256SUMS` below.
 
 Combined checksums (`artifacts/SHA256SUMS`, 4 lines):
 
@@ -21,16 +23,17 @@ Combined checksums (`artifacts/SHA256SUMS`, 4 lines):
 | `eblocker-vm-4.1.2.20261221033032-amd64.qcow2` | `/var/lib/eblocker-vm/images/` (+ chat context copy) | 1,335,164,928 B (1.24 GiB) | `e78ab15b0d11fc4606f2abbbc6b5d3311152681897fe0894722d015c1c190f13` |
 | `eblocker-vm-4.1.2.20261221033032-amd64.vdi` | `/var/lib/eblocker-vm/images/` | 3,144,716,800 B (2.93 GiB) | `cf7f5f6fc2e9a61817716e31eca32b7eb705c25103112f0f949b914d920a4f81` |
 | `eblocker-vm-4.1.2.20261221033032-amd64.vmdk` | `/var/lib/eblocker-vm/images/` | 1,302,155,776 B (1.21 GiB) | `568a28305307c9d70ef82736751360ee79b98c32935cee31807908027ddcfdc8` |
-| `eblocker-rpi-4.1.2.20261221033032-arm64.img.xz` | `/var/lib/eblocker-vm/images/rpi/` | 1,041,176,020 B (992.9 MiB) | `078fae82b9faf5b7ad0d4548c634fc5a130e6586c751ecaa584e46f65fcc9509` |
+| `eblocker-rpi-4.1.2.20261221033032-arm64.img.xz` | `/var/lib/eblocker-vm/images/rpi/` (+ chat context copy) | 1,041,176,020 B (992.9 MiB) | `078fae82b9faf5b7ad0d4548c634fc5a130e6586c751ecaa584e46f65fcc9509` |
 
 VM images: 9 GiB virtual disk, standalone (no backing file), all three formats
 pass `sha256sum -c SHA256SUMS` and `qemu-img check`. VM 106 update verification
 passed 78/78 checks
 (`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`);
-fresh-overlay verification of the new VM image is tracked separately in
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/`
-(see follow-up update). See `docs/VM_IMAGE.md` and
-`docs/VM_LATEST_BUILD_VERIFICATION.md` for details.
+fresh-overlay verification of the new VM image completed **PASS** on a 4 GB
+overlay (21/21 first boot, 20/20 post-reboot, E2E 21/21 before/after reboot,
+real reboot; evidence
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`).
+See `docs/VM_IMAGE.md` and `docs/VM_LATEST_BUILD_VERIFICATION.md` for details.
 
 Raspberry Pi image: base Raspberry Pi OS Lite 64-bit Bookworm 2025-05-13
 unchanged (`443,120,736` bytes, SHA-256
