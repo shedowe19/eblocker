@@ -74,6 +74,7 @@ describe('Settings i18n, safe rich text and static content', () => {
             expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('NXDOMAIN');
             expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('26');
             expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('853');
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toMatch(/hostname/i);
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('<strong>');
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('DoT/Private DNS');
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('VPN');

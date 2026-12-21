@@ -38,6 +38,20 @@ No unreleased changes.
   expands the explanation automatically. The DNS Firewall settings page
   notes UDP/53 redirection, port 853 blocking, Firefox's automatic canary
   handling and the manual Chrome/Edge Secure DNS opt-out.
+- **Secure DNS – hostname-based DoT/DoH upstreams:** DoT servers may now use
+  hostnames in addition to IP literals (`HOSTNAME|TLS-NAME` or `HOSTNAME`
+  for DoT; `https://HOSTNAME/dns-query|TLS-NAME` or
+  `https://HOSTNAME/dns-query` for DoH, e.g. Control D
+  `suinku6xnj.dns.controld.com|dns.controld.com` or the bootstrap-IP form
+  `76.76.2.22|suinku6xnj.dns.controld.com`). Hostnames are resolved by
+  CoreDNS through explicit bootstrap `resolver` IPs taken from the configured
+  plain DNS resolvers (no `127.0.0.1` loop); if no usable bootstrap resolver
+  exists, configuration generation fails with a clear error and keeps the
+  existing Corefile. IP-based entries stay unchanged. DoH remains restricted
+  to the standard `/dns-query` path (providers with custom paths such as
+  Control D must use their DoT hostname or a bootstrap IP). Backend, Vue
+  dialog validation/hints and CoreDNS configuration were updated
+  consistently, including DE/EN texts.
 - **UI release/splash message on eBlockerOS 4.3.1 (2026-12-21):** updated the
   settings splash screen (card/toolbar/menu, DE/EN), intro and three
   highlights (DoH/DoT protection with Firefox DoH canary, 26 provider domains

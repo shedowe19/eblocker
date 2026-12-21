@@ -2673,7 +2673,7 @@
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>DoH/DoT protection:</strong> Firefox's DoH canary use-application-dns.net returns NXDOMAIN, 26 known DoH/DoT provider domains are blocked and DoT/DoQ port 853 is blocked for clients; eBlocker's Secure DNS upstreams remain unaffected.",
+                    "LI_1": "<strong>DoH/DoT protection:</strong> Firefox's DoH canary use-application-dns.net returns NXDOMAIN, 26 known DoH/DoT provider domains are blocked and DoT/DoQ port 853 is blocked for clients; eBlocker's Secure DNS upstreams remain unaffected. DoT/DoH servers can now also be configured by hostname (CoreDNS bootstrap).",
                     "LI_2": "<strong>DNS diagnostics:</strong> When the DNS firewall test in the dashboard connection test fails, it explains cached DNS responses, browser Secure DNS/DoH, DoT/Private DNS and VPN bypasses and expands the explanation automatically; the DNS status page shows a hint.",
                     "LI_3": "<strong>CoreDNS 0.9-7:</strong> new canary/DoH blocking configuration; DNSSEC/DoT/DoH and all 4.3.0 features remain available."
                 },
