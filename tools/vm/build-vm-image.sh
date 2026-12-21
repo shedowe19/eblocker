@@ -462,6 +462,22 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "=== eBlocker VM image finalization start ==="
 
+# Stop icapserver/certvalidator before removing the per-install secrets:
+# icapserver writes jwt-signing.key while starting up, so a still-running or
+# starting instance could recreate it after the cleanup and leave it in the
+# finalized image. Wait until both units are definitely inactive.
+systemctl stop icapserver certvalidator >/dev/null 2>&1 || true
+for unit in icapserver certvalidator; do
+    for _ in $(seq 1 30); do
+        systemctl is-active --quiet "$unit" || break
+        sleep 1
+    done
+    if systemctl is-active --quiet "$unit"; then
+        echo "ERROR: $unit is still active; cannot remove keystore secrets safely" >&2
+        exit 1
+    fi
+done
+
 # Keep the keystore secrets out of the distributed image: generate fresh
 # per-install secrets and the rekeyed registration truststore on first boot.
 rm -f /opt/eblocker-icap/keys/keystore-secrets.properties

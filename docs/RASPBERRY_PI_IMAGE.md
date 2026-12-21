@@ -225,8 +225,11 @@ inside the finalized image).
    are no-ops; enable/disable/mask delegate to the real `systemctl`),
    `sysctl` (no-op, so `ipforward` never touches host sysctls) and
    `poweroff`/`reboot`/`halt`/`shutdown` (log `chroot-noop` instead of acting
-   on the host). Install the local APT LAN CA and run
-   `update-ca-certificates`.
+   on the host). The stock `/etc/initramfs-tools/update-initramfs.conf` is
+   saved host-side and temporarily set to `update_initramfs=no` before package
+   work (qemu-user chroot cannot run `mkinitramfs` with `MODULES=dep`), then
+   restored byte-for-byte before finalization. Install the local APT LAN CA and
+   run `update-ca-certificates`.
 3. **Base dependencies.** `apt-get update` and install
    `ifupdown`, `default-jre-headless`, `unzip`, `redis-server`, `tor`,
    `tor-geoipdb`, `net-tools`, `iptables-persistent`, `isc-dhcp-client`,
@@ -301,7 +304,9 @@ inside the finalized image).
    the `/etc/shadow` root hash is active without printing it.
 8. **Verification and image output.** Verify the finalized tree (OS/version,
    package versions/architectures, APT keyring fingerprint and LAN CA in the
-   trust bundle, ifupdown/network/eth0/PARTUUID/`cmdline.txt`/firmware files,
+   trust bundle, `update_initramfs=yes` with empty
+   `/etc/initramfs-tools/conf.d` and no wrapper residue,
+   ifupdown/network/eth0/PARTUUID/`cmdline.txt`/firmware files,
    `firmware-realtek` and USB Ethernet kernel modules without blacklists,
    USB Ethernet helper/unit, mode-specific SSH state, enabled/masked units,
    cloud-init/`pi` absent, no secrets/SSL/Mobile/registration/filter/network/
@@ -473,9 +478,12 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 * **Base OS not updated:** `EBLOCKER_RPI_APT_UPGRADE=none`; the image keeps the
   base package state (kernel `6.12.25+rpt`) and does not apply the 209
   available Debian/Raspberry Pi OS updates (including 19 kernel/RPi packages;
-  0 eBlocker updates). The build-time initramfs-tools trigger for
-  `firmware-realtek` required a temporary chroot wrapper; the final image has
-  `update_initramfs=yes`, no wrapper remnants and the base initramfs
+  0 eBlocker updates). The build script temporarily disables
+  `update-initramfs` via `/etc/initramfs-tools/update-initramfs.conf` while
+  installing packages (the qemu-user chroot cannot run `mkinitramfs` with
+  `MODULES=dep`) and restores the stock `update_initramfs=yes` configuration
+  before finalization; the final image has `update_initramfs=yes`, an empty
+  `/etc/initramfs-tools/conf.d`, no wrapper remnants and the base initramfs
   unchanged. `upgrade`/`dist-upgrade` should be tested separately before
   selecting them for a release.
 * The build host needs `qemu-aarch64-static`/binfmt support and root; no

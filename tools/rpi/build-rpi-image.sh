@@ -751,6 +751,13 @@ EOS
     track_mount "$ROOT/usr/sbin/sysctl" --bind "$BUILD_DIR/chroot-wrappers/sysctl"
     track_mount "$ROOT/usr/bin/systemctl" --bind "$BUILD_DIR/chroot-wrappers/systemctl"
 
+    # qemu-user chroot workaround: initramfs-tools' update-initramfs trigger
+    # (e.g. firmware package upgrades) runs mkinitramfs with MODULES=dep,
+    # which cannot determine the root block device for "/" inside the chroot.
+    # Store the original config host-side, disable updates during package work
+    # and restore it before finalization (see restore_chroot_initramfs_updates).
+    disable_chroot_initramfs_updates
+
     # Sanity check that qemu-user chroot works before doing any package work.
     chroot_run /bin/true || die "arm64 qemu-user chroot does not work"
     [[ "$(chroot_run dpkg --print-architecture)" == "arm64" ]] || die "chroot dpkg architecture is not arm64"
@@ -773,6 +780,31 @@ run_chroot_script() {
     cat > "$ROOT$path"
     chmod 0755 "$ROOT$path"
     chroot_run /bin/bash -euo pipefail "$path"
+}
+
+disable_chroot_initramfs_updates() {
+    local cfg="$ROOT/etc/initramfs-tools/update-initramfs.conf"
+    [[ -f "$cfg" ]] || die "missing /etc/initramfs-tools/update-initramfs.conf in base image"
+    cp -a "$cfg" "$BUILD_DIR/update-initramfs.conf.orig"
+    if grep -qE '^[[:space:]]*update_initramfs=' "$cfg"; then
+        sed -i -E 's/^[[:space:]]*update_initramfs=.*/update_initramfs=no/' "$cfg"
+    else
+        printf '\nupdate_initramfs=no\n' >> "$cfg"
+    fi
+    grep -qx 'update_initramfs=no' "$cfg" \
+        || die "could not disable update-initramfs in chroot"
+    log "temporarily disabled update-initramfs in chroot (qemu-user mkinitramfs workaround)"
+}
+
+restore_chroot_initramfs_updates() {
+    local cfg="$ROOT/etc/initramfs-tools/update-initramfs.conf"
+    local backup="$BUILD_DIR/update-initramfs.conf.orig"
+    [[ -f "$backup" ]] || die "missing saved update-initramfs.conf for restore"
+    cp -a "$backup" "$cfg"
+    rm -f "$backup"
+    grep -qx 'update_initramfs=yes' "$cfg" \
+        || die "update_initramfs was not restored to yes in chroot"
+    log "restored stock update-initramfs.conf in chroot (update_initramfs=yes)"
 }
 
 stop_redis() {
@@ -1711,6 +1743,16 @@ verify_final_image_tree() {
     [[ "$(cat "$ROOT/etc/hostname")" == "eblocker" ]] || die "unexpected /etc/hostname"
     grep -qE '^127\.0\.1\.1[[:space:]]+eblocker$' "$ROOT/etc/hosts" || die "/etc/hosts lacks eblocker entry"
     grep -q "eBlocker OS $version" "$ROOT/etc/issue" || die "/etc/issue version mismatch"
+    local initramfs_conf="$ROOT/etc/initramfs-tools/update-initramfs.conf"
+    assert_file "$initramfs_conf" "/etc/initramfs-tools/update-initramfs.conf"
+    grep -qx 'update_initramfs=yes' "$initramfs_conf" \
+        || die "update_initramfs is not set to yes in final image"
+    if find "$ROOT/etc/initramfs-tools/conf.d" -mindepth 1 -print -quit 2>/dev/null | grep -q .; then
+        die "unexpected files in /etc/initramfs-tools/conf.d"
+    fi
+    [[ ! -e "$ROOT/usr/local/sbin/update-initramfs" && ! -e "$ROOT/usr/local/bin/update-initramfs" ]] \
+        || die "update-initramfs wrapper residue present"
+    echo "initramfs: update_initramfs=yes, /etc/initramfs-tools/conf.d empty, no wrapper residue" >> "$report"
     grep -Fxq "deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] $FINAL_APT_URL stable main" "$ROOT/etc/apt/sources.list.d/eblocker-apt.list" \
         || die "final eBlockers APT source list is wrong"
     [[ ! -e "$ROOT/etc/apt/sources.list.d/eblocker-local.list" ]] || die "temporary local APT source list still present"
@@ -2067,6 +2109,9 @@ main() {
     configure_network_and_lockdown_early
     install_eblocker_packages
     apply_appliance_configuration
+    # All package installation/upgrade work is complete; restore the stock
+    # update-initramfs setting before finalization and final verification.
+    restore_chroot_initramfs_updates
     run_finalization
 
     local version

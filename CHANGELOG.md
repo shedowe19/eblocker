@@ -710,6 +710,21 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   `86aa...minerva.devices.a2z.com`); `eblocker-crypto` remains version
   `2.9.8` with new regression tests in `PKITest` and
   `GeneratingKeyManagerTest`.
+- **Image builds with 4.2.0 (2026-12-21):**
+  - `tools/rpi/build-rpi-image.sh` temporarily sets
+    `update_initramfs=no` in the chroot's
+    `/etc/initramfs-tools/update-initramfs.conf` during package
+    installation/upgrades (qemu-user `mkinitramfs` with `MODULES=dep` cannot
+    determine the root block device), restores the stock
+    `update_initramfs=yes` file before finalization, and verifies that the
+    final image has `update_initramfs=yes`, an empty
+    `/etc/initramfs-tools/conf.d` and no wrapper residue; the base initramfs
+    files remain unchanged.
+  - `tools/vm/build-vm-image.sh` stops `icapserver` and `certvalidator` and
+    waits for them to become inactive before removing the per-install
+    keystore/JWT secrets in finalization, preventing a still-starting
+    `icapserver` from recreating `jwt-signing.key` after cleanup and leaking
+    it into the finalized image; the offline absence check remains enforced.
 - **eBlocker updater non-interactive conffile handling (2026-12-21):**
   `eblocker-icapserver/src/main/package/bin/install-eblocker-updates.sh` now
   runs the real `apt-get -y dist-upgrade` with

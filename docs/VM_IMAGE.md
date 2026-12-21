@@ -135,8 +135,11 @@ the final image.
    with the local CA), calls `apt-cache policy eblocker-ui`, applies pending
    Debian base/security upgrades (`libexpat1 2.5.0-1+deb12u6`), verifies no
    package remains pending, and purges cloud-init/netplan again.
-4. **Finalization, factory reset and poweroff.** A guest script removes
-   `keystore-secrets.properties`, `jwt-signing.key`, `ssl/*`, `mobile/*`,
+4. **Finalization, factory reset and poweroff.** A guest script first stops
+   `icapserver` and `certvalidator` and waits for both to become inactive
+   (prevents a still-starting `icapserver` from recreating `jwt-signing.key`
+   after cleanup), then removes `keystore-secrets.properties`,
+   `jwt-signing.key`, `ssl/*`, `mobile/*`,
    creates and enables `eblocker-firstboot-keystore.service` (see §4), creates
    and enables `eblocker-lists-version.service` + helper
    `/opt/eblocker-icap/scripts/sync-lists-version` (restores Redis
