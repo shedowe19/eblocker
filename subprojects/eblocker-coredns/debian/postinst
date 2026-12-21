@@ -2,19 +2,52 @@
 
 set -e
 
+configure_unbound_resolvconf() {
+    default_file="/etc/default/unbound"
+    if [ -f "$default_file" ]; then
+        if grep -q '^[[:space:]]*RESOLVCONF=' "$default_file"; then
+            sed -i 's/^[[:space:]]*RESOLVCONF=.*/RESOLVCONF=false/' "$default_file"
+        else
+            if [ -s "$default_file" ] && [ -n "$(tail -c 1 "$default_file")" ]; then
+                printf '\n' >> "$default_file"
+            fi
+            printf 'RESOLVCONF=false\n' >> "$default_file"
+        fi
+    else
+        printf 'RESOLVCONF=false\n' > "$default_file"
+    fi
+    chmod 0644 "$default_file"
+}
+
 if [ "$1" = configure ] ; then
     echo configure
 
-    # Apply the packaged loopback-only DNSSEC validator configuration.
-    systemctl restart unbound
+    # eBlocker manages /etc/resolv.conf itself (nameserver 127.0.0.1) and does
+    # not use the resolvconf framework. Debian's unbound-resolvconf helper
+    # invokes the systemd-resolved /sbin/resolvconf compatibility symlink and
+    # fails with "No DNS servers specified" when resolvconf is not installed.
+    # Disable the helper via /etc/default/unbound and mask its unit so later
+    # unbound upgrades cannot re-enable it.
+    configure_unbound_resolvconf
 
-    # Install services:
-    systemctl enable eblocker-coredns
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl disable --now unbound-resolvconf.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/unbound.service.wants/unbound-resolvconf.service
+        systemctl mask unbound-resolvconf.service >/dev/null 2>&1 || true
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl reset-failed unbound.service unbound-resolvconf.service >/dev/null 2>&1 || true
 
-    # (Re)start services:
-    systemctl restart eblocker-coredns
+        # Apply the packaged loopback-only DNSSEC validator configuration.
+        systemctl restart unbound
 
+        # Install services:
+        systemctl enable eblocker-coredns
+
+        # (Re)start services:
+        systemctl restart eblocker-coredns
+    else
+        rm -f /etc/systemd/system/unbound.service.wants/unbound-resolvconf.service
+    fi
 fi
 
 exit 0
-

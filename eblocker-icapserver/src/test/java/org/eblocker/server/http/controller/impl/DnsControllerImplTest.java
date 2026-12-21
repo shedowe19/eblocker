@@ -17,6 +17,7 @@
 package org.eblocker.server.http.controller.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerTestRequest;
 import org.eblocker.server.common.data.dns.DnsServerTestResult;
 import org.eblocker.server.http.service.DnsServerTestService;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,6 +38,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class DnsControllerImplTest {
+    private DnsService dnsService;
     private DnsServerTestService dnsServerTestService;
     private DnsControllerImpl controller;
     private Request request;
@@ -43,10 +46,37 @@ class DnsControllerImplTest {
 
     @BeforeEach
     void setUp() {
+        dnsService = Mockito.mock(DnsService.class);
         dnsServerTestService = Mockito.mock(DnsServerTestService.class);
-        controller = new DnsControllerImpl(Mockito.mock(ObjectMapper.class), Mockito.mock(DnsService.class), dnsServerTestService);
+        controller = new DnsControllerImpl(Mockito.mock(ObjectMapper.class), dnsService, dnsServerTestService);
         request = Mockito.mock(Request.class);
         response = new Response();
+    }
+
+    @Test
+    void setDnsResolversRejectsInvalidSecureDnsConfigWithBadRequest() {
+        DnsResolvers resolvers = new DnsResolvers();
+        when(request.getBodyAs(DnsResolvers.class)).thenReturn(resolvers);
+        when(dnsService.setDnsResolvers(resolvers)).thenThrow(new IllegalArgumentException("Invalid DoH URL"));
+
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> controller.setDnsResolvers(request, response));
+
+        assertEquals("Invalid DoH URL", exception.getMessage());
+        assertEquals(400, exception.getHttpStatus().code());
+        assertTrue(exception.getCause() instanceof IllegalArgumentException);
+        verify(dnsService).setDnsResolvers(resolvers);
+    }
+
+    @Test
+    void setDnsResolversDelegatesValidConfig() {
+        DnsResolvers resolvers = new DnsResolvers();
+        DnsResolvers saved = new DnsResolvers();
+        when(request.getBodyAs(DnsResolvers.class)).thenReturn(resolvers);
+        when(dnsService.setDnsResolvers(resolvers)).thenReturn(saved);
+
+        assertSame(saved, controller.setDnsResolvers(request, response));
+        verify(dnsService).setDnsResolvers(resolvers);
     }
 
     @Test

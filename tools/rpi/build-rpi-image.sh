@@ -65,7 +65,7 @@ APT_KEYRING_LOCAL="${EBLOCKER_APT_KEYRING:-}"
 # package directories (the four eBlockers application packages must still
 # share one version). Set EBLOCKER_EXPECTED_VERSION to pin an exact release.
 EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION-}"
-EXPECTED_COREDNS_VERSION="${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-5}"
+EXPECTED_COREDNS_VERSION="${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-6}"
 EXPECTED_NETWORK_TOOLS_VERSION="${EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION-2.4.4}"
 EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION-7.2-2}"
 EXPECTED_SQUID_COMMON_VERSION="${EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.2-2}"
@@ -1230,7 +1230,7 @@ EOF
     grep -q 'Usage of' <<< "$tls_help" \
         || die "arm64 eblocker-tls-forwarder did not execute under qemu-user: $tls_help"
 
-    # eblocker-coredns 0.9-5 validates DNSSEC through the local Unbound
+    # eblocker-coredns 0.9-6 validates DNSSEC through the local Unbound
     # validator. The image installs packages with --no-install-recommends, so
     # verify the declared runtime dependencies and packaged Unbound config.
     for dep in unbound unbound-anchor dns-root-data; do

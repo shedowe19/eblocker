@@ -598,6 +598,39 @@ public class EblockerDnsServerTest {
     }
 
     @Test
+    public void testRejectInvalidSecureDnsKeepsExistingConfigurationUnchanged() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setDefaultResolver(EblockerDnsServer.RESOLVER_CUSTOM);
+        storedConfig.setResolverConfigs(new HashMap<>());
+        ResolverConfig customConfig = new ResolverConfig();
+        customConfig.setNameServers(Arrays.asList(new NameServer(NameServer.Protocol.UDP, IpAddress.parse("1.1.1.1"), 53)));
+        storedConfig.getResolverConfigs().put(EblockerDnsServer.RESOLVER_CUSTOM, customConfig);
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        DnsResolvers invalid = getDhcpResolver();
+        invalid.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setDohServers(Arrays.asList("https://127.0.0.1/dns-query|bad name"));
+        invalid.setSecureDns(secure);
+
+        Assertions.assertThrows(IllegalArgumentException.class, () -> eblockerDnsServer.setDnsResolvers(invalid));
+
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_CUSTOM, storedConfig.getDefaultResolver());
+        Assertions.assertNull(storedConfig.getSecureDns());
+        Assertions.assertEquals(Arrays.asList(new NameServer(NameServer.Protocol.UDP, IpAddress.parse("1.1.1.1"), 53)),
+                storedConfig.getResolverConfigs().get(EblockerDnsServer.RESOLVER_CUSTOM).getNameServers());
+        DnsResolvers unchanged = eblockerDnsServer.getDnsResolvers();
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_CUSTOM, unchanged.getDefaultResolver());
+        Assertions.assertEquals(Arrays.asList("1.1.1.1"), unchanged.getCustomNameServers());
+        Assertions.assertNull(unchanged.getSecureDns());
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(DnsServerConfig.class));
+        Mockito.verifyNoInteractions(pubSubService);
+    }
+
+    @Test
     public void testRejectInvalidEncryptedEndpointBeforeSaving() {
         setupDnsServer();
         Mockito.reset(dataSource);

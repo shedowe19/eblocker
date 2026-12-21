@@ -44,7 +44,7 @@ Notes:
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` 0.9-5 is a static Go binary (Go >= 1.25.0,
+  compatibility; `eblocker-coredns` 0.9-6 is a static Go binary (Go >= 1.25.0,
   runtime dependencies `unbound`, `unbound-anchor` and `dns-root-data`) and is
   cross-built for `amd64` and `arm64` on the host. The release workflow builds
   amd64 network-tools/squid natively on `ubuntu-latest` and arm64
@@ -100,8 +100,8 @@ programmatic API).
 * `eblocker-ui_4.3.0.<timestamp>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 * `eblocker-squid-common_7.2-2_all.deb`
-* `eblocker-coredns_0.9-5_amd64.deb`
-* `eblocker-coredns_0.9-5_arm64.deb`
+* `eblocker-coredns_0.9-6_amd64.deb`
+* `eblocker-coredns_0.9-6_arm64.deb`
 * `eblocker-network-tools_2.4.4_amd64.deb`
 * `eblocker-network-tools_2.4.4_arm64.deb`
 * `eblocker-squid_7.2-2_amd64.deb`

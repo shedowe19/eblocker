@@ -1,3 +1,13 @@
+eblocker-coredns (0.9-6) stable; urgency=medium
+
+  * Disable Debian's unbound-resolvconf helper via RESOLVCONF=false in
+    /etc/default/unbound, remove its unbound.service.wants symlink and mask
+    unbound-resolvconf.service so existing Debian 12 installations and
+    upgrades no longer end up with a failed unit and degraded systemd when
+    eBlocker manages /etc/resolv.conf itself without the resolvconf package.
+
+ -- eBlocker Open Source <dev@eblocker.org>  Mon, 21 Dec 2026 18:09:23 +0100
+
 eblocker-coredns (0.9-5) stable; urgency=medium
 
   * Add configurable DNSSEC validation for plain DNS via local Unbound.

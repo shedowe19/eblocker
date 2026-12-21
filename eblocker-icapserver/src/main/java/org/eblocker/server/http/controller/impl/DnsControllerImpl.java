@@ -59,7 +59,11 @@ public class DnsControllerImpl implements DnsController {
     }
 
     public DnsResolvers setDnsResolvers(Request request, Response response) {
-        return dnsService.setDnsResolvers(request.getBodyAs(DnsResolvers.class));
+        try {
+            return dnsService.setDnsResolvers(request.getBodyAs(DnsResolvers.class));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage(), e);
+        }
     }
 
     @Override

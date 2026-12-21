@@ -115,7 +115,7 @@ the current published `4.2.0.20261221103325`).
 
 | Package | Default expected version |
 | --- | --- |
-| `eblocker-coredns` | `0.9-5` |
+| `eblocker-coredns` | `0.9-6` |
 | `eblocker-network-tools` | `2.4.4` |
 | `eblocker-squid` | `7.2-2` |
 
@@ -123,7 +123,7 @@ Expected versions can be overridden with `EBLOCKER_EXPECTED_COREDNS_VERSION`,
 `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION`, `EBLOCKER_EXPECTED_SQUID_VERSION`
 and `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION`.
 
-`eblocker-coredns` 0.9-5 declares runtime dependencies on `unbound`,
+`eblocker-coredns` 0.9-6 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. The image builder installs them from the
 Debian/Raspberry Pi OS repositories even with `--no-install-recommends`,
 verifies the packages and `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`,
@@ -210,7 +210,7 @@ reference.
 | `EBLOCKER_RPI_ALL_DEB_DIR` | `/var/lib/eblocker-vm/debs` | `Architecture: all` package directory or colon-separated list |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
-| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-5` | Expected arm64 CoreDNS version |
+| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-6` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.4` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.2-2` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.2-2` | Expected `eblocker-squid-common` version |
