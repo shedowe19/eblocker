@@ -52,6 +52,33 @@ No unreleased changes.
   Control D must use their DoT hostname or a bootstrap IP). Backend, Vue
   dialog validation/hints and CoreDNS configuration were updated
   consistently, including DE/EN texts.
+- **Final 4.3.1 images and verification:** VM image
+  `eblocker-vm-4.3.1.20261221225203-amd64.qcow2` 1,309,278,208 B SHA-256
+  `9974ab0150a6d61b3731d87b3afdabe1f1a275a15635f1607624a25ac57231ec`;
+  VDI 3,056,636,416 B `5ca60decfb7ba794029f99ca99836d57f6291f3bdf769f57075b780f5cb503b3`;
+  VMDK 1,275,387,392 B `f5acfbe6f495e301f325ca81f4a5712aa1ef9a4c50ec21348adde955419d3306`.
+  Fresh 4 GB overlay **PASS** (21/21 first boot, 20/20 post-reboot, 0 failed
+  units; CoreDNS 0.9-7 NXDOMAIN for canary and all 26 provider domains while
+  normal DNS works; IPv4/IPv6 port-853 REJECT rules in INPUT/FORWARD with
+  free OUTPUT; hostname DoT/DoH configs with bootstrap `resolver` live;
+  Secure DNS 12/12; UI 4.3.1 splash/diagnostics; ERR_ICAP_FAILURE template;
+  ICAP OPTIONS 300/300 pre/post with 32 transactor threads; TLS forwarder
+  200/400; filter smoke 15/15; reboot/persistence; 0 OOM; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.1/vm-image-final/REPORT.md`).
+  RPi image `eblocker-rpi-4.3.1.20261221225203-arm64.img.xz` 1,065,485,364 B
+  SHA-256 `5f1bff94a9a71a667dfe854a6d24acff9d6407511c0d65f53f25821f9a7eb5c4`;
+  offline/chroot 192/192 OK; Pi 4 updated and verified 51/51 (canary/DoH
+  NXDOMAIN 14/14, port-853 block, hostname DoT/DoH config with bootstrap
+  Corefile, Secure DNS 8/8, ICAP < 20 ms, filter 16/16, UI 4.3.1/E2E, backup
+  v7; evidence `/var/lib/eblocker-vm/evidence/4.3.1/rpi-final/REPORT.md`).
+  VM 106 updated and verified 45/45 (live DoT/DoH hostname end-to-end with
+  an IPv4-only hostname, invalid hostname configs rejected 11/11, Secure
+  DNS/Filter/E2E/backup/APT smoke; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.1/vm106-final/REPORT.md`). Superseded
+  4.3.0 images (VM and RPi) were removed, 4.2.0 images retained;
+  `artifacts/README.md`, `artifacts/SHA256SUMS`, `docs/VM_IMAGE.md`,
+  `docs/VM_LATEST_BUILD_VERIFICATION.md`, `docs/MONOREPO.md`,
+  `docs/RASPBERRY_PI_IMAGE.md` and `docs/APT_SERVER.md` updated.
 - **UI release/splash message on eBlockerOS 4.3.1 (2026-12-21):** updated the
   settings splash screen (card/toolbar/menu, DE/EN), intro and three
   highlights (DoH/DoT protection with Firefox DoH canary, 26 provider domains

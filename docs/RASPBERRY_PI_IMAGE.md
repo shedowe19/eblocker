@@ -6,15 +6,15 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-Status: **final image built and verified (2026-12-21)** for release `v4.3.0`,
-final app build `4.3.0.20261221195124` (Root-SSH mode, includes the UI style/
-error-page/blocker-timeout fixes and the ICAP/TLS-forwarder event-loop fix).
+Status: **final image built and verified (2026-12-22)** for release `v4.3.1`,
+final app build `4.3.1.20261221225203` (Root-SSH mode, includes DoH/DoT
+blocking and diagnostics plus hostname-based DoT/DoH servers).
 
-* **Image:** `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.3.0.20261221195124-arm64.img.xz`
-  (`1,037,255,484` bytes / 989.2 MiB), SHA-256
-  `df26483a251fe650fdf81fae804bf6f9acfc0f41cbbdf08de5b12cc90ff91134`;
+* **Image:** `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.3.1.20261221225203-arm64.img.xz`
+  (`1,065,485,364` bytes / 1016.3 MiB), SHA-256
+  `5f1bff94a9a71a667dfe854a6d24acff9d6407511c0d65f53f25821f9a7eb5c4`;
   `SHA256SUMS` in the same directory (`sha256sum -c` OK). The superseded
-  `4.3.0.20261221173231` intermediate image was removed; the `4.2.0.20261221103325`
+  `4.3.0.20261221195124` image was removed; the `4.2.0.20261221103325`
   image (`1,047,816,224` bytes, SHA-256
   `bc76e37136e9e461ecf025411dc476539e18e9aba4d24a3f7eac6e855e027d67`)
   is retained.
@@ -22,9 +22,9 @@ error-page/blocker-timeout fixes and the ICAP/TLS-forwarder event-loop fix).
   (`443,120,736` bytes, SHA-256
   `62d025b9bc7ca0e1facfec74ae56ac13978b6745c58177f081d39fbb8041ed45`).
 * **Packages:** 9 eBlocker packages — application/UI/baseconfig/certificate
-  validator `4.3.0.20261221195124` (`all`), `eblocker-lists`
+  validator `4.3.1.20261221225203` (`all`), `eblocker-lists`
   `3.1.0~daily+20261221173314` (`all`), `eblocker-squid-common` `7.2-2`
-  (`all`), `eblocker-squid` `7.2-2` (`arm64`), `eblocker-coredns` `0.9-6`
+  (`all`), `eblocker-squid` `7.2-2` (`arm64`), `eblocker-coredns` `0.9-7`
   (`arm64`, with `unbound`/`unbound-anchor`/`dns-root-data` and
   `unbound-resolvconf` masked), `eblocker-network-tools` `2.4.4` (`arm64`);
   no `amd64` package.
@@ -50,23 +50,22 @@ error-page/blocker-timeout fixes and the ICAP/TLS-forwarder event-loop fix).
   a Realtek `r8152` USB 2.5GbE adapter: adapter became `eth0`
   (`192.168.50.131/24`), onboard `bcmgenet` became `eth1` (down), service
   active after the 103325 update.
-* **Verification:** final `4.3.0.20261221195124` image: offline/chroot
-  **188/188** checks OK (`e2fsck`/`fsck.vfat`/`xz -t`/`sha256sum`, 9 eBlocker
-  packages == candidate, unbound-resolvconf mask, postinst fix). Pi 4 hardware
-  was updated via APT to `4.3.0.20261221195124` (CoreDNS `0.9-6`, lists
-  `20261221173314`) and passed **62/62** checks (0 failed units, services
-  incl. TLS forwarder, ICAP latency under SSE load, Secure DNS 8/8, filter
-  smoke 16/16, UI/E2E, backup v7); **the new image file itself was not booted
-  on Pi hardware**. Earlier Pi 4 hardware checks: `4.2.0.20261221103325`
-  23/23 incl. Splash/Release-Notes, `4.2.0.20261221091835` 20/20 incl.
-  long-CN, initial `4.1.2.20261221033032` boot.
-* **Evidence:** final build/chroot
-  `/var/lib/eblocker-vm/evidence/4.3.0/rpi-final/` (incl. `REPORT.md` and
-  `rpi/` verification); final Pi 4 update/tests
-  `/var/lib/eblocker-vm/evidence/4.3.0/rpi-final/REPORT.md`; earlier Pi 4
-  build/chroot `/var/lib/eblocker-vm/evidence/4.3.0/rpi-4.3.0/`; historical
-  RPi 4.2.0 `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325/`,
-  Pi 4 `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221103325/REPORT.md`.
+* **Verification:** final `4.3.1.20261221225203` image: offline/chroot
+  **192/192** checks OK (`e2fsck`/`fsck.vfat`/`xz -t`/`sha256sum`, 9 eBlocker
+  packages == candidate, unbound-resolvconf mask, root SSH login). Pi 4
+  hardware was updated via APT to `4.3.1.20261221225203` (CoreDNS `0.9-7`,
+  lists `20261221173314`) and passed **51/51** checks (0 failed units,
+  services incl. TLS forwarder, canary/DoH NXDOMAIN 14/14, port-853 block,
+  hostname DoT/DoH config, Secure DNS 8/8, ICAP < 20 ms, filter smoke 16/16,
+  UI/E2E 20/1/0, backup v7); **the new image file itself was not booted on
+  Pi hardware**. Earlier Pi 4 hardware checks: `4.3.0.20261221195124` 62/62,
+  `4.2.0.20261221103325` 23/23, `4.2.0.20261221091835` 20/20 incl. long-CN,
+  initial `4.1.2.20261221033032` boot.
+* **Evidence:** final build/chroot and Pi 4 verification
+  `/var/lib/eblocker-vm/evidence/4.3.1/rpi-final/REPORT.md`; historical
+  `/var/lib/eblocker-vm/evidence/4.3.0/rpi-final/`,
+  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325/`,
+  `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221103325/REPORT.md`.
 
 ## 1. Base image
 
@@ -112,13 +111,13 @@ The build needs nine eBlocker packages, split by architecture:
 
 The four application packages must share one coherent build-qualified version
 (`4.3.1.<14-digit timestamp>` for new builds; the current final published image
-is `4.3.0.20261221195124`, previous 4.3.0 builds were `4.3.0.20261221173231`
-and `4.3.0.20261221161218`, the last 4.2.0 build was `4.2.0.20261221103325`,
-and the historical baseline was `4.1.2.20261221033032`). If
+is `4.3.1.20261221225203`, previous 4.3.1/4.3.0 builds included
+`4.3.0.20261221195124`, the last 4.2.0 build was `4.2.0.20261221103325`, and
+the historical baseline was `4.1.2.20261221033032`). If
 `EBLOCKER_EXPECTED_VERSION` is empty, the script selects the newest coherent
 set and fails if the four versions differ; set `EBLOCKER_EXPECTED_VERSION` to
 pin an exact release (for example the current published
-`4.3.0.20261221195124`).
+`4.3.1.20261221225203`).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
 `/var/lib/eblocker-vm/rpi-build/debs`):
@@ -182,8 +181,8 @@ Examples (run from the repository root):
 sudo tools/rpi/build-rpi-image.sh --check
 
 # Real build once all arm64 packages and the multiarch APT index are available
-sudo EBLOCKER_EXPECTED_VERSION=4.3.0.20261221195124 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.3.0/rpi-final/rpi \
+sudo EBLOCKER_EXPECTED_VERSION=4.3.1.20261221225203 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.3.1/rpi-final/rpi \
   tools/rpi/build-rpi-image.sh
 
 # Optional intermediate test before the final APT index is published

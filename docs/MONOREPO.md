@@ -111,75 +111,85 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ## Current release state
 
-* **Release:** `v4.3.0` published on GitHub (12 `.deb` assets +
-  `SHA256SUMS`; refreshed with final fixes); final app build
-  `4.3.0.20261221195124` for baseconfig, certificate-validator, icapserver,
-  ui; `eblocker-lists 3.1.0~daily+20261221173314`; `eblocker-coredns 0.9-6`
-  (amd64+arm64); `eblocker-network-tools 2.4.4` (amd64+arm64);
+* **Release:** `v4.3.1` published on GitHub (12 `.deb` assets +
+  `SHA256SUMS`); final app build `4.3.1.20261221225203` for baseconfig,
+  certificate-validator, icapserver, ui; `eblocker-lists
+  3.1.0~daily+20261221173314`; `eblocker-coredns 0.9-7` (amd64+arm64);
+  `eblocker-network-tools 2.4.4` (amd64+arm64);
   `eblocker-squid`/`eblocker-squid-common 7.2-2`; Verify green. Signed
   multiarch APT repository synchronized (`binary-amd64` + `binary-arm64`,
-  9 packages each, app version `4.3.0.20261221195124`).
+  9 packages each, app version `4.3.1.20261221225203`).
 * **Project version:** `4.3.1` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
-  `eblocker-icapserver:4.3.1`); latest published release is `4.3.0`.
-* **Packages (final build `4.3.0.20261221195124`):** app packages
+  `eblocker-icapserver:4.3.1`); latest published release is `4.3.1`.
+* **Packages (final build `4.3.1.20261221225203`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver`, `eblocker-ui` `4.3.0.20261221195124` (`all`;
-  `eblocker-ui` includes the Splash-/Release-Notes 4.3.0 strings/links naming
-  CoreDNS 0.9-6 plus UI style/dialog/status fixes and the 180 s blocker
-  mutation timeout; `eblocker-baseconfig` includes the new self-contained
-  `ERR_ICAP_FAILURE` template; `eblocker-icapserver` includes the ICAP/TLS
-  forwarder event-loop isolation with dedicated `icap-transaction-*` threads,
-  12 s body timeout/`maxBodyBytes` and streaming fallback);
-  `eblocker-lists 3.1.0~daily+20261221173314` (`all`); `eblocker-coredns
-  0.9-6` (amd64/arm64, pulling `unbound`/`unbound-anchor
-  1.17.1-2+deb12u4` and `dns-root-data 2024071801~deb12u1`),
-  `eblocker-network-tools 2.4.4` (amd64/arm64), `eblocker-squid 7.2-2`
-  (amd64/arm64), `eblocker-squid-common 7.2-2` (`all`). `eblocker-crypto`
-  remains local `2.9.8` (JSON crypto cache fix and long-CN CN≤64/SAN-full
-  fix; installed SHA-256 `be98ee5978e520ed7f215ad7cb354ce553678146add06a328cd02b2c9ec8a59b`);
+  `eblocker-icapserver`, `eblocker-ui` `4.3.1.20261221225203` (`all`;
+  `eblocker-ui` includes the Splash-/Release-Notes 4.3.1 strings/links naming
+  CoreDNS 0.9-7, dashboard/DNS-status diagnostics, UI style fixes and the
+  180 s blocker mutation timeout; `eblocker-baseconfig` includes the
+  self-contained `ERR_ICAP_FAILURE` template; `eblocker-icapserver` includes
+  IPv4/IPv6 client port-853 firewall rejection, hostname-based DoT/DoH server
+  validation, ICAP/TLS forwarder event-loop isolation with dedicated
+  `icap-transaction-*` threads, 12 s body timeout/`maxBodyBytes` and streaming
+  fallback); `eblocker-lists 3.1.0~daily+20261221173314` (`all`);
+  `eblocker-coredns 0.9-7` (amd64/arm64, pulling `unbound`/`unbound-anchor
+  1.17.1-2+deb12u4` and `dns-root-data 2024071801~deb12u1`, with NXDOMAIN for
+  `use-application-dns.net` and 26 curated DoH/DoT provider domains plus
+  CoreDNS bootstrap for hostname upstreams), `eblocker-network-tools 2.4.4`
+  (amd64/arm64), `eblocker-squid 7.2-2` (amd64/arm64),
+  `eblocker-squid-common 7.2-2` (`all`). `eblocker-crypto` remains local
+  `2.9.8` (JSON crypto cache fix and long-CN CN≤64/SAN-full fix; installed
+  SHA-256 `be98ee5978e520ed7f215ad7cb354ce553678146add06a328cd02b2c9ec8a59b`);
   updater conffile fix in `eblocker-icapserver`; static Go
   `eblocker-tls-forwarder` dispatcher/binaries and unit in
-  `eblocker-icapserver`. `eblocker-coredns 0.9-6` postinst masks
+  `eblocker-icapserver`. `eblocker-coredns 0.9-7` postinst masks
   `unbound-resolvconf.service` and writes `RESOLVCONF=false` in
   `/etc/default/unbound`; invalid Secure-DNS configs return HTTP 400 and leave
   the config unchanged.
 * **Images:** final VM
-  `eblocker-vm-4.3.0.20261221195124-amd64.{qcow2,vdi,vmdk}` (9 GiB virtual
-  disk; qcow2 `04400d87…a125b` 1,349,660,160 B; VDI `2885fa5c…7927`
-  3,219,165,696 B; VMDK `0a0500a9…c0c` 1,314,848,768 B; checksums in
+  `eblocker-vm-4.3.1.20261221225203-amd64.{qcow2,vdi,vmdk}` (9 GiB virtual
+  disk; qcow2 `9974ab01…31ec` 1,309,278,208 B; VDI `5ca60dec…03b3`
+  3,056,636,416 B; VMDK `f5acfbe6…3306` 1,275,387,392 B; checksums in
   `/var/lib/eblocker-vm/images/SHA256SUMS` and `artifacts/SHA256SUMS`).
   Fresh-overlay verification **PASS** on final build
-  `4.3.0.20261221195124`: 21/21 first boot, 20/20 post-reboot, **0 failed
+  `4.3.1.20261221225203`: 21/21 first boot, 20/20 post-reboot, **0 failed
   units**, `unbound-resolvconf` masked/inactive (`RESOLVCONF=false`), services
-  incl. Unbound and TLS-forwarder, lists `20261221173314`, UI/API smoke (41/41
-  routes, 6/6 functional pre/post), UI style checks (56×56 px filter-details
-  icon, flush pending/boot cards, 20×20 px spinner, dialogs), new
-  `ERR_ICAP_FAILURE` template, ICAP OPTIONS 100/100 pre/post (p95 5.9/15.0 ms,
-  32 dedicated `icap-transaction-*` threads), Splash EN/DE names CoreDNS
-  0.9-6, invalid Secure-DNS configs HTTP 400 (7/7), DNSSEC/DoT/DoH live 8/8,
-  TLS-forwarder live 200/400, filter smoke 15/15 pre/post, real reboot with
-  persistence and 0 OOM; evidence
-  `/var/lib/eblocker-vm/evidence/4.3.0/vm-image-final/REPORT.md`. The
-  superseded VM build `4.3.0.20261221173231` (`qcow2`/`vdi`/`vmdk` + context
-  copy) was removed (the earlier `4.3.0.20261221161218` VM build had been
-  removed previously); the old `4.2.0.20261221103325` VM artifacts and
-  context qcow2 copy are retained (not deleted) per instruction. RPi
-  artifacts are maintained separately (see `docs/RASPBERRY_PI_IMAGE.md`); no
-  RPi image was built or modified in this VM-image task. The context folder
-  holds the final 4.3.0 VM qcow2, the retained 4.2.0 VM qcow2, the RPi 4.2.0
-  image, the lead-managed RPi 4.3.0.20261221195124 image and a matching
-  4-line `SHA256SUMS`.
-* **Included fixes/features (4.3.0):** upstream TLS/HTTP2 forwarder (PR #522),
-  CoreDNS 0.9-6 DNSSEC/Unbound/DoT/DoH and secure DNS modes (PR #493),
-  invalid secure-DNS config HTTP 400, `unbound-resolvconf` mask/RESOLVCONF
-  fix, modern network filter engine (PR #517), cosmetic/scriptlet engine
-  (PR #518), Pi-hole/AdGuard domain rule parity (PR #521), 4.3.0
-  Splash/Release-Notes (commit `48bea974`, naming CoreDNS 0.9-6), VM image
-  finalization fallback disabling/verifying `unbound-resolvconf.service`,
-  ICAP/TLS-forwarder event-loop isolation (commit `f5c4064d`: dedicated
-  `icap-transaction-*` executor group, 12 s body timeout/`maxBodyBytes`,
-  streaming fallback), UI style/pending/dialog/filter fixes incl. new
+  incl. Unbound and TLS-forwarder, lists `20261221173314`, CoreDNS 0.9-7
+  canary/provider NXDOMAIN + port-853 rules, hostname DoT/DoH with bootstrap
+  Corefile and live DNSSEC/DoT/DoH, UI/API smoke (41/41 routes, 6/6 functional
+  pre/post), Splash 4.3.1 EN/DE naming CoreDNS 0.9-7, dashboard DNS diagnosis
+  + DNS status hint, UI style checks (56×56 px filter icon, flush pending
+  cards, 20×20 px spinner, dialogs), new `ERR_ICAP_FAILURE` template, ICAP
+  OPTIONS **300/300** pre/post (3 passes, p95 ≤22 ms pre / ≤16 ms post, 32
+  dedicated `icap-transaction-*` threads, 0 event-loop TLS stacks), invalid
+  Secure-DNS configs HTTP 400 (12/12), TLS-forwarder live 200/400, filter
+  smoke 15/15 pre/post, real reboot with persistence and 0 OOM; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.1/vm-image-final/REPORT.md`. The
+  superseded VM build `4.3.0.20261221195124` (`qcow2`/`vdi`/`vmdk` + context
+  copy) was removed (earlier 4.3.0 builds `4.3.0.20261221173231` and
+  `4.3.0.20261221161218` had been removed previously); the old
+  `4.2.0.20261221103325` VM artifacts and context qcow2 copy are retained
+  (not deleted) per instruction. RPi artifacts are maintained separately (see
+  `docs/RASPBERRY_PI_IMAGE.md`); no RPi image was built or modified in this
+  VM-image task. The context folder holds the final 4.3.1 VM qcow2, the
+  retained 4.2.0 VM qcow2, the RPi 4.2.0 image, the lead-managed RPi
+  4.3.1.20261221225203 image and a matching 4-line `SHA256SUMS`.
+* **Included fixes/features (4.3.1):** CoreDNS 0.9-7 NXDOMAIN for
+  `use-application-dns.net` and 26 curated DoH/DoT provider domains, IPv4/IPv6
+  client port-853 firewall blocking in FORWARD/INPUT with OUTPUT untouched,
+  dashboard DNS firewall diagnosis and DNS status bypass hint
+  (implemented/commits in `140eb68a`), hostname-based DoT/DoH servers with
+  CoreDNS bootstrap resolver (commit `b0288a1e`), Splash/Release-Notes 4.3.1
+  naming CoreDNS 0.9-7 (commit `bd691171`), release version bump `a2802672`.
+  Also included from 4.3.0: upstream TLS/HTTP2 forwarder (PR #522), CoreDNS
+  0.9-6 DNSSEC/Unbound/DoT/DoH and secure DNS modes (PR #493), invalid
+  secure-DNS config HTTP 400, `unbound-resolvconf` mask/RESOLVCONF fix, modern
+  network filter engine (PR #517), cosmetic/scriptlet engine (PR #518),
+  Pi-hole/AdGuard domain rule parity (PR #521), 4.3.0 Splash/Release-Notes
+  (commit `48bea974`), VM image finalization fallback disabling/verifying
+  `unbound-resolvconf.service`, ICAP/TLS-forwarder event-loop isolation
+  (commit `f5c4064d`), UI style/pending/dialog/filter fixes incl. new
   `ERR_ICAP_FAILURE` template (commit `6ca10243`), and blocker mutation
   timeout 180 s (commit `62e3e439`).
 * **Proxmox VM 106:** `eblocker-vm` on `intern1`, `10.0.17.90/24`, gw
@@ -209,7 +219,7 @@ EBLOCKER_EXTERNAL_PACKAGES="coredns network-tools squid" \
 sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-sync-cron.sh
 
 # 6) build the VM image (requires root, KVM, running eblocker-apt-server)
-EBLOCKER_EXPECTED_VERSION=4.3.0.20261221195124 TMPDIR=/var/lib/eblocker-vm/tmp \
+EBLOCKER_EXPECTED_VERSION=4.3.1.20261221225203 TMPDIR=/var/lib/eblocker-vm/tmp \
   EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh
 

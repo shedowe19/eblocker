@@ -1,48 +1,52 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-21 (updated). Latest build: **`4.3.0.20261221195124`** (final
-release `v4.3.0` app build; backend, certificate validator, baseconfig, UI)
+Date: 2026-12-22 (updated). Latest build: **`4.3.1.20261221225203`** (final
+release `v4.3.1` app build; backend, certificate validator, baseconfig, UI)
 with `eblocker-lists 3.1.0~daily+20261221173314`,
-`eblocker-coredns 0.9-6`, `unbound`/`unbound-anchor 1.17.1-2+deb12u4`,
+`eblocker-coredns 0.9-7`, `unbound`/`unbound-anchor 1.17.1-2+deb12u4`,
 `dns-root-data 2024071801~deb12u1`, `eblocker-squid`/`-common 7.2-2` and
 `eblocker-network-tools 2.4.4` (amd64/arm64 packages as appropriate) from the
-signed multiarch APT repository. The image includes the 4.3.0 secure DNS
-stack (DNSSEC validation via local Unbound, DoT/DoH upstreams with ordered
-server lists, invalid configuration HTTP 400), the static Go
+signed multiarch APT repository. The image includes the 4.3.1 DNS protections
+(CoreDNS 0.9-7 returns NXDOMAIN for `use-application-dns.net` and 26 curated
+DoH/DoT provider domains; IPv4/IPv6 firewall rejects client TCP/UDP port 853
+in FORWARD/INPUT while OUTPUT stays free), hostname-based DoT/DoH servers
+with CoreDNS bootstrap `resolver`, dashboard/DNS firewall diagnostics, the
+eBlockerOS 4.3.1 Splash/Release-Notes naming CoreDNS 0.9-7, the 4.3.0 secure
+DNS stack (DNSSEC validation via local Unbound, DoT/DoH upstreams with
+ordered server lists, invalid configuration HTTP 400), the static Go
 `eblocker-tls-forwarder` (uTLS/HTTP2, loopback `127.0.0.1:3129`), the modern
 network/cosmetic/scriptlet filter engine (PRs #517/#518), domain rule-set
-parity (PR #521: AUTO/EASYLIST/REGEX/DNSMASQ/UNBOUND/RPZ, includes), the
-eBlockerOS 4.3.0 Splash/Release-Notes update naming CoreDNS 0.9-6, and the
-`unbound-resolvconf.service` fix (CoreDNS 0.9-6 postinst masks the helper and
-writes `RESOLVCONF=false`; the VM build finalization also disables it and
-verifies offline). Since the superseded build `4.3.0.20261221173231`, the
-build also includes the ICAP/TLS-forwarder event-loop isolation
-(`icap-transaction-*` executor group, bounded body timeout/`maxBodyBytes`,
-streaming fallback; commit `f5c4064d`), UI style/pending/dialog/filter fixes
-with the new `ERR_ICAP_FAILURE` template (commit `6ca10243`) and the 180 s
-blocker mutation timeout (commit `62e3e439`); see
-[VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md).
+parity (PR #521: AUTO/EASYLIST/REGEX/DNSMASQ/UNBOUND/RPZ, includes), ICAP/TLS
+forwarder event-loop isolation (`icap-transaction-*` executor group, bounded
+body read, streaming fallback; commit `f5c4064d`), UI style/pending/dialog/
+filter fixes with the new `ERR_ICAP_FAILURE` template (commit `6ca10243`),
+the 180 s blocker mutation timeout (commit `62e3e439`) and the
+`unbound-resolvconf.service` fix (CoreDNS postinst masks the helper and writes
+`RESOLVCONF=false`; the VM build finalization also disables it and verifies
+offline); see [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md).
 Fresh-overlay verification **PASS** on a 4 GB overlay (21/21 first boot,
 20/20 post-reboot, **0 failed units**, `unbound-resolvconf` masked/inactive;
-services incl. Unbound/TLS-forwarder; DNSSEC/DoT/DoH live 8/8; TLS-forwarder
-live 200/400; filter smoke 15/15 pre/post; UI/API smoke 41/41 routes + 6/6
-functional pre/post; UI style checks incl. 56×56 px blocker icon, flush
-pending cards, 20×20 px spinners; new `ERR_ICAP_FAILURE` template; ICAP
-OPTIONS 100/100 pre/post with 32 dedicated transactor threads; real reboot and
-persistence; 0 OOM; evidence
-`/var/lib/eblocker-vm/evidence/4.3.0/vm-image-final/REPORT.md`) was
-performed for final build `4.3.0.20261221195124`. The superseded VM build
-`4.3.0.20261221173231` (`qcow2`/`vdi`/`vmdk` + context qcow2 copy) was
-removed after the final build was verified; the earlier
-`4.3.0.20261221161218` build had been removed previously. The previous
-`4.2.0.20261221103325` VM images and context qcow2 copy are retained in
-`/var/lib/eblocker-vm/images/` (not deleted). The context folder also holds
-the lead-managed RPi 4.3.0.20261221195124 image (kept untouched). RPi images
-are documented separately in [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md);
-no RPi image was built or modified in this VM-image task. Earlier
-`4.2.0.20261221091835` and `4.1.2` images (`20261221033032`,
-`20261220045224`, `20261220014119`, `20261219185039`, `20261219154847`,
-`20261218170058`) remain superseded/removed.
+services incl. Unbound/TLS-forwarder; CoreDNS 0.9-7 canary/provider NXDOMAIN
+and port-853 rules; hostname DoT/DoH with bootstrap and live DNSSEC/DoT/DoH;
+Splash 4.3.1 EN/DE names CoreDNS 0.9-7; dashboard DNS diagnosis and DNS
+status hint; new `ERR_ICAP_FAILURE` template; ICAP OPTIONS 300/300 pre/post
+with 32 transactor threads; TLS-forwarder live 200/400; filter smoke 15/15
+pre/post; UI/API smoke 41/41 routes + 6/6 functional pre/post; real reboot
+and persistence; 0 OOM; evidence
+`/var/lib/eblocker-vm/evidence/4.3.1/vm-image-final/REPORT.md`) was
+performed for final build `4.3.1.20261221225203`. The superseded VM build
+`4.3.0.20261221195124` (`qcow2`/`vdi`/`vmdk` + context qcow2 copy) was
+removed after the final build was verified; earlier 4.3.0 VM builds
+(`4.3.0.20261221173231`, `4.3.0.20261221161218`) had been removed previously.
+The previous `4.2.0.20261221103325` VM images and context qcow2 copy are
+retained in `/var/lib/eblocker-vm/images/` (not deleted). The context folder
+also holds the lead-managed RPi 4.3.1.20261221225203 image (kept untouched).
+RPi images are documented separately in
+[RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md); no RPi image was built or
+modified in this VM-image task. Earlier `4.2.0.20261221091835` and `4.1.2`
+images (`20261221033032`, `20261220045224`, `20261220014119`,
+`20261219185039`, `20261219154847`, `20261218170058`) remain
+superseded/removed.
 This document describes the reproducible build of the distributable eBlocker
 appliance VM image from the Debian 12 `genericcloud` base image and the local
 signed multiarch APT repository, the resulting first-boot state, and the
@@ -63,29 +67,31 @@ file) with a 9 GiB virtual disk (`9663676416` bytes):
 
 | File | Format | File size | SHA-256 |
 | --- | --- | --- | --- |
-| `eblocker-vm-4.3.0.20261221195124-amd64.qcow2` | qcow2, compressed (`-c`) | 1,349,660,160 B (1.25 GiB) | `04400d87e058320c5e979142b4e91fc031a86b5363595bcb2d3e60f1e92a125b` |
-| `eblocker-vm-4.3.0.20261221195124-amd64.vdi` | VDI (converted from qcow2) | 3,219,165,696 B (3.0 GiB) | `2885fa5c84be69379af737573f7ce75d6969662cc87102459e2c9bcbba847927` |
-| `eblocker-vm-4.3.0.20261221195124-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,314,848,768 B (1.22 GiB) | `0a0500a95b319e8359eac0b2a5562f2c1743eb30836d750b41fff4d7b1c7cb0c` |
+| `eblocker-vm-4.3.1.20261221225203-amd64.qcow2` | qcow2, compressed (`-c`) | 1,309,278,208 B (1.22 GiB) | `9974ab0150a6d61b3731d87b3afdabe1f1a275a15635f1607624a25ac57231ec` |
+| `eblocker-vm-4.3.1.20261221225203-amd64.vdi` | VDI (converted from qcow2) | 3,056,636,416 B (2.85 GiB) | `5ca60decfb7ba794029f99ca99836d57f6291f3bdf769f57075b780f5cb503b3` |
+| `eblocker-vm-4.3.1.20261221225203-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,275,387,392 B (1.19 GiB) | `f5acfbe6f495e301f325ca81f4a5712aa1ef9a4c50ec21348adde955419d3306` |
 
 `/var/lib/eblocker-vm/images/SHA256SUMS` lists the three files;
 `sha256sum -c SHA256SUMS` and `qemu-img check` pass for all formats. The qcow2
-file is compressed (`1.25 GiB` file size); VDI/VMDK are converted from the
+file is compressed (`1.22 GiB` file size); VDI/VMDK are converted from the
 verified compressed qcow2. The fresh 4 GB overlay verification (**PASS**:
 21/21 first boot, 20/20 post-reboot; 0 failed units; `unbound-resolvconf`
 masked/inactive; services icapserver, squid, certvalidator,
 eblocker-coredns, unbound, eblocker-tls-forwarder, redis-server; lists
-`20261221173314`; Splash EN/DE names CoreDNS 0.9-6; UI style fixes and new
-`ERR_ICAP_FAILURE` template; ICAP OPTIONS 100/100 pre/post; invalid secure-DNS
-configs HTTP 400; DNSSEC/DoT/DoH live; TLS-forwarder live 200/400; filter smoke
-15/15 pre/post; UI/API smoke 41/41 routes + 6/6 functional pre/post; real
-reboot and persistence; 0 OOM; evidence
-`/var/lib/eblocker-vm/evidence/4.3.0/vm-image-final/REPORT.md`) was performed
-on final build `4.3.0.20261221195124`. The superseded
-`4.3.0.20261221173231` VM artifacts (`qcow2`/`vdi`/`vmdk`) and context qcow2
+`20261221173314`; CoreDNS 0.9-7 canary/provider NXDOMAIN + port-853 rules;
+hostname DoT/DoH with bootstrap resolver; Splash 4.3.1 EN/DE names CoreDNS
+0.9-7; dashboard DNS diagnosis + DNS status hint; UI style fixes and
+`ERR_ICAP_FAILURE` template; ICAP OPTIONS 300/300 pre/post; invalid
+secure-DNS configs HTTP 400; DNSSEC/DoT/DoH live; TLS-forwarder live 200/400;
+filter smoke 15/15 pre/post; UI/API smoke 41/41 routes + 6/6 functional
+pre/post; real reboot and persistence; 0 OOM; evidence
+`/var/lib/eblocker-vm/evidence/4.3.1/vm-image-final/REPORT.md`) was performed
+on final build `4.3.1.20261221225203`. The superseded
+`4.3.0.20261221195124` VM artifacts (`qcow2`/`vdi`/`vmdk`) and context qcow2
 copy were removed; the previous `4.2.0.20261221103325` VM artifacts
 (`qcow2`/`vdi`/`vmdk`) and context qcow2 copy are retained (not deleted;
 hashes in `artifacts/README.md` and
-`/var/lib/eblocker-vm/evidence/4.3.0/vm-image-final/build/pre-image-hashes.txt`).
+`/var/lib/eblocker-vm/evidence/4.3.1/vm-image-final/build/pre-image-hashes.txt`).
 Raspberry Pi artifacts are maintained separately (see
 [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)); no RPi image was built or
 modified in this VM-image task. Earlier `4.2.0.20261221091835` and `4.1.2`
@@ -104,7 +110,7 @@ certificate.
 
 ```sh
 cd <eblocker-monorepo>
-EBLOCKER_EXPECTED_VERSION=4.3.0.20261221195124 \
+EBLOCKER_EXPECTED_VERSION=4.3.1.20261221225203 \
 TMPDIR=/var/lib/eblocker-vm/tmp \
 EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh > /var/lib/eblocker-vm/evidence/vm-image-build.log 2>&1
@@ -118,7 +124,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `4.3.1.<timestamp>` install from the configured APT repository; previous verified build: `4.3.0.20261221195124`) | Build fails on eblocker-icapserver version mismatch or non-`4.3.1.<timestamp>` format |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `4.3.1.<timestamp>` install from the configured APT repository; verified build: `4.3.1.20261221225203`) | Build fails on eblocker-icapserver version mismatch or non-`4.3.1.<timestamp>` format |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -278,6 +284,20 @@ secrets:
   `MemoryMax=256M`. The packaged `configuration.properties` defaults are
   `tls.forwarder.enabled = true` and
   `tls.forwarder.url = http://127.0.0.1:3129/`.
+* **DoH/DoT bypass protection, port 853 and hostname servers (4.3.1).**
+  `eblocker-coredns 0.9-7` emits client-facing `template ANY ANY` NXDOMAIN
+  blocks for `use-application-dns.net` and 26 curated DoH/DoT provider
+  domains before the HTTPS/SVCB templates and cache (covering all RR
+  types/classes and subdomains), while eBlocker's IP-literal Secure DNS
+  upstreams remain unaffected. The IPv4 and IPv6 firewall filter tables
+  reject client TCP/UDP port 853 in `FORWARD` and `INPUT` (TCP `tcp-reset`,
+  UDP port-unreachable) before ACCEPT rules; `OUTPUT` stays unfiltered so
+  eBlocker's own DoT/DoH upstreams work. DoT `HOSTNAME|TLS-NAME`/`HOSTNAME`
+  and DoH `https://HOSTNAME/dns-query[|TLS-NAME]` are accepted with
+  CoreDNS bootstrap `resolver` from configured plain resolvers. The
+  dashboard DNS firewall test auto-expands cache/DoH/DoT/VPN causes on
+  failure, the DNS status page shows the bypass hint, and the 4.3.1
+  Splash/Release-Notes (commit `bd691171`) names CoreDNS 0.9-7.
 * **ICAP/TLS-forwarder event-loop isolation (commit `f5c4064d`).** ICAP
   transactions (including `UpstreamTlsForwarderProcessor`) run on a dedicated
   `DefaultEventExecutorGroup` of 32 daemon threads `icap-transaction-N`
@@ -288,12 +308,12 @@ secrets:
   `X-eBlocker-Proxy-Error`; stalled/oversized chunked bodies cancel the read
   and fall back without throwing.
 * **UI style fixes, ERR_ICAP_FAILURE and blocker timeout.** `eblocker-ui`
-  `4.3.0.20261221195124` (commit `6ca10243`) fixes spinner sizes
+  `4.3.1.20261221225203` (commit `6ca10243`) fixes spinner sizes
   (`.eb-spinner-small` 20×20, `.eb-spinner-tiny` 14×14), pending/boot screens
   (flush headers, no first-child double padding, reactive scanning state,
   actions/footer), filter overview/details (`settings-filter-status-image`
   56×56 px instead of a giant SVG, status dots), dialog titles/actions and
-  overlays/z-indexes. `eblocker-baseconfig` `4.3.0.20261221195124` installs
+  overlays/z-indexes. `eblocker-baseconfig` `4.3.1.20261221225203` installs
   the modern self-contained `ERR_ICAP_FAILURE` template (embedded logo,
   `%c`/`%D`/`%E`, responsive/dark-mode CSS, no scripts/external resources;
   SHA-256 `bee969c31527f3b226afe57f9bd3e4653470b754f88d65fd661ae05ca73a54b8`,
@@ -321,7 +341,7 @@ secrets:
 * **Network and console.** `/etc/network/interfaces` uses ifupdown DHCP on
   `eth0` (factory reset adds `eth0:0` `169.254.94.109/16` and `eth0:1`
   `169.254.7.53/16` link-local aliases). `/etc/hosts` has no APT hostname
-  override; `/etc/issue` shows `eBlocker OS 4.3.0.20261221195124`, the
+  override; `/etc/issue` shows `eBlocker OS 4.3.1.20261221225203`, the
   HTTP/HTTPS hints and `Console login is locked; SSH is disabled. Use the Web
   UI.` GRUB uses `net.ifnames=0 biosdevname=0 console=tty0
   console=ttyS0,115200 ...`. `qemu-guest-agent` is installed and active
@@ -334,9 +354,9 @@ secrets:
   user does not exist; `root` shadow entry is `root:!*` (locked); cloud-init
   is not installed or in the serial boot log.
 * **Package versions.** `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver`, `eblocker-ui` `4.3.0.20261221195124`; `eblocker-lists`
+  `eblocker-icapserver`, `eblocker-ui` `4.3.1.20261221225203`; `eblocker-lists`
   `3.1.0~daily+20261221173314`; `eblocker-squid` and
-  `eblocker-squid-common` `7.2-2`; `eblocker-coredns` `0.9-6` (`amd64` in the
+  `eblocker-squid-common` `7.2-2`; `eblocker-coredns` `0.9-7` (`amd64` in the
   VM image; `arm64` variant in the multiarch APT pool);
   `eblocker-network-tools` `2.4.4`; `unbound` `1.17.1-2+deb12u4`,
   `unbound-anchor` `1.17.1-2+deb12u4`, `dns-root-data` `2024071801~deb12u1`;
@@ -349,8 +369,9 @@ secrets:
   `be98ee5978e520ed7f215ad7cb354ce553678146add06a328cd02b2c9ec8a59b`,
   verified in the guest); the updater conffile fix
   (`--force-confdef`/`--force-confold`, commit `4a39bf9b`) is present and the
-  4.3.0 UI package contains the updated Splash-/Release-Notes strings
-  (eBlockerOS 4.3.0, DE/EN, link to GitHub release `v4.3.0`, commit `48bea974`).
+  4.3.1 UI package contains the updated Splash-/Release-Notes strings
+  (eBlockerOS 4.3.1, DE/EN, CoreDNS 0.9-7, link to GitHub release `v4.3.1`,
+  commit `bd691171`).
 * **APT source.** `/etc/apt/sources.list.d/eblocker-apt.list` contains
   `deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main`.
   The local CA `/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`
@@ -360,31 +381,33 @@ secrets:
   with `SAN IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`. No public DNS or
   OPNsense hairpin is involved.
 
-## 5. Verification (current build `4.3.0.20261221195124`; historical reference tables below)
+## 5. Verification (current build `4.3.1.20261221225203`; historical reference tables below)
 
-The final 4.3.0 VM image was built with `tools/vm/build-vm-image.sh` and
-verified on a fresh disposable 4 GB overlay (`ui-430fin-20261221`, 2 vCPU,
-4096 MiB RAM, QEMU user-mode networking, base port 26200, base image
+The final 4.3.1 VM image was built with `tools/vm/build-vm-image.sh` and
+verified on a fresh disposable 4 GB overlay (`ui-431fin-20261221`, 2 vCPU,
+4096 MiB RAM, QEMU user-mode networking, base port 26300, base image
 read-only); the overlay and VM were stopped/purged, the base image sha256
 remained unchanged (`bb108e06…3cb`), and no other VM, container or test device
 was rebooted/updated. Evidence:
-`/var/lib/eblocker-vm/evidence/4.3.0/vm-image-final/REPORT.md`.
+`/var/lib/eblocker-vm/evidence/4.3.1/vm-image-final/REPORT.md`.
 
-| Area | Result (final build `4.3.0.20261221195124`) |
+| Area | Result (final build `4.3.1.20261221225203`) |
 | --- | --- |
-| Artifact checks | qcow2/VDI/VMDK standalone 9 GiB virtual disk; `sha256sum -c SHA256SUMS` OK; `qemu-img check` exit 0 for all formats; 4.2.0 images retained and hashes unchanged; superseded 4.3.0.20261221173231 VM files + context copy removed |
-| First boot / packages | **21/21** first-boot checks pre-reboot, **20/20** post-reboot; systemd `running`, **0 failed units**; 407 packages; app `4.3.0.20261221195124`, lists `3.1.0~daily+20261221173314`, CoreDNS `0.9-6`, Unbound/Unbound-Anchor `1.17.1-2+deb12u4`, dns-root-data `2024071801~deb12u1`, Squid `7.2-2`, network-tools `2.4.4`; `unbound-resolvconf` **masked/inactive** (`Result=success`, `UnitFileState=masked`), `/etc/default/unbound` = `RESOLVCONF=false`; first-boot keystore active pre / inactive post; only `eblocker-crypto-2.9.8.jar` (`be98ee59…8a59b`) |
+| Artifact checks | qcow2/VDI/VMDK standalone 9 GiB virtual disk; `sha256sum -c SHA256SUMS` OK; `qemu-img check` exit 0 for all formats; 4.2.0 images retained and hashes unchanged; superseded 4.3.0.20261221195124 VM files + context copy removed |
+| First boot / packages | **21/21** first-boot checks pre-reboot, **20/20** post-reboot; systemd `running`, **0 failed units**; 407 packages; app `4.3.1.20261221225203`, lists `3.1.0~daily+20261221173314`, CoreDNS `0.9-7`, Unbound/Unbound-Anchor `1.17.1-2+deb12u4`, dns-root-data `2024071801~deb12u1`, Squid `7.2-2`, network-tools `2.4.4`; `unbound-resolvconf` **masked/inactive** (`Result=success`, `UnitFileState=masked`), `/etc/default/unbound` = `RESOLVCONF=false`; first-boot keystore active pre / inactive post; only `eblocker-crypto-2.9.8.jar` (`be98ee59…8a59b`) |
 | Services / listeners | icapserver, squid, certvalidator, redis-server, eblocker-coredns, unbound, eblocker-tls-forwarder, eblocker-lists-version active; listeners 3000/3443, 8080, 5300, 127.0.0.1:5354 (Unbound tcp/udp), 127.0.0.1:3129 (TLS forwarder), 6379; `NRestarts=0`/`ExecMainStatus=0` for icapserver, CoreDNS, Unbound, TLS forwarder; kernel/icapserver OOM 0; Java `-Xmx2000m`/FORK/ExitOnOutOfMemoryError; `ipset malware` 22,748; Redis lists `20261221173314`, pub/sub 1/1/1; `unbound-checkconf` OK, root trust anchor 1,247 B |
-| Lists / APT | Redis `lists-version=20261221173314` = package timestamp; UI update page shows lists version `2026-12-21-17-33-14`, app `4.3.0`, `No updates available`; `apt-get update` exit 0 pre/post, all checked packages `Installed == Candidate` (app 4.3.0.20261221195124, CoreDNS 0.9-6, lists 20261221173314, Unbound/Squid/network-tools), `dist-upgrade` simulation empty, `squid -k parse` exit 0; host APT repo `gpgv` OK, binary-amd64/arm64 9 packages each, local CA + ZeroSSL endpoints HTTP 200 `verify=0` |
-| UI / API smoke | 41/41 navigation routes pre/post; functional UI **6/6** pre/post (update/license/devices/HTTPS/network/controlbar pause); API smoke pass pre/post/final (`projectVersion=4.3.0`, `listsPacketVersion=20261221173314`, local setup/FAMLFT, 14 filterlists, 19 blockers, 5 devices, amd64 system parameters); Splash 4.3.0 EN/DE **names CoreDNS 0.9-6** (no 0.9-5, 3 highlights, link v4.3.0); no console/HTTP errors |
-| UI style fixes | **PASS** pre/post: filter-details `.settings-filter-status-image` **56×56 px** (loaded, no overflow); pending/boot (`#!/booting`, `#!/updating`, mobile) have flush header, first-child padding `0px`, **20×20 px** spinner, no horizontal overflow, 0 errors; Information dialog title `21.6px`/margin `0px`, backdrop covers viewport, Escape closes |
+| Lists / APT | Redis `lists-version=20261221173314` = package timestamp; UI update page shows lists version `2026-12-21-17-33-14`, app `4.3.1`, `No updates available`; `apt-get update` exit 0 pre/post, all checked packages `Installed == Candidate` (app 4.3.1.20261221225203, CoreDNS 0.9-7, lists 20261221173314, Unbound/Squid/network-tools), `dist-upgrade` simulation empty, `squid -k parse` exit 0; host APT repo `gpgv` OK, binary-amd64/arm64 9 packages each, local CA + ZeroSSL endpoints HTTP 200 `verify=0` |
+| CoreDNS 0.9-7 NXDOMAIN | **PASS** pre/post: Corefile `template ANY ANY use-application-dns.net` + 26-provider `template ANY ANY` block ordered before HTTPS/SVCB/cache; canary NXDOMAIN for A/AAAA/HTTPS/SVCB/TXT/ANY across IN/CH/ANY-class, canary+provider subdomains NXDOMAIN; all 26 provider domains NXDOMAIN; normal `example.com` A resolves (3 answers, AD=true) and HTTPS/SVCB NOERROR (not NXDOMAIN) |
+| Port-853 firewall | **PASS** pre/post: IPv4 `iptables-save -t filter` + IPv6 `ip6tables-save -t filter` contain in `FORWARD` and `INPUT` TCP `--dport 853 -j REJECT --reject-with tcp-reset` and UDP `--dport 853 -j REJECT --reject-with icmp[6]-port-unreachable`, ordered before ACCEPT; `OUTPUT` has no port-853 rules (live DoT/DoH proves eBlocker output unaffected) |
+| UI / API smoke | 41/41 navigation routes pre/post; functional UI **6/6** pre/post (update/license/devices/HTTPS/network/controlbar pause); API smoke pass pre/post/final (`projectVersion=4.3.1`, `listsPacketVersion=20261221173314`, local setup/FAMLFT, 14 filterlists, 19 blockers, 5 devices, amd64 system parameters); Splash 4.3.1 EN/DE **names CoreDNS 0.9-7** (no 0.9-6, canary/26 providers/port 853, 3 highlights, link v4.3.1); no console/HTTP errors |
+| DNS diagnostics + UI style | **PASS** pre/post: dashboard connection test with failed DNS firewall check auto-expands 3 causes (cached DNS response, Secure DNS/DoH in Edge/Chrome/Firefox, DoT/Private DNS/VPN); DNS status page shows bypass hint (`use-application-dns.net`, 853, Firefox, Secure DNS, upstreams unaffected); filter-details icon 56×56 px; pending/boot cards flush header/padding `0px`/20×20 px spinner/no overflow; Information dialog title `21.6px`/margin `0px`/full backdrop/Escape; 0 settings errors |
 | ERR_ICAP_FAILURE template | Installed template SHA-256 `bee969c31527f3b226afe57f9bd3e4653470b754f88d65fd661ae05ca73a54b8` (7,712 B) = repo source; `%c`/`%D`/`%E`, data-URI logo, dark mode, no scripts/external HTTP; rendered desktop/mobile/dark: card/header present, 0 external requests/errors, no overflow |
-| ICAP OPTIONS latency | **100/100** `ICAP/1.0 200 OK` pre (20 sequential + 80 concurrent; p50 1.8 ms, p95 5.9 ms, max 15.9 ms) and post (p50 2.3 ms, p95 15.0 ms, max 22.6 ms); 32 dedicated `icap-transaction-*` daemon threads (verified via `/proc/<pid>/task/*/comm`; JRE has no `jcmd`/`jstack`), 0 `RejectedExecutionException`; filter smoke through Squid/ICAP pass pre/post |
-| Secure DNS validation | **7/7 invalid configs → HTTP 400** with message (`Encrypted DNS configuration is missing`, `Selected encrypted DNS list is empty`, `Invalid DNSSEC server IP`, `Invalid DoH URL`, `Invalid encrypted DNS server list`, `Unsupported encrypted DNS list strategy`, `Invalid DNSSEC server list`), current config unchanged |
-| DNSSEC / DoT / DoH live | **8/8** checks PASS pre/post: plain DNSSEC via Unbound 127.0.0.1:5354 (`AD=true`, RRSIG; `dnssec-failed.org` SERVFAIL); DoT (`127.0.0.1:5360`, `tls://9.9.9.9`, `tls_servername dns.quad9.net`) `AD=true` + bogus SERVFAIL; DoH (`127.0.0.1:5380`, `https://9.9.9.9/dns-query`, `tls_servername dns.quad9.net`) `AD=true` + bogus SERVFAIL; `unbound-checkconf` OK; baseline custom DNS restored afterwards (Corefile has `resolver_custom`, no `resolver_dot`/`resolver_doh`/5354, cache flush 200) |
+| ICAP OPTIONS stability | **300/300** `ICAP/1.0 200 OK` pre and **300/300** post (3 passes × [20 sequential + 80 concurrent] per pass); pre p95 per pass 22.0/9.3/5.2 ms (max ≤42.7 ms), post p95 15.8/7.5/4.8 ms (max ≤30.9 ms); SIGQUIT dump: 32 dedicated `icap-transaction-*` threads, 0 event-loop threads in TLS-forwarder stack, 0 `RejectedExecutionException`; filter smoke through Squid/ICAP pass pre/post |
+| Secure DNS validation + live | **PASS** pre/post: **12/12 invalid configs → HTTP 400** with message and unchanged config (incl. `Invalid DoT server IP`, `Invalid DoH URL`, `Invalid DoT server`, `Invalid TLS server name`, `Invalid encrypted DNS server list`, `Unsupported encrypted DNS list strategy`, `Invalid DNSSEC server list`); plain DNSSEC (Unbound 5354/upstream 5355) `AD=true` + bogus SERVFAIL; DoT IP (`tls://9.9.9.9`, `tls_servername dns.quad9.net`, 5360) and DoH IP (`https://9.9.9.9/dns-query`, 5380) `AD=true` + bogus SERVFAIL; `unbound-checkconf` OK; baseline custom DNS restored afterwards (`resolver_custom`, no dot/doh/5354, cache flush 200) |
+| DoT/DoH hostname + bootstrap | **PASS** pre/post: DoT `dns.quad9.net|dns.quad9.net` and `dns.quad9.net`, DoH `https://dns.quad9.net/dns-query` and `https://dns.quad9.net/dns-query|dns.quad9.net` accepted; Corefile uses `tls://dns.quad9.net`/`https://dns.quad9.net/dns-query`, `tls_servername dns.quad9.net`, bootstrap `resolver 1.1.1.1 9.9.9.9 10.0.2.3` (plain resolvers, no loopback/unspecified); live via bootstrap+Unbound/DoT and bootstrap+Unbound/DoH resolves example.com with `AD=true`, bogus SERVFAIL |
 | TLS forwarder | service active/enabled, loopback `127.0.0.1:3129` only, dispatcher + static amd64/arm64 binaries, unit `Before=squid`/memory limits/`-fingerprint chrome`; live `X-eBlocker-Forward-URL: https://example.com/` → 200 with `Example Domain`; invalid URL → 400 `X-Eblocker-Proxy-Error: 1`; journal err count 0 (pre+post) |
 | Filter smoke | **15/15** pre and post: M1 OpenPhish HTTP/HTTPS + Threat-Intel HTTP/HTTPS **4/4** (`303 EBLKR_BLOCKED_MALWARE`), example.com HTTP/HTTPS + neverssl HTTP original **3/3**, tracker scripts `ads.js` HTTP/HTTPS and `trackersimulator.org/tracker.js` HTTPS **3/3** `307 about:blank`, google-analytics analytics surrogate **1/1** 200 JS, #516 HEAD/image-blocked 307 + empty iframe + adsbygoogle surrogate script **4/4**; loopback alias removed |
-| Real reboot / persistence | boot ID `f0bc75bb-53b9-41e4-87c2-70948eba9d6e` → `ccc07842-0960-4e9e-a50b-28b5f0c2a9c4`; QGA ready **21.21 s**, relay restart **25.12 s**, HTTP 200 **49.69 s**, HTTPS 200 **83.23 s**, systemd running/0 failed/core complete 2× **86.30 s**; post-reboot FilterManager init 24.9 s; packages, lists, ipset 22,748, Redis/PubSub, services/listeners, SSL key hashes/modes (identical pre/post), Corefile templates, DNS baseline and device flags persisted; 0 failed units/OOM/NRestarts; UI/API/style/TLS-forwarder/filter smoke/ICAP OPTIONS pass post-reboot; overlay/VM purged |
+| Real reboot / persistence | boot ID `2e87550d-287c-49a8-9de2-0b00ed204df9` → `8bdb2349-102d-4b99-ab16-745257e9df2b`; QGA ready **23.32 s**, relay restart **28.81 s**, HTTP 200 **59.32 s**, HTTPS 200 **105.08 s**, systemd running/0 failed/core complete 2× **105.67 s**; post-reboot FilterManager init 22.4 s; packages, lists, ipset 22,748, Redis/PubSub, services/listeners, SSL key hashes/modes (identical pre/post), Corefile templates/canary-provider order, DNS baseline and device flags persisted; 0 failed units/OOM/NRestarts; UI/API/style/diagnostics/CoreDNS/port-853/secure-DNS/hostname/TLS-forwarder/filter smoke/ICAP OPTIONS pass post-reboot; overlay/VM purged |
 
 The tables below document the historical reference build
 `4.1.2.20261219154847` (with lists `20261219152326`). Older VM 106
@@ -466,16 +489,16 @@ update-flow tests on Proxmox VM 106 are documented in
   user, no authorized keys and no cloud-init; console login is locked. Use the
   Web UI (or attach a cloud-init-free console for debugging if you modify the
   image yourself). `qemu-guest-agent` is active for host management.
-* **Old images:** the superseded VM build `4.3.0.20261221173231`
+* **Old images:** the superseded VM build `4.3.0.20261221195124`
   (`qcow2`/`vdi`/`vmdk` + context qcow2 copy) was removed after the final
-  `4.3.0.20261221195124` build passed verification; the earlier intermediate
-  `4.3.0.20261221161218` VM build had been removed previously. The previous
-  `4.2.0.20261221103325` VM artifacts (`qcow2`/`vdi`/`vmdk`) and its qcow2
-  context copy are retained in `/var/lib/eblocker-vm/images/` / context folder
-  (not deleted). The current release build is
-  `eblocker-vm-4.3.0.20261221195124-amd64.{qcow2,vdi,vmdk}` plus
-  `SHA256SUMS`. The context folder also contains the lead-managed RPi
-  4.3.0.20261221195124 image (kept untouched). The base image
+  `4.3.1.20261221225203` build passed verification; earlier 4.3.0 VM builds
+  (`4.3.0.20261221173231`, `4.3.0.20261221161218`) had been removed
+  previously. The previous `4.2.0.20261221103325` VM artifacts
+  (`qcow2`/`vdi`/`vmdk`) and its qcow2 context copy are retained in
+  `/var/lib/eblocker-vm/images/` / context folder (not deleted). The current
+  release build is `eblocker-vm-4.3.1.20261221225203-amd64.{qcow2,vdi,vmdk}`
+  plus `SHA256SUMS`. The context folder also contains the lead-managed RPi
+  4.3.1.20261221225203 image (kept untouched). The base image
   (`debian-12-genericcloud-amd64.qcow2`, plus `seed.iso`) and the `rpi/`
   subdirectory (managed separately; see
   [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)) are kept in
@@ -499,13 +522,13 @@ update-flow tests on Proxmox VM 106 are documented in
 ```sh
 cd /var/lib/eblocker-vm/images
 sha256sum -c SHA256SUMS
-for f in eblocker-vm-4.3.0.20261221195124-amd64.{qcow2,vdi,vmdk}; do
+for f in eblocker-vm-4.3.1.20261221225203-amd64.{qcow2,vdi,vmdk}; do
   qemu-img info "$f" | grep -E 'file format:|virtual size:|disk size:|backing file'
   qemu-img check "$f"
 done
 
 qemu-img create -f qcow2 \
-  -b /var/lib/eblocker-vm/images/eblocker-vm-4.3.0.20261221195124-amd64.qcow2 \
+  -b /var/lib/eblocker-vm/images/eblocker-vm-4.3.1.20261221225203-amd64.qcow2 \
   -F qcow2 /tmp/eblocker-image-test.qcow2
 qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 4096 \
   -drive file=/tmp/eblocker-image-test.qcow2,if=virtio,format=qcow2,cache=writeback \
@@ -525,14 +548,18 @@ off and reboot the same overlay to verify cache loading (no `failed to load`
 entries). Remove the disposable overlay, pidfile, serial log and QGA socket
 afterwards.
 
-The 4.3.0 fresh-overlay verification of `4.3.0.20261221195124` exercised the
-release image end-to-end: first boot 21/21 and post-reboot 20/20, UI/API smoke
-(41/41 navigation routes and 6/6 functional checks pre/post), UI style fixes
-and new `ERR_ICAP_FAILURE` template, ICAP OPTIONS 100/100 pre/post with 32
-dedicated transactor threads, DNSSEC/DoT/DoH live, TLS-forwarder live, filter
-smoke 15/15 pre/post and a real reboot with persistence; evidence:
-`/var/lib/eblocker-vm/evidence/4.3.0/vm-image-final/REPORT.md`. The release
+The 4.3.1 fresh-overlay verification of `4.3.1.20261221225203` exercised the
+release image end-to-end: first boot 21/21 and post-reboot 20/20, CoreDNS
+0.9-7 canary/provider NXDOMAIN and port-853 rules, hostname DoT/DoH configs
+with bootstrap Corefile and live DNSSEC/DoT/DoH, Splash 4.3.1 EN/DE naming
+CoreDNS 0.9-7, dashboard DNS diagnosis + DNS status hint, new
+`ERR_ICAP_FAILURE` template, UI/API smoke (41/41 navigation routes and 6/6
+functional checks pre/post), ICAP OPTIONS 300/300 pre/post with 32 dedicated
+transactor threads, TLS-forwarder live, filter smoke 15/15 pre/post and a
+real reboot with persistence; evidence:
+`/var/lib/eblocker-vm/evidence/4.3.1/vm-image-final/REPORT.md`. The release
 CI/Verify runs, secure-DNS, filter-engine, TLS-forwarder, ICAP/style and image
-evidence are in `/var/lib/eblocker-vm/evidence/4.3.0/`; historical 4.2.0
+evidence are in `/var/lib/eblocker-vm/evidence/4.3.1/` (and earlier 4.3.0
+evidence in `/var/lib/eblocker-vm/evidence/4.3.0/`); historical 4.2.0
 verification details remain in
 [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md).
