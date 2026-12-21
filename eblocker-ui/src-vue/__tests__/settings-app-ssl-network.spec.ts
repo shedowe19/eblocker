@@ -233,6 +233,14 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
             'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } }
         }});
         expect(wrapper!.find('.settings-dns-status').text()).toContain('Forwarding of DNS requests:');
+        const bypassHint = wrapper!.find('.settings-dns-status-bypass-hint');
+        expect(bypassHint.exists()).toBe(true);
+        expect(bypassHint.text()).toContain('UDP port 53');
+        expect(bypassHint.text()).toContain('port 853');
+        expect(bypassHint.text()).toContain('use-application-dns.net');
+        expect(bypassHint.text()).toContain('Firefox');
+        expect(bypassHint.text()).toContain('Chrome and Edge');
+        expect(bypassHint.text()).toContain('Secure DNS');
         const radios = () => wrapper!.findAll('.settings-dns-status input[type="radio"]');
         const customRadio = radios().find((radio) => (radio.element as HTMLInputElement).value === 'custom')!;
         await customRadio.setValue(true);

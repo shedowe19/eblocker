@@ -1638,6 +1638,7 @@ pre.settings-eula-text {
 
 .settings-dns-status-dnssec,
 .settings-dns-status-secure-note,
+.settings-dns-status-bypass-hint,
 .settings-dns-server-example {
     margin-top: 8px;
 }

@@ -28,7 +28,7 @@ systemctl status icapserver eblocker-tls-forwarder certvalidator squid eblocker-
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
 | `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure`. |
 | `eblocker-coredns` | eblocker-coredns package | DNS on 5300 (see `docs/ARCHITECTURE.md`). |
-| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-6) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
+| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-7) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
 | `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
 | `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |

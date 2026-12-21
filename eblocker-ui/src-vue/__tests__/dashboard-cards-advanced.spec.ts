@@ -405,6 +405,43 @@ describe('Dashboard advanced cards', () => {
         expect(card.text()).not.toContain('IPv6 filtering');
     });
 
+    it('explains a failed DNS firewall test with cache, DoH and DoT/VPN causes automatically', async () => {
+        await start(
+            { cards: ['CONNECTION_TEST'] },
+            (routes) => ({
+                ...routes,
+                'GET http://dnscheck.eblocker.org/api/check/route': {
+                    status: 301,
+                    statusText: 'Moved Permanently',
+                    body: ''
+                }
+            })
+        );
+        const card = wrapper!.find('.dashboard-card-wrapper#CONNECTION_TEST');
+        await findButton(card, 'eBlocker function test').trigger('click');
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(2000);
+        await settleDashboard();
+
+        const dnsDetail = card.findAll('.connection-test-detail')
+            .find((detail) => detail.text().includes('DNS Firewall'))!;
+        const toggle = dnsDetail.find('.detail-toggle');
+        expect(toggle.attributes('aria-expanded')).toBe('true');
+        expect(toggle.attributes('aria-label')).toBe('Test failed');
+
+        const explanation = dnsDetail.find('.connection-test-details-box');
+        expect(explanation.exists()).toBe(true);
+        expect(explanation.findAll('li')).toHaveLength(3);
+        const text = explanation.text();
+        expect(text).toContain('cached DNS response');
+        expect(text).toContain('Clear the DNS cache');
+        expect(text).toContain('Secure DNS');
+        expect(text).toContain('Edge, Chrome or Firefox');
+        expect(text).toContain('DNS-over-TLS (DoT)');
+        expect(text).toContain('Private DNS');
+        expect(text).toContain('VPN');
+    });
+
     it('shows an IPv6 connectivity warning instead of an error when eBlocker has IPv6 but the client test fails', async () => {
         await start(
             { cards: ['CONNECTION_TEST'] },

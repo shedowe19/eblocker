@@ -25,6 +25,7 @@ public class Rule {
     public static final int HTTPS_PORT = 443;
     public static final int SSH_PORT = 22;
     public static final int DNS_PORT = 53;
+    public static final int DOT_PORT = 853;
 
     private Action action;
 
@@ -129,6 +130,14 @@ public class Rule {
 
     public Rule dns() {
         return udp().destinationPort(DNS_PORT);
+    }
+
+    public Rule dot() {
+        return tcp().destinationPort(DOT_PORT);
+    }
+
+    public Rule doq() {
+        return udp().destinationPort(DOT_PORT);
     }
 
     public Rule destinationPort(int port) {

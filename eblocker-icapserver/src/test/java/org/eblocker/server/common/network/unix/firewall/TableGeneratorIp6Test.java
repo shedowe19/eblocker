@@ -88,6 +88,30 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
     }
 
     @Test
+    public void testDotAndDoqBlockedForClientsOnPort853() {
+        filterForward.setInput(standardInterface);
+        filterInput.setInput(standardInterface);
+        filterOutput.setOutput(standardInterface);
+
+        for (String client : List.of(enabledDevice, sslEnabledDevice, disabledDevice)) {
+            Assertions.assertEquals(Action.rejectWithTcpReset(), filterForward.tcpPacket(client, externalHost, 853));
+            Assertions.assertEquals(Action.reject(), filterForward.udpPacket(client, externalHost, 853));
+            Assertions.assertEquals(Action.rejectWithTcpReset(), filterInput.tcpPacket(client, eBlockerIp, 853));
+            Assertions.assertEquals(Action.reject(), filterInput.udpPacket(client, eBlockerIp, 853));
+        }
+
+        // eBlocker's own outgoing DoT/DoQ traffic (e.g. Secure DNS upstream) uses OUTPUT and remains allowed
+        Assertions.assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(eBlockerIp, externalHost, 853));
+        Assertions.assertEquals(Action.returnFromChain(), filterOutput.udpPacket(eBlockerIp, externalHost, 853));
+        Assertions.assertTrue(filterTable.chain("OUTPUT").getRules().stream()
+                .noneMatch(rule -> Integer.valueOf(853).equals(rule.getDestinationPort())));
+
+        // Other client traffic is not affected by the port 853 blocking rules
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.tcpPacket(enabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(enabledDevice, externalHost, 443));
+    }
+
+    @Test
     public void testFilterBlockIpv6() {
         // Block IPv6 to VPN without IPv6 support:
         Assertions.assertEquals(Action.rejectWithTcpReset(), filterForward.tcpPacket(anonVpnOnlyIp4Device, externalHost, 1234));

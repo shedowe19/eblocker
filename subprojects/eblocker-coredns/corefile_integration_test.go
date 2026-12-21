@@ -36,8 +36,8 @@ type testCorefileInput struct {
 	contents []byte
 }
 
-func (i *testCorefileInput) Body() []byte      { return i.contents }
-func (i *testCorefileInput) Path() string      { return "Corefile" }
+func (i *testCorefileInput) Body() []byte       { return i.contents }
+func (i *testCorefileInput) Path() string       { return "Corefile" }
 func (i *testCorefileInput) ServerType() string { return "dns" }
 
 func startTestCoreDNS(t *testing.T, corefile string) string {
@@ -122,7 +122,8 @@ func startMockUpstreamDNS(t *testing.T) string {
 	return packetConn.LocalAddr().String()
 }
 
-func TestGeneratedCorefileSuppressesHTTPSAndSVCBWithoutTouchingAAndAAAA(t *testing.T) {
+func startGeneratedTestCoreDNS(t *testing.T) (string, string) {
+	t.Helper()
 	dir := t.TempDir()
 	hostsFile := filepath.Join(dir, "hosts")
 	if err := os.WriteFile(hostsFile, nil, 0644); err != nil {
@@ -159,22 +160,31 @@ func TestGeneratedCorefileSuppressesHTTPSAndSVCBWithoutTouchingAAndAAAA(t *testi
 		t.Fatalf("could not read Corefile: %v", err)
 	}
 	content := strings.ReplaceAll(string(contentBytes), ".:5300", ".:0")
+	return content, startTestCoreDNS(t, content)
+}
+
+func queryTestDNS(t *testing.T, udpAddress, name string, qtype uint16, qclass uint16) *dns.Msg {
+	t.Helper()
+	request := new(dns.Msg)
+	request.SetQuestion(name, qtype)
+	request.Question[0].Qclass = qclass
+	response, _, err := (&dns.Client{Timeout: 3 * time.Second}).Exchange(request, udpAddress)
+	if err != nil {
+		t.Fatalf("DNS query %s %s/%s failed: %v", name, dns.TypeToString[qtype], dns.ClassToString[qclass], err)
+	}
+	return response
+}
+
+func TestGeneratedCorefileSuppressesHTTPSAndSVCBWithoutTouchingAAndAAAA(t *testing.T) {
+	content, udpAddress := startGeneratedTestCoreDNS(t)
 	if strings.Index(content, "template IN HTTPS") > strings.Index(content, "cache 30") ||
 		strings.Index(content, "template IN SVCB") > strings.Index(content, "cache 30") {
 		t.Fatalf("HTTPS/SVCB templates must be generated before cache:\n%s", content)
 	}
-	udpAddress := startTestCoreDNS(t, content)
 
-	client := &dns.Client{Timeout: 3 * time.Second}
 	query := func(name string, qtype uint16) *dns.Msg {
 		t.Helper()
-		request := new(dns.Msg)
-		request.SetQuestion(name, qtype)
-		response, _, err := client.Exchange(request, udpAddress)
-		if err != nil {
-			t.Fatalf("DNS query %s %s failed: %v", name, dns.TypeToString[qtype], err)
-		}
-		return response
+		return queryTestDNS(t, udpAddress, name, qtype, dns.ClassINET)
 	}
 
 	for _, qtype := range []uint16{dns.TypeHTTPS, dns.TypeSVCB} {
@@ -203,6 +213,62 @@ func TestGeneratedCorefileSuppressesHTTPSAndSVCBWithoutTouchingAAndAAAA(t *testi
 	aaaaRecord, ok := aaaaResponse.Answer[0].(*dns.AAAA)
 	if !ok || !aaaaRecord.AAAA.Equal(net.ParseIP("2001:db8::1")) {
 		t.Fatalf("unexpected AAAA answer: %v", aaaAResponseString(aaaaResponse))
+	}
+}
+
+func TestGeneratedCorefileBlocksDoHCanaryAndProvidersWithNXDOMAIN(t *testing.T) {
+	_, udpAddress := startGeneratedTestCoreDNS(t)
+
+	for _, qtype := range []uint16{dns.TypeA, dns.TypeAAAA, dns.TypeHTTPS, dns.TypeSVCB, dns.TypeTXT, dns.TypeANY} {
+		for _, qclass := range []uint16{dns.ClassINET, dns.ClassCHAOS, dns.ClassANY} {
+			response := queryTestDNS(t, udpAddress, "use-application-dns.net.", qtype, qclass)
+			if response.Rcode != dns.RcodeNameError {
+				t.Errorf("expected NXDOMAIN for use-application-dns.net %s/%s, got %s",
+					dns.TypeToString[qtype], dns.ClassToString[qclass], dns.RcodeToString[response.Rcode])
+			}
+			if len(response.Answer) != 0 || len(response.Ns) != 0 {
+				t.Errorf("expected empty NXDOMAIN answer for use-application-dns.net %s/%s, got %v",
+					dns.TypeToString[qtype], dns.ClassToString[qclass], response.String())
+			}
+		}
+	}
+
+	canarySubdomain := queryTestDNS(t, udpAddress, "www.use-application-dns.net.", dns.TypeA, dns.ClassINET)
+	if canarySubdomain.Rcode != dns.RcodeNameError {
+		t.Errorf("expected NXDOMAIN for canary subdomain, got %s", dns.RcodeToString[canarySubdomain.Rcode])
+	}
+
+	for _, domain := range requiredDohBypassDomains {
+		response := queryTestDNS(t, udpAddress, dns.Fqdn(domain), dns.TypeA, dns.ClassINET)
+		if response.Rcode != dns.RcodeNameError {
+			t.Errorf("expected NXDOMAIN for DoH/DoT provider domain %s, got %s",
+				domain, dns.RcodeToString[response.Rcode])
+		}
+	}
+
+	for _, qtype := range []uint16{dns.TypeA, dns.TypeHTTPS, dns.TypeSVCB} {
+		response := queryTestDNS(t, udpAddress, "mozilla.cloudflare-dns.com.", qtype, dns.ClassINET)
+		if response.Rcode != dns.RcodeNameError {
+			t.Errorf("expected NXDOMAIN for mozilla.cloudflare-dns.com %s, got %s",
+				dns.TypeToString[qtype], dns.RcodeToString[response.Rcode])
+		}
+	}
+	subdomain := queryTestDNS(t, udpAddress, "sub.cloudflare-dns.com.", dns.TypeA, dns.ClassINET)
+	if subdomain.Rcode != dns.RcodeNameError {
+		t.Errorf("expected NXDOMAIN for provider subdomain, got %s", dns.RcodeToString[subdomain.Rcode])
+	}
+
+	for _, name := range []string{"example.com.", "www.example.com.", "notuse-application-dns.net."} {
+		response := queryTestDNS(t, udpAddress, name, dns.TypeA, dns.ClassINET)
+		if response.Rcode != dns.RcodeSuccess || len(response.Answer) != 1 {
+			t.Errorf("expected normal A answer for %s, got rcode=%s answers=%v",
+				name, dns.RcodeToString[response.Rcode], response.Answer)
+		}
+	}
+	exampleHTTPS := queryTestDNS(t, udpAddress, "example.com.", dns.TypeHTTPS, dns.ClassINET)
+	if exampleHTTPS.Rcode != dns.RcodeSuccess || len(exampleHTTPS.Answer) != 0 {
+		t.Errorf("expected NOERROR/NODATA for normal HTTPS query, got rcode=%s answers=%v",
+			dns.RcodeToString[exampleHTTPS.Rcode], exampleHTTPS.Answer)
 	}
 }
 

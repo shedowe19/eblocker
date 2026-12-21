@@ -1,4 +1,10 @@
 (shared_config) {
+	template ANY ANY use-application-dns.net {
+		rcode NXDOMAIN
+	}
+	template ANY ANY cloudflare-dns.com mozilla.cloudflare-dns.com chrome.cloudflare-dns.com one.one.one.one dns.google dns.google.com dns.quad9.net dns10.quad9.net dns11.quad9.net doh.opendns.com dns.nextdns.io doh.dns.sb dot.dns.sb doh.sb dot.sb dns.adguard-dns.com dns.adguard.com doh.cleanbrowsing.org security-filter-dns.cleanbrowsing.org family-filter-dns.cleanbrowsing.org adult-filter-dns.cleanbrowsing.org dns.mullvad.net doh.mullvad.net doh.dns0.eu dns.dns0.eu dns.comss.one {
+		rcode NXDOMAIN
+	}
 	template IN HTTPS {
 		rcode NOERROR
 	}

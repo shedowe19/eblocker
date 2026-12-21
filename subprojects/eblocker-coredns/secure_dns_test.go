@@ -59,6 +59,34 @@ func TestSecureDnsCorefiles(t *testing.T) {
 	}
 }
 
+func TestSecureDnsKeepsIPBasedUpstreamsWithDohBlockTemplates(t *testing.T) {
+	cfg := DnsServerConfig{
+		DefaultResolver: "secure",
+		ResolverConfigs: map[string]ResolverConfig{"custom": {
+			NameServers: []NameServer{{Protocol: "UDP", Address: parseIP("1.1.1.1"), Port: 53}},
+		}},
+		SecureDns: &SecureDnsConfig{Transport: "dot", Provider: "cloudflare"},
+	}
+	path := t.TempDir() + "/Corefile"
+	if err := writeCorefile(path, "hosts", cfg); err != nil {
+		t.Fatal(err)
+	}
+	got := getContent(path)
+	for _, want := range []string{
+		"template ANY ANY use-application-dns.net {\n\t\trcode NXDOMAIN\n\t}",
+		"cloudflare-dns.com",
+		"forward . tls://1.1.1.1 tls://1.0.0.1 {",
+		"tls_servername cloudflare-dns.com",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in Corefile:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "forward . tls://cloudflare-dns.com") {
+		t.Errorf("Secure DNS upstream must stay IP-based and not depend on blocked hostname:\n%s", got)
+	}
+}
+
 func TestInvalidSecureDnsDoesNotReplaceCorefile(t *testing.T) {
 	path := t.TempDir() + "/Corefile"
 	check(os.WriteFile(path, []byte("existing"), 0600))

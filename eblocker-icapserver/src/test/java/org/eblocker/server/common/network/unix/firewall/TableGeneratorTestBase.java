@@ -41,7 +41,7 @@ public class TableGeneratorTestBase {
     protected IpAddressFilter deviceIpFilter;
     protected Set<OpenVpnClientState> anonVpnClients;
 
-    protected Simulator natPre, natPost, natOutput, filterForward, filterInput, mangleVpn, mangleOutput;
+    protected Simulator natPre, natPost, natOutput, filterForward, filterInput, filterOutput, mangleVpn, mangleOutput;
     protected Table natTable, filterTable, mangleTable;
 
     protected void createTablesAndSimulators(TableGeneratorBase generator) {
@@ -56,6 +56,7 @@ public class TableGeneratorTestBase {
         natPost.addSubChain(natTable.chain("masquerading"));
         filterForward = new Simulator(filterTable.chain("FORWARD"));
         filterInput = new Simulator(filterTable.chain("INPUT"));
+        filterOutput = new Simulator(filterTable.chain("OUTPUT"));
         mangleVpn = new Simulator(mangleTable.chain("vpn-router"));
         mangleOutput = new Simulator(mangleTable.chain("OUTPUT"));
         mangleOutput.addSubChain(mangleTable.chain("vpn-router"));

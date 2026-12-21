@@ -89,10 +89,13 @@ For the multi-server lists CoreDNS starts one loopback listener per endpoint
 `resolverstats <mode> <endpoint>` labels. The statistics endpoint therefore
 matches the full list entry strings shown in the settings tables.
 
-The CoreDNS package (0.9-6) depends on `unbound`, `unbound-anchor` and
+The CoreDNS package (0.9-7) depends on `unbound`, `unbound-anchor` and
 `dns-root-data`, installs `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`,
 and maintains the root trust anchor in `/var/lib/unbound/root.key`. The VM and
 Raspberry Pi image builders verify the three dependencies, the packaged Unbound
 configuration and the enabled/active Unbound service. Client devices must use
-eBlocker for DNS; this feature does not intercept device-initiated DoT/DoH
-connections.
+eBlocker for DNS: CoreDNS answers the Firefox DoH canary domain
+`use-application-dns.net` and curated DoH/DoT provider domains with NXDOMAIN,
+and the IPv4/IPv6 firewall rejects client traffic to TCP/UDP port 853
+(DoT/DoQ). eBlocker's own IP-based Secure DNS upstream connections remain
+allowed in the OUTPUT chain.

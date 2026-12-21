@@ -196,6 +196,9 @@ onMounted(() => {
                 <input v-model="dnsSwitch" type="checkbox" :disabled="loading" @change="dnsStatusFlagChanged">
                 <span>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.SWITCH_LABEL') }}</span>
             </label>
+            <p v-if="dnsSwitch" class="settings-info-text settings-dns-status-bypass-hint">
+                {{ i18n.t('ADMINCONSOLE.DNS_STATUS.BYPASS_HINT') }}
+            </p>
         </div>
         <template v-if="dnsSwitch">
             <div class="config-frame">

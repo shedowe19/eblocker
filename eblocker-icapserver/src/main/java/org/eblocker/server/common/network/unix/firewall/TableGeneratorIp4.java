@@ -232,6 +232,16 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         Chain forward = filterTable.chain("FORWARD").accept();
         filterTable.chain("OUTPUT").accept();
 
+        // Reject client DNS-over-TLS/DoQ on port 853 to prevent bypassing the eBlocker DNS firewall.
+        // Only forwarded and input traffic from clients is filtered; eBlocker's own outgoing DoT/DoH
+        // traffic (OUTPUT, e.g. Secure DNS upstreams) remains allowed.
+        forward
+                .rule(new Rule().dot().rejectWithTcpReset())
+                .rule(new Rule().doq().reject());
+        input
+                .rule(new Rule().dot().rejectWithTcpReset())
+                .rule(new Rule().doq().reject());
+
         LOG.info("Firewall eBlocker mode: {}", serverEnvironment);
         if (serverEnvironment) {
             LOG.info("Server mode: Setting firewall resctrictions");

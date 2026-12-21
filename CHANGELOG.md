@@ -10,7 +10,30 @@ releases are retained below). The project is licensed under EUPL-1.2 (see
 
 ## [Unreleased]
 
-No unreleased changes.
+- **DNS hardening – Firefox DoH canary and DoH/DoT provider blocking
+  (upstream #133, `eblocker-coredns` 0.9-7):** CoreDNS now answers
+  `use-application-dns.net` (including subdomains) and a documented,
+  curated list of DoH/DoT provider domains (e.g. `cloudflare-dns.com`,
+  `mozilla.cloudflare-dns.com`, `chrome.cloudflare-dns.com`, `dns.google`,
+  `dns.google.com`, `dns.quad9.net`, `dns11.quad9.net`, `doh.opendns.com`,
+  `dns.nextdns.io`, `doh.dns.sb`, `dns.adguard-dns.com`,
+  `doh.cleanbrowsing.org`, `dns.mullvad.net`, `doh.mullvad.net`,
+  `doh.dns0.eu`, `dns.dns0.eu`, `dns.comss.one`) with NXDOMAIN for all
+  query types and classes, preventing browsers and OSes from bootstrapping
+  DoH/DoT around eBlocker. IP-based Secure DNS upstreams remain unaffected.
+  The CoreDNS package version is bumped to 0.9-7.
+- **Firewall – block client DoT/DoQ on port 853:** IPv4 and IPv6 filter
+  tables reject forwarded and input client traffic to TCP port 853 with a
+  TCP reset and to UDP port 853 with ICMP port unreachable in the FORWARD
+  and INPUT chains. eBlocker's own outgoing DoT/DoH connections (OUTPUT,
+  e.g. Secure DNS upstreams to `1.1.1.1:853`) remain allowed.
+- **DNS firewall diagnostics:** the dashboard connection test now explains
+  a failed DNS firewall check with separate hints for cached DNS responses
+  (clear cache and repeat), browser Secure DNS/DoH (disable in Edge, Chrome
+  or Firefox / use system default) and DoT/Private DNS/VPN bypass, and
+  expands the explanation automatically. The DNS Firewall settings page
+  notes UDP/53 redirection, port 853 blocking, Firefox's automatic canary
+  handling and the manual Chrome/Edge Secure DNS opt-out.
 
 ## [4.3.0] - 2026-12-21
 

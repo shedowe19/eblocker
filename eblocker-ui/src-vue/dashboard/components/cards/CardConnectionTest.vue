@@ -157,7 +157,7 @@ function evaluateDns(cfgData: ConfigurationData, testresult: ConnectionTestResul
     const expected = dnsEnabled === ok;
     const expl: string[] = [];
     if (!expected) {
-        expl.push('DNS_RESPONSE_CACHED');
+        expl.push('DNS_RESPONSE_CACHED', 'SECURE_DNS_DOH', 'DNS_OVER_TLS_VPN');
     }
     return { ok, expected, expl };
 }
@@ -285,6 +285,9 @@ function connectionTest(): void {
             ui.domainblocker = combinedDomainBlockerResult(ui.adsdomain, ui.tracker);
             ui.webfiltering = combinedWebFilteringResult(ui.http, ui.https);
             checkResultsUi.value = ui;
+            if (!ui.dns.ok) {
+                showExplanations.value = { ...showExplanations.value, dns: true };
+            }
             checksStatus.value.resultsPresent = true;
             checksStatus.value.running = false;
         }, (error) => {

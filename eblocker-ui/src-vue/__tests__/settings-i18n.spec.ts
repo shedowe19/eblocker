@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createI18n, formatMessage, translateMessage } from '../shared/i18n';
-import { settingsMessages } from '../shared/i18n/locales';
+import { dashboardMessages, settingsMessages } from '../shared/i18n/locales';
 import SafeRichText from '../settings/components/SafeRichText.vue';
 import HelpIcon from '../settings/components/HelpIcon.vue';
 import HelpInline from '../settings/components/HelpInline.vue';
@@ -29,6 +29,8 @@ import { helpContent } from '../settings/helpContent';
 import { openSourceLicenseTables } from '../settings/openSourceLicensesData';
 import enSettings from '../../src/locale/lang-settings-en.json';
 import deSettings from '../../src/locale/lang-settings-de.json';
+import enDashboard from '../../src/locale/lang-dashboard-en.json';
+import deDashboard from '../../src/locale/lang-dashboard-de.json';
 import sharedEn from '../../src/locale/lang-shared-en.json';
 import sharedDe from '../../src/locale/lang-shared-de.json';
 
@@ -53,6 +55,9 @@ describe('Settings i18n, safe rich text and static content', () => {
         const sharedEnKeys = Object.keys(flattenKeys(sharedEn as Record<string, unknown>)).sort();
         const sharedDeKeys = Object.keys(flattenKeys(sharedDe as Record<string, unknown>)).sort();
         expect(sharedDeKeys).toEqual(sharedEnKeys);
+        const dashboardEnKeys = Object.keys(flattenKeys(enDashboard as Record<string, unknown>)).sort();
+        const dashboardDeKeys = Object.keys(flattenKeys(deDashboard as Record<string, unknown>)).sort();
+        expect(dashboardDeKeys).toEqual(dashboardEnKeys);
     });
 
     it('publishes matching 4.3.0 splash and message-center release-notes metadata', () => {
@@ -65,7 +70,7 @@ describe('Settings i18n, safe rich text and static content', () => {
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
             expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('CoreDNS 0.9-6');
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('CoreDNS 0.9-7');
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('<strong>');
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('$removeparam');
             expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('<strong>');
@@ -265,7 +270,12 @@ describe('Settings i18n, safe rich text and static content', () => {
         const de = createI18n(settingsMessages, 'de');
         expect(en.has('HELP_ICON.DNS.STATUS.OVERVIEW.P_SECURE_TEXT')).toBe(true);
         expect(de.has('HELP_ICON.DNS.STATUS.OVERVIEW.P_ENCRYPTED')).toBe(true);
+        expect(en.has('ADMINCONSOLE.DNS_STATUS.BYPASS_HINT')).toBe(true);
+        expect(de.has('ADMINCONSOLE.DNS_STATUS.BYPASS_HINT')).toBe(true);
         expect(de.t('ADMINCONSOLE.DNS_SERVER.LABEL_DOT')).toBe('DoT-Server');
+        const dashboard = createI18n(dashboardMessages, 'en');
+        expect(dashboard.has('CONNECTION_TEST.CARD.RESULT.EXPLANATION.SECURE_DNS_DOH')).toBe(true);
+        expect(dashboard.has('CONNECTION_TEST.CARD.RESULT.EXPLANATION.DNS_OVER_TLS_VPN')).toBe(true);
         expect(openSourceLicenseTables.java.length).toBeGreaterThan(50);
         expect(openSourceLicenseTables.ccpp.length).toBeGreaterThan(2);
         expect(openSourceLicenseTables.javascript.length).toBeGreaterThanOrEqual(1);

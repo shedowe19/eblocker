@@ -235,6 +235,83 @@ func (md *MockDatabase) Subscribe(ctx context.Context, channelName string) (<-ch
 	return md.channel, nil
 }
 
+var requiredDohBypassDomains = []string{
+	"cloudflare-dns.com",
+	"mozilla.cloudflare-dns.com",
+	"chrome.cloudflare-dns.com",
+	"dns.google",
+	"dns.google.com",
+	"dns.quad9.net",
+	"dns11.quad9.net",
+	"doh.opendns.com",
+	"dns.nextdns.io",
+	"doh.dns.sb",
+	"dns.adguard-dns.com",
+	"doh.cleanbrowsing.org",
+	"dns.mullvad.net",
+	"doh.dns0.eu",
+	"dns.dns0.eu",
+	"dns.comss.one",
+	"doh.mullvad.net",
+}
+
+// TestCorefileContainsDohCanaryAndProviderTemplates verifies that the shared
+// CoreDNS configuration suppresses the Firefox DoH canary domain and the
+// curated DoH/DoT provider domains for every query type and class before the
+// generic HTTPS/SVCB NODATA templates and the cache.
+func TestCorefileContainsDohCanaryAndProviderTemplates(t *testing.T) {
+	path := t.TempDir() + "/Corefile"
+	if err := writeCorefile(path, "hosts", getDefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	got := getContent(path)
+
+	canaryTemplate := "template ANY ANY use-application-dns.net {\n\t\trcode NXDOMAIN\n\t}"
+	if !strings.Contains(got, canaryTemplate) {
+		t.Errorf("missing DoH canary NXDOMAIN template in Corefile:\n%s", got)
+	}
+
+	var providerDomains []string
+	providerTemplateIndex := -1
+	for _, line := range strings.Split(got, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "template ANY ANY ") {
+			continue
+		}
+		fields := strings.Fields(trimmed)
+		if len(fields) < 5 || fields[len(fields)-1] != "{" {
+			t.Fatalf("unexpected template line: %q", line)
+		}
+		domains := fields[3 : len(fields)-1]
+		if slices.Contains(domains, "use-application-dns.net") {
+			continue
+		}
+		if providerTemplateIndex == -1 {
+			providerTemplateIndex = strings.Index(got, trimmed)
+		}
+		providerDomains = append(providerDomains, domains...)
+	}
+	for _, domain := range requiredDohBypassDomains {
+		if !slices.Contains(providerDomains, domain) {
+			t.Errorf("missing DoH/DoT provider domain %q in Corefile:\n%s", domain, got)
+		}
+	}
+	if strings.Count(got, "\t\trcode NXDOMAIN") != 2 {
+		t.Errorf("expected exactly two NXDOMAIN template blocks in Corefile:\n%s", got)
+	}
+
+	canaryIndex := strings.Index(got, "template ANY ANY use-application-dns.net")
+	httpsIndex := strings.Index(got, "template IN HTTPS")
+	svcbIndex := strings.Index(got, "template IN SVCB")
+	cacheIndex := strings.Index(got, "cache 30")
+	if canaryIndex < 0 || providerTemplateIndex < 0 || httpsIndex < 0 || svcbIndex < 0 || cacheIndex < 0 {
+		t.Fatalf("missing expected Corefile directives:\n%s", got)
+	}
+	if !(canaryIndex < httpsIndex && providerTemplateIndex < httpsIndex && httpsIndex < svcbIndex && svcbIndex < cacheIndex) {
+		t.Errorf("NXDOMAIN templates must precede HTTPS/SVCB templates and cache:\n%s", got)
+	}
+}
+
 // TestUpdateConfig starts with an unconnected database and verifies that
 // the default configuration is written.
 // Then the configuration is updated via the Redis channel "dns_config".

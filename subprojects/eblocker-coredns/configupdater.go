@@ -281,6 +281,46 @@ const (
 	secureDnsUpstreamPort = 5355 // CoreDNS forwards Unbound queries to the selected provider.
 )
 
+// dohCanaryDomain is Mozilla's DNS-over-HTTPS canary domain. Firefox disables
+// DoH when this domain resolves to NXDOMAIN.
+const dohCanaryDomain = "use-application-dns.net"
+
+// dohBypassDomains is a curated list of dedicated DoH/DoT bootstrap hostnames
+// (see eblocker/eblocker#133). CoreDNS template zones also match subdomains,
+// so a parent zone such as cloudflare-dns.com covers its provider endpoints.
+// Only add hostnames that are exclusively used for encrypted DNS bootstrap;
+// do not add general provider websites. Secure DNS upstreams configured in
+// eBlocker use IP-literal endpoints and are therefore not affected by these
+// client-facing NXDOMAIN templates.
+var dohBypassDomains = []string{
+	"cloudflare-dns.com",
+	"mozilla.cloudflare-dns.com",
+	"chrome.cloudflare-dns.com",
+	"one.one.one.one",
+	"dns.google",
+	"dns.google.com",
+	"dns.quad9.net",
+	"dns10.quad9.net",
+	"dns11.quad9.net",
+	"doh.opendns.com",
+	"dns.nextdns.io",
+	"doh.dns.sb",
+	"dot.dns.sb",
+	"doh.sb",
+	"dot.sb",
+	"dns.adguard-dns.com",
+	"dns.adguard.com",
+	"doh.cleanbrowsing.org",
+	"security-filter-dns.cleanbrowsing.org",
+	"family-filter-dns.cleanbrowsing.org",
+	"adult-filter-dns.cleanbrowsing.org",
+	"dns.mullvad.net",
+	"doh.mullvad.net",
+	"doh.dns0.eu",
+	"dns.dns0.eu",
+	"dns.comss.one",
+}
+
 // writeCorefile writes the CoreDNS configuration file.
 func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig) error {
 	secureUpstreams, secureName, err := secureDnsUpstreams(dnsConfig.SecureDns)
@@ -317,6 +357,8 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 	}
 	defer file.Close()
 	fmt.Fprintf(file, "(shared_config) {\n")
+	fmt.Fprintf(file, "\ttemplate ANY ANY %s {\n\t\trcode NXDOMAIN\n\t}\n", dohCanaryDomain)
+	fmt.Fprintf(file, "\ttemplate ANY ANY %s {\n\t\trcode NXDOMAIN\n\t}\n", strings.Join(dohBypassDomains, " "))
 	fmt.Fprintf(file, "\ttemplate IN HTTPS {\n\t\trcode NOERROR\n\t}\n")
 	fmt.Fprintf(file, "\ttemplate IN SVCB {\n\t\trcode NOERROR\n\t}\n")
 	fmt.Fprintf(file, "\tcache %d\n", cacheTTL)

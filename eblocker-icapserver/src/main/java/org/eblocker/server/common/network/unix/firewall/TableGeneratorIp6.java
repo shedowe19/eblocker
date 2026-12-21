@@ -172,6 +172,16 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         Chain output = filterTable.chain("OUTPUT").accept();
         output.rule(new Rule().icmpv6().icmpType(Rule.Icmp6Type.REDIRECT).drop());
 
+        // Reject client DNS-over-TLS/DoQ on port 853 to prevent bypassing the eBlocker DNS firewall.
+        // Only forwarded and input traffic from clients is filtered; eBlocker's own outgoing DoT/DoH
+        // traffic (OUTPUT, e.g. Secure DNS upstreams) remains allowed.
+        forward
+                .rule(new Rule().dot().rejectWithTcpReset())
+                .rule(new Rule().doq().reject());
+        input
+                .rule(new Rule().dot().rejectWithTcpReset())
+                .rule(new Rule().doq().reject());
+
         // Drop all traffic which has not been diverted to tor here
         ipAddressFilter.getTorDevicesIps()
                 .forEach(ip -> forward.rule(new Rule(standardInput).sourceIp(ip).reject()));

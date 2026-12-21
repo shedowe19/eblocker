@@ -152,6 +152,38 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
     }
 
     @Test
+    public void testDotAndDoqBlockedForClientsOnPort853() {
+        filterForward.setInput(standardInterface);
+        filterInput.setInput(standardInterface);
+        filterOutput.setOutput(standardInterface);
+
+        for (String client : List.of(enabledDevice, sslEnabledDevice, disabledDevice)) {
+            Assertions.assertEquals(Action.rejectWithTcpReset(), filterForward.tcpPacket(client, externalHost, 853));
+            Assertions.assertEquals(Action.reject(), filterForward.udpPacket(client, externalHost, 853));
+            Assertions.assertEquals(Action.rejectWithTcpReset(), filterInput.tcpPacket(client, eBlockerIp, 853));
+            Assertions.assertEquals(Action.reject(), filterInput.udpPacket(client, eBlockerIp, 853));
+        }
+
+        filterForward.setInput(mobileVpnInterface);
+        filterInput.setInput(mobileVpnInterface);
+        Assertions.assertEquals(Action.rejectWithTcpReset(), filterForward.tcpPacket(mobileVpnDevice, externalHost, 853));
+        Assertions.assertEquals(Action.reject(), filterForward.udpPacket(mobileVpnDevice, externalHost, 853));
+        Assertions.assertEquals(Action.rejectWithTcpReset(), filterInput.tcpPacket(mobileVpnDevice, mobileVpnIp, 853));
+        Assertions.assertEquals(Action.reject(), filterInput.udpPacket(mobileVpnDevice, mobileVpnIp, 853));
+
+        // eBlocker's own outgoing DoT/DoQ traffic (e.g. Secure DNS upstream) uses OUTPUT and remains allowed
+        Assertions.assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(eBlockerIp, externalHost, 853));
+        Assertions.assertEquals(Action.returnFromChain(), filterOutput.udpPacket(eBlockerIp, externalHost, 853));
+        Assertions.assertTrue(filterTable.chain("OUTPUT").getRules().stream()
+                .noneMatch(rule -> Integer.valueOf(853).equals(rule.getDestinationPort())));
+
+        // Other client traffic is not affected by the port 853 blocking rules
+        filterForward.setInput(standardInterface);
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.tcpPacket(enabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(enabledDevice, externalHost, 443));
+    }
+
+    @Test
     public void testParentalControlRedirect() {
         // Accessing the blocking IP on ports 80 and 443 redirects to 3003 and 3004:
         Assertions.assertEquals(Action.redirectTo(parentalControlRedirectIp, parentalControlRedirectHttpPort), natPre.tcpPacket(enabledDevice, parentalControlRedirectIp, 80));

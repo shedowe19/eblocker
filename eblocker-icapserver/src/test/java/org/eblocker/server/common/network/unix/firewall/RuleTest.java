@@ -136,6 +136,14 @@ public class RuleTest {
     }
 
     @Test
+    public void testDotAndDoqShortcuts() {
+        Assertions.assertEquals("-p tcp -m tcp --dport 853 -j REJECT --reject-with tcp-reset",
+                new Rule().dot().rejectWithTcpReset().toString());
+        Assertions.assertEquals("-p udp -m udp --dport 853 -j REJECT",
+                new Rule().doq().reject().toString());
+    }
+
+    @Test
     public void testMissingAction() {
         assertThrows(IllegalArgumentException.class, () -> {
             new Rule().http().toString();

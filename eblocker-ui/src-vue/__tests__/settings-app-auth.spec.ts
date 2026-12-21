@@ -221,7 +221,7 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         const highlightText = highlights.map((item) => item.text()).join('\n');
         expect(highlightText).toContain('DNSSEC validation');
         expect(highlightText).toContain('DoT and DoH upstreams with independent server lists');
-        expect(highlightText).toContain('CoreDNS 0.9-6 uses Unbound with a root trust anchor');
+        expect(highlightText).toContain('CoreDNS 0.9-7 uses Unbound with a root trust anchor');
         expect(highlightText).toContain('EasyList, uBO and AdGuard rules for network, cosmetic and scriptlet filtering');
         expect(highlightText).toContain('Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include');
         expect(highlightText).toContain('$removeparam');
@@ -254,7 +254,7 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(highlights.map((item) => item.find('strong').text())).toEqual(['Sicheres DNS:', 'Moderne Filter:', 'HTTPS und UI:']);
         const highlightText = highlights.map((item) => item.text()).join('\n');
         expect(highlightText).toContain('DNSSEC-Validierung sowie DoT- und DoH-Upstreams mit unabhängigen Serverlisten');
-        expect(highlightText).toContain('CoreDNS 0.9-6 nutzt Unbound mit Root-Trust-Anchor');
+        expect(highlightText).toContain('CoreDNS 0.9-7 nutzt Unbound mit Root-Trust-Anchor');
         expect(highlightText).toContain('EasyList-, uBO- und AdGuard-Regeln für Netzwerk-, Cosmetic- und Scriptlet-Filter');
         expect(highlightText).toContain('Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include');
         expect(highlightText).toContain('$removeparam');

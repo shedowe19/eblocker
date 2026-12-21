@@ -187,7 +187,7 @@ the final image.
    `RESOLVCONF=false`, disables the Debian `unbound-resolvconf.service` helper
    (and its `unbound.service.wants` symlink) so it cannot fail on first boot
    against the systemd-resolved `/sbin/resolvconf` compatibility symlink
-   (CoreDNS 0.9-6 postinst additionally masks the unit and writes
+   (CoreDNS 0.9-7 postinst additionally masks the unit and writes
    `/etc/default/unbound`),
    disables/purges `openssh-server`, removes
    `/etc/ssh`, `/root/.ssh` and `/home/eblocker`, deletes the `eblocker` build
@@ -261,12 +261,12 @@ secrets:
   APT host). icapserver reloads changed list resources through its periodic
   `FilterManager` (30 min), `MalwareFilterService` (15 min) and watched
   parental-control metadata/content filters.
-* **CoreDNS 0.9-6, secure DNS and TLS forwarder.** The image ships
-  `eblocker-coredns 0.9-6` with `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
+* **CoreDNS 0.9-7, secure DNS and TLS forwarder.** The image ships
+  `eblocker-coredns 0.9-7` with `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
   (validator on `127.0.0.1@5354`, upstream CoreDNS loopback `127.0.0.1@5355`,
   `val-permissive-mode: no`), `unbound`/`unbound-anchor`/`dns-root-data`
   installed, `unbound.service` enabled/active and the root trust anchor in
-  `/var/lib/unbound/root.key`. `eblocker-coredns 0.9-6` masks Debian's `unbound-resolvconf.service` helper
+  `/var/lib/unbound/root.key`. `eblocker-coredns 0.9-7` masks Debian's `unbound-resolvconf.service` helper
   and writes `RESOLVCONF=false` in `/etc/default/unbound`; the VM build
   finalization also disables/verifies it offline (`unbound-resolvconf` is
   masked/inactive, `Result=success`, no failed unit) because eBlocker manages

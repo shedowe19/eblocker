@@ -428,6 +428,33 @@ describe('Dashboard ConnectionTestService', () => {
         expect(results.patternBlockerTest.checkStatus).toBe('passed');
         expect(results.trackerDomainBlockerTest.checkStatus).toBe('failed');
     });
+
+    it('marks the DNS firewall test as failed for a redirect instead of 204', async () => {
+        const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
+            if (url === 'http://dnscheck.eblocker.org/api/check/route') {
+                return makeResponse({ status: 204 });
+            }
+            return makeResponse({ status: 301, statusText: 'Moved Permanently' });
+        });
+        const service = new ConnectionTestService(fetchFn);
+        expect(await service.makeDnsFirewallTestRequest()).toMatchObject({
+            checkType: 'dnsFirewallTest', checkStatus: 'passed'
+        });
+        expect(fetchFn).toHaveBeenCalledWith(
+            'http://dnscheck.eblocker.org/api/check/route',
+            expect.objectContaining({ method: 'GET', headers: { Accept: 'application/json' } })
+        );
+
+        const redirectedService = new ConnectionTestService(vi.fn(async () => makeResponse({
+            status: 301, statusText: 'Moved Permanently'
+        })));
+        const result = await redirectedService.makeDnsFirewallTestRequest();
+        expect(result).toMatchObject({
+            checkType: 'dnsFirewallTest',
+            checkStatus: 'failed',
+            checkDetails: { httpcode: 301, httpdesc: 'Moved Permanently' }
+        });
+    });
 });
 
 describe('Dashboard MessageService', () => {
