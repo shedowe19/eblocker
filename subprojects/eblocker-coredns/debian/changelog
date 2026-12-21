@@ -1,3 +1,14 @@
+eblocker-coredns (0.9-5) stable; urgency=medium
+
+  * Add configurable DNSSEC validation for plain DNS via local Unbound.
+  * Add DoT/DoH upstreams with independent ordered multi-server lists and
+    IPv4/IPv6 endpoints.
+  * Package loopback-only Unbound validator configuration and depend on
+    unbound, unbound-anchor and dns-root-data for the root trust anchor.
+  * Keep HTTPS/SVCB NODATA suppression from 0.9-4.
+
+ -- eBlocker Open Source <dev@eblocker.org>  Mon, 21 Dec 2026 13:20:00 +0100
+
 eblocker-coredns (0.9-4) stable; urgency=low
 
   * Suppress HTTPS/SVCB h3 advertisement to avoid HTTP/3 stalls.
