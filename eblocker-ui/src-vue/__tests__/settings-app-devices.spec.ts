@@ -304,6 +304,55 @@ describe('Settings Vue app - devices pages', () => {
         expect(wrapper!.find('.settings-devices-table').text()).not.toContain('Phone');
     });
 
+    it('sorts devices by column, exposes aria-sort and remembers sort state after returning from details', async () => {
+        const devices = makeDevices();
+        (devices[0] as Record<string, any>).lastSeen = 500;
+        (devices[1] as Record<string, any>).lastSeen = 100;
+        await start('#!/devices/list', baseDeviceRoutes(devices));
+        const rowTexts = () => wrapper!.findAll('.settings-devices-table tbody tr').map((row) => row.text());
+        const header = (label: string) => wrapper!.findAll('.settings-devices-table thead th')
+            .find((th) => th.text().includes(label))!;
+
+        expect(rowTexts()[0]).toContain('Laptop');
+        expect(rowTexts()[1]).toContain('Phone');
+        expect(header('Last Online').attributes('aria-sort')).toBe('none');
+
+        await header('Last Online').get('button').trigger('click');
+        await nextTick();
+        expect(header('Last Online').attributes('aria-sort')).toBe('ascending');
+        expect(rowTexts()[0]).toContain('Phone');
+        expect(rowTexts()[1]).toContain('Laptop');
+
+        await header('Last Online').get('button').trigger('click');
+        await nextTick();
+        expect(header('Last Online').attributes('aria-sort')).toBe('descending');
+        expect(rowTexts()[0]).toContain('Laptop');
+        expect(rowTexts()[1]).toContain('Phone');
+
+        await wrapper!.findAll('.settings-devices-table tbody tr')[0].trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe('#!/devices/details');
+        await wrapper!.get('.settings-details-nav button').trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe('#!/devices/list');
+        expect(header('Last Online').attributes('aria-sort')).toBe('descending');
+        expect(rowTexts()[0]).toContain('Laptop');
+        expect(rowTexts()[1]).toContain('Phone');
+
+        await header('Name').get('button').trigger('click');
+        await nextTick();
+        expect(header('Name').attributes('aria-sort')).toBe('ascending');
+        expect(header('Last Online').attributes('aria-sort')).toBe('none');
+        expect(rowTexts()[0]).toContain('Laptop');
+        expect(rowTexts()[1]).toContain('Phone');
+
+        await header('Name').get('button').trigger('click');
+        await nextTick();
+        expect(header('Name').attributes('aria-sort')).toBe('descending');
+        expect(rowTexts()[0]).toContain('Phone');
+        expect(rowTexts()[1]).toContain('Laptop');
+    });
+
     it('handles device details anonymization, cloaking and mobile configuration download securely', async () => {
         const devices = makeDevices();
         const createObjectURL = vi.fn(() => 'blob:ovpn');

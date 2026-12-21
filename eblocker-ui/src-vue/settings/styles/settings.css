@@ -525,6 +525,34 @@ body.eblocker-adminconsole {
     height: 22px;
 }
 
+.settings-sort-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+
+.settings-sort-button:hover {
+    color: var(--settings-orange);
+}
+
+.settings-sort-button:focus-visible {
+    outline: 2px solid var(--settings-orange);
+    outline-offset: 2px;
+}
+
+.settings-sort-indicator {
+    font-size: 0.72em;
+    line-height: 1;
+}
+
 .settings-icon-orange {
     filter: invert(37%) sepia(95%) saturate(2476%) hue-rotate(2deg) brightness(96%) contrast(96%);
 }

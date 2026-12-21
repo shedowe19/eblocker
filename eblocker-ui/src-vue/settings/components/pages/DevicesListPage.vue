@@ -6,7 +6,7 @@
 import { computed, inject, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { getIdFromParam } from '../../router';
-import { sortIpAddresses } from '../../services/utils';
+import type { DeviceListSortKey, DeviceListSortState } from '../../services/devices';
 import type { DeviceData, UserData } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
@@ -20,6 +20,34 @@ const editMode = ref(false);
 const sslEnabled = ref(false);
 const mobileEnabled = ref(false);
 const family = ctx.registration.hasProductKey('FAM');
+
+const SORT_KEYS: DeviceListSortKey[] = [
+    'sortingKeyIpAddress', 'name', 'tmpIsCurrentDevice', 'isOnline', 'lastSeen', 'tmpUser'
+];
+const DEFAULT_SORT_STATE: DeviceListSortState = {
+    orderKey: 'tmpIsCurrentDevice',
+    reverseOrder: false,
+    secondaryOrderKey: 'name'
+};
+
+function isSortKey(value: unknown): value is DeviceListSortKey {
+    return typeof value === 'string' && SORT_KEYS.indexOf(value as DeviceListSortKey) > -1;
+}
+
+function loadSortState(): DeviceListSortState {
+    const stored = ctx.device.getDeviceListSortState();
+    if (stored && isSortKey(stored.orderKey)
+        && (stored.secondaryOrderKey === undefined || isSortKey(stored.secondaryOrderKey))) {
+        return {
+            orderKey: stored.orderKey,
+            reverseOrder: stored.reverseOrder === true,
+            secondaryOrderKey: stored.secondaryOrderKey
+        };
+    }
+    return { ...DEFAULT_SORT_STATE };
+}
+
+const sortState = ref<DeviceListSortState>(loadSortState());
 
 const filteredDevices = computed(() => {
     const term = searchTerm.value.trim().toLowerCase();
@@ -42,16 +70,92 @@ function isDeletable(device: DeviceData): boolean {
     return !device.isEblocker && !device.isGateway && !device.isOnline;
 }
 
-function sortDevices(list: DeviceData[]): DeviceData[] {
-    return list.slice().sort((a, b) => {
-        if (a.tmpIsCurrentDevice !== b.tmpIsCurrentDevice) {
-            return (a.tmpIsCurrentDevice as number) - (b.tmpIsCurrentDevice as number);
+function sortValue(device: DeviceData, key: DeviceListSortKey): unknown {
+    switch (key) {
+        case 'sortingKeyIpAddress':
+            return device.sortingKeyIpAddress;
+        case 'name':
+            return device.name;
+        case 'tmpIsCurrentDevice':
+            return device.tmpIsCurrentDevice !== undefined ? device.tmpIsCurrentDevice : 1;
+        case 'isOnline':
+            return device.isOnline;
+        case 'lastSeen':
+            return device.lastSeen;
+        case 'tmpUser':
+            return device.tmpUser;
+        default:
+            return undefined;
+    }
+}
+
+function compareSortValues(aVal: unknown, bVal: unknown, reverse: boolean): number {
+    const aEmpty = aVal === undefined || aVal === null || aVal === '';
+    const bEmpty = bVal === undefined || bVal === null || bVal === '';
+    if (aEmpty || bEmpty) {
+        if (aEmpty && bEmpty) {
+            return 0;
         }
-        return String(a.displayName || '').localeCompare(String(b.displayName || ''));
+        return aEmpty ? 1 : -1;
+    }
+    let comparison: number;
+    if (typeof aVal === 'number' && typeof bVal === 'number') {
+        comparison = aVal - bVal;
+    } else if (typeof aVal === 'boolean' && typeof bVal === 'boolean') {
+        comparison = Number(aVal) - Number(bVal);
+    } else {
+        comparison = String(aVal).localeCompare(String(bVal));
+    }
+    return reverse ? -comparison : comparison;
+}
+
+function sortDevices(list: DeviceData[]): DeviceData[] {
+    const state = sortState.value;
+    return list.slice().sort((a, b) => {
+        let comparison = compareSortValues(sortValue(a, state.orderKey), sortValue(b, state.orderKey), state.reverseOrder);
+        if (comparison === 0 && state.secondaryOrderKey && state.secondaryOrderKey !== state.orderKey) {
+            comparison = compareSortValues(
+                sortValue(a, state.secondaryOrderKey),
+                sortValue(b, state.secondaryOrderKey),
+                false
+            );
+        }
+        if (comparison === 0) {
+            comparison = String(a.displayName || '').localeCompare(String(b.displayName || ''));
+        }
+        return comparison;
     });
 }
 
 const sortedDevices = computed(() => sortDevices(filteredDevices.value));
+
+function changeOrder(key: DeviceListSortKey): void {
+    const current = sortState.value;
+    if (current.orderKey === key) {
+        sortState.value = { ...current, reverseOrder: !current.reverseOrder };
+    } else {
+        sortState.value = {
+            orderKey: key,
+            reverseOrder: false,
+            secondaryOrderKey: current.orderKey
+        };
+    }
+    ctx.device.setDeviceListSortState(sortState.value);
+}
+
+function ariaSort(key: DeviceListSortKey): 'ascending' | 'descending' | 'none' {
+    if (sortState.value.orderKey !== key) {
+        return 'none';
+    }
+    return sortState.value.reverseOrder ? 'descending' : 'ascending';
+}
+
+function sortIndicator(key: DeviceListSortKey): string {
+    if (sortState.value.orderKey !== key) {
+        return '';
+    }
+    return sortState.value.reverseOrder ? '▼' : '▲';
+}
 
 async function getAll(reload: boolean = true): Promise<void> {
     loading.value = true;
@@ -211,12 +315,44 @@ onMounted(async () => {
                     <tr>
                         <th v-if="editMode" class="settings-col-check"></th>
                         <th aria-hidden="true"><img src="/img/icons/ic_computer_black.svg" alt="" class="settings-table-header-icon"></th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.IP') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.NAME') }}</th>
-                        <th aria-hidden="true"><img src="/img/icons/ic_star_rate_black.svg" alt="" class="settings-table-header-icon"></th>
-                        <th>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.STATUS') }}</th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.ONLINE') }}</th>
-                        <th v-if="family" class="hide-sm">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.USER_ASSIGN') }}</th>
+                        <th class="hide-sm" :aria-sort="ariaSort('sortingKeyIpAddress')">
+                            <button type="button" class="settings-sort-button" @click="changeOrder('sortingKeyIpAddress')">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.IP') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('sortingKeyIpAddress') }}</span>
+                            </button>
+                        </th>
+                        <th :aria-sort="ariaSort('name')">
+                            <button type="button" class="settings-sort-button" @click="changeOrder('name')">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.NAME') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('name') }}</span>
+                            </button>
+                        </th>
+                        <th :aria-sort="ariaSort('tmpIsCurrentDevice')">
+                            <button type="button" class="settings-sort-button" @click="changeOrder('tmpIsCurrentDevice')"
+                                    :title="i18n.t('ADMINCONSOLE.DEVICES_LIST.TOOLTIP.GO_TO_CURRENT')"
+                                    :aria-label="i18n.t('ADMINCONSOLE.DEVICES_LIST.TOOLTIP.GO_TO_CURRENT')">
+                                <img src="/img/icons/ic_star_rate_black.svg" alt="" class="settings-table-header-icon">
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('tmpIsCurrentDevice') }}</span>
+                            </button>
+                        </th>
+                        <th :aria-sort="ariaSort('isOnline')">
+                            <button type="button" class="settings-sort-button" @click="changeOrder('isOnline')">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.STATUS') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('isOnline') }}</span>
+                            </button>
+                        </th>
+                        <th class="hide-sm" :aria-sort="ariaSort('lastSeen')">
+                            <button type="button" class="settings-sort-button" @click="changeOrder('lastSeen')">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.ONLINE') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('lastSeen') }}</span>
+                            </button>
+                        </th>
+                        <th v-if="family" class="hide-sm" :aria-sort="ariaSort('tmpUser')">
+                            <button type="button" class="settings-sort-button" @click="changeOrder('tmpUser')">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.USER_ASSIGN') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('tmpUser') }}</span>
+                            </button>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>

@@ -33,8 +33,17 @@ const PATH_SCAN_DEV = PATH + '/scan';
 const PATH_AUTO_ENABLE_NEW_DEVICES = PATH + '/autoEnableNewDevices';
 const PATH_AUTO_ENABLE_NEW_DEVICES_AFTER_ACTIVATION = PATH + '/autoEnableNewDevicesAfterActivation';
 
+export type DeviceListSortKey = 'sortingKeyIpAddress' | 'name' | 'tmpIsCurrentDevice' | 'isOnline' | 'lastSeen' | 'tmpUser';
+
+export interface DeviceListSortState {
+    orderKey: DeviceListSortKey;
+    reverseOrder: boolean;
+    secondaryOrderKey?: DeviceListSortKey;
+}
+
 export class DeviceService {
     private devicesCache: Promise<ApiResponse<DeviceData[]>> | undefined;
+    private deviceListSortState: DeviceListSortState | undefined;
 
     constructor(
         private readonly api: AdminApiClient,
@@ -207,6 +216,14 @@ export class DeviceService {
             promises.push(this.update(device.id, device));
         });
         return Promise.all(promises);
+    }
+
+    getDeviceListSortState(): DeviceListSortState | undefined {
+        return this.deviceListSortState ? { ...this.deviceListSortState } : undefined;
+    }
+
+    setDeviceListSortState(state: DeviceListSortState): void {
+        this.deviceListSortState = { ...state };
     }
 
     sortByProperty<T extends Record<string, unknown>>(list: T[], property: string): T[] {
