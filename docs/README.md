@@ -16,8 +16,9 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.2.0 release
-  entries (modernization/security) and the historical 4.1.2 baseline note.
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the final 4.2.0
+  release/artifacts entries (modernization/security) and the historical 4.1.2
+  baseline note.
 * [eblocker-icapserver/readme.md](../eblocker-icapserver/readme.md) —
   backend module map, runtime, build/run notes.
 

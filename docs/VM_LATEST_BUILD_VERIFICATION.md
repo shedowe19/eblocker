@@ -1,146 +1,178 @@
-# eBlocker VM Latest Build Verification (`4.1.2.20261221033032`)
+# eBlocker VM Latest Build Verification (`4.2.0.20261221091835`)
 
-Date: 2026-12-21. This document summarizes build `4.1.2.20261221033032` with
-the hardening PRs and issue fixes since `4.1.2.20261220045224`, the multiarch
-release `v4.1.2`, the rebuilt distributable VM image, the VM 106 update
-verification and the completed fresh-overlay verification of the new VM image
-(**PASS**; evidence
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`).
+Date: 2026-12-21. This document summarizes release `v4.2.0` / build
+`4.2.0.20261221091835`, the changes since `4.1.2.20261221033032`, the rebuilt
+distributable VM image, the completed fresh-overlay verification of that image
+(**PASS**), the Pi 4 update and long-CN hardware verification, and the CI/APT
+release state.
 
 ## Build and artifacts
 
 | Item | Value |
 | --- | --- |
-| Main/backend/UI packages | `4.1.2.20261221033032` (icapserver, ui, baseconfig, certificate-validator) |
-| Lists package | `eblocker-lists 3.1.0~daily+20261221033125` |
+| Main/backend/UI packages | `4.2.0.20261221091835` (icapserver, ui, baseconfig, certificate-validator, `all`) |
+| Lists package | `eblocker-lists 3.1.0~daily+20261221033125` (`all`) |
 | External packages | `eblocker-squid 7.2-2` (amd64+arm64), `eblocker-squid-common 7.2-2` (`all`), `eblocker-coredns 0.9-4` (amd64+arm64), `eblocker-network-tools 2.4.4` (amd64+arm64) — 12 `.deb` release assets (6 `all` + 6 native) |
-| Git tag / release workflow | `v4.1.2`; multiarch release workflow automation commit `697f08cf` builds amd64+arm64 packages |
-| GitHub runs | `Verify` `50734446715` green; GitHub release `v4.1.2` updated with 12 `.deb` assets + `SHA256SUMS` |
-| APT repository | Signed multiarch repository `https://10.0.17.138/eblocker`: `binary-amd64` and `binary-arm64` with 9 packages each (`Architectures: amd64 arm64`); local CA, ZeroSSL `--resolve` and public endpoint returned HTTP 200 / `verify=0` before and after reboot |
-| VM image (qcow2) | `eblocker-vm-4.1.2.20261221033032-amd64.qcow2`, 1,335,164,928 B (1.24 GiB), SHA-256 `e78ab15b0d11fc4606f2abbbc6b5d3311152681897fe0894722d015c1c190f13` |
-| VM image (VDI) | `eblocker-vm-4.1.2.20261221033032-amd64.vdi`, 3,144,716,800 B (2.93 GiB), SHA-256 `cf7f5f6fc2e9a61817716e31eca32b7eb705c25103112f0f949b914d920a4f81` |
-| VM image (VMDK) | `eblocker-vm-4.1.2.20261221033032-amd64.vmdk`, 1,302,155,776 B (1.21 GiB), SHA-256 `568a28305307c9d70ef82736751360ee79b98c32935cee31807908027ddcfdc8` |
-| Related RPi image (same build) | `eblocker-rpi-4.1.2.20261221033032-arm64.img.xz`, 1,041,176,020 B (992.9 MiB), SHA-256 `078fae82b9faf5b7ad0d4548c634fc5a130e6586c751ecaa584e46f65fcc9509` (see [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)) |
+| Git tag / release | `v4.2.0` on source commit `0c852d6f`; GitHub release `v4.2.0` (latest) with 12 `.deb` assets + `SHA256SUMS` |
+| GitHub runs | `Verify` `50755170994` (`4a39bf9b`) green; `50768383300` (`0c852d6f`) green; `50773706677` (`b27e250b`) green |
+| APT repository | Signed multiarch repository `https://10.0.17.138/eblocker`: `binary-amd64` and `binary-arm64` with 9 packages each (`Architectures: amd64 arm64`), synchronized from release `v4.2.0`; local CA and ZeroSSL (`--resolve` + public) HTTP 200 / `verify=0` |
+| VM image (qcow2) | `eblocker-vm-4.2.0.20261221091835-amd64.qcow2`, 1,257,373,696 B (1.17 GiB), SHA-256 `1886b5c1bce9529180529b3ff674067a26cecc9816e1c43fdb4799ef7dbfc68b` |
+| VM image (VDI) | `eblocker-vm-4.2.0.20261221091835-amd64.vdi`, 2,933,953,024 B (2.73 GiB), SHA-256 `86b4fe49a4ae503726d65859a6a8d27af4669ea31e7e6e4b50471505ded0c386` |
+| VM image (VMDK) | `eblocker-vm-4.2.0.20261221091835-amd64.vmdk`, 1,224,573,952 B (1.14 GiB), SHA-256 `097cc273e2a6b6fab7743071b417257082b8ef811efa04136d9d9f6c1341b06f` |
+| Related RPi image (same build) | `eblocker-rpi-4.2.0.20261221091835-arm64.img.xz`, 1,034,918,956 B (987.0 MiB), SHA-256 `ed6025e3c630f44e96f81af695011453f3f89a9266337138d8a69cc14bc1d037` (see [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)) |
 
 Artifact checks: `sha256sum -c SHA256SUMS` and `qemu-img check` pass for all
 three VM formats; 9 GiB virtual disk, standalone images with no backing file.
 Artifacts are in `/var/lib/eblocker-vm/images/`; `artifacts/README.md` and
-`artifacts/SHA256SUMS` list the new VM images plus the RPi image (4 checksum
-lines). The previous `20261220045224` image is superseded and removed; only
-the base image (+ build helper), the latest build, `SHA256SUMS` and `rpi/` are
-kept in `/var/lib/eblocker-vm/images/`.
+`artifacts/SHA256SUMS` list the four current images (VM qcow2/VDI/VMDK + RPi).
+The previous `4.1.2` VM and RPi images (`4.1.2.20261221033032` and earlier)
+were removed; only the base image (+ build helper), the latest 4.2.0 build,
+`SHA256SUMS` and `rpi/` are kept in `/var/lib/eblocker-vm/images/`. The chat
+context folder holds copies of the 4.2.0 qcow2 and RPi image plus a matching
+2-line `SHA256SUMS` (`sha256sum -c` OK).
 
-Verification evidence: VM 106 update verification is in
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`;
-fresh-overlay verification (PASS) is in
-`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`.
+Verification evidence:
 
-## Changes included since `4.1.2.20261220045224`
+- Fresh overlay (PASS):
+  `/var/lib/eblocker-vm/evidence/new-build-4.2.0.20261221091835/fresh-overlay/REPORT.md`
+- Pi 4 hardware update (20/20 PASS):
+  `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221091835/REPORT.md`
+- RPi 4.2.0 image build/chroot/SSH-login test:
+  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835/REPORT.md`
 
-* **Hardening PRs #495–#516:** FatalErrorHandler/process-stream/queue/pubsub/
-  HTTP streaming robustness and watchdogs (#495, #497, #496, #498, #500, #503,
-  #504, #505), per-packet listener/error isolation (#499), disabled-device
-  isolation (#501), filter-list streaming/lifecycle hardening (#506), packaging
-  filter-cache invalidation (#510), certvalidator CRL cache bounds (#512),
-  blocked-counter stabilization and Chrome PNA (#513), blocked-subresource
-  `307 about:blank` handling and AutoTrustApp hardening (#516).
-* **Issue fixes and regression coverage:** #399 CoreDNS HTTPS/SVCB h3
-  advertisement suppression, #405 filter-list content polling removal and
-  bounded learning queue, #410 system parameters API/UI, #411 device-table sort
-  persistence, #414 custom DNS resolver reachability test, #445 unique custom
-  filter-list names (`409`), #104 custom-domain update with DNS firewall
-  disabled test, #393 26 KB/1 MB configuration backup upload limit tests.
+## Changes included since `4.1.2.20261221033032`
 
-## VM 106 update verification (78/78 checks)
-
-Source: `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`
-(`after/api-regression.json`). VM 106 (`eblocker-vm`, `10.0.17.90`) was updated
-from `4.1.2.20261220045224` / lists `3.1.0~daily+20261220045319` / CoreDNS
-`0.9-3` to build `4.1.2.20261221033032` / lists `3.1.0~daily+20261221033125` /
-CoreDNS `0.9-4`:
-
-| Area | Result |
-| --- | --- |
-| UI updater | **PASS** — `CHECK NOW` found 6 updates (4 app packages + lists + CoreDNS); `UPDATE NOW` → `START UPDATE` ran 03:52:43–03:52:58 UTC with one downtime event; final status `updatesAvailable=false`, `lastUpdateAttemptFailed=false`, `updateablePackages=[]`, `listsPacketVersion=20261221033125` |
-| Packages / services | **PASS** — all 9 package versions match the target build after update, reboot and final check; systemd running, 0 failed units, `icapserver`/`coredns` `NRestarts=0`, `ExecMainStatus=0`, startup complete; 0 OOM / failed-to-load / Redis-backup errors |
-| CoreDNS #399 | **PASS** — Corefile has `template IN HTTPS { rcode NOERROR }` and `template IN SVCB { rcode NOERROR }` before `cache 30`; host+guest `dig` for `example.com HTTPS/SVCB` returns `NOERROR` with 0 answers and no `alpn=h3`; normal `A` resolution works |
-| System parameters #410 | **PASS** — system-status parameters API returns CPU load/memory/swap/root disk/uptime/cores/arch/OS/kernel/hardware model; settings page cards/refresh/5 s polling (EN/DE) verified, polling stops on leave; VM `cpuTemperatureCelsius` is `n/a` as expected |
-| DNS test #414 | **PASS** — resolver test API valid `10.0.17.254`/`1.1.1.1` → reachable, `192.0.2.1` → timeout, invalid addresses → HTTP 400; UI validation/add/cancel flow leaves real DNS config unchanged |
-| Device sort #411, unique names #445 | **PASS** — sortable device headers with `aria-sort`, details/back keeps sort; builtin/duplicate/case-insensitive custom filter-list names return `409`, dialogs show errors and no test entries remain |
-| Blocked subresources #516 | **PASS** — HEAD/GET XHR/image/script → `307 about:blank` with `Cache-Control: no-store`, empty iframe/style/document/surrogate behavior correct; 10/10 before and after reboot |
-| Network/filtering | **PASS** — M1 4/4, D1 24/24, Pattern 14/14 before and after reboot; PnP DNS/HTTP/HTTPS, parental control (DNS/HTTP), pause/unpause and cookie-blocker checks restored cleanly |
-| UI / E2E | **PASS** — navigation 38/38 routes (pre/post reboot, 0 errors); license/update EN/DE and post-reboot status OK; E2E **20 pass / 1 skip / 0 fail** (skip is the documented `tv` epoch-0 legacy token case); UI assets match target debs |
-| Backup / APT | **PASS** — backup v7 export+verify before/after tests (true password 200 `warnings=[]`, wrong password 400 `invalid_password`, no import, `.eblcfg` removed); guest `apt-get update` exit 0, Squid parse OK, host Local-CA/ZeroSSL `200 verify=0` before/after reboot |
-| Reboot / persistence | **PASS** — QGA reboot, HTTP/HTTPS back after **27.0 s**; boot ID changed; packages/lists/CoreDNS/patterns/ipset 22,748/Redis/PubSub/logs/functions persisted |
-
-Known deviations from the VM 106 report (externally caused, no target change):
-the shared APT pool was refreshed by a parallel RPi build to a newer
-`eblocker-lists` (`20261221034812`), so the dist-upgrade simulation shows one
-lists upgrade while the target lists package `20261221033125` remains
-installed; Java heap is `-Xmx2000m` because the non-referenced legacy
-`peterlowe.txt` remains in `easylist`; OpenPhish rotated one sample URL. See
-the VM 106 report for the full deviation list and cleanup state.
+* **Release version 4.2.0 (commit `8df49b4f`):** reactor/module POMs, UI
+  `package.json`/`package-lock.json` and the `eblocker-lists` dependency on
+  `eblocker-icapserver` moved to `4.2.0`; CHANGELOG and current-version docs
+  updated. `eblocker-crypto` remains independent at local version `2.9.8`;
+  native packages remain `eblocker-coredns 0.9-4`, `eblocker-network-tools
+  2.4.4`, `eblocker-squid`/`-common 7.2-2`; `eblocker-lists` remains `3.1.0`.
+* **Updater conffile fix (commit `4a39bf9b`):**
+  `install-eblocker-updates.sh` runs `apt-get -y dist-upgrade` with
+  `-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold`,
+  preventing aborts at dpkg conffile prompts such as `initramfs.conf`;
+  regression test `tests/updater/test-install-eblocker-updates.sh`.
+* **Long-hostname HTTPS certificate fix (commit `0c852d6f`):**
+  `PKI.getSubjectDN` caps the subject commonName at the RFC 5280
+  `ub-common-name` limit of 64 characters (surrogate-pair-safe), while SAN
+  keeps the full hostname. `eblocker-crypto` stays `2.9.8`; regression tests
+  in `PKITest` and `GeneratingKeyManagerTest` cover 110-character CN/SAN and
+  long-SNI certificates. The packaged `eblocker-crypto-2.9.8.jar` matches the
+  patched local jar.
+* **Image build fixes (commit `b27e250b`):** RPi build disables
+  `update-initramfs` via `update_initramfs=no` during qemu-user chroot package
+  work and restores/verifies `update_initramfs=yes` with empty `conf.d` before
+  finalization; VM finalization stops `icapserver`/`certvalidator` and waits
+  until inactive before deleting keystore/JWT secrets, preventing recreation
+  of `jwt-signing.key`.
+* **4.2.0 packages and release:** app packages built as
+  `4.2.0.20261221091835`, release `v4.2.0` published with 12 `.deb` assets
+  and `SHA256SUMS`, and the signed multiarch APT repository synchronized.
+* Includes the earlier 4.2.0 modernization/hardening work: Jetty 12, Vue 3 +
+  Vite UI, local FAMLFT license, authenticated backups v6/v7, PRs #495–#516
+  (including #501 disabled-device isolation, #510 packaging filter-cache
+  invalidation, #512 certvalidator CRL bounds, #513 PNA/blocked counters,
+  #516 blocked-subresource `307 about:blank`) and issue fixes/tests #399,
+  #405, #410, #411, #414, #445, #104, #393.
 
 ## Fresh overlay verification (PASS)
 
-Evidence: `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/REPORT.md`
-(disposable overlay `ui-21033032`, 4096 MiB RAM, 2 vCPU, base image read-only,
-overlay/VM removed afterwards; base-xz unchanged). Result: **PASS**; all
-requested checks green with the notes/limits below.
+Evidence: `/var/lib/eblocker-vm/evidence/new-build-4.2.0.20261221091835/fresh-overlay/REPORT.md`
+(disposable overlay `ui-420-20261221`, 4096 MiB RAM, 2 vCPU, base image
+read-only, overlay/VM stopped and removed afterwards; base image hash
+unchanged; no secrets in evidence). Result: **PASS**.
 
 | Area | Result |
 | --- | --- |
-| First boot / packages / runtime | **21/21** first-boot checks and **20/20** post-reboot (`--allow-ssl-enabled`); app packages `4.1.2.20261221033032`, `eblocker-lists 3.1.0~daily+20261221033125`, CoreDNS `0.9-4`, Squid `7.2-2`, network-tools `2.4.4`; systemd `running`, **0 failed units**; Java `-Xmx1920m` + `FORK` + `ExitOnOutOfMemoryError`, no `peterlowe.txt`; `ipset malware` **22,748** entries; Redis subscribers **1/1/1**; no OOM/restarts (`NRestarts=0`, `ExecMainStatus=0`); root locked/no sshd/cloud-init/build user |
-| E2E / navigation / UI | E2E **21/21** before and after reboot (token epoch `0→1→2`), navigation **38/38** before/after reboot, blocked pages **12/12**, Controlbar Pause/Resume PASS; functional pages **6/6** including update page `No updates available` and lists version `2026-12-21-03-31-25`; license EN/DE and SafeRichText EN/DE PASS |
-| New features | **#399** HTTPS/SVCB `NOERROR`, 0 answers, no `alpn=h3`; **#410** system-parameters API+UI (polling stops on leave); **#411** `aria-sort`/persistence; **#414** reachable/timeout/HTTP 400; **#445** duplicate names `409`; **#516** blocked subresources **10/10**; **#513** PNA header present, `OPTIONS` returns `405 Allow: GET` |
-| Network / filters | Guest loopback `10.0.2.50/32` + Squid proxy `8080`: M1 **4/4**, D1 **24/24**, Pattern **14/14**, #516 **10/10** before and after reboot; PnP DNS **7/7**; Pause/Unpause **13/13**; no host routes via `10.0.17.90` |
-| Backup / APT / TLS | Backup v7 export/download/upload/verify before and after reboot PASS (no restore; `.eblcfg` deleted); guest `apt-get update` OK, all 9 packages `Installed == Candidate`, dist-upgrade simulation empty, `squid -k parse` OK; host Local-CA and ZeroSSL (`--resolve` + public) `200 verify=0` |
-| Real reboot / persistence | Boot ID `1bbc57a5…` → `c0b3f90e…`; QGA ready **23.3 s**, HTTP **79.1 s**, HTTPS **126.6 s**, systemd/core ready **127.0 s**; packages, lists, CoreDNS template, patterns, ipset, Redis, pub/sub, keys/SSL (`ssl/status=true`, keys identical), update status, UI/E2E and network checks persistent; 0 failed units/OOM/NRestarts |
+| First boot / packages / runtime | **21/21** first-boot checks pre-reboot and **20/20** post-reboot; app packages `4.2.0.20261221091835` (4), `eblocker-lists 3.1.0~daily+20261221033125`, CoreDNS `0.9-4`, Squid `7.2-2`, network-tools `2.4.4`, 402 installed packages; first-boot keystore unit `active/exited` pre (`ExecMainStatus=0`) and `inactive/dead` post (`ConditionResult=no`); systemd `running`, **0 failed units**; Java `-Xmx1920m` + `FORK` + `ExitOnOutOfMemoryError`; no `peterlowe.txt`; `ipset malware` **22,748** entries; Redis `lists-version=20261221033125`, subscribers **1/1/1**; no OOM/restarts (`NRestarts=0`, `ExecMainStatus=0`); root locked, no sshd/cloud-init/build user; 0 failed-to-load/missing-filter/malware/updates-failed/backup/OOM log errors; updater flags present and `eblocker-crypto-2.9.8.jar` (71,664 B, SHA-256 `be98ee59…8a59b`) present |
+| E2E / navigation / UI | E2E **21 pass / 0 fail / 0 skip** pre- and post-reboot (temporary token epoch cycle `0→1→2`); navigation **38/38** routes pre/post; blocked pages **12/12** pre/post; functional pages **6/6**; license/update EN+DE PASS (`projectVersion=4.2.0`, lists version `2026-12-21-03-31-25`, `No updates available`, API `updatesAvailable=false`, `updateablePackages=[]`); SafeRichText/HTML EN+DE PASS; Controlbar Pause/Resume PASS; new-feature UI #410/#411/#414/#445 PASS |
+| New features | **#399** CoreDNS HTTPS/SVCB `NOERROR`, 0 answers, no `alpn=h3`; **#410** system-parameters API/UI; **#411** device sort/aria-sort persistence; **#414** DNS resolver test reachable/timeout/HTTP 400; **#445** duplicate custom filter-list names `409`; **#516** blocked subresources **10/10** (`307 about:blank` etc.); **#513** PNA header present (`OPTIONS` returns `405 Allow: GET`) |
+| Network / filters | Guest loopback `10.0.2.50/32` + Squid proxy `8080`: M1 **4/4**, D1 **24/24**, Pattern **14/14**, #516 **10/10** pre/post; PnP DNS **7/7**; Pause/Unpause **13/13** (6 s re-engage wait); 0 host routes via `10.0.17.90` |
+| Backup / APT / TLS | Backup v7 export/download/upload/verify pre and post PASS (no restore; `.eblcfg` temp cleanup `2→0`); guest `apt-get update` OK, all 9 packages `Installed == Candidate`, dist-upgrade simulation empty, `squid -k parse` OK; host Local-CA and ZeroSSL (`--resolve` + public) HTTP 200 / `verify=0` |
+| Real reboot / persistence | Boot ID `0edf6d60…` → `3b0bb3b0…`; QGA ready **15.27 s**, HTTP 200 **31.05 s**, HTTPS 200 **138.77 s**, systemd/core ready **139.07 s**; packages, lists, CoreDNS template, patterns, ipset 22,748, Redis/PubSub, keys/SSL, update status, UI/E2E/navigation/blocked checks persisted; 0 failed units/OOM/NRestarts; host work dir/overlay removed |
 
-Notes/limits (see the report for details): early journal OOM probes had a
-`qemu-ga` self-match artifact, corrected kernel/icapserver OOM count is **0**;
-reboot timings are slower on the shared host with other VMs running; PnP
-HTTP/HTTPS was not representative via the explicit Squid proxy (real client
-routing over TAP/bridge was not covered); `OPTIONS /filter/badge/...` returns
-`405 Allow: GET`; back-to-back `CHECK NOW` hit the 60 s rate limit once.
-**Not covered:** real LAN/TAP/bridge client routing, UPnP/router, Mobile/VPN/Tor
-egress, cloud registration, destructive update installation, backup restore,
-password reset/factory reset/lifecycle, and ARM64/RPi execution (amd64 fresh
-overlay only; Pi 4 is separate). No secrets in evidence; overlay was stopped and
-deleted, base image hash unchanged.
+Notes/limits from the report: BPjM logs one benign INFO line (0 warnings/
+errors); E2E 21/21 required the in-memory epoch cycle; the 60 s update-check
+rate limit was respected; the OpenPhish probe uses the currently resolving
+`varkumo-beldari-cu20.pages.dev/`; PnP HTTP/HTTPS was checked representatively
+at DNS/Corefile level (DNS 7/7), while Pause traffic was fully checked via
+proxy; Pause re-engage wait is 6 s; `OPTIONS /filter/badge/...` returns `405
+Allow: GET`; reboot timings were measured on a shared host. **Not covered:**
+real LAN/TAP/bridge client routing, UPnP/router, Mobile/VPN/Tor egress, cloud
+registration, destructive update installation, backup restore, password
+reset/factory reset/lifecycle, and ARM64/RPi execution (fresh overlay is amd64
+only; Pi 4 is separate).
+
+## Pi 4 hardware update verification (20/20 PASS)
+
+Device: Raspberry Pi 4 Model B Rev. 1.4, `root@192.168.50.131`, hostname
+`eblocker`. Evidence:
+`/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221091835/REPORT.md`.
+
+| Area | Result |
+| --- | --- |
+| Update path | `4.1.2.20261221075437` → **`4.2.0.20261221091835`** (4 app packages: baseconfig, certificate-validator, icapserver, ui) via the eBlocker UI updater; automatic reboot; errors log 0 bytes; apt history shows only the 4 app upgrades; downtime 141.41 s; boot ID changed; kernel `6.12.119+rpt-rpi-v8`, lists `3.1.0~daily+20261221033125`, CoreDNS `0.9-4`, Squid `7.2-2`, network-tools `2.4.4`, OpenSSH `1:9.2p1-2+deb12u10` unchanged |
+| Verification | **20/20 checks PASS**: packages, updater fix (`--force-confdef/--force-confold`, script matches deb), status/APT (`projectVersion=4.2.0`, `updatesAvailable=false`, 0 dist-upgrade), systemd/Dienste (0 failed), logs, USB Ethernet (`eth0` r8152 `192.168.50.131/24`, `eth1` bcmgenet down), SSL/HTTPS active, CoreDNS/filters, UI/license/update EN+DE, navigation **38/38**, E2E **20 pass / 1 skip / 0 fail**, Backup v7, Cleanup |
+| Long-CN live test | On dynamic SNI listener `127.0.0.1:3004`: before update handshake failed with `IllegalArgumentException: commonName length 110 exceeds RFC 5280 ub-common-name (64)`; after update handshake OK (`OPENSSL_3004_RC=0`), subject CN **64 characters**, SAN contains the full 110-character hostname (`86aa28aa…c8dd.us-east-1…a2z.com`), 0 new `commonName` exceptions; static `127.0.0.1:3443` listener stayed stable |
+| Deviations | Transient Squid boot race after automatic reboot (`ssl_crt_validator helpers are crashing too rapidly`), recovered by systemd restart, final `active (running)`, `NRestarts=0`, `ExecStatus=0`, `squid -k parse` OK; temporary test device removed, baseline restored |
+
+The **4.2.0 RPi image itself** was built in Root-SSH mode and verified via
+build/in-chroot/offline checks plus a throwaway qemu-user chroot SSH login test
+(correct password accepted, wrong password rejected; no hardware boot of the
+new 4.2.0 image yet). The Pi 4 hardware boot above was done with the
+`4.1.2.20261221033032` image and then updated to 4.2.0; see
+[RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md).
+
+## VM 106 status
+
+Proxmox VM 106 (`eblocker-vm`, `10.0.17.90`) was **not** updated to 4.2.0 in
+this final batch; it last ran `4.1.2.20261221075437`. Historical VM 106
+verification for build `4.1.2.20261221033032` passed 78/78 checks (evidence
+`/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`);
+it is not a 4.2.0 verification result.
 
 ## Automated tests, CI and release
 
-* GitHub Actions `Verify` run `50734446715` is green.
-* GitHub release `v4.1.2` carries the multiarch asset set: 12 `.deb` files
-  (6 `all` + amd64/arm64 each for coredns `0.9-4`, network-tools `2.4.4`,
-  squid `7.2-2`) plus `SHA256SUMS`; the automated release workflow in
-  `.github/workflows/release.yml` builds both architectures (`697f08cf`).
-* `/var/lib/eblocker-apt/repo` publishes signed `binary-amd64` and
-  `binary-arm64` indexes with 9 packages each; `/var/lib/eblocker-vm/debs`
-  contains the 12 matching `.deb` files and `SHA256SUMS`.
-* The final Raspberry Pi image with Root/SSH + USB-Ethernet was built from the
-  same release state; see [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md) and
-  `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`.
+* GitHub `Verify` runs are green for the release chain: `50755170994`
+  (`4a39bf9b`), `50768383300` (`0c852d6f`) and `50773706677` (`b27e250b`).
+* GitHub release `v4.2.0` (latest) carries 12 `.deb` assets + `SHA256SUMS`;
+  the annotated tag `v4.2.0` resolves to source commit `0c852d6f`.
+* Signed APT repository `/var/lib/eblocker-apt/repo` publishes
+  `binary-amd64` and `binary-arm64` indexes with 9 packages each (`amd64
+  arm64`); `/var/lib/eblocker-vm/debs` holds the 12 matching `.deb` files and
+  `SHA256SUMS` (all hashes match the release assets).
+* Local 4.2.0 verification baselines: backend **2579 tests**, certificate
+  validator **81 tests**, UI **483 tests** in 36 files, `eblocker-crypto`
+  **56 tests** (including long-CN and >20 MB JSON crypto tests) and Playwright
+  E2E **21 tests**.
+* Final RPi image build for `4.2.0.20261221091835` (Root-SSH mode,
+  USB-Ethernet) and its chroot/SSH-login verification are documented in
+  [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md) and
+  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835/REPORT.md`.
 
 ## Notes and remaining limits
 
-* Fresh-overlay verification of the new VM image completed **PASS** (see
-  section above and `.../fresh-overlay/REPORT.md`); it covered first boot,
-  post-reboot persistence, UI/E2E, new features, proxy-path network/filter
-  checks, backup v7, APT/TLS and a real reboot. Real LAN/TAP/bridge routing,
-  UPnP, Mobile/VPN/Tor egress, cloud, destructive updates/restore/factory reset
-  and ARM64/RPi execution remain out of scope for this fresh-overlay run.
-* VM 106 verification covers update/reboot/packages/network/UI/E2E/backup/APT
-  (78/78 checks). The full 426-check lifecycle suite and the isolated
-  bridge/tap network namespace suite were last executed on build
+* Fresh-overlay verification covers first boot, post-reboot persistence,
+  UI/E2E, new features, proxy-path network/filter checks, backup v7, APT/TLS
+  and a real reboot; real LAN/TAP/bridge routing, UPnP/router, Mobile/VPN/Tor
+  egress, cloud registration, destructive update installation/restore/factory
+  reset and ARM64/RPi execution remain out of scope for that run (Pi 4 update
+  is separate).
+* VM 106 was not updated to 4.2.0; the full 426-check lifecycle suite and the
+  isolated bridge/tap network namespace suite were last executed on build
   `4.1.2.20261220014119` and were not re-run in their entirety for this
-  incremental build; related unit/integration tests, the VM 106 suite and the
-  fresh-overlay suite above passed.
+  incremental build; related unit/integration suites, the fresh-overlay suite
+  and the Pi 4 update suite passed.
 * Full public HaGeZi Multi PRO + TIF Mini pattern lists require **4 GB RAM**
-  (dynamic heap; VM 106 already has 4 GB).
+  (dynamic heap; fresh overlay used 4096 MiB).
 * The VM image remains factory-reset with no SSH server, no cloud-init, no
-  build user and root locked; the RPi image's optional root SSH mode is
-  separate and does not apply to the VM image. See the VM 106 report for
-  known environment states (for example host truststore without APT LAN CA,
-  requiring explicit `--cacert` for the local CA check).
+  build user and root locked; the RPi image's optional Root-SSH mode is
+  separate (enabled in the 4.2.0 image and verified via the throwaway chroot
+  SSH login test; Root-SSH also remained active on the Pi 4 hardware device
+  after its update). The new 4.2.0 RPi image has no hardware boot yet, and its
+  base OS remains un-updated (`EBLOCKER_RPI_APT_UPGRADE=none`, 209 available
+  base updates/0 eBlocker updates).
+* Pi 4 hardware note: one transient Squid boot race after the automatic reboot
+  recovered by systemd restart (final `active (running)`, `NRestarts=0`);
+  kernel and non-eBlocker packages stayed unchanged.
