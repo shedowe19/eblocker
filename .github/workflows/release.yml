@@ -1,7 +1,12 @@
 name: Release packages
 
-# Build all eBlocker Debian packages from source and attach them together with
-# SHA256SUMS to a GitHub release.
+# Build all eBlocker Debian packages from source for amd64 and arm64 and attach
+# them together with SHA256SUMS to a GitHub release:
+#   * app/lists packages and eblocker-squid-common are Architecture: all
+#   * eblocker-coredns is cross-built for amd64 and arm64 with Go on the host
+#   * amd64 network-tools/squid are built in a Debian 12 container
+#   * arm64 network-tools/squid are built in a Debian 12 arm64 qemu-user chroot
+#     via workflows/eblocker/build-external-arm64.sh
 #
 # Triggers:
 #   * push of a version tag v* (e.g. v4.1.2): builds and creates/updates the
@@ -78,7 +83,7 @@ jobs:
           retention-days: 7
 
   coredns:
-    name: Build eblocker-coredns
+    name: Build eblocker-coredns (amd64 + arm64)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -99,13 +104,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential debhelper dpkg-dev fakeroot
 
-      - name: Build eblocker-coredns package
+      - name: Build eblocker-coredns package (amd64)
         env:
+          ARCH: amd64
           EBLOCKER_EXTERNAL_PACKAGES: coredns
           EBLOCKER_DEB_OUTPUT_DIR: release-assets
         run: workflows/eblocker/build-external-packages.sh
 
-      - name: Upload eblocker-coredns package
+      - name: Clean eblocker-coredns build tree
+        run: make -C subprojects/eblocker-coredns clean
+
+      - name: Build eblocker-coredns package (arm64)
+        env:
+          ARCH: arm64
+          EBLOCKER_EXTERNAL_PACKAGES: coredns
+          EBLOCKER_DEB_OUTPUT_DIR: release-assets
+        run: workflows/eblocker/build-external-packages.sh
+
+      - name: Upload eblocker-coredns packages
         uses: actions/upload-artifact@v7
         with:
           name: release-coredns
@@ -162,12 +178,47 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  native-arm64:
+    name: Build arm64 network-tools and squid (Debian 12 qemu-user chroot)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install QEMU user emulation and Debian bootstrap tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binfmt-support ca-certificates curl debootstrap \
+            debian-archive-keyring fakeroot gpgv qemu-user-static
+
+      - name: Build arm64 network-tools and squid packages
+        env:
+          EBLOCKER_DEB_OUTPUT_DIR: release-assets
+        run: |
+          set -euo pipefail
+          sudo env EBLOCKER_DEB_OUTPUT_DIR="${EBLOCKER_DEB_OUTPUT_DIR}" \
+            workflows/eblocker/build-external-arm64.sh
+
+      - name: Upload arm64 native packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-native-arm64
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish release assets
     needs:
       - app
       - coredns
       - native
+      - native-arm64
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -177,35 +228,123 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: release-app
-          path: release-assets
+          path: downloaded-artifacts/release-app
 
-      - name: Download eblocker-coredns package
+      - name: Download eblocker-coredns packages
         uses: actions/download-artifact@v8
         with:
           name: release-coredns
-          path: release-assets
+          path: downloaded-artifacts/release-coredns
 
-      - name: Download native packages
+      - name: Download amd64 native packages
         uses: actions/download-artifact@v8
         with:
           name: release-native
-          path: release-assets
+          path: downloaded-artifacts/release-native
+
+      - name: Download arm64 native packages
+        uses: actions/download-artifact@v8
+        with:
+          name: release-native-arm64
+          path: downloaded-artifacts/release-native-arm64
 
       - name: Verify package set and create SHA256SUMS
         shell: bash
         run: |
           set -euo pipefail
+          rm -rf release-assets
+          mkdir -p release-assets
+
+          declare -A seen_filenames=()
+          declare -A seen_packages=()
+          for artifact in release-app release-coredns release-native release-native-arm64; do
+            artifact_dir="downloaded-artifacts/${artifact}"
+            if [[ ! -d "$artifact_dir" ]]; then
+              echo "::error::missing downloaded artifact ${artifact}"
+              exit 1
+            fi
+            shopt -s nullglob
+            files=("$artifact_dir"/*)
+            shopt -u nullglob
+            if ((${#files[@]} == 0)); then
+              echo "::error::artifact ${artifact} is empty"
+              exit 1
+            fi
+            for file in "${files[@]}"; do
+              name="$(basename "$file")"
+              if [[ ! -f "$file" ]]; then
+                echo "::error::unexpected non-file in artifact ${artifact}: ${name}"
+                exit 1
+              fi
+              if [[ "$name" != *.deb && "$name" != SHA256SUMS ]]; then
+                echo "::error::unexpected file ${name} in artifact ${artifact}"
+                exit 1
+              fi
+              if [[ -n "${seen_filenames["$name"]:-}" ]]; then
+                echo "::error::duplicate filename ${name} in artifacts ${seen_filenames["$name"]} and ${artifact}"
+                exit 1
+              fi
+              seen_filenames["$name"]="${artifact}"
+              if [[ "$name" == *.deb ]]; then
+                cp -- "$file" "release-assets/$name"
+              fi
+            done
+          done
           ls -l release-assets
+
+          check_one() {
+            local pattern="$1"
+            local -a matches=()
+            mapfile -t matches < <(compgen -G "$pattern" || true)
+            if ((${#matches[@]} != 1)); then
+              echo "::error::expected exactly one asset matching ${pattern}, found ${#matches[@]}"
+              exit 1
+            fi
+          }
+
           for prefix in \
             eblocker-baseconfig_ eblocker-certificate-validator_ \
             eblocker-icapserver_ eblocker-ui_ eblocker-lists_ \
-            eblocker-coredns_ eblocker-network-tools_ \
-            eblocker-squid_ eblocker-squid-common_; do
-            compgen -G "release-assets/${prefix}*.deb" >/dev/null || {
-              echo "::error::missing expected package matching ${prefix}*.deb"
-              exit 1
-            }
+            eblocker-squid-common_; do
+            check_one "release-assets/${prefix}*_all.deb"
           done
+          for prefix in \
+            eblocker-coredns_ eblocker-network-tools_ eblocker-squid_; do
+            check_one "release-assets/${prefix}*_amd64.deb"
+            check_one "release-assets/${prefix}*_arm64.deb"
+          done
+
+          mapfile -t debs < <(
+            find release-assets -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | sort
+          )
+          if ((${#debs[@]} != 12)); then
+            echo "::error::expected exactly 12 .deb assets, found ${#debs[@]}"
+            exit 1
+          fi
+
+          for deb in "${debs[@]}"; do
+            pkg="$(dpkg-deb -f "release-assets/${deb}" Package)"
+            version="$(dpkg-deb -f "release-assets/${deb}" Version)"
+            arch="$(dpkg-deb -f "release-assets/${deb}" Architecture)"
+            if [[ "${deb}" != "${pkg}_${version}_${arch}.deb" ]]; then
+              echo "::error::filename/control mismatch: ${deb} (Package=${pkg} Version=${version} Architecture=${arch})"
+              exit 1
+            fi
+            key="${pkg}/${arch}"
+            if [[ -n "${seen_packages["$key"]:-}" ]]; then
+              echo "::error::duplicate package/architecture ${key}: ${seen_packages["$key"]} and ${deb}"
+              exit 1
+            fi
+            seen_packages["$key"]="${deb}"
+          done
+
+          unexpected="$(find release-assets -mindepth 1 -maxdepth 1 \
+            ! -name '*.deb' ! -name 'SHA256SUMS' -printf '%f\n')"
+          if [[ -n "$unexpected" ]]; then
+            echo "::error::unexpected files in release-assets: ${unexpected}"
+            exit 1
+          fi
+
           cd release-assets
           rm -f SHA256SUMS
           sha256sum -- *.deb > SHA256SUMS

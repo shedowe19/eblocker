@@ -1,6 +1,6 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-19. The eBlocker monorepo is hosted as a private GitHub
+Date: 2026-12-21. The eBlocker monorepo is hosted as a private GitHub
 repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
@@ -25,7 +25,8 @@ are built from source first:
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
 | App packages (`4.1.2.<timestamp>`) | repository root | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
-| `eblocker-coredns`, `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` |
+| `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` |
+| `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` |
 
 Notes:
 
@@ -43,8 +44,12 @@ Notes:
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` is a static Go binary. The release
-  workflow builds them in a `debian:bookworm` container.
+  compatibility; `eblocker-coredns` is a static Go binary and is cross-built
+  for `amd64` and `arm64` on the host. The release workflow builds amd64
+  network-tools/squid in a `debian:bookworm` container and arm64
+  network-tools/squid in a temporary Debian 12 arm64 chroot via
+  `qemu-user`/binfmt_misc (`workflows/eblocker/build-external-arm64.sh`, run
+  on `ubuntu-latest`).
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
   manual/local list builds but requires the current `eblocker-icapserver:4.1.2`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
@@ -55,7 +60,7 @@ Notes:
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests), compiles `eblocker-lists` against the current icapserver, uploads test reports and app `.deb`s |
-| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds the four app packages, `eblocker-lists` with fresh lists, `eblocker-coredns`, `eblocker-network-tools`, `eblocker-squid` and `eblocker-squid-common`; creates `SHA256SUMS`; creates/updates a GitHub release |
+| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), and `eblocker-network-tools`/`eblocker-squid` for `amd64` (Debian 12 container) and `arm64` (Debian 12 qemu-user chroot); verifies 12 `.deb` assets, creates `SHA256SUMS`; creates/updates a GitHub release |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
 
 The former `deployPackage.yml` (which expected a manually published release
@@ -82,35 +87,94 @@ programmatic API).
 
 ### Release assets
 
-`release.yml` publishes these assets together with `SHA256SUMS` (in this
-repository state the workflow still builds the native packages for amd64
-only; arm64 package builds are a separate workflow follow-up):
+`release.yml` publishes these 12 packages together with `SHA256SUMS`:
 
 * `eblocker-baseconfig_4.1.2.<timestamp>_all.deb`
 * `eblocker-certificate-validator_4.1.2.<timestamp>_all.deb`
 * `eblocker-icapserver_4.1.2.<timestamp>_all.deb`
 * `eblocker-ui_4.1.2.<timestamp>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
-* `eblocker-coredns_0.9-4_amd64.deb`
-* `eblocker-network-tools_2.4.4_amd64.deb`
-* `eblocker-squid_7.2-2_amd64.deb`
 * `eblocker-squid-common_7.2-2_all.deb`
-
-The APT server/sync tooling is multiarch-ready (`all`, `amd64`, `arm64`) and
-supports same-named packages for both architectures in one release. Once the
-arm64 package build is added to the release workflow (separate task), the
-expected native counterparts are:
-
+* `eblocker-coredns_0.9-4_amd64.deb`
 * `eblocker-coredns_0.9-4_arm64.deb`
+* `eblocker-network-tools_2.4.4_amd64.deb`
 * `eblocker-network-tools_2.4.4_arm64.deb`
+* `eblocker-squid_7.2-2_amd64.deb`
 * `eblocker-squid_7.2-2_arm64.deb`
 
-The application packages and `eblocker-squid-common_7.2-2_all.deb` remain
-`Architecture: all` and are included in both `binary-amd64` and `binary-arm64`
-indexes.
+The jobs build the assets in parallel:
+
+* `app` builds the four application packages and `eblocker-lists`
+  (`Architecture: all`).
+* `coredns` sets up Go from `subprojects/eblocker-coredns/go.mod` and builds
+  `eblocker-coredns` for `amd64` and `arm64` on the host (`ARCH=amd64` and
+  `ARCH=arm64`, with `make clean` between runs).
+* `native` builds `eblocker-network-tools`, `eblocker-squid` and the single
+  `Architecture: all` `eblocker-squid-common` in a Debian 12
+  (`debian:bookworm`) container for `amd64`.
+* `native-arm64` runs `workflows/eblocker/build-external-arm64.sh` on
+  `ubuntu-latest`: it creates a temporary Debian 12 bookworm arm64 chroot
+  with `qemu-debootstrap` (mirror `ftp.de.debian.org`), mounts
+  `/proc`/`/sys`/`/dev`/`/dev/pts`, installs the Build-Depends via
+  `mk-build-deps`, builds `eblocker-network-tools` and `eblocker-squid` with
+  `dpkg-buildpackage -us -uc -b` under `qemu-user`/`binfmt_misc`, and copies
+  only the two `_arm64.deb` files (not `eblocker-squid-common_all.deb`, which
+  is already provided by `native`).
+
+The publish job downloads all four artifacts and enforces exactly one asset
+for each of the six `_all.deb` packages and for both the `_amd64.deb` and
+`_arm64.deb` variants of `eblocker-coredns`, `eblocker-network-tools` and
+`eblocker-squid` (12 `.deb` files total, no duplicate package/architecture
+pairs, canonical filename/control match, no unexpected files). It writes a
+fresh `SHA256SUMS` and uploads the combined bundle.
+
+The APT server/sync tooling is multiarch-ready (`all`, `amd64`, `arm64`) and
+supports same-named packages for both architectures in one release; the
+release workflow now publishes both variants. The application packages and
+`eblocker-squid-common_7.2-2_all.deb` remain `Architecture: all` and are
+included in both `binary-amd64` and `binary-arm64` indexes.
+
+Expected durations: `eblocker-coredns` takes under a minute per architecture
+and `eblocker-network-tools` well under a minute. `eblocker-squid` including
+its test suite took about 57 minutes on a 16-core host under `qemu-user`; on
+GitHub-hosted `ubuntu-latest` 4-core runners it is significantly slower, so
+the `native-arm64` job has `timeout-minutes: 360`. No GitHub Actions workflow
+run was triggered while adding this automation; the ARM64 build method and
+packages were verified locally beforehand.
 
 `lists-release.yml` publishes only `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 plus `SHA256SUMS`.
+
+### Building the arm64 native packages locally
+
+`workflows/eblocker/build-external-arm64.sh` is also usable directly. On a
+Debian/Ubuntu host install `qemu-user-static`, `binfmt-support`, `debootstrap`,
+`fakeroot`, `debian-archive-keyring`, `gpgv` and `curl`, then:
+
+```bash
+# verify prerequisites only (root, tools, Debian keyring, qemu-aarch64 binfmt)
+sudo workflows/eblocker/build-external-arm64.sh --check
+
+# build eblocker-network-tools and eblocker-squid arm64 into a staging dir
+sudo env EBLOCKER_DEB_OUTPUT_DIR=/tmp/eblocker-arm64-debs \
+  workflows/eblocker/build-external-arm64.sh
+
+# show options and environment variables
+workflows/eblocker/build-external-arm64.sh --help
+```
+
+The helper requires root for the temporary chroot mounts, creates the chroot
+under `$TMPDIR`, removes it on exit via a trap (set
+`EBLOCKER_ARM64_KEEP_WORK_DIR=1` to keep it for debugging), and validates
+`Package`/`Version`/`Architecture: arm64` and the canonical `.deb` filename
+before copying. It does not modify tracked repository files or host packages.
+The coredns arm64 package is built separately with Go:
+
+```bash
+ARCH=arm64 EBLOCKER_EXTERNAL_PACKAGES=coredns \
+  EBLOCKER_DEB_OUTPUT_DIR=/tmp/eblocker-arm64-debs \
+  workflows/eblocker/build-external-packages.sh
+```
 
 ### Triggering a release manually
 
@@ -131,11 +195,13 @@ gh workflow run lists-release.yml --repo shedowe19/eblocker
 
 Release packages use the Maven build timestamp (`4.1.2.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
-an existing release tag it currently deletes the old `*.deb`/`SHA256SUMS` assets
-from that release; once arm64 assets are added, the workflow must keep/upload
-both architecture variants and only avoid duplicate builds of the same
-`(package, architecture)` pair. GitHub normalizes the `~` in the lists package
-filename to `.` in release asset names (`3.1.0.daily+...`); `SHA256SUMS` still
+an existing release tag it deletes the old `*.deb`/`SHA256SUMS` assets from that
+release and uploads the complete new 12-package release set for both
+architectures together with `SHA256SUMS`. Each job builds each
+`(package, architecture)` pair once; `eblocker-squid-common` (`all`) is built
+only by the amd64 native job and is not duplicated by the arm64 job. GitHub
+normalizes the `~` in the lists package filename to `.` in release asset names
+(`3.1.0.daily+...`); `SHA256SUMS` still
 lists the canonical `3.1.0~daily+...` name and
 `tools/apt-server/sync-github-releases.sh` maps the asset back to the canonical
 filename before verification and publishing.

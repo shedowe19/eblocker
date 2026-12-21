@@ -8,7 +8,7 @@ inside this monorepo:
 | `workflows/proxmox/` | Proxmox VM deployment: `provision-vm.sh`, `configure-static-network.py`, `configure-guest-apt-lan.sh`, `configure-shieldpm-apt-lan.sh`, `qga-exec.py`, README |
 | `tools/vm/` | Distributable VM image builder (`build-vm-image.sh`, `eblocker-apt-lan-ca.crt`), verification VM helper `eblocker-vm.sh`, `upnp-lab.sh`, `visual-check.mjs` |
 | `tools/apt-server/` | Local signed APT server (`setup-server.sh`, `publish.sh`, `configure-client.sh`, `nginx.conf`), GitHub release sync (`sync-github-releases.sh`, `install-github-sync-cron.sh`), local list refresh (`refresh-eblocker-lists.sh`, `install-lists-cron.sh`) |
-| `workflows/eblocker/` | `build-dependencies.sh` (subprojects -> local Maven repo), `build-eblocker-packages.sh` (4 app packages + local APT publish), `build-external-packages.sh` (coredns/network-tools/squid) |
+| `workflows/eblocker/` | `build-dependencies.sh` (subprojects -> local Maven repo), `build-eblocker-packages.sh` (4 app packages + local APT publish), `build-external-packages.sh` (coredns/network-tools/squid), `build-external-arm64.sh` (arm64 network-tools/squid in a Debian 12 qemu-user chroot) |
 | `workflows/lists/` | `build-eblocker-lists-deb.sh` (fresh eblocker-lists package for CI/release) + notes |
 | `workflows/vm-image/` | VM image workflow notes; scripts are in `tools/vm/` |
 | `.github/workflows/` | GitHub Actions: `verify.yml`, `release.yml`, `lists-release.yml`, `codeql.yml`, `dependency-review.yml`, `osv-scanner.yml`; see `docs/GITHUB_ACTIONS.md` |
@@ -31,6 +31,10 @@ workflows/lists/build-eblocker-lists-deb.sh /tmp/eblocker-release-assets
 EBLOCKER_EXTERNAL_PACKAGES="coredns network-tools squid" \
   EBLOCKER_DEB_OUTPUT_DIR=/tmp/eblocker-release-assets \
   workflows/eblocker/build-external-packages.sh
+
+# arm64 network-tools/squid (Debian 12 qemu-user chroot; requires root)
+sudo env EBLOCKER_DEB_OUTPUT_DIR=/tmp/eblocker-release-arm64 \
+  workflows/eblocker/build-external-arm64.sh
 
 # GitHub release sync -> signed local APT repository (every 15 minutes)
 sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker \

@@ -134,6 +134,34 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   key outside the repo, container `eblocker-apt-server` on
   `127.0.0.1:18090`, gpgv-verified `InRelease`/`Release.gpg`, sha256-checked
   pool). `docs/APT_SERVER.md`.
+- **Multiarch release workflow (amd64 + arm64, 2026-12-21):**
+  `.github/workflows/release.yml` now builds and publishes native packages for
+  both architectures: the `coredns` job builds `eblocker-coredns` `amd64` and
+  `arm64` on the host (Go version from `subprojects/eblocker-coredns/go.mod`,
+  `make clean` between runs), the existing `native` job builds the amd64
+  `eblocker-network-tools`/`eblocker-squid` packages plus the single
+  `Architecture: all` `eblocker-squid-common` package in a Debian 12
+  container, and the new `native-arm64` job (timeout 360 minutes) runs
+  `workflows/eblocker/build-external-arm64.sh` on `ubuntu-latest` to build
+  arm64 `eblocker-network-tools` and `eblocker-squid` in a temporary Debian 12
+  bookworm arm64 chroot via `qemu-debootstrap`/`qemu-user`/`binfmt_misc`,
+  installing Build-Depends with `mk-build-deps` and copying only the `_arm64`
+  `.deb` files. The helper checks root/tools/keyring/binfmt, sets up
+  `policy-rc.d`, APT timeouts and `resolv.conf`, mounts
+  `/proc`/`/sys`/`/dev`/`/dev/pts`, uses a curl-backed wget shim for
+  debootstrap, cleans up the chroot via trap, supports `--help`/`--check` and
+  verifies `Package`/`Version`/`Architecture: arm64` and canonical filenames.
+  The publish job now waits for `native-arm64`, requires exactly 12 `.deb`
+  assets (six `_all` packages and both `amd64`/`arm64` variants of coredns,
+  network-tools and squid), rejects duplicate package/architecture pairs and
+  unexpected files, writes `SHA256SUMS` and publishes the combined amd64+arm64
+  release bundle (updating existing releases with the full set; no duplicate
+  `eblocker-squid-common`). `docs/GITHUB_ACTIONS.md`, `docs/APT_SERVER.md` and
+  `workflows/README.md` document the jobs, arm64 chroot method, expected Squid
+  duration/360-minute timeout and local helper usage. Verified locally with
+  `bash -n`, `shellcheck`, YAML parsing and helper `--help`/`--check`; no
+  GitHub Actions workflow run was triggered in this batch. The arm64 packages
+  themselves had already been built and verified locally before this batch.
 - **Raspberry Pi / ARM64 image build tooling (2026-12-21):**
   `tools/rpi/build-rpi-image.sh` builds a Raspberry Pi Imager compatible
   eBlocker image (`eblocker-rpi-<icapserver-version>-arm64.img.xz` +
@@ -153,7 +181,8 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   limits. Phase-1 mechanics were verified in the workspace; the final
   production image build awaits the real arm64 packages (including
   `eblocker-squid_7.2-2_arm64.deb`) and the multiarch APT arm64 index. The
-  GitHub release workflow arm64 package build is not changed in this batch.
+  GitHub release workflow arm64 package build was added in the follow-up
+  multiarch release workflow entry above.
 
 ### Changed
 
@@ -172,12 +201,11 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   writes state schema 2 with `architecture` per package (schema 1 is read
   backward-compatibly). `setup-server.sh` defaults to `amd64 arm64`;
   `install-github-sync-cron.sh` records `EBLOCKER_APT_ARCH` in the sync config.
-  Tests cover multiarch publish and sync. Target arm64 package versions for the
-  follow-up release-workflow build are `eblocker-coredns` `0.9-4`,
-  `eblocker-network-tools` `2.4.4`, `eblocker-squid` `7.2-2` (amd64 and arm64)
-  and `eblocker-squid-common` `7.2-2` plus the application packages as
-  `Architecture: all`; `.github/workflows/release.yml` arm64 package builds
-  are intentionally not changed in this batch.
+  Tests cover multiarch publish and sync. The follow-up release workflow builds
+  `eblocker-coredns` `0.9-4`, `eblocker-network-tools` `2.4.4`,
+  `eblocker-squid` `7.2-2` (amd64 and arm64) and `eblocker-squid-common`
+  `7.2-2` plus the application packages as `Architecture: all` (see the
+  multiarch release workflow entry above).
 - **Major dependency refresh (2026-12-19):** JUnit Jupiter `5.14.5 -> 6.1.3`,
   Jakarta `jaxb-impl` `2.3.9 -> 4.0.10`, Jakarta `jaxws-ri`
   `2.3.7 -> 4.0.5` with `javax.xml.ws.Holder -> jakarta.xml.ws.Holder` in

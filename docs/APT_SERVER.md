@@ -164,16 +164,20 @@ client can use the same repository. The application packages
 (`eblocker-baseconfig`, `eblocker-certificate-validator`, `eblocker-icapserver`,
 `eblocker-ui`) and `eblocker-squid-common` remain `Architecture: all`; native
 packages can be published per architecture. The package table above reflects that
-nine-package snapshot (amd64/all). The
-target arm64 package versions to be built by a separate build/release-workflow
-task are: `eblocker-coredns` `0.9-4`, `eblocker-network-tools` `2.4.4`,
-`eblocker-squid` `7.2-2` (amd64 and arm64 each) and `eblocker-squid-common`
-`7.2-2` (`all`). For example, `eblocker-coredns_0.9-4_amd64.deb` and
-`eblocker-coredns_0.9-4_arm64.deb` can coexist in `pool/main/`; the amd64 index
-lists the amd64 package, the arm64 index lists the arm64 package, and every
-`Architecture: all` package appears in both indexes. The GitHub release workflow
-itself still builds the native packages for amd64 only in this repository state;
-arm64 package builds in `.github/workflows/release.yml` follow separately.
+nine-package snapshot (amd64/all). The arm64 package versions built by
+`.github/workflows/release.yml` are: `eblocker-coredns` `0.9-4`,
+`eblocker-network-tools` `2.4.4`, `eblocker-squid` `7.2-2` (amd64 and arm64
+each) and `eblocker-squid-common` `7.2-2` (`all`). For example,
+`eblocker-coredns_0.9-4_amd64.deb` and `eblocker-coredns_0.9-4_arm64.deb` can
+coexist in `pool/main/`; the amd64 index lists the amd64 package, the arm64
+index lists the arm64 package, and every `Architecture: all` package appears in
+both indexes. The release workflow builds both architecture variants:
+`eblocker-coredns` is cross-built on the host, amd64
+`eblocker-network-tools`/`eblocker-squid` are built in a Debian 12 container,
+and arm64 `eblocker-network-tools`/`eblocker-squid` are built in a temporary
+Debian 12 arm64 `qemu-user` chroot via
+`workflows/eblocker/build-external-arm64.sh` (see
+`docs/GITHUB_ACTIONS.md`).
 
 ## Scripts
 
