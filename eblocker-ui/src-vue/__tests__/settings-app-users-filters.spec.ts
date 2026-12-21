@@ -374,10 +374,14 @@ describe('Settings Vue app - users, parental controls and filters', () => {
                 return { body: {} };
             }
         });
-        await start('#!/parentalcontrol/blacklists', routes);
+        const mock = await start('#!/parentalcontrol/blacklists', routes);
         expect(wrapper!.text()).toContain('Builtin Blacklist');
         expect(wrapper!.text()).toContain('Custom List');
         expect(wrapper!.text()).not.toContain('Allowed List');
+        await vi.advanceTimersByTimeAsync(3000);
+        await settleSettings();
+        expect(mock.requests.some((request) => request.url
+            === '/api/blockers/?type=DOMAIN&category=PARENTAL_CONTROL&includeContent=false')).toBe(true);
 
         await wrapper!.get('.settings-action-bar input[type="search"]').setValue('custom');
         await nextTick();
@@ -511,6 +515,10 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         expect(createRequest.body).toMatchObject({
             category: 'ADS', type: 'DOMAIN', providedByEblocker: false, content: 'x.com', format: 'DOMAINS'
         });
+        await vi.advanceTimersByTimeAsync(5000);
+        await settleSettings();
+        expect(mock.requests.some((request) => request.url
+            === '/api/blockers/?type=DOMAIN&category=ADS&includeContent=false')).toBe(true);
     });
 
     it('updates advanced filter settings and errors when saving fails', async () => {

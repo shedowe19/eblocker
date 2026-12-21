@@ -48,7 +48,8 @@ public class BlockerControllerImpl implements BlockerController {
         Predicate<Blocker> typePredicate = createPredicate(request.getHeader("type"), BlockerType::valueOf, Blocker::getType);
         Predicate<Blocker> categoryPredicate = createPredicate(request.getHeader("category"), Category::valueOf, Blocker::getCategory);
         Predicate<Blocker> filterTypePredicate = createPredicate(request.getHeader("filterType"), Function.identity(), Blocker::getFilterType);
-        return blockerService.getBlockers().stream()
+        boolean includeContent = !"false".equalsIgnoreCase(request.getHeader("includeContent"));
+        return blockerService.getBlockers(includeContent).stream()
                 .filter(typePredicate)
                 .filter(categoryPredicate)
                 .filter(filterTypePredicate)

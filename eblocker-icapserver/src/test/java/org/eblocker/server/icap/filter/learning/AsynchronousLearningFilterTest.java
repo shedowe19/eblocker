@@ -97,6 +97,28 @@ public class AsynchronousLearningFilterTest {
     }
 
     @Test
+    public void testLearningQueueIsBounded() {
+        java.util.concurrent.atomic.AtomicInteger learned = new java.util.concurrent.atomic.AtomicInteger();
+        AsynchronousLearningFilter learningFilter = new AsynchronousLearningFilter(true) {
+            @Override
+            public FilterResult learn(FilterResult result, TransactionContext context) {
+                learned.incrementAndGet();
+                return result;
+            }
+        };
+
+        for (int i = 0; i < AsynchronousLearningFilter.MAX_QUEUE_SIZE + 500; ++i) {
+            learningFilter.filter(aa);
+        }
+        learningFilter.run();
+        assertEquals(AsynchronousLearningFilter.MAX_QUEUE_SIZE, learned.get());
+
+        learningFilter.filter(bb);
+        learningFilter.run();
+        assertEquals(AsynchronousLearningFilter.MAX_QUEUE_SIZE + 1, learned.get());
+    }
+
+    @Test
     public void testConcurrentModificationException() throws InterruptedException {
         Holder<Integer> counter = new Holder<>(0);
         AsynchronousLearningFilter learningFilter = new AsynchronousLearningFilter(true) {

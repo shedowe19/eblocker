@@ -35,6 +35,10 @@ public class BlockerUtils {
     private static final Logger log = LoggerFactory.getLogger(BlockerUtils.class);
 
     static Blocker mapDefinition(ExternalDefinition definition, Long lastUpdate, boolean enabled) {
+        return mapDefinition(definition, lastUpdate, enabled, true);
+    }
+
+    static Blocker mapDefinition(ExternalDefinition definition, Long lastUpdate, boolean enabled, boolean includeContent) {
         return new Blocker(definition.getId(),
                 localizedMap(definition.getName()),
                 localizedMap(definition.getDescription()),
@@ -43,7 +47,7 @@ public class BlockerUtils {
                 lastUpdate,
                 false,
                 definition.getUrl(),
-                readContent(definition),
+                includeContent ? readContent(definition) : null,
                 definition.getFormat(),
                 null,
                 definition.getUpdateInterval(),

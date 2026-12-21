@@ -116,8 +116,18 @@ class BlockerControllerImplTest {
 
     @Test
     void getBlockersWithoutFiltersReturnsAll() {
-        when(blockerService.getBlockers()).thenReturn(Collections.emptyList());
+        when(blockerService.getBlockers(true)).thenReturn(Collections.emptyList());
 
         assertTrue(controller.getBlockers(request, response).isEmpty());
+        verify(blockerService).getBlockers(true);
+    }
+
+    @Test
+    void getBlockersCanOmitListContent() {
+        when(request.getHeader("includeContent")).thenReturn("false");
+        when(blockerService.getBlockers(false)).thenReturn(Collections.emptyList());
+
+        assertTrue(controller.getBlockers(request, response).isEmpty());
+        verify(blockerService).getBlockers(false);
     }
 }

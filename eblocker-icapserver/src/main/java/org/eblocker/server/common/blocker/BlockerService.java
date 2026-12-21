@@ -117,14 +117,23 @@ public class BlockerService {
      * @return list of blockers
      */
     public List<Blocker> getBlockers() {
+        return getBlockers(true);
+    }
+
+    /**
+     * Returns all Blockers, optionally omitting the content of user-defined lists.
+     * Omitting content avoids reading and serializing potentially large filter files
+     * for status polling requests.
+     */
+    public List<Blocker> getBlockers(boolean includeContent) {
         List<ExternalDefinition> definitions = dataSource.getAll(ExternalDefinition.class);
         Map<TypeId, ExternalDefinition> definitionByTypeId = definitions.stream()
                 .filter(definition -> definition.getReferenceId() != null)
                 .collect(Collectors.toMap(definition -> new TypeId(definition.getType(), definition.getReferenceId()), Function.identity()));
 
         List<Blocker> blockers = new ArrayList<>();
-        blockers.addAll(getPendingFilters(definitions));
-        blockers.addAll(domainBlockerService.getDomainFilters(definitionByTypeId));
+        blockers.addAll(getPendingFilters(definitions, includeContent));
+        blockers.addAll(domainBlockerService.getDomainFilters(definitionByTypeId, includeContent));
         blockers.addAll(patternBlockerService.getPatternFilters(definitionByTypeId));
         blockers.add(patternBlockerService.getMalwareUrlFilter());
         blockers.add(patternBlockerService.getContentFilter());
@@ -298,7 +307,7 @@ public class BlockerService {
             return;
         }
         String effectiveFilterType = filterType != null ? filterType : "blacklist";
-        boolean duplicate = getBlockers().stream()
+        boolean duplicate = getBlockers(false).stream()
                 .filter(existing -> existing.getCategory() == Category.PARENTAL_CONTROL)
                 .filter(existing -> effectiveFilterType.equals(existing.getFilterType() != null ? existing.getFilterType() : "blacklist"))
                 .filter(existing -> excludeId == null || !excludeId.equals(existing.getId()))
@@ -363,10 +372,10 @@ public class BlockerService {
         log.info("Updating {} blockers finished in {}ms", tasks.size(), elapsed);
     }
 
-    private List<Blocker> getPendingFilters(List<ExternalDefinition> externalDefinitions) {
+    private List<Blocker> getPendingFilters(List<ExternalDefinition> externalDefinitions, boolean includeContent) {
         return externalDefinitions.stream()
                 .filter(definition -> definition.getReferenceId() == null)
-                .map(definition -> BlockerUtils.mapDefinition(definition, null, true))
+                .map(definition -> BlockerUtils.mapDefinition(definition, null, true, includeContent))
                 .collect(Collectors.toList());
     }
 

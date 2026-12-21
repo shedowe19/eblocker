@@ -71,7 +71,7 @@ public class DomainBlockerService {
         if (metadata == null) {
             return null;
         }
-        return mapParentControlFilterMetadata(metadata, externalDefinition);
+        return mapParentControlFilterMetadata(metadata, externalDefinition, true);
     }
 
     Blocker enableDomainFilter(int id, ExternalDefinition definition, boolean enabled) {
@@ -84,9 +84,13 @@ public class DomainBlockerService {
     }
 
     List<Blocker> getDomainFilters(Map<TypeId, ExternalDefinition> definitionsByTypeReference) {
+        return getDomainFilters(definitionsByTypeReference, true);
+    }
+
+    List<Blocker> getDomainFilters(Map<TypeId, ExternalDefinition> definitionsByTypeReference, boolean includeContent) {
         return filterListsService.getParentalControlFilterMetaData()
                 .stream()
-                .map(m -> mapParentControlFilterMetadata(m, definitionsByTypeReference.get(new TypeId(Type.DOMAIN, m.getId()))))
+                .map(m -> mapParentControlFilterMetadata(m, definitionsByTypeReference.get(new TypeId(Type.DOMAIN, m.getId())), includeContent))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
     }
@@ -133,7 +137,7 @@ public class DomainBlockerService {
         filterListsService.updateFilterList(updatedData, metadata.getFilterType());
     }
 
-    private Blocker mapParentControlFilterMetadata(ParentalControlFilterMetaData metadata, ExternalDefinition definition) {
+    private Blocker mapParentControlFilterMetadata(ParentalControlFilterMetaData metadata, ExternalDefinition definition, boolean includeContent) {
         if (definition == null) {
             Category category = BlockerUtils.mapDomainFilterCategory(metadata.getCategory());
             if (category == null) {
@@ -156,7 +160,7 @@ public class DomainBlockerService {
                     metadata.getFilterType());
         }
 
-        return BlockerUtils.mapDefinition(definition, metadata.getDate().getTime(), !metadata.isDisabled());
+        return BlockerUtils.mapDefinition(definition, metadata.getDate().getTime(), !metadata.isDisabled(), includeContent);
     }
 
     private class DomainStreamSupplier implements Supplier<Stream<String>> {

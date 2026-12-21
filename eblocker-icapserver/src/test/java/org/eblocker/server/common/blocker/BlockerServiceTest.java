@@ -240,6 +240,15 @@ public class BlockerServiceTest {
     }
 
     @Test
+    public void testGetBlockersWithoutContentOmitsContent() {
+        List<Blocker> blockers = blockerService.getBlockers(false);
+        Map<String, Blocker> blockersByName = blockers.stream().collect(Collectors.toMap(b -> b.getName().get("en"), Function.identity()));
+        Assertions.assertEquals("test-6", blockersByName.get("test-6").getName().get("en"));
+        Assertions.assertNull(blockersByName.get("test-6").getContent());
+        Assertions.assertEquals("http://unit.test/domains-tracker", blockersByName.get("test-1").getUrl());
+    }
+
+    @Test
     public void testDisableBuiltinDomainBlocker() {
         // return value is not tested it as it would require mocking multiple calls and mutating state
         blockerService.updateBlocker(new Blocker(11, null, null, null, null, null, true, null, null, null, null, null, null, false, null));

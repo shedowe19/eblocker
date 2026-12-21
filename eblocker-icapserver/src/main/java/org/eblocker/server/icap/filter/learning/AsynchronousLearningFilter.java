@@ -28,13 +28,19 @@ import org.slf4j.LoggerFactory;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class AsynchronousLearningFilter extends LearningFilter implements Runnable {
     private static final Logger log = LoggerFactory.getLogger(AsynchronousLearningFilter.class);
 
     private static final String ASYNC_LEARNING_FILTER_DEF = "<<ASYNC-LEARNING-FILTER>>";
 
+    static final int MAX_QUEUE_SIZE = 10000;
+
     private final Queue<Entry> queue = new ConcurrentLinkedQueue<>();
+    private final AtomicInteger queueSize = new AtomicInteger();
+    private final AtomicLong droppedEntries = new AtomicLong();
 
     public AsynchronousLearningFilter(@JsonProperty("learnForAllDomains") Boolean learnForAllDomains) {
         super(ASYNC_LEARNING_FILTER_DEF, learnForAllDomains == null ? true : learnForAllDomains);
@@ -47,7 +53,17 @@ public class AsynchronousLearningFilter extends LearningFilter implements Runnab
     }
 
     protected FilterResult doLearn(FilterResult result, TransactionContext context) {
+        if (queueSize.incrementAndGet() > MAX_QUEUE_SIZE) {
+            queueSize.decrementAndGet();
+            long dropped = droppedEntries.incrementAndGet();
+            if (dropped == 1 || dropped % 1000 == 0) {
+                log.warn("Learning queue is full ({} entries), dropping transaction. Dropped entries so far: {} [{}]",
+                        MAX_QUEUE_SIZE, dropped, context);
+            }
+            return result;
+        }
         if (!queue.offer(new Entry(result, new ImmutableTransactionContext(context)))) {
+            queueSize.decrementAndGet();
             log.warn("Cannot add current transaction to learning queue of filter - continuing anyway. [{}]", context);
         }
         return result;
@@ -58,6 +74,7 @@ public class AsynchronousLearningFilter extends LearningFilter implements Runnab
         try {
             Entry entry;
             while ((entry = queue.poll()) != null) {
+                queueSize.decrementAndGet();
                 learn(entry.result, entry.context);
             }
         } catch (Exception e) {

@@ -93,7 +93,7 @@ function updateBlockerStatuses(): void {
     if (!blocker.type) {
         return;
     }
-    ctx.blockers.getBlockers(true, { params: { type: blocker.type, category: blocker.category } }).then((response) => {
+    ctx.blockers.getBlockers(true, { params: { type: blocker.type, category: blocker.category, includeContent: false } }).then((response) => {
         (response.data || []).forEach((updated) => {
             const item = filteredTableData.value.find((entry) => entry.id === updated.id);
             if (item) {

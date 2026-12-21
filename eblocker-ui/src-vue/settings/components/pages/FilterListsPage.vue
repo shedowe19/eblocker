@@ -73,7 +73,7 @@ function loadAllFilterLists(): void {
 }
 
 function updateStatus(): void {
-    ctx.blockers.getBlockers(true, { params: { type: 'DOMAIN', category: 'PARENTAL_CONTROL' } }).then((response) => {
+    ctx.blockers.getBlockers(true, { params: { type: 'DOMAIN', category: 'PARENTAL_CONTROL', includeContent: false } }).then((response) => {
         (response.data || []).forEach((blocker) => {
             if (blocker.url !== undefined) {
                 const item = tableData.value.find((entry) => entry.id === blocker.id);
