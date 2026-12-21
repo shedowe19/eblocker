@@ -67,6 +67,15 @@ No unreleased changes.
   release-notes links to GitHub release
   `https://github.com/shedowe19/eblocker/releases/tag/v4.3.0`; UI test
   expectations updated accordingly.
+- **Release CI acceleration (4.3.0):** the arm64 `eblocker-network-tools`/
+  `eblocker-squid` packages are now built natively on a GitHub
+  `ubuntu-24.04-arm` runner inside a Debian 12 container (matching the amd64
+  job; the `qemu-user` chroot script remains a local fallback), replacing the
+  hours-long emulated build. Compiled native `.deb` results are restored/saved
+  with `actions/cache@v6`, keyed by the hash of
+  `subprojects/eblocker-network-tools/**`, `subprojects/eblocker-squid/**`
+  and `workflows/eblocker/build-external-packages.sh`, so unchanged native
+  sources skip the build while any change triggers a fresh build with tests.
 
 ## [4.2.0] - 2026-12-21
 

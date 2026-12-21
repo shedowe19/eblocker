@@ -6,9 +6,9 @@ name: Release packages
 #     app job cross-builds both eblocker-tls-forwarder Go binaries and embeds
 #     them in eblocker-icapserver
 #   * eblocker-coredns is cross-built for amd64 and arm64 with Go on the host
-#   * amd64 network-tools/squid are built in a Debian 12 container
-#   * arm64 network-tools/squid are built in a Debian 12 arm64 qemu-user chroot
-#     via workflows/eblocker/build-external-arm64.sh
+#   * native network-tools/squid are built in Debian 12 containers (matrix):
+#     amd64 on ubuntu-latest, arm64 natively on ubuntu-24.04-arm (no qemu-user)
+#     with actions/cache@v6 restore/save of the compiled .deb results
 #
 # Triggers:
 #   * push of a version tag v* (e.g. v4.3.0): builds and creates/updates the
@@ -152,28 +152,47 @@ jobs:
           retention-days: 7
 
   native:
-    name: Build network-tools and squid (Debian 12)
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
+    name: Build ${{ matrix.arch }} network-tools and squid (Debian 12)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
     container:
       image: debian:bookworm
     env:
       DEBIAN_FRONTEND: noninteractive
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            artifact: release-native
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            artifact: release-native-arm64
     steps:
       # The debian:bookworm image has no git; actions/checkout needs it.
+      # zstd is used by actions/cache@v6.
       - name: Install git
         shell: bash
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git
+          apt-get install -y --no-install-recommends ca-certificates git zstd
 
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
+      - name: Restore native package cache
+        id: native-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: release-assets
+          key: native-debs-${{ matrix.arch }}-${{ hashFiles('subprojects/eblocker-network-tools/**', 'subprojects/eblocker-squid/**', 'workflows/eblocker/build-external-packages.sh') }}-v1
+
       - name: Install build dependencies
+        if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -186,112 +205,68 @@ jobs:
             --tool 'apt-get -y --no-install-recommends' debian/control
 
       - name: Build network-tools and squid packages
+        if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         env:
+          ARCH: ${{ matrix.arch }}
           EBLOCKER_EXTERNAL_PACKAGES: network-tools squid
           EBLOCKER_DEB_OUTPUT_DIR: release-assets
-        run: workflows/eblocker/build-external-packages.sh
+        run: |
+          set -euo pipefail
+          rm -rf release-assets
+          workflows/eblocker/build-external-packages.sh
+          if [[ "${ARCH}" == "arm64" ]]; then
+            # eblocker-squid-common is Architecture: all and comes from the
+            # amd64 matrix job; never cache or upload it from the arm64 job.
+            rm -f release-assets/eblocker-squid-common_*_all.deb
+          fi
+
+      - name: Verify native packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch="${{ matrix.arch }}"
+          shopt -s nullglob
+          network_tools=(release-assets/eblocker-network-tools_*_"${arch}".deb)
+          squid=(release-assets/eblocker-squid_*_"${arch}".deb)
+          if ((${#network_tools[@]} != 1 || ${#squid[@]} != 1)); then
+            echo "::error::expected one network-tools and one squid ${arch} .deb, found ${#network_tools[@]}/${#squid[@]}" >&2
+            exit 1
+          fi
+          expected=2
+          if [[ "${arch}" == "amd64" ]]; then
+            common=(release-assets/eblocker-squid-common_*_all.deb)
+            if ((${#common[@]} != 1)); then
+              echo "::error::expected one eblocker-squid-common all .deb for amd64, found ${#common[@]}" >&2
+              exit 1
+            fi
+            expected=3
+          elif compgen -G 'release-assets/eblocker-squid-common_*_all.deb' >/dev/null; then
+            echo "::error::eblocker-squid-common must not be present for ${arch}" >&2
+            exit 1
+          fi
+          count="$(find release-assets -maxdepth 1 -type f -name '*.deb' | wc -l)"
+          if [[ "${count}" -ne "${expected}" ]]; then
+            echo "::error::expected ${expected} native .deb files for ${arch}, found ${count}" >&2
+            exit 1
+          fi
+          if find release-assets -mindepth 1 -maxdepth 1 -type f ! -name '*.deb' -print -quit | grep -q .; then
+            echo "::error::unexpected non-.deb files in release-assets for ${arch}" >&2
+            exit 1
+          fi
+          ls -l release-assets
+
+      - name: Save native package cache
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: release-assets
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
 
       - name: Upload native packages
         uses: actions/upload-artifact@v7
         with:
-          name: release-native
-          path: release-assets/
-          if-no-files-found: error
-          retention-days: 7
-
-  native-arm64:
-    name: Build arm64 network-tools and squid (Debian 12 qemu-user chroot)
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Install QEMU user emulation and Debian bootstrap tools
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            binfmt-support ca-certificates curl debootstrap \
-            debian-archive-keyring fakeroot gpgv
-
-          # Ubuntu 26.04+ no longer ships a real qemu-user-static package; it is
-          # a virtual package provided by qemu-user-binfmt/qemu-user-binfmt-hwe.
-          # Older distros still have qemu-user-static, so prefer it and fall back
-          # to the explicit provider packages.
-          qemu_package=""
-          for candidate in qemu-user-static qemu-user-binfmt qemu-user-binfmt-hwe; do
-            policy="$(LC_ALL=C apt-cache policy "$candidate" 2>/dev/null || true)"
-            candidate_version="$(printf '%s\n' "$policy" | awk '/^[[:space:]]+Candidate:/ {print $2; exit}')"
-            if [[ -z "$candidate_version" || "$candidate_version" == "(none)" ]]; then
-              echo "QEMU user package ${candidate} has no installation candidate; trying next candidate"
-              continue
-            fi
-            echo "Installing QEMU user emulation package: ${candidate} (${candidate_version})"
-            if sudo apt-get install -y --no-install-recommends "$candidate"; then
-              qemu_package="$candidate"
-              break
-            fi
-            echo "::warning::Installing ${candidate} failed; trying next QEMU user package" >&2
-          done
-          if [[ -z "$qemu_package" ]]; then
-            echo "::error::Unable to install QEMU user emulation (tried qemu-user-static, qemu-user-binfmt, qemu-user-binfmt-hwe)" >&2
-            exit 1
-          fi
-          echo "Installed QEMU user emulation via ${qemu_package}"
-
-          if ! command -v qemu-aarch64-static >/dev/null 2>&1 && ! command -v qemu-aarch64 >/dev/null 2>&1; then
-            echo "::error::No qemu-aarch64/qemu-aarch64-static interpreter found after installing ${qemu_package}" >&2
-            exit 1
-          fi
-
-          # Make sure the arm64 binfmt handler is active before the build helper runs.
-          sudo modprobe binfmt_misc 2>/dev/null || true
-          if ! mountpoint -q /proc/sys/fs/binfmt_misc 2>/dev/null; then
-            sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
-          fi
-          if command -v update-binfmts >/dev/null 2>&1; then
-            sudo update-binfmts --enable qemu-aarch64 2>/dev/null || true
-          fi
-          sudo systemctl restart systemd-binfmt 2>/dev/null || true
-          handler=/proc/sys/fs/binfmt_misc/qemu-aarch64
-          if [[ ! -r "$handler" || "$(head -n 1 "$handler" 2>/dev/null || true)" != "enabled" ]]; then
-            for conf in /usr/lib/binfmt.d/qemu-aarch64.conf /usr/share/qemu/binfmt.d/qemu-aarch64.conf; do
-              [[ -r "$conf" ]] || continue
-              while IFS= read -r line; do
-                [[ -n "$line" && "$line" != \#* ]] || continue
-                printf '%s\n' "$line" | sudo tee /proc/sys/fs/binfmt_misc/register >/dev/null 2>&1 || true
-              done < "$conf"
-              if [[ -r "$handler" && "$(head -n 1 "$handler" 2>/dev/null || true)" == "enabled" ]]; then
-                break
-              fi
-            done
-          fi
-          if [[ ! -r "$handler" ]] || ! grep -qx 'enabled' "$handler"; then
-            echo "::error::qemu-aarch64 binfmt handler is not enabled after installing ${qemu_package}" >&2
-            exit 1
-          fi
-          interpreter="$(awk '/^interpreter / {print $2; exit}' "$handler")"
-          if [[ -z "$interpreter" || ! -x "$interpreter" ]]; then
-            echo "::error::qemu-aarch64 binfmt interpreter is missing or not executable: ${interpreter:-<none>}" >&2
-            exit 1
-          fi
-
-      - name: Build arm64 network-tools and squid packages
-        env:
-          EBLOCKER_DEB_OUTPUT_DIR: release-assets
-        run: |
-          set -euo pipefail
-          sudo env EBLOCKER_DEB_OUTPUT_DIR="${EBLOCKER_DEB_OUTPUT_DIR}" \
-            workflows/eblocker/build-external-arm64.sh
-
-      - name: Upload arm64 native packages
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-native-arm64
+          name: ${{ matrix.artifact }}
           path: release-assets/
           if-no-files-found: error
           retention-days: 7
@@ -302,7 +277,6 @@ jobs:
       - app
       - coredns
       - native
-      - native-arm64
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
