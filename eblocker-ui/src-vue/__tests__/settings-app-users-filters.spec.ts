@@ -337,12 +337,20 @@ describe('Settings Vue app - users, parental controls and filters', () => {
             {
                 id: 6, name: { en: 'Allowed List' }, description: { en: 'Allowed' }, category: 'PARENTAL_CONTROL',
                 filterType: 'whitelist', providedByEblocker: false, enabled: true, content: 'good.com', format: 'DOMAINS'
+            },
+            {
+                id: 8, name: { en: 'Second List' }, description: { en: 'Second' }, category: 'PARENTAL_CONTROL',
+                filterType: 'blacklist', providedByEblocker: false, enabled: true, content: 'second.example', format: 'DOMAINS'
             }
         ];
         const requests: Array<{ method: string; url: string; body: any }> = [];
         const routes = userRoutes(makeUsers(), makeProfiles(), makeDevices(), {
             'GET /api/adminconsole/userprofiles': { body: makeProfiles() },
             'GET /api/blockers/?type=DOMAIN&category=PARENTAL_CONTROL': () => ({ body: blockers }),
+            'GET /api/adminconsole/filterlists/unique?name=Renamed%20List&id=5&filterType=blacklist': { body: {} },
+            'GET /api/adminconsole/filterlists/unique?name=Second%20List&id=5&filterType=blacklist': { status: 409, body: 'conflict' },
+            'GET /api/adminconsole/filterlists/unique?name=Custom%20List&filterType=blacklist': { status: 409, body: 'conflict' },
+            'GET /api/adminconsole/filterlists/unique?name=My%20New%20List&filterType=blacklist': { body: {} },
             'POST /api/blockers/': (request: any) => {
                 requests.push({ method: 'POST', url: request.url, body: request.body });
                 const entry = { id: 7, ...request.body };
@@ -387,6 +395,11 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         expect(values).toHaveLength(4);
         await values[0].get('button').trigger('click');
         await nextTick();
+        await wrapper!.get('.settings-dialog input').setValue('Second List');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Input has already been used.');
+        expect(requests.some((request) => request.method === 'PUT' && request.url === '/api/blockers/5')).toBe(false);
         await wrapper!.get('.settings-dialog input').setValue('Renamed List');
         await wrapper!.get('.settings-dialog form').trigger('submit');
         await settleSettings();
@@ -422,9 +435,14 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         await wrapper!.findAll('.settings-action-bar button.eb-button-primary')[0].trigger('click');
         await nextTick();
         expect(wrapper!.find('.settings-dialog').text()).toContain('New Blacklist Category');
+        await wrapper!.findAll('.settings-dialog input[type="text"]')[0].setValue('Custom List');
+        await wrapper!.find('.settings-dialog textarea').setValue('blocked.example\nbad.example');
+        await wrapper!.find('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('The name is not unique');
+        expect(requests.some((request) => request.method === 'POST' && request.url === '/api/blockers/')).toBe(false);
         await wrapper!.findAll('.settings-dialog input[type="text"]')[0].setValue('My New List');
         await wrapper!.findAll('.settings-dialog input[type="text"]')[1].setValue('New description');
-        await wrapper!.get('.settings-dialog textarea').setValue('blocked.example\nbad.example');
         await wrapper!.find('.settings-dialog form').trigger('submit');
         await settleSettings();
         expect(requests.some((request) => request.method === 'POST' && request.url === '/api/blockers/'

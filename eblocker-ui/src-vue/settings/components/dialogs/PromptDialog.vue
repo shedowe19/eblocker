@@ -16,6 +16,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { ApiError } from '../../../shared/api/http';
 import type { DialogEntry } from '../../dialog';
 import DialogFrame from './DialogFrame.vue';
 import { useDialog } from './useDialog';
@@ -90,6 +91,13 @@ async function submit(): Promise<void> {
                 await p.okAction(value.value);
             } catch (e) {
                 ctx.logger.error('okAction failed ', e);
+                if (e instanceof ApiError && e.status === 409) {
+                    error.value = i18n.t('ADMINCONSOLE.DIALOG.EDIT.ERROR.VALUE_NOT_UNIQUE');
+                } else if (typeof e === 'string' && i18n.has(e)) {
+                    error.value = i18n.t(e);
+                } else {
+                    error.value = i18n.t('ADMINCONSOLE.DIALOG.EDIT.ERROR.SAVE_FAILED');
+                }
                 return;
             }
         }

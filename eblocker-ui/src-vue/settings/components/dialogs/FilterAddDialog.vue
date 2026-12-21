@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
+import { ApiError } from '../../../shared/api/http';
 import type { DialogEntry } from '../../dialog';
 import { BLOCKER_TYPE } from '../../services/filters';
 import DialogFrame from './DialogFrame.vue';
@@ -50,6 +51,14 @@ async function submit(): Promise<void> {
         error.value = i18n.t('ADMINCONSOLE.DIALOG.ADD_FILTERLIST.ERROR.URL_REQUIRED');
         return;
     }
+    if (ctx.filterService && typeof ctx.filterService.uniqueName === 'function') {
+        try {
+            await ctx.filterService.uniqueName(localizedName.value, undefined, filterType);
+        } catch (e) {
+            error.value = i18n.t('ADMINCONSOLE.DIALOG.ADD_FILTERLIST.ERROR.NAME_NOT_UNIQUE');
+            return;
+        }
+    }
     const isDownload = mode.value === 'DOWNLOAD_URL';
     const blocker = {
         name: { en: localizedName.value, de: localizedName.value },
@@ -69,7 +78,9 @@ async function submit(): Promise<void> {
         const response = await ctx.blockers.createBlocker(blocker);
         resolve(props.entry, response.data || blocker);
     } catch (e) {
-        error.value = i18n.t('ADMINCONSOLE.DIALOG.UPDATE_CUSTOM_BLOCKER_LIST.ERROR.SERVER_ERROR');
+        error.value = i18n.t(e instanceof ApiError && e.status === 409
+            ? 'ADMINCONSOLE.DIALOG.ADD_FILTERLIST.ERROR.NAME_NOT_UNIQUE'
+            : 'ADMINCONSOLE.DIALOG.UPDATE_CUSTOM_BLOCKER_LIST.ERROR.SERVER_ERROR');
     } finally {
         processing.value = false;
     }

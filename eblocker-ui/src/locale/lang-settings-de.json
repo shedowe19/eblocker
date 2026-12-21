@@ -957,6 +957,7 @@
                 },
                 "ERROR": {
                     "INVALID_FORMAT": "Ungültiges Format.",
+                    "SAVE_FAILED": "Die Änderung konnte nicht gespeichert werden.",
                     "VALUE_NOT_UNIQUE": "Diese Eingabe ist bereits vergeben.",
                     "VALUE_REQUIRED": "Bitte gib einen Wert an.",
                     "VALUE_TOO_LONG": "Die Eingabe ist zu lang.",

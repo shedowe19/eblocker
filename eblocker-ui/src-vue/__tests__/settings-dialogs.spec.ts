@@ -71,6 +71,10 @@ function makeHarnessContext(overrides: Record<string, unknown> = {}) {
             getFormatList: vi.fn(() => [{ key: 'EASYLIST' }, { key: 'DOMAINS' }]),
             createBlocker: vi.fn(async (blocker: Record<string, unknown>) => ({ data: { id: 9, ...blocker } }))
         },
+        filterService: {
+            uniqueName: vi.fn(async () => undefined),
+            invalidateCache: vi.fn()
+        },
         configBackup: makeBackupMocks(),
         network: {
             getDhcpLeaseTimes: vi.fn(() => ({ 600: '10 minutes', 1800: '30 minutes' })),
@@ -377,10 +381,23 @@ describe('Settings dialogs', () => {
         await okFails.wrapper.get('form').trigger('submit');
         await settle(5);
         expect(okFails.ctx.dialog.entries).toHaveLength(1);
+        expect(okFails.wrapper.text()).toContain('The change could not be saved.');
         expect(okFails.ctx.logger.error).toHaveBeenCalledWith('okAction failed ', expect.any(Error));
         okFails.ctx.dialog.cancelAll();
         await okFails.result;
         okFails.wrapper.unmount();
+
+        const okConflict = await openDialog('prompt', {
+            labelKey: 'ADMINCONSOLE.VPN_CONNECT.DETAILS.LABEL_NAME',
+            value: 'edit',
+            okAction: vi.fn(async () => { throw new ApiError(409, 'Conflict', 'Duplicate'); })
+        });
+        await okConflict.wrapper.get('form').trigger('submit');
+        await settle(5);
+        expect(okConflict.wrapper.text()).toContain('Input has already been used.');
+        okConflict.ctx.dialog.cancelAll();
+        await okConflict.result;
+        okConflict.wrapper.unmount();
 
         const short = await openDialog('prompt', {
             labelKey: 'ADMINCONSOLE.VPN_CONNECT.DETAILS.LABEL_NAME',
@@ -729,6 +746,21 @@ describe('Settings dialogs', () => {
         await settle(10);
         expect((await filterDownload.result).ok).toBe(true);
         filterDownload.wrapper.unmount();
+
+        const uniqueReject = vi.fn(async () => { throw new ApiError(409, 'Conflict', 'Duplicate'); });
+        const duplicateFilter = await openDialog('filterAdd', { module: {}, filterType: 'blacklist' }, {
+            filterService: { uniqueName: uniqueReject, invalidateCache: vi.fn() }
+        });
+        await duplicateFilter.wrapper.findAll('input[type="text"]')[0].setValue('Existing List');
+        await duplicateFilter.wrapper.get('textarea').setValue('a.com');
+        await duplicateFilter.wrapper.get('form').trigger('submit');
+        await settle(5);
+        expect(duplicateFilter.wrapper.text()).toContain('The name is not unique');
+        expect(uniqueReject).toHaveBeenCalledWith('Existing List', undefined, 'blacklist');
+        expect(duplicateFilter.ctx.blockers.createBlocker).not.toHaveBeenCalled();
+        duplicateFilter.ctx.dialog.cancelAll();
+        await duplicateFilter.result;
+        duplicateFilter.wrapper.unmount();
 
         const okAction = vi.fn(async (list: Record<string, any>) => ({ ...list, saved: true }));
         const blockerProps = {

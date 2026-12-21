@@ -25,6 +25,7 @@ import org.eblocker.server.common.data.parentalcontrol.ParentalControlFilterSumm
 import org.eblocker.server.common.malware.MalwareFilterService;
 import org.eblocker.server.common.util.FileUtils;
 import org.eblocker.server.http.service.ParentalControlFilterListsService;
+import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.icap.filter.FilterDefinitionFormat;
 import org.eblocker.server.icap.filter.FilterLearningMode;
 import org.eblocker.server.icap.filter.FilterManager;
@@ -45,6 +46,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -400,6 +402,73 @@ public class BlockerServiceTest {
         Assertions.assertEquals(Integer.valueOf(19), blocker.getId());
         Assertions.assertFalse(blocker.isEnabled());
         Mockito.verify(malwareFilterService).setEnabled(false);
+    }
+
+    @Test
+    public void testCreateParentalControlBlockerRejectsDuplicateName() {
+        ExternalDefinition existing = new ExternalDefinition(1007, "Family Filter", "desc", Category.PARENTAL_CONTROL, Type.DOMAIN, null, Format.DOMAINS, null, UpdateInterval.NEVER, UpdateStatus.NEW, null, blockerFiles.get(0).toString(), true, "blacklist");
+        List<ExternalDefinition> allDefinitions = new ArrayList<>(definitions);
+        allDefinitions.add(existing);
+        Mockito.when(dataSource.getAll(ExternalDefinition.class)).thenReturn(allDefinitions);
+        Blocker duplicate = new Blocker(null, map("en", "family filter", "de", "Family Filter"), null, BlockerType.DOMAIN,
+                Category.PARENTAL_CONTROL, null, false, null, "a.com", Format.DOMAINS, null, UpdateInterval.NEVER, null, true, "blacklist");
+
+        Assertions.assertThrows(ConflictException.class, () -> blockerService.createBlocker(duplicate));
+        Mockito.verify(dataSource, Mockito.never()).nextId(ExternalDefinition.class);
+    }
+
+    @Test
+    public void testCreateParentalControlWhitelistAndBlacklistNamesAreSeparated() {
+        ExternalDefinition existingBlacklist = new ExternalDefinition(1007, "Family Filter", "desc", Category.PARENTAL_CONTROL, Type.DOMAIN, null, Format.DOMAINS, null, UpdateInterval.NEVER, UpdateStatus.NEW, null, blockerFiles.get(0).toString(), true, "blacklist");
+        List<ExternalDefinition> allDefinitions = new ArrayList<>(definitions);
+        allDefinitions.add(existingBlacklist);
+        Mockito.when(dataSource.getAll(ExternalDefinition.class)).thenReturn(allDefinitions);
+        Blocker whitelist = new Blocker(null, map("en", "Family Filter", "de", "Family Filter"), null, BlockerType.DOMAIN,
+                Category.PARENTAL_CONTROL, null, false, null, "a.com", Format.DOMAINS, null, UpdateInterval.NEVER, null, true, "whitelist");
+
+        Blocker created = blockerService.createBlocker(whitelist);
+        Assertions.assertEquals(Integer.valueOf(1100), created.getId());
+
+        ExternalDefinition createdWhitelist = new ExternalDefinition(1100, "Family Filter", "desc", Category.PARENTAL_CONTROL, Type.DOMAIN, null, Format.DOMAINS, null, UpdateInterval.NEVER, UpdateStatus.NEW, null, blockerFiles.get(1).toString(), true, "whitelist");
+        allDefinitions.add(createdWhitelist);
+        Mockito.when(dataSource.getAll(ExternalDefinition.class)).thenReturn(allDefinitions);
+        Blocker duplicateWhitelist = new Blocker(null, map("en", "Family Filter", "de", "Family Filter"), null, BlockerType.DOMAIN,
+                Category.PARENTAL_CONTROL, null, false, null, "b.com", Format.DOMAINS, null, UpdateInterval.NEVER, null, true, "whitelist");
+
+        Assertions.assertThrows(ConflictException.class, () -> blockerService.createBlocker(duplicateWhitelist));
+    }
+
+    @Test
+    public void testUpdateParentalControlBlockerRejectsDuplicateNameAndAllowsOwnName() {
+        ExternalDefinition first = new ExternalDefinition(1007, "Family Filter", "desc", Category.PARENTAL_CONTROL, Type.DOMAIN, null, Format.DOMAINS, null, UpdateInterval.NEVER, UpdateStatus.NEW, null, blockerFiles.get(0).toString(), true, "blacklist");
+        ExternalDefinition second = new ExternalDefinition(1008, "Other Filter", "desc", Category.PARENTAL_CONTROL, Type.DOMAIN, null, Format.DOMAINS, null, UpdateInterval.NEVER, UpdateStatus.NEW, null, blockerFiles.get(1).toString(), true, "blacklist");
+        List<ExternalDefinition> allDefinitions = new ArrayList<>(definitions);
+        allDefinitions.add(first);
+        allDefinitions.add(second);
+        Mockito.when(dataSource.getAll(ExternalDefinition.class)).thenReturn(allDefinitions);
+        Mockito.when(dataSource.get(ExternalDefinition.class, 1007)).thenReturn(first);
+        Mockito.when(dataSource.get(ExternalDefinition.class, 1008)).thenReturn(second);
+
+        Blocker renameToDuplicate = new Blocker(1008, map("en", "Family Filter", "de", "Family Filter"), null, BlockerType.DOMAIN,
+                Category.PARENTAL_CONTROL, null, false, null, null, Format.DOMAINS, null, UpdateInterval.NEVER, null, true, "blacklist");
+        Assertions.assertThrows(ConflictException.class, () -> blockerService.updateBlocker(renameToDuplicate));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(ExternalDefinition.class), Mockito.eq(1008));
+
+        Blocker sameOwnName = new Blocker(1007, map("en", "Family Filter", "de", "Family Filter"), null, BlockerType.DOMAIN,
+                Category.PARENTAL_CONTROL, null, false, null, null, Format.DOMAINS, null, UpdateInterval.NEVER, null, true, "blacklist");
+        blockerService.updateBlocker(sameOwnName);
+        Mockito.verify(dataSource).save(first, 1007);
+    }
+
+    @Test
+    public void testNewDomainBlockerPassesFilterType() {
+        ParentalControlFilterSummaryData saved = new ParentalControlFilterSummaryData(123, null, null, null, null, null, false, false, null, null, null, null);
+        Mockito.when(filterListsService.createFilterList(Mockito.any(ParentalControlFilterSummaryData.class), Mockito.eq("whitelist"))).thenReturn(saved);
+
+        int id = domainBlockerService.newDomainBlocker(Category.PARENTAL_CONTROL, "Family Filter", "desc", Format.DOMAINS, "whitelist", blockerFiles.get(0));
+
+        Assertions.assertEquals(123, id);
+        Mockito.verify(filterListsService).createFilterList(Mockito.any(ParentalControlFilterSummaryData.class), Mockito.eq("whitelist"));
     }
 
     @Test

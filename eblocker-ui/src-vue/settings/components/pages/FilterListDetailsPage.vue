@@ -59,11 +59,13 @@ function editName(): void {
     if (!editable.value) {
         return;
     }
+    const listFilterType = list.filterType || (isWhitelist.value ? 'whitelist' : 'blacklist');
     ctx.dialogService.edit({
         labelKey: 'ADMINCONSOLE.' + prefix.value + '.DETAILS.LABEL_NAME',
         value: nameValue.value,
         maxLength: 50,
         minLength: 1,
+        uniqueCheck: (value: string) => ctx.filterService.uniqueName(value, list.id, listFilterType),
         okAction: async (value: string) => {
             list.name = { en: value, de: value };
             await saveUpdate();

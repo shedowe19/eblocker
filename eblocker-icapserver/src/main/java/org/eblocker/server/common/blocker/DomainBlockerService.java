@@ -107,7 +107,8 @@ public class DomainBlockerService {
                 description,
                 BlockerUtils.mapToDomainFilterCategory(category));
         data.setDomainsStreamSupplier(new DomainStreamSupplier(path, format));
-        ParentalControlFilterSummaryData savedData = filterListsService.createFilterList(data, "blacklist");
+        String effectiveFilterType = filterType != null ? filterType : "blacklist";
+        ParentalControlFilterSummaryData savedData = filterListsService.createFilterList(data, effectiveFilterType);
         return savedData.getId();
     }
 

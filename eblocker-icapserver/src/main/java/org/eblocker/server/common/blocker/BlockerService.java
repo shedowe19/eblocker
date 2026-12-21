@@ -23,6 +23,7 @@ import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
+import org.eblocker.server.http.web.exception.ConflictException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,11 +34,14 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Class for managing user-defined blockers. It also enables/disables built-in blockers.
@@ -150,6 +154,7 @@ public class BlockerService {
     }
 
     private Blocker createBlocker(Blocker blocker, boolean synchronously) {
+        validateParentalControlNameUnique(blocker.getName(), blocker.getCategory(), blocker.getFilterType(), null);
         int id = dataSource.nextId(ExternalDefinition.class);
 
         UpdateStatus updateStatus = UpdateStatus.NEW;
@@ -235,6 +240,10 @@ public class BlockerService {
             throw new UnsupportedOperationException("can not change blocker category");
         }
 
+        if (blocker.getName() != null) {
+            validateParentalControlNameUnique(blocker.getName(), definition.getCategory(), definition.getFilterType(), definition.getId());
+        }
+
         boolean needsUpdate = blocker.getFormat() != definition.getFormat() || blocker.getContent() != null || !Objects.equals(blocker.getUrl(), definition.getUrl());
         definition.setName(BlockerUtils.firstValue(blocker.getName()));
         definition.setDescription(BlockerUtils.firstValue(blocker.getDescription()));
@@ -273,6 +282,33 @@ public class BlockerService {
         }
 
         return patternBlockerService.enablePatternFilter(definition.getReferenceId(), definition, definition.isEnabled());
+    }
+
+    private void validateParentalControlNameUnique(Map<String, String> name, Category category, String filterType, Integer excludeId) {
+        if (category != Category.PARENTAL_CONTROL || name == null) {
+            return;
+        }
+        Set<String> normalizedNames = name.values().stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .map(value -> value.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        if (normalizedNames.isEmpty()) {
+            return;
+        }
+        String effectiveFilterType = filterType != null ? filterType : "blacklist";
+        boolean duplicate = getBlockers().stream()
+                .filter(existing -> existing.getCategory() == Category.PARENTAL_CONTROL)
+                .filter(existing -> effectiveFilterType.equals(existing.getFilterType() != null ? existing.getFilterType() : "blacklist"))
+                .filter(existing -> excludeId == null || !excludeId.equals(existing.getId()))
+                .flatMap(existing -> existing.getName() == null ? Stream.empty() : existing.getName().values().stream())
+                .filter(Objects::nonNull)
+                .map(value -> value.trim().toLowerCase(Locale.ROOT))
+                .anyMatch(normalizedNames::contains);
+        if (duplicate) {
+            throw new ConflictException("Name of filter list must be unique");
+        }
     }
 
     public void deleteBlocker(int id) {
