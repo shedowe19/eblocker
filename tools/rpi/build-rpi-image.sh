@@ -65,7 +65,7 @@ APT_KEYRING_LOCAL="${EBLOCKER_APT_KEYRING:-}"
 # package directories (the four eBlockers application packages must still
 # share one version). Set EBLOCKER_EXPECTED_VERSION to pin an exact release.
 EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION-}"
-EXPECTED_COREDNS_VERSION="${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-4}"
+EXPECTED_COREDNS_VERSION="${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-5}"
 EXPECTED_NETWORK_TOOLS_VERSION="${EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION-2.4.4}"
 EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION-7.2-2}"
 EXPECTED_SQUID_COMMON_VERSION="${EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.2-2}"
@@ -1230,6 +1230,17 @@ EOF
     grep -q 'Usage of' <<< "$tls_help" \
         || die "arm64 eblocker-tls-forwarder did not execute under qemu-user: $tls_help"
 
+    # eblocker-coredns 0.9-5 validates DNSSEC through the local Unbound
+    # validator. The image installs packages with --no-install-recommends, so
+    # verify the declared runtime dependencies and packaged Unbound config.
+    for dep in unbound unbound-anchor dns-root-data; do
+        chroot_run dpkg-query -W -f='${Status}' "$dep" 2>/dev/null | grep -q 'install ok installed' \
+            || die "missing eblocker-coredns DNSSEC dependency: $dep"
+    done
+    assert_file "$ROOT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" "CoreDNS DNSSEC Unbound config"
+    grep -Fq 'interface: 127.0.0.1@5354' "$ROOT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" \
+        || die "eblocker-dnssec.conf does not define the loopback DNSSEC validator on 127.0.0.1@5354"
+
     local lists_version redis_version lists_ts
     lists_version="$(chroot_run dpkg-query -W -f='${Version}' eblocker-lists)"
     echo "$lists_version" | grep -Eq "$EXPECTED_LISTS_PATTERN" || die "unexpected eblocker-lists version: $lists_version"
@@ -1408,7 +1419,7 @@ UNIT
     # Re-assert service enablement and disabled DHCP server.
     run_chroot_script 02-services <<'EOS'
 systemctl daemon-reload
-systemctl enable networking redis-server icapserver certvalidator squid eblocker-coredns \
+systemctl enable networking redis-server unbound icapserver certvalidator squid eblocker-coredns \
     eblocker-tls-forwarder arpread arpwrite eblocker-reset eblocker-network-config-import \
     eblocker-firstboot-keystore.service eblocker-lists-version.service \
     eblocker-usb-ethernet.service
@@ -1568,7 +1579,7 @@ find /opt/eblocker-icap/keys/mobile -mindepth 1 -delete 2>/dev/null || true
 # Ensure first-boot keystore, lists-version and USB Ethernet services are enabled.
 systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service eblocker-lists-version.service networking \
-    icapserver certvalidator squid eblocker-coredns eblocker-tls-forwarder arpread arpwrite eblocker-reset \
+    unbound icapserver certvalidator squid eblocker-coredns eblocker-tls-forwarder arpread arpwrite eblocker-reset \
     eblocker-network-config-import redis-server eblocker-usb-ethernet.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 
@@ -1987,8 +1998,9 @@ EOS
     grep -q 'ConditionPathExists=!/opt/eblocker-icap/keys/keystore-secrets.properties' "$ROOT/etc/systemd/system/eblocker-firstboot-keystore.service" || die "first-boot keystore condition missing"
     assert_file "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" "sync-lists-version script"
     [[ -x "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" ]] || die "sync-lists-version not executable"
+    assert_file "$ROOT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" "CoreDNS DNSSEC Unbound config"
     local unit d found_enabled
-    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
+    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service unbound.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
         if [[ -e "$ROOT/etc/systemd/system/$unit" && -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]]; then
             die "$unit is unexpectedly masked"
         fi

@@ -343,6 +343,25 @@ ss -lnt | grep -q '127\.0\.0\.1:3129'
 systemctl is-active eblocker-tls-forwarder
 EOS
 
+log "verifying eblocker-coredns DNSSEC dependencies, Unbound config and validator listener"
+vm_ssh 'sudo -n bash -s' <<'EOS'
+set -euo pipefail
+for dep in unbound unbound-anchor dns-root-data; do
+    dpkg-query -W -f='${Status}' "$dep" 2>/dev/null | grep -q 'install ok installed'
+done
+test -f /etc/unbound/unbound.conf.d/eblocker-dnssec.conf
+grep -Fq 'interface: 127.0.0.1@5354' /etc/unbound/unbound.conf.d/eblocker-dnssec.conf
+systemctl is-enabled unbound
+systemctl is-active unbound
+for _ in $(seq 1 20); do
+    if ss -lntu | grep -q '127\.0\.0\.1:5354'; then
+        break
+    fi
+    sleep 0.25
+done
+ss -lntu | grep -q '127\.0\.0\.1:5354'
+EOS
+
 log "verifying eblocker-lists package installation and list provisioning"
 vm_ssh 'sudo -n bash -s' <<'EOS'
 set -euo pipefail
@@ -523,6 +542,7 @@ UNIT
 systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service >/dev/null 2>&1 || true
 systemctl enable eblocker-tls-forwarder.service >/dev/null 2>&1 || true
+systemctl enable unbound.service >/dev/null 2>&1 || true
 
 # Keep Redis lists-version in sync with the installed eblocker-lists package
 # (factory reset clears Redis, and the package postinst only runs on install).
@@ -696,6 +716,10 @@ done
     || die "eblocker-tls-forwarder.service missing in finalized disk"
 [[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/eblocker-tls-forwarder.service" ]] \
     || die "eblocker-tls-forwarder.service is not enabled in finalized disk"
+[[ -f "$OFFLINE_MNT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" ]] \
+    || die "CoreDNS DNSSEC Unbound config missing in finalized disk"
+[[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/unbound.service" ]] \
+    || die "unbound.service is not enabled in finalized disk"
 sync
 cleanup_offline_mount
 
