@@ -67,7 +67,8 @@ Configuration is read from the environment and from optional KEY=VALUE files
   EBLOCKER_GITHUB_SYNC_LOCK         Lock file (default: \$EBLOCKER_APT_BASE/.github-sync.lock)
   EBLOCKER_GITHUB_SYNC_DRY_RUN      1 = download/verify/print plan only, no writes
   EBLOCKER_APT_BASE, EBLOCKER_APT_KEYS_DIR, EBLOCKER_APT_REPO_DIR, ... are
-  passed through to publish.sh (see publish.sh --help).
+  passed through to publish.sh (see publish.sh --help). EBLOCKER_APT_ARCH
+  defaults to "amd64 arm64" when not configured.
 EOF
 }
 
@@ -207,8 +208,14 @@ fi
 
 # Variables read from a config file are plain shell variables; export the
 # publish.sh settings explicitly so config-file values reach publish.sh too.
+# Publish amd64 and arm64 by default so multiarch repositories stay complete
+# even when no EBLOCKER_APT_ARCH override is configured.
+if [[ -z "${EBLOCKER_APT_ARCH:-}" ]]; then
+    EBLOCKER_APT_ARCH="amd64 arm64"
+fi
+export EBLOCKER_APT_ARCH
 export EBLOCKER_APT_BASE="$APT_BASE"
-for publish_var in EBLOCKER_APT_KEYS_DIR EBLOCKER_APT_REPO_DIR EBLOCKER_APT_SUITE EBLOCKER_APT_COMPONENT EBLOCKER_APT_ARCH EBLOCKER_APT_KEEP_OLD; do
+for publish_var in EBLOCKER_APT_KEYS_DIR EBLOCKER_APT_REPO_DIR EBLOCKER_APT_SUITE EBLOCKER_APT_COMPONENT EBLOCKER_APT_KEEP_OLD; do
     if declare -p "$publish_var" >/dev/null 2>&1; then
         export "${publish_var?}"
     fi
@@ -342,7 +349,7 @@ if not isinstance(assets, list):
     fail("release JSON has no assets list")
 
 name_re = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+~:_-]*$")
-deb_re = re.compile(r"^(?P<pkg>[a-z0-9][a-z0-9+.-]+)_(?P<version>[^_/\\\s]+)_(?P<arch>all|amd64)\.deb$")
+deb_re = re.compile(r"^(?P<pkg>[a-z0-9][a-z0-9+.-]+)_(?P<version>[^_/\\\s]+)_(?P<arch>all|amd64|arm64)\.deb$")
 
 shas = []
 debs = []
@@ -384,11 +391,12 @@ if len(shas) > 1:
 if not debs:
     fail(f"release {tag} contains no .deb assets")
 
-packages = set()
+package_architectures = set()
 for row in debs:
-    if row[3] in packages:
-        fail(f"release {tag} contains multiple .deb assets for package {row[3]}")
-    packages.add(row[3])
+    key = (row[3], row[5])
+    if key in package_architectures:
+        fail(f"release {tag} contains multiple .deb assets for package {row[3]} architecture {row[5]}")
+    package_architectures.add(key)
 debs.sort(key=lambda row: row[1])
 
 with open(tag_path, "w", encoding="utf-8") as out:
@@ -459,6 +467,9 @@ except (OSError, ValueError):
     result(False, "no valid sync state")
 if not isinstance(state, dict):
     result(False, "invalid sync state")
+schema_version = state.get("schema_version", 1)
+if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version not in (1, 2):
+    result(False, f"unsupported sync state schema: {schema_version!r}")
 if state.get("repository") != repo:
     result(False, "repository differs from state")
 with open(tag_path, encoding="utf-8") as fh:
@@ -505,17 +516,47 @@ sha_entry = assets.get(sha_name)
 if not isinstance(sha_entry, dict) or sha_entry.get("sha256") != sha_asset_sha256:
     result(False, "SHA256SUMS asset content changed")
 
+expected_by_asset = {}
+for row in deb_rows:
+    if len(row) != 6:
+        result(False, "invalid package manifest")
+    _asset_id, asset_name, _url, pkg, _version, arch = row
+    if asset_name in expected_by_asset:
+        result(False, f"duplicate package manifest entry for {asset_name}")
+    expected_by_asset[asset_name] = {
+        "package": pkg,
+        "architecture": arch,
+    }
+
 packages = state.get("packages")
-if not isinstance(packages, dict) or len(packages) != len(deb_rows):
+if not isinstance(packages, dict) or len(packages) != len(expected_by_asset):
     result(False, "invalid state packages")
 mapped_assets = set()
 for canonical, pkg_entry in packages.items():
     if not isinstance(pkg_entry, dict):
         result(False, f"invalid package state for {canonical}")
+    pkg = pkg_entry.get("package")
+    version = pkg_entry.get("version")
+    arch = pkg_entry.get("architecture")
     asset_name = pkg_entry.get("asset")
-    if not isinstance(asset_name, str) or asset_name not in deb_asset_names:
+    if (not isinstance(pkg, str) or not pkg
+            or not isinstance(version, str) or not version
+            or arch not in ("all", "amd64", "arm64")):
+        result(False, f"invalid package metadata for {canonical}")
+    expected_canonical = f"{pkg}_{version}_{arch}.deb"
+    if canonical != expected_canonical:
+        result(False, f"canonical package name differs from state metadata: {canonical}")
+    if not isinstance(asset_name, str) or asset_name not in expected_by_asset:
         result(False, f"invalid asset mapping for {canonical}")
+    if asset_name in mapped_assets:
+        result(False, f"asset mapped to multiple packages: {asset_name}")
     mapped_assets.add(asset_name)
+    expected_pkg = expected_by_asset[asset_name]
+    if pkg != expected_pkg["package"] or arch != expected_pkg["architecture"]:
+        result(False, f"package metadata differs from release manifest for {canonical}")
+    alias = canonical.replace("~", ".")
+    if asset_name != canonical and asset_name != alias:
+        result(False, f"asset filename alias mismatch for {canonical}: {asset_name}")
     digest = pkg_entry.get("sha256")
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         result(False, f"invalid package sha256 for {canonical}")
@@ -612,8 +653,8 @@ while IFS=$'\t' read -r asset_id name _rest; do
         die "incomplete control metadata in $name"
     fi
     case "$ctl_arch" in
-        all|amd64) ;;
-        *) die "unsupported architecture '$ctl_arch' in $name (expected all or amd64)" ;;
+        all|amd64|arm64) ;;
+        *) die "unsupported architecture '$ctl_arch' in $name (expected all, amd64 or arm64)" ;;
     esac
     # The canonical Debian filename uses the control metadata. GitHub release
     # asset uploads replace '~' in filenames with '.', so accept the asset name
@@ -629,22 +670,23 @@ while IFS=$'\t' read -r asset_id name _rest; do
     sha256="$(sha256sum "$file" | awk '{print $1}')"
     [[ "$sha256" == "$expected_sha" ]] || die "SHA256 verification failed for release $TAG_NAME: FAILED $name ($canonical): expected $expected_sha, got $sha256"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$asset_id" "$name" "$canonical" "$sha256" "$ctl_pkg" "$ctl_ver" "$ctl_arch" >> "$VERIFIED_DEBS_TSV"
-    log "verified package $name -> $canonical (sha256 $sha256)"
+    log "verified package $name -> $canonical ($ctl_arch, sha256 $sha256)"
 done < "$DEBS_TSV"
 
-declare -A RELEASE_PKG_NAMES=()
-while IFS=$'\t' read -r asset_id name canonical sha256 pkg _rest; do
-    if [[ -n "${RELEASE_PKG_NAMES[$pkg]+x}" ]]; then
-        die "release $TAG_NAME contains duplicate package name $pkg"
+declare -A RELEASE_PKG_ARCHES=()
+while IFS=$'\t' read -r asset_id name canonical sha256 pkg _version arch; do
+    key="$pkg/$arch"
+    if [[ -n "${RELEASE_PKG_ARCHES[$key]+x}" ]]; then
+        die "release $TAG_NAME contains duplicate package $pkg for architecture $arch"
     fi
-    RELEASE_PKG_NAMES["$pkg"]="$canonical"
+    RELEASE_PKG_ARCHES["$key"]="$canonical"
 done < "$VERIFIED_DEBS_TSV"
 
 shopt -s nullglob
 existing_debs=("$SOURCE_DIR"/*.deb)
 shopt -u nullglob
 declare -A KEPT_FILES=()
-declare -A REMOVED_BY_PKG=()
+declare -A REMOVED_BY_KEY=()
 for deb in "${existing_debs[@]}"; do
     base="$(basename "$deb")"
     stem="${base%.deb}"
@@ -656,11 +698,12 @@ for deb in "${existing_debs[@]}"; do
         die "unexpected package name in source directory filename: $base"
     fi
     case "$old_arch" in
-        all|amd64) ;;
+        all|amd64|arm64) ;;
         *) die "unexpected architecture in source directory filename: $base" ;;
     esac
-    if [[ -n "${RELEASE_PKG_NAMES[$old_pkg]+x}" ]]; then
-        REMOVED_BY_PKG["$old_pkg"]="${REMOVED_BY_PKG[$old_pkg]:-}${REMOVED_BY_PKG[$old_pkg]:+ }$base"
+    old_key="$old_pkg/$old_arch"
+    if [[ -n "${RELEASE_PKG_ARCHES[$old_key]+x}" ]]; then
+        REMOVED_BY_KEY["$old_key"]="${REMOVED_BY_KEY[$old_key]:-}${REMOVED_BY_KEY[$old_key]:+ }$base"
     else
         KEPT_FILES["$base"]="$deb"
     fi
@@ -671,12 +714,13 @@ if ((${#KEPT_FILES[@]} > 0)); then
     mapfile -t kept_names < <(printf '%s\n' "${!KEPT_FILES[@]}" | LC_ALL=C sort)
 fi
 log "merge plan for release $TAG_NAME:"
-while IFS=$'\t' read -r asset_id name canonical sha256 pkg _rest; do
-    old_list="${REMOVED_BY_PKG[$pkg]:-}"
+while IFS=$'\t' read -r asset_id name canonical sha256 pkg _version arch; do
+    key="$pkg/$arch"
+    old_list="${REMOVED_BY_KEY[$key]:-}"
     if [[ -n "$old_list" ]]; then
-        log "  replace package $pkg: remove [$old_list], add $canonical"
+        log "  replace package $pkg ($arch): remove [$old_list], add $canonical"
     else
-        log "  add package $pkg: $canonical"
+        log "  add package $pkg ($arch): $canonical"
     fi
 done < "$VERIFIED_DEBS_TSV"
 for base in "${kept_names[@]}"; do
@@ -689,7 +733,7 @@ chmod 0755 "$CANDIDATE_DIR"
 for base in "${kept_names[@]}"; do
     install -m 0644 "${KEPT_FILES[$base]}" "$CANDIDATE_DIR/$base"
 done
-while IFS=$'\t' read -r asset_id name canonical sha256 pkg _rest; do
+while IFS=$'\t' read -r asset_id name canonical sha256 pkg _version arch; do
     install -m 0644 "$DOWNLOADS_DIR/$name" "$CANDIDATE_DIR/$canonical"
 done < "$VERIFIED_DEBS_TSV"
 
@@ -789,6 +833,7 @@ with open(verified_path, encoding="utf-8") as fh:
         }
 
 state = {
+    "schema_version": 2,
     "repository": repo,
     "tag": tag,
     "requested_release": requested,

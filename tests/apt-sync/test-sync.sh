@@ -118,6 +118,8 @@ INRELEASE="$APT_REPO/dists/stable/InRelease"
 RELEASE_FILE="$APT_REPO/dists/stable/Release"
 PACKAGES_FILE="$APT_REPO/dists/stable/main/binary-amd64/Packages"
 PACKAGES_GZ="$APT_REPO/dists/stable/main/binary-amd64/Packages.gz"
+PACKAGES_ARM64_FILE="$APT_REPO/dists/stable/main/binary-arm64/Packages"
+PACKAGES_ARM64_GZ="$APT_REPO/dists/stable/main/binary-arm64/Packages.gz"
 KEYRING="$APT_BASE/keys/eblocker-apt.gpg"
 
 mkdir -p "$APT_BASE" "$APT_SOURCE" "$APT_STATE" "$TMP_STAGE" "$MOCK_ROOT/assets" "$LOG_DIR"
@@ -163,22 +165,22 @@ printf 'synthetic VM image that must be ignored by the sync\n' > "$MOCK_ROOT/ass
 )
 
 make_synthetic_deb() {
-    local pkg="$1" version="$2" out="$3" workdir
+    local pkg="$1" version="$2" arch="$3" out="$4" workdir
     workdir="$(mktemp -d "$TMP_ROOT/synth.XXXXXX")"
     mkdir -p "$workdir/DEBIAN"
     cat > "$workdir/DEBIAN/control" <<EOF
 Package: $pkg
 Version: $version
-Architecture: all
+Architecture: $arch
 Maintainer: apt-sync test <test@example.invalid>
-Description: synthetic old package for apt-sync tests
+Description: synthetic package for apt-sync tests
 EOF
     dpkg-deb --root-owner-group --build "$workdir" "$out" >/dev/null
     rm -rf "$workdir"
 }
 
 OLD_UI_FILE="eblocker-ui_4.0.0~testold_all.deb"
-make_synthetic_deb "eblocker-ui" "4.0.0~testold" "$APT_SOURCE/$OLD_UI_FILE"
+make_synthetic_deb "eblocker-ui" "4.0.0~testold" "all" "$APT_SOURCE/$OLD_UI_FILE"
 cp "$COREDNS_SRC" "$APT_SOURCE/$COREDNS_NAME"
 (
     cd "$APT_SOURCE"
@@ -215,6 +217,105 @@ assets.append({"id": next_id, "name": "eblocker-test-vm.qcow2"})
 with open(out_path, "w", encoding="utf-8") as fh:
     json.dump({"tag_name": tag, "draft": draft == "1", "assets": assets}, fh, indent=2)
 PY
+}
+
+write_mock_release_assets_to() {
+    local out_path="$1" tag="$2" draft="$3"
+    shift 3
+    python3 - "$out_path" "$tag" "$draft" "$@" <<'PY'
+import json
+import sys
+
+out_path, tag, draft = sys.argv[1:4]
+assets = []
+for item in sys.argv[4:]:
+    asset_id, name = item.split(":", 1)
+    assets.append({"id": int(asset_id), "name": name})
+with open(out_path, "w", encoding="utf-8") as fh:
+    json.dump({"tag_name": tag, "draft": draft == "1", "assets": assets}, fh, indent=2)
+PY
+}
+
+write_mock_release_assets() {
+    write_mock_release_assets_to "$MOCK_ROOT/release.json" "$@"
+}
+
+assert_repo_index() {
+    local repo="$1" arch="$2"
+    shift 2
+    python3 - "$repo/dists/stable/main/binary-$arch/Packages" "$repo/pool/main" "$arch" "$@" <<'PY'
+import hashlib
+import os
+import sys
+
+pkg_file, pool_dir, arch = sys.argv[1:4]
+expected = {}
+for spec in sys.argv[4:]:
+    pkg, version, entry_arch, filename = spec.split("|", 3)
+    expected[(pkg, version, entry_arch)] = filename
+
+with open(pkg_file, encoding="utf-8") as fh:
+    raw = fh.read()
+stanzas = {}
+for block in raw.strip().split("\n\n"):
+    if not block.strip():
+        continue
+    fields = {}
+    for line in block.splitlines():
+        if line.startswith((" ", "\t")) or ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        fields[key.strip()] = value.strip()
+    pkg = fields.get("Package")
+    if not pkg:
+        raise SystemExit(f"{arch}: stanza without Package field")
+    key = (pkg, fields.get("Version"), fields.get("Architecture"))
+    if key in stanzas:
+        raise SystemExit(f"{arch}: duplicate package entry {key}")
+    stanzas[key] = fields
+
+if set(stanzas) != set(expected):
+    raise SystemExit(f"{arch}: unexpected package set: {sorted(stanzas)} != {sorted(expected)}")
+
+
+def sha256_file(path):
+    hasher = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+for key, filename in expected.items():
+    fields = stanzas[key]
+    if fields.get("Architecture") not in (arch, "all"):
+        raise SystemExit(f"{arch}: wrong architecture in entry {key}: {fields.get('Architecture')}")
+    if fields.get("Filename") != f"pool/main/{filename}":
+        raise SystemExit(f"{arch}: unexpected Filename for {key}: {fields.get('Filename')}")
+    pool_path = os.path.join(pool_dir, filename)
+    if not os.path.isfile(pool_path):
+        raise SystemExit(f"{arch}: missing pool file {pool_path}")
+    if fields.get("SHA256") != sha256_file(pool_path):
+        raise SystemExit(f"{arch}: SHA256 mismatch for {filename}")
+print(f"{arch}: {len(stanzas)} package entries OK")
+PY
+}
+
+assert_multiarch_indexes() {
+    local repo="$1"
+    grep -Fxq "Architectures: amd64 arm64" "$repo/dists/stable/Release" \
+        || { sed -n '1,40p' "$repo/dists/stable/Release" >&2; fail "Release Architectures is not 'amd64 arm64'"; }
+    for arch in amd64 arm64; do
+        [[ -s "$repo/dists/stable/main/binary-$arch/Packages" ]] || fail "missing binary-$arch/Packages"
+        [[ -s "$repo/dists/stable/main/binary-$arch/Packages.gz" ]] || fail "missing binary-$arch/Packages.gz"
+        gzip -dc "$repo/dists/stable/main/binary-$arch/Packages.gz" \
+            | cmp -s - "$repo/dists/stable/main/binary-$arch/Packages" \
+            || fail "binary-$arch/Packages.gz does not match Packages"
+        grep -Fq "main/binary-$arch/Packages" "$repo/dists/stable/Release" \
+            || fail "Release does not list main/binary-$arch/Packages"
+        grep -Fq "main/binary-$arch/Packages.gz" "$repo/dists/stable/Release" \
+            || fail "Release does not list main/binary-$arch/Packages.gz"
+    done
 }
 
 write_mock_release "v1.0.0" 1001 1 1 0
@@ -310,6 +411,8 @@ with open(state_path, encoding="utf-8") as fh:
     state = json.load(fh)
 if state.get("tag") != "v1.0.0":
     raise SystemExit(f"unexpected state tag: {state.get('tag')!r}")
+if state.get("schema_version") != 2:
+    raise SystemExit(f"unexpected state schema_version: {state.get('schema_version')!r}")
 if state.get("repository") != "test/eblocker":
     raise SystemExit(f"unexpected state repository: {state.get('repository')!r}")
 assets = state.get("assets")
@@ -339,12 +442,17 @@ then
     fail "(a) sync state assertions failed"
 fi
 
-for required in "$INRELEASE" "$RELEASE_FILE" "$APT_REPO/dists/stable/Release.gpg" "$PACKAGES_FILE" "$PACKAGES_GZ" "$APT_REPO/eblocker-apt.gpg" "$APT_REPO/eblocker-apt.asc"; do
+for required in "$INRELEASE" "$RELEASE_FILE" "$APT_REPO/dists/stable/Release.gpg" "$PACKAGES_FILE" "$PACKAGES_GZ" "$PACKAGES_ARM64_FILE" "$PACKAGES_ARM64_GZ" "$APT_REPO/eblocker-apt.gpg" "$APT_REPO/eblocker-apt.asc"; do
     [[ -s "$required" ]] || fail "(a) missing repository file: $required"
 done
 gpgv --keyring "$KEYRING" "$INRELEASE" >/dev/null 2>&1 || fail "(a) gpgv failed for InRelease"
 gpgv --keyring "$KEYRING" "$APT_REPO/dists/stable/Release.gpg" "$RELEASE_FILE" >/dev/null 2>&1 || fail "(a) gpgv failed for Release.gpg/Release"
 gzip -dc "$PACKAGES_GZ" | cmp -s - "$PACKAGES_FILE" || fail "(a) Packages.gz does not match Packages"
+gzip -dc "$PACKAGES_ARM64_GZ" | cmp -s - "$PACKAGES_ARM64_FILE" || fail "(a) arm64 Packages.gz does not match Packages"
+assert_multiarch_indexes "$APT_REPO"
+assert_repo_index "$APT_REPO" arm64 \
+    "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
+    "eblocker-lists|$LISTS_VERSION|all|$LISTS_NAME"
 if grep -RIl "PRIVATE KEY" "$APT_REPO" >/dev/null 2>&1; then
     fail "(a) repository contains private key material"
 fi
@@ -555,6 +663,195 @@ assert_contains "$LOG_D" "missing SHA256SUMS"
 pass "(d) release without SHA256SUMS is rejected; repo, source and state unchanged"
 
 # ---------------------------------------------------------------------------
+# (e) Mixed release with amd64 + arm64 + Architecture: all; same package name
+#     in both architectures coexists in SOURCE_DIR and in the APT indexes.
+# ---------------------------------------------------------------------------
+echo "== test (e) mixed amd64 + arm64 + all release =="
+COREDNS_ARM64_FILE="eblocker-coredns_${COREDNS_VERSION}_arm64.deb"
+cp "$COREDNS_SRC" "$MOCK_ROOT/assets/$COREDNS_NAME"
+make_synthetic_deb "eblocker-coredns" "$COREDNS_VERSION" "arm64" "$MOCK_ROOT/assets/$COREDNS_ARM64_FILE"
+COREDNS_ARM64_SHA="$(sha256sum "$MOCK_ROOT/assets/$COREDNS_ARM64_FILE" | awk '{print $1}')"
+(
+    cd "$MOCK_ROOT/assets"
+    LC_ALL=C sha256sum -- "$UI_NAME" "$LISTS_NAME" "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "eblocker-test-vm.qcow2" > SHA256SUMS
+)
+mkdir -p "$MOCK_ROOT/releases"
+write_mock_release_assets_to "$MOCK_ROOT/releases/v1.1.0.json" "v1.1.0" "0" \
+    "4201:SHA256SUMS" "4202:$UI_NAME" "4203:$LISTS_NAME" "4204:$COREDNS_NAME" "4205:$COREDNS_ARM64_FILE"
+LOG_E="$LOG_DIR/multiarch-mixed.log"
+rc=0
+run_sync "$LOG_E" EBLOCKER_GITHUB_RELEASE=v1.1.0 || rc=$?
+show_log "$LOG_E"
+[[ $rc -eq 0 ]] || fail "(e) mixed multiarch sync failed with exit code $rc"
+assert_contains "$LOG_E" "verified package $COREDNS_ARM64_FILE"
+assert_contains "$LOG_E" "add package eblocker-coredns (arm64)"
+assert_contains "$LOG_E" "replace package eblocker-coredns (amd64)"
+assert_contains "$LOG_E" "sync complete"
+expected_source_files="$(printf '%s\n' "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "$UI_NAME" "$LISTS_NAME" "SHA256SUMS" | LC_ALL=C sort)"
+actual_source_files="$(find "$APT_SOURCE" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)"
+[[ "$actual_source_files" == "$expected_source_files" ]] || fail "(e) unexpected SOURCE_DIR contents: $actual_source_files"
+[[ "$(sha256sum "$APT_SOURCE/$COREDNS_NAME" | awk '{print $1}')" == "$COREDNS_SHA" ]] || fail "(e) amd64 coredns content mismatch"
+[[ "$(sha256sum "$APT_SOURCE/$COREDNS_ARM64_FILE" | awk '{print $1}')" == "$COREDNS_ARM64_SHA" ]] || fail "(e) arm64 coredns content mismatch"
+(
+    cd "$APT_SOURCE"
+    sha256sum -c SHA256SUMS >/dev/null
+) || fail "(e) SOURCE_DIR SHA256SUMS does not verify"
+
+if ! python3 - "$APT_STATE/last-sync.json" "$UI_NAME" "$LISTS_NAME" "$COREDNS_NAME" "$COREDNS_ARM64_FILE" <<'PY'
+import json
+import sys
+
+state_path, ui_name, lists_name, coredns_amd64, coredns_arm64 = sys.argv[1:6]
+with open(state_path, encoding="utf-8") as fh:
+    state = json.load(fh)
+if state.get("tag") != "v1.1.0":
+    raise SystemExit(f"unexpected state tag: {state.get('tag')!r}")
+if state.get("schema_version") != 2:
+    raise SystemExit(f"unexpected schema_version: {state.get('schema_version')!r}")
+assets = state.get("assets", {})
+expected_assets = {"SHA256SUMS", ui_name, lists_name, coredns_amd64, coredns_arm64}
+if set(assets) != expected_assets:
+    raise SystemExit(f"unexpected state assets: {sorted(assets)}")
+packages = state.get("packages", {})
+if len(packages) != 4:
+    raise SystemExit(f"unexpected package count in state: {len(packages)}")
+arch_by_pkg = {}
+for canonical, entry in packages.items():
+    arch_by_pkg[(entry.get("package"), entry.get("architecture"))] = (canonical, entry)
+for key in [("eblocker-ui", "all"), ("eblocker-lists", "all"),
+            ("eblocker-coredns", "amd64"), ("eblocker-coredns", "arm64")]:
+    if key not in arch_by_pkg:
+        raise SystemExit(f"missing package/arch in state: {key}")
+if arch_by_pkg[("eblocker-coredns", "amd64")][0] != coredns_amd64:
+    raise SystemExit("amd64 coredns canonical filename mismatch")
+if arch_by_pkg[("eblocker-coredns", "arm64")][0] != coredns_arm64:
+    raise SystemExit("arm64 coredns canonical filename mismatch")
+print("multiarch sync state OK")
+PY
+then
+    fail "(e) multiarch sync state assertions failed"
+fi
+
+gpgv --keyring "$KEYRING" "$INRELEASE" >/dev/null 2>&1 || fail "(e) gpgv failed for InRelease"
+assert_multiarch_indexes "$APT_REPO"
+assert_repo_index "$APT_REPO" amd64 \
+    "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
+    "eblocker-lists|$LISTS_VERSION|all|$LISTS_NAME" \
+    "eblocker-coredns|$COREDNS_VERSION|amd64|$COREDNS_NAME"
+assert_repo_index "$APT_REPO" arm64 \
+    "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
+    "eblocker-lists|$LISTS_VERSION|all|$LISTS_NAME" \
+    "eblocker-coredns|$COREDNS_VERSION|arm64|$COREDNS_ARM64_FILE"
+pool_files="$(find "$APT_REPO/pool/main" -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ')"
+[[ "$pool_files" == "eblocker-coredns_${COREDNS_VERSION}_amd64.deb eblocker-coredns_${COREDNS_VERSION}_arm64.deb eblocker-lists_${LISTS_VERSION}_all.deb eblocker-ui_${UI_VERSION}_all.deb " ]] \
+    || fail "(e) unexpected pool contents: $pool_files"
+pass "(e) mixed release publishes amd64 and arm64 packages of the same name side by side"
+
+# ---------------------------------------------------------------------------
+# (f) Daily lists-only release replaces only eblocker-lists_all and keeps both
+#     coredns architectures; '~' -> '.' asset alias still maps to canonical.
+# ---------------------------------------------------------------------------
+echo "== test (f) lists-only release preserves arm64 packages =="
+NEW_LISTS_VERSION="3.1.0~daily+20261221000000"
+NEW_LISTS_CANONICAL="eblocker-lists_${NEW_LISTS_VERSION}_all.deb"
+NEW_LISTS_ASSET="eblocker-lists_3.1.0.daily+20261221000000_all.deb"
+make_synthetic_deb "eblocker-lists" "$NEW_LISTS_VERSION" "all" "$MOCK_ROOT/assets/$NEW_LISTS_CANONICAL"
+cp "$MOCK_ROOT/assets/$NEW_LISTS_CANONICAL" "$MOCK_ROOT/assets/$NEW_LISTS_ASSET"
+NEW_LISTS_SHA="$(sha256sum "$MOCK_ROOT/assets/$NEW_LISTS_CANONICAL" | awk '{print $1}')"
+(
+    cd "$MOCK_ROOT/assets"
+    LC_ALL=C sha256sum -- "$NEW_LISTS_CANONICAL" > SHA256SUMS
+)
+write_mock_release_assets_to "$MOCK_ROOT/releases/lists-20261221000000.json" "lists-20261221000000" "0" \
+    "5201:SHA256SUMS" "5202:$NEW_LISTS_ASSET"
+LOG_F="$LOG_DIR/lists-arm64.log"
+rc=0
+run_sync "$LOG_F" EBLOCKER_GITHUB_RELEASE=lists-20261221000000 || rc=$?
+show_log "$LOG_F"
+[[ $rc -eq 0 ]] || fail "(f) lists-only sync failed with exit code $rc"
+assert_contains "$LOG_F" "replace package eblocker-lists (all)"
+assert_contains "$LOG_F" "verified package $NEW_LISTS_ASSET -> $NEW_LISTS_CANONICAL"
+assert_contains "$LOG_F" "keep $COREDNS_NAME"
+assert_contains "$LOG_F" "keep $COREDNS_ARM64_FILE"
+expected_source_files="$(printf '%s\n' "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "$UI_NAME" "$NEW_LISTS_CANONICAL" "SHA256SUMS" | LC_ALL=C sort)"
+actual_source_files="$(find "$APT_SOURCE" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)"
+[[ "$actual_source_files" == "$expected_source_files" ]] || fail "(f) unexpected SOURCE_DIR contents: $actual_source_files"
+[[ ! -e "$APT_SOURCE/$LISTS_NAME" ]] || fail "(f) old eblocker-lists package was not replaced"
+[[ "$(sha256sum "$APT_SOURCE/$NEW_LISTS_CANONICAL" | awk '{print $1}')" == "$NEW_LISTS_SHA" ]] || fail "(f) new eblocker-lists content mismatch"
+(
+    cd "$APT_SOURCE"
+    sha256sum -c SHA256SUMS >/dev/null
+) || fail "(f) SOURCE_DIR SHA256SUMS does not verify after lists sync"
+gpgv --keyring "$KEYRING" "$INRELEASE" >/dev/null 2>&1 || fail "(f) gpgv failed for InRelease"
+assert_multiarch_indexes "$APT_REPO"
+assert_repo_index "$APT_REPO" amd64 \
+    "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
+    "eblocker-lists|$NEW_LISTS_VERSION|all|$NEW_LISTS_CANONICAL" \
+    "eblocker-coredns|$COREDNS_VERSION|amd64|$COREDNS_NAME"
+assert_repo_index "$APT_REPO" arm64 \
+    "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
+    "eblocker-lists|$NEW_LISTS_VERSION|all|$NEW_LISTS_CANONICAL" \
+    "eblocker-coredns|$COREDNS_VERSION|arm64|$COREDNS_ARM64_FILE"
+REPO_SNAPSHOT_F="$(tree_snapshot "$APT_REPO")"
+SOURCE_SNAPSHOT_F="$(tree_snapshot "$APT_SOURCE")"
+STATE_SNAPSHOT_F="$(tree_snapshot "$APT_STATE")"
+LOG_F2="$LOG_DIR/lists-arm64-up-to-date.log"
+rc=0
+run_sync "$LOG_F2" EBLOCKER_GITHUB_RELEASE=lists-20261221000000 || rc=$?
+show_log "$LOG_F2"
+[[ $rc -eq 0 ]] || fail "(f) second lists-only sync failed with exit code $rc"
+assert_contains "$LOG_F2" "already up to date"
+[[ "$(tree_snapshot "$APT_REPO")" == "$REPO_SNAPSHOT_F" ]] || fail "(f) up-to-date lists run changed APT repo"
+[[ "$(tree_snapshot "$APT_SOURCE")" == "$SOURCE_SNAPSHOT_F" ]] || fail "(f) up-to-date lists run changed SOURCE_DIR"
+[[ "$(tree_snapshot "$APT_STATE")" == "$STATE_SNAPSHOT_F" ]] || fail "(f) up-to-date lists run changed state"
+
+# Legacy state files without schema_version (schema 1) must remain readable.
+cp "$APT_STATE/last-sync.json" "$TMP_ROOT/state-schema2.json"
+python3 - "$APT_STATE/last-sync.json" <<'PY'
+import json
+import sys
+
+state_path = sys.argv[1]
+with open(state_path, encoding="utf-8") as fh:
+    state = json.load(fh)
+state.pop("schema_version", None)
+with open(state_path, "w", encoding="utf-8") as fh:
+    json.dump(state, fh, indent=2, sort_keys=True)
+    fh.write("\n")
+PY
+LOG_F_LEGACY="$LOG_DIR/lists-arm64-legacy-state.log"
+rc=0
+run_sync "$LOG_F_LEGACY" EBLOCKER_GITHUB_RELEASE=lists-20261221000000 || rc=$?
+show_log "$LOG_F_LEGACY"
+[[ $rc -eq 0 ]] || fail "(f) schema-1 state sync failed with exit code $rc"
+assert_contains "$LOG_F_LEGACY" "already up to date"
+mv "$TMP_ROOT/state-schema2.json" "$APT_STATE/last-sync.json"
+pass "(f) lists-only release keeps amd64 and arm64 coredns and maps the '~' alias"
+
+# ---------------------------------------------------------------------------
+# (g) Duplicate package/architecture in one release is rejected.
+# ---------------------------------------------------------------------------
+echo "== test (g) duplicate package/architecture rejection =="
+DUP_COREDNS_VERSION="0.9-999"
+DUP_COREDNS_AMD64="eblocker-coredns_${DUP_COREDNS_VERSION}_amd64.deb"
+make_synthetic_deb "eblocker-coredns" "$DUP_COREDNS_VERSION" "amd64" "$MOCK_ROOT/assets/$DUP_COREDNS_AMD64"
+write_mock_release_assets "v9.0.0" "0" "6201:SHA256SUMS" "6202:$COREDNS_NAME" "6203:$DUP_COREDNS_AMD64"
+REPO_SNAPSHOT_G="$(tree_snapshot "$APT_REPO")"
+SOURCE_SNAPSHOT_G="$(tree_snapshot "$APT_SOURCE")"
+STATE_SNAPSHOT_G="$(tree_snapshot "$APT_STATE")"
+LOG_G="$LOG_DIR/duplicate-arch.log"
+rc=0
+run_sync "$LOG_G" || rc=$?
+show_log "$LOG_G"
+[[ $rc -ne 0 ]] || fail "(g) release with duplicate package/architecture unexpectedly succeeded"
+assert_contains "$LOG_G" "multiple .deb assets for package eblocker-coredns architecture amd64"
+[[ "$(tree_snapshot "$APT_REPO")" == "$REPO_SNAPSHOT_G" ]] || fail "(g) APT repo changed on failed sync"
+[[ "$(tree_snapshot "$APT_SOURCE")" == "$SOURCE_SNAPSHOT_G" ]] || fail "(g) SOURCE_DIR changed on failed sync"
+[[ "$(tree_snapshot "$APT_STATE")" == "$STATE_SNAPSHOT_G" ]] || fail "(g) sync state changed on failed sync"
+[[ -z "$(find "$TMP_STAGE" -mindepth 1 -print -quit)" ]] || fail "(g) staging files left behind after failed sync"
+pass "(g) duplicate package/architecture release asset is rejected; repo, source and state unchanged"
+
+# ---------------------------------------------------------------------------
 # Bonus: install-github-sync-cron.sh (isolated paths, no production /etc/cron.d)
 # ---------------------------------------------------------------------------
 echo "== test install-github-sync-cron.sh (isolated paths) =="
@@ -587,6 +884,7 @@ show_log "$LOG_INSTALL1"
 assert_contains "$INSTALLER_CRON" "*/15 * * * * root $SYNC_SCRIPT >> $INSTALLER_LOG 2>&1"
 assert_contains "$INSTALLER_CRON" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 assert_contains "$INSTALLER_CONFIG" "EBLOCKER_GITHUB_REPO=test/eblocker"
+assert_contains "$INSTALLER_CONFIG" "EBLOCKER_APT_ARCH=amd64 arm64"
 assert_not_contains "$INSTALLER_CONFIG" "GITHUB_TOKEN"
 assert_not_contains "$INSTALLER_CRON" "GITHUB_TOKEN"
 assert_not_contains "$LOG_INSTALL1" "$DUMMY_TOKEN"

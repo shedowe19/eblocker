@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Minimal local mock of the GitHub releases API for apt-sync tests.
 
-Serves a release described by <root>/release.json:
+Serves a release described by <root>/release.json (latest and default for any
+tag) or by <root>/releases/<tag>.json for a matching /releases/tags/<tag>
+request:
 
     {
       "tag_name": "v1.0.0",
@@ -17,6 +19,7 @@ logged to <root>/requests.log without header values (only auth=yes/no).
 import argparse
 import json
 import os
+import re
 import sys
 import threading
 import urllib.parse
@@ -83,12 +86,29 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def load_release_config(self):
-        with open(self.root / "release.json", encoding="utf-8") as fh:
+    def release_files(self):
+        files = []
+        default_file = self.root / "release.json"
+        if default_file.is_file():
+            files.append(default_file)
+        releases_dir = self.root / "releases"
+        if releases_dir.is_dir():
+            files.extend(sorted(releases_dir.glob("*.json")))
+        return files
+
+    def load_release_config_from(self, path):
+        with open(path, encoding="utf-8") as fh:
             cfg = json.load(fh)
         if not isinstance(cfg, dict):
-            raise ValueError("release.json is not an object")
+            raise ValueError(f"{path.name} is not an object")
         return cfg
+
+    def load_release_config(self, tag=None):
+        if tag is not None and re.fullmatch(r"[A-Za-z0-9._+-]+", tag):
+            tag_file = self.root / "releases" / f"{tag}.json"
+            if tag_file.is_file():
+                return self.load_release_config_from(tag_file)
+        return self.load_release_config_from(self.root / "release.json")
 
     def build_release(self, cfg):
         port = self.server.server_address[1]
@@ -151,8 +171,13 @@ class Handler(BaseHTTPRequestHandler):
             if not self.auth_ok():
                 self.send_json(401, {"message": "Bad credentials"})
                 return
-            if path == f"{REPO_PREFIX}/latest" or path.startswith(f"{REPO_PREFIX}/tags/"):
+            if path == f"{REPO_PREFIX}/latest":
                 cfg = self.load_release_config()
+                self.send_json(200, self.build_release(cfg))
+                return
+            if path.startswith(f"{REPO_PREFIX}/tags/"):
+                tag = urllib.parse.unquote(path[len(f"{REPO_PREFIX}/tags/") :])
+                cfg = self.load_release_config(tag)
                 self.send_json(200, self.build_release(cfg))
                 return
             if path.startswith("/assets/"):
@@ -161,11 +186,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path.startswith(f"{REPO_PREFIX}/assets/"):
                 raw_id = path.rsplit("/", 1)[-1]
-                cfg = self.load_release_config()
-                for item in cfg.get("assets", []):
-                    if str(item.get("id")) == raw_id:
-                        self.serve_asset(str(item.get("name")))
-                        return
+                for release_file in self.release_files():
+                    cfg = self.load_release_config_from(release_file)
+                    for item in cfg.get("assets", []):
+                        if str(item.get("id")) == raw_id:
+                            self.serve_asset(str(item.get("name")))
+                            return
                 self.send_text(404, f"asset id not found: {raw_id}")
                 return
             self.send_json(404, {"message": "Not Found"})

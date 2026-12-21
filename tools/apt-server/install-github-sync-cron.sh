@@ -61,6 +61,8 @@ Environment overrides (mainly for testing):
   EBLOCKER_GITHUB_SYNC_CONFIG      Config file path (default: /etc/eblocker-github-sync.conf)
   EBLOCKER_GITHUB_SYNC_LOG_FILE    Log file path (default: /var/log/eblocker-github-sync.log)
   EBLOCKER_GITHUB_SYNC_ENV         Secret env file path, documented only (default: /etc/eblocker-github-sync.env)
+  EBLOCKER_APT_ARCH                APT architectures written to the config file
+                                   (default: amd64 arm64; allowed: amd64, arm64)
 
 Options:
   --dry-run   Print planned file contents without creating or changing files.
@@ -100,6 +102,20 @@ if [[ -n "$REPO" ]]; then
         die "invalid EBLOCKER_GITHUB_REPO '$REPO'"
     fi
 fi
+ARCH="${EBLOCKER_APT_ARCH:-amd64 arm64}"
+ARCH="${ARCH#"${ARCH%%[![:space:]]*}"}"
+ARCH="${ARCH%"${ARCH##*[![:space:]]}"}"
+if [[ -z "$ARCH" || "$ARCH" =~ [[:cntrl:]] ]]; then
+    die "invalid EBLOCKER_APT_ARCH '$ARCH' (expected space- or comma-separated amd64/arm64)"
+fi
+read -r -a ARCH_TOKENS <<< "${ARCH//,/ }"
+((${#ARCH_TOKENS[@]} > 0)) || die "invalid EBLOCKER_APT_ARCH '$ARCH' (expected amd64/arm64)"
+for arch_token in "${ARCH_TOKENS[@]}"; do
+    case "$arch_token" in
+        amd64|arm64) ;;
+        *) die "invalid EBLOCKER_APT_ARCH '$ARCH' (unsupported architecture '$arch_token')" ;;
+    esac
+done
 
 CRON_CONTENT="$(cat <<EOF
 # Sync .deb release assets from GitHub into the local signed APT repository.
@@ -118,6 +134,7 @@ if [[ -n "$REPO" ]]; then
 # eBlocker GitHub release sync configuration (managed by install-github-sync-cron.sh).
 # Only non-secret settings belong here. Environment variables override this file.
 EBLOCKER_GITHUB_REPO=$REPO
+EBLOCKER_APT_ARCH=$ARCH
 EOF
 )"
 fi
