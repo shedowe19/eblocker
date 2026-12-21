@@ -184,7 +184,7 @@ public class FilterManagerTest {
         Assertions.assertSame(savedConfiguration, manager.getFilterStoreConfigurationById(savedConfiguration.getId()));
         assertEquals(Decision.BLOCK, decisionForURL(manager.getFilter(Category.ADS), TRACKER_URL)); // Now the list has been updated with easyprivacy.txt
         assertEquals("test", manager.getSourceName(
-                manager.getFilter(Category.ADS).filter(new TestContext(TRACKER_URL)).getDecider()));
+                manager.getFilter(Category.ADS).filter(new TestContext(TRACKER_URL, "http://www.example.com/", null)).getDecider()));
 
         // check for issue with "null.json.enc" file
         Assertions.assertTrue(Files.exists(cacheDirectory.resolve(savedConfiguration.getId() + FILE_SUFFIX)));
@@ -538,9 +538,9 @@ public class FilterManagerTest {
 
         Filter filter = manager.getFilter(Category.ADS);
         assertEquals("first list", manager.getSourceName(
-                filter.filter(new TestContext(TRACKER_URL)).getDecider()));
+                filter.filter(new TestContext(TRACKER_URL, "http://www.example.com/", null)).getDecider()));
         assertEquals("second list", manager.getSourceName(
-                filter.filter(new TestContext("http://second.example/path")).getDecider()));
+                filter.filter(new TestContext("http://second.example/path", "http://www.example.com/", null)).getDecider()));
     }
 
     @Test
@@ -731,7 +731,7 @@ public class FilterManagerTest {
     }
 
     private Decision decisionForURL(Filter filter, String url) {
-        TransactionContext context = new TestContext(url);
+        TransactionContext context = new TestContext(url, "http://www.example.com/", null);
         FilterResult result = filter.filter(context);
         return result.getDecision();
     }

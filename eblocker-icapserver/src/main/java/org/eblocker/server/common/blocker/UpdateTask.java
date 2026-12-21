@@ -215,13 +215,26 @@ public class UpdateTask implements Runnable {
     }
 
     private void download(ExternalDefinition definition, Path path) throws IOException {
-        try (InputStream in = httpClient.download(definition.getUrl())) {
+        if (definition.getType() == Type.PATTERN && definition.getFormat() == Format.EASYLIST) {
             try (OutputStream out = Files.newOutputStream(path)) {
-                long limit = (definition.getType() == Type.PATTERN
-                        ? BlockerListValidator.MAX_PATTERN_BYTES : BlockerListValidator.MAX_DOMAIN_BYTES) + 1;
+                org.eblocker.server.icap.filter.easylist.EasyListIncludeExpander.expand(
+                        definition.getUrl(), httpClient::download, out,
+                        org.eblocker.server.icap.filter.easylist.EasyListIncludeExpander.DEFAULT_MAX_DEPTH,
+                        org.eblocker.server.icap.filter.easylist.EasyListIncludeExpander.DEFAULT_MAX_INCLUDES,
+                        maxDownloadBytes(definition));
+            }
+        } else {
+            try (InputStream in = httpClient.download(definition.getUrl());
+                 OutputStream out = Files.newOutputStream(path)) {
+                long limit = maxDownloadBytes(definition) + 1;
                 ByteStreams.copy(ByteStreams.limit(in, limit), out);
             }
         }
+    }
+
+    private static long maxDownloadBytes(ExternalDefinition definition) {
+        return definition.getType() == Type.PATTERN
+                ? BlockerListValidator.MAX_PATTERN_BYTES : BlockerListValidator.MAX_DOMAIN_BYTES;
     }
 
 }

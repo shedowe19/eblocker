@@ -49,10 +49,13 @@ public class EasyListRuleParserTest {
     public void test() {
         assertBlock("&ad_box_", "http://www.example.com/some/page&ad_box_=foobar");
 
-        assertBlock("||sascdn.com^$third-party", "http://ced.sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg");
-        assertBlock("||sascdn.com^$third-party", "http://www.sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg");
-        assertBlock("||sascdn.com^$third-party", "http://sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg");
-        assertBlock("||sascdn.com^$third-party", "http://www.foobar.sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg");
+        String thirdPartyReferrer = "http://www.example.com/";
+        assertFilter("||sascdn.com^$third-party", "http://ced.sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg", thirdPartyReferrer, null, Decision.BLOCK);
+        assertFilter("||sascdn.com^$third-party", "http://www.sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg", thirdPartyReferrer, null, Decision.BLOCK);
+        assertFilter("||sascdn.com^$third-party", "http://sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg", thirdPartyReferrer, null, Decision.BLOCK);
+        assertFilter("||sascdn.com^$third-party", "http://www.foobar.sascdn.com/diff/251/3790622/vw_caddy_teaser_961x120.jpg", thirdPartyReferrer, null, Decision.BLOCK);
+        // Without a third-party referrer, $third-party must not block direct first-party requests
+        assertFilter("||sascdn.com^$third-party", "http://sascdn.com/", null, null, Decision.NO_DECISION);
     }
 
     @Test
@@ -201,9 +204,9 @@ public class EasyListRuleParserTest {
     }
 
     @Test
-    public void testIgnoringPopupRules() {
+    public void testPopupRuleMatchesOnlyCrossSiteNavigations() {
         Filter rule = new EasyListLineParser().parseLine("||shortpixel.ai^$popup");
-        Assertions.assertNull(rule);
+        Assertions.assertNotNull(rule);
     }
 
     @Test
@@ -233,8 +236,10 @@ public class EasyListRuleParserTest {
     @Test
     public void endMatchWithOption() {
         String definition = "/ad.php|$object";
-        assertFilter(definition, "https://example.com/path/ad.php?extra", null, null, Decision.NO_DECISION);
-        assertFilter(definition, "https://example.com/path/ad.php", null, null, Decision.BLOCK);
+        assertFilter(definition, "https://example.com/path/ad.php?extra", null, "application/x-shockwave-flash", Decision.NO_DECISION);
+        assertFilter(definition, "https://example.com/path/ad.php", null, "application/x-shockwave-flash", Decision.BLOCK);
+        // Non-object request must NOT be overblocked by $object
+        assertFilter(definition, "https://example.com/path/ad.php", null, "text/html", Decision.NO_DECISION);
     }
 
     @Test
@@ -309,18 +314,53 @@ public class EasyListRuleParserTest {
 
     @Test
     public void unsupportedModernOptionsDoNotTurnIntoBroadBlockingRules() {
-        assertIgnore("||example.org^$doc");
-        assertIgnore("||example.org^$script,to=example.com");
-        assertIgnore("||example.org^$script,match-case");
-        assertIgnore("||example.org^$removeparam=utm_source");
-        assertIgnore("||example.org^$redirect=noopjs");
-        assertIgnore("||example.org^$3p");
+        // Options that cannot be approximated safely still fail closed.
+        assertIgnore("||example.org^$header=content-type:text/html");
+        assertIgnore("||example.org^$cookie=tracking");
+        assertIgnore("||example.org^$replace=/foo/bar/g");
+        assertIgnore("||example.org^$redirect-rule=noopjs");
+        assertIgnore("||example.org^$ipaddress=127.0.0.1");
+        assertIgnore("||example.org^$unknownoption=123");
         Assertions.assertNotNull(new EasyListLineParser().parseLine("||example.org^$script"));
+
+        // Modern options supported by PR #517 are applied with their intended scope
+        // instead of degrading into broad block rules.
+        Filter docRule = new EasyListLineParser().parseLine("||example.org^$doc");
+        Assertions.assertNotNull(docRule);
+        Assertions.assertEquals(Decision.BLOCK,
+                docRule.filter(new TestContext("https://example.org/").withSecFetchDest("document")).getDecision());
+        Assertions.assertEquals(Decision.NO_DECISION,
+                docRule.filter(new TestContext("https://example.org/app.js").withSecFetchDest("script")).getDecision());
+
+        Filter toRule = new EasyListLineParser().parseLine("||example.org^$script,to=example.org");
+        Assertions.assertNotNull(toRule);
+        Assertions.assertEquals(Decision.BLOCK,
+                toRule.filter(new TestContext("https://example.org/app.js", null, "*/*").withSecFetchDest("script")).getDecision());
+        Assertions.assertEquals(Decision.NO_DECISION,
+                toRule.filter(new TestContext("https://example.org/image.png", null, "*/*").withSecFetchDest("image")).getDecision());
+
+        Filter matchCaseRule = new EasyListLineParser().parseLine("||example.org/Exact.js$script,match-case");
+        Assertions.assertNotNull(matchCaseRule);
+        Assertions.assertEquals(Decision.BLOCK,
+                matchCaseRule.filter(new TestContext("https://example.org/Exact.js", null, "*/*").withSecFetchDest("script")).getDecision());
+        Assertions.assertEquals(Decision.NO_DECISION,
+                matchCaseRule.filter(new TestContext("https://example.org/exact.js", null, "*/*").withSecFetchDest("script")).getDecision());
+
+        Filter removeParamRule = new EasyListLineParser().parseLine("||example.org^$removeparam=utm_source");
+        Assertions.assertNotNull(removeParamRule);
+        Assertions.assertEquals(Decision.NO_DECISION,
+                removeParamRule.filter(new TestContext("https://example.org/?utm_source=ads", null, "*/*").withSecFetchDest("document")).getDecision());
+
+        Assertions.assertNotNull(new EasyListLineParser().parseLine("||example.org^$redirect=noopjs"));
+        Filter thirdPartyRule = new EasyListLineParser().parseLine("||example.org^$3p");
+        Assertions.assertNotNull(thirdPartyRule);
+        Assertions.assertEquals(Decision.NO_DECISION,
+                thirdPartyRule.filter(new TestContext("https://example.org/app.js", "https://example.org/", "*/*").withSecFetchDest("script")).getDecision());
     }
 
     @Test
     public void importedListOnlyProducesUsableSupportedRules() throws IOException {
-        String source = "! list title\n||example.org^$doc\n||ads.example.org^\n";
+        String source = "! list title\n||example.org^$cookie=tracking\n||ads.example.org^\n";
         List<Filter> filters = new FilterParser(EasyListLineParser::new)
                 .parse(new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)));
         Assertions.assertEquals(1, filters.size());

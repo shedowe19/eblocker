@@ -521,4 +521,39 @@ public class UpdateTaskTest {
         Assertions.assertEquals(Arrays.asList("old.example"),
                 captor.getAllValues().get(1).getDomainsStreamSupplier().get().collect(Collectors.toList()));
     }
+
+    @Test
+    public void testCreatePatternBlockerExpandsEasyListIncludes() throws IOException {
+        String rootList = "! Title: uBlock filters\n" +
+                "||root-tracker.example^\n" +
+                "!#include filters-2026.txt\n" +
+                "!#if env_mobile\n" +
+                "!#include filters-mobile.txt\n" +
+                "!#endif\n";
+        String subList = "||included-2026.example^\n$removeparam=utm_source\n";
+
+        Mockito.when(httpClient.download("https://ublockorigin.github.io/uAssets/filters/filters.txt"))
+                .thenReturn(new ByteArrayInputStream(rootList.getBytes(StandardCharsets.UTF_8)));
+        Mockito.when(httpClient.download("https://ublockorigin.github.io/uAssets/filters/filters-2026.txt"))
+                .thenReturn(new ByteArrayInputStream(subList.getBytes(StandardCharsets.UTF_8)));
+
+        ExternalDefinition definition = new ExternalDefinition(0, "uBlock Base", "uBO ads", Category.ADS, Type.PATTERN,
+                null, Format.EASYLIST, "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+                UpdateInterval.DAILY, UpdateStatus.NEW, null, sourceFile.toString(), true, "blacklist");
+        Mockito.when(dataSource.get(ExternalDefinition.class, 0)).thenReturn(definition);
+        Mockito.when(filterManager.addFilter(Mockito.any(FilterStoreConfiguration.class)))
+                .thenReturn(new FilterStoreConfiguration(555, "uBlock Base", org.eblocker.server.icap.filter.Category.ADS,
+                        false, 0, new String[]{sourceFile.toString()}, FilterLearningMode.ASYNCHRONOUS,
+                        FilterDefinitionFormat.EASYLIST, false, new String[0], true));
+
+        updateTask.run();
+
+        String savedContent = Files.readString(sourceFile, StandardCharsets.UTF_8);
+        Assertions.assertTrue(savedContent.contains("||root-tracker.example^"));
+        Assertions.assertTrue(savedContent.contains("||included-2026.example^"));
+        Assertions.assertTrue(savedContent.contains("$removeparam=utm_source"));
+        Mockito.verify(httpClient, Mockito.never()).download("https://ublockorigin.github.io/uAssets/filters/filters-mobile.txt");
+        Assertions.assertEquals(UpdateStatus.READY, savedDefinitions.get(1).getUpdateStatus());
+        Assertions.assertEquals(Integer.valueOf(555), savedDefinitions.get(1).getReferenceId());
+    }
 }
