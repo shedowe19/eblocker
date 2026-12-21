@@ -517,6 +517,35 @@ class DomainBlockingServiceTest {
     }
 
     @Test
+    void testFirstCustomBlacklistWithDnsFirewallDisabledUpdatesSquidFilteredDevices() {
+        Device patternDevice = createMockDevice("device:192168003050", 5, List.of("192.168.3.50"), FilterMode.PLUG_AND_PLAY, false);
+        patternDevice.setFilterAdsEnabled(false);
+        patternDevice.setFilterTrackersEnabled(false);
+        patternDevice.setDomainRecordingEnabled(false);
+        UserModule patternUser = createMockUser(5, 0, null, null);
+        when(userService.getUserById(5)).thenReturn(patternUser);
+        when(deviceService.getDevices(false)).thenReturn(Collections.singletonList(patternDevice));
+        when(eblockerDnsServer.isEnabled()).thenReturn(false);
+
+        service.init();
+
+        verify(eblockerDnsServer).setFilteredPeers(Collections.emptySet(), Collections.emptySet());
+        verify(squidConfigController).updateDomainFilteredDevices(Collections.emptySet());
+        Mockito.clearInvocations(eblockerDnsServer, squidConfigController);
+
+        ArgumentCaptor<UserService.UserChangeListener> listenerCaptor =
+                ArgumentCaptor.forClass(UserService.UserChangeListener.class);
+        verify(userService).addListener(listenerCaptor.capture());
+
+        UserModule updatedUser = createMockUser(5, 0, 500, null);
+        when(userService.getUserById(5)).thenReturn(updatedUser);
+        listenerCaptor.getValue().onChange(updatedUser);
+
+        verify(eblockerDnsServer).setFilteredPeers(Collections.emptySet(), Collections.emptySet());
+        verify(squidConfigController).updateDomainFilteredDevices(Collections.singleton(patternDevice));
+    }
+
+    @Test
     void testDnsDisableEnable() {
         service.init();
         reset(squidConfigController);
