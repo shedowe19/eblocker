@@ -26,6 +26,7 @@ import ch.mimo.netty.handler.codec.icap.IcapVersion;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.common.util.DateUtil;
 import org.eblocker.server.icap.server.EblockerIcapServerConstants;
 import org.eblocker.server.icap.transaction.Transaction;
@@ -55,6 +56,16 @@ public class IcapRequestHandler extends ChannelInboundHandlerAdapter {
      */
     protected static final int MAX_CONNECTIONS = 1000;
 
+    private final FatalErrorHandler fatalErrorHandler;
+
+    public IcapRequestHandler() {
+        this(FatalErrorHandler.noOp());
+    }
+
+    public IcapRequestHandler(FatalErrorHandler fatalErrorHandler) {
+        this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
+    }
+
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) {
         if (!(msg instanceof IcapRequest)) {
@@ -77,6 +88,7 @@ public class IcapRequestHandler extends ChannelInboundHandlerAdapter {
             ctx.fireChannelRead(transaction);
         } catch (Error e) {
             log.error("Fatal error in ICAP request handler", e);
+            fatalErrorHandler.onFatalError("IcapRequestHandler channelRead", e);
             releaseIfNeeded(icapRequest);
             throw e;
         } catch (RuntimeException e) {
@@ -96,6 +108,7 @@ public class IcapRequestHandler extends ChannelInboundHandlerAdapter {
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         if (cause instanceof Error) {
             log.error("Fatal error in ICAP request handler pipeline", cause);
+            fatalErrorHandler.onFatalError("ICAP request handler", cause);
         } else if (cause instanceof IOException && "Connection reset by peer".equals(cause.getMessage())) {
             log.debug("Connection already closed", cause);
         } else {

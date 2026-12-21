@@ -20,6 +20,7 @@ import ch.mimo.netty.handler.codec.icap.IcapMethod;
 import ch.mimo.netty.handler.codec.icap.IcapRequest;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,10 +32,12 @@ public class IcapRequestHandlerTest {
     private IcapRequest request;
     private ChannelHandlerContext context;
     private Channel channel;
+    private FatalErrorHandler fatalErrorHandler;
 
     @BeforeEach
     public void setup() {
-        handler = new IcapRequestHandler();
+        fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        handler = new IcapRequestHandler(fatalErrorHandler);
         request = Mockito.mock(IcapRequest.class);
         context = Mockito.mock(ChannelHandlerContext.class);
         channel = Mockito.mock(Channel.class);
@@ -56,12 +59,14 @@ public class IcapRequestHandlerTest {
     @Test
     public void testErrorIsRethrownAndRequestReleased() {
         Mockito.when(request.refCnt()).thenReturn(1);
-        Mockito.doThrow(new AssertionError("fatal dispatch failure")).when(context).fireChannelRead(Mockito.any());
+        AssertionError error = new AssertionError("fatal dispatch failure");
+        Mockito.doThrow(error).when(context).fireChannelRead(Mockito.any());
 
         Assertions.assertThrows(AssertionError.class, () -> handler.channelRead(context, request));
 
         Mockito.verify(request).release();
         Mockito.verify(channel, Mockito.never()).close();
+        Mockito.verify(fatalErrorHandler).onFatalError("IcapRequestHandler channelRead", error);
     }
 
     @Test
@@ -80,5 +85,16 @@ public class IcapRequestHandlerTest {
         handler.exceptionCaught(context, new RuntimeException("pipeline failure"));
 
         Mockito.verify(channel).close();
+        Mockito.verifyNoInteractions(fatalErrorHandler);
+    }
+
+    @Test
+    public void testExceptionCaughtEscalatesError() {
+        AssertionError error = new AssertionError("fatal pipeline failure");
+
+        handler.exceptionCaught(context, error);
+
+        Mockito.verify(channel).close();
+        Mockito.verify(fatalErrorHandler).onFatalError("ICAP request handler", error);
     }
 }

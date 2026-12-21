@@ -19,6 +19,7 @@ package org.eblocker.server.icap.transaction;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import org.eblocker.server.common.recorder.TransactionRecorder;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ public class TransactionHandlerTest {
 
     private TransactionProcessorsConfiguration configuration;
     private TransactionRecorder recorder;
+    private FatalErrorHandler fatalErrorHandler;
     private TransactionHandler handler;
 
     private Transaction transaction;
@@ -45,7 +47,8 @@ public class TransactionHandlerTest {
     public void setup() {
         configuration = Mockito.mock(TransactionProcessorsConfiguration.class);
         recorder = Mockito.mock(TransactionRecorder.class);
-        handler = new TransactionHandler(configuration, recorder);
+        fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        handler = new TransactionHandler(configuration, recorder, fatalErrorHandler);
 
         transaction = Mockito.mock(Transaction.class);
         Mockito.when(transaction.getUrl()).thenReturn("unit test");
@@ -175,13 +178,15 @@ public class TransactionHandlerTest {
     public void testProcessorErrorIsRethrownAfterWritingTransaction() {
         Mockito.when(transaction.isRequest()).thenReturn(true);
         TransactionProcessor failingProcessor = Mockito.mock(TransactionProcessor.class);
-        Mockito.when(failingProcessor.process(transaction)).thenThrow(new AssertionError("fatal processor error"));
+        AssertionError error = new AssertionError("fatal processor error");
+        Mockito.when(failingProcessor.process(transaction)).thenThrow(error);
         Mockito.when(configuration.getRequestProcessors()).thenReturn(Collections.singletonList(failingProcessor));
 
         Assertions.assertThrows(AssertionError.class, () -> handler.channelRead(channelHandlerContext, transaction));
 
         Mockito.verify(transaction).setComplete(true);
         Mockito.verify(channel, Mockito.times(1)).writeAndFlush(transaction);
+        Mockito.verify(fatalErrorHandler).onFatalError("ICAP TransactionHandler channelRead", error);
     }
 
     @Test
@@ -203,5 +208,16 @@ public class TransactionHandlerTest {
         handler.exceptionCaught(channelHandlerContext, cause);
 
         Mockito.verify(channelHandlerContext).close();
+        Mockito.verifyNoInteractions(fatalErrorHandler);
+    }
+
+    @Test
+    public void testExceptionCaughtEscalatesError() {
+        AssertionError cause = new AssertionError("pipeline failure");
+
+        handler.exceptionCaught(channelHandlerContext, cause);
+
+        Mockito.verify(channelHandlerContext).close();
+        Mockito.verify(fatalErrorHandler).onFatalError("ICAP TransactionHandler exceptionCaught", cause);
     }
 }
