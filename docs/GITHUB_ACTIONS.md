@@ -23,7 +23,7 @@ are built from source first:
 | `org.eblocker:netty-icap:2.1.5` | `subprojects/netty-icap` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-crypto:2.9.8` | `subprojects/eblocker-crypto` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
-| App packages (`4.2.0.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
+| App packages (`4.3.0.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
 | `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` |
 | `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` |
@@ -33,14 +33,14 @@ Notes:
 * The old `.mvn/maven.config` files that pointed to excluded `settings.xml`
   files were removed from the subprojects. Maven settings are optional
   (`EBLOCKER_MAVEN_SETTINGS`, gitignored local `settings.xml`, or none).
-* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.2.0`
+* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.3.0`
   (built from this repository) instead of the historical `3.1.0` artifact.
   The lists sources were adapted for the current dependencies (JAXB
   dependencies, SLF4J 2 / Log4j 2.26.1, `commons-lang3`, public
   `HostnameFilter`/`HashingFilter` constructors) and write atomic temp files
   next to their target to avoid cross-device rename failures.
 * `workflows/eblocker/build-eblocker-packages.sh` runs the root `install`
-  phase, so `eblocker-icapserver:4.2.0` is available to the lists builder.
+  phase, so `eblocker-icapserver:4.3.0` is available to the lists builder.
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
@@ -52,7 +52,7 @@ Notes:
   `qemu-user`/binfmt_misc (`workflows/eblocker/build-external-arm64.sh`, run
   on `ubuntu-latest`).
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
-  manual/local list builds but requires the current `eblocker-icapserver:4.2.0`
+  manual/local list builds but requires the current `eblocker-icapserver:4.3.0`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
   `mvn -DskipTests -pl eblocker-icapserver -am install` first).
 
@@ -90,10 +90,10 @@ programmatic API).
 
 `release.yml` publishes these 12 packages together with `SHA256SUMS`:
 
-* `eblocker-baseconfig_4.2.0.<timestamp>_all.deb`
-* `eblocker-certificate-validator_4.2.0.<timestamp>_all.deb`
-* `eblocker-icapserver_4.2.0.<timestamp>_all.deb`
-* `eblocker-ui_4.2.0.<timestamp>_all.deb`
+* `eblocker-baseconfig_4.3.0.<timestamp>_all.deb`
+* `eblocker-certificate-validator_4.3.0.<timestamp>_all.deb`
+* `eblocker-icapserver_4.3.0.<timestamp>_all.deb`
+* `eblocker-ui_4.3.0.<timestamp>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 * `eblocker-squid-common_7.2-2_all.deb`
 * `eblocker-coredns_0.9-5_amd64.deb`
@@ -186,12 +186,12 @@ ARCH=arm64 EBLOCKER_EXTERNAL_PACKAGES=coredns \
 ### Triggering a release manually
 
 ```bash
-# version tag -> builds everything and creates release v4.2.0
-git tag v4.2.0
-git push origin v4.2.0
+# version tag -> builds everything and creates release v4.3.0
+git tag v4.3.0
+git push origin v4.3.0
 
 # or from GitHub CLI: build all packages and publish under a chosen tag
-gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.2.0
+gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.3.0
 
 # build all packages without creating a release (artifacts only)
 gh workflow run release.yml --repo shedowe19/eblocker
@@ -200,7 +200,7 @@ gh workflow run release.yml --repo shedowe19/eblocker
 gh workflow run lists-release.yml --repo shedowe19/eblocker
 ```
 
-Release packages use the Maven build timestamp (`4.2.0.<UTC timestamp>`) and
+Release packages use the Maven build timestamp (`4.3.0.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
 an existing release tag it deletes the old `*.deb`/`SHA256SUMS` assets from that
 release and uploads the complete new 12-package release set for both

@@ -103,12 +103,12 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.2-2` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.2.0.<14-digit timestamp>`; current final image is
-`4.2.0.20261221103325`, previous was `4.2.0.20261221091835`, the historical
+(`4.3.0.<14-digit timestamp>` for new builds; the current final published image
+is `4.2.0.20261221103325`, previous was `4.2.0.20261221091835`, the historical
 baseline was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty,
 the script selects the newest coherent set and fails if the four versions
 differ; set `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example
-`4.2.0.20261221103325`).
+the current published `4.2.0.20261221103325`).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
 `/var/lib/eblocker-vm/rpi-build/debs`):

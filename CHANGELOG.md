@@ -4,10 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.2.0`; the historical `4.1.2` baseline is retained
-below). The project is licensed under EUPL-1.2 (see `LICENSE.md`).
+version (current release `4.3.0`; the historical `4.2.0` and `4.1.2`
+releases are retained below). The project is licensed under EUPL-1.2 (see
+`LICENSE.md`).
 
 ## [Unreleased]
+
+No unreleased changes.
+
+## [4.3.0] - 2026-12-21
 
 - **Upstream TLS/HTTP2 forwarder (PR #522):** added the static Go
   `eblocker-tls-forwarder` daemon (Chrome uTLS, TLS GREASE, HTTP/2 with
@@ -30,8 +35,9 @@ below). The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`; VM/RPi image builds
   verify the dependencies, config and Unbound service.
 - **Secure DNS modes (PR #493):** added DNSSEC, DoT and DoH configuration in
-  the backend and UI with independent ordered server lists, legacy
-  configuration compatibility, validation rules and DNS status display.
+  the backend and Vue 3 settings UI with independent ordered server lists,
+  legacy configuration compatibility, validation rules, DNSSEC/DoT/DoH
+  status display and secure-DNS tabs while another DNS mode is active.
 - **Modern network filter engine (PR #517):** added EasyList preprocessing
   and include expansion, indexed URL and query-parameter matching,
   content-type/exclusion handling and uBlock/EasyList parity tests.
@@ -41,9 +47,18 @@ below). The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 - **Pi-hole/AdGuard domain rule parity (PR #521):** added domain rule-set
   compiler/parser/filter support for `AUTO`, `EASYLIST`, `REGEX`, `DNSMASQ`,
   `UNBOUND` and `RPZ` lists, `!#include` expansion for domain EASYLIST/AUTO
-  lists with depth/include/byte limits, and Vue 3 filter format selection.
-  `UpdateTask` keeps fail-closed staging/rollback for both domain and pattern
-  include expansion.
+  lists with depth/include/byte limits, Vue 3 filter dialog/format-list
+  support and DNS/SNI domain blocking parity.
+- **Integration hardening and tests (4.3.0):** combined the #517
+  EasyList-pattern include path with the #521 domain EASYLIST/AUTO include
+  path in `UpdateTask`, keeping per-type byte limits and fail-closed
+  staging/rollback, and added integration tests for both include paths,
+  domain include limits/failure handling and combined domain/pattern
+  behavior. VM/RPi image builders verify the TLS forwarder and the
+  Unbound/DNSSEC dependencies, packaged validator config and Unbound service;
+  Verify CI runs the CoreDNS Go tests alongside the TLS forwarder tests, and
+  the EN/DE settings locales keep the #493 secure-DNS keys together with the
+  new filter format keys.
 
 ## [4.2.0] - 2026-12-21
 

@@ -16,9 +16,9 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the final 4.2.0
-  release/artifacts entries (modernization/security) and the historical 4.1.2
-  baseline note.
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.3.0 release
+  entries (secure DNS, filters, TLS forwarder, domain rules) and the
+  historical 4.2.0/4.1.2 release notes.
 * [eblocker-icapserver/readme.md](../eblocker-icapserver/readme.md) —
   backend module map, runtime, build/run notes.
 
@@ -92,7 +92,7 @@ depending on external repositories or concurrent work are marked
   (21 tests, passing on the test device and final main VM; `playwright-core`,
   no browser download).
 * [configuration-reference.md](configuration-reference.md) — generated
-  reference for all **418** keys in
+  reference for all **421** keys in
   `eblocker-icapserver/src/main/resources/configuration.properties`
   (credential-like values redacted; includes `registration.cloud.enabled`).
 
@@ -176,7 +176,7 @@ depending on external repositories or concurrent work are marked
 
   The script attaches contiguous `#`/`!` comments directly above a key as
   the description and redacts values of credential keys ending in
-  `password`, `passwd`, `secret`, or `token`. Current count: **418 keys**.
+  `password`, `passwd`, `secret`, or `token`. Current count: **421 keys**.
 * **ADRs:** copy `docs/adr/0000-template.md`, number sequentially, set an
   honest status (e.g. proposed/accepted, implementation pending), and link
   from this index.
