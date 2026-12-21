@@ -37,6 +37,9 @@ export const BLOCKER_CATEGORY = {
 } as const;
 
 const BLOCKER_PATH = '/api/blockers/';
+// Activating or deactivating a blocker synchronously reloads large filter lists
+// on the eBlocker, which can take well over the default 10 s request timeout.
+export const BLOCKER_MUTATION_TIMEOUT_MS = 180000;
 const BLOCKER_FORMAT = [
     { key: 'AUTO', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
     { key: 'EASYLIST', availableTypeList: [BLOCKER_TYPE.PATTERN as string, BLOCKER_TYPE.DOMAIN as string] },
@@ -81,7 +84,10 @@ export class BlockerService {
         if (this.cache.has(url) && !reload) {
             return this.cache.get(url) as Promise<ApiResponse<BlockerData[]>>;
         }
-        const promise = this.api.get<BlockerData[]>(url).catch((error) => {
+        const request = reload
+            ? this.api.get<BlockerData[]>(url, { timeoutMs: BLOCKER_MUTATION_TIMEOUT_MS })
+            : this.api.get<BlockerData[]>(url);
+        const promise = request.catch((error) => {
             this.cache.delete(url);
             throw error;
         });
@@ -94,15 +100,18 @@ export class BlockerService {
     }
 
     createBlocker(blocker: BlockerData): Promise<ApiResponse<BlockerData>> {
-        return this.api.post<BlockerData>(BLOCKER_PATH, blocker).finally(() => this.invalidateCache());
+        return this.api.post<BlockerData>(BLOCKER_PATH, blocker, { timeoutMs: BLOCKER_MUTATION_TIMEOUT_MS })
+            .finally(() => this.invalidateCache());
     }
 
     updateBlocker(blocker: BlockerData): Promise<ApiResponse<BlockerData>> {
-        return this.api.put<BlockerData>(BLOCKER_PATH + blocker.id, blocker).finally(() => this.invalidateCache());
+        return this.api.put<BlockerData>(BLOCKER_PATH + blocker.id, blocker, { timeoutMs: BLOCKER_MUTATION_TIMEOUT_MS })
+            .finally(() => this.invalidateCache());
     }
 
     deleteBlocker(id: number | undefined): Promise<ApiResponse<unknown>> {
-        return this.api.delete(BLOCKER_PATH + id).finally(() => this.invalidateCache());
+        return this.api.delete(BLOCKER_PATH + id, { timeoutMs: BLOCKER_MUTATION_TIMEOUT_MS })
+            .finally(() => this.invalidateCache());
     }
 
     getFormatList(type: string | undefined): Array<{ key: string; availableTypeList: string[] }> {
