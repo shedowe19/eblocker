@@ -60,6 +60,10 @@ jobs:
         working-directory: eblocker-tls-forwarder
         run: go test ./...
 
+      - name: Test eblocker-coredns (Go)
+        working-directory: subprojects/eblocker-coredns
+        run: go test ./... -count=1
+
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
       # local Maven repository. No GitHub Packages credentials are needed.
