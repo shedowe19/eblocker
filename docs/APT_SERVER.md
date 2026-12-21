@@ -126,21 +126,25 @@ key must never be placed in the repository, documentation, logs, or chat output.
 
 ### Package set and APT version metadata
 
-The documented snapshot publishes all nine packages from release `v4.1.2`
-(build `4.1.2.20261220045224`; the live source directory is updated by the
-GitHub release sync):
+The documented snapshot publishes all twelve packages from release `v4.1.2`
+(build `4.1.2.20261221033032`, lists `3.1.0~daily+20261221033125`; the live
+source directory `/var/lib/eblocker-vm/debs` is updated by the GitHub release
+sync and matches `/var/lib/eblocker-vm/debs/SHA256SUMS`):
 
 | Package | APT version | Architecture | SHA-256 (matches `SHA256SUMS`) |
 | --- | --- | --- | --- |
-| `eblocker-baseconfig` | `4.1.2.20261220045224` | `all` | `6232fb68dd67ede7e73675d3a24e75f08b59a529489de2e3f609c58e999dc2df` |
-| `eblocker-certificate-validator` | `4.1.2.20261220045224` | `all` | `a490277d0ea6a26185919140e59459ff4705dea084f2b0b3ad2a271c24b67b66` |
-| `eblocker-coredns` | `0.9-3` | `amd64` | `41b6b57971139f6892af5a09cdc99c43d162c276f4d95f0357739cba71003b8a` |
-| `eblocker-icapserver` | `4.1.2.20261220045224` | `all` | `c0964f788d6479d9787bed4b15004e82ed9968ac63f5a4d2a26066a0c0115b89` |
-| `eblocker-lists` | `3.1.0~daily+20261220045319` | `all` | `2066fbcb92245d89516bb392a06cbb1f9eac583af4816d39973589bbf74a371b` |
+| `eblocker-baseconfig` | `4.1.2.20261221033032` | `all` | `01ab097add1f0b08a0f2488a3ae3e6b967af664b75e8744ae0c94c54f36039f8` |
+| `eblocker-certificate-validator` | `4.1.2.20261221033032` | `all` | `4efcd3fd0a201ba3675f7b8f747b7b2913872ad6416c7ec03568385c0b07ce23` |
+| `eblocker-coredns` | `0.9-4` | `amd64` | `83ac2670a13ec8e2e89990cd6f264d04b930375935d0f17d9fa24f0e71f7c974` |
+| `eblocker-coredns` | `0.9-4` | `arm64` | `316dae34720a9d9c56936894b64ff638922f2c07ba11e2b84dd9e233f135ee58` |
+| `eblocker-icapserver` | `4.1.2.20261221033032` | `all` | `d43982f2ecdbdb376a25b57ee66d3b4e1895fd8940224a567f77bf2dbc24ea34` |
+| `eblocker-lists` | `3.1.0~daily+20261221033125` | `all` | `271059aaf14bfefa56a7acd2c50dc35157606da3467f7d1f8b851f87773752f0` |
 | `eblocker-network-tools` | `2.4.4` | `amd64` | `b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899` |
+| `eblocker-network-tools` | `2.4.4` | `arm64` | `338e54ca6f7ce457a0a9d45418d1aae6300d0bf5bc876de683f09f470fbaf83d` |
 | `eblocker-squid` | `7.2-2` | `amd64` | `ec2fb20215cdbbaabcb6e993e137366d4f841881c2cc11801eaf3284a54be463` |
+| `eblocker-squid` | `7.2-2` | `arm64` | `f51eb547b04aca5a454ab870bc49683383c0dd51a1e72218174d0e372776f484` |
 | `eblocker-squid-common` | `7.2-2` | `all` | `c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7` |
-| `eblocker-ui` | `4.1.2.20261220045224` | `all` | `e308e2ebf432ebf4d78a747a51e04dd1879da30044fdba2abf87987ad6c6d54b` |
+| `eblocker-ui` | `4.1.2.20261221033032` | `all` | `8678f5a3667ba49d9e670fb4d9a516a6a0dbe67f7c1ece5a7f32878abbd2b59c` |
 
 **Build-qualified package version (resolved):** Previously the jdeb control files
 said `Version: 4.1.2` while filenames carried the build timestamp, and `publish.sh`
@@ -149,35 +153,36 @@ packaging source: `eblocker-parent` defines `build.timestamp=${maven.build.times
 all four control templates use `Version: [[version]].[[build.timestamp]]`, and jdeb
 substitutes the same reactor timestamp used in the `.deb` filenames. A clean build now
 produces `dpkg-deb -f <deb> Version` == filename version == `4.1.2.<timestamp>`
-(`4.1.2.20261220045224` for the latest build) for all four application packages.
+(`4.1.2.20261221033032` for the latest build) for all four application packages.
 `publish.sh` no longer rewrites versions: it validates every staged `.deb` so control
 `Package`/`Version` match the filename, and fails on mismatch. The
 `eblocker-icapserver` dependency remains `eblocker-certificate-validator (>= 1.10)`,
-which is satisfied by `4.1.2.20261220045224` (`4.1.2... > 1.10`). APT, `dpkg` and
+which is satisfied by `4.1.2.20261221033032` (`4.1.2... > 1.10`). APT, `dpkg` and
 filenames now agree, and installed package versions are build-qualified.
 
 ### Multiarch and ARM64 packages
 
 The repository tooling supports amd64, arm64 and `Architecture: all` packages in
 the same pool and indexes so an arm64 (Raspberry Pi Bookworm) client and an amd64
-client can use the same repository. The application packages
+client can use the same repository. The package table above is the current
+multiarch snapshot of 12 `.deb` files: the application packages
 (`eblocker-baseconfig`, `eblocker-certificate-validator`, `eblocker-icapserver`,
-`eblocker-ui`) and `eblocker-squid-common` remain `Architecture: all`; native
-packages can be published per architecture. The package table above reflects that
-nine-package snapshot (amd64/all). The arm64 package versions built by
-`.github/workflows/release.yml` are: `eblocker-coredns` `0.9-4`,
-`eblocker-network-tools` `2.4.4`, `eblocker-squid` `7.2-2` (amd64 and arm64
-each) and `eblocker-squid-common` `7.2-2` (`all`). For example,
-`eblocker-coredns_0.9-4_amd64.deb` and `eblocker-coredns_0.9-4_arm64.deb` can
-coexist in `pool/main/`; the amd64 index lists the amd64 package, the arm64
-index lists the arm64 package, and every `Architecture: all` package appears in
-both indexes. The release workflow builds both architecture variants:
-`eblocker-coredns` is cross-built on the host, amd64
-`eblocker-network-tools`/`eblocker-squid` are built in a Debian 12 container,
-and arm64 `eblocker-network-tools`/`eblocker-squid` are built in a temporary
-Debian 12 arm64 `qemu-user` chroot via
-`workflows/eblocker/build-external-arm64.sh` (see
-`docs/GITHUB_ACTIONS.md`).
+`eblocker-ui`) and `eblocker-squid-common` remain `Architecture: all`, while
+`eblocker-coredns` `0.9-4`, `eblocker-network-tools` `2.4.4` and
+`eblocker-squid` `7.2-2` are published for both `amd64` and `arm64`. For
+example, `eblocker-coredns_0.9-4_amd64.deb` and
+`eblocker-coredns_0.9-4_arm64.deb` coexist in `pool/main/`.
+
+`publish.sh` defaults to `EBLOCKER_APT_ARCH="amd64 arm64"` and generates
+`dists/stable/main/binary-amd64/Packages` and `binary-arm64/Packages` with
+`Release` field `Architectures: amd64 arm64`; each index contains 9 packages
+(6 `Architecture: all` + 3 native packages for its architecture) and every
+`Architecture: all` package appears in both indexes. The release workflow builds
+both variants (`eblocker-coredns` cross-built on the host, amd64
+`eblocker-network-tools`/`eblocker-squid` in a Debian 12 container, arm64
+`eblocker-network-tools`/`eblocker-squid` in a temporary Debian 12 arm64
+`qemu-user` chroot via `workflows/eblocker/build-external-arm64.sh`) and
+publishes 12 `.deb` assets plus `SHA256SUMS` (see `docs/GITHUB_ACTIONS.md`).
 
 ## Scripts
 
@@ -989,3 +994,27 @@ Security properties:
 - Fresh overlay guest verification: `apt-get update` OK, installed == candidate
   == new versions, `apt-get --just-print dist-upgrade` empty; evidence
   `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261220045224/ui/11-apt-guest.txt`.
+
+## GitHub release sync — build 4.1.2.20261221033032 (2026-12-21)
+
+- **Multiarch release `v4.1.2`:** GitHub release `v4.1.2` now carries 12 `.deb`
+  assets + `SHA256SUMS`: 6 `Architecture: all` packages (app/UI/baseconfig/
+  certificate-validator `4.1.2.20261221033032`, `eblocker-lists`
+  `3.1.0~daily+20261221033125`, `eblocker-squid-common` `7.2-2`) and
+  `amd64`+`arm64` each for `eblocker-coredns` `0.9-4`,
+  `eblocker-network-tools` `2.4.4` and `eblocker-squid` `7.2-2`.
+- GitHub Actions `Verify` run `50734446715` is green; the automated release
+  workflow (`.github/workflows/release.yml`, multiarch automation commit
+  `697f08cf`) builds both architectures.
+- **Signed multiarch APT repository:** `/var/lib/eblocker-apt/repo` publishes
+  `main/binary-amd64/Packages` and `main/binary-arm64/Packages` with 9 packages
+  each (6 `all` + 3 native) and `Architectures: amd64 arm64`; `InRelease` and
+  `Release.gpg` verify with `gpgv`. `/var/lib/eblocker-vm/debs` holds the 12
+  matching `.deb` files and `SHA256SUMS` (see table above).
+- **TLS/verification:** local CA `https://10.0.17.138/eblocker` and ZeroSSL
+  `https://apt-eblocker.clawsucht.eu/eblocker` (via `--resolve` and public)
+  returned HTTP 200 / `verify=0` before and after reboot on VM 106 (evidence:
+  `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`).
+  The final RPi ARM64 image for the same build verified the signed arm64 LAN APT
+  index with all 9 eBlocker packages installed == candidate (evidence:
+  `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`).

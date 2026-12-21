@@ -6,15 +6,38 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-Status: the script and this documentation are integrated in the repository and
-the Phase-1 mechanics test run in the workspace verified the build flow
-(chroot, package installation, factory reset with the safe poweroff wrapper,
-filesystem checks, compression). A **final production image is not built or
-published by this commit**: the real `eblocker-squid_7.2-2_arm64.deb` package
-must be present in the arm64 package directory and the final APT repository
-must publish the arm64 native packages (multiarch sync) before the real build
-with `EBLOCKER_RPI_VERIFY_FINAL_APT=1` can complete. No production image hash or
-version is claimed here.
+Status: **final image built and verified (2026-12-21)** for build
+`4.1.2.20261221033032`.
+
+* **Image:** `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.1.2.20261221033032-arm64.img.xz`
+  (`1,041,176,020` bytes / 992.9 MiB), SHA-256
+  `078fae82b9faf5b7ad0d4548c634fc5a130e6586c751ecaa584e46f65fcc9509`;
+  `SHA256SUMS` in the same directory (`sha256sum -c` OK).
+* **Base:** Raspberry Pi OS Lite 64-bit Bookworm 2025-05-13, unchanged
+  (`443,120,736` bytes, SHA-256
+  `62d025b9bc7ca0e1facfec74ae56ac13978b6745c58177f081d39fbb8041ed45`).
+* **Packages:** 9 eBlocker packages — application/UI/baseconfig/certificate
+  validator `4.1.2.20261221033032` (`all`), `eblocker-lists`
+  `3.1.0~daily+20261221033125` (`all`), `eblocker-squid-common` `7.2-2`
+  (`all`), `eblocker-squid` `7.2-2` (`arm64`), `eblocker-coredns` `0.9-4`
+  (`arm64`), `eblocker-network-tools` `2.4.4` (`arm64`); no `amd64` package.
+* **Root SSH:** enabled in this image (built with `EBLOCKER_RPI_ROOT_PASSWORD`
+  from the environment; the value is not documented or stored): active root
+  shadow hash, `/etc/ssh/sshd_config` + `/etc/ssh/sshd_config.d/10-eblocker-root.conf`
+  with `PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`, port
+  22, `ssh.service` enabled, `ssh.socket` disabled,
+  `eblocker-firstboot-sshkeys.service` enabled, no host keys baked into the
+  image. Real SSH login test in a throwaway chroot copy succeeded (correct
+  password → login OK, wrong password → rejected).
+* **USB Ethernet:** `firmware-realtek` with `rtl8153a-2.fw`, kernel modules
+  `r8152`, `cdc_ether`, `cdc_ncm`, `ax88179_178a`, `asix` and `rndis_host`
+  present for both kernels, no blacklists, `/usr/lib/eblocker/eblocker-usb-ethernet`
+  + enabled `eblocker-usb-ethernet.service` (USB NIC becomes `eth0` at boot,
+  onboard NIC becomes `eth1`, Pi Zero automatic; see hotplug limits below).
+* **Verification:** 0 errors; `e2fsck`/`fsck.vfat`/`xz -t`/`sha256sum` OK; APT
+  in the throwaway chroot: 9 eBlocker packages installed == candidate, 209
+  base OS updates available (0 eBlocker updates) but not applied.
+* **Evidence:** `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`.
 
 ## 1. Base image
 
@@ -404,26 +427,42 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
-* The Phase-1 mechanics test run (with real `all`/arm64 CoreDNS/network-tools
-  packages and a test-labeled Squid package) validated the chroot, package
-  installation, factory reset, filesystems, xz compression and checksums; the
-  test image was not a deliverable and was deleted. A final production image
-  still awaits the real `eblocker-squid_7.2-2_arm64.deb` and the final arm64
-  APT index; no final image is published by this repository state.
-* Full Raspberry Pi hardware boot (serial console, DHCP/UI, first-boot
-  keystore/registration, factory reset after first boot) is not performed by
-  this build script; qemu-user chroot/image inspection verifies the filesystem
-  and configuration, not ARM hardware/firmware boot. A real Pi boot test is
-  recommended before release.
-* The root SSH mode and USB Ethernet boot mapping are verified by build-time
-  configuration checks/`sshd -t`/`sshd -T` and host-side fake-sysfs/mock-`ip`
-  tests of `tools/rpi/eblocker-usb-ethernet`; no real Raspberry Pi hardware
-  boot, SSH login or physical USB Ethernet adapter/hotplug test is performed
-  in this repository state. Real hardware should confirm first-boot SSH host
-  key generation, root password login, USB adapter rename/onboard swap and the
-  documented hotplug limits.
-* `EBLOCKER_RPI_APT_UPGRADE=none` is the default for a deterministic build;
-  `upgrade`/`dist-upgrade` (including kernel/initramfs postinsts under qemu)
-  should be tested separately before selecting them for a release.
+* **No hardware boot:** the final image was verified by build-time checks,
+  independent offline image inspection, filesystem checks (`e2fsck -f -n`,
+  `fsck.vfat -vn`), `xz -t`, `sha256sum -c` and a throwaway qemu-user chroot
+  SSH login test. A real Raspberry Pi hardware boot (serial console, DHCP/UI,
+  first-boot keystore/registration, factory reset after first boot) has not
+  been performed; qemu-user/image inspection verifies the filesystem and
+  configuration, not ARM hardware/firmware boot.
+* **Root SSH is intentionally active:** root password login over SSH port 22
+  is enabled (`PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM
+  yes`) and the password set at build time is not documented in this
+  repository or evidence. Treat it as a temporary provisioning password and
+  change it after first login with `passwd`; the active root password is also
+  usable on the local console. First-boot SSH host keys are not yet generated
+  in the image (the image contains none; `eblocker-firstboot-sshkeys.service`
+  creates them on the real first boot). The SSH login test ran in a throwaway
+  chroot copy, not on hardware.
+* **USB Ethernet rename is boot-only / hotplug limits:** the final image was
+  verified statically (helper, unit, firmware, modules, no blacklists) and by
+  host-side fake-sysfs/mock-`ip` tests; no real USB Ethernet adapter or
+  onboard-swap hardware test was performed. `eblocker-usb-ethernet.service`
+  runs once at boot with a bounded wait (max 5 s); attach the adapter before
+  boot for automatic `eth0` selection/swap. Late hotplug after the service
+  started is not renamed; on Pi Zero/Pi 1-3 without onboard Ethernet a later
+  adapter normally appears as `eth0` and `allow-hotplug eth0` + ifupdown can
+  bring it up, while models with onboard `eth0` require a reboot with the
+  adapter attached. Multiple USB adapters: only the first is used.
+* **Base OS not updated:** `EBLOCKER_RPI_APT_UPGRADE=none`; the image keeps the
+  base package state (kernel `6.12.25+rpt`) and does not apply the 209
+  available Debian/Raspberry Pi OS updates (including 19 kernel/RPi packages;
+  0 eBlocker updates). The build-time initramfs-tools trigger for
+  `firmware-realtek` required a temporary chroot wrapper; the final image has
+  `update_initramfs=yes`, no wrapper remnants and the base initramfs
+  unchanged. `upgrade`/`dist-upgrade` should be tested separately before
+  selecting them for a release.
 * The build host needs `qemu-aarch64-static`/binfmt support and root; no
   secrets or private signing keys are copied into the output image or logs.
+  The final-image report and evidence are in
+  `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`
+  (0 verification errors; no password/hash values in evidence).

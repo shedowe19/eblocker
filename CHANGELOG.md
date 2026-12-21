@@ -61,10 +61,11 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
     ZeroSSL `apt-eblocker.clawsucht.eu` endpoint also remains functional),
     first-boot keystore-secret unit (no baked-in keystore/JWT/SSL secrets),
     cleanup and factory reset, qcow2/VDI/VMDK conversion, `qemu-img check`
-    and `SHA256SUMS`. Latest verified image:
-    `eblocker-vm-4.1.2.20261220045224-amd64.{qcow2,vdi,vmdk}` (see
-    `docs/VM_LATEST_BUILD_VERIFICATION.md` for first-boot, UI/E2E, network,
-    lifecycle and update evidence);
+    and `SHA256SUMS`. Latest verified build:
+    `eblocker-vm-4.1.2.20261221033032-amd64.{qcow2,vdi,vmdk}` (VM 106 update
+    verification 78/78; see `docs/VM_LATEST_BUILD_VERIFICATION.md` and
+    `artifacts/README.md` for artifacts, VM 106 evidence and fresh-overlay
+    verification tracking);
   - `VM_LIFECYCLE_VERIFICATION.md`/`VM_LIFECYCLE_FIXES.md`,
     `VM_UPNP_VERIFICATION.md`/`VM_UPNP_FIXES.md`,
     `VM_BROWSER_VERIFICATION.md`/`VM_BROWSER_FIXES.md`,
@@ -109,12 +110,12 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   (last updated 2022), legacy umbrella snapshots, the separate pop-up-ads
   domain list (99.6% contained in Multi PRO) and Peter Lowe's list (82%
   covered by Multi PRO) were removed. Current build
-  `4.1.2.20261220045224` with lists
-  `eblocker-lists 3.1.0~daily+20261220045319`. The local signed APT repository syncs
-  the latest GitHub release automatically every 15 minutes
+  `4.1.2.20261221033032` with lists
+  `eblocker-lists 3.1.0~daily+20261221033125`. The local signed APT repository
+  syncs the latest GitHub release automatically every 15 minutes
   (`tools/apt-server/sync-github-releases.sh`), and a daily GitHub Actions
   `lists-release.yml` workflow builds and publishes fresh lists. The rebuilt
-  VM image (`eblocker-vm-4.1.2.20261220045224-amd64.{qcow2,vdi,vmdk}`) uses
+  VM image (`eblocker-vm-4.1.2.20261221033032-amd64.{qcow2,vdi,vmdk}`) uses
   `https://10.0.17.138/eblocker` (local CA, no public-DNS/OPNsense hairpin),
   while the ZeroSSL `https://apt-eblocker.clawsucht.eu/eblocker` path remains
   verified as well. See `docs/VM_IMAGE.md`, `docs/VM_LATEST_BUILD_VERIFICATION.md`,
@@ -153,9 +154,10 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   rollback on errors); verification checks firmware/modules/no blacklists and
   the unit/helper, and root SSH mode checks `sshd -t`/`-T`, active root shadow
   hash and no baked-in host keys. `docs/RASPBERRY_PI_IMAGE.md` documents the
-  mode, security notes and USB Ethernet/hotplug limits. Verified with `bash
-  -n`, `shellcheck`, `--help`/`--check`, fake-sysfs/mock-ip host tests and
-  `git diff --check`; no image build or workflow run in this batch.
+  mode, security notes and USB Ethernet/hotplug limits. The script changes
+  were verified with `bash -n`, `shellcheck`, `--help`/`--check`,
+  fake-sysfs/mock-ip host tests and `git diff --check`; the final image build
+  using this mode is recorded in the Raspberry Pi final image entry below.
 - **Multiarch release workflow (amd64 + arm64, 2026-12-21):**
   `.github/workflows/release.yml` now builds and publishes native packages for
   both architectures: the `coredns` job builds `eblocker-coredns` `amd64` and
@@ -180,10 +182,13 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   release bundle (updating existing releases with the full set; no duplicate
   `eblocker-squid-common`). `docs/GITHUB_ACTIONS.md`, `docs/APT_SERVER.md` and
   `workflows/README.md` document the jobs, arm64 chroot method, expected Squid
-  duration/360-minute timeout and local helper usage. Verified locally with
-  `bash -n`, `shellcheck`, YAML parsing and helper `--help`/`--check`; no
-  GitHub Actions workflow run was triggered in this batch. The arm64 packages
-  themselves had already been built and verified locally before this batch.
+  duration/360-minute timeout and local helper usage. Initially verified
+  locally with `bash -n`, `shellcheck`, YAML parsing and helper
+  `--help`/`--check` (no workflow run in that batch); the follow-up GitHub
+  Actions release run succeeded: `Verify` run `50734446715` green, release
+  `v4.1.2` published 12 `.deb` assets + `SHA256SUMS`, and the signed APT
+  repository now has `binary-amd64` and `binary-arm64` indexes with 9 packages
+  each (`Architectures: amd64 arm64`).
 - **Raspberry Pi / ARM64 image build tooling (2026-12-21):**
   `tools/rpi/build-rpi-image.sh` builds a Raspberry Pi Imager compatible
   eBlocker image (`eblocker-rpi-<icapserver-version>-arm64.img.xz` +
@@ -201,10 +206,58 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   checksums; the base `.img.xz` is never modified. `docs/RASPBERRY_PI_IMAGE.md`
   documents prerequisites, build flow, output/Imager usage, verification and
   limits. Phase-1 mechanics were verified in the workspace; the final
-  production image build awaits the real arm64 packages (including
-  `eblocker-squid_7.2-2_arm64.deb`) and the multiarch APT arm64 index. The
+  production image build was subsequently completed and verified with the real
+  arm64 packages and multiarch APT index (see final image entry below). The
   GitHub release workflow arm64 package build was added in the follow-up
   multiarch release workflow entry above.
+- **Raspberry Pi final image (2026-12-21, build `4.1.2.20261221033032`):**
+  final distributable image
+  `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.1.2.20261221033032-arm64.img.xz`
+  (`1,041,176,020` bytes / 992.9 MiB), SHA-256
+  `078fae82b9faf5b7ad0d4548c634fc5a130e6586c751ecaa584e46f65fcc9509`
+  (`SHA256SUMS` verified); base Raspberry Pi OS Lite 64-bit Bookworm
+  2025-05-13 unchanged (`62d025b9bc7ca0e1facfec74ae56ac13978b6745c58177f081d39fbb8041ed45`).
+  Contains the 9 eBlocker packages: application/UI/baseconfig/certificate
+  validator `4.1.2.20261221033032`, `eblocker-lists`
+  `3.1.0~daily+20261221033125`, `eblocker-squid-common` `7.2-2` (`all`), plus
+  arm64-native `eblocker-squid` `7.2-2`, `eblocker-coredns` `0.9-4` and
+  `eblocker-network-tools` `2.4.4`; no amd64. Built with root SSH mode active
+  via `EBLOCKER_RPI_ROOT_PASSWORD` (password not documented/stored): active root
+  shadow hash, `sshd_config`/`10-eblocker-root.conf` with
+  `PermitRootLogin yes`/`PasswordAuthentication yes`/`UsePAM yes` and port 22,
+  `ssh.service` enabled, `ssh.socket` disabled,
+  `eblocker-firstboot-sshkeys.service` enabled, no host keys in the image; real
+  SSH login test in a throwaway chroot copy succeeded (correct password
+  accepted, wrong rejected). USB Ethernet includes `firmware-realtek`
+  (`rtl8153a-2.fw`), USB net modules for both kernels, no blacklists,
+  `/usr/lib/eblocker/eblocker-usb-ethernet` + enabled
+  `eblocker-usb-ethernet.service` (USB NIC becomes `eth0`, onboard becomes
+  `eth1`, Pi Zero automatic; hotplug limits documented). Verification 0 errors;
+  `e2fsck`/`fsck.vfat`/`xz -t`/`sha256sum` OK; chroot APT: 9 eBlocker
+  installed == candidate, 209 base OS updates available (0 eBlocker) not
+  applied; no hardware boot. Evidence:
+  `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`;
+  docs `docs/RASPBERRY_PI_IMAGE.md`.
+- **VM image, APT and multiarch release — build `4.1.2.20261221033032`
+  (2026-12-21):** new `eblocker-vm-4.1.2.20261221033032-amd64.{qcow2,vdi,vmdk}`
+  images (9 GiB virtual, `qemu-img check` and `sha256sum -c` OK): qcow2
+  `1,335,164,928` B SHA-256 `e78ab15b0d11fc4606f2abbbc6b5d3311152681897fe0894722d015c1c190f13`,
+  VDI `3,144,716,800` B `cf7f5f6fc2e9a61817716e31eca32b7eb705c25103112f0f949b914d920a4f81`,
+  VMDK `1,302,155,776` B `568a28305307c9d70ef82736751360ee79b98c32935cee31807908027ddcfdc8`;
+  lists `3.1.0~daily+20261221033125`, `eblocker-coredns` `0.9-4`; includes the
+  hardening PRs #495–#516 and issue fixes/tests #399, #410, #414, #411, #445,
+  #405, #104, #393. VM 106 update verification passed **78/78** checks
+  (UI updater, reboot 27.0 s, CoreDNS #399, system parameters #410, DNS test
+  #414, sort #411, unique names #445, #516, UI 38/38, E2E 20/1/0, M1 4/4,
+  D1 24/24, Pattern 14/14, backup v7, APT; evidence
+  `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/vm106/REPORT.md`).
+  Fresh-overlay verification is tracked separately in
+  `/var/lib/eblocker-vm/evidence/new-build-4.1.2.20261221033032/fresh-overlay/`
+  (see follow-up update; not claimed here). The multiarch release assets and
+  signed APT repository sync for this build are recorded in the multiarch
+  release workflow entry above; previous `20261220045224` images were removed.
+  See `docs/VM_IMAGE.md`, `docs/VM_LATEST_BUILD_VERIFICATION.md`,
+  `docs/APT_SERVER.md` and `artifacts/README.md`.
 
 ### Changed
 
