@@ -1,0 +1,233 @@
+/*
+ * Copyright 2026 eBlocker Open Source UG (haftungsbeschraenkt)
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package main
+
+import (
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coredns/caddy"
+	_ "github.com/coredns/coredns/core"
+	"github.com/coredns/coredns/core/dnsserver"
+	"github.com/miekg/dns"
+)
+
+type testCorefileInput struct {
+	contents []byte
+}
+
+func (i *testCorefileInput) Body() []byte      { return i.contents }
+func (i *testCorefileInput) Path() string      { return "Corefile" }
+func (i *testCorefileInput) ServerType() string { return "dns" }
+
+func startTestCoreDNS(t *testing.T, corefile string) string {
+	t.Helper()
+	caddy.Quiet = true
+	dnsserver.Quiet = true
+	instance, err := caddy.Start(&testCorefileInput{contents: []byte(corefile)})
+	if err != nil {
+		t.Fatalf("could not start CoreDNS: %v", err)
+	}
+	t.Cleanup(func() {
+		instance.Stop()
+	})
+	servers := instance.Servers()
+	if len(servers) == 0 || servers[0].LocalAddr() == nil {
+		t.Fatalf("CoreDNS did not open a UDP listener")
+	}
+	return servers[0].LocalAddr().String()
+}
+
+func startMockUpstreamDNS(t *testing.T) string {
+	t.Helper()
+	packetConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("could not listen for mock upstream: %v", err)
+	}
+	handler := dns.HandlerFunc(func(writer dns.ResponseWriter, request *dns.Msg) {
+		response := new(dns.Msg)
+		response.SetReply(request)
+		response.Authoritative = true
+		if len(request.Question) > 0 {
+			question := request.Question[0]
+			header := dns.RR_Header{Name: question.Name, Class: dns.ClassINET, Ttl: 60}
+			switch question.Qtype {
+			case dns.TypeA:
+				header.Rrtype = dns.TypeA
+				response.Answer = append(response.Answer, &dns.A{Hdr: header, A: net.ParseIP("1.2.3.4").To4()})
+			case dns.TypeAAAA:
+				header.Rrtype = dns.TypeAAAA
+				response.Answer = append(response.Answer, &dns.AAAA{Hdr: header, AAAA: net.ParseIP("2001:db8::1")})
+			case dns.TypeHTTPS:
+				header.Rrtype = dns.TypeHTTPS
+				response.Answer = append(response.Answer, &dns.HTTPS{SVCB: dns.SVCB{
+					Hdr:      header,
+					Priority: 1,
+					Target:   ".",
+					Value: []dns.SVCBKeyValue{
+						&dns.SVCBAlpn{Alpn: []string{"h3", "h2"}},
+						&dns.SVCBIPv4Hint{Hint: []net.IP{net.ParseIP("1.2.3.4").To4()}},
+					},
+				}})
+			case dns.TypeSVCB:
+				header.Rrtype = dns.TypeSVCB
+				response.Answer = append(response.Answer, &dns.SVCB{
+					Hdr:      header,
+					Priority: 1,
+					Target:   ".",
+					Value: []dns.SVCBKeyValue{
+						&dns.SVCBAlpn{Alpn: []string{"h3"}},
+					},
+				})
+			}
+		}
+		_ = writer.WriteMsg(response)
+	})
+	server := &dns.Server{PacketConn: packetConn, Handler: handler}
+	started := make(chan struct{})
+	server.NotifyStartedFunc = func() { close(started) }
+	go func() {
+		_ = server.ActivateAndServe()
+	}()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		_ = packetConn.Close()
+		t.Fatalf("mock upstream DNS did not start")
+	}
+	t.Cleanup(func() {
+		_ = server.Shutdown()
+		_ = packetConn.Close()
+	})
+	return packetConn.LocalAddr().String()
+}
+
+func TestGeneratedCorefileSuppressesHTTPSAndSVCBWithoutTouchingAAndAAAA(t *testing.T) {
+	dir := t.TempDir()
+	hostsFile := filepath.Join(dir, "hosts")
+	if err := os.WriteFile(hostsFile, nil, 0644); err != nil {
+		t.Fatalf("could not write hosts file: %v", err)
+	}
+	upstream := startMockUpstreamDNS(t)
+	host, portString, err := net.SplitHostPort(upstream)
+	if err != nil {
+		t.Fatalf("could not split upstream address: %v", err)
+	}
+	port, err := strconv.Atoi(portString)
+	if err != nil {
+		t.Fatalf("invalid upstream port: %v", err)
+	}
+	config := DnsServerConfig{
+		DefaultResolver: "test",
+		ResolverConfigs: map[string]ResolverConfig{
+			"test": {
+				NameServers: []NameServer{{
+					Protocol: "UDP",
+					Address:  netip.MustParseAddr(host),
+					Port:     uint16(port),
+				}},
+				Options: map[string]string{optionResolverStats: omitResolverStats},
+			},
+		},
+	}
+	corefilePath := filepath.Join(dir, "Corefile")
+	if err := writeCorefile(corefilePath, hostsFile, config); err != nil {
+		t.Fatalf("could not write Corefile: %v", err)
+	}
+	contentBytes, err := os.ReadFile(corefilePath)
+	if err != nil {
+		t.Fatalf("could not read Corefile: %v", err)
+	}
+	content := strings.ReplaceAll(string(contentBytes), ".:5300", ".:0")
+	if strings.Index(content, "template IN HTTPS") > strings.Index(content, "cache 30") ||
+		strings.Index(content, "template IN SVCB") > strings.Index(content, "cache 30") {
+		t.Fatalf("HTTPS/SVCB templates must be generated before cache:\n%s", content)
+	}
+	udpAddress := startTestCoreDNS(t, content)
+
+	client := &dns.Client{Timeout: 3 * time.Second}
+	query := func(name string, qtype uint16) *dns.Msg {
+		t.Helper()
+		request := new(dns.Msg)
+		request.SetQuestion(name, qtype)
+		response, _, err := client.Exchange(request, udpAddress)
+		if err != nil {
+			t.Fatalf("DNS query %s %s failed: %v", name, dns.TypeToString[qtype], err)
+		}
+		return response
+	}
+
+	for _, qtype := range []uint16{dns.TypeHTTPS, dns.TypeSVCB} {
+		response := query("example.com.", qtype)
+		if response.Rcode != dns.RcodeSuccess {
+			t.Fatalf("expected NOERROR for %s, got %s", dns.TypeToString[qtype], dns.RcodeToString[response.Rcode])
+		}
+		if len(response.Answer) != 0 {
+			t.Fatalf("expected NODATA for %s, got %v", dns.TypeToString[qtype], response.Answer)
+		}
+	}
+
+	aResponse := query("example.com.", dns.TypeA)
+	if aResponse.Rcode != dns.RcodeSuccess || len(aResponse.Answer) != 1 {
+		t.Fatalf("expected one A answer, got rcode=%s answers=%v", dns.RcodeToString[aResponse.Rcode], aResponse.Answer)
+	}
+	aRecord, ok := aResponse.Answer[0].(*dns.A)
+	if !ok || !aRecord.A.Equal(net.ParseIP("1.2.3.4")) {
+		t.Fatalf("unexpected A answer: %v", aResponse.Answer)
+	}
+
+	aaaaResponse := query("example.com.", dns.TypeAAAA)
+	if aaaaResponse.Rcode != dns.RcodeSuccess || len(aaaaResponse.Answer) != 1 {
+		t.Fatalf("expected one AAAA answer, got rcode=%s answers=%v", dns.RcodeToString[aaaaResponse.Rcode], aaaAResponseString(aaaaResponse))
+	}
+	aaaaRecord, ok := aaaaResponse.Answer[0].(*dns.AAAA)
+	if !ok || !aaaaRecord.AAAA.Equal(net.ParseIP("2001:db8::1")) {
+		t.Fatalf("unexpected AAAA answer: %v", aaaAResponseString(aaaaResponse))
+	}
+}
+
+func aaaAResponseString(response *dns.Msg) string {
+	return strings.TrimSpace(response.String())
+}
+
+func TestCoreDNSDirectiveOrderKeepsDomainfilterBeforeTemplateAndForward(t *testing.T) {
+	indexOf := func(name string) int {
+		for index, directive := range directives {
+			if directive == name {
+				return index
+			}
+		}
+		return -1
+	}
+	domainfilterIndex := indexOf("domainfilter")
+	templateIndex := indexOf("template")
+	cacheIndex := indexOf("cache")
+	forwardIndex := indexOf("forward")
+	if domainfilterIndex < 0 || templateIndex < 0 || cacheIndex < 0 || forwardIndex < 0 {
+		t.Fatalf("missing directive in %v", directives)
+	}
+	if !(domainfilterIndex < templateIndex && templateIndex < cacheIndex && cacheIndex < forwardIndex) {
+		t.Fatalf("unexpected directive order: domainfilter=%d template=%d cache=%d forward=%d",
+			domainfilterIndex, templateIndex, cacheIndex, forwardIndex)
+	}
+}

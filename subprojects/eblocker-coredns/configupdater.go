@@ -272,7 +272,10 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 		return err
 	}
 	defer file.Close()
-	fmt.Fprintf(file, "(shared_config) {\n\tcache %d\n", cacheTTL)
+	fmt.Fprintf(file, "(shared_config) {\n")
+	fmt.Fprintf(file, "\ttemplate IN HTTPS {\n\t\trcode NOERROR\n\t}\n")
+	fmt.Fprintf(file, "\ttemplate IN SVCB {\n\t\trcode NOERROR\n\t}\n")
+	fmt.Fprintf(file, "\tcache %d\n", cacheTTL)
 	fmt.Fprintf(file, "\thosts \"%s\" {\n\t\tfallthrough\n\t}\n", hostsFile)
 	if debugEnabled {
 		fmt.Fprintf(file, "\tlog\n")

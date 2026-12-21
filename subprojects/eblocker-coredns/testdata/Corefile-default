@@ -1,4 +1,10 @@
 (shared_config) {
+	template IN HTTPS {
+		rcode NOERROR
+	}
+	template IN SVCB {
+		rcode NOERROR
+	}
 	cache 30
 	hosts "hosts-test" {
 		fallthrough

@@ -1,3 +1,9 @@
+eblocker-coredns (0.9-4) stable; urgency=low
+
+  * Suppress HTTPS/SVCB h3 advertisement to avoid HTTP/3 stalls.
+
+ -- eBlocker Open Source <dev@eblocker.org>  Mon, 21 Dec 2026 04:00:00 +0100
+
 eblocker-coredns (0.9-3) stable; urgency=low
 
   * Fix issue [#5]: stop event logger in resolverstats plugin on shutdown.

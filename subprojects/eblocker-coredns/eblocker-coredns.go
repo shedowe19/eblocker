@@ -26,6 +26,7 @@ import (
 	_ "github.com/coredns/coredns/plugin/log"
 	_ "github.com/coredns/coredns/plugin/metadata"
 	_ "github.com/coredns/coredns/plugin/pprof"
+	_ "github.com/coredns/coredns/plugin/template"
 	_ "github.com/coredns/coredns/plugin/timeouts"
 	_ "github.com/coredns/coredns/plugin/view"
 	_ "github.com/eblocker/eblocker-coredns/domainfilter"
@@ -49,6 +50,7 @@ var directives = []string{
 	"hosts",
 	"filterstats",
 	"domainfilter", // results depend on the client => may not be cached
+	"template",     // suppress HTTPS/SVCB h3 advertisements before cache/forward
 	"cache",
 	"resolverstats",
 	"forward",
