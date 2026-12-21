@@ -302,4 +302,3 @@ func TestForwardHeaderUpgradeAndErrorMarker(t *testing.T) {
 		t.Fatalf("expected 502 + X-eBlocker-Proxy-Error=1, got %d %v", badResp.StatusCode, badResp.Header)
 	}
 }
-
