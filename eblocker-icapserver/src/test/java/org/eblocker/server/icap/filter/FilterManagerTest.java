@@ -23,6 +23,7 @@ import org.eblocker.crypto.CryptoServiceFactory;
 import org.eblocker.crypto.json.JSONCryptoHandler;
 import org.eblocker.crypto.keys.SystemKey;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.common.transaction.TransactionContext;
 import org.eblocker.server.common.util.FileUtils;
@@ -38,12 +39,16 @@ import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -536,6 +541,140 @@ public class FilterManagerTest {
                 filter.filter(new TestContext(TRACKER_URL)).getDecider()));
         assertEquals("second list", manager.getSourceName(
                 filter.filter(new TestContext("http://second.example/path")).getDecider()));
+    }
+
+    @Test
+    public void testInitHandlesNullConfigurationsAndUninitializedAccessIsSafe() {
+        Mockito.when(dataSource.getAll(FilterStoreConfiguration.class)).thenReturn(null);
+        FilterManager manager = new FilterManager(defaultConfigurationsPath.toString(), cacheDirectory.toString(),
+                FILE_SUFFIX, dataSource, objectMapper, systemKey, tempDirectory.toString());
+        manager.init();
+        Assertions.assertNotNull(manager.getFilterConfigurations());
+        Assertions.assertNotNull(manager.getFilter(Category.EBLOCKER));
+
+        FilterManager uninitialized = new FilterManager(defaultConfigurationsPath.toString(), cacheDirectory.toString(),
+                FILE_SUFFIX, dataSource, objectMapper, systemKey, tempDirectory.toString());
+        Assertions.assertNull(uninitialized.getFilterStore(0));
+        assertEquals(NullFilter.class, uninitialized.getFilter(null).getClass());
+        assertEquals(NullFilter.class, uninitialized.getFilter(Category.ADS).getClass());
+    }
+
+    @Test
+    public void testNullRuleFiltersAreAccepted() throws IOException {
+        Files.writeString(resourceFile, "||null-filters.example^\n");
+        FilterManager manager = createManager();
+        manager.addFilter(new FilterStoreConfiguration(null, "null filters", Category.ADS, false,
+                0, new String[]{resourceFile.toString()}, FilterLearningMode.NONE,
+                FilterDefinitionFormat.EASYLIST, false, null, true));
+
+        assertEquals(Decision.BLOCK, decisionForURL(manager.getFilter(Category.ADS), "http://null-filters.example/"));
+    }
+
+    @Test
+    public void testNullConfigurationIdIsIgnored() throws Exception {
+        FilterManager manager = createManager();
+        FilterStoreConfiguration nullIdConfiguration = Mockito.mock(FilterStoreConfiguration.class);
+        Mockito.when(nullIdConfiguration.getId()).thenReturn(null);
+        setField(manager, "configurations", new ArrayList<>(List.of(nullIdConfiguration)));
+
+        Assertions.assertNull(manager.getFilterStoreConfigurationById(0));
+    }
+
+    @Test
+    public void testUpdateCreatesMissingFilterStore() throws Exception {
+        FilterManager manager = new FilterManager(defaultConfigurationsPath.toString(), cacheDirectory.toString(),
+                FILE_SUFFIX, dataSource, objectMapper, systemKey, tempDirectory.toString());
+        setField(manager, "configurations", new ArrayList<>(defaultConfigurations));
+        setField(manager, "cache", newCacheInstance());
+
+        manager.update();
+
+        Assertions.assertNotNull(manager.getFilterStore(0));
+        Assertions.assertNotNull(manager.getFilter(Category.EBLOCKER));
+    }
+
+    @Test
+    public void testUpdateEscalatesErrors() throws Exception {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        FilterManager manager = new FilterManager(defaultConfigurationsPath.toString(), cacheDirectory.toString(),
+                FILE_SUFFIX, dataSource, objectMapper, systemKey, tempDirectory.toString(), fatalErrorHandler);
+        FilterStore store = Mockito.mock(FilterStore.class);
+        AssertionError error = new AssertionError("simulated");
+        Mockito.when(store.getLastUpdate()).thenThrow(error);
+        setField(manager, "configurations", new ArrayList<>(defaultConfigurations));
+        Object cache = newCacheInstance();
+        putStore(cache, 0, store);
+        setField(manager, "cache", cache);
+
+        AssertionError thrown = Assertions.assertThrows(AssertionError.class, manager::update);
+
+        Assertions.assertSame(error, thrown);
+        Mockito.verify(fatalErrorHandler).onFatalError("FilterManager.update-0", error);
+    }
+
+    @Test
+    public void testAsynchronousLearnersIsolateRuntimeExceptionsAndEscalateErrors() throws Exception {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        FilterManager manager = new FilterManager(defaultConfigurationsPath.toString(), cacheDirectory.toString(),
+                FILE_SUFFIX, dataSource, objectMapper, systemKey, tempDirectory.toString(), fatalErrorHandler);
+
+        FilterStoreConfiguration firstConfig = new FilterStoreConfiguration(1, "first", Category.ADS, false, 0,
+                new String[0], FilterLearningMode.ASYNCHRONOUS, FilterDefinitionFormat.EASYLIST, false, new String[0], true);
+        FilterStoreConfiguration secondConfig = new FilterStoreConfiguration(2, "second", Category.ADS, false, 0,
+                new String[0], FilterLearningMode.ASYNCHRONOUS, FilterDefinitionFormat.EASYLIST, false, new String[0], true);
+        FilterStore firstStore = Mockito.mock(FilterStore.class);
+        FilterStore secondStore = Mockito.mock(FilterStore.class);
+        FilterDomainContainer failingFilter = Mockito.mock(FilterDomainContainer.class,
+                Mockito.withSettings().extraInterfaces(Runnable.class));
+        FilterDomainContainer succeedingFilter = Mockito.mock(FilterDomainContainer.class,
+                Mockito.withSettings().extraInterfaces(Runnable.class));
+        Mockito.doThrow(new RuntimeException("boom")).when((Runnable) failingFilter).run();
+        AtomicBoolean secondRan = new AtomicBoolean();
+        AssertionError error = new AssertionError("fatal learner");
+        AtomicInteger secondCalls = new AtomicInteger();
+        Mockito.doAnswer(invocation -> {
+            if (secondCalls.getAndIncrement() == 0) {
+                secondRan.set(true);
+                return null;
+            }
+            throw error;
+        }).when((Runnable) succeedingFilter).run();
+        Mockito.when(firstStore.getFilter()).thenReturn(failingFilter);
+        Mockito.when(secondStore.getFilter()).thenReturn(succeedingFilter);
+
+        setField(manager, "configurations", new ArrayList<>(List.of(firstConfig, secondConfig)));
+        Object cache = newCacheInstance();
+        putStore(cache, 1, firstStore);
+        putStore(cache, 2, secondStore);
+        setField(manager, "cache", cache);
+
+        Assertions.assertDoesNotThrow(() -> manager.getAsynchronousLearnersUpdater().run());
+        Assertions.assertTrue(secondRan.get());
+
+        AssertionError thrown = Assertions.assertThrows(AssertionError.class,
+                () -> manager.getAsynchronousLearnersUpdater().run());
+        Assertions.assertSame(error, thrown);
+        Mockito.verify(fatalErrorHandler).onFatalError("FilterManager.asyncLearner-2", error);
+    }
+
+    private Object newCacheInstance() throws Exception {
+        Class<?> cacheClass = Class.forName("org.eblocker.server.icap.filter.FilterManager$Cache");
+        Constructor<?> constructor = cacheClass.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        return constructor.newInstance();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void putStore(Object cache, Integer id, FilterStore store) throws Exception {
+        Field field = cache.getClass().getDeclaredField("storeById");
+        field.setAccessible(true);
+        ((Map<Integer, FilterStore>) field.get(cache)).put(id, store);
+    }
+
+    private void setField(Object target, String name, Object value) throws Exception {
+        Field field = FilterManager.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     @Test

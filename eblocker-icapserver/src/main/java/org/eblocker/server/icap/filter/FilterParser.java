@@ -9,21 +9,21 @@
  *   https://joinup.ec.europa.eu/page/eupl-text-11-12
  *
  * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" basis,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
- * implied. See the License for the specific language governing
- * permissions and limitations under the License.
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
 package org.eblocker.server.icap.filter;
 
-import org.apache.commons.io.IOUtils;
-
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 public class FilterParser {
 
@@ -34,10 +34,16 @@ public class FilterParser {
     }
 
     public List<Filter> parse(InputStream in) throws IOException {
-        return IOUtils.readLines(in).stream()
-                .map(line -> lineParserSupplier.get().parseLine(line))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+        List<Filter> filters = new ArrayList<>();
+        BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+        String line;
+        while ((line = reader.readLine()) != null) {
+            Filter filter = lineParserSupplier.get().parseLine(line);
+            if (filter != null) {
+                filters.add(filter);
+            }
+        }
+        return filters;
     }
 
 }
