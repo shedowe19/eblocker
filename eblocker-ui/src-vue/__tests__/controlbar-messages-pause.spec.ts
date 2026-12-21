@@ -277,10 +277,10 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.1');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.1');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.2');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.2.0');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://eblocker.org/docs/release-notes-4-1/');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.2.0');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -334,7 +334,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.1' },
+                    context: { version: '4.2' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'

@@ -2632,24 +2632,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.1: Vollständiges Backup, Raspberry Pi 5 und 64-Bit-Unterstützung",
+                "INTRO": "eBlockerOS 4.2.0: Moderne 64-Bit-Basis, freie Filterlisten und neue Sicherheitsfunktionen",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Schnelles 64-Bit-OS</strong> mit Raspberry Pi 5 Unterstützung. Mind. <strong>4 GB RAM</strong> werden benötigt. Raspberry Pi 2/3 und der Weiße Würfel werden nicht mehr unterstützt.",
-                    "LI_2": "<strong>Vollständiges Backup und Wiederherstellung</strong>. Dein Backup enthält jetzt alle Einstellungen – inklusive eBlocker Mobile, VPN und Netzwerkeinstellungen. Migration von eBlockerOS 3 per Backup oder USB-Stick.",
-                    "LI_3": "<strong>IPv6 im Tor-Netzwerk</strong>. Dazu umfassende Security-Updates und zahlreiche Bugfixes."
+                    "LI_1": "<strong>Moderne Basis:</strong> JDK 21/Java 17, Jetty 12, neue Vue-3-Oberfläche, aktuelle Abhängigkeiten und ein Raspberry-Pi-Bookworm-ARM64-Image (optional Root-SSH und USB-Ethernet).",
+                    "LI_2": "<strong>Freie Filterlisten & mehr Kontrolle:</strong> HaGeZi Multi PRO/TIF Mini, EasyList/AdGuard, Disconnect.me und OpenPhish/Threat-Intel statt API-Key-Listen; CoreDNS ohne HTTP/3-Stall, Systemparameter, DNS-Test und Geräte-Sortierung.",
+                    "LI_3": "<strong>Sicherheit & Stabilität:</strong> lokale FAMLFT-Lizenz ohne Cloud-Zwang, signierte Backups v7, zahlreiche Upstream-Fixes, nichtinteraktiver UI-Updater und HTTPS-Zertifikate für lange Hostnamen."
                 },
-                "LINK_PRE": "Alle technischen Änderungen findest du in den englischen ",
+                "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://eblocker.org/docs/release-notes-4-1/",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.2.0",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.1"
+                "TITLE": "eBlockerOS Release 4.2.0"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.1",
+            "MENU_LABEL": "Neu in eBlockerOS 4.2.0",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.1"
+                "TITLE": "Neues eBlockerOS Release 4.2.0"
             }
         },
         "SSL": {

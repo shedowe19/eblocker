@@ -374,6 +374,14 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Changed
 
+- **UI release/splash message on eBlockerOS 4.2.0 (2026-12-21):**
+  Settings splash screen (card/toolbar/menu, DE/EN) and the controlbar
+  message-center release-notes message now show the eBlockerOS 4.2.0
+  highlights (`lang-settings-de/en.json`, `lang-shared-de/en.json`); both
+  release-notes links point to the GitHub release
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.2.0`. UI tests were
+  updated accordingly (`settings-app-auth.spec.ts`,
+  `controlbar-messages-pause.spec.ts`).
 - **Multiarch APT tooling (amd64 + arm64, 2026-12-21):**
   `tools/apt-server/publish.sh` accepts space- or comma-separated
   `EBLOCKER_APT_ARCH` (default `amd64 arm64`; single-architecture values keep

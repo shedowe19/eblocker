@@ -2632,24 +2632,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.1: Complete backup, Raspberry Pi 5 and 64-bit support",
+                "INTRO" : "eBlockerOS 4.2.0: Modern 64-bit base, free filter lists and new security features",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Fast 64-bit OS</strong> with Raspberry Pi 5 support. Minimum <strong>4 GB RAM</strong> required. Raspberry Pi 2/3 and the White Cube are no longer supported.",
-                    "LI_2": "<strong>Complete backup and restore</strong>. Your backup now contains all settings – including eBlocker Mobile, VPN and network settings. Migration from eBlockerOS 3 via backup or USB stick.",
-                    "LI_3": "<strong>IPv6 in the Tor network</strong>. Plus extensive security updates and numerous bug fixes."
+                    "LI_1": "<strong>Modern base:</strong> JDK 21/Java 17, Jetty 12, new Vue 3 UI, current dependencies and a Raspberry Pi Bookworm ARM64 image (optional root SSH and USB Ethernet).",
+                    "LI_2": "<strong>Free filter lists & more control:</strong> HaGeZi Multi PRO/TIF Mini, EasyList/AdGuard, Disconnect.me and OpenPhish/Threat-Intel instead of API-key lists; CoreDNS without HTTP/3 stall, system parameters, DNS test and device sorting.",
+                    "LI_3": "<strong>Security & stability:</strong> local FAMLFT license without cloud lock-in, signed backups v7, numerous upstream fixes, non-interactive UI updater and HTTPS certificates for long hostnames."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "release notes",
-                "LINK_URL" : "https://eblocker.org/docs/release-notes-4-1/",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.2.0",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.1"
+                "TITLE" : "eBlockerOS Release 4.2.0"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.1",
+            "MENU_LABEL" : "New in eBlockerOS 4.2.0",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.1"
+                "TITLE" : "eBlockerOS Release 4.2.0"
             }
         },
         "SSL" : {

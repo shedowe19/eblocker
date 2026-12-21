@@ -212,7 +212,7 @@ describe('Settings Vue app - boot, authentication and idle', () => {
     it('shows the splash screen once after login when enabled and registered', async () => {
         await start({ splash: true });
         expect(window.location.hash).toBe('#!/');
-        expect(wrapper!.text()).toContain('eBlockerOS Release 4.1');
+        expect(wrapper!.text()).toContain('eBlockerOS Release 4.2.0');
         const okButton = findButton(wrapper!, 'OK');
         await okButton.trigger('click');
         await settleSettings();
