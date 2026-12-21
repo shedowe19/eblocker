@@ -312,8 +312,8 @@ export class DialogService {
         return this.controller.open('trustedDomainAddEdit', { module });
     }
 
-    openDnsServer(entry: unknown, update: boolean): Promise<any> {
-        return this.controller.open('dnsServer', { entry, update });
+    openDnsServer(entry: unknown, update: boolean, transport: string = 'custom'): Promise<any> {
+        return this.controller.open('dnsServer', { entry, update, transport });
     }
 
     openDnsRecord(props: Record<string, unknown>): Promise<any> {

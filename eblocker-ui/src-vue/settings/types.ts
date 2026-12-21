@@ -239,9 +239,23 @@ export interface DnsRecord {
     [key: string]: unknown;
 }
 
+export interface SecureDnsConfiguration {
+    transport?: string;
+    provider?: string;
+    validateDnssec?: boolean;
+    plainServers?: string[];
+    plainMode?: string;
+    dotServers?: string[];
+    dotMode?: string;
+    dohServers?: string[];
+    dohMode?: string;
+    [key: string]: unknown;
+}
+
 export interface DnsConfiguration {
     selectedDnsMode?: string;
     dnsModeListStrategy?: string;
+    secureDns?: SecureDnsConfiguration;
     customNameServers?: string[];
     dhcpNameServers?: string[];
     nameServers?: string[];

@@ -275,6 +275,219 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         expect(flushButton.attributes('disabled')).toBeDefined();
     });
 
+    it('configures DNSSEC, DoT and DoH modes and shows transport and validation status', async () => {
+        let dnsConfig: Record<string, any> = {
+            defaultResolver: 'dhcp',
+            customResolverMode: 'default',
+            dhcpNameServers: ['192.168.3.1'],
+            customNameServers: []
+        };
+        const putBodies: Array<Record<string, any>> = [];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/dns/status': { body: true },
+            'GET /api/adminconsole/dns/config/resolvers': () => ({ body: dnsConfig }),
+            'PUT /api/adminconsole/dns/config/resolvers': (request: any) => {
+                const body = request.body as Record<string, any>;
+                putBodies.push(JSON.parse(JSON.stringify(body)));
+                dnsConfig = { ...body, dhcpNameServers: ['192.168.3.1'] };
+                return { body: dnsConfig };
+            },
+            'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } }
+        };
+        await start('#!/dns/status', routes);
+        const radios = () => wrapper!.findAll('.settings-dns-status input[type="radio"]');
+        const radio = (value: string) => radios().find((entry) => (entry.element as HTMLInputElement).value === value)!;
+        expect(radio('secure')).toBeDefined();
+        expect(radio('dot')).toBeDefined();
+        expect(radio('doh')).toBeDefined();
+        const statusText = wrapper!.find('.settings-dns-status').text();
+        expect(statusText).toContain('DNSSEC validation (unencrypted DNS)');
+        expect(statusText).toContain('DNS-over-TLS (DoT)');
+        expect(statusText).toContain('DNS-over-HTTPS (DoH)');
+        expect(statusText).toContain('Open DNSSEC server list');
+
+        await radio('secure').setValue(true);
+        await settleSettings();
+        expect(putBodies[putBodies.length - 1]).toMatchObject({
+            defaultResolver: 'secure',
+            secureDns: {
+                transport: 'plain',
+                provider: 'quad9',
+                validateDnssec: true,
+                plainServers: expect.arrayContaining(['9.9.9.9', '2620:fe::fe'])
+            }
+        });
+        let summary = wrapper!.find('.settings-dns-status-summary').text();
+        expect(summary).toContain('Connection to DNS provider');
+        expect(summary).toContain('Unencrypted (DNS)');
+        expect(summary).toContain('DNSSEC validation');
+        expect(summary).toContain('Enabled');
+
+        await radio('dot').setValue(true);
+        await settleSettings();
+        expect(putBodies[putBodies.length - 1]).toMatchObject({
+            defaultResolver: 'dot',
+            secureDns: {
+                transport: 'plain',
+                validateDnssec: true,
+                dotServers: expect.arrayContaining(['9.9.9.9|dns.quad9.net', '2620:fe::fe|dns.quad9.net'])
+            }
+        });
+        expect(wrapper!.find('.settings-dns-status-dnssec').text()).toContain('Validate DNSSEC locally');
+        summary = wrapper!.find('.settings-dns-status-summary').text();
+        expect(summary).toContain('DNS-over-TLS (DoT)');
+        expect(summary).toContain('Enabled');
+        const listButtons = () => wrapper!.findAll('.settings-dns-status button');
+        expect(listButtons().find((button) => button.text().includes('Open DNSSEC server list'))!.attributes('disabled')).toBeDefined();
+        expect(listButtons().find((button) => button.text().includes('Open DoT server list'))!.attributes('disabled')).toBeUndefined();
+
+        const dnssecCheckbox = wrapper!.find('.settings-dns-status-dnssec input[type="checkbox"]');
+        await dnssecCheckbox.setValue(false);
+        await settleSettings();
+        expect((putBodies[putBodies.length - 1].secureDns as Record<string, any>).validateDnssec).toBe(false);
+        summary = wrapper!.find('.settings-dns-status-summary').text();
+        expect(summary).toContain('Disabled');
+
+        await radio('doh').setValue(true);
+        await settleSettings();
+        expect(putBodies[putBodies.length - 1]).toMatchObject({
+            defaultResolver: 'doh',
+            secureDns: {
+                validateDnssec: false,
+                dohServers: expect.arrayContaining(['https://9.9.9.9/dns-query|dns.quad9.net'])
+            }
+        });
+        summary = wrapper!.find('.settings-dns-status-summary').text();
+        expect(summary).toContain('DNS-over-HTTPS (DoH)');
+        expect(summary).toContain('Disabled');
+        await listButtons().find((button) => button.text().includes('Open DoH server list'))!.trigger('click');
+        await settleSettings();
+        expect(window.location.hash).toBe('#!/dns/dohserver');
+    });
+
+    it('shows an error and reloads DNS configuration when saving fails', async () => {
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/dns/status': { body: true },
+            'GET /api/adminconsole/dns/config/resolvers': {
+                body: { defaultResolver: 'dhcp', dhcpNameServers: ['192.168.3.1'], customNameServers: [] }
+            },
+            'PUT /api/adminconsole/dns/config/resolvers': { status: 400, body: 'invalid' },
+            'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } }
+        };
+        const mock = await start('#!/dns/status', routes);
+        const initialLoads = mock.count('GET', '/api/adminconsole/dns/config/resolvers');
+        const customRadio = wrapper!.findAll('.settings-dns-status input[type="radio"]')
+            .find((radio) => (radio.element as HTMLInputElement).value === 'custom')!;
+        await customRadio.setValue(true);
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/dns/config/resolvers')).toBe(initialLoads + 1);
+        expect(wrapper!.find('.settings-notification-region').text()).toContain('Could not save DNS settings.');
+        expect((wrapper!.find('.settings-dns-status input[type="radio"][value="dhcp"]').element as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('edits independent DNSSEC, DoT and DoH server lists and selection strategies', async () => {
+        let dnsConfig: Record<string, any> = {
+            defaultResolver: 'dhcp',
+            customResolverMode: 'default',
+            dhcpNameServers: ['192.168.3.1'],
+            customNameServers: []
+        };
+        const putBodies: Array<Record<string, any>> = [];
+        const testedServers: string[] = [];
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/dns/status': { body: true },
+            'GET /api/adminconsole/dns/config/resolvers': () => ({ body: dnsConfig }),
+            'PUT /api/adminconsole/dns/config/resolvers': (request: any) => {
+                const body = request.body as Record<string, any>;
+                putBodies.push(JSON.parse(JSON.stringify(body)));
+                dnsConfig = { ...body, dhcpNameServers: ['192.168.3.1'] };
+                return { body: dnsConfig };
+            },
+            'POST /api/adminconsole/dns/config/resolvers/test': (request: any) => {
+                testedServers.push(request.body.server);
+                return { body: { reachable: true, responseTimeMs: 2 } };
+            },
+            'GET /api/adminconsole/dns/stats?hours=24': {
+                body: {
+                    nameServerStats: [{
+                        nameServer: '9.9.9.9|dns.quad9.net',
+                        rating: 'GOOD',
+                        responseTimeRating: 'FAST',
+                        reliabilityRating: 'HIGH'
+                    }]
+                }
+            }
+        };
+        await start('#!/dns/dotserver', routes);
+        expect(wrapper!.find('.settings-dns-server-dot').exists()).toBe(true);
+        const dotView = wrapper!.find('.settings-dns-server-dot');
+        expect(dotView.text()).toContain('9.9.9.9|dns.quad9.net');
+        expect(dotView.text()).toContain('2620:fe::fe|dns.quad9.net');
+        expect(dotView.text()).toContain('Select DNS servers by');
+        expect(dotView.text()).toContain('Format: IP|TLS certificate name');
+        expect(wrapper!.find('.settings-tabs').text()).toContain('DNSSEC servers');
+        expect(wrapper!.find('.settings-tabs').text()).toContain('DoT servers');
+        expect(wrapper!.find('.settings-tabs').text()).toContain('DoH servers');
+        expect((dotView.get('select').element as HTMLSelectElement).value).toBe('default');
+
+        await dotView.get('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Server IP or HTTPS URL | TLS certificate name');
+        expect(wrapper!.find('.settings-dialog').text()).toContain('9.9.9.9|dns.quad9.net');
+        await wrapper!.findAll('.settings-dialog input')[0].setValue('1.1.1.1|cloudflare-dns.com');
+        await wrapper!.findAll('.settings-dialog input')[1].setValue('1');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(testedServers).toEqual([]);
+        expect(putBodies).toHaveLength(1);
+        expect(putBodies[0]).toMatchObject({
+            defaultResolver: 'dhcp',
+            customNameServers: [],
+            secureDns: {
+                dotMode: 'default',
+                plainMode: 'default',
+                dohMode: 'default'
+            }
+        });
+        const secureAfterAdd = putBodies[0].secureDns as Record<string, any>;
+        expect(secureAfterAdd.dotServers).toEqual([
+            '9.9.9.9|dns.quad9.net',
+            '1.1.1.1|cloudflare-dns.com',
+            '149.112.112.112|dns.quad9.net',
+            '2620:fe::fe|dns.quad9.net',
+            '2620:fe::9|dns.quad9.net'
+        ]);
+        expect(secureAfterAdd.plainServers).toHaveLength(4);
+        expect(secureAfterAdd.dohServers).toHaveLength(4);
+        expect(wrapper!.find('.settings-dns-server-dot').text()).toContain('1.1.1.1|cloudflare-dns.com');
+
+        await wrapper!.get('.settings-dns-server-dot select').setValue('round_robin');
+        await settleSettings();
+        expect(putBodies).toHaveLength(2);
+        expect((putBodies[1].secureDns as Record<string, any>).dotMode).toBe('round_robin');
+        expect((putBodies[1].secureDns as Record<string, any>).dotServers).toEqual(secureAfterAdd.dotServers);
+
+        await start('#!/dns/dnssecserver', routes);
+        const plainView = wrapper!.find('.settings-dns-server-plain');
+        expect(plainView.exists()).toBe(true);
+        expect(plainView.text()).toContain('9.9.9.9');
+        expect(plainView.text()).toContain('2620:fe::fe');
+        expect(plainView.text()).toContain('DNSSEC answers are validated locally by Unbound');
+        await plainView.get('select').setValue('random');
+        await settleSettings();
+        const plainPut = putBodies[putBodies.length - 1];
+        expect(plainPut).toMatchObject({ defaultResolver: 'dhcp', secureDns: { plainMode: 'random', dotMode: 'round_robin' } });
+        expect((plainPut.secureDns as Record<string, any>).dotServers).toEqual(secureAfterAdd.dotServers);
+
+        await start('#!/dns/dohserver', routes);
+        const dohView = wrapper!.find('.settings-dns-server-doh');
+        expect(dohView.exists()).toBe(true);
+        expect(dohView.text()).toContain('https://9.9.9.9/dns-query|dns.quad9.net');
+        expect(dohView.text()).toContain('https://[2620:fe::fe]/dns-query|dns.quad9.net');
+        expect(dohView.text()).toContain('Format: https://IP/dns-query|TLS certificate name');
+    });
+
     it('tests custom DNS servers before saving and allows saving unreachable servers after confirmation', async () => {
         let customConfig: Record<string, any> = {
             defaultResolver: 'custom',

@@ -228,6 +228,15 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(Object.keys(helpContent).length).toBeGreaterThanOrEqual(40);
         expect(helpContent['system/diagnostics/help-diagnostics.template.html'].titleKey)
             .toBe('HELP_ICON.SYSTEM.DIAGNOSTICS.OVERVIEW.TITLE');
+        expect(helpContent['dns/status/help-dns-status.template.html'].keys).toEqual(expect.arrayContaining([
+            'HELP_ICON.DNS.STATUS.OVERVIEW.P_SECURE_TEXT',
+            'HELP_ICON.DNS.STATUS.OVERVIEW.P_ENCRYPTED'
+        ]));
+        const en = createI18n(settingsMessages, 'en');
+        const de = createI18n(settingsMessages, 'de');
+        expect(en.has('HELP_ICON.DNS.STATUS.OVERVIEW.P_SECURE_TEXT')).toBe(true);
+        expect(de.has('HELP_ICON.DNS.STATUS.OVERVIEW.P_ENCRYPTED')).toBe(true);
+        expect(de.t('ADMINCONSOLE.DNS_SERVER.LABEL_DOT')).toBe('DoT-Server');
         expect(openSourceLicenseTables.java.length).toBeGreaterThan(50);
         expect(openSourceLicenseTables.ccpp.length).toBeGreaterThan(2);
         expect(openSourceLicenseTables.javascript.length).toBeGreaterThanOrEqual(1);

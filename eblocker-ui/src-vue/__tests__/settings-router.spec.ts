@@ -431,6 +431,35 @@ describe('Settings routing - guards, redirects and transitions', () => {
         expect(router.current.value.name).toBe('deviceslist');
     });
 
+    it('exposes independent secure DNS server list tabs that only require DNS to be enabled', () => {
+        const { router } = createRouter({ authenticated: true });
+        router.bootToShell();
+        expect(getSubStates('dnsstate').map((state) => state.name)).toEqual([
+            'dnsstatus', 'dnsserver', 'dnssecserver', 'dnsdotserver', 'dnsdohserver', 'dnslocal'
+        ]);
+        expect(getFullUrlPattern(STATES.DNS_SECURE_LIST)).toBe('/dns/dnssecserver');
+        expect(getFullUrlPattern(STATES.DNS_DOT_LIST)).toBe('/dns/dotserver');
+        expect(getFullUrlPattern(STATES.DNS_DOH_LIST)).toBe('/dns/dohserver');
+        router.setDynamicFlags({ dnsEnabled: false, dnsCustom: false });
+        for (const name of [STATES.DNS_SECURE_LIST, STATES.DNS_DOT_LIST, STATES.DNS_DOH_LIST]) {
+            expect(router.isStateDisabled(name)).toBe(true);
+        }
+        router.setDynamicFlags({ dnsEnabled: true, dnsCustom: false });
+        for (const name of [STATES.DNS_SECURE_LIST, STATES.DNS_DOT_LIST, STATES.DNS_DOH_LIST]) {
+            expect(router.isStateDisabled(name)).toBe(false);
+        }
+        expect(router.isStateDisabled(STATES.DNS_SERVER_LIST)).toBe(true);
+        expect(router.getStateTranslationKey(getStateByName(STATES.DNS_SECURE_LIST)))
+            .toBe('ADMINCONSOLE.DNS_SERVER.LABEL_DNSSEC');
+        expect(router.getStateTranslationKey(getStateByName(STATES.DNS_DOT_LIST)))
+            .toBe('ADMINCONSOLE.DNS_SERVER.LABEL_DOT');
+        expect(router.getStateTranslationKey(getStateByName(STATES.DNS_DOH_LIST)))
+            .toBe('ADMINCONSOLE.DNS_SERVER.LABEL_DOH');
+        router.goToState(STATES.DNS_DOT_LIST);
+        expect(router.current.value.name).toBe(STATES.DNS_DOT_LIST);
+        expect(router.current.value.path).toBe('#!/dns/dotserver');
+    });
+
     it('respects manually disabled states', () => {
         const { router } = createRouter({ authenticated: true });
         router.bootToShell();

@@ -691,6 +691,75 @@ describe('Settings dialogs', () => {
         dialog.wrapper.unmount();
     });
 
+    it('DnsServerDialog validates DoT, DoH and DNSSEC server entries and skips UDP probes for encrypted endpoints', async () => {
+        const dot = await openDialog('dnsServer', {
+            entry: { server: '', orderNumber: 0 }, update: false, transport: 'dot'
+        });
+        expect(dot.wrapper.findAll('input')[0].attributes('maxlength')).toBe('320');
+        expect(dot.wrapper.text()).toContain('Server IP or HTTPS URL | TLS certificate name');
+        expect(dot.wrapper.text()).toContain('9.9.9.9|dns.quad9.net');
+        for (const invalid of ['9.9.9.9', '9.9.9.9|bad name', 'not-ip|dns.quad9.net', '9.9.9.9|dns..quad9.net', '2620:fe::fe::1|dns.quad9.net']) {
+            await dot.wrapper.findAll('input')[0].setValue(invalid);
+            await dot.wrapper.findAll('input')[1].setValue('1');
+            await dot.wrapper.get('form').trigger('submit');
+            expect(dot.wrapper.find('.settings-field-error').exists(), invalid).toBe(true);
+            expect(dot.ctx.dialog.entries).toHaveLength(1);
+        }
+        await dot.wrapper.findAll('input')[0].setValue(' 2620:fe::fe|dns.quad9.net ');
+        await dot.wrapper.findAll('input')[1].setValue('2');
+        await dot.wrapper.get('form').trigger('submit');
+        expect(await dot.result).toEqual({ ok: true, value: { server: '2620:fe::fe|dns.quad9.net', orderNumber: 2 } });
+        expect(dot.ctx.dns.testDnsServer).not.toHaveBeenCalled();
+        dot.wrapper.unmount();
+
+        const doh = await openDialog('dnsServer', {
+            entry: { server: '', orderNumber: 0 }, update: false, transport: 'doh'
+        });
+        for (const invalid of [
+            'https://9.9.9.9/dns-query',
+            'https://dns.quad9.net/dns-query|dns.quad9.net',
+            'http://9.9.9.9/dns-query|dns.quad9.net',
+            'https://9.9.9.9:443/dns-query|dns.quad9.net',
+            'https://9.9.9.9/other|dns.quad9.net',
+            'https://9.9.9.9/dns-query?x=1|dns.quad9.net',
+            'https://[2620:fe::fe]/dns-query|bad name'
+        ]) {
+            await doh.wrapper.findAll('input')[0].setValue(invalid);
+            await doh.wrapper.findAll('input')[1].setValue('1');
+            await doh.wrapper.get('form').trigger('submit');
+            expect(doh.wrapper.find('.settings-field-error').exists(), invalid).toBe(true);
+            expect(doh.ctx.dialog.entries).toHaveLength(1);
+        }
+        await doh.wrapper.findAll('input')[0].setValue('https://[2620:fe::fe]/dns-query|dns.quad9.net');
+        await doh.wrapper.findAll('input')[1].setValue('2');
+        await doh.wrapper.get('form').trigger('submit');
+        expect(await doh.result).toEqual({
+            ok: true,
+            value: { server: 'https://[2620:fe::fe]/dns-query|dns.quad9.net', orderNumber: 2 }
+        });
+        expect(doh.ctx.dns.testDnsServer).not.toHaveBeenCalled();
+        doh.wrapper.unmount();
+
+        const plain = await openDialog('dnsServer', {
+            entry: { server: '', orderNumber: 0 }, update: false, transport: 'plain'
+        });
+        expect(plain.wrapper.findAll('input')[0].attributes('maxlength')).toBe('45');
+        expect(plain.wrapper.text()).toContain('9.9.9.9 / 2620:fe::fe');
+        for (const invalid of ['999.1.1.1', '2001:4860:4860::zzzz', '2001:4860:4860:0:0:0:0:0:0', '009.9.9.9']) {
+            await plain.wrapper.findAll('input')[0].setValue(invalid);
+            await plain.wrapper.findAll('input')[1].setValue('1');
+            await plain.wrapper.get('form').trigger('submit');
+            expect(plain.wrapper.find('.settings-field-error').exists(), invalid).toBe(true);
+            expect(plain.ctx.dialog.entries).toHaveLength(1);
+        }
+        await plain.wrapper.findAll('input')[0].setValue('2620:fe::fe');
+        await plain.wrapper.findAll('input')[1].setValue('2');
+        await plain.wrapper.get('form').trigger('submit');
+        expect(await plain.result).toEqual({ ok: true, value: { server: '2620:fe::fe', orderNumber: 2 } });
+        expect(plain.ctx.dns.testDnsServer).not.toHaveBeenCalled();
+        plain.wrapper.unmount();
+    });
+
     it('TorCountriesDialog, TasksConfigDialog and MobileSaveConfirmDialog handle selection and validation', async () => {
         const tor = await openDialog('torCountries', {
             countryList: [{ code: 'de', name: 'Germany' }, { code: 'fr', name: 'France' }],

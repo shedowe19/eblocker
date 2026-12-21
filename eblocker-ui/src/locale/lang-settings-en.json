@@ -652,12 +652,15 @@
                     "SAVE_ANYWAY" : "Save anyway"
                 },
                 "ERROR" : {
+                    "INVALID_ENCRYPTED" : "Enter an IP address and a valid TLS certificate name.",
                     "IPS_INVALID" : "Invalid IP address.",
                     "IPS_TOO_LONG" : "Entry is too long.",
                     "ORDER_REQUIRED" : "An order number is required.",
                     "REQUIRED" : "An IP address is required."
                 },
+                "EXAMPLE" : "Example",
                 "LABEL_ADD_DNS_IPS" : "IP address",
+                "LABEL_ENCRYPTED" : "Server IP or HTTPS URL | TLS certificate name",
                 "LABEL_ORDER_NUMBER" : "Order",
                 "TITLE_ADD" : "Add DNS Server",
                 "TITLE_EDIT" : "Update DNS Server",
@@ -1615,11 +1618,18 @@
             },
             "EDIT_DNS_MODE" : {
                 "LABEL" : "Use external DNS servers",
+                "LABEL_SECURE" : "Select DNS servers by",
                 "MODE_LIST_DEFAULT" : "by availability",
                 "MODE_LIST_RANDOM" : "in random order",
                 "MODE_LIST_ROUND_ROBIN" : "in round robin mode"
             },
+            "HINT_DNSSEC" : "Enter one IPv4 or IPv6 DNS server per entry. DNSSEC answers are validated locally by Unbound.",
+            "HINT_DOH" : "Format: https://IP/dns-query|TLS certificate name, for example https://9.9.9.9/dns-query|dns.quad9.net or https://[2620:fe::fe]/dns-query|dns.quad9.net.",
+            "HINT_DOT" : "Format: IP|TLS certificate name, for example 9.9.9.9|dns.quad9.net or 2620:fe::fe|dns.quad9.net. IPv6 requires a working IPv6 route.",
             "LABEL" : "External DNS servers",
+            "LABEL_DNSSEC" : "DNSSEC servers",
+            "LABEL_DOH" : "DoH servers",
+            "LABEL_DOT" : "DoT servers",
             "LABEL_IPS_DISPLAYED_TOR" : "Tor DNS Server",
             "LABEL_NO_EDIT" : "DNS Server List",
             "NOTIFICATION" : {
@@ -1667,14 +1677,23 @@
         },
         "DNS_STATUS" : {
             "ACTION" : {
+                "APPLY_SECURE" : "Apply DNS settings",
                 "EMPTY_CACHE" : "Empty DNS Cache",
                 "GO_CUSTOM" : "Go to custom list",
+                "GO_DNSSEC" : "Open DNSSEC server list",
+                "GO_DOH" : "Open DoH server list",
+                "GO_DOT" : "Open DoT server list",
                 "GO_STANDARD" : "Go to standard list",
                 "LESS" : "Less",
                 "MORE" : "More"
             },
             "EDIT_DNS_MODE" : {
                 "MODE_CUSTOM_LIST" : "Custom list of external DNS servers",
+                "MODE_DNSSEC_PLAIN" : "DNSSEC validation (unencrypted DNS)",
+                "MODE_DOH" : "DNS-over-HTTPS (DoH)",
+                "MODE_DOT" : "DNS-over-TLS (DoT)",
+                "MODE_LEGACY_SECURE" : "Previous provider mode",
+                "MODE_SECURE" : "DNS with optional encryption and DNSSEC",
                 "MODE_STANDARD" : "Internet provider",
                 "MODE_STANDARD_DISCLAIMER" : "Except for devices that use Tor or VPN, unless DNS is deactivated in the VPN profile.",
                 "MODE_STANDARD_FORWARD" : "All DNS requests will be forwarded to {{name}}",
@@ -1684,14 +1703,26 @@
                 "MODE_TOR" : "Tor network. DNS resolution happens anonymously.",
                 "MODE_TOR_DISCLAIMER" : "This is also true for devices that are otherwise not routed through the Tor network.",
                 "MODE_TOR_FORWARD" : "To resolve domain names, the request is resolved anonymously via the Tor network. No one can log which domains you are accessing. This feature can slow down Internet access a little.",
-                "TITLE" : "Forwarding of DNS requests:"
+                "SECURE_NOTE" : "DNSSEC checks signed answers. DoT and DoH also encrypt the connection to the provider. Devices must use eBlocker as their DNS server.",
+                "SECURE_PROVIDER" : "DNS provider",
+                "SECURE_TRANSPORT" : "Connection to DNS provider",
+                "TITLE" : "Forwarding of DNS requests:",
+                "TRANSPORT_PLAIN" : "Unencrypted (DNS)",
+                "VALIDATE_DNSSEC" : "Validate DNSSEC locally"
             },
             "LABEL" : "Status",
             "LABEL_EMPTY_CACHE" : "The eBlocker uses an internal cache for DNS requests. In rare cases, clearing the cache can resolve problems if changes have been made to the settings.",
             "NOTIFICATION" : {
                 "ERROR_CACHE_FLUSHED" : "Unable to flush DNS Cache.",
+                "ERROR_SAVED_DNS_CONFIGURATION" : "Could not save DNS settings.",
                 "INFO_CACHE_FLUSHED" : "Successfully flushed the DNS cache",
                 "INFO_SAVED_DNS_CONFIGURATION" : "Successfully saved configuration"
+            },
+            "SUMMARY" : {
+                "DNSSEC_VALIDATION" : "DNSSEC validation",
+                "DISABLED" : "Disabled",
+                "ENABLED" : "Enabled",
+                "TITLE" : "Current DNS configuration"
             },
             "SWITCH_LABEL" : "Use eBlocker as DNS firewall (recommended)",
             "TOOLTIP" : {
@@ -3680,6 +3711,8 @@
                     "P5_LABEL" : "{{ 'ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_CUSTOM_LIST' | translate }}",
                     "P5_TEXT" : "&ndash; enter the DNS server of your choice here. There are providers that guarantee the privacy of your DNS requests.",
                     "P6" : "Using the button \"{{ 'ADMINCONSOLE.DNS_STATUS.ACTION.EMPTY_CACHE' | translate }}\" you can delete cached entries that may otherwise be kept for longer after you have changed the settings.",
+                    "P_ENCRYPTED" : "DoT and DoH have separate server lists. Add a server IP followed by | and the matching TLS certificate name; DoH uses an HTTPS URL ending in /dns-query. Order, selection strategy, editing and removal work like the plain DNS list.",
+                    "P_SECURE_TEXT" : "DNSSEC validates signed DNS answers locally; DoT and DoH encrypt the connection to the DNS provider. Existing DNS modes remain available.",
                     "TITLE" : "Domain Name Server (DNS)"
                 }
             }

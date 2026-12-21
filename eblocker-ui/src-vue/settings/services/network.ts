@@ -19,7 +19,7 @@ import type { ApiResponse } from '../../shared/api/http';
 import type { I18n } from '../../shared/i18n';
 import type { AdminApiClient } from './AdminApi';
 import type { Logger } from '../logger';
-import type { DnsConfiguration, DnsRecord, NetworkConfig } from '../types';
+import type { DnsConfiguration, DnsRecord, NetworkConfig, SecureDnsConfiguration } from '../types';
 
 const NETWORK_PATH = '/api/adminconsole/network';
 const PATH_DHCP_STATE = NETWORK_PATH + '/dhcpstate';
@@ -122,6 +122,21 @@ const PATH_CONFIG_RESOLVE = DNS_PATH + '/config/resolvers';
 const PATH_TEST_RESOLVE = DNS_PATH + '/config/resolvers/test';
 const PATH_CONFIG_RECORD = DNS_PATH + '/config/records';
 const PATH_CONFIG_STATS = DNS_PATH + '/stats';
+
+function addDefaultIpv6Servers(current: unknown, provider: string,
+                               quad4: string[], quad6: string[],
+                               cloud4: string[], cloud6: string[]): string[] {
+    const ipv4 = provider === 'cloudflare' ? cloud4 : quad4;
+    const ipv6 = provider === 'cloudflare' ? cloud6 : quad6;
+    if (!Array.isArray(current) || current.length === 0 || arraysEqual(current, ipv4)) {
+        return ipv4.concat(ipv6);
+    }
+    return current.slice();
+}
+
+function arraysEqual(a: unknown[], b: unknown[]): boolean {
+    return a.length === b.length && a.every((value, index) => value === b[index]);
+}
 
 export class DnsService {
     private dnsStatusCache: Promise<ApiResponse<boolean>> | undefined;
@@ -259,12 +274,16 @@ export class DnsService {
         if (!configuration) {
             return {};
         }
-        return {
+        const stripped: Record<string, unknown> = {
             defaultResolver: configuration.selectedDnsMode,
             customResolverMode: configuration.dnsModeListStrategy,
             customNameServers: configuration.customNameServers,
             localDnsRecords: configuration.localDnsRecords
         };
+        if (configuration.secureDns !== undefined) {
+            stripped.secureDns = configuration.secureDns;
+        }
+        return stripped;
     }
 
     normalizeConfiguration(configuration: Record<string, any> | undefined): DnsConfiguration {
@@ -274,20 +293,33 @@ export class DnsService {
         const customNameServers: string[] = Array.isArray(configuration.customNameServers)
             ? configuration.customNameServers
             : [];
+        const secureDns = this.normalizeSecureDns(configuration.secureDns);
         const normConf: DnsConfiguration = {
             selectedDnsMode: configuration.defaultResolver,
             dnsModeListStrategy: configuration.customResolverMode !== undefined ? configuration.customResolverMode : 'given',
+            secureDns,
             customNameServers,
             dhcpNameServers: configuration.dhcpNameServers,
             ips: customNameServers.join('\n'),
             localDnsRecords: configuration.localDnsRecords
         };
+        if (configuration.defaultResolver === 'secure' &&
+            (secureDns.transport === 'dot' || secureDns.transport === 'doh')) {
+            normConf.selectedDnsMode = secureDns.transport;
+        }
         if (configuration.defaultResolver === 'dhcp') {
             normConf.modeDisplay = this.i18n.has('DHCP') ? this.i18n.t('DHCP') : 'DHCP';
             normConf.nameServers = configuration.dhcpNameServers;
         } else if (configuration.defaultResolver === 'tor') {
             normConf.modeDisplay = this.i18n.has('TOR') ? this.i18n.t('TOR') : 'TOR';
             normConf.nameServers = ['127.0.0.1'];
+        } else if (configuration.defaultResolver === 'secure' ||
+            configuration.defaultResolver === 'dot' ||
+            configuration.defaultResolver === 'doh') {
+            const mode = normConf.selectedDnsMode || 'secure';
+            normConf.modeDisplay = mode.toUpperCase();
+            normConf.nameServers = mode === 'dot' ? secureDns.dotServers :
+                mode === 'doh' ? secureDns.dohServers : secureDns.plainServers;
         } else if (configuration.defaultResolver === 'custom') {
             normConf.nameServers = customNameServers;
             if (configuration.customResolverMode === 'default') {
@@ -299,6 +331,36 @@ export class DnsService {
             }
         }
         return normConf;
+    }
+
+    private normalizeSecureDns(input: unknown): SecureDnsConfiguration {
+        const source: SecureDnsConfiguration = input && typeof input === 'object'
+            ? { ...(input as SecureDnsConfiguration) }
+            : {};
+        const provider = source.provider === 'cloudflare' ? 'cloudflare' : 'quad9';
+        return {
+            ...source,
+            provider,
+            transport: source.transport || 'plain',
+            validateDnssec: source.validateDnssec === true,
+            plainServers: addDefaultIpv6Servers(source.plainServers, provider,
+                ['9.9.9.9', '149.112.112.112'], ['2620:fe::fe', '2620:fe::9'],
+                ['1.1.1.1', '1.0.0.1'], ['2606:4700:4700::1111', '2606:4700:4700::1001']),
+            plainMode: source.plainMode || 'default',
+            dotServers: addDefaultIpv6Servers(source.dotServers, provider,
+                ['9.9.9.9|dns.quad9.net', '149.112.112.112|dns.quad9.net'],
+                ['2620:fe::fe|dns.quad9.net', '2620:fe::9|dns.quad9.net'],
+                ['1.1.1.1|cloudflare-dns.com', '1.0.0.1|cloudflare-dns.com'],
+                ['2606:4700:4700::1111|cloudflare-dns.com', '2606:4700:4700::1001|cloudflare-dns.com']),
+            dotMode: source.dotMode || 'default',
+            dohServers: addDefaultIpv6Servers(source.dohServers, provider,
+                ['https://9.9.9.9/dns-query|dns.quad9.net', 'https://149.112.112.112/dns-query|dns.quad9.net'],
+                ['https://[2620:fe::fe]/dns-query|dns.quad9.net', 'https://[2620:fe::9]/dns-query|dns.quad9.net'],
+                ['https://1.1.1.1/dns-query|cloudflare-dns.com', 'https://1.0.0.1/dns-query|cloudflare-dns.com'],
+                ['https://[2606:4700:4700::1111]/dns-query|cloudflare-dns.com',
+                    'https://[2606:4700:4700::1001]/dns-query|cloudflare-dns.com']),
+            dohMode: source.dohMode || 'default'
+        };
     }
 
     updateOrderNumbers<T extends Record<string, any>>(list: T[], newEntryId: unknown, newEntryOrderNumber: number, oldOrderNumber: number): T[] {

@@ -30,6 +30,7 @@ import org.eblocker.server.common.data.dns.EblockerDnsServerState;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
 import org.eblocker.server.common.data.dns.NameServer;
 import org.eblocker.server.common.data.dns.ResolverConfig;
+import org.eblocker.server.common.data.dns.SecureDnsConfig;
 import org.eblocker.server.common.network.DhcpBindListener;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.RouterAdvertisementCache;
@@ -498,6 +499,316 @@ public class EblockerDnsServerTest {
                 config.getResolverConfigs().get("custom").getNameServers());
 
         Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
+    public void testSaveSecureDnsConfig() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setResolverConfigs(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        DnsResolvers resolvers = getDhcpResolver();
+        resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_SECURE);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setTransport("doh");
+        secure.setProvider("quad9");
+        secure.setValidateDnssec(true);
+        resolvers.setSecureDns(secure);
+
+        DnsResolvers saved = eblockerDnsServer.setDnsResolvers(resolvers);
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_SECURE, saved.getDefaultResolver());
+        Assertions.assertEquals("doh", saved.getSecureDns().getTransport());
+        Assertions.assertEquals("quad9", saved.getSecureDns().getProvider());
+        Assertions.assertTrue(saved.getSecureDns().isValidateDnssec());
+        ArgumentCaptor<DnsServerConfig> configCaptor = ArgumentCaptor.forClass(DnsServerConfig.class);
+        Mockito.verify(dataSource).save(configCaptor.capture());
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_SECURE, configCaptor.getValue().getDefaultResolver());
+        Assertions.assertSame(secure, configCaptor.getValue().getSecureDns());
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
+    public void testRejectInvalidSecureDnsBeforeSaving() {
+        setupDnsServer();
+        Mockito.reset(dataSource);
+        DnsResolvers resolvers = getDhcpResolver();
+        resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_SECURE);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setTransport("unknown");
+        secure.setProvider("quad9");
+        resolvers.setSecureDns(secure);
+
+        Assertions.assertThrows(IllegalArgumentException.class, () -> eblockerDnsServer.setDnsResolvers(resolvers));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(DnsServerConfig.class));
+    }
+
+    @Test
+    public void testSaveIndependentDotAndDohLists() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setResolverConfigs(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        DnsResolvers resolvers = getDhcpResolver();
+        resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setDotServers(Arrays.asList("9.9.9.9|dns.quad9.net", "1.1.1.1|cloudflare-dns.com",
+                "2620:fe::fe|dns.quad9.net"));
+        secure.setDohServers(Arrays.asList("https://9.9.9.9/dns-query|dns.quad9.net",
+                "https://1.1.1.1/dns-query|cloudflare-dns.com",
+                "https://[2620:fe::fe]/dns-query|dns.quad9.net"));
+        secure.setDotMode("round_robin");
+        secure.setDohMode("random");
+        resolvers.setSecureDns(secure);
+
+        DnsResolvers saved = eblockerDnsServer.setDnsResolvers(resolvers);
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_DOT, saved.getDefaultResolver());
+        Assertions.assertEquals(3, saved.getSecureDns().getDotServers().size());
+        Assertions.assertEquals(3, saved.getSecureDns().getDohServers().size());
+        Assertions.assertEquals("round_robin", saved.getSecureDns().getDotMode());
+        Assertions.assertEquals("random", saved.getSecureDns().getDohMode());
+        Mockito.verify(dataSource).save(Mockito.any(DnsServerConfig.class));
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
+    public void testSaveIndependentPlainDnssecList() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setResolverConfigs(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+        DnsResolvers resolvers = getDhcpResolver();
+        resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_SECURE);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setTransport("plain");
+        secure.setProvider("quad9");
+        secure.setValidateDnssec(true);
+        secure.setPlainServers(Arrays.asList("9.9.9.9", "2620:fe::fe"));
+        secure.setPlainMode("round_robin");
+        resolvers.setSecureDns(secure);
+
+        DnsResolvers saved = eblockerDnsServer.setDnsResolvers(resolvers);
+        Assertions.assertEquals(2, saved.getSecureDns().getPlainServers().size());
+        Assertions.assertEquals("round_robin", saved.getSecureDns().getPlainMode());
+        Mockito.verify(dataSource).save(Mockito.any(DnsServerConfig.class));
+    }
+
+    @Test
+    public void testRejectInvalidEncryptedEndpointBeforeSaving() {
+        setupDnsServer();
+        Mockito.reset(dataSource);
+        DnsResolvers resolvers = getDhcpResolver();
+        resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setDohServers(Arrays.asList("https://127.0.0.1/dns-query|bad name"));
+        resolvers.setSecureDns(secure);
+
+        Assertions.assertThrows(IllegalArgumentException.class, () -> eblockerDnsServer.setDnsResolvers(resolvers));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(DnsServerConfig.class));
+    }
+
+    @Test
+    public void testRejectInvalidSecureDnsConfigurations() {
+        setupDnsServer();
+        Mockito.reset(dataSource);
+
+        List<java.util.function.Consumer<DnsResolvers>> invalidConfigs = Arrays.asList(
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_SECURE);
+                    resolvers.setSecureDns(null);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    resolvers.setSecureDns(null);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    resolvers.setSecureDns(null);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_SECURE);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setTransport("doh");
+                    secure.setProvider("unknown");
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("9.9.9.9|dns.quad9.net"));
+                    secure.setDotMode("invalid");
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("9.9.9.9|dns.quad9.net"));
+                    secure.setDotMode(null);
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("999.9.9.9|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("9.9.9.9|dns.quad9.net", "9.9.9.9|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("9.9.9.9|dns.quad9.net", "1.1.1.1|cloudflare-dns.com",
+                            "8.8.8.8|dns.google", "8.8.4.4|dns.google", "1.0.0.1|cloudflare-dns.com",
+                            "149.112.112.112|dns.quad9.net", "9.9.9.10|dns.quad9.net", "9.9.9.11|dns.quad9.net",
+                            "9.9.9.12|dns.quad9.net", "9.9.9.13|dns.quad9.net", "9.9.9.14|dns.quad9.net",
+                            "9.9.9.15|dns.quad9.net", "9.9.9.16|dns.quad9.net", "9.9.9.17|dns.quad9.net",
+                            "9.9.9.18|dns.quad9.net", "9.9.9.19|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("9.9.9.9|bad name"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("https://dns.quad9.net/dns-query|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("http://9.9.9.9/dns-query|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("https://9.9.9.9:443/dns-query|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("https://9.9.9.9/other|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("https://9.9.9.9/dns-query?x=1|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_SECURE);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setTransport("plain");
+                    secure.setProvider("quad9");
+                    secure.setPlainServers(Arrays.asList("2620:fe::fe", "2620:FE::FE"));
+                    resolvers.setSecureDns(secure);
+                }
+        );
+
+        for (int i = 0; i < invalidConfigs.size(); ++i) {
+            DnsResolvers resolvers = getDhcpResolver();
+            invalidConfigs.get(i).accept(resolvers);
+            int index = i;
+            Assertions.assertThrows(IllegalArgumentException.class, () -> eblockerDnsServer.setDnsResolvers(resolvers),
+                    "Configuration " + index + " should be rejected");
+        }
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(DnsServerConfig.class));
+    }
+
+    @Test
+    public void testLegacySecureDnsConfigRemainsReadableAndValid() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        SecureDnsConfig legacy = new SecureDnsConfig();
+        legacy.setTransport("doh");
+        legacy.setProvider("cloudflare");
+        legacy.setValidateDnssec(true);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setDefaultResolver(EblockerDnsServer.RESOLVER_SECURE);
+        storedConfig.setSecureDns(legacy);
+        storedConfig.setResolverConfigs(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        DnsResolvers loaded = eblockerDnsServer.getDnsResolvers();
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_SECURE, loaded.getDefaultResolver());
+        Assertions.assertSame(legacy, loaded.getSecureDns());
+        Assertions.assertTrue(loaded.getSecureDns().isValidateDnssec());
+        Assertions.assertTrue(loaded.getSecureDns().getDotServers().isEmpty());
+
+        DnsResolvers saved = eblockerDnsServer.setDnsResolvers(loaded);
+        Assertions.assertEquals("doh", saved.getSecureDns().getTransport());
+        Assertions.assertEquals("cloudflare", saved.getSecureDns().getProvider());
+        Mockito.verify(dataSource).save(storedConfig);
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
+    public void testExistingResolverConfigWithoutSecureDnsStaysCompatible() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setDefaultResolver("custom");
+        storedConfig.setResolverConfigs(new HashMap<>());
+        storedConfig.getResolverConfigs().put("custom", null);
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        DnsResolvers resolvers = getDhcpResolver();
+        DnsResolvers saved = eblockerDnsServer.setDnsResolvers(resolvers);
+        Assertions.assertEquals("dhcp", saved.getDefaultResolver());
+        Assertions.assertNull(saved.getSecureDns());
+        Assertions.assertEquals(Arrays.asList("77.88.8.8", "77.88.8.1"), saved.getCustomNameServers());
+        Assertions.assertEquals("random", saved.getCustomResolverMode());
+        Assertions.assertNull(storedConfig.getSecureDns());
+        Mockito.verify(dataSource).save(storedConfig);
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
+    public void testSaveIPv6SecureEndpoints() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setResolverConfigs(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+        DnsResolvers resolvers = getDhcpResolver();
+        resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setPlainServers(Arrays.asList("2620:fe::fe", "149.112.112.112"));
+        secure.setDotServers(Arrays.asList("2620:fe::fe|dns.quad9.net", "9.9.9.9|dns.quad9.net"));
+        secure.setDohServers(Arrays.asList("https://[2620:fe::fe]/dns-query|dns.quad9.net",
+                "https://149.112.112.112/dns-query|dns.quad9.net"));
+        secure.setPlainMode("random");
+        secure.setDotMode("round_robin");
+        secure.setDohMode("default");
+        secure.setValidateDnssec(true);
+        resolvers.setSecureDns(secure);
+
+        DnsResolvers saved = eblockerDnsServer.setDnsResolvers(resolvers);
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_DOH, saved.getDefaultResolver());
+        Assertions.assertEquals(2, saved.getSecureDns().getPlainServers().size());
+        Assertions.assertEquals(2, saved.getSecureDns().getDotServers().size());
+        Assertions.assertEquals(2, saved.getSecureDns().getDohServers().size());
+        Assertions.assertTrue(saved.getSecureDns().isValidateDnssec());
+        Mockito.verify(dataSource).save(storedConfig);
     }
 
     private DnsResolvers getDhcpResolver() {

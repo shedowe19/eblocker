@@ -33,6 +33,7 @@ import org.eblocker.server.common.data.dns.EblockerDnsServerState;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
 import org.eblocker.server.common.data.dns.NameServer;
 import org.eblocker.server.common.data.dns.ResolverConfig;
+import org.eblocker.server.common.data.dns.SecureDnsConfig;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.network.DhcpBindListener;
@@ -51,18 +52,24 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Singleton
@@ -73,12 +80,28 @@ public class EblockerDnsServer {
 
     static final String RESOLVER_DHCP = "dhcp";
     static final String RESOLVER_CUSTOM = "custom";
+    static final String RESOLVER_SECURE = "secure";
+    static final String RESOLVER_DOT = "dot";
+    static final String RESOLVER_DOH = "doh";
     static final String RESOLVER_TOR = "tor";
     private static final String RESOLVER_VPN_PREFIX = "vpn-";
 
     private static final String RESOLVER_MODE_DEFAULT = "default";
     private static final String RESOLVER_MODE_ROUND_ROBIN = "round_robin";
     private static final String RESOLVER_MODE_RANDOM = "random";
+
+    private static final String SECURE_TRANSPORT_PLAIN = "plain";
+    private static final String SECURE_TRANSPORT_DOT = "dot";
+    private static final String SECURE_TRANSPORT_DOH = "doh";
+    private static final String SECURE_PROVIDER_CLOUDFLARE = "cloudflare";
+    private static final String SECURE_PROVIDER_QUAD9 = "quad9";
+    private static final Set<String> SECURE_TRANSPORTS = Set.of(SECURE_TRANSPORT_PLAIN, SECURE_TRANSPORT_DOT, SECURE_TRANSPORT_DOH);
+    private static final Set<String> SECURE_PROVIDERS = Set.of(SECURE_PROVIDER_CLOUDFLARE, SECURE_PROVIDER_QUAD9);
+    private static final Set<String> RESOLVER_MODES = Set.of(RESOLVER_MODE_DEFAULT, RESOLVER_MODE_ROUND_ROBIN, RESOLVER_MODE_RANDOM);
+    private static final int MAX_ENCRYPTED_SERVERS = 15;
+    private static final int MAX_TLS_NAME_LENGTH = 253;
+    private static final Pattern TLS_NAME_PATTERN = Pattern.compile(
+            "(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*");
 
     private final String updateCommand;
     private final String flushCommand;
@@ -299,11 +322,13 @@ public class EblockerDnsServer {
             dnsResolvers.setDhcpNameServers(mapNameServers(config.getResolverConfigs().get(RESOLVER_DHCP)));
             dnsResolvers.setDefaultResolver(config.getDefaultResolver());
             dnsResolvers.setCustomResolverMode(mapOrderOption(config.getResolverConfigs().get(RESOLVER_CUSTOM)));
+            dnsResolvers.setSecureDns(config.getSecureDns());
         }
         return dnsResolvers;
     }
 
     public synchronized DnsResolvers setDnsResolvers(DnsResolvers dnsResolvers) {
+        validateSecureDns(dnsResolvers);
         ResolverConfig customResolverConfig = new ResolverConfig();
         List<NameServer> customNameServers = dnsResolvers.getCustomNameServers().stream()
                 .map(NameServer::parse)
@@ -317,6 +342,7 @@ public class EblockerDnsServer {
 
         DnsServerConfig config = getConfig();
         config.getResolverConfigs().put(RESOLVER_CUSTOM, customResolverConfig);
+        config.setSecureDns(dnsResolvers.getSecureDns());
         config.setDefaultResolver(dnsResolvers.getDefaultResolver());
 
         if (RESOLVER_CUSTOM.equals(config.getDefaultResolver())) {
@@ -328,6 +354,181 @@ public class EblockerDnsServer {
         saveConfig(config);
 
         return getDnsResolvers();
+    }
+
+    private void validateSecureDns(DnsResolvers dnsResolvers) {
+        SecureDnsConfig secureDns = dnsResolvers.getSecureDns();
+        String defaultResolver = dnsResolvers.getDefaultResolver();
+        if (RESOLVER_SECURE.equals(defaultResolver) && secureDns == null) {
+            throw new IllegalArgumentException("Secure DNS configuration is missing");
+        }
+        if ((RESOLVER_DOT.equals(defaultResolver) || RESOLVER_DOH.equals(defaultResolver)) && secureDns == null) {
+            throw new IllegalArgumentException("Encrypted DNS configuration is missing");
+        }
+        if (secureDns == null) {
+            return;
+        }
+        // The legacy single-provider mode remains readable for existing installations.
+        if (RESOLVER_SECURE.equals(defaultResolver) &&
+                (!isLegacyTransport(secureDns.getTransport()) || !isLegacyProvider(secureDns.getProvider()))) {
+            throw new IllegalArgumentException("Unsupported legacy secure DNS transport or provider");
+        }
+        validatePlainServers(secureDns.getPlainServers());
+        validateEncryptedServers(secureDns.getDotServers(), SECURE_TRANSPORT_DOT);
+        validateEncryptedServers(secureDns.getDohServers(), SECURE_TRANSPORT_DOH);
+        if (!isAllowedMode(secureDns.getPlainMode()) ||
+                !isAllowedMode(secureDns.getDotMode()) ||
+                !isAllowedMode(secureDns.getDohMode())) {
+            throw new IllegalArgumentException("Unsupported encrypted DNS list strategy");
+        }
+        if (RESOLVER_DOT.equals(defaultResolver) && secureDns.getDotServers().isEmpty() ||
+                RESOLVER_DOH.equals(defaultResolver) && secureDns.getDohServers().isEmpty()) {
+            throw new IllegalArgumentException("Selected encrypted DNS list is empty");
+        }
+    }
+
+    private boolean isLegacyTransport(String transport) {
+        return transport != null && SECURE_TRANSPORTS.contains(transport);
+    }
+
+    private boolean isLegacyProvider(String provider) {
+        return provider != null && SECURE_PROVIDERS.contains(provider);
+    }
+
+    private boolean isAllowedMode(String mode) {
+        return mode != null && RESOLVER_MODES.contains(mode);
+    }
+
+    private void validatePlainServers(List<String> servers) {
+        if (servers == null || servers.size() > MAX_ENCRYPTED_SERVERS) {
+            throw new IllegalArgumentException("Invalid DNSSEC server list");
+        }
+        Set<IpAddress> seen = new HashSet<>();
+        for (String server : servers) {
+            if (!validIp(server)) {
+                throw new IllegalArgumentException("Invalid DNSSEC server IP");
+            }
+            if (!seen.add(IpAddress.parse(server))) {
+                throw new IllegalArgumentException("Invalid DNSSEC server list");
+            }
+        }
+    }
+
+    private void validateEncryptedServers(List<String> servers, String transport) {
+        if (servers == null || servers.size() > MAX_ENCRYPTED_SERVERS) {
+            throw new IllegalArgumentException("Invalid encrypted DNS server list");
+        }
+        if (servers.stream().anyMatch(Objects::isNull) || servers.size() != servers.stream().distinct().count()) {
+            throw new IllegalArgumentException("Invalid encrypted DNS server list");
+        }
+        for (String server : servers) {
+            if (server.chars().anyMatch(c -> c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ',' || c == '{' || c == '}')) {
+                throw new IllegalArgumentException("Invalid encrypted DNS server");
+            }
+            String[] parts = server.split("\\|", -1);
+            if (parts.length != 2 || !validTlsName(parts[1])) {
+                throw new IllegalArgumentException("Invalid TLS server name");
+            }
+            try {
+                if (SECURE_TRANSPORT_DOT.equals(transport)) {
+                    if (!validIp(parts[0])) {
+                        throw new IllegalArgumentException("Invalid DoT server IP");
+                    }
+                } else {
+                    URI uri = new URI(parts[0]);
+                    if (!"https".equals(uri.getScheme()) || uri.getHost() == null ||
+                            !validUriIp(uri.getHost()) || uri.getRawUserInfo() != null ||
+                            uri.getRawQuery() != null || uri.getRawFragment() != null ||
+                            !"/dns-query".equals(uri.getPath()) || !"/dns-query".equals(uri.getRawPath()) ||
+                            uri.getPort() != -1) {
+                        throw new IllegalArgumentException("Invalid DoH URL");
+                    }
+                }
+            } catch (URISyntaxException e) {
+                throw new IllegalArgumentException("Invalid encrypted DNS server", e);
+            }
+        }
+    }
+
+    private boolean validTlsName(String name) {
+        return name != null && name.length() <= MAX_TLS_NAME_LENGTH && TLS_NAME_PATTERN.matcher(name).matches();
+    }
+
+    private boolean validIp(String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        return validIpv4(value) || validIpv6(value);
+    }
+
+    private boolean validIpv4(String value) {
+        String[] parts = value.split("\\.", -1);
+        if (parts.length != 4) {
+            return false;
+        }
+        for (String part : parts) {
+            if (part.isEmpty() || part.length() > 3) {
+                return false;
+            }
+            for (int i = 0; i < part.length(); ++i) {
+                char c = part.charAt(i);
+                if (c < '0' || c > '9') {
+                    return false;
+                }
+            }
+            if (part.length() > 1 && part.charAt(0) == '0') {
+                return false;
+            }
+            if (Integer.parseInt(part) > 255) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean validIpv6(String value) {
+        if (!value.contains(":") || !value.matches("[0-9a-fA-F:]+")) {
+            return false;
+        }
+        String[] halves = value.split("::", -1);
+        if (halves.length > 2) {
+            return false;
+        }
+        List<String> left = splitIpv6Groups(halves[0]);
+        List<String> right = halves.length == 2 ? splitIpv6Groups(halves[1]) : Collections.emptyList();
+        if (left == null || right == null) {
+            return false;
+        }
+        int groups = left.size() + right.size();
+        if (halves.length == 2) {
+            // "::" must replace at least one 16-bit group.
+            return groups < 8;
+        }
+        return groups == 8;
+    }
+
+    private List<String> splitIpv6Groups(String part) {
+        if (part.isEmpty()) {
+            return Collections.emptyList();
+        }
+        String[] groups = part.split(":", -1);
+        List<String> result = new ArrayList<>(Arrays.asList(groups));
+        for (String group : result) {
+            if (group.isEmpty() || group.length() > 4) {
+                return null;
+            }
+        }
+        return result;
+    }
+
+    private boolean validUriIp(String host) {
+        if (host == null) {
+            return false;
+        }
+        if (host.startsWith("[") && host.endsWith("]")) {
+            return validIp(host.substring(1, host.length() - 1));
+        }
+        return validIp(host);
     }
 
     public List<LocalDnsRecord> getLocalDnsRecords() {
@@ -535,6 +736,9 @@ public class EblockerDnsServer {
     }
 
     private String mapOrderOption(ResolverConfig config) {
+        if (config == null || config.getOptions() == null) {
+            return RESOLVER_MODE_DEFAULT;
+        }
         String value = config.getOptions().get(ResolverConfig.OPTION_KEY_ORDER);
         if (RESOLVER_MODE_RANDOM.equals(value) || RESOLVER_MODE_ROUND_ROBIN.equals(value)) {
             return value;

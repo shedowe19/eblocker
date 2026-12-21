@@ -1165,6 +1165,86 @@ describe('Settings domain services', () => {
             expect(dns.getOrderNumber([{ id: 1, orderNumber: 4 }], 2)).toBe(-1);
         });
 
+        it('normalizes secure DNS defaults and migrates legacy configurations', () => {
+            const dns = new DnsService(makeApi(createMockFetch({})), makeI18n(), makeLogger());
+            const legacy = dns.normalizeConfiguration({
+                defaultResolver: 'dhcp',
+                customResolverMode: 'round_robin',
+                customNameServers: ['192.168.3.1']
+            });
+            expect(legacy.selectedDnsMode).toBe('dhcp');
+            expect(legacy.customNameServers).toEqual(['192.168.3.1']);
+            expect(legacy.secureDns?.provider).toBe('quad9');
+            expect(legacy.secureDns?.transport).toBe('plain');
+            expect(legacy.secureDns?.validateDnssec).toBe(false);
+            expect(legacy.secureDns?.plainServers).toEqual(['9.9.9.9', '149.112.112.112', '2620:fe::fe', '2620:fe::9']);
+            expect(legacy.secureDns?.dotServers).toEqual([
+                '9.9.9.9|dns.quad9.net', '149.112.112.112|dns.quad9.net',
+                '2620:fe::fe|dns.quad9.net', '2620:fe::9|dns.quad9.net'
+            ]);
+            expect(legacy.secureDns?.dohServers).toEqual([
+                'https://9.9.9.9/dns-query|dns.quad9.net', 'https://149.112.112.112/dns-query|dns.quad9.net',
+                'https://[2620:fe::fe]/dns-query|dns.quad9.net', 'https://[2620:fe::9]/dns-query|dns.quad9.net'
+            ]);
+            expect(legacy.secureDns?.plainMode).toBe('default');
+            expect(legacy.secureDns?.dotMode).toBe('default');
+            expect(legacy.secureDns?.dohMode).toBe('default');
+
+            const cloudflare = dns.normalizeConfiguration({
+                defaultResolver: 'custom',
+                secureDns: {
+                    provider: 'cloudflare',
+                    dotServers: ['1.1.1.1|cloudflare-dns.com', '1.0.0.1|cloudflare-dns.com'],
+                    dohMode: 'random'
+                }
+            });
+            expect(cloudflare.secureDns?.dotServers).toEqual([
+                '1.1.1.1|cloudflare-dns.com', '1.0.0.1|cloudflare-dns.com',
+                '2606:4700:4700::1111|cloudflare-dns.com', '2606:4700:4700::1001|cloudflare-dns.com'
+            ]);
+            expect(cloudflare.secureDns?.plainServers).toEqual([
+                '1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001'
+            ]);
+            expect(cloudflare.secureDns?.dohMode).toBe('random');
+            expect(cloudflare.secureDns?.plainMode).toBe('default');
+
+            const customLists = dns.normalizeConfiguration({
+                defaultResolver: 'custom',
+                secureDns: {
+                    provider: 'quad9',
+                    plainServers: ['9.9.9.9', '8.8.8.8'],
+                    dotServers: ['9.9.9.9|custom.example']
+                }
+            });
+            expect(customLists.secureDns?.plainServers).toEqual(['9.9.9.9', '8.8.8.8']);
+            expect(customLists.secureDns?.dotServers).toEqual(['9.9.9.9|custom.example']);
+            expect(customLists.secureDns?.dohServers).toHaveLength(4);
+
+            const legacyDot = dns.normalizeConfiguration({
+                defaultResolver: 'secure',
+                secureDns: { transport: 'dot', provider: 'quad9', validateDnssec: true }
+            });
+            expect(legacyDot.selectedDnsMode).toBe('dot');
+            expect(legacyDot.modeDisplay).toBe('DOT');
+            expect(legacyDot.nameServers).toEqual(legacyDot.secureDns?.dotServers);
+            expect(legacyDot.secureDns?.validateDnssec).toBe(true);
+
+            const legacyPlain = dns.normalizeConfiguration({
+                defaultResolver: 'secure',
+                secureDns: { transport: 'plain', provider: 'quad9', validateDnssec: true }
+            });
+            expect(legacyPlain.selectedDnsMode).toBe('secure');
+            expect(legacyPlain.nameServers).toEqual(legacyPlain.secureDns?.plainServers);
+
+            const normalized = dns.normalizeConfiguration({
+                defaultResolver: 'dot',
+                secureDns: { dotServers: ['9.9.9.9|dns.quad9.net'] }
+            });
+            const stripped = dns.stripDownConfiguration(normalized);
+            expect(stripped).toMatchObject({ defaultResolver: 'dot', secureDns: normalized.secureDns });
+            expect(dns.stripDownConfiguration({ selectedDnsMode: 'custom' })).not.toHaveProperty('secureDns');
+        });
+
         it('propagates DNS status errors and resets cache', async () => {
             const mock = createMockFetch({
                 'GET /api/adminconsole/dns/status': { status: 500, body: 'failed' }

@@ -10,14 +10,70 @@ import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
-const configuration = reactive<Record<string, any>>({ dnsModeListStrategy: 'default' });
+const configuration = reactive<Record<string, any>>({
+    dnsModeListStrategy: 'default',
+    secureDns: {
+        transport: 'plain',
+        provider: 'quad9',
+        validateDnssec: false,
+        plainServers: [],
+        plainMode: 'default',
+        dotServers: [],
+        dotMode: 'default',
+        dohServers: [],
+        dohMode: 'default'
+    }
+});
 const tableData = ref<Array<Record<string, any>>>([]);
 const searchTerm = ref('');
 const editMode = ref(false);
 const loading = ref(false);
 const dnsStats = ref<Record<string, Record<string, any>>>({});
 
-const isCustomMode = computed(() => configuration.selectedDnsMode === 'custom');
+const transport = computed<'custom' | 'plain' | 'dot' | 'doh'>(() => {
+    const stateName = ctx.router.current.value.name;
+    if (stateName === 'dnssecserver') {
+        return 'plain';
+    }
+    if (stateName === 'dnsdotserver') {
+        return 'dot';
+    }
+    if (stateName === 'dnsdohserver') {
+        return 'doh';
+    }
+    return 'custom';
+});
+
+const isCustomMode = computed(() => transport.value !== 'custom' || configuration.selectedDnsMode === 'custom');
+
+const listStrategy = computed<string>({
+    get: () => {
+        if (transport.value === 'custom') {
+            return configuration.dnsModeListStrategy || 'default';
+        }
+        return ensureSecureDns()[transport.value + 'Mode'] || 'default';
+    },
+    set: (value: string) => {
+        if (transport.value === 'custom') {
+            configuration.dnsModeListStrategy = value;
+        } else {
+            ensureSecureDns()[transport.value + 'Mode'] = value;
+        }
+    }
+});
+
+const hintKey = computed(() => {
+    if (transport.value === 'plain') {
+        return 'ADMINCONSOLE.DNS_SERVER.HINT_DNSSEC';
+    }
+    if (transport.value === 'dot') {
+        return 'ADMINCONSOLE.DNS_SERVER.HINT_DOT';
+    }
+    if (transport.value === 'doh') {
+        return 'ADMINCONSOLE.DNS_SERVER.HINT_DOH';
+    }
+    return '';
+});
 
 const filteredData = computed(() => {
     const term = searchTerm.value.trim().toLowerCase();
@@ -28,6 +84,44 @@ const filteredData = computed(() => {
 });
 
 const selectedDeletable = computed(() => filteredData.value.filter((entry) => entry._checked));
+
+function ensureSecureDns(): Record<string, any> {
+    if (!configuration.secureDns || typeof configuration.secureDns !== 'object') {
+        configuration.secureDns = {
+            transport: 'plain',
+            provider: 'quad9',
+            validateDnssec: false,
+            plainServers: [],
+            plainMode: 'default',
+            dotServers: [],
+            dotMode: 'default',
+            dohServers: [],
+            dohMode: 'default'
+        };
+    }
+    return configuration.secureDns;
+}
+
+function serversFromConfig(config: Record<string, any>, fallback: string[] = []): string[] {
+    if (transport.value === 'custom') {
+        if (Array.isArray(config.nameServers)) {
+            return config.nameServers.slice();
+        }
+        if (Array.isArray(config.customNameServers)) {
+            return config.customNameServers.slice();
+        }
+        return fallback;
+    }
+    const secure = config.secureDns && typeof config.secureDns === 'object' ? config.secureDns : {};
+    const servers = secure[transport.value + 'Servers'];
+    return Array.isArray(servers) ? servers.slice() : fallback;
+}
+
+function replaceConfiguration(saved: Record<string, any>): void {
+    Object.keys(configuration).forEach((key) => delete configuration[key]);
+    Object.assign(configuration, saved);
+    ensureSecureDns();
+}
 
 function isSelectable(entry: Record<string, any>): boolean {
     return isCustomMode.value && (entry._checked || filteredData.value.length > 1);
@@ -89,16 +183,24 @@ function loadDnsStats(): Promise<void> {
 function saveDnsSettings(newTableData: Array<Record<string, any>>): Promise<void> {
     const data = sortByProperty(newTableData.map((entry) => ({ ...entry })), 'orderNumber');
     const serverList = data.map((entry) => entry.server);
-    configuration.customNameServers = serverList;
-    configuration.nameServers = serverList;
-    configuration.ips = serverList.join('\n');
+    if (transport.value === 'custom') {
+        configuration.customNameServers = serverList;
+        configuration.nameServers = serverList;
+        configuration.ips = serverList.join('\n');
+    } else {
+        const secure = ensureSecureDns();
+        secure[transport.value + 'Mode'] = listStrategy.value;
+        secure[transport.value + 'Servers'] = serverList;
+    }
     return ctx.dns.saveDnsConfiguration(configuration).then((saved) => {
-        Object.assign(configuration, saved);
+        replaceConfiguration(saved);
         return loadDnsStats().then(() => {
-            updateTableData(saved.nameServers || serverList);
+            updateTableData(serversFromConfig(configuration, serverList));
             ctx.notifications.info('ADMINCONSOLE.DNS_SERVER.NOTIFICATION.INFO_SAVED_DNS_CONFIGURATION');
         });
-    }).catch(() => undefined);
+    }).catch((error) => {
+        ctx.logger.error('Unable to save DNS configuration', error);
+    });
 }
 
 function highestOrderNumber(): number {
@@ -117,7 +219,7 @@ function newDnsEntry(): void {
     }
     const orderNumber = highestOrderNumber() + 1;
     const entry = { id: -1, orderNumber, server: '' };
-    ctx.dialogService.openDnsServer(entry, false).then((newEntry: Record<string, any>) => {
+    ctx.dialogService.openDnsServer(entry, false, transport.value).then((newEntry: Record<string, any>) => {
         let newTableData = tableData.value.map((item) => ({ ...item }));
         newTableData.push(newEntry);
         newTableData = ctx.dns.updateOrderNumbers(newTableData, newEntry.id, newEntry.orderNumber, orderNumber);
@@ -129,7 +231,7 @@ function editEntry(entry: Record<string, any>): void {
     if (!isCustomMode.value) {
         return;
     }
-    ctx.dialogService.openDnsServer(entry, true).then((newEntry: Record<string, any>) => {
+    ctx.dialogService.openDnsServer(entry, true, transport.value).then((newEntry: Record<string, any>) => {
         const oldOrderNumber = ctx.dns.getOrderNumber(tableData.value, newEntry.id);
         let newTableData = ctx.dns.updateDnsServer(tableData.value, newEntry);
         newTableData = ctx.dns.updateOrderNumbers(newTableData, newEntry.id, newEntry.orderNumber, oldOrderNumber);
@@ -158,18 +260,27 @@ function bulkDelete(): void {
         cancelKey: 'ADMINCONSOLE.DIALOG.DELETE_DNS_ENTRY_CONFIRM.ACTION.CANCEL',
         danger: true
     }).then(async () => {
+        const serverList = serversFromConfig(configuration);
         values.forEach((serverEntry) => {
-            const index = (configuration.nameServers || []).indexOf(serverEntry.server);
+            const index = serverList.indexOf(serverEntry.server);
             if (index !== -1) {
-                configuration.nameServers.splice(index, 1);
+                serverList.splice(index, 1);
+            } else {
+                ctx.logger.error('Could not find selected DNS server in config list ', serverEntry);
             }
         });
-        configuration.ips = (configuration.nameServers || []).join('\n');
+        if (transport.value === 'custom') {
+            configuration.nameServers = serverList;
+            configuration.customNameServers = serverList;
+            configuration.ips = serverList.join('\n');
+        } else {
+            ensureSecureDns()[transport.value + 'Servers'] = serverList;
+        }
         try {
             const saved = await ctx.dns.saveDnsConfiguration(configuration);
-            Object.assign(configuration, saved);
+            replaceConfiguration(saved);
             await loadDnsStats();
-            updateTableData(saved.nameServers || []);
+            updateTableData(serversFromConfig(configuration, serverList));
         } catch (e) {
             ctx.logger.error('Unable to update DNS config ', e);
         }
@@ -180,17 +291,13 @@ onMounted(() => {
     loading.value = true;
     const config = ctx.dns.getDnsConfig();
     if (config) {
-        Object.assign(configuration, config);
+        replaceConfiguration(config);
     }
     const prepare = config ? Promise.resolve() : ctx.dns.loadDnsConfiguration().then((loaded) => {
-        Object.assign(configuration, loaded);
+        replaceConfiguration(loaded);
     });
     prepare.then(loadDnsStats).then(() => {
-        if (configuration.nameServers && configuration.nameServers.length > 0) {
-            updateTableData(configuration.nameServers);
-        } else if (configuration.customNameServers && configuration.customNameServers.length > 0) {
-            updateTableData(configuration.customNameServers);
-        }
+        updateTableData(serversFromConfig(configuration));
     }).catch(() => undefined).finally(() => {
         loading.value = false;
     });
@@ -198,12 +305,15 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="settings-child-view settings-dns-server">
+    <div class="settings-child-view settings-dns-server" :class="'settings-dns-server-' + transport">
         <HelpIcon template="app/components/dns/server/help-dns-server.template.html" />
+        <p v-if="hintKey" class="settings-info-text settings-dns-server-hint">{{ i18n.t(hintKey) }}</p>
         <div v-if="isCustomMode" class="config-frame">
             <label class="settings-field">
-                <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DNS_SERVER.EDIT_DNS_MODE.LABEL') }}</span>
-                <select v-model="configuration.dnsModeListStrategy" class="settings-select"
+                <span class="settings-field-label">
+                    {{ i18n.t(transport === 'custom' ? 'ADMINCONSOLE.DNS_SERVER.EDIT_DNS_MODE.LABEL' : 'ADMINCONSOLE.DNS_SERVER.EDIT_DNS_MODE.LABEL_SECURE') }}
+                </span>
+                <select v-model="listStrategy" class="settings-select"
                         aria-label="Set order of DNS servers" @change="saveDnsSettings(tableData)">
                     <option value="default">{{ i18n.t('ADMINCONSOLE.DNS_SERVER.EDIT_DNS_MODE.MODE_LIST_DEFAULT') }}</option>
                     <option value="round_robin">{{ i18n.t('ADMINCONSOLE.DNS_SERVER.EDIT_DNS_MODE.MODE_LIST_ROUND_ROBIN') }}</option>

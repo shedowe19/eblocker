@@ -31,6 +31,9 @@ export const STATES = {
     DEVICES_STATE: 'devicesstate',
     DNS: 'dns',
     DNS_SERVER_LIST: 'dnsserver',
+    DNS_SECURE_LIST: 'dnssecserver',
+    DNS_DOT_LIST: 'dnsdotserver',
+    DNS_DOH_LIST: 'dnsdohserver',
     DOCTOR: 'doctor',
     EXPIRED: 'expired',
     FACTORY_RESET_SCREEN: 'factoryResetScreen',
@@ -465,11 +468,41 @@ const stateDefs: StateDef[] = [
         component: 'dnsServer'
     },
     {
+        name: STATES.DNS_SECURE_LIST,
+        url: '/dnssecserver',
+        parent: 'dnsstate',
+        disabledWhenNoDns: true,
+        tabOrder: 3,
+        requiredLicense: req('BAS'),
+        translationKey: 'ADMINCONSOLE.DNS_SERVER.LABEL_DNSSEC',
+        component: 'dnsServer'
+    },
+    {
+        name: STATES.DNS_DOT_LIST,
+        url: '/dotserver',
+        parent: 'dnsstate',
+        disabledWhenNoDns: true,
+        tabOrder: 4,
+        requiredLicense: req('BAS'),
+        translationKey: 'ADMINCONSOLE.DNS_SERVER.LABEL_DOT',
+        component: 'dnsServer'
+    },
+    {
+        name: STATES.DNS_DOH_LIST,
+        url: '/dohserver',
+        parent: 'dnsstate',
+        disabledWhenNoDns: true,
+        tabOrder: 5,
+        requiredLicense: req('BAS'),
+        translationKey: 'ADMINCONSOLE.DNS_SERVER.LABEL_DOH',
+        component: 'dnsServer'
+    },
+    {
         name: 'dnslocal',
         url: '/local',
         parent: 'dnsstate',
         disabledWhenNoDns: true,
-        tabOrder: 3,
+        tabOrder: 6,
         requiredLicense: req('BAS'),
         translationKey: 'ADMINCONSOLE.DNS_LOCAL.LABEL',
         component: 'dnsLocal'

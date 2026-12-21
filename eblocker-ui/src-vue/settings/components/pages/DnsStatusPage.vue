@@ -3,22 +3,67 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject, onMounted, reactive, ref } from 'vue';
+import { computed, inject, onMounted, reactive, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
 const dnsSwitch = ref(false);
-const configuration = reactive<Record<string, any>>({ dnsModeListStrategy: 'default' });
+const configuration = reactive<Record<string, any>>({
+    dnsModeListStrategy: 'default',
+    secureDns: {
+        transport: 'plain',
+        provider: 'quad9',
+        validateDnssec: false,
+        plainServers: [],
+        plainMode: 'default',
+        dotServers: [],
+        dotMode: 'default',
+        dohServers: [],
+        dohMode: 'default'
+    }
+});
 const networkConfig = reactive<Record<string, any>>({});
 const isAutoMode = ref(false);
 const gatewayIp = ref<string | undefined>(undefined);
 const loading = ref(true);
+const savingDns = ref(false);
 const flushingCache = ref(false);
 const hasBeenFlushed = ref(false);
 const defaultMore = ref(false);
 const torMore = ref(false);
+
+const isSecureMode = computed(() => ['secure', 'dot', 'doh'].includes(String(configuration.selectedDnsMode || '')));
+
+const transportLabelKey = computed(() => {
+    if (configuration.selectedDnsMode === 'dot') {
+        return 'ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_DOT';
+    }
+    if (configuration.selectedDnsMode === 'doh') {
+        return 'ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_DOH';
+    }
+    return 'ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.TRANSPORT_PLAIN';
+});
+
+const dnssecValidationEnabled = computed(() => configuration.secureDns?.validateDnssec === true);
+
+function ensureSecureDns(): Record<string, any> {
+    if (!configuration.secureDns || typeof configuration.secureDns !== 'object') {
+        configuration.secureDns = {
+            transport: 'plain',
+            provider: 'quad9',
+            validateDnssec: false,
+            plainServers: [],
+            plainMode: 'default',
+            dotServers: [],
+            dotMode: 'default',
+            dohServers: [],
+            dohMode: 'default'
+        };
+    }
+    return configuration.secureDns;
+}
 
 function setGatewayIp(config: Record<string, any>): void {
     if (config.selectedDnsMode === 'dhcp' && Array.isArray(config.nameServers) && config.nameServers.length === 1) {
@@ -46,6 +91,7 @@ function loadConfiguration(): Promise<void> {
     return ctx.dns.loadDnsConfiguration().then((config) => {
         Object.keys(configuration).forEach((key) => delete configuration[key]);
         Object.assign(configuration, config);
+        ensureSecureDns();
         setGatewayIp(configuration);
         updateFlags();
     }).catch(() => undefined);
@@ -76,22 +122,45 @@ function dnsStatusFlagChanged(): void {
     });
 }
 
-function saveDnsConfiguration(): void {
-    ctx.dns.saveDnsConfiguration(configuration).then((config) => {
+function dnsModeChanged(): void {
+    const secure = ensureSecureDns();
+    if (configuration.selectedDnsMode === 'secure') {
+        secure.transport = 'plain';
+        secure.provider = secure.provider || 'quad9';
+        secure.validateDnssec = true;
+    }
+    saveDnsConfiguration();
+}
+
+function saveDnsConfiguration(): Promise<void> {
+    savingDns.value = true;
+    ensureSecureDns();
+    return ctx.dns.saveDnsConfiguration(configuration).then((config) => {
         Object.keys(configuration).forEach((key) => delete configuration[key]);
         Object.assign(configuration, config);
+        ensureSecureDns();
         setGatewayIp(configuration);
         updateFlags();
         ctx.notifications.info('ADMINCONSOLE.DNS_STATUS.NOTIFICATION.INFO_SAVED_DNS_CONFIGURATION');
-    }).catch(() => undefined);
+    }).catch((error) => {
+        ctx.logger.error('Could not save DNS configuration', error);
+        ctx.notifications.error('ADMINCONSOLE.DNS_STATUS.NOTIFICATION.ERROR_SAVED_DNS_CONFIGURATION');
+        return loadConfiguration();
+    }).finally(() => {
+        savingDns.value = false;
+    });
 }
 
 function isDefaultGatewayDefined(): boolean {
     return typeof gatewayIp.value === 'string';
 }
 
+function goToServerList(state: string): void {
+    ctx.router.goToState(state);
+}
+
 function goToCustomList(): void {
-    ctx.router.goToState('dnsserver');
+    goToServerList('dnsserver');
 }
 
 function flushCache(): void {
@@ -166,6 +235,42 @@ onMounted(() => {
                         </span>
                     </label>
                     <label class="settings-radio-single">
+                        <input v-model="configuration.selectedDnsMode" type="radio" value="secure" @change="dnsModeChanged">
+                        <span>
+                            <span>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_DNSSEC_PLAIN') }}</span>
+                            <button type="button" class="settings-link-button" :disabled="configuration.selectedDnsMode !== 'secure'" @click="goToServerList('dnssecserver')">
+                                {{ i18n.t('ADMINCONSOLE.DNS_STATUS.ACTION.GO_DNSSEC') }}
+                            </button>
+                        </span>
+                    </label>
+                    <label class="settings-radio-single">
+                        <input v-model="configuration.selectedDnsMode" type="radio" value="dot" @change="dnsModeChanged">
+                        <span>
+                            <span>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_DOT') }}</span>
+                            <button type="button" class="settings-link-button" :disabled="configuration.selectedDnsMode !== 'dot'" @click="goToServerList('dnsdotserver')">
+                                {{ i18n.t('ADMINCONSOLE.DNS_STATUS.ACTION.GO_DOT') }}
+                            </button>
+                        </span>
+                    </label>
+                    <label class="settings-radio-single">
+                        <input v-model="configuration.selectedDnsMode" type="radio" value="doh" @change="dnsModeChanged">
+                        <span>
+                            <span>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_DOH') }}</span>
+                            <button type="button" class="settings-link-button" :disabled="configuration.selectedDnsMode !== 'doh'" @click="goToServerList('dnsdohserver')">
+                                {{ i18n.t('ADMINCONSOLE.DNS_STATUS.ACTION.GO_DOH') }}
+                            </button>
+                        </span>
+                    </label>
+                    <div v-if="configuration.selectedDnsMode === 'dot' || configuration.selectedDnsMode === 'doh'" class="settings-dns-status-dnssec">
+                        <label class="settings-checkbox">
+                            <input v-model="configuration.secureDns.validateDnssec" type="checkbox" :disabled="savingDns" @change="saveDnsConfiguration">
+                            <span>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.VALIDATE_DNSSEC') }}</span>
+                        </label>
+                    </div>
+                    <p v-if="isSecureMode" class="settings-info-text settings-dns-status-secure-note">
+                        {{ i18n.t('ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.SECURE_NOTE') }}
+                    </p>
+                    <label class="settings-radio-single">
                         <input v-model="configuration.selectedDnsMode" type="radio" value="custom" @change="saveDnsConfiguration">
                         <span>
                             <span>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_CUSTOM_LIST') }}</span>
@@ -174,6 +279,21 @@ onMounted(() => {
                             </button>
                         </span>
                     </label>
+                </div>
+            </div>
+            <div v-if="isSecureMode" class="config-frame settings-dns-status-summary">
+                <h4>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.SUMMARY.TITLE') }}</h4>
+                <div class="settings-definition-grid">
+                    <div class="settings-label-value">
+                        <span class="settings-muted">{{ i18n.t('ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.SECURE_TRANSPORT') }}</span>
+                        <span class="settings-value">{{ i18n.t(transportLabelKey) }}</span>
+                    </div>
+                    <div class="settings-label-value">
+                        <span class="settings-muted">{{ i18n.t('ADMINCONSOLE.DNS_STATUS.SUMMARY.DNSSEC_VALIDATION') }}</span>
+                        <span class="settings-value">
+                            {{ i18n.t(dnssecValidationEnabled ? 'ADMINCONSOLE.DNS_STATUS.SUMMARY.ENABLED' : 'ADMINCONSOLE.DNS_STATUS.SUMMARY.DISABLED') }}
+                        </span>
+                    </div>
                 </div>
             </div>
             <div class="config-frame">

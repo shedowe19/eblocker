@@ -66,7 +66,9 @@ export const helpContent: Record<string, HelpContent> = {
       "HELP_ICON.DNS.STATUS.OVERVIEW.P4_TEXT",
       "HELP_ICON.DNS.STATUS.OVERVIEW.P5_LABEL",
       "HELP_ICON.DNS.STATUS.OVERVIEW.P5_TEXT",
-      "HELP_ICON.DNS.STATUS.OVERVIEW.P6"
+      "HELP_ICON.DNS.STATUS.OVERVIEW.P6",
+      "HELP_ICON.DNS.STATUS.OVERVIEW.P_SECURE_TEXT",
+      "HELP_ICON.DNS.STATUS.OVERVIEW.P_ENCRYPTED"
     ]
   },
   "filters/advanced/help-filters-advanced.template.html": {
