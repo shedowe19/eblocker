@@ -2668,24 +2668,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.2.0: Moderne 64-Bit-Basis, freie Filterlisten und neue Sicherheitsfunktionen",
+                "INTRO": "eBlockerOS 4.3.0: Sicheres DNS, moderne Filter-Engine und HTTP/2-TLS-Forwarder",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Moderne Basis:</strong> JDK 21/Java 17, Jetty 12, neue Vue-3-Oberfläche, aktuelle Abhängigkeiten und ein Raspberry-Pi-Bookworm-ARM64-Image (optional Root-SSH und USB-Ethernet).",
-                    "LI_2": "<strong>Freie Filterlisten & mehr Kontrolle:</strong> HaGeZi Multi PRO/TIF Mini, EasyList/AdGuard, Disconnect.me und OpenPhish/Threat-Intel statt API-Key-Listen; CoreDNS ohne HTTP/3-Stall, Systemparameter, DNS-Test und Geräte-Sortierung.",
-                    "LI_3": "<strong>Sicherheit & Stabilität:</strong> lokale FAMLFT-Lizenz ohne Cloud-Zwang, signierte Backups v7, zahlreiche Upstream-Fixes, nichtinteraktiver UI-Updater und HTTPS-Zertifikate für lange Hostnamen."
+                    "LI_1": "<strong>Sicheres DNS:</strong> DNSSEC-Validierung sowie DoT- und DoH-Upstreams mit unabhängigen Serverlisten; CoreDNS 0.9-5 nutzt Unbound mit Root-Trust-Anchor.",
+                    "LI_2": "<strong>Moderne Filter:</strong> EasyList-, uBO- und AdGuard-Regeln für Netzwerk-, Cosmetic- und Scriptlet-Filter; Pi-hole-/AdGuard-Domainlisten (Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include) und $removeparam.",
+                    "LI_3": "<strong>HTTPS und UI:</strong> uTLS/HTTP2-Upstream-TLS-Forwarder mit Chrome-Fingerprint und neue Vue-3-Oberflächen für DNS-Sicherheit und Listenformate."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.2.0",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.3.0",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.2.0"
+                "TITLE": "eBlockerOS Release 4.3.0"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.2.0",
+            "MENU_LABEL": "Neu in eBlockerOS 4.3.0",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.2.0"
+                "TITLE": "Neues eBlockerOS Release 4.3.0"
             }
         },
         "SSL": {

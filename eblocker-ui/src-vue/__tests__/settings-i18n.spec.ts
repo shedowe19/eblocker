@@ -55,6 +55,35 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(sharedDeKeys).toEqual(sharedEnKeys);
     });
 
+    it('publishes matching 4.3.0 splash and message-center release-notes metadata', () => {
+        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.3.0';
+        const enSplash = (enSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
+        const deSplash = (deSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
+        for (const splash of [enSplash, deSplash]) {
+            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.3.0');
+            expect(splash.CARD.INTRO).toContain('4.3.0');
+            expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
+            expect(splash.CARD.LINK_URL).toBe(releaseUrl);
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('<strong>');
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('CoreDNS 0.9-5');
+            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('<strong>');
+            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('$removeparam');
+            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('<strong>');
+            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('uTLS/HTTP2');
+        }
+        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.3.0');
+        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.3.0');
+        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.3.0');
+        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.3.0');
+        const enMessages = (sharedEn as any).SHARED.MESSAGES;
+        const deMessages = (sharedDe as any).SHARED.MESSAGES;
+        for (const messages of [enMessages, deMessages]) {
+            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('4.3.0');
+            expect(messages.MESSAGE_RELEASE_NOTES_URL).toBe(releaseUrl);
+            expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
+        }
+    });
+
     it('creates translated messages with English fallback and merged shared messages', () => {
         const en = createI18n(settingsMessages, 'en');
         const de = createI18n(settingsMessages, 'de');

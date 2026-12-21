@@ -59,6 +59,14 @@ No unreleased changes.
   Verify CI runs the CoreDNS Go tests alongside the TLS forwarder tests, and
   the EN/DE settings locales keep the #493 secure-DNS keys together with the
   new filter format keys.
+- **UI release/splash message on eBlockerOS 4.3.0 (2026-12-21):** updated the
+  settings splash screen (card/toolbar/menu, DE/EN), intro and three
+  highlights (secure DNS with Unbound/DNSSEC/DoT/DoH, modern network/cosmetic/
+  scriptlet and domain-rule filters, uTLS/HTTP2 TLS forwarder and Vue 3 UI)
+  plus the controlbar message-center release-notes content and both
+  release-notes links to GitHub release
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.3.0`; UI test
+  expectations updated accordingly.
 
 ## [4.2.0] - 2026-12-21
 

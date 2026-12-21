@@ -212,12 +212,63 @@ describe('Settings Vue app - boot, authentication and idle', () => {
     it('shows the splash screen once after login when enabled and registered', async () => {
         await start({ splash: true });
         expect(window.location.hash).toBe('#!/');
-        expect(wrapper!.text()).toContain('eBlockerOS Release 4.2.0');
+        expect(wrapper!.find('.settings-toolbar-title').text()).toBe('eBlockerOS Release 4.3.0');
+        expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.3.0');
+        expect(wrapper!.text()).toContain('eBlockerOS 4.3.0: Secure DNS, modern filter engine and HTTP/2 TLS forwarder');
+        const highlights = wrapper!.findAll('.settings-highlight-list li');
+        expect(highlights).toHaveLength(3);
+        expect(highlights.map((item) => item.find('strong').text())).toEqual(['Secure DNS:', 'Modern filters:', 'HTTPS and UI:']);
+        const highlightText = highlights.map((item) => item.text()).join('\n');
+        expect(highlightText).toContain('DNSSEC validation');
+        expect(highlightText).toContain('DoT and DoH upstreams with independent server lists');
+        expect(highlightText).toContain('CoreDNS 0.9-5 uses Unbound with a root trust anchor');
+        expect(highlightText).toContain('EasyList, uBO and AdGuard rules for network, cosmetic and scriptlet filtering');
+        expect(highlightText).toContain('Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include');
+        expect(highlightText).toContain('$removeparam');
+        expect(highlightText).toContain('uTLS/HTTP2 upstream TLS forwarder with Chrome fingerprint');
+        expect(highlightText).toContain('Vue 3 interfaces for DNS security and list formats');
+        expect(wrapper!.find('.settings-highlight-list').text()).not.toContain('<strong>');
+        expect(highlights.every((item) => item.html().includes('<strong>'))).toBe(true);
+        expect(wrapper!.find('.settings-wizard-panel').text()).toContain('All technical changes can be found in the Release Notes');
+        const link = wrapper!.get('.settings-orange-link');
+        expect(link.text()).toBe('Release Notes');
+        expect(link.attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.3.0');
+        expect(link.attributes('target')).toBe('_blank');
+        expect(link.attributes('rel')).toBe('noopener noreferrer');
         const okButton = findButton(wrapper!, 'OK');
         await okButton.trigger('click');
         await settleSettings();
         expect(window.location.hash).toBe('#!/devices/list');
         expect(wrapper!.text()).toContain('Devices');
+        expect(wrapper!.text()).toContain('New in eBlockerOS 4.3.0');
+    });
+
+    it('shows the German 4.3.0 splash screen content and GitHub release link', async () => {
+        await start({ splash: true, localeLanguage: 'de' });
+        expect(window.location.hash).toBe('#!/');
+        expect(wrapper!.find('.settings-toolbar-title').text()).toBe('Neues eBlockerOS Release 4.3.0');
+        expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.3.0');
+        expect(wrapper!.text()).toContain('eBlockerOS 4.3.0: Sicheres DNS, moderne Filter-Engine und HTTP/2-TLS-Forwarder');
+        const highlights = wrapper!.findAll('.settings-highlight-list li');
+        expect(highlights).toHaveLength(3);
+        expect(highlights.map((item) => item.find('strong').text())).toEqual(['Sicheres DNS:', 'Moderne Filter:', 'HTTPS und UI:']);
+        const highlightText = highlights.map((item) => item.text()).join('\n');
+        expect(highlightText).toContain('DNSSEC-Validierung sowie DoT- und DoH-Upstreams mit unabhängigen Serverlisten');
+        expect(highlightText).toContain('CoreDNS 0.9-5 nutzt Unbound mit Root-Trust-Anchor');
+        expect(highlightText).toContain('EasyList-, uBO- und AdGuard-Regeln für Netzwerk-, Cosmetic- und Scriptlet-Filter');
+        expect(highlightText).toContain('Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include');
+        expect(highlightText).toContain('$removeparam');
+        expect(highlightText).toContain('uTLS/HTTP2-Upstream-TLS-Forwarder mit Chrome-Fingerprint');
+        expect(highlightText).toContain('Vue-3-Oberflächen für DNS-Sicherheit und Listenformate');
+        expect(wrapper!.find('.settings-highlight-list').text()).not.toContain('<strong>');
+        expect(highlights.every((item) => item.html().includes('<strong>'))).toBe(true);
+        const link = wrapper!.get('.settings-orange-link');
+        expect(link.text()).toBe('Release Notes');
+        expect(link.attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.3.0');
+        await findButton(wrapper!, 'OK').trigger('click');
+        await settleSettings();
+        expect(wrapper!.text()).toContain('Geräte');
+        expect(wrapper!.text()).toContain('Neu in eBlockerOS 4.3.0');
     });
 
     it('shows the standby view when the server is not running and returns to auth once it is ready', async () => {
