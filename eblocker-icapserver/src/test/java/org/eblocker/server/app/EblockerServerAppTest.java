@@ -11,6 +11,7 @@ import org.eblocker.server.common.data.systemstatus.ExecutionState;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.startup.SubSystemServiceIndex;
 import org.eblocker.server.common.status.StartupStatusReporter;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.common.system.SystemRequirements;
 import org.eblocker.server.http.service.ShutdownService;
 import org.eblocker.server.http.service.SystemStatusService;
@@ -42,6 +43,8 @@ class EblockerServerAppTest {
     private SystemStatusService systemStatusService;
     @Mock
     private StartupStatusReporter startupStatusReporter;
+    @Mock
+    private FatalErrorHandler fatalErrorHandler;
 
     private Module module;
 
@@ -133,6 +136,24 @@ class EblockerServerAppTest {
             verify(systemStatusService).error(SubSystem.EBLOCKER_CORE);
             verify(startupStatusReporter).startupFailed(any());
         }
+
+        @Test
+        void runtimePhase_OnError_EscalatesAndExits() {
+            //Given
+            Error error = new OutOfMemoryError("simulated");
+            doNothing().when(sut).exitSystem();
+            doThrow(error).when(sut).initRuntimePhase();
+
+            //When
+            sut.runtimePhase();
+
+            //Then
+            verify(systemStatusService).setExecutionState(ExecutionState.ERROR);
+            verify(systemStatusService).error(SubSystem.EBLOCKER_CORE);
+            verify(startupStatusReporter).startupFailed(error);
+            verify(fatalErrorHandler).onFatalError("runtimePhase", error);
+            verify(sut).exitSystem();
+        }
     }
 
     private class EblockerModuleMock extends AbstractModule {
@@ -154,6 +175,7 @@ class EblockerServerAppTest {
             bind(RedisBackupService.class).toInstance(mock(RedisBackupService.class));
             bind(JedisConsistencyCheck.class).toInstance(mock(JedisConsistencyCheck.class));
             bind(SystemRequirements.class).toInstance(mock(SystemRequirements.class));
+            bind(FatalErrorHandler.class).toInstance(fatalErrorHandler);
         }
     }
 }
