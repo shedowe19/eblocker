@@ -16,7 +16,7 @@ KEYS_DIR="${EBLOCKER_APT_KEYS_DIR:-$BASE_DIR/keys}"
 REPO_DIR="${EBLOCKER_APT_REPO_DIR:-$BASE_DIR/repo}"
 SUITE="${EBLOCKER_APT_SUITE:-stable}"
 COMPONENT="${EBLOCKER_APT_COMPONENT:-main}"
-ARCH="${EBLOCKER_APT_ARCH:-amd64}"
+ARCH_RAW="${EBLOCKER_APT_ARCH:-amd64 arm64}"
 KEEP_OLD="${EBLOCKER_APT_KEEP_OLD:-0}"
 SOURCE_DIR="${EBLOCKER_APT_SOURCE_DIR:-/var/lib/eblocker-vm/debs}"
 
@@ -36,7 +36,8 @@ Environment:
   EBLOCKER_APT_KEYS_DIR    Key directory (default: \$EBLOCKER_APT_BASE/keys)
   EBLOCKER_APT_SUITE       APT suite (default: stable)
   EBLOCKER_APT_COMPONENT   APT component (default: main)
-  EBLOCKER_APT_ARCH        APT architecture (default: amd64; includes _all)
+  EBLOCKER_APT_ARCH        APT architectures, space- or comma-separated (default: amd64 arm64; allowed: amd64, arm64)
+                           Architecture: all packages are included in every binary-$arch index
   EBLOCKER_APT_KEEP_OLD    1 = retain existing pool packages not in SOURCE_DIR
                            (default: 0 = replace repository snapshot)
 EOF
@@ -72,10 +73,32 @@ case "$KEEP_OLD" in
     *) die "EBLOCKER_APT_KEEP_OLD must be 0 or 1" ;;
 esac
 
+# Normalize and validate the configured architectures. Both whitespace and
+# comma separated lists are accepted; duplicates are removed while preserving
+# the requested order.
+ARCHS=()
+declare -A ARCH_SEEN=()
+ARCH_TOKENS_RAW="${ARCH_RAW//,/ }"
+read -r -a ARCH_TOKENS <<< "$ARCH_TOKENS_RAW"
+for arch_token in "${ARCH_TOKENS[@]}"; do
+    arch_token="${arch_token//[[:space:]]/}"
+    [[ -n "$arch_token" ]] || continue
+    case "$arch_token" in
+        amd64|arm64) ;;
+        *) die "unsupported architecture '$arch_token' in EBLOCKER_APT_ARCH (allowed: amd64, arm64)" ;;
+    esac
+    if [[ -z "${ARCH_SEEN[$arch_token]+x}" ]]; then
+        ARCHS+=("$arch_token")
+        ARCH_SEEN["$arch_token"]=1
+    fi
+done
+((${#ARCHS[@]} > 0)) || die "EBLOCKER_APT_ARCH must contain at least one architecture (allowed: amd64, arm64)"
+ARCHS_SPACE="${ARCHS[*]}"
+
 [[ "$REPO_DIR" != "/" && "$REPO_DIR" != "$BASE_DIR" ]] || die "refusing unsafe repository path: $REPO_DIR"
 [[ -d "$SOURCE_DIR" ]] || die "source directory not found: $SOURCE_DIR"
 
-for tool in dpkg-deb dpkg-scanpackages apt-ftparchive gpg gpgv gzip flock install mktemp sha256sum; do
+for tool in python3 dpkg-deb dpkg-scanpackages apt-ftparchive gpg gpgv gzip flock install mktemp sha256sum; do
     command -v "$tool" >/dev/null 2>&1 || die "required tool not found: $tool"
 done
 
@@ -118,9 +141,11 @@ WORK_DIR="$(mktemp -d "$BASE_DIR/.publish.XXXXXX")"
 STAGE_DIR="$WORK_DIR/repo"
 POOL_DIR="$STAGE_DIR/pool/$COMPONENT"
 DIST_DIR="$STAGE_DIR/dists/$SUITE"
-BINARY_DIR="$DIST_DIR/$COMPONENT/binary-$ARCH"
 
-install -d -m 0755 "$STAGE_DIR" "$POOL_DIR" "$BINARY_DIR"
+install -d -m 0755 "$STAGE_DIR" "$POOL_DIR" "$DIST_DIR"
+for arch in "${ARCHS[@]}"; do
+    install -d -m 0755 "$DIST_DIR/$COMPONENT/binary-$arch"
+done
 
 shopt -s nullglob
 
@@ -139,49 +164,159 @@ for deb in "${source_debs[@]}"; do
     install -m 0644 "$deb" "$POOL_DIR/"
 done
 
-scan_log="$WORK_DIR/dpkg-scanpackages.log"
-if ! (
-    cd "$STAGE_DIR"
-    dpkg-scanpackages --arch "$ARCH" "pool/$COMPONENT" /dev/null > "$WORK_DIR/Packages.raw" 2> "$scan_log"
-); then
-    cat "$scan_log" >&2
-    die "dpkg-scanpackages failed"
-fi
-
-PACKAGES_FILE="$BINARY_DIR/Packages"
-
-# The Debian control Version must equal the version in the .deb filename
-# (<package>_<version>_<architecture>.deb). Packages is generated directly by
-# dpkg-scanpackages from the control metadata; reject mismatches instead of
-# rewriting package versions, so APT, dpkg and filenames always agree.
-for deb in "$POOL_DIR"/*.deb; do
+# The Debian control Package, Version and Architecture must equal the values in
+# the .deb filename (<package>_<version>_<architecture>.deb). Packages files are
+# generated directly by dpkg-scanpackages from the control metadata; reject
+# mismatches instead of rewriting values, so APT, dpkg and filenames always agree.
+POOL_TSV="$WORK_DIR/pool.tsv"
+: > "$POOL_TSV"
+shopt -s nullglob
+pool_debs=("$POOL_DIR"/*.deb)
+shopt -u nullglob
+((${#pool_debs[@]} > 0)) || die "no staged .deb files found in $POOL_DIR"
+for deb in "${pool_debs[@]}"; do
+    deb_name="$(basename "$deb")"
     deb_base="$(basename "$deb" .deb)"
     IFS='_' read -r deb_pkg deb_filever deb_arch extra <<< "$deb_base"
     if [[ -z "$deb_pkg" || -z "$deb_filever" || -z "$deb_arch" || -n "${extra:-}" ]]; then
-        die "unexpected .deb filename format: $(basename "$deb")"
+        die "unexpected .deb filename format: $deb_name"
+    fi
+    if [[ ! "$deb_pkg" =~ ^[a-z0-9][a-z0-9+.-]+$ ]]; then
+        die "unexpected package name in .deb filename: $deb_name"
+    fi
+    case "$deb_arch" in
+        all|amd64|arm64) ;;
+        *) die "unsupported package architecture '$deb_arch' in $deb_name (allowed: all, amd64, arm64)" ;;
+    esac
+    if [[ "$deb_arch" != "all" && -z "${ARCH_SEEN[$deb_arch]+x}" ]]; then
+        die "package $deb_name architecture $deb_arch is not configured in EBLOCKER_APT_ARCH ($ARCHS_SPACE)"
     fi
     control_pkg="$(dpkg-deb -f "$deb" Package)"
     control_ver="$(dpkg-deb -f "$deb" Version)"
-    if [[ "$control_pkg" != "$deb_pkg" || "$control_ver" != "$deb_filever" ]]; then
-        die "package metadata mismatch for $(basename "$deb"): Package=$control_pkg Version=$control_ver"
+    control_arch="$(dpkg-deb -f "$deb" Architecture)"
+    if [[ "$control_pkg" != "$deb_pkg" || "$control_ver" != "$deb_filever" || "$control_arch" != "$deb_arch" ]]; then
+        die "package metadata mismatch for $deb_name: Package=$control_pkg Version=$control_ver Architecture=$control_arch"
     fi
+    printf '%s\t%s\t%s\t%s\n' "$deb_name" "$deb_pkg" "$deb_filever" "$deb_arch" >> "$POOL_TSV"
 done
-install -m 0644 "$WORK_DIR/Packages.raw" "$PACKAGES_FILE"
 
-if ! grep -q '^Package:' "$PACKAGES_FILE"; then
-    die "generated Packages file is empty"
+for arch in "${ARCHS[@]}"; do
+    scan_log="$WORK_DIR/dpkg-scanpackages-$arch.log"
+    packages_raw="$WORK_DIR/Packages-$arch.raw"
+    packages_file="$DIST_DIR/$COMPONENT/binary-$arch/Packages"
+    if ! (
+        cd "$STAGE_DIR"
+        dpkg-scanpackages --arch "$arch" "pool/$COMPONENT" /dev/null > "$packages_raw" 2> "$scan_log"
+    ); then
+        cat "$scan_log" >&2
+        die "dpkg-scanpackages failed for architecture $arch"
+    fi
+    install -m 0644 "$packages_raw" "$packages_file"
+    if ! grep -q '^Package:' "$packages_file"; then
+        die "generated Packages file for architecture $arch is empty"
+    fi
+    gzip -9 -n -c "$packages_file" > "$DIST_DIR/$COMPONENT/binary-$arch/Packages.gz"
+done
+
+# Validate every generated index: no duplicate Package/Version/Architecture
+# entries, every pool .deb is present in its matching index(es), every
+# Architecture: all package is present in all configured indexes, and no index
+# contains foreign-architecture packages.
+if ! python3 - "$DIST_DIR" "$COMPONENT" "$POOL_TSV" "${ARCHS[@]}" > "$WORK_DIR/index-check.log" 2>&1 <<'PYCHECK'
+import os
+import sys
+
+dist_dir, component, pool_tsv = sys.argv[1:4]
+architectures = sys.argv[4:]
+
+pool = []
+with open(pool_tsv, encoding="utf-8") as fh:
+    for raw in fh:
+        raw = raw.rstrip("\n")
+        if not raw:
+            continue
+        filename, pkg, version, arch = raw.split("\t")
+        pool.append({"filename": filename, "package": pkg, "version": version, "architecture": arch})
+pool_by_filename = {entry["filename"]: entry for entry in pool}
+
+
+def parse_index(path):
+    entries = []
+    current = {}
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.rstrip("\n")
+            if not line:
+                if current:
+                    entries.append(current)
+                    current = {}
+                continue
+            if line[0] in " \t" or ":" not in line:
+                continue
+            key, value = line.split(":", 1)
+            current[key.strip()] = value.strip()
+        if current:
+            entries.append(current)
+    return entries
+
+
+index_by_arch = {}
+for arch in architectures:
+    index_path = os.path.join(dist_dir, component, f"binary-{arch}", "Packages")
+    entries = parse_index(index_path)
+    if not entries:
+        raise SystemExit(f"Packages index for architecture {arch} is empty")
+    seen = set()
+    by_filename = {}
+    for entry in entries:
+        pkg = entry.get("Package")
+        version = entry.get("Version")
+        entry_arch = entry.get("Architecture")
+        filename = entry.get("Filename")
+        if not pkg or not version or not entry_arch or not filename:
+            raise SystemExit(f"{arch}: incomplete Packages stanza: {entry!r}")
+        key = (pkg, version, entry_arch)
+        if key in seen:
+            raise SystemExit(f"{arch}: duplicate package entry {pkg} {version} {entry_arch}")
+        seen.add(key)
+        prefix = f"pool/{component}/"
+        if not filename.startswith(prefix):
+            raise SystemExit(f"{arch}: unexpected Filename {filename!r}")
+        base = filename[len(prefix):]
+        pool_entry = pool_by_filename.get(base)
+        if pool_entry is None:
+            raise SystemExit(f"{arch}: Packages entry references unknown pool file {base}")
+        if (pool_entry["package"], pool_entry["version"], pool_entry["architecture"]) != key:
+            raise SystemExit(f"{arch}: metadata mismatch for pool file {base}: {key}")
+        if entry_arch != "all" and entry_arch != arch:
+            raise SystemExit(f"{arch}: foreign architecture package {pkg} ({entry_arch}) in index")
+        if base in by_filename:
+            raise SystemExit(f"{arch}: pool file {base} listed more than once")
+        by_filename[base] = entry
+    expected = {
+        entry["filename"]
+        for entry in pool
+        if entry["architecture"] == "all" or entry["architecture"] == arch
+    }
+    if set(by_filename) != expected:
+        missing = sorted(expected - set(by_filename))
+        extra = sorted(set(by_filename) - expected)
+        raise SystemExit(f"{arch}: index/pool mismatch: missing={missing} extra={extra}")
+    index_by_arch[arch] = by_filename
+
+all_pool_files = {entry["filename"] for entry in pool if entry["architecture"] == "all"}
+for arch in architectures:
+    missing_all = sorted(all_pool_files - set(index_by_arch[arch]))
+    if missing_all:
+        raise SystemExit(f"{arch}: Architecture: all packages missing from index: {missing_all}")
+
+for arch in architectures:
+    print(f"validated binary-{arch}: {len(index_by_arch[arch])} package entr" + ("y" if len(index_by_arch[arch]) == 1 else "ies"))
+PYCHECK
+then
+    cat "$WORK_DIR/index-check.log" >&2
+    die "Packages index validation failed"
 fi
-
-duplicates="$(awk '/^Package:/{p=$2} /^Version:/{v=$2} /^Architecture:/{print p " " v " " $2}' "$PACKAGES_FILE" | sort | uniq -d)"
-[[ -z "$duplicates" ]] || die "duplicate package entries in Packages: $duplicates"
-
-stanza_count="$(grep -c '^Package:' "$PACKAGES_FILE")"
-staged_count="$(find "$POOL_DIR" -maxdepth 1 -type f -name '*.deb' | wc -l | tr -d '[:space:]')"
-if [[ "$stanza_count" != "$staged_count" ]]; then
-    die "Packages entries ($stanza_count) do not match staged .deb files ($staged_count)"
-fi
-
-gzip -9 -n -c "$PACKAGES_FILE" > "$BINARY_DIR/Packages.gz"
 
 RELEASE_FILE="$DIST_DIR/Release"
 (
@@ -191,12 +326,18 @@ RELEASE_FILE="$DIST_DIR/Release"
         -o "APT::FTPArchive::Release::Label=eBlocker Local APT Repository" \
         -o "APT::FTPArchive::Release::Suite=$SUITE" \
         -o "APT::FTPArchive::Release::Codename=$SUITE" \
-        -o "APT::FTPArchive::Release::Architectures=$ARCH" \
+        -o "APT::FTPArchive::Release::Architectures=$ARCHS_SPACE" \
         -o "APT::FTPArchive::Release::Components=$COMPONENT" \
         -o "APT::FTPArchive::Release::Description=Local eBlocker package repository for development and integration testing" \
         release . > "$WORK_DIR/Release"
 )
 install -m 0644 "$WORK_DIR/Release" "$RELEASE_FILE"
+
+grep -Fxq "Architectures: $ARCHS_SPACE" "$RELEASE_FILE" || die "Release file has unexpected Architectures header (expected: $ARCHS_SPACE)"
+for arch in "${ARCHS[@]}"; do
+    grep -Fq "$COMPONENT/binary-$arch/Packages" "$RELEASE_FILE" || die "Release file does not reference $COMPONENT/binary-$arch/Packages"
+    grep -Fq "$COMPONENT/binary-$arch/Packages.gz" "$RELEASE_FILE" || die "Release file does not reference $COMPONENT/binary-$arch/Packages.gz"
+done
 
 # Only public key material is published.
 install -m 0644 "$PUBLIC_KEYRING" "$STAGE_DIR/eblocker-apt.gpg"
@@ -249,14 +390,19 @@ chmod -R a+rX "$REPO_DIR"
 
 echo "Published $(basename "$REPO_DIR") from $SOURCE_DIR"
 echo "  Repository: $REPO_DIR"
-echo "  Suite:      $SUITE/$COMPONENT ($ARCH)"
+echo "  Suite:      $SUITE/$COMPONENT"
+echo "  Architectures: $ARCHS_SPACE"
 echo "  Signing key fingerprint: $FINGERPRINT"
-echo "  Packages:"
-awk -F': ' '
-    /^Package:/ { pkg = $2 }
-    /^Version:/ { ver = $2 }
-    /^Architecture:/ { arch = $2 }
-    /^SHA256:/ {
-        printf "    %-32s %-24s %-5s %s\n", pkg, ver, arch, $2
-    }
-' "$PACKAGES_FILE"
+for arch in "${ARCHS[@]}"; do
+    packages_file="$DIST_DIR/$COMPONENT/binary-$arch/Packages"
+    stanza_count="$(grep -c '^Package:' "$packages_file")"
+    echo "  Index $COMPONENT/binary-$arch ($stanza_count package(s)):"
+    awk -F': ' '
+        /^Package:/ { pkg = $2 }
+        /^Version:/ { ver = $2 }
+        /^Architecture:/ { pkg_arch = $2 }
+        /^SHA256:/ {
+            printf "    %-32s %-24s %-5s %s\n", pkg, ver, pkg_arch, $2
+        }
+    ' "$packages_file"
+done

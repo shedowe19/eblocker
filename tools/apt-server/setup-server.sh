@@ -27,7 +27,7 @@ BIND_ADDR="${EBLOCKER_APT_BIND:-127.0.0.1}"
 HOST_PORT="${EBLOCKER_APT_PORT:-18090}"
 SUITE="${EBLOCKER_APT_SUITE:-stable}"
 COMPONENT="${EBLOCKER_APT_COMPONENT:-main}"
-ARCH="${EBLOCKER_APT_ARCH:-amd64}"
+ARCH="${EBLOCKER_APT_ARCH:-amd64 arm64}"
 PRIVATE_KEY="$KEYS_DIR/eblocker-apt-private.asc"
 
 usage() {
@@ -52,7 +52,8 @@ Environment:
   EBLOCKER_APT_PORT           Host port (default: 18090)
   EBLOCKER_APT_SUITE          Suite (default: stable)
   EBLOCKER_APT_COMPONENT      Component (default: main)
-  EBLOCKER_APT_ARCH           Architecture (default: amd64)
+  EBLOCKER_APT_ARCH           Architectures, space- or comma-separated
+                              (default: amd64 arm64; allowed: amd64, arm64)
 
 The script does not print private key material.
 EOF
