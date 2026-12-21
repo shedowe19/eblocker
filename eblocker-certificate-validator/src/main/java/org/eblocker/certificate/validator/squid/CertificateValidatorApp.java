@@ -369,14 +369,19 @@ public class CertificateValidatorApp {
                     responseQueue.add(response);
                 } else {
                     LOG.error("parsed response was null!");
+                    responseQueue.add(new CertificateValidationResponse(request, useConcurrency, false));
                 }
             } catch (Throwable e) {
                 LOG.error("Unexpected exception or error. Returning broken helper response.", e);
                 responseQueue.add(new BrokenHelper(request));
                 if (outOfMemory(e)) {
                     LOG.warn("Clearing caches due to OutOfMemoryError");
-                    crlCache.clear();
-                    ocspCache.clear();
+                    if (crlCache != null) {
+                        crlCache.clear();
+                    }
+                    if (ocspCache != null) {
+                        ocspCache.clear();
+                    }
                 }
             }
         }

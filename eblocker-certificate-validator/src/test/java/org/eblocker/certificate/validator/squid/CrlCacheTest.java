@@ -26,8 +26,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mockito;
 
+import com.google.common.util.concurrent.ExecutionError;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -194,6 +197,125 @@ class CrlCacheTest {
         Assertions.assertNotNull(crlCache.get("http://127.0.0.1:18080/ca.crl"));
         inOrder.verify(connectionBuilder).setIfModifiedSince(null);
         inOrder.verify(connectionBuilder).get();
+    }
+
+    @Test
+    void testOversizedContentLengthIsRejected() throws IOException {
+        HttpURLConnection connection = HttpTestUtils.createMockResponse(200, CRL_171011);
+        Mockito.when(connection.getContentLengthLong()).thenReturn(4L * 1024 * 1024 + 1);
+        Mockito.when(connectionBuilder.get()).thenReturn(connection);
+        CrlCache crlCache = new CrlCache(4, 1, 600000, Clock.systemUTC(), connectionBuilderFactory);
+
+        Assertions.assertNull(crlCache.get("http://127.0.0.1:18080/too-large.crl"));
+        Assertions.assertEquals(0, crlCache.size());
+        Mockito.verify(connection, Mockito.never()).getInputStream();
+    }
+
+    @Test
+    void testOversizedStreamingBodyIsRejected() throws IOException {
+        HttpURLConnection connection = HttpTestUtils.createMockResponse(200);
+        Mockito.when(connection.getContentLengthLong()).thenReturn(-1L);
+        Mockito.when(connection.getInputStream()).thenReturn(new InputStream() {
+            @Override
+            public int read() {
+                return 0;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                java.util.Arrays.fill(b, off, off + len, (byte) 0);
+                return len;
+            }
+        });
+        Mockito.when(connectionBuilder.get()).thenReturn(connection);
+        CrlCache crlCache = new CrlCache(4, 1, 600000, Clock.systemUTC(), connectionBuilderFactory);
+
+        Assertions.assertNull(crlCache.get("http://127.0.0.1:18080/endless.crl"));
+        Assertions.assertEquals(0, crlCache.size());
+    }
+
+    @Test
+    void testLoadErrorIsIsolatedAndInvalidated() throws IOException {
+        Mockito.doThrow(new OutOfMemoryError("simulated")).when(connectionBuilder).get();
+        CrlCache crlCache = new CrlCache(4, 1, 600000, Clock.systemUTC(), connectionBuilderFactory);
+
+        Assertions.assertNull(crlCache.get("http://127.0.0.1:18080/oom.crl"));
+        Assertions.assertEquals(0, crlCache.size());
+
+        Mockito.doThrow(new ExecutionError(new AssertionError("simulated"))).when(connectionBuilder).get();
+        Assertions.assertNull(crlCache.get("http://127.0.0.1:18080/execution-error.crl"));
+        Assertions.assertEquals(0, crlCache.size());
+    }
+
+    @Test
+    void testRefreshErrorRemovesEntry() throws IOException {
+        Instant now = LocalDateTime.of(2017, 10, 12, 12, 0, 0).toInstant(ZoneOffset.UTC);
+        TestClock clock = new TestClock(now);
+        HttpURLConnection connectionInitial = HttpTestUtils.createMockResponse(200, CRL_171011);
+        Mockito.when(connectionBuilder.get()).thenReturn(connectionInitial);
+        CrlCache crlCache = new CrlCache(4, 1, 600000, clock, connectionBuilderFactory);
+        Assertions.assertNotNull(crlCache.get("http://127.0.0.1:18080/ca.crl"));
+
+        clock.setInstant(now.plusSeconds(1200000));
+        Mockito.doThrow(new OutOfMemoryError("simulated")).when(connectionBuilder).get();
+        crlCache.refresh();
+        Assertions.assertEquals(0, crlCache.size());
+
+        HttpURLConnection connectionReload = HttpTestUtils.createMockResponse(200, CRL_171011);
+        Mockito.doReturn(connectionReload).when(connectionBuilder).get();
+        Assertions.assertNotNull(crlCache.get("http://127.0.0.1:18080/ca.crl"));
+        clock.setInstant(now.plusSeconds(2400000));
+        Mockito.doThrow(new ExecutionError(new AssertionError("simulated"))).when(connectionBuilder).get();
+        crlCache.refresh();
+        Assertions.assertEquals(0, crlCache.size());
+    }
+
+    @Test
+    void testInvalidCachedLengthIsRejectedWithoutLargeAllocation() throws IOException, InterruptedException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(baos);
+        out.writeBoolean(true);
+        out.writeUTF("http://127.0.0.1:18080/oversized.crl");
+        out.writeLong(0);
+        out.writeLong(0);
+        out.writeInt(Integer.MAX_VALUE);
+        out.writeBoolean(false);
+        out.flush();
+
+        CrlCache crlCache = createCacheFromSerialized(baos.toByteArray());
+
+        Assertions.assertEquals(0, crlCache.size());
+    }
+
+    @Test
+    void testTruncatedCachedEntryIsRejected() throws IOException, InterruptedException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(baos);
+        out.writeBoolean(true);
+        out.writeUTF("http://127.0.0.1:18080/truncated.crl");
+        out.writeLong(0);
+        out.writeLong(0);
+        out.writeInt(10);
+        out.write(new byte[]{ 1, 2, 3 });
+        out.flush();
+
+        CrlCache crlCache = createCacheFromSerialized(baos.toByteArray());
+
+        Assertions.assertEquals(0, crlCache.size());
+    }
+
+    private CrlCache createCacheFromSerialized(byte[] serialized) throws InterruptedException {
+        final Semaphore streamClosedSemaphore = new Semaphore(1);
+        streamClosedSemaphore.acquire();
+        InputStream serializedStream = new ByteArrayInputStream(serialized) {
+            @Override
+            public void close() {
+                streamClosedSemaphore.release();
+            }
+        };
+        CrlCache crlCache = new CrlCache(4, 1, 600000, Clock.systemUTC(), connectionBuilderFactory, serializedStream);
+        streamClosedSemaphore.acquire();
+        return crlCache;
     }
 
     @Test
