@@ -61,6 +61,23 @@ public class RouterAdvertisementFactoryTest {
     }
 
     @Test
+    public void testCreateDeprecation() {
+        byte[] targetHwAddr = new byte[] {9, 8, 7, 6, 5, 4};
+        Ip6Address targetIpAddr = Ip6Address.parse("fe80::9:8:7:6");
+
+        RouterAdvertisement result = factory.createDeprecation(localHwAddr, localIpAddr, targetHwAddr, targetIpAddr);
+
+        Assertions.assertEquals(0, result.getRouterLifetime());
+        long dnsLifetime = result.getOptions().stream()
+                .filter(opt -> opt instanceof RecursiveDnsServerOption)
+                .map(opt -> (RecursiveDnsServerOption) opt)
+                .findFirst()
+                .map(RecursiveDnsServerOption::getLifetime)
+                .get();
+        Assertions.assertEquals(0L, dnsLifetime);
+    }
+
+    @Test
     public void testMinMtuFromMainRouter() {
         byte[] targetHwAddr = new byte[] {9, 8, 7, 6, 5, 4};
         Ip6Address targetIpAddr = Ip6Address.parse("fe80::9:8:7:6");

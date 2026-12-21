@@ -142,14 +142,47 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
 
         // disabled device: no masquerading
         Assertions.assertEquals(Action.returnFromChain(), natPost.tcpPacket(disabledDevice, externalHost, 1234));
+
+        // untracked temporary privacy IPv6 address: no masquerading (and not masqueraded at all)
+        Assertions.assertEquals(Action.returnFromChain(), natPost.tcpPacket("2a00:1111::dead:beef", externalHost, 1234));
+    }
+
+    @Test
+    public void testDisabledAndUnknownDevicesNat() {
+        generator.setDnsEnabled(true);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+
+        // Enabled device DNS and HTTP are redirected
+        Assertions.assertEquals(Action.redirectTo(localDnsPort), natPre.udpPacket(enabledDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyPort), natPre.tcpPacket(enabledDevice, externalHost, 80));
+
+        // Disabled device external DNS and HTTP pass through, while explicit DNS to eBlocker works
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(disabledDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), natPre.udpPacket(disabledDevice, eBlockerIp, 53));
+        Assertions.assertEquals(Action.returnFromChain(), natPre.tcpPacket(disabledDevice, externalHost, 80));
+
+        // Untracked temporary privacy IPv6 address is not redirected to eblocker-dns or Squid on port 80
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket("2a00:1111::dead:beef", externalHost, 53));
+        Assertions.assertEquals(Action.returnFromChain(), natPre.tcpPacket("2a00:1111::dead:beef", externalHost, 80));
     }
 
     @Test
     public void testDisabledMacBypassPrecedesProxyRedirect() {
         List<Rule> rules = natTable.chain("local-redirects").getRules();
-        Assertions.assertEquals("-i eth0 -m mac --mac-source 02:25:60:00:00:10 -p tcp -j RETURN", rules.get(0).toString());
-        Assertions.assertTrue(rules.stream().anyMatch(rule ->
-                rule.toString().contains("--dport 80") && rule.toString().contains("-j DNAT")));
+        int macRuleIndex = -1;
+        int proxyRedirectIndex = -1;
+        for (int i = 0; i < rules.size(); i++) {
+            String rule = rules.get(i).toString();
+            if ("-i eth0 -m mac --mac-source 02:25:60:00:00:10 -j RETURN".equals(rule)) {
+                macRuleIndex = i;
+            }
+            if (rule.contains("--dport 80") && rule.contains("-j DNAT")) {
+                proxyRedirectIndex = i;
+            }
+        }
+        Assertions.assertTrue(macRuleIndex >= 0, "disabled-device MAC bypass rule must exist");
+        Assertions.assertTrue(proxyRedirectIndex > macRuleIndex, "disabled-device MAC bypass must precede proxy redirect");
     }
 
     @Test

@@ -91,6 +91,10 @@ public class Rule {
         return this;
     }
 
+    public Rule macSource(String mac) {
+        return sourceMac(mac);
+    }
+
     public Rule destinationIp(String ip) {
         this.destinationIp = ip;
         return this;
@@ -232,6 +236,10 @@ public class Rule {
         return sourceMac;
     }
 
+    public String getMacSource() {
+        return sourceMac;
+    }
+
     public String getDestinationIp() {
         return destinationIp;
     }
@@ -271,11 +279,11 @@ public class Rule {
         if (sourceIp != null) {
             appendOption(result, "-s", sourceIp);
         }
-        if (sourceMac != null) {
-            appendOption(result, "-m mac --mac-source", sourceMac);
-        }
         if (destinationIp != null) {
             appendOption(result, "-d", destinationIp);
+        }
+        if (sourceMac != null) {
+            appendOption(result, "-m mac --mac-source", sourceMac);
         }
         if (protocol != null) {
             appendOption(result, "-p", protocol.getLabel());
