@@ -134,6 +134,28 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   key outside the repo, container `eblocker-apt-server` on
   `127.0.0.1:18090`, gpgv-verified `InRelease`/`Release.gpg`, sha256-checked
   pool). `docs/APT_SERVER.md`.
+- **Raspberry Pi image: optional root SSH login and USB Ethernet (2026-12-21):**
+  `tools/rpi/build-rpi-image.sh` accepts optional
+  `EBLOCKER_RPI_ROOT_PASSWORD`. When non-empty, `openssh-server` stays
+  installed, `/etc/ssh/sshd_config` and
+  `/etc/ssh/sshd_config.d/10-eblocker-root.conf` enable `PermitRootLogin yes`,
+  `PasswordAuthentication yes` and `UsePAM yes`, `ssh.service` is enabled
+  (port 22, `ssh.socket` disabled), root is unlocked and the password is
+  written via `chpasswd` stdin after factory reset/post-reset cleanup (never
+  logged, in argv, files or evidence), `/etc/ssh/ssh_host_*` are removed during
+  finalization and the enabled `eblocker-firstboot-sshkeys.service` runs
+  `ssh-keygen -A` on first boot; empty keeps the default locked-root/no-SSH
+  image. `firmware-realtek`/`iproute2` and the new executable
+  `tools/rpi/eblocker-usb-ethernet` plus enabled
+  `eblocker-usb-ethernet.service` map USB Ethernet adapters to `eth0` at boot
+  (boot-time sysfs detection excluding onboard `smsc95xx`/`lan78xx`, bounded
+  udev wait, onboard `eth0` swapped to the adapter's old name and left down,
+  rollback on errors); verification checks firmware/modules/no blacklists and
+  the unit/helper, and root SSH mode checks `sshd -t`/`-T`, active root shadow
+  hash and no baked-in host keys. `docs/RASPBERRY_PI_IMAGE.md` documents the
+  mode, security notes and USB Ethernet/hotplug limits. Verified with `bash
+  -n`, `shellcheck`, `--help`/`--check`, fake-sysfs/mock-ip host tests and
+  `git diff --check`; no image build or workflow run in this batch.
 - **Multiarch release workflow (amd64 + arm64, 2026-12-21):**
   `.github/workflows/release.yml` now builds and publishes native packages for
   both architectures: the `coredns` job builds `eblocker-coredns` `amd64` and

@@ -38,8 +38,11 @@ The base image contains Raspberry Pi OS first-boot hooks
 (`init=/usr/lib/raspberrypi-sys-mods/firstboot`, `userconfig.service`,
 `sshswitch.service`, `regenerate_ssh_host_keys.service`, the `pi` user with
 `NOPASSWD` sudo, no SSH host keys). The build removes/disables them, removes
-the `init=` hook from `cmdline.txt`, adds `net.ifnames=0`, and locks the root
-account.
+the `init=` hook from `cmdline.txt`, adds `net.ifnames=0`, and by default
+removes SSH and locks the root account. If `EBLOCKER_RPI_ROOT_PASSWORD` is set
+(non-empty), root SSH password login is enabled instead and SSH host keys are
+generated on each Pi's first boot (see section 5). The image also maps a USB
+Ethernet adapter to `eth0` at boot.
 
 ## 2. ARM64 package prerequisites
 
@@ -121,7 +124,19 @@ sudo EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/hardening-20261221/
 
 # Optional intermediate test before the final APT index is published
 sudo EBLOCKER_RPI_VERIFY_FINAL_APT=0 tools/rpi/build-rpi-image.sh
+
+# Optional root SSH password login: read the password without echo, pass it
+# only through the environment (never on a command line or in a file), then
+# unset it again. The build script prints/logs no password.
+read -rsp 'Root password for image: ' EBLOCKER_RPI_ROOT_PASSWORD; echo
+export EBLOCKER_RPI_ROOT_PASSWORD
+sudo -E tools/rpi/build-rpi-image.sh
+unset EBLOCKER_RPI_ROOT_PASSWORD
 ```
+
+Leave `EBLOCKER_RPI_ROOT_PASSWORD` unset or empty for the default secure image
+(root locked, SSH removed). If it is non-empty, treat the value as a temporary
+provisioning password and change it after the first SSH login.
 
 `--check`/`--dry-run` validates inputs, the APT LAN CA/keyring fingerprint and
 the package selection, builds the temporary local package repository in the
@@ -150,6 +165,7 @@ reference.
 | `EBLOCKER_APT_KEYRING` | empty | Optional local public keyring instead of downloading `<EBLOCKER_FINAL_APT_URL>/eblocker-apt.gpg` |
 | `EBLOCKER_RPI_APT_UPGRADE` | `none` | `none`, `upgrade` or `dist-upgrade` for Debian/RPi base packages; eBlocker packages are held during the upgrade |
 | `EBLOCKER_RPI_VERIFY_FINAL_APT` | `1` | `1` = final `apt-get update` against the HTTPS repository (requires arm64 index); `0` = skip only that verification |
+| `EBLOCKER_RPI_ROOT_PASSWORD` | empty/unset | If non-empty, keep `openssh-server`, enable root SSH password login (`PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`, port 22), set the root password via `chpasswd` stdin after factory reset, remove build SSH host keys and generate fresh keys on first boot. Never logged/written; empty keeps root locked and SSH removed |
 | `EBLOCKER_RPI_XZ_OPTIONS` | `-T0 -6` | xz options for final compression |
 | `EBLOCKER_RPI_EVIDENCE_DIR` | empty | Optional evidence directory for logs, `verification.txt`, `build-summary.txt` |
 | `EBLOCKER_KEEP_WORK` | `0` | `1` = keep the disposable work directory for debugging (cleanup still checks mounts/devices) |
@@ -185,17 +201,26 @@ inside the finalized image).
    `tor-geoipdb`, `net-tools`, `iptables-persistent`, `isc-dhcp-client`,
    `isc-dhcp-server`, `tshark`, `openvpn`, `ipset`, `sysstat`,
    `netcat-openbsd`, `traceroute`, `iputils-ping`, `procps`, `logrotate`,
-   `libdbi-perl`, `libcap2-bin`, `ca-certificates` and `adduser` with
-   `--no-install-recommends` and noninteractive conffile handling.
-4. **Network and lockdown.** Purge `network-manager`,
-   `raspberrypi-net-mods`, `modemmanager`, `openssh-server`,
-   `openssh-sftp-server`, `ssh` and `userconf-pi`; remove NetworkManager/
-   netplan/cloud files; write the ifupdown `/etc/network/interfaces`
-   configuration (`lo`, `eth0` DHCP, `eth0:0` `169.254.94.109/16`, `eth0:1`
-   `169.254.7.53/16`); keep `wpa_supplicant` installed but disabled and masked;
-   enable `networking`; remove `firstrun.sh`/`userconf`/`custom.toml` from the
-   boot partition; remove the `pi` user/home/sudoers, delete `/etc/ssh` and
-   `/root/.ssh`, and lock root.
+   `libdbi-perl`, `libcap2-bin`, `ca-certificates`, `adduser`, `iproute2` and
+   `firmware-realtek` with `--no-install-recommends` and noninteractive
+   conffile handling; in root SSH mode also `openssh-server`.
+4. **Network, SSH and root setup.** Purge `network-manager`,
+   `raspberrypi-net-mods`, `modemmanager` and `userconf-pi` (and in the
+   default no-SSH mode also `openssh-server`, `openssh-sftp-server` and `ssh`);
+   remove NetworkManager/netplan/cloud files; write the ifupdown
+   `/etc/network/interfaces` configuration (`lo`, `eth0` DHCP with
+   `allow-hotplug`, `eth0:0` `169.254.94.109/16`, `eth0:1` `169.254.7.53/16`);
+   keep `wpa_supplicant` installed but disabled and masked; enable `networking`;
+   mask the Raspberry Pi `sshswitch`/`regenerate_ssh_host_keys` hooks; remove
+   `firstrun.sh`/`userconf`/`custom.toml` from the boot partition; remove the
+   `pi` user/home/sudoers. In the default mode delete `/etc/ssh`, `/root/.ssh`
+   and `/var/lib/openssh` and lock root. With `EBLOCKER_RPI_ROOT_PASSWORD`
+   non-empty, keep `openssh-server`, write `/etc/ssh/sshd_config` and
+   `/etc/ssh/sshd_config.d/10-eblocker-root.conf` with `PermitRootLogin yes`,
+   `PasswordAuthentication yes` and `UsePAM yes`, add
+   `/etc/tmpfiles.d/eblocker-sshd.conf` for `/run/sshd` (`0755 root root`),
+   ensure root home `/root`/shell `/bin/bash`, enable `ssh.service` (disable
+   `ssh.socket`; the masked RPi hooks do not interfere), and do not lock root.
 5. **eBlocker packages.** Build a temporary local `file:` APT repository in the
    work directory with the nine selected packages (`pool/` + `Packages` with
    MD5/SHA1/SHA256/SHA512 fields), bind-mount it at
@@ -209,34 +234,55 @@ inside the finalized image).
 6. **Appliance configuration.** Install the verified APT public keyring and the
    final `/etc/apt/sources.list.d/eblocker-apt.list` pointing at
    `EBLOCKER_FINAL_APT_URL` (default `https://10.0.17.138/eblocker`), configure
-   hostname `eblocker`, `/etc/hosts`, `/etc/issue` (using `\4{eth0}`),
-   `/etc/network/interfaces`, `/etc/resolv.conf` (`nameserver 127.0.0.1`), the
-   first-boot keystore service and the lists-version sync service/script,
-   enable the eBlocker units, disable/mask the SSH, user config, Wi-Fi and
-   DHCP-server units, and verify installed package versions and architectures
-   (`eblocker-coredns`, `eblocker-network-tools`, `eblocker-squid` arm64;
-   application/all packages `all`; no amd64 eBlocker package). When
+   hostname `eblocker`, `/etc/hosts`, mode-specific `/etc/issue` (using
+   `\4{eth0}`; root SSH mode states that SSH root login is enabled, default
+   says console locked/SSH disabled), `/etc/network/interfaces`,
+   `/etc/resolv.conf` (`nameserver 127.0.0.1`), the first-boot keystore
+   service, the lists-version sync service/script,
+   `/usr/lib/eblocker/eblocker-usb-ethernet` with its enabled
+   `eblocker-usb-ethernet.service`, and in root SSH mode
+   `eblocker-firstboot-sshkeys.service`; enable the eBlocker/USB units,
+   disable/mask the RPi SSH hooks, user config, Wi-Fi and DHCP-server units; in
+   root SSH mode enable `ssh.service` and `eblocker-firstboot-sshkeys.service`
+   and disable `ssh.socket`; verify installed package versions and
+   architectures (`eblocker-coredns`, `eblocker-network-tools`, `eblocker-squid`
+   arm64; application/all packages `all`; no amd64 eBlocker package). When
    `EBLOCKER_RPI_VERIFY_FINAL_APT=1`, run `apt-get update` against the final
    repositories, show `apt-cache policy eblocker-ui`, optionally upgrade base
    packages (`EBLOCKER_RPI_APT_UPGRADE=none` by default; `upgrade` or
    `dist-upgrade` holds eBlocker packages), then run `apt-get check` and
    `dpkg --audit`.
 7. **Offline finalization.** Remove per-install keystore secrets, JWT key,
-   SSL/Mobile key material, SSH/user-config material and `pi`; lock root; reset
-   `/etc/resolv.conf` to `127.0.0.1`; clear machine-id, history, logs, APT
-   lists/caches, DHCP leases, `/tmp`/`/var/tmp` and build policy/wrappers; run
-   the real eBlocker `factory_reset` inside the chroot with the safe
-   **no-op poweroff wrapper** (the script verifies the start/completion
-   markers and that the poweroff wrapper was invoked; no host power action is
-   possible); remove residual files recreated by the reset (`apt-get clean`
-   lock files, logs, DHCP leases, `policy-rc.d`, temporary sources) and clean
-   again.
+   SSL/Mobile key material and `pi`; reset `/etc/resolv.conf` to `127.0.0.1`;
+   clear machine-id, history, logs, APT lists/caches, DHCP leases,
+   `/tmp`/`/var/tmp` and build policy/wrappers. In default mode remove SSH
+   material, lock root and mask SSH units; in root SSH mode keep
+   `openssh-server` and sshd config, remove any `/etc/ssh/ssh_host_*` build
+   keys, ensure `ssh.service`/`eblocker-firstboot-sshkeys.service` are enabled
+   and `ssh.socket` is disabled. Run the real eBlocker `factory_reset` inside
+   the chroot with the safe **no-op poweroff wrapper** (the script verifies the
+   start/completion markers and that the poweroff wrapper was invoked; no host
+   power action is possible); remove residual files recreated by the reset
+   (`apt-get clean` lock files, logs, DHCP leases, `policy-rc.d`, temporary
+   sources) and clean again. In root SSH mode, after the reset and post-reset
+   cleanup, unlock root, write the password via `chpasswd` stdin (never on a
+   command line, in logs or in evidence), clear the variable and check that
+   the `/etc/shadow` root hash is active without printing it.
 8. **Verification and image output.** Verify the finalized tree (OS/version,
    package versions/architectures, APT keyring fingerprint and LAN CA in the
    trust bundle, ifupdown/network/eth0/PARTUUID/`cmdline.txt`/firmware files,
-   no SSH/cloud-init/`pi`/root password, enabled/masked units, no secrets/SSL/
-   Mobile/registration/filter/network/Redis state, no logs/leases/APT caches/
-   tmp). Unmount, run offline `e2fsck -f -n` on ext4 and `fsck.vfat -vn` on
+   `firmware-realtek` and USB Ethernet kernel modules without blacklists,
+   USB Ethernet helper/unit, mode-specific SSH state, enabled/masked units,
+   cloud-init/`pi` absent, no secrets/SSL/Mobile/registration/filter/network/
+   Redis state, no logs/leases/APT caches/tmp). Default mode verifies no SSH
+   server / locked root / masked SSH units; root SSH mode verifies
+   `openssh-server` installed, `ssh.service` and
+   `eblocker-firstboot-sshkeys.service` enabled, `sshd_config`/drop-in and
+   `sshd -t`/`sshd -T` effective `PermitRootLogin yes`/
+   `PasswordAuthentication yes`/`UsePAM yes`, an active root shadow hash and
+   no baked-in host keys (temporary test keys generated for `sshd -t` are
+   removed again); reports only `root SSH enabled (password set)` without any
+   secret. Unmount, run offline `e2fsck -f -n` on ext4 and `fsck.vfat -vn` on
    FAT32, detach dm/loop devices, compress with `xz` (`-T0 -6` by default), test
    with `xz -t`, atomically move to
    `eblocker-rpi-<eblocker-icapserver-version>-arm64.img.xz` and write
@@ -256,7 +302,54 @@ with the SHA-256 and file name.
   `/etc/resolv.conf -> nameserver 127.0.0.1`. NetworkManager, ModemManager and
   Raspberry Pi network mods are purged; Wi-Fi supplicant is masked; `eth0` is
   guaranteed by the existing `99-default.link`/`73-usb-net-by-mac.link`
-  symlinks plus `net.ifnames=0` in `cmdline.txt`.
+  symlinks plus `net.ifnames=0` in `cmdline.txt` and the boot-time USB
+  Ethernet mapping below.
+* **USB Ethernet:** `firmware-realtek` and `iproute2` are installed and the
+  kernel USB Ethernet modules (`r8152`, `cdc_ether`, `cdc_ncm`,
+  `ax88179_178a`, `asix`, `rndis_host`, ...) remain available without
+  blacklists. The enabled `eblocker-usb-ethernet.service` runs
+  `/usr/lib/eblocker/eblocker-usb-ethernet` as a oneshot after
+  `local-fs.target`/`systemd-udevd.service` and before `networking.service` and
+  the eBlocker services. It waits for udev (`udevadm settle --timeout=5`) and at
+  most 5 seconds, then inspects `/sys/class/net/*`: an Ethernet interface (type
+  1) whose `device/subsystem` is USB is a candidate, except onboard Raspberry
+  Pi USB LAN controllers (`smsc95xx` for Pi 1-3/Zero, `lan78xx` for Pi 3B+/
+  Compute Module; platform controllers such as `bcmgenet` are not USB). If the
+  USB adapter is already `eth0` or no USB adapter exists, nothing changes. If
+  `eth0` is missing, the first USB adapter is renamed to `eth0`. If `eth0` is
+  an onboard interface, `eth0` is first moved to a free temporary name
+  (`ebtmp0`, ...), the USB adapter is renamed to `eth0`, and the onboard
+  interface takes the USB adapter's old name (for example `eth1`) and stays
+  down so it cannot create a second default route. `networking.service` then
+  brings up `eth0` via DHCP (`auto eth0` + `allow-hotplug eth0`). Errors are
+  logged and partial swaps are rolled back; there is no unbounded loop.
+* **USB Ethernet hotplug limits:** attach the USB adapter **before boot** for
+  automatic `eth0` selection (including swapping an onboard `eth0`). On
+  Pi Zero/Pi 1-3 without onboard Ethernet, a USB adapter plugged in later
+  appears as `eth0` and is handled by `allow-hotplug eth0` + ifupdown DHCP. On
+  models with an onboard `eth0`, hot-plugging a USB adapter after boot does
+  **not** swap the live `eth0` (there is no udev-triggered live rename, to
+  avoid disrupting an active network); reboot with the adapter attached. The
+  rename/swap logic can be tested on the host with fake sysfs/mock `ip` using
+  `EBLOCKER_SYSFS_ROOT`, `EBLOCKER_IP_CMD`, `EBLOCKER_UDEVADM_CMD` and
+  `EBLOCKER_USB_ETH_WAIT_SECONDS`.
+* **Root SSH login (optional):** by default the image has no SSH server, root
+  is locked and `/etc/issue` says SSH is disabled. If
+  `EBLOCKER_RPI_ROOT_PASSWORD` is non-empty at build time, `openssh-server`
+  stays installed, `PermitRootLogin yes`, `PasswordAuthentication yes` and
+  `UsePAM yes` are set in both `/etc/ssh/sshd_config` and
+  `/etc/ssh/sshd_config.d/10-eblocker-root.conf`, `ssh.service` is enabled on
+  port 22 (`ssh.socket` is disabled), and the root password is written via
+  `chpasswd` stdin after factory reset. No build host SSH keys are shipped:
+  `/etc/ssh/ssh_host_*` are removed during finalization and the enabled
+  `eblocker-firstboot-sshkeys.service` runs `/usr/bin/ssh-keygen -A` on first
+  boot when `/etc/ssh/ssh_host_ed25519_key` is missing (before
+  `ssh.service`/`ssh.socket`), so every Pi gets its own keys. The password is
+  never printed, logged, written to evidence or passed in argv; provide it via
+  the environment (for example `read -rsp` + `sudo -E` + `unset` as in section
+  3) and treat it as temporary: change it after first login with `passwd`. No
+  additional `pi`/regular user is created; `userconf`/cloud-init remain
+  removed.
 * **APT LAN CA/source:** the public LAN CA from `tools/vm/eblocker-apt-lan-ca.crt`
   is installed at `/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`
   and included in the system trust bundle. The APT keyring is placed at
@@ -275,19 +368,26 @@ with the SHA-256 and file name.
   `/opt/eblocker-icap/scripts/migrate-keystore-secrets` on first boot.
   `eblocker-lists-version.service` restores Redis `lists-version` from the
   installed `eblocker-lists` package on every boot; `/opt/eblocker-lists/news/daily-news.json`
-  is created as an empty `[]` placeholder.
+  is created as an empty `[]` placeholder. In root SSH mode, the enabled
+  `eblocker-firstboot-sshkeys.service` additionally generates fresh SSH host
+  keys before `ssh.service`/`ssh.socket`.
 * **Factory reset offline:** `factory_reset` is executed inside the chroot
   during the build (not on first boot), with the poweroff wrapper intercepting
   its final shutdown. The resulting filesystem is already factory-reset and
-  contains no SSH, no console login (`root` locked), no build user `pi`, no
-  registration/license data and no build logs/state.
+  contains no build user `pi`, no registration/license data and no build
+  logs/state. In default mode it contains no SSH and root is locked; in root
+  SSH mode `openssh-server` and the sshd config remain, the root password is
+  set only after the reset/cleanup, and SSH host keys are generated on first
+  boot.
 * **Raspberry Pi Imager:** flash the generated `.img.xz` as a custom OS image
   (verify the accompanying `SHA256SUMS` first). Do **not** enable Raspberry Pi
   Imager "OS Customisation" features that rely on `userconf`/`firstboot`/SSH:
   they are intentionally removed/disabled. Boot the Pi on the wired `eth0`
-  network, wait for DHCP, then open the settings URL printed in `/etc/issue`
-  (`http://<pi-ip>:3000/` or `https://<pi-ip>:3443/`). SSH and serial/console
-  login are disabled by design.
+  network (or a USB Ethernet adapter attached before boot), wait for DHCP, then
+  open the settings URL printed in `/etc/issue` (`http://<pi-ip>:3000/` or
+  `https://<pi-ip>:3443/`). In default mode SSH and serial/console login are
+  disabled by design; in root SSH mode SSH is active on port 22 with root
+  password login—change the temporary root password after the first login.
 
 ## 6. Verification, evidence and limits
 
@@ -315,6 +415,13 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   this build script; qemu-user chroot/image inspection verifies the filesystem
   and configuration, not ARM hardware/firmware boot. A real Pi boot test is
   recommended before release.
+* The root SSH mode and USB Ethernet boot mapping are verified by build-time
+  configuration checks/`sshd -t`/`sshd -T` and host-side fake-sysfs/mock-`ip`
+  tests of `tools/rpi/eblocker-usb-ethernet`; no real Raspberry Pi hardware
+  boot, SSH login or physical USB Ethernet adapter/hotplug test is performed
+  in this repository state. Real hardware should confirm first-boot SSH host
+  key generation, root password login, USB adapter rename/onboard swap and the
+  documented hotplug limits.
 * `EBLOCKER_RPI_APT_UPGRADE=none` is the default for a deterministic build;
   `upgrade`/`dist-upgrade` (including kernel/initramfs postinsts under qemu)
   should be tested separately before selecting them for a release.

@@ -19,7 +19,9 @@
 # official Raspberry Pi OS Lite 64-bit Bookworm image. The build runs in a
 # qemu-user chroot (no full VM boot required): it grows the image, installs
 # prebuilt eBlocker arm64/all packages plus Debian/Raspberry Pi OS
-# dependencies, applies the appliance configuration, removes SSH/build
+# dependencies, applies the appliance configuration (optional root SSH
+# password login when EBLOCKER_RPI_ROOT_PASSWORD is set, USB Ethernet eth0
+# mapping at boot, no baked-in SSH host keys), removes build
 # users/secrets/logs, runs eBlocker's factory_reset with a safe chroot
 # poweroff wrapper, and compresses the result as .img.xz (Raspberry Pi Imager
 # compatible) with SHA256SUMS.
@@ -31,6 +33,18 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 umask 022
+
+# Optional root SSH login. Capture EBLOCKER_RPI_ROOT_PASSWORD into a
+# non-exported shell variable and remove it from the environment immediately,
+# before any child process is started. The value is never logged, written to
+# files or passed on a command line; an empty value keeps the default
+# locked-root/no-SSH image.
+ROOT_SSH_PASSWORD="${EBLOCKER_RPI_ROOT_PASSWORD:-}"
+unset EBLOCKER_RPI_ROOT_PASSWORD
+ROOT_SSH_MODE=0
+if [[ -n "$ROOT_SSH_PASSWORD" ]]; then
+    ROOT_SSH_MODE=1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VM_DIR="${EBLOCKER_VM_DIR:-/var/lib/eblocker-vm}"
@@ -109,14 +123,13 @@ BASE_DEPENDENCIES=(
     libcap2-bin
     ca-certificates
     adduser
+    iproute2
+    firmware-realtek
 )
 PURGE_PACKAGES=(
     network-manager
     raspberrypi-net-mods
     modemmanager
-    openssh-server
-    openssh-sftp-server
-    ssh
     userconf-pi
 )
 
@@ -184,9 +197,19 @@ Environment:
   EBLOCKER_RPI_VERIFY_FINAL_APT    1 = apt-get update against final HTTPS repo
                                    inside the image (default: $VERIFY_FINAL_APT;
                                    requires arm64 index in the repo)
+  EBLOCKER_RPI_ROOT_PASSWORD       Optional root password for SSH password login.
+                                   Empty/unset (default) = root locked and SSH
+                                   removed. Non-empty = keep openssh-server,
+                                   enable root SSH password login (port 22) and
+                                   write the password via stdin after factory
+                                   reset; the value is never logged.
   EBLOCKER_RPI_XZ_OPTIONS          xz options (default: $XZ_OPTIONS)
   EBLOCKER_RPI_EVIDENCE_DIR        Optional directory for build logs/evidence
   EBLOCKER_KEEP_WORK               1 = keep work directory (debugging)
+
+The image maps a USB Ethernet adapter to eth0 at boot via
+/usr/lib/eblocker/eblocker-usb-ethernet (onboard eth0 is swapped to the old
+USB interface name and left down).
 EOF
 }
 
@@ -225,6 +248,10 @@ esac
 
 ensure_root_and_tools() {
     [[ "$(id -u)" -eq 0 ]] || die "must be run as root"
+    if [[ "$ROOT_SSH_PASSWORD" == *$'\n'* || "$ROOT_SSH_PASSWORD" == *$'\r'* ]]; then
+        die "EBLOCKER_RPI_ROOT_PASSWORD must be a single line without newlines"
+    fi
+    [[ -x "$SCRIPT_DIR/eblocker-usb-ethernet" ]] || die "required helper missing or not executable: $SCRIPT_DIR/eblocker-usb-ethernet"
     local tool
     for tool in qemu-aarch64-static xz sha256sum dpkg dpkg-deb sfdisk losetup dmsetup \
                 e2fsck resize2fs fsck.vfat mkfs.vfat blkid blockdev findmnt flock chroot mount umount \
@@ -864,6 +891,7 @@ teardown() {
 
 cleanup() {
     local rc=$?
+    ROOT_SSH_PASSWORD=""
     trap - EXIT INT TERM
     set +e
     teardown
@@ -912,15 +940,108 @@ apt_update_chroot() {
 }
 
 install_base_dependencies() {
-    log "installing ifupdown and eBlockers base dependencies from Debian/Raspberry Pi OS repositories"
+    log "installing ifupdown, USB Ethernet firmware/tools and eBlockers base dependencies from Debian/Raspberry Pi OS repositories"
+    local -a packages=("${BASE_DEPENDENCIES[@]}")
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        packages+=(openssh-server)
+    fi
     chroot_run apt-get install -y --no-install-recommends \
         -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-        "${BASE_DEPENDENCIES[@]}"
+        "${packages[@]}"
+}
+
+configure_root_ssh_early() {
+    log "configuring optional root SSH login (password will be set at finalization; value not logged)"
+    chroot_run dpkg-query -W -f='${Status}' openssh-server 2>/dev/null | grep -q 'install ok installed' \
+        || die "openssh-server is not installed in root SSH mode"
+
+    mkdir -p "$ROOT/etc/ssh/sshd_config.d" "$ROOT/etc/tmpfiles.d" "$ROOT/run/sshd"
+    chmod 0755 "$ROOT/etc/ssh" "$ROOT/etc/ssh/sshd_config.d" "$ROOT/run/sshd"
+
+    local cfg="$ROOT/etc/ssh/sshd_config"
+    local cfg_tmp="$cfg.eblocker-tmp"
+    if [[ -f "$cfg" ]]; then
+        awk '
+            {
+                line = $0
+                sub(/^[[:space:]]+/, "", line)
+                split(line, fields, /[[:space:]]+/)
+                keyword = tolower(fields[1])
+                if (keyword == "port" || keyword == "permitrootlogin" ||
+                    keyword == "passwordauthentication" || keyword == "usepam" ||
+                    keyword == "kbdinteractiveauthentication") {
+                    next
+                }
+                print
+            }
+        ' "$cfg" > "$cfg_tmp"
+    else
+        cat > "$cfg_tmp" <<'EOF'
+Port 22
+HostKey /etc/ssh/ssh_host_rsa_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+Subsystem sftp /usr/lib/openssh/sftp-server
+EOF
+    fi
+    {
+        printf '# eBlocker root SSH mode (build-time setting; first value wins)\n'
+        printf 'Port 22\n'
+        printf 'PermitRootLogin yes\n'
+        printf 'PasswordAuthentication yes\n'
+        printf 'UsePAM yes\n'
+        printf 'KbdInteractiveAuthentication no\n'
+        printf 'PermitEmptyPasswords no\n'
+        printf '\n'
+        if ! grep -qE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' "$cfg_tmp"; then
+            printf 'Include /etc/ssh/sshd_config.d/*.conf\n'
+        fi
+        cat "$cfg_tmp"
+    } > "$cfg"
+    rm -f "$cfg_tmp"
+    chmod 0644 "$cfg"
+
+    cat > "$ROOT/etc/ssh/sshd_config.d/10-eblocker-root.conf" <<'EOF'
+# eBlocker root SSH mode: allow root password login over SSH.
+PermitRootLogin yes
+PasswordAuthentication yes
+UsePAM yes
+EOF
+    chmod 0644 "$ROOT/etc/ssh/sshd_config.d/10-eblocker-root.conf"
+    cat > "$ROOT/etc/tmpfiles.d/eblocker-sshd.conf" <<'EOF'
+d /run/sshd 0755 root root -
+EOF
+    chmod 0644 "$ROOT/etc/tmpfiles.d/eblocker-sshd.conf"
+    chown -R root:root "$ROOT/etc/ssh" "$ROOT/run/sshd"
+
+    chroot_run usermod -d /root -s /bin/bash root
+
+    chroot_run systemctl unmask ssh.service >/dev/null 2>&1 || true
+    chroot_run systemctl disable ssh.socket >/dev/null 2>&1 || true
+    rm -f "$ROOT/etc/systemd/system/sockets.target.wants/ssh.socket" \
+          "$ROOT/etc/systemd/system/ssh.socket.wants/ssh.service"
+    chroot_run systemctl enable ssh.service
+}
+
+lock_down_ssh_and_root_early() {
+    run_chroot_script 01b-ssh-root-lockdown <<'EOS'
+rm -rf /etc/ssh /root/.ssh /var/lib/openssh
+passwd -l root >/dev/null 2>&1 || true
+usermod -L root >/dev/null 2>&1 || true
+EOS
 }
 
 configure_network_and_lockdown_early() {
-    log "purging NetworkManager/ModemManager/SSH/userconf and switching to ifupdown eth0"
-    chroot_run apt-get purge -y "${PURGE_PACKAGES[@]}"
+    local -a purge_packages=("${PURGE_PACKAGES[@]}")
+    if [[ "$ROOT_SSH_MODE" != "1" ]]; then
+        purge_packages+=(openssh-server openssh-sftp-server ssh)
+    fi
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        log "purging NetworkManager/ModemManager/userconf and switching to ifupdown eth0 (OpenSSH server kept for root SSH)"
+    else
+        log "purging NetworkManager/ModemManager/SSH/userconf and switching to ifupdown eth0"
+    fi
+    chroot_run apt-get purge -y "${purge_packages[@]}"
     # Remove any stale conffiles/directories left by the purged packages.
     run_chroot_script 01-base-config <<'EOS'
 export DEBIAN_FRONTEND=noninteractive
@@ -978,7 +1099,7 @@ rm -f /etc/systemd/system/multi-user.target.wants/sshswitch.service \
       /etc/systemd/system/multi-user.target.wants/wpa_supplicant.service \
       /etc/systemd/system/dbus-fi.w1.wpa_supplicant1.service
 
-# Remove RPi default user, SSH material and lock root.
+# Remove RPi default user and stale SSH user keys.
 # No pkill: the chroot shares the host PID namespace, so uid 1000 could belong
 # to a host user even though /etc/passwd inside the chroot says 'pi'.
 if id pi >/dev/null 2>&1; then
@@ -987,14 +1108,18 @@ fi
 if getent group pi >/dev/null 2>&1; then
     groupdel pi || true
 fi
-rm -rf /home/pi /etc/ssh /root/.ssh /var/lib/openssh
+rm -rf /home/pi /root/.ssh
 rm -f /etc/sudoers.d/010_pi-nopasswd
 for f in /etc/subuid /etc/subgid; do
     [ -f "$f" ] && sed -i '/^pi:/d' "$f" || true
 done
-passwd -l root >/dev/null 2>&1 || true
-usermod -L root >/dev/null 2>&1 || true
 EOS
+
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        configure_root_ssh_early
+    else
+        lock_down_ssh_and_root_early
+    fi
 }
 
 install_eblocker_packages() {
@@ -1145,6 +1270,26 @@ IFACES
     printf 'nameserver 127.0.0.1\n' > "$ROOT/etc/resolv.conf"
     chmod 0644 "$ROOT/etc/resolv.conf"
 
+    # USB Ethernet -> eth0 boot mapping script and service.
+    install -d -m 0755 "$ROOT/usr/lib/eblocker"
+    install -m 0755 "$SCRIPT_DIR/eblocker-usb-ethernet" "$ROOT/usr/lib/eblocker/eblocker-usb-ethernet"
+    cat > "$ROOT/etc/systemd/system/eblocker-usb-ethernet.service" <<'UNIT'
+[Unit]
+Description=Assign USB Ethernet adapter to eBlocker interface eth0
+After=local-fs.target systemd-udevd.service
+Wants=systemd-udevd.service
+Before=networking.service icapserver.service eblocker-coredns.service squid.service certvalidator.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/eblocker/eblocker-usb-ethernet
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    chmod 0644 "$ROOT/etc/systemd/system/eblocker-usb-ethernet.service"
+
     # First-boot keystore unit and lists-version sync unit/script.
     cat > "$ROOT/etc/systemd/system/eblocker-firstboot-keystore.service" <<'UNIT'
 [Unit]
@@ -1162,6 +1307,25 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 UNIT
     chmod 0644 "$ROOT/etc/systemd/system/eblocker-firstboot-keystore.service"
+
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        cat > "$ROOT/etc/systemd/system/eblocker-firstboot-sshkeys.service" <<'UNIT'
+[Unit]
+Description=eBlocker first-boot SSH host key generation
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+After=local-fs.target
+Before=ssh.service ssh.socket
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+        chmod 0644 "$ROOT/etc/systemd/system/eblocker-firstboot-sshkeys.service"
+    fi
 
     cat > "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" <<'SYNC'
 #!/bin/sh
@@ -1195,7 +1359,8 @@ UNIT
 systemctl daemon-reload
 systemctl enable networking redis-server icapserver certvalidator squid eblocker-coredns \
     arpread arpwrite eblocker-reset eblocker-network-config-import \
-    eblocker-firstboot-keystore.service eblocker-lists-version.service
+    eblocker-firstboot-keystore.service eblocker-lists-version.service \
+    eblocker-usb-ethernet.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 systemctl mask sshswitch.service regenerate_ssh_host_keys.service wpa_supplicant.service >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/multi-user.target.wants/sshswitch.service \
@@ -1204,6 +1369,17 @@ rm -f /etc/systemd/system/multi-user.target.wants/sshswitch.service \
       /etc/systemd/system/multi-user.target.wants/isc-dhcp-server.service \
       /etc/systemd/system/dbus-fi.w1.wpa_supplicant1.service
 EOS
+
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        run_chroot_script 02b-root-ssh-services <<'EOS'
+systemctl daemon-reload
+systemctl unmask ssh.service >/dev/null 2>&1 || true
+systemctl disable ssh.socket >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/sockets.target.wants/ssh.socket \
+      /etc/systemd/system/ssh.socket.wants/ssh.service
+systemctl enable ssh.service eblocker-firstboot-sshkeys.service
+EOS
+    fi
 
     # Verify package list data and architecture/version facts.
     verify_installed_packages_in_chroot "$version"
@@ -1214,7 +1390,11 @@ EOS
 
 write_issue_file() {
     local version="$1"
-    printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\4{eth0}:3443/\n\nConsole login is locked; SSH is disabled. Use the Web UI.\n' "$version" > "$ROOT/etc/issue"
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\4{eth0}:3443/\n\nSSH root login is enabled (password authentication). Change the root password after login.\n' "$version" > "$ROOT/etc/issue"
+    else
+        printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\4{eth0}:3443/\n\nConsole login is locked; SSH is disabled. Use the Web UI.\n' "$version" > "$ROOT/etc/issue"
+    fi
     chmod 0644 "$ROOT/etc/issue"
 }
 
@@ -1302,6 +1482,9 @@ run_finalization() {
     log "writing and running offline finalization (cleanup, lockdown, factory reset with safe poweroff wrapper)"
     local version
     version="$(chroot_run dpkg-query -W -f='${Version}' eblocker-icapserver)"
+    # Build-only mode marker for the chroot finalization script (0/1; not secret).
+    printf '%s\n' "$ROOT_SSH_MODE" > "$ROOT/run/eblocker-chroot-bin/root-ssh-mode"
+    chmod 0644 "$ROOT/run/eblocker-chroot-bin/root-ssh-mode"
     # Keep us from ever accidentally altering the host's power state: the
     # poweroff/reboot/halt/shutdown wrappers are first in PATH inside the chroot.
     cat > "$ROOT/run/eblocker-chroot-bin/finalize.sh" <<'EOS'
@@ -1309,11 +1492,20 @@ run_finalization() {
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
+ROOT_SSH_MODE="0"
+if [ -r /run/eblocker-chroot-bin/root-ssh-mode ]; then
+    ROOT_SSH_MODE="$(cat /run/eblocker-chroot-bin/root-ssh-mode)"
+fi
+
 echo "=== eBlocker RPi image finalization start ==="
 
 # Restore /etc/issue in case a base package upgrade touched it.
 VERSION="$(dpkg-query -W -f='${Version}' eblocker-icapserver)"
-printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\4{eth0}:3443/\n\nConsole login is locked; SSH is disabled. Use the Web UI.\n' "$VERSION" > /etc/issue
+if [ "$ROOT_SSH_MODE" = "1" ]; then
+    printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\4{eth0}:3443/\n\nSSH root login is enabled (password authentication). Change the root password after login.\n' "$VERSION" > /etc/issue
+else
+    printf 'eBlocker OS %s\n\nSettings: http://\\4{eth0}:3000/\n          https://\\4{eth0}:3443/\n\nConsole login is locked; SSH is disabled. Use the Web UI.\n' "$VERSION" > /etc/issue
+fi
 chmod 0644 /etc/issue
 
 # Hide per-install keystore secrets and regenerable keys; first boot recreates them.
@@ -1322,31 +1514,52 @@ rm -f /opt/eblocker-icap/keys/jwt-signing.key
 find /opt/eblocker-icap/keys/ssl -mindepth 1 -delete 2>/dev/null || true
 find /opt/eblocker-icap/keys/mobile -mindepth 1 -delete 2>/dev/null || true
 
-# Ensure first-boot keystore and lists-version services are enabled.
+# Ensure first-boot keystore, lists-version and USB Ethernet services are enabled.
 systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service eblocker-lists-version.service networking \
     icapserver certvalidator squid eblocker-coredns arpread arpwrite eblocker-reset \
-    eblocker-network-config-import redis-server
+    eblocker-network-config-import redis-server eblocker-usb-ethernet.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 
-# No SSH server, no build user, no Raspberry Pi first-boot user configuration.
-for pkg in openssh-server openssh-sftp-server ssh userconf-pi; do
-    if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
-        apt-get purge -y "$pkg" || true
+if [ "$ROOT_SSH_MODE" = "1" ]; then
+    # Root SSH mode: keep openssh-server, sshd config and root account active;
+    # generate host keys on first boot and run ssh.service (not ssh.socket).
+    if dpkg-query -W -f='${Status}' userconf-pi 2>/dev/null | grep -q 'install ok installed'; then
+        apt-get purge -y userconf-pi || true
     fi
-done
-systemctl disable ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service 2>/dev/null || true
-rm -f /etc/systemd/system/multi-user.target.wants/ssh.service \
-      /etc/systemd/system/multi-user.target.wants/sshswitch.service \
-      /etc/systemd/system/multi-user.target.wants/regenerate_ssh_host_keys.service \
-      /etc/systemd/system/sshd.service /etc/init.d/ssh
-systemctl mask ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service >/dev/null 2>&1 || true
-rm -rf /etc/ssh /root/.ssh /home/pi /var/lib/openssh /etc/ssh/ssh_host_*
+    systemctl unmask ssh.service >/dev/null 2>&1 || true
+    systemctl disable ssh.socket >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/sockets.target.wants/ssh.socket \
+          /etc/systemd/system/ssh.socket.wants/ssh.service
+    systemctl enable eblocker-firstboot-sshkeys.service ssh.service
+    systemctl mask sshswitch.service regenerate_ssh_host_keys.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/multi-user.target.wants/sshswitch.service \
+          /etc/systemd/system/multi-user.target.wants/regenerate_ssh_host_keys.service
+    rm -f /etc/ssh/ssh_host_* /etc/ssh/ssh_host_*.pub
+    rm -rf /root/.ssh
+else
+    # No SSH server, no build user, no Raspberry Pi first-boot user configuration.
+    for pkg in openssh-server openssh-sftp-server ssh userconf-pi; do
+        if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
+            apt-get purge -y "$pkg" || true
+        fi
+    done
+    systemctl disable ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service 2>/dev/null || true
+    rm -f /etc/systemd/system/multi-user.target.wants/ssh.service \
+          /etc/systemd/system/multi-user.target.wants/sshswitch.service \
+          /etc/systemd/system/multi-user.target.wants/regenerate_ssh_host_keys.service \
+          /etc/systemd/system/sshd.service /etc/init.d/ssh
+    systemctl mask ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service >/dev/null 2>&1 || true
+    rm -rf /etc/ssh /root/.ssh /var/lib/openssh /etc/ssh/ssh_host_*
+    passwd -l root >/dev/null 2>&1 || true
+    usermod -L root >/dev/null 2>&1 || true
+fi
+
+# Remove RPi default user/home and stale sudoers file in both modes.
 if id pi >/dev/null 2>&1; then userdel -r pi 2>/dev/null || userdel -f -r pi || true; fi
 if getent group pi >/dev/null 2>&1; then groupdel pi || true; fi
+rm -rf /home/pi
 rm -f /etc/sudoers.d/010_pi-nopasswd
-passwd -l root >/dev/null 2>&1 || true
-usermod -L root >/dev/null 2>&1 || true
 
 # ifupdown eth0 configuration (also rewritten by factory_reset below).
 systemctl disable wpa_supplicant >/dev/null 2>&1 || true
@@ -1421,6 +1634,23 @@ rm -f /usr/sbin/policy-rc.d
 truncate -s 0 /etc/machine-id
 if [ -d /var/lib/dbus ]; then ln -sf /etc/machine-id /var/lib/dbus/machine-id; fi
 EOS
+
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        log "setting root SSH password via chpasswd stdin (value not logged)"
+        chroot_run usermod -U root >/dev/null 2>&1 || true
+        chroot_run passwd -u root >/dev/null 2>&1 || true
+        if ! printf 'root:%s\n' "$ROOT_SSH_PASSWORD" | chroot_run chpasswd >/dev/null 2>&1; then
+            ROOT_SSH_PASSWORD=""
+            die "failed to set root SSH password via chpasswd"
+        fi
+        ROOT_SSH_PASSWORD=""
+        local root_hash
+        root_hash="$(awk -F: '$1 == "root" { print $2 }' "$ROOT/etc/shadow")"
+        case "$root_hash" in
+            ''|'!'*|'*'*) die "root password hash is not active after finalization" ;;
+        esac
+        log "root SSH enabled (password set)"
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -1525,6 +1755,41 @@ verify_final_image_tree() {
         chroot_run systemctl is-enabled networking 2>/dev/null | grep -q '^enabled$' || die "networking.service is not enabled"
     fi
 
+    # USB Ethernet: helper script, boot unit, firmware and kernel modules.
+    assert_file "$ROOT/usr/lib/eblocker/eblocker-usb-ethernet" "USB Ethernet helper script"
+    [[ -x "$ROOT/usr/lib/eblocker/eblocker-usb-ethernet" ]] || die "USB Ethernet helper script is not executable"
+    cmp -s "$SCRIPT_DIR/eblocker-usb-ethernet" "$ROOT/usr/lib/eblocker/eblocker-usb-ethernet" || die "USB Ethernet helper script differs from repository source"
+    local usb_unit="$ROOT/etc/systemd/system/eblocker-usb-ethernet.service"
+    assert_file "$usb_unit" "USB Ethernet unit"
+    for unit_line in \
+        'Type=oneshot' 'RemainAfterExit=yes' \
+        'ExecStart=/usr/lib/eblocker/eblocker-usb-ethernet' \
+        'After=local-fs.target systemd-udevd.service' \
+        'Wants=systemd-udevd.service' \
+        'Before=networking.service icapserver.service eblocker-coredns.service squid.service certvalidator.service' \
+        'WantedBy=multi-user.target'; do
+        grep -Fxq "$unit_line" "$usb_unit" || die "USB Ethernet unit missing: $unit_line"
+    done
+    chroot_run dpkg-query -W -f='${Status}' firmware-realtek 2>/dev/null | grep -q 'install ok installed' || die "firmware-realtek is not installed"
+    run_chroot_script 06-verify-usb-net <<'EOS'
+set -e
+test -s /lib/firmware/rtl_nic/rtl8153a-2.fw || { echo "missing firmware: rtl8153a-2.fw" >&2; exit 1; }
+for m in r8152 cdc_ether cdc_ncm ax88179_178a asix rndis_host; do
+    if ! find /lib/modules -type f \( -name "$m.ko" -o -name "$m.ko.*" \) -print -quit | grep -q .; then
+        echo "missing USB Ethernet kernel module: $m" >&2
+        exit 1
+    fi
+done
+for d in /etc/modprobe.d /usr/lib/modprobe.d /lib/modprobe.d; do
+    [ -d "$d" ] || continue
+    if grep -RhsE '^[[:space:]]*blacklist[[:space:]]+(r8152|cdc_ether|cdc_ncm|ax88179_178a|asix|rndis_host|cdc_eem|cdc_subset|dm9601|mcs7830|rtl8150|aqc111)([[:space:]]|$)' "$d" >/dev/null; then
+        echo "USB Ethernet module blacklist found in $d" >&2
+        exit 1
+    fi
+done
+EOS
+    echo "usb ethernet: service enabled, firmware-realtek and USB net modules verified" >> "$report"
+
     # Boot configuration and firmware partition.
     assert_file "$boot/cmdline.txt" "/boot/firmware/cmdline.txt"
     local cmdline lines
@@ -1548,23 +1813,100 @@ verify_final_image_tree() {
         [[ ! -e "$boot/$f" ]] || die "unexpected Raspberry Pi Imager/first-boot file on boot partition: $f"
     done
 
-    # No SSH / cloud-init / build users.
-    for pkg in openssh-server openssh-sftp-server ssh userconf-pi cloud-init; do
+    # SSH/root mode, cloud-init and build users.
+    local root_hash root_entry r_name r_pw r_uid r_gid r_gecos r_home r_shell cfg sshd_effective
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        # Root SSH mode: openssh-server installed, active root password hash,
+        # root password login in sshd_config/drop-in and first-boot host keys.
+        chroot_run dpkg-query -W -f='${Status}' openssh-server 2>/dev/null | grep -q 'install ok installed' \
+            || die "openssh-server is not installed in root SSH mode"
+        [[ -x "$ROOT/usr/sbin/sshd" ]] || die "/usr/sbin/sshd missing in root SSH mode"
+        root_entry="$(chroot_run getent passwd root)"
+        IFS=: read -r r_name r_pw r_uid r_gid r_gecos r_home r_shell <<< "$root_entry"
+        [[ "$r_name" == "root" && "$r_pw" == "x" && "$r_uid" == "0" && "$r_gid" == "0" && -n "$r_gecos" && "$r_home" == "/root" && "$r_shell" == "/bin/bash" ]] \
+            || die "root account fields/home/shell/uid unexpected: home=$r_home shell=$r_shell uid=$r_uid"
+        [[ -d "$ROOT/root" ]] || die "root home directory missing"
+        assert_file "$ROOT/etc/ssh/sshd_config" "/etc/ssh/sshd_config"
+        assert_file "$ROOT/etc/ssh/sshd_config.d/10-eblocker-root.conf" "/etc/ssh/sshd_config.d/10-eblocker-root.conf"
+        for cfg in "$ROOT/etc/ssh/sshd_config" "$ROOT/etc/ssh/sshd_config.d/10-eblocker-root.conf"; do
+            grep -qE '^[[:space:]]*PermitRootLogin[[:space:]]+yes$' "$cfg" || die "PermitRootLogin yes missing in ${cfg#"$ROOT"}"
+            grep -qE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes$' "$cfg" || die "PasswordAuthentication yes missing in ${cfg#"$ROOT"}"
+            grep -qE '^[[:space:]]*UsePAM[[:space:]]+yes$' "$cfg" || die "UsePAM yes missing in ${cfg#"$ROOT"}"
+        done
+        assert_file "$ROOT/etc/tmpfiles.d/eblocker-sshd.conf" "sshd tmpfiles entry"
+        grep -qE '^d[[:space:]]+/run/sshd[[:space:]]+0755[[:space:]]+root[[:space:]]+root' "$ROOT/etc/tmpfiles.d/eblocker-sshd.conf" \
+            || die "sshd tmpfiles entry for /run/sshd missing/incorrect"
+        if [[ -L "$ROOT/etc/systemd/system/ssh.service" && "$(readlink "$ROOT/etc/systemd/system/ssh.service")" == "/dev/null" ]]; then
+            die "ssh.service is masked in root SSH mode"
+        fi
+        local sshkey_unit="$ROOT/etc/systemd/system/eblocker-firstboot-sshkeys.service"
+        assert_file "$sshkey_unit" "first-boot SSH key unit"
+        grep -Fxq 'ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key' "$sshkey_unit" || die "first-boot SSH key condition missing"
+        grep -Fxq 'ExecStart=/usr/bin/ssh-keygen -A' "$sshkey_unit" || die "first-boot SSH key ExecStart missing"
+        grep -Fxq 'Before=ssh.service ssh.socket' "$sshkey_unit" || die "first-boot SSH key ordering missing"
+        grep -Fxq 'WantedBy=multi-user.target' "$sshkey_unit" || die "first-boot SSH key WantedBy missing"
+        [[ -x "$ROOT/usr/bin/ssh-keygen" ]] || die "ssh-keygen missing in root SSH mode"
+        if find "$ROOT/etc/ssh" -maxdepth 1 -name 'ssh_host_*' -print -quit | grep -q .; then
+            die "build host SSH keys remain in /etc/ssh"
+        fi
+        # Validate sshd config with temporary keys, then remove them again.
+        install -d -m 0755 -o root -g root "$ROOT/run/sshd"
+        chroot_run /usr/bin/ssh-keygen -A >/dev/null 2>&1 || die "temporary ssh-keygen -A failed"
+        chroot_run /usr/sbin/sshd -t >/dev/null 2>&1 || die "sshd -t failed in root SSH mode"
+        if ! sshd_effective="$(chroot_run /usr/sbin/sshd -T -C user=root,host=localhost,addr=127.0.0.1 2>/dev/null)"; then
+            die "sshd -T failed in root SSH mode"
+        fi
+        grep -qx 'port 22' <<< "$sshd_effective" || die "effective sshd config does not use port 22"
+        grep -qx 'permitrootlogin yes' <<< "$sshd_effective" || die "effective sshd config does not allow root login"
+        grep -qx 'passwordauthentication yes' <<< "$sshd_effective" || die "effective sshd config does not allow password authentication"
+        grep -qx 'usepam yes' <<< "$sshd_effective" || die "effective sshd config does not use PAM"
+        rm -f "$ROOT/etc/ssh"/ssh_host_*
+        if find "$ROOT/etc/ssh" -maxdepth 1 -name 'ssh_host_*' -print -quit | grep -q .; then
+            die "temporary SSH host keys could not be removed"
+        fi
+        root_hash="$(awk -F: '$1 == "root" { print $2 }' "$ROOT/etc/shadow")"
+        case "$root_hash" in
+            ''|'!'*|'*'*) die "root account is not active in /etc/shadow in root SSH mode" ;;
+        esac
+        grep -q 'SSH root login is enabled' "$ROOT/etc/issue" || die "/etc/issue does not mention enabled root SSH login"
+        if grep -q 'SSH is disabled' "$ROOT/etc/issue"; then
+            die "/etc/issue still says SSH is disabled in root SSH mode"
+        fi
+        echo "root SSH enabled (password set)" >> "$report"
+        echo "root SSH host keys: generated on first boot" >> "$report"
+    else
+        # Default mode: no SSH server, root locked, no build user.
+        for pkg in openssh-server openssh-sftp-server ssh; do
+            if chroot_run dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
+                die "forbidden package still installed: $pkg"
+            fi
+        done
+        [[ ! -e "$ROOT/etc/ssh" && ! -e "$ROOT/usr/sbin/sshd" ]] || die "SSH material still present"
+        root_hash="$(awk -F: '$1 == "root" { print $2 }' "$ROOT/etc/shadow")"
+        case "$root_hash" in
+            '!'*|'*'*) ;;
+            *) die "root account is not locked in /etc/shadow" ;;
+        esac
+        for unit in ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service; do
+            [[ -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]] \
+                || die "$unit is not masked"
+            [[ ! -e "$ROOT/etc/systemd/system/multi-user.target.wants/$unit" ]] || die "$unit still enabled"
+        done
+        grep -q 'SSH is disabled' "$ROOT/etc/issue" || die "/etc/issue does not mention disabled SSH"
+        echo "root SSH: disabled (root locked, SSH removed)" >> "$report"
+    fi
+
+    # Common checks: no build user, sudoers file, cloud-init or RPi SSH hooks.
+    for pkg in userconf-pi cloud-init; do
         if chroot_run dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
             die "forbidden package still installed: $pkg"
         fi
     done
-    [[ ! -e "$ROOT/etc/ssh" && ! -e "$ROOT/usr/sbin/sshd" && ! -e "$ROOT/root/.ssh" && ! -e "$ROOT/home/pi" ]] || die "SSH material or pi home still present"
     if chroot_run id pi >/dev/null 2>&1; then die "user pi still exists"; fi
     if chroot_run getent passwd | awk -F: '$3 >= 1000 && $1 != "nobody" { print $1 }' | grep -q .; then
         die "regular user with uid >= 1000 still exists"
     fi
-    local root_hash
-    root_hash="$(awk -F: '$1 == "root" { print $2 }' "$ROOT/etc/shadow")"
-    case "$root_hash" in
-        '!'*|'*'*) ;;
-        *) die "root account is not locked in /etc/shadow" ;;
-    esac
+    [[ ! -e "$ROOT/home/pi" && ! -e "$ROOT/root/.ssh" ]] || die "pi home or /root/.ssh still present"
     [[ ! -e "$ROOT/etc/sudoers.d/010_pi-nopasswd" ]] || die "pi sudoers file still present"
     for unit in sshswitch.service regenerate_ssh_host_keys.service; do
         [[ -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]] \
@@ -1585,7 +1927,7 @@ verify_final_image_tree() {
     assert_file "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" "sync-lists-version script"
     [[ -x "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" ]] || die "sync-lists-version not executable"
     local unit d found_enabled
-    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service icapserver.service certvalidator.service squid.service eblocker-coredns.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
+    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service icapserver.service certvalidator.service squid.service eblocker-coredns.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
         if [[ -e "$ROOT/etc/systemd/system/$unit" && -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]]; then
             die "$unit is unexpectedly masked"
         fi
@@ -1597,6 +1939,23 @@ verify_final_image_tree() {
             chroot_run systemctl is-enabled "$unit" 2>/dev/null | grep -qE '^(enabled|static|indirect|generated)$' || die "$unit is not enabled"
         fi
     done
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        for unit in ssh.service eblocker-firstboot-sshkeys.service; do
+            if [[ -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]]; then
+                die "$unit is unexpectedly masked"
+            fi
+            found_enabled=0
+            for d in "$ROOT/etc/systemd/system/multi-user.target.wants" "$ROOT/etc/systemd/system/sysinit.target.wants" "$ROOT/etc/systemd/system/sockets.target.wants"; do
+                if [[ -L "$d/$unit" ]]; then found_enabled=1; fi
+            done
+            if [[ "$found_enabled" -ne 1 ]]; then
+                chroot_run systemctl is-enabled "$unit" 2>/dev/null | grep -qE '^(enabled|static|indirect|generated)$' || die "$unit is not enabled"
+            fi
+        done
+        if [[ -L "$ROOT/etc/systemd/system/sockets.target.wants/ssh.socket" ]]; then
+            die "ssh.socket is still enabled in root SSH mode"
+        fi
+    fi
     [[ ! -e "$ROOT/etc/systemd/system/multi-user.target.wants/isc-dhcp-server.service" ]] || die "isc-dhcp-server still enabled"
     assert_nonempty "$ROOT/opt/eblocker-lists/news/daily-news.json" "daily-news placeholder"
     [[ "$(cat "$ROOT/opt/eblocker-lists/news/daily-news.json")" == "[]" ]] || die "daily-news.json is not []"
@@ -1667,6 +2026,11 @@ verify_final_image_tree() {
 
 main() {
     ensure_root_and_tools
+    if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+        log "root SSH mode: enabled (password from environment; not logged)"
+    else
+        log "root SSH mode: disabled (root locked, SSH removed)"
+    fi
     BASE_SHA256_BEFORE="$(sha256sum "$BASE_IMAGE" | awk '{print $1}')"
     log "base image: $BASE_IMAGE"
     log "base sha256: $BASE_SHA256_BEFORE"
@@ -1772,6 +2136,12 @@ main() {
             echo "root extra space MiB: $ROOT_EXTRA_MB"
             echo "apt upgrade mode: $APT_UPGRADE"
             echo "verify final apt: $VERIFY_FINAL_APT"
+            if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+                echo "root SSH enabled (password set)"
+            else
+                echo "root SSH disabled (root locked, SSH removed)"
+            fi
+            echo "usb ethernet: enabled (boot mapping to eth0)"
         } > "$EVIDENCE_DIR/build-summary.txt"
         cp "$BUILD_DIR/fsck-root.log" "$EVIDENCE_DIR/fsck-root.log" 2>/dev/null || true
         cp "$BUILD_DIR/fsck-boot.log" "$EVIDENCE_DIR/fsck-boot.log" 2>/dev/null || true
