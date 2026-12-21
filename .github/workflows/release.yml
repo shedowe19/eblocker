@@ -184,12 +184,31 @@ jobs:
         with:
           persist-credentials: false
 
+      # hashFiles() is evaluated by the runner outside the container and
+      # cannot see the mounted workspace of container jobs, so compute the
+      # content hash inside the container.
+      - name: Compute native package cache key
+        id: cache-key
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          hash="$(
+            {
+              find subprojects/eblocker-network-tools subprojects/eblocker-squid \
+                -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+              sha256sum workflows/eblocker/build-external-packages.sh
+            } | sha256sum | awk '{print $1}'
+          )"
+          echo "key=native-debs-${ARCH}-${hash}-v1" >> "${GITHUB_OUTPUT}"
+
       - name: Restore native package cache
         id: native-cache
         uses: actions/cache/restore@v6
         with:
           path: release-assets
-          key: native-debs-${{ matrix.arch }}-${{ hashFiles('subprojects/eblocker-network-tools/**', 'subprojects/eblocker-squid/**', 'workflows/eblocker/build-external-packages.sh') }}-v1
+          key: ${{ steps.cache-key.outputs.key }}
 
       - name: Install build dependencies
         if: steps.native-cache.outputs.cache-hit != 'true'
@@ -261,7 +280,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: release-assets
-          key: ${{ steps.native-cache.outputs.cache-primary-key }}
+          key: ${{ steps.cache-key.outputs.key }}
 
       - name: Upload native packages
         uses: actions/upload-artifact@v7

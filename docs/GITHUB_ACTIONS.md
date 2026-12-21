@@ -134,9 +134,11 @@ The jobs build the assets in parallel:
   every cache miss.
 * Native package caching: each matrix leg restores `release-assets` with
   `actions/cache/restore@v6` under the key
-  `native-debs-<arch>-<hash of subprojects/eblocker-network-tools/**,
-  subprojects/eblocker-squid/**, workflows/eblocker/build-external-packages.sh>-v1`.
-  On a cache hit the dependency-install and build steps are skipped (the
+  `native-debs-<arch>-<sha256 of all files under subprojects/eblocker-network-tools
+  and subprojects/eblocker-squid plus workflows/eblocker/build-external-packages.sh>-v1`.
+  The key is computed in a shell step inside the container (`hashFiles()` is
+  evaluated on the runner outside container jobs and cannot see the mounted
+  workspace). On a cache hit the dependency-install and build steps are skipped (the
   verification and upload steps still validate the restored `.deb` set and
   upload the artifact); on a miss the packages are built and saved with
   `actions/cache/save@v6` under the same key. Any source or build-script
