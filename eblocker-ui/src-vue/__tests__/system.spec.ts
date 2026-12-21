@@ -39,6 +39,7 @@ describe('SystemService', () => {
 
         service.start(3000);
         expect(service.isScanningForStatus()).toBe(true);
+        expect(service.scanning.value).toBe(true);
         expect(mock.count('GET', PATH)).toBe(0);
         await vi.advanceTimersByTimeAsync(3000);
         await settle();
@@ -53,6 +54,7 @@ describe('SystemService', () => {
 
         service.stop();
         expect(service.isScanningForStatus()).toBe(false);
+        expect(service.scanning.value).toBe(false);
         await vi.advanceTimersByTimeAsync(9000);
         expect(mock.count('GET', PATH)).toBe(2);
     });

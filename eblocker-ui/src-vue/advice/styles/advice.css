@@ -246,6 +246,20 @@ body {
     text-align: center;
 }
 
+.when-again-pre,
+.when-again-post,
+.when-again-tomorrow {
+    white-space: nowrap;
+}
+
+.when-again-pre {
+    margin-right: 4px;
+}
+
+.when-again-post {
+    margin-left: 4px;
+}
+
 .remind-select {
     margin: 20px 8px;
     padding: 6px 8px;
@@ -271,8 +285,10 @@ body {
     margin-bottom: 8px;
 }
 
+.reminder-iframe-container,
 #eblocker-reminder-iframe-container {
     display: block;
+    max-width: 100%;
     text-align: center;
 }
 

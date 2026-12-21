@@ -1,85 +1,246 @@
-<html>
-  <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>eBlocker Error: The requested URL could not be retrieved</title>
-    <style type="text/css">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>eBlocker temporary error</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --eb-orange: #ea5a09;
+      --eb-orange-dark: #c94b04;
+      --eb-text: rgba(0, 0, 0, 0.87);
+      --eb-muted: rgba(0, 0, 0, 0.6);
+      --eb-page: #f4f6f8;
+      --eb-card: #ffffff;
+      --eb-panel: #f5f6f8;
+      --eb-border: rgba(0, 0, 0, 0.12);
+      --eb-callout: #fff4ec;
+      --eb-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+      background: var(--eb-page);
+      color: var(--eb-text);
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .error-card {
+      width: 100%;
+      max-width: 720px;
+      overflow: hidden;
+      border: 1px solid var(--eb-border);
+      border-radius: 12px;
+      background: var(--eb-card);
+      box-shadow: var(--eb-shadow);
+    }
+
+    .error-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 22px 28px;
+      background: linear-gradient(135deg, var(--eb-orange), var(--eb-orange-dark));
+      color: #ffffff;
+    }
+
+    .error-logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 60px;
+      width: 60px;
+      height: 60px;
+      padding: 6px;
+      border-radius: 14px;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
+    .error-logo img {
+      display: block;
+      width: 44px;
+      height: 44px;
+    }
+
+    .error-brand {
+      margin: 0 0 2px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      opacity: 0.88;
+    }
+
+    .error-title {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 500;
+      line-height: 1.25;
+    }
+
+    .error-content {
+      padding: 26px 28px 28px;
+    }
+
+    .error-lead {
+      margin: 0 0 16px;
+      font-size: 17px;
+    }
+
+    .error-callout {
+      margin: 0 0 22px;
+      padding: 12px 14px;
+      border-left: 4px solid var(--eb-orange);
+      border-radius: 4px;
+      background: var(--eb-callout);
+      color: var(--eb-text);
+    }
+
+    .details-label {
+      margin: 0 0 6px;
+      color: var(--eb-muted);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .error-details {
+      margin: 0 0 22px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      border: 1px solid var(--eb-border);
+      border-radius: 6px;
+      background: var(--eb-panel);
+      color: var(--eb-text);
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .help-title {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .help-list {
+      margin: 0;
+      padding-left: 22px;
+    }
+
+    .help-list li {
+      margin-bottom: 5px;
+    }
+
+    .error-footer {
+      margin: 22px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid var(--eb-border);
+      color: var(--eb-muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 520px) {
       body {
-        margin: 2em 3em;
-        font-family: Helvetica,Verdana,Arial,sans-serif;
+        align-items: flex-start;
+        padding: 12px 10px;
       }
 
-      #icon {
-        vertical-align: bottom;
+      .error-header {
+        gap: 12px;
+        padding: 18px 18px;
       }
 
-      h1 {
-        display: inline;
-        margin-left: 1em;
-        vertical-align: baseline;
+      .error-logo {
+        flex-basis: 48px;
+        width: 48px;
+        height: 48px;
+        padding: 4px;
+        border-radius: 11px;
       }
 
-      #content {
-        margin-top: 2em;
+      .error-logo img {
+        width: 38px;
+        height: 38px;
       }
 
-      pre {
-        margin-left: 2em;
+      .error-title {
+        font-size: 21px;
       }
-    </style>
-  </head>
-  <body>
-    <div>
-      <img id="icon" src="data:image/png;base64,
-iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAYAAAAehFoBAAAABHNCSVQICAgIfAhk
-iAAAAAlwSFlzAAAERgAABEYBZgGbmQAAABl0RVh0U29mdHdhcmUAd3d3Lmlua3Nj
-YXBlLm9yZ5vuPBoAAASeSURBVFiF7Zl/aFVlGMc/73vO2e7d3cw5NjenzR9gopWB
-xRQrhwrqClNbhqBlVkRqEZFhVFBiJc6NKJCEJP0jMQpFqCQrcVGSRbWWmRvN3G6b
-c9pMuXfeH+ectz+m94dM955d1xT8/nWf5zzP+X4O5/A+7zlXAIQeGl3s2PENwExg
-FNeWgsB+w7TW5n58vEOEF5WV2MquB4oGm6wPdZrCvEPaKl7NtQ8LUGSreLVUiIrB
-JtGVQlRIAaWDDaIrAaVysCG86gbwQOu6Azav5slEYAiycCQivwhcFyfYiOo6eTUt
-MgcW2X6sOY9gTZ2LccsUEOk3TYXO4gYbsRu+JbZnCyoSzszv7MJS1d9mY2I5/lU1
-yJLRWvXq31NEdmwk/vVHoNx+efYLWGT7yV76ElmVj4EQnk2dv36n+41HUV0dnns9
-Awt/LoGNnyFLx6Xl3bZm7COHcJsbcJobULEIxqjxyFHjsSqqkMNvTq8PNhF+eSEq
-dHZggf0rq7FmL0km4jGiOzcR3bMFXKf3JsMka+Zish9+HjGsOJF2jv5I+LUlEIto
-+3ta1sw7Z6fBui1HCb0wl+juzZeHBXBsYl/uIPTi/bjtx5LXMeEu/E9v9IKgDyzy
-8vGvrE7EKhKme8MK3GCTtpnq6iD8ahXuieOJnHXvAmSR/hZcGzh70SrE0MJEHN22
-Dvdkq7bRRakznUTefyWZEJKsyuXa/drAZvm8xG/nyCFi+z7UNrlU9i8HsA8fTMTW
-rCUIX44eh06RHDEWWVyWNPx5v0fEC2AzHiRrzlLIzkHeVJDIi8AQAjX7UJEwbnsz
-0Z01uG3NGQBfsiQ5f/7qGVYWlOB/phak0fvxC8PHGDMJ4c+je/2y3ut0zET+8GSg
-FE5zgzdaQMVj4OpNtyuNb729hEy5LuX2mHuUOvcP3W8ux6qouuLz6rYfI/rp1sse
-1wJWZzqTgTQwxkzCafxJn/aC7Po67Po6z32p0gJ2T/2dFhvjbu8XcKpETl7a+uue
-bEWdD/XZpwccbEJ1dSTGqjGxHD7/oJ+oPfKteB1r5mIAVPQ8oSemaPXprcNKEf/h
-i0RoTbsP87bp3ikvmhaXYc1YlIjjdbtQ4XN6vbom0U/eTZ5UCHyraxA5ed5IAQwT
-3+PrwEje3Pjebdrt2sCqqyNtpMrCkfhW1yJ8AW0zpIH/uXcwp8xKpOz6OpyWP/RP
-oe/Wc+vi3+9NxNbUeQTe/grz1ml9G40YS87arVjT5ydybrCJ87UrvSD0YwM/pIDc
-2n2IYenDJP7NbuzDB3s28MEmcGxkQUnPBv6eBT3PbMqUU10dhNfOxz3dPrDAF6F9
-T72FNa2y94J4FGXHEf7cXg+7p9vpXr8Mt7XRq3VmL6HW3Q/ge3I9Ii9fq15Fuont
-3kx0z3ue3jJSlREwgBhaSHbVs5jlc5EFJb1QKtzOIM5v3xHZuSnj7xQZA6dKlk1A
-Di9D5heB6+C0HMVtbcz4W0Sqrirw/6Hr7tvaDeCB1vUHrKBtsCF0paBNCtSBwQbR
-lUAdkKaw1gCdfVYPvjpNYa2RgV0tJwzTmgxsp+dv0mtNQWC7YVqTA7taTvwHpiCn
-f/qi9rYAAAAASUVORK5CYII=">
 
-      <h1>Error</h1>
-    </div>
-    
-    <div id="content">
-      <p>Sorry, an error has occurred.</p>
-      <p>Details:
-	<pre>
-%c
+      .error-content {
+        padding: 20px 18px 22px;
+      }
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --eb-text: rgba(255, 255, 255, 0.9);
+        --eb-muted: rgba(255, 255, 255, 0.64);
+        --eb-page: #111418;
+        --eb-card: #1c2026;
+        --eb-panel: #242932;
+        --eb-border: rgba(255, 255, 255, 0.14);
+        --eb-callout: rgba(234, 90, 9, 0.16);
+        --eb-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="error-card" role="main">
+    <header class="error-header">
+      <div class="error-logo">
+        <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAYAAAAehFoBAAAABHNCSVQICAgIfAhkiAAAAAlwSFlzAAAERgAABEYBZgGbmQAAABl0RVh0U29mdHdhcmUAd3d3Lmlua3NjYXBlLm9yZ5vuPBoAAASeSURBVFiF7Zl/aFVlGMc/73vO2e7d3cw5NjenzR9gopWBxRQrhwrqClNbhqBlVkRqEZFhVFBiJc6NKJCEJP0jMQpFqCQrcVGSRbWWmRvN3G6bc9pMuXfeH+ectz+m94dM955d1xT8/nWf5zzP+X4O5/A+7zlXAIQeGl3s2PENwExgFNeWgsB+w7TW5n58vEOEF5WV2MquB4oGm6wPdZrCvEPaKl7NtQ8LUGSreLVUiIrBJtGVQlRIAaWDDaIrAaVysCG86gbwQOu6Azav5slEYAiycCQivwhcFyfYiOo6eTUtMgcW2X6sOY9gTZ2LccsUEOk3TYXO4gYbsRu+JbZnCyoSzszv7MJS1d9mY2I5/lU1yJLRWvXq31NEdmwk/vVHoNx+efYLWGT7yV76ElmVj4EQnk2dv36n+41HUV0dnns9Awt/LoGNnyFLx6Xl3bZm7COHcJsbcJobULEIxqjxyFHjsSqqkMNvTq8PNhF+eSEqdHZggf0rq7FmL0km4jGiOzcR3bMFXKf3JsMka+Zish9+HjGsOJF2jv5I+LUlEIto+3ta1sw7Z6fBui1HCb0wl+juzZeHBXBsYl/uIPTi/bjtx5LXMeEu/E9v9IKgDyzy8vGvrE7EKhKme8MK3GCTtpnq6iD8ahXuieOJnHXvAmSR/hZcGzh70SrE0MJEHN22Dvdkq7bRRakznUTefyWZEJKsyuXa/drAZvm8xG/nyCFi+z7UNrlU9i8HsA8fTMTWrCUIX44eh06RHDEWWVyWNPx5v0fEC2AzHiRrzlLIzkHeVJDIi8AQAjX7UJEwbnsz0Z01uG3NGQBfsiQ5f/7qGVYWlOB/phak0fvxC8PHGDMJ4c+je/2y3ut0zET+8GSgFE5zgzdaQMVj4OpNtyuNb729hEy5LuX2mHuUOvcP3W8ux6qouuLz6rYfI/rp1sse1wJWZzqTgTQwxkzCafxJn/aC7Po67Po6z32p0gJ2T/2dFhvjbu8XcKpETl7a+uuebEWdD/XZpwccbEJ1dSTGqjGxHD7/oJ+oPfKteB1r5mIAVPQ8oSemaPXprcNKEf/hi0RoTbsP87bp3ikvmhaXYc1YlIjjdbtQ4XN6vbom0U/eTZ5UCHyraxA5ed5IAQwT3+PrwEje3Pjebdrt2sCqqyNtpMrCkfhW1yJ8AW0zpIH/uXcwp8xKpOz6OpyWP/RPoe/Wc+vi3+9NxNbUeQTe/grz1ml9G40YS87arVjT5ydybrCJ87UrvSD0YwM/pIDc2n2IYenDJP7NbuzDB3s28MEmcGxkQUnPBv6eBT3PbMqUU10dhNfOxz3dPrDAF6F9T72FNa2y94J4FGXHEf7cXg+7p9vpXr8Mt7XRq3VmL6HW3Q/ge3I9Ii9fq15Fuont3kx0z3ue3jJSlREwgBhaSHbVs5jlc5EFJb1QKtzOIM5v3xHZuSnj7xQZA6dKlk1ADi9D5heB6+C0HMVtbcz4W0Sqrirw/6Hr7tvaDeCB1vUHrKBtsCF0paBNCtSBwQbRlUAdkKaw1gCdfVYPvjpNYa2RgV0tJwzTmgxsp+dv0mtNQWC7YVqTA7taTvwHpiCnf/qi9rYAAAAASUVORK5CYII=" alt="eBlocker">
+      </div>
+      <div>
+        <p class="error-brand">eBlockerOS</p>
+        <h1 class="error-title">eBlocker is temporarily unavailable</h1>
+      </div>
+    </header>
+
+    <section class="error-content">
+      <p class="error-lead">The requested page could not be loaded because the eBlocker filter service is currently not available.</p>
+      <p class="error-callout">The eBlocker may be restarting or installing an update. In most cases the connection will recover automatically after a short moment. Please wait a little and reload this page.</p>
+
+      <p class="details-label">Technical details</p>
+      <pre class="error-details">%c
 %D
-%E
-	</pre>
-      </p>
-      <p>If this error persists, please try the following:</p>
-      <ul type="disc">
-        <li>Empty the browser cache</li>
-        <li>Restart the browser</li>
-        <li>Restart the computer</li>
-        <li>Restart the eBlocker</li>
-        <li>Consult eBlocker manual and FAQ</li>
-        <li>Contact eBlocker support</li>
+%E</pre>
+
+      <h2 class="help-title">If the error persists, please try the following:</h2>
+      <ul class="help-list">
+        <li>Wait a minute and reload the page.</li>
+        <li>Do not disconnect the eBlocker while it is restarting or updating.</li>
+        <li>Empty the browser cache and restart the browser.</li>
+        <li>Restart the computer or check the eBlocker system status.</li>
+        <li>Consult the eBlocker manual and FAQ or contact eBlocker support.</li>
       </ul>
-    </div>
-  </body>
+
+      <p class="error-footer">eBlocker temporary error &middot; ERR_ICAP_FAILURE</p>
+    </section>
+  </main>
+</body>
 </html>

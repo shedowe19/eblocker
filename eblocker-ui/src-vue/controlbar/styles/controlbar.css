@@ -1109,6 +1109,17 @@ body {
     width: 90%;
 }
 
+.custom-user-agent-form .controlbar-input-container input,
+.controlbar-input-container .o-input {
+    width: 100%;
+}
+
+.custom-user-agent-form,
+.pin-form,
+.tor-form {
+    margin: 0;
+}
+
 .tor-more-info {
     margin: 8px 0;
 }
@@ -1119,6 +1130,14 @@ body {
 
 .pause-confirmation-checkbox {
     padding-top: 15px;
+}
+
+.no-frame {
+    background: transparent;
+}
+
+.no-frame:hover {
+    background-color: transparent;
 }
 
 /* Messages dialog */

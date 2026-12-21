@@ -64,6 +64,7 @@ const SERVER_NOT_RUNNING_THRESHOLD = 2;
 export class SystemService {
     readonly currentStatus = ref<string>('DOWN');
     readonly serverIsRunning = ref<boolean | undefined>(undefined);
+    readonly scanning = ref(false);
 
     private readonly path: string;
     private readonly statusTimeoutMs: number;
@@ -113,6 +114,7 @@ export class SystemService {
             this.logger('Cannot start synch timer with interval ', interval);
             return;
         }
+        this.scanning.value = true;
         this.syncTimer = setInterval(() => {
             void this.loadSystemStatus().catch((error) => {
                 this.logger('Failed to load system status: ', error);
@@ -125,10 +127,11 @@ export class SystemService {
             clearInterval(this.syncTimer);
             this.syncTimer = undefined;
         }
+        this.scanning.value = false;
     }
 
     isScanningForStatus(): boolean {
-        return this.syncTimer !== undefined;
+        return this.scanning.value;
     }
 
     getStatusPromise(): Promise<SystemStatus> {
