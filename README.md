@@ -65,6 +65,7 @@ packages, build/bootstrap tooling) lives in the
 * [docs/ON_DEVICE_VERIFICATION.md](docs/ON_DEVICE_VERIFICATION.md) — packaged `.deb` install and runtime checks on a Debian Bookworm systemd test device, including the created test device.
 * [docs/VM_VERIFICATION.md](docs/VM_VERIFICATION.md) — persistent KVM Debian Bookworm verification VM with real Squid/CoreDNS/network-tools, final package state, verification summary and helper usage (`tools/vm/eblocker-vm.sh`, `tools/vm/upnp-lab.sh`, `tools/vm/visual-check.mjs`).
 * [docs/VM_IMAGE.md](docs/VM_IMAGE.md) — reproducible distributable eBlocker KVM image build (`tools/vm/build-vm-image.sh`): Debian 12 base, final local APT packages, first-boot keystore secrets, factory reset, qcow2/VDI/VMDK artifacts and seedless boot verification.
+* [docs/RASPBERRY_PI_IMAGE.md](docs/RASPBERRY_PI_IMAGE.md) — reproducible eBlocker Raspberry Pi ARM64 image build (`tools/rpi/build-rpi-image.sh`): Raspberry Pi OS Lite 64-bit Bookworm base, arm64/all packages and multiarch APT prerequisites, qemu-user chroot, ifupdown/eth0, APT LAN CA/source, first-boot keystore, offline factory reset, `.img.xz` + `SHA256SUMS` for Raspberry Pi Imager.
 * [docs/VM_LIFECYCLE_VERIFICATION.md](docs/VM_LIFECYCLE_VERIFICATION.md) / [docs/VM_LIFECYCLE_FIXES.md](docs/VM_LIFECYCLE_FIXES.md) — backup/restore, factory reset, password reset and PBKDF2 verification on KVM clones, fixed F1/F2/F7; F3/F4/F5/F6 fixed in [docs/VM_BACKUP_SECURITY_FIXES.md](docs/VM_BACKUP_SECURITY_FIXES.md) and ADR-0017.
 * [docs/VM_BACKUP_SECURITY_FIXES.md](docs/VM_BACKUP_SECURITY_FIXES.md) — authenticated configuration backups v6/v7 (PBKDF2/HMAC/key-check/AES-256-GCM, ADR-0015/0017), F4 restore semantics, backup API error mapping (F5) and session-IP fix (F6), with live clone and final main-VM verification.
 * [docs/LOCAL_LICENSE.md](docs/LOCAL_LICENSE.md) — cloud-free local FAMLFT license default, cloud opt-in, local UI behavior and verification (ADR-0016).
@@ -82,7 +83,9 @@ Developer documentation from the ecosystem is maintained in the
 
 ## Prerequisites
 
-The production appliances run on Debian (Bookworm for current images).
+The production appliances run on Debian (Bookworm for current VM images and
+Raspberry Pi OS Lite 64-bit Bookworm for the ARM64 Raspberry Pi image; see
+[docs/RASPBERRY_PI_IMAGE.md](docs/RASPBERRY_PI_IMAGE.md)).
 For local development you need:
 
 * **JDK 21** for building/testing (`java -version` should report 21; the

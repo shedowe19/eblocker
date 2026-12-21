@@ -134,6 +134,26 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   key outside the repo, container `eblocker-apt-server` on
   `127.0.0.1:18090`, gpgv-verified `InRelease`/`Release.gpg`, sha256-checked
   pool). `docs/APT_SERVER.md`.
+- **Raspberry Pi / ARM64 image build tooling (2026-12-21):**
+  `tools/rpi/build-rpi-image.sh` builds a Raspberry Pi Imager compatible
+  eBlocker image (`eblocker-rpi-<icapserver-version>-arm64.img.xz` +
+  `SHA256SUMS`) from Raspberry Pi OS Lite 64-bit Bookworm (2025-05-13,
+  SHA-256 `62d025b9bc7ca0e1facfec74ae56ac13978b6745c58177f081d39fbb8041ed45`).
+  The script uses a `qemu-user` arm64 chroot with safe systemctl/sysctl/power
+  wrappers, installs the `Architecture: all` application packages plus
+  arm64-native `eblocker-coredns` `0.9-4`, `eblocker-network-tools` `2.4.4`
+  and `eblocker-squid` `7.2-2` (never amd64 fallback; missing packages abort),
+  reshapes networking to `ifupdown`/`eth0` with the eBlocker link-local
+  aliases, installs the local APT LAN CA/keyring and final HTTPS source,
+  configures the first-boot keystore and lists-version units, runs the real
+  `factory_reset` offline with an intercepted no-op `poweroff`, verifies the
+  image tree, checks ext4/FAT32 offline, compresses with `xz` and writes
+  checksums; the base `.img.xz` is never modified. `docs/RASPBERRY_PI_IMAGE.md`
+  documents prerequisites, build flow, output/Imager usage, verification and
+  limits. Phase-1 mechanics were verified in the workspace; the final
+  production image build awaits the real arm64 packages (including
+  `eblocker-squid_7.2-2_arm64.deb`) and the multiarch APT arm64 index. The
+  GitHub release workflow arm64 package build is not changed in this batch.
 
 ### Changed
 

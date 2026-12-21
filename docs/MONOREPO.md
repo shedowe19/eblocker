@@ -55,6 +55,9 @@ tools/apt-server/          signed APT server + publish.sh +
                            (GitHub release -> APT) + local lists refresh scripts
 tools/vm/                  build-vm-image.sh, eblocker-apt-lan-ca.crt,
                            eblocker-vm.sh, upnp-lab.sh, visual-check.mjs
+tools/rpi/                 build-rpi-image.sh (Raspberry Pi OS Lite 64-bit
+                           Bookworm ARM64 image; qemu-user chroot, multiarch
+                           packages, APT LAN CA/Repo, `.img.xz` + SHA256SUMS)
 tests/                     verification scripts (Playwright/API/QGA)
 evidence/                  complete verification evidence (logs, JSON,
                            screenshots, build serial logs)
@@ -95,8 +98,14 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   the local APT LAN CA and `https://10.0.17.138/eblocker`.
 * The Proxmox deployment workflow is in `workflows/proxmox/` (see its README
   for the exact VM 106 / `10.0.17.90` deployment).
+* `tools/rpi/build-rpi-image.sh` builds a Raspberry Pi Imager compatible ARM64
+  image from Raspberry Pi OS Lite 64-bit Bookworm using the `Architecture: all`
+  eBlocker packages plus the arm64-native `eblocker-coredns`,
+  `eblocker-network-tools` and `eblocker-squid` packages; see
+  `docs/RASPBERRY_PI_IMAGE.md`.
 * Tests and evidence are kept in-tree: `tests/`, `evidence/`,
-  `docs/PROXMOX_VM_106_REPORT.md`, `docs/VM_IMAGE.md`, `docs/APT_SERVER.md`,
+  `docs/PROXMOX_VM_106_REPORT.md`, `docs/VM_IMAGE.md`,
+  `docs/RASPBERRY_PI_IMAGE.md`, `docs/APT_SERVER.md`,
   `docs/GITHUB_ACTIONS.md`.
 
 ## Current release state
@@ -150,7 +159,13 @@ sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-syn
 EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-lists-build-serial.log \
   tools/vm/build-vm-image.sh
 
-# 7) Proxmox deployment/test scripts
+# 7) build the Raspberry Pi ARM64 image (requires root, qemu-aarch64 binfmt,
+#    arm64-native packages and the multiarch APT index; see docs/RASPBERRY_PI_IMAGE.md)
+sudo tools/rpi/build-rpi-image.sh --check
+sudo EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/hardening-20261221/rpi \
+  tools/rpi/build-rpi-image.sh
+
+# 8) Proxmox deployment/test scripts
 workflows/proxmox/provision-vm.sh
 tests/proxmox-vm-106/ui-nav2.mjs
 ```

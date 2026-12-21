@@ -50,6 +50,13 @@ depending on external repositories or concurrent work are marked
   local signed APT repository: first-boot keystore secrets, factory reset,
   final HTTPS APT source, qcow2/VDI/VMDK artifacts, checksums and seedless
   boot verification.
+* [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md) — reproducible eBlocker
+  Raspberry Pi ARM64 image build (`tools/rpi/build-rpi-image.sh`) from
+  Raspberry Pi OS Lite 64-bit Bookworm (2025-05-13): arm64/all package
+  prerequisites and multiarch APT index, qemu-user chroot, ifupdown/eth0,
+  APT LAN CA/source, first-boot keystore, offline factory reset, `.img.xz`
+  + `SHA256SUMS` for Raspberry Pi Imager, verification and limits without
+  real Pi hardware.
 * [LOCAL_LICENSE.md](LOCAL_LICENSE.md) — cloud-free local FAMLFT license
   default (`registration.cloud.enabled=false`), auto-provisioning, UI
   behavior, verification and remaining Mobile/DynDNS/Doctor touchpoints
