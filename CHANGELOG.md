@@ -95,22 +95,34 @@ No unreleased changes.
   compatibility symlink even though eBlocker manages `/etc/resolv.conf`
   itself and the `resolvconf` package is not installed.
 
-- **VM image `4.3.0.20261221161218`:** built with
-  `tools/vm/build-vm-image.sh` from the signed multiarch APT repository and
-  verified on a fresh disposable 4 GB overlay (**PASS**: first boot 21/21,
-  post-reboot 20/20, 0 failed units, services incl. Unbound and
-  `eblocker-tls-forwarder`, lists `3.1.0~daily+20261221161308`, UI/API smoke
-  41/41 routes + 6/6 functional pre/post, DNSSEC/DoT/DoH live, TLS-forwarder
-  live 200/400 smoke, filter smoke 15/15 pre/post, real reboot and
-  persistence; evidence
-  `/var/lib/eblocker-vm/evidence/4.3.0/vm-image-fresh/REPORT.md`).
-  Artifacts: `eblocker-vm-4.3.0.20261221161218-amd64.qcow2` 1,351,286,784 B
-  SHA-256 `5a7bce0cafacf490e489cf44155ab734eab9a9f5e2e97d65dcbc74b211d0f58f`;
-  VDI 3,170,931,200 B `7313da621595b8024f8ee7d56d5b164a57abaca176c88fc320df8e0368979b58`;
-  VMDK 1,317,301,248 B `34c979ab249d8d60fd1065a71af1bdf2e6366c920ba6e32fc3ce9371acaa7183`;
-  `artifacts/README.md`/`artifacts/SHA256SUMS` and the chat context copies/
-  3-line `SHA256SUMS` updated; old 4.2.0 VM artifacts retained (not deleted).
-  Latest RPi image remains `4.2.0.20261221103325` (no 4.3.0 RPi build).
+- **Final VM and RPi images (`4.3.0.20261221195124`):** built from the signed
+  multiarch APT repository and verified on fresh/disposable environments
+  (**PASS**). VM image qcow2 1,349,660,160 B SHA-256
+  `04400d87e058320c5e979142b4e91fc031a86b5363595bcb2d3e60f1e92a125b`;
+  VDI 3,219,165,696 B `2885fa5c84be69379af737573f7ce75d6969662cc87102459e2c9bcbba847927`;
+  VMDK 1,314,848,768 B `0a0500a95b319e8359eac0b2a5562f2c1743eb30836d750b41fff4d7b1c7cb0c`;
+  fresh 4 GB overlay first boot 21/21, post-reboot 20/20, 0 failed units,
+  UI/API smoke 41/41 routes + 6/6 functional, UI style and `ERR_ICAP_FAILURE`
+  checks, ICAP OPTIONS 100/100 (p95 <= 15 ms, 32 dedicated transactor
+  threads), Secure DNS 8/8, TLS-forwarder live 200/400, filter smoke 15/15
+  pre/post, reboot/persistence, 0 OOM (evidence
+  `/var/lib/eblocker-vm/evidence/4.3.0/vm-image-final/REPORT.md`).
+  RPi image `eblocker-rpi-4.3.0.20261221195124-arm64.img.xz` 1,037,255,484 B
+  SHA-256 `df26483a251fe650fdf81fae804bf6f9acfc0f41cbbdf08de5b12cc90ff91134`;
+  offline/chroot verification 188/188 OK; Pi 4 hardware updated to the final
+  build and verified 62/62 (0 failed units, TLS forwarder active, ICAP OPTIONS
+  < 20 ms during 4 parallel SSE streams, no blocked threads/CLOSE-WAIT,
+  Secure DNS 8/8, filter smoke 16/16, UI/E2E, backup v7; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.0/rpi-final/REPORT.md`). VM 106 final
+  update verified 35/35 checks including live ICAP/TLS-forwarder concurrency
+  (4 parallel slow HTTPS requests), UI style/error-page checks, blocker
+  activation without timeout and full smoke (evidence
+  `/var/lib/eblocker-vm/evidence/4.3.0/vm106-final/REPORT.md`). Superseded
+  intermediate images (`4.3.0.20261221173231` VM/RPi, `4.3.0.20261221161218`
+  VM) were removed and `4.2.0` images retained; `artifacts/README.md`,
+  `artifacts/SHA256SUMS`, `docs/VM_IMAGE.md`,
+  `docs/VM_LATEST_BUILD_VERIFICATION.md`, `docs/MONOREPO.md`,
+  `docs/RASPBERRY_PI_IMAGE.md` and `docs/APT_SERVER.md` updated.
 - **UI style and status-screen fixes (4.3.0):** repaired regressions from the
   Vue 3 migration: added missing `.eb-spinner-small`/`.eb-spinner-tiny`
   styles (spinners no longer overflow orange headers on boot/update/shutdown
