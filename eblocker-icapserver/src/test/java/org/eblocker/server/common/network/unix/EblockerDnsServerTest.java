@@ -575,6 +575,45 @@ public class EblockerDnsServerTest {
     }
 
     @Test
+    public void testSaveHostnameEncryptedEndpoints() {
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setResolverConfigs(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        DnsResolvers resolvers = getDhcpResolver();
+        resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+        SecureDnsConfig secure = new SecureDnsConfig();
+        secure.setDotServers(Arrays.asList(
+                "suinku6xnj.dns.controld.com|dns.controld.com",
+                "dot.example.test",
+                "9.9.9.9|dns.quad9.net",
+                "2620:fe::fe|dns.quad9.net"));
+        secure.setDohServers(Arrays.asList(
+                "https://dns.quad9.net/dns-query|dns.quad9.net",
+                "https://doh.example.test/dns-query",
+                "https://9.9.9.9/dns-query|dns.quad9.net",
+                "https://[2620:fe::fe]/dns-query|dns.quad9.net"));
+        resolvers.setSecureDns(secure);
+
+        DnsResolvers saved = eblockerDnsServer.setDnsResolvers(resolvers);
+        Assertions.assertEquals(EblockerDnsServer.RESOLVER_DOT, saved.getDefaultResolver());
+        Assertions.assertEquals(Arrays.asList(
+                "suinku6xnj.dns.controld.com|dns.controld.com",
+                "dot.example.test",
+                "9.9.9.9|dns.quad9.net",
+                "2620:fe::fe|dns.quad9.net"), saved.getSecureDns().getDotServers());
+        Assertions.assertEquals(Arrays.asList(
+                "https://dns.quad9.net/dns-query|dns.quad9.net",
+                "https://doh.example.test/dns-query",
+                "https://9.9.9.9/dns-query|dns.quad9.net",
+                "https://[2620:fe::fe]/dns-query|dns.quad9.net"), saved.getSecureDns().getDohServers());
+        Mockito.verify(dataSource).save(Mockito.any(DnsServerConfig.class));
+        Mockito.verify(pubSubService).publish(Channels.DNS_CONFIG, UPDATE_COMMAND);
+    }
+
+    @Test
     public void testSaveIndependentPlainDnssecList() {
         setupDnsServer();
         Mockito.reset(dataSource, pubSubService);
@@ -718,9 +757,45 @@ public class EblockerDnsServerTest {
                     resolvers.setSecureDns(secure);
                 },
                 resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("9.9.9.9"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("bad_host|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOT);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDotServers(Arrays.asList("-bad.example|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
                     resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
                     SecureDnsConfig secure = new SecureDnsConfig();
-                    secure.setDohServers(Arrays.asList("https://dns.quad9.net/dns-query|dns.quad9.net"));
+                    secure.setDohServers(Arrays.asList("https://9.9.9.9/dns-query"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("https://bad_host/dns-query|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("https://dns.quad9.net/other|dns.quad9.net"));
+                    resolvers.setSecureDns(secure);
+                },
+                resolvers -> {
+                    resolvers.setDefaultResolver(EblockerDnsServer.RESOLVER_DOH);
+                    SecureDnsConfig secure = new SecureDnsConfig();
+                    secure.setDohServers(Arrays.asList("https://dns.quad9.net/dns-query|bad name"));
                     resolvers.setSecureDns(secure);
                 },
                 resolvers -> {

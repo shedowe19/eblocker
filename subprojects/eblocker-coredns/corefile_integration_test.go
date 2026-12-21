@@ -17,6 +17,7 @@
 package main
 
 import (
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -274,6 +275,126 @@ func TestGeneratedCorefileBlocksDoHCanaryAndProvidersWithNXDOMAIN(t *testing.T) 
 
 func aaaAResponseString(response *dns.Msg) string {
 	return strings.TrimSpace(response.String())
+}
+
+func startBootstrapDNSStub(t *testing.T, address string) string {
+	t.Helper()
+	packetConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("could not listen for bootstrap DNS stub: %v", err)
+	}
+	handler := dns.HandlerFunc(func(writer dns.ResponseWriter, request *dns.Msg) {
+		response := new(dns.Msg)
+		response.SetReply(request)
+		response.Authoritative = true
+		if len(request.Question) > 0 && request.Question[0].Qtype == dns.TypeA {
+			response.Answer = append(response.Answer, &dns.A{
+				Hdr: dns.RR_Header{Name: request.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+				A:   net.ParseIP(address).To4(),
+			})
+		}
+		_ = writer.WriteMsg(response)
+	})
+	server := &dns.Server{PacketConn: packetConn, Handler: handler}
+	started := make(chan struct{})
+	server.NotifyStartedFunc = func() { close(started) }
+	go func() {
+		_ = server.ActivateAndServe()
+	}()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		_ = packetConn.Close()
+		t.Fatalf("bootstrap DNS stub did not start")
+	}
+	t.Cleanup(func() {
+		_ = server.Shutdown()
+		_ = packetConn.Close()
+	})
+	return packetConn.LocalAddr().String()
+}
+
+func freeUDPPort(t *testing.T) int {
+	t.Helper()
+	packetConn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("could not allocate UDP port: %v", err)
+	}
+	port := packetConn.LocalAddr().(*net.UDPAddr).Port
+	_ = packetConn.Close()
+	return port
+}
+
+func TestGeneratedHostnameCorefileIsAcceptedByCoreDNS(t *testing.T) {
+	bootstrapAddress := startBootstrapDNSStub(t, "127.0.0.1")
+	tests := []struct {
+		name     string
+		mode     string
+		secure   SecureDnsConfig
+		address  string
+		server   string
+		upstream string
+	}{
+		{
+			name:     "DoT hostname with TLS name",
+			mode:     "dot",
+			secure:   SecureDnsConfig{DotServers: []string{"suinku6xnj.dns.controld.com|dns.controld.com"}, DotMode: "sequential"},
+			address:  "tls://suinku6xnj.dns.controld.com",
+			server:   "dns.controld.com",
+			upstream: ".:5360",
+		},
+		{
+			name:     "DoH hostname",
+			mode:     "doh",
+			secure:   SecureDnsConfig{DohServers: []string{"https://dns.quad9.net/dns-query"}, DohMode: "sequential"},
+			address:  "https://dns.quad9.net",
+			server:   "dns.quad9.net",
+			upstream: ".:5380",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			hostsFile := filepath.Join(dir, "hosts")
+			if err := os.WriteFile(hostsFile, nil, 0644); err != nil {
+				t.Fatalf("could not write hosts file: %v", err)
+			}
+			config := DnsServerConfig{
+				DefaultResolver: test.mode,
+				SecureDns:       &test.secure,
+				ResolverConfigs: map[string]ResolverConfig{
+					"custom": {
+						NameServers: []NameServer{{
+							Protocol: "UDP",
+							Address:  netip.MustParseAddr("192.0.2.1"),
+							Port:     53,
+						}},
+						Options: map[string]string{optionResolverStats: omitResolverStats},
+					},
+				},
+			}
+			corefilePath := filepath.Join(dir, "Corefile")
+			if err := writeCorefile(corefilePath, hostsFile, config); err != nil {
+				t.Fatalf("could not write Corefile: %v", err)
+			}
+			content := getContent(corefilePath)
+			for _, want := range []string{
+				fmt.Sprintf("forward . %s {\n\t\tpolicy sequential\n\t\ttls_servername %s\n\t\tresolver 192.0.2.1\n\t}",
+					test.address, test.server),
+			} {
+				if !strings.Contains(content, want) {
+					t.Fatalf("generated Corefile missing %q:\n%s", want, content)
+				}
+			}
+			// Point the generated bootstrap resolver and listening ports at
+			// local test endpoints; CoreDNS still parses the generated forward
+			// block with hostname target, tls_servername and resolver option.
+			content = strings.ReplaceAll(content, "resolver 192.0.2.1", "resolver "+bootstrapAddress)
+			content = strings.ReplaceAll(content, ".:5300 {", fmt.Sprintf(".:%d {", freeUDPPort(t)))
+			content = strings.ReplaceAll(content, test.upstream+" {", fmt.Sprintf(".:%d {", freeUDPPort(t)))
+			startTestCoreDNS(t, content)
+		})
+	}
 }
 
 func TestCoreDNSDirectiveOrderKeepsDomainfilterBeforeTemplateAndForward(t *testing.T) {

@@ -87,6 +87,37 @@ func TestSecureDnsKeepsIPBasedUpstreamsWithDohBlockTemplates(t *testing.T) {
 	}
 }
 
+func TestHostnameEncryptedDnsWithLocalValidationUsesBootstrapResolver(t *testing.T) {
+	cfg := DnsServerConfig{
+		DefaultResolver: "dot",
+		ResolverConfigs: map[string]ResolverConfig{"custom": {
+			NameServers: []NameServer{{Protocol: "UDP", Address: parseIP("1.1.1.1"), Port: 53}},
+		}},
+		SecureDns: &SecureDnsConfig{
+			DotServers:     []string{"suinku6xnj.dns.controld.com|dns.controld.com"},
+			DotMode:        "sequential",
+			ValidateDnssec: true,
+		},
+	}
+	path := t.TempDir() + "/Corefile"
+	if err := writeCorefile(path, "hosts", cfg); err != nil {
+		t.Fatal(err)
+	}
+	got := getContent(path)
+	for _, want := range []string{
+		"(resolver_dot) {\n\tforward . 127.0.0.1:5354",
+		".:5355 {\n\tbind 127.0.0.1",
+		"forward . tls://suinku6xnj.dns.controld.com {\n\t\tpolicy sequential\n\t\ttls_servername dns.controld.com\n\t\tresolver 1.1.1.1\n\t}",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in Corefile:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "resolver 127.0.0.1") {
+		t.Errorf("bootstrap resolver must not loop through 127.0.0.1:\n%s", got)
+	}
+}
+
 func TestInvalidSecureDnsDoesNotReplaceCorefile(t *testing.T) {
 	path := t.TempDir() + "/Corefile"
 	check(os.WriteFile(path, []byte("existing"), 0600))

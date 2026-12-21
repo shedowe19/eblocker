@@ -652,7 +652,7 @@
                     "SAVE_ANYWAY" : "Save anyway"
                 },
                 "ERROR" : {
-                    "INVALID_ENCRYPTED" : "Enter an IP address and a valid TLS certificate name.",
+                    "INVALID_ENCRYPTED" : "Enter a valid server IP or hostname and TLS certificate name; DoH requires an HTTPS URL ending in /dns-query.",
                     "IPS_INVALID" : "Invalid IP address.",
                     "IPS_TOO_LONG" : "Entry is too long.",
                     "ORDER_REQUIRED" : "An order number is required.",
@@ -660,7 +660,7 @@
                 },
                 "EXAMPLE" : "Example",
                 "LABEL_ADD_DNS_IPS" : "IP address",
-                "LABEL_ENCRYPTED" : "Server IP or HTTPS URL | TLS certificate name",
+                "LABEL_ENCRYPTED" : "Server IP or hostname (DoH: HTTPS URL) | TLS certificate name (optional for hostname)",
                 "LABEL_ORDER_NUMBER" : "Order",
                 "TITLE_ADD" : "Add DNS Server",
                 "TITLE_EDIT" : "Update DNS Server",
@@ -1624,8 +1624,8 @@
                 "MODE_LIST_ROUND_ROBIN" : "in round robin mode"
             },
             "HINT_DNSSEC" : "Enter one IPv4 or IPv6 DNS server per entry. DNSSEC answers are validated locally by Unbound.",
-            "HINT_DOH" : "Format: https://IP/dns-query|TLS certificate name, for example https://9.9.9.9/dns-query|dns.quad9.net or https://[2620:fe::fe]/dns-query|dns.quad9.net.",
-            "HINT_DOT" : "Format: IP|TLS certificate name, for example 9.9.9.9|dns.quad9.net or 2620:fe::fe|dns.quad9.net. IPv6 requires a working IPv6 route.",
+            "HINT_DOH" : "Format: https://IP/dns-query|TLS certificate name or https://hostname/dns-query|TLS certificate name, for example https://dns.quad9.net/dns-query|dns.quad9.net or https://[2620:fe::fe]/dns-query|dns.quad9.net. For a hostname without |, the hostname is used as the TLS certificate name. DoH only supports the standard /dns-query path; for providers with a custom DoH path (such as Control D /<id>), use their DoT hostname or a bootstrap IP instead. Hostnames are resolved by eBlocker via the configured DNS resolvers.",
+            "HINT_DOT" : "Format: IP|TLS certificate name or hostname|TLS certificate name, for example 9.9.9.9|dns.quad9.net or suinku6xnj.dns.controld.com|dns.controld.com. For a hostname without |, the hostname is used as the TLS certificate name. Hostnames are resolved by eBlocker via the configured DNS resolvers. IPv6 requires a working IPv6 route.",
             "LABEL" : "External DNS servers",
             "LABEL_DNSSEC" : "DNSSEC servers",
             "LABEL_DOH" : "DoH servers",
@@ -3717,7 +3717,7 @@
                     "P5_LABEL" : "{{ 'ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_CUSTOM_LIST' | translate }}",
                     "P5_TEXT" : "&ndash; enter the DNS server of your choice here. There are providers that guarantee the privacy of your DNS requests.",
                     "P6" : "Using the button \"{{ 'ADMINCONSOLE.DNS_STATUS.ACTION.EMPTY_CACHE' | translate }}\" you can delete cached entries that may otherwise be kept for longer after you have changed the settings.",
-                    "P_ENCRYPTED" : "DoT and DoH have separate server lists. Add a server IP followed by | and the matching TLS certificate name; DoH uses an HTTPS URL ending in /dns-query. Order, selection strategy, editing and removal work like the plain DNS list.",
+                    "P_ENCRYPTED" : "DoT and DoH have separate server lists. Add a server IP or hostname followed by | and the matching TLS certificate name (for a hostname without |, the hostname is used as the TLS certificate name); DoH uses an HTTPS URL with the standard /dns-query path. For providers with a custom DoH path (such as Control D /<id>), use their DoT hostname or a bootstrap IP instead. Hostnames are resolved by eBlocker via the configured DNS resolvers. Order, selection strategy, editing and removal work like the plain DNS list.",
                     "P_SECURE_TEXT" : "DNSSEC validates signed DNS answers locally; DoT and DoH encrypt the connection to the DNS provider. Existing DNS modes remain available.",
                     "TITLE" : "Domain Name Server (DNS)"
                 }

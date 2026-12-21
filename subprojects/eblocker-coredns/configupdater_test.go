@@ -312,6 +312,28 @@ func TestCorefileContainsDohCanaryAndProviderTemplates(t *testing.T) {
 	}
 }
 
+func TestPlainBootstrapResolvers(t *testing.T) {
+	cfg := DnsServerConfig{ResolverConfigs: map[string]ResolverConfig{
+		"custom": {NameServers: []NameServer{
+			{Protocol: "UDP", Address: parseIP("1.1.1.1"), Port: 53},
+			{Protocol: "UDP", Address: parseIP("::1"), Port: 53},
+			{Protocol: "UDP", Address: parseIP("2606:4700:4700::1111"), Port: 53},
+		}},
+		"dhcp": {NameServers: []NameServer{
+			{Protocol: "UDP", Address: parseIP("192.168.0.1"), Port: 53},
+			{Protocol: "UDP", Address: parseIP("1.1.1.1"), Port: 53},
+			{Protocol: "UDP", Address: parseIP("127.0.0.1"), Port: 53},
+			{Protocol: "TCP", Address: parseIP("192.168.0.2"), Port: 5353},
+			{Protocol: "DOT", Address: parseIP("8.8.8.8"), Port: 853},
+		}},
+	}}
+	got := plainBootstrapResolvers(cfg)
+	want := []string{"1.1.1.1", "2606:4700:4700::1111", "192.168.0.1", "192.168.0.2:5353"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
 // TestUpdateConfig starts with an unconnected database and verifies that
 // the default configuration is written.
 // Then the configuration is updated via the Redis channel "dns_config".

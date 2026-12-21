@@ -696,9 +696,9 @@ describe('Settings dialogs', () => {
             entry: { server: '', orderNumber: 0 }, update: false, transport: 'dot'
         });
         expect(dot.wrapper.findAll('input')[0].attributes('maxlength')).toBe('320');
-        expect(dot.wrapper.text()).toContain('Server IP or HTTPS URL | TLS certificate name');
+        expect(dot.wrapper.text()).toContain('Server IP or hostname (DoH: HTTPS URL) | TLS certificate name (optional for hostname)');
         expect(dot.wrapper.text()).toContain('9.9.9.9|dns.quad9.net');
-        for (const invalid of ['9.9.9.9', '9.9.9.9|bad name', 'not-ip|dns.quad9.net', '9.9.9.9|dns..quad9.net', '2620:fe::fe::1|dns.quad9.net']) {
+        for (const invalid of ['9.9.9.9', '9.9.9.9|bad name', 'bad_host|dns.quad9.net', 'bad_host', '999.9.9.9|dns.quad9.net', '9.9.9.9|dns..quad9.net', '2620:fe::fe::1|dns.quad9.net']) {
             await dot.wrapper.findAll('input')[0].setValue(invalid);
             await dot.wrapper.findAll('input')[1].setValue('1');
             await dot.wrapper.get('form').trigger('submit');
@@ -712,17 +712,47 @@ describe('Settings dialogs', () => {
         expect(dot.ctx.dns.testDnsServer).not.toHaveBeenCalled();
         dot.wrapper.unmount();
 
+        const dotHostname = await openDialog('dnsServer', {
+            entry: { server: '', orderNumber: 0 }, update: false, transport: 'dot'
+        });
+        await dotHostname.wrapper.findAll('input')[0].setValue(' suinku6xnj.dns.controld.com|dns.controld.com ');
+        await dotHostname.wrapper.findAll('input')[1].setValue('1');
+        await dotHostname.wrapper.get('form').trigger('submit');
+        expect(await dotHostname.result).toEqual({
+            ok: true,
+            value: { server: 'suinku6xnj.dns.controld.com|dns.controld.com', orderNumber: 1 }
+        });
+        expect(dotHostname.ctx.dns.testDnsServer).not.toHaveBeenCalled();
+        dotHostname.wrapper.unmount();
+
+        const dotHostnameOnly = await openDialog('dnsServer', {
+            entry: { server: '', orderNumber: 0 }, update: false, transport: 'dot'
+        });
+        await dotHostnameOnly.wrapper.findAll('input')[0].setValue('dot.example.test');
+        await dotHostnameOnly.wrapper.findAll('input')[1].setValue('1');
+        await dotHostnameOnly.wrapper.get('form').trigger('submit');
+        expect(await dotHostnameOnly.result).toEqual({
+            ok: true,
+            value: { server: 'dot.example.test', orderNumber: 1 }
+        });
+        dotHostnameOnly.wrapper.unmount();
+
         const doh = await openDialog('dnsServer', {
             entry: { server: '', orderNumber: 0 }, update: false, transport: 'doh'
         });
+        expect(doh.wrapper.text()).toContain('https://dns.quad9.net/dns-query|dns.quad9.net');
         for (const invalid of [
             'https://9.9.9.9/dns-query',
-            'https://dns.quad9.net/dns-query|dns.quad9.net',
+            'https://bad_host/dns-query|dns.quad9.net',
+            'https://bad_host/dns-query',
+            'https://999.9.9.9/dns-query|dns.quad9.net',
             'http://9.9.9.9/dns-query|dns.quad9.net',
             'https://9.9.9.9:443/dns-query|dns.quad9.net',
             'https://9.9.9.9/other|dns.quad9.net',
+            'https://dns.quad9.net/other|dns.quad9.net',
             'https://9.9.9.9/dns-query?x=1|dns.quad9.net',
-            'https://[2620:fe::fe]/dns-query|bad name'
+            'https://[2620:fe::fe]/dns-query|bad name',
+            'https://dns.quad9.net/dns-query|bad name'
         ]) {
             await doh.wrapper.findAll('input')[0].setValue(invalid);
             await doh.wrapper.findAll('input')[1].setValue('1');
@@ -739,6 +769,30 @@ describe('Settings dialogs', () => {
         });
         expect(doh.ctx.dns.testDnsServer).not.toHaveBeenCalled();
         doh.wrapper.unmount();
+
+        const dohHostname = await openDialog('dnsServer', {
+            entry: { server: '', orderNumber: 0 }, update: false, transport: 'doh'
+        });
+        await dohHostname.wrapper.findAll('input')[0].setValue('https://dns.quad9.net/dns-query|dns.quad9.net');
+        await dohHostname.wrapper.findAll('input')[1].setValue('1');
+        await dohHostname.wrapper.get('form').trigger('submit');
+        expect(await dohHostname.result).toEqual({
+            ok: true,
+            value: { server: 'https://dns.quad9.net/dns-query|dns.quad9.net', orderNumber: 1 }
+        });
+        dohHostname.wrapper.unmount();
+
+        const dohHostnameOnly = await openDialog('dnsServer', {
+            entry: { server: '', orderNumber: 0 }, update: false, transport: 'doh'
+        });
+        await dohHostnameOnly.wrapper.findAll('input')[0].setValue('https://dns.quad9.net/dns-query');
+        await dohHostnameOnly.wrapper.findAll('input')[1].setValue('1');
+        await dohHostnameOnly.wrapper.get('form').trigger('submit');
+        expect(await dohHostnameOnly.result).toEqual({
+            ok: true,
+            value: { server: 'https://dns.quad9.net/dns-query', orderNumber: 1 }
+        });
+        dohHostnameOnly.wrapper.unmount();
 
         const plain = await openDialog('dnsServer', {
             entry: { server: '', orderNumber: 0 }, update: false, transport: 'plain'

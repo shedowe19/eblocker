@@ -652,7 +652,7 @@
                     "SAVE_ANYWAY": "Trotzdem speichern"
                 },
                 "ERROR": {
-                    "INVALID_ENCRYPTED": "IP-Adresse und gültigen TLS-Zertifikatsnamen eingeben.",
+                    "INVALID_ENCRYPTED": "Gültige Server-IP bzw. gültigen Hostnamen und TLS-Zertifikatsnamen eingeben; DoH benötigt eine HTTPS-URL mit /dns-query.",
                     "IPS_INVALID": "Ungültige IP-Adresse",
                     "IPS_TOO_LONG": "Der Eintrag ist zu lang",
                     "ORDER_REQUIRED": "Eine Nummer wird benötigt.",
@@ -660,7 +660,7 @@
                 },
                 "EXAMPLE": "Beispiel",
                 "LABEL_ADD_DNS_IPS": "IP-Adresse",
-                "LABEL_ENCRYPTED": "Server-IP oder HTTPS-URL | TLS-Zertifikatsname",
+                "LABEL_ENCRYPTED": "Server-IP oder Hostname (DoH: HTTPS-URL) | TLS-Zertifikatsname (bei Hostname optional)",
                 "LABEL_ORDER_NUMBER": "Reihenfolge",
                 "TITLE_ADD": "DNS-Server hinzufügen",
                 "TITLE_EDIT": "DNS-Server bearbeiten",
@@ -1624,8 +1624,8 @@
                 "MODE_LIST_ROUND_ROBIN": "der Reihe nach"
             },
             "HINT_DNSSEC": "Trage pro Eintrag einen IPv4- oder IPv6-DNS-Server ein. DNSSEC-Antworten werden lokal durch Unbound geprüft.",
-            "HINT_DOH": "Format: https://IP/dns-query|TLS-Zertifikatsname, zum Beispiel https://9.9.9.9/dns-query|dns.quad9.net oder https://[2620:fe::fe]/dns-query|dns.quad9.net.",
-            "HINT_DOT": "Format: IP|TLS-Zertifikatsname, zum Beispiel 9.9.9.9|dns.quad9.net oder 2620:fe::fe|dns.quad9.net. IPv6 benötigt eine funktionierende IPv6-Route.",
+            "HINT_DOH": "Format: https://IP/dns-query|TLS-Zertifikatsname oder https://Hostname/dns-query|TLS-Zertifikatsname, zum Beispiel https://dns.quad9.net/dns-query|dns.quad9.net oder https://[2620:fe::fe]/dns-query|dns.quad9.net. Bei Hostnamen ohne | wird der Hostname als TLS-Zertifikatsname verwendet. DoH unterstützt nur den Standardpfad /dns-query; Anbieter mit eigenem DoH-Pfad (wie Control D /<id>) bitte über ihren DoT-Hostnamen oder eine Bootstrap-IP nutzen. Hostnamen werden vom eBlocker über die konfigurierten DNS-Resolver aufgelöst.",
+            "HINT_DOT": "Format: IP|TLS-Zertifikatsname oder Hostname|TLS-Zertifikatsname, zum Beispiel 9.9.9.9|dns.quad9.net oder suinku6xnj.dns.controld.com|dns.controld.com. Bei Hostnamen ohne | wird der Hostname als TLS-Zertifikatsname verwendet. Hostnamen werden vom eBlocker über die konfigurierten DNS-Resolver aufgelöst. IPv6 benötigt eine funktionierende IPv6-Route.",
             "LABEL": "Externe DNS-Server",
             "LABEL_DNSSEC": "DNSSEC-Server",
             "LABEL_DOH": "DoH-Server",
@@ -3717,7 +3717,7 @@
                     "P5_LABEL": "{{ 'ADMINCONSOLE.DNS_STATUS.EDIT_DNS_MODE.MODE_CUSTOM_LIST' | translate }}",
                     "P5_TEXT": "&ndash; trage hier DNS-Server deiner Wahl ein. Es gibt Anbieter, die die Privatheit deiner DNS-Anfragen garantieren.",
                     "P6": "Mithilfe des Buttons „{{ 'ADMINCONSOLE.DNS_STATUS.ACTION.EMPTY_CACHE' | translate }}“ kannst du zwischengespeicherte Einträge löschen, die sonst gegebenenfalls noch länger vorgehalten werden, nachdem du die Einstellungen geändert hast.",
-                    "P_ENCRYPTED": "DoT und DoH haben getrennte Serverlisten. Trage eine Server-IP mit | und dem passenden TLS-Zertifikatsnamen ein; DoH verwendet eine HTTPS-URL mit /dns-query. Reihenfolge, Auswahlstrategie, Bearbeiten und Entfernen funktionieren wie bei der unverschlüsselten DNS-Liste.",
+                    "P_ENCRYPTED": "DoT und DoH haben getrennte Serverlisten. Trage eine Server-IP oder einen Hostnamen mit | und dem passenden TLS-Zertifikatsnamen ein (bei Hostnamen ohne | wird der Hostname als TLS-Zertifikatsname verwendet); DoH verwendet eine HTTPS-URL mit dem Standardpfad /dns-query. Anbieter mit eigenem DoH-Pfad (wie Control D /<id>) bitte über ihren DoT-Hostnamen oder eine Bootstrap-IP nutzen. Hostnamen werden vom eBlocker über die konfigurierten DNS-Resolver aufgelöst. Reihenfolge, Auswahlstrategie, Bearbeiten und Entfernen funktionieren wie bei der unverschlüsselten DNS-Liste.",
                     "P_SECURE_TEXT": "DNSSEC prüft signierte DNS-Antworten lokal; DoT und DoH verschlüsseln die Verbindung zum DNS-Anbieter. Die bisherige DNS-Auswahl bleibt bestehen.",
                     "TITLE": "Domain Name Server (DNS)"
                 }

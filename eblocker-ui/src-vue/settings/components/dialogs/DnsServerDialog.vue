@@ -38,7 +38,7 @@ const example = computed(() => {
         return '9.9.9.9|dns.quad9.net';
     }
     if (transport === 'doh') {
-        return 'https://9.9.9.9/dns-query|dns.quad9.net';
+        return 'https://dns.quad9.net/dns-query|dns.quad9.net';
     }
     return '';
 });
@@ -100,27 +100,47 @@ function validTlsName(value: string): boolean {
         /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(value);
 }
 
+function validHostname(value: string): boolean {
+    return validTlsName(value) && /[a-z]/i.test(value);
+}
+
 function validPlainServer(value: string): boolean {
     return validIp(value);
 }
 
+// Persisted format:
+// DoT: IP|TLS-NAME, HOSTNAME|TLS-NAME or HOSTNAME (TLS name defaults to hostname).
+// DoH: https://IP/dns-query|TLS-NAME, https://HOSTNAME/dns-query|TLS-NAME or
+//      https://HOSTNAME/dns-query (TLS name defaults to URL hostname).
+// IP addresses without a TLS name are rejected; DoH path must be exactly /dns-query.
 function validEncryptedServer(value: string): boolean {
     const parts = value.split('|');
-    if (parts.length !== 2 || !validTlsName(parts[1])) {
+    if (parts.length < 1 || parts.length > 2 || parts[0].length === 0) {
+        return false;
+    }
+    const target = parts[0];
+    const hasTlsName = parts.length === 2;
+    if (hasTlsName && !validTlsName(parts[1])) {
         return false;
     }
     if (transport === 'dot') {
-        return validIp(parts[0]);
+        if (validIp(target)) {
+            return hasTlsName;
+        }
+        return validHostname(target);
     }
-    const match = /^https:\/\/(\[[0-9a-fA-F:]+\]|(?:[0-9]{1,3}\.){3}[0-9]{1,3})\/dns-query$/.exec(parts[0]);
+    const match = /^https:\/\/(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)\/dns-query$/.exec(target);
     if (!match) {
         return false;
     }
     const host = match[1];
     if (host.startsWith('[') && host.endsWith(']')) {
-        return validIpv6(host.slice(1, -1));
+        return validIpv6(host.slice(1, -1)) && hasTlsName;
     }
-    return validIpv4(host);
+    if (validIpv4(host)) {
+        return hasTlsName;
+    }
+    return validHostname(host);
 }
 
 function validServer(value: string): boolean {

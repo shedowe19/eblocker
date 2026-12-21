@@ -432,7 +432,9 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         expect(dotView.text()).toContain('9.9.9.9|dns.quad9.net');
         expect(dotView.text()).toContain('2620:fe::fe|dns.quad9.net');
         expect(dotView.text()).toContain('Select DNS servers by');
-        expect(dotView.text()).toContain('Format: IP|TLS certificate name');
+        expect(dotView.text()).toContain('Format: IP|TLS certificate name or hostname|TLS certificate name');
+        expect(dotView.text()).toContain('suinku6xnj.dns.controld.com|dns.controld.com');
+        expect(dotView.text()).toContain('Hostnames are resolved by eBlocker via the configured DNS resolvers');
         expect(wrapper!.find('.settings-tabs').text()).toContain('DNSSEC servers');
         expect(wrapper!.find('.settings-tabs').text()).toContain('DoT servers');
         expect(wrapper!.find('.settings-tabs').text()).toContain('DoH servers');
@@ -440,9 +442,9 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
 
         await dotView.get('.settings-action-bar button.eb-button-primary').trigger('click');
         await nextTick();
-        expect(wrapper!.find('.settings-dialog').text()).toContain('Server IP or HTTPS URL | TLS certificate name');
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Server IP or hostname (DoH: HTTPS URL) | TLS certificate name (optional for hostname)');
         expect(wrapper!.find('.settings-dialog').text()).toContain('9.9.9.9|dns.quad9.net');
-        await wrapper!.findAll('.settings-dialog input')[0].setValue('1.1.1.1|cloudflare-dns.com');
+        await wrapper!.findAll('.settings-dialog input')[0].setValue('suinku6xnj.dns.controld.com|dns.controld.com');
         await wrapper!.findAll('.settings-dialog input')[1].setValue('1');
         await wrapper!.get('.settings-dialog form').trigger('submit');
         await settleSettings();
@@ -461,14 +463,14 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         const secureAfterAdd = putBodies[0].secureDns as Record<string, any>;
         expect(secureAfterAdd.dotServers).toEqual([
             '9.9.9.9|dns.quad9.net',
-            '1.1.1.1|cloudflare-dns.com',
+            'suinku6xnj.dns.controld.com|dns.controld.com',
             '149.112.112.112|dns.quad9.net',
             '2620:fe::fe|dns.quad9.net',
             '2620:fe::9|dns.quad9.net'
         ]);
         expect(secureAfterAdd.plainServers).toHaveLength(4);
         expect(secureAfterAdd.dohServers).toHaveLength(4);
-        expect(wrapper!.find('.settings-dns-server-dot').text()).toContain('1.1.1.1|cloudflare-dns.com');
+        expect(wrapper!.find('.settings-dns-server-dot').text()).toContain('suinku6xnj.dns.controld.com|dns.controld.com');
 
         await wrapper!.get('.settings-dns-server-dot select').setValue('round_robin');
         await settleSettings();
@@ -493,7 +495,10 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         expect(dohView.exists()).toBe(true);
         expect(dohView.text()).toContain('https://9.9.9.9/dns-query|dns.quad9.net');
         expect(dohView.text()).toContain('https://[2620:fe::fe]/dns-query|dns.quad9.net');
-        expect(dohView.text()).toContain('Format: https://IP/dns-query|TLS certificate name');
+        expect(dohView.text()).toContain('Format: https://IP/dns-query|TLS certificate name or https://hostname/dns-query|TLS certificate name');
+        expect(dohView.text()).toContain('https://dns.quad9.net/dns-query|dns.quad9.net');
+        expect(dohView.text()).toContain('Control D /<id>');
+        expect(dohView.text()).toContain('Hostnames are resolved by eBlocker via the configured DNS resolvers');
     });
 
     it('tests custom DNS servers before saving and allows saving unreachable servers after confirmation', async () => {

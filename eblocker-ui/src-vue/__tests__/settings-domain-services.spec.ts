@@ -1222,6 +1222,21 @@ describe('Settings domain services', () => {
             expect(customLists.secureDns?.dotServers).toEqual(['9.9.9.9|custom.example']);
             expect(customLists.secureDns?.dohServers).toHaveLength(4);
 
+            const hostnameLists = dns.normalizeConfiguration({
+                defaultResolver: 'dot',
+                secureDns: {
+                    dotServers: ['suinku6xnj.dns.controld.com|dns.controld.com', 'dot.example.test'],
+                    dohServers: ['https://dns.quad9.net/dns-query|dns.quad9.net', 'https://doh.example.test/dns-query']
+                }
+            });
+            expect(hostnameLists.secureDns?.dotServers).toEqual([
+                'suinku6xnj.dns.controld.com|dns.controld.com', 'dot.example.test'
+            ]);
+            expect(hostnameLists.secureDns?.dohServers).toEqual([
+                'https://dns.quad9.net/dns-query|dns.quad9.net', 'https://doh.example.test/dns-query'
+            ]);
+            expect(hostnameLists.nameServers).toEqual(hostnameLists.secureDns?.dotServers);
+
             const legacyDot = dns.normalizeConfiguration({
                 defaultResolver: 'secure',
                 secureDns: { transport: 'dot', provider: 'quad9', validateDnssec: true }

@@ -339,6 +339,7 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 		return fmt.Errorf("encrypted DNS resolver selected without configuration")
 	}
 	var encrypted []encryptedServer
+	var bootstrap []string
 	if mode == "dot" || mode == "doh" {
 		raw := dnsConfig.SecureDns.DotServers
 		if mode == "doh" {
@@ -347,6 +348,15 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 		encrypted, err = parseEncryptedServers(mode, raw)
 		if err != nil {
 			return err
+		}
+		for _, server := range encrypted {
+			if server.hostname {
+				bootstrap = plainBootstrapResolvers(dnsConfig)
+				if len(bootstrap) == 0 {
+					return fmt.Errorf("hostname-based encrypted DNS server %q requires at least one plain resolver for bootstrap resolution", server.label)
+				}
+				break
+			}
 		}
 	}
 	file, err := os.OpenFile(coreFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
@@ -431,7 +441,7 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 		}
 	}
 	if mode == "dot" || mode == "doh" {
-		writeEncryptedListeners(file, mode, encrypted)
+		writeEncryptedListeners(file, mode, encrypted, bootstrap)
 	} else if mode == "secure" && len(plainServers) > 0 {
 		writePlainListeners(file, plainServers)
 	}
@@ -448,9 +458,10 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 }
 
 type encryptedServer struct {
-	address string
-	name    string
-	label   string
+	address  string
+	name     string
+	label    string
+	hostname bool
 }
 
 func encryptedPort(mode string, index int) int {
@@ -460,7 +471,62 @@ func encryptedPort(mode string, index int) int {
 	return 5380 + index
 }
 
-// Validate before opening the Corefile, preserving the working configuration.
+// validTlsName accepts the same DNS hostname syntax as the Java and UI
+// validators: labels of 1 to 63 alphanumeric/hyphen characters that start and
+// end with an alphanumeric character, total length up to 253 characters.
+func validTlsName(name string) bool {
+	if len(name) == 0 || len(name) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if len(label) == 0 || len(label) > 63 {
+			return false
+		}
+		isAlnum := func(c byte) bool {
+			return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		}
+		if !isAlnum(label[0]) || !isAlnum(label[len(label)-1]) {
+			return false
+		}
+		for i := 1; i < len(label)-1; i++ {
+			c := label[i]
+			if !isAlnum(c) && c != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// validHostname validates a hostname target. It must be a valid DNS name and
+// contain at least one ASCII letter so malformed IPv4 literals such as
+// "999.9.9.9" are not silently treated as hostnames.
+func validHostname(name string) bool {
+	if !validTlsName(name) {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
+			return true
+		}
+	}
+	return false
+}
+
+// parseEncryptedServers validates one encrypted DNS server list.
+//
+// Persisted entries use the user-supplied form:
+//   - DoT:  "IP|TLS-NAME", "HOSTNAME|TLS-NAME" or "HOSTNAME" (TLS name defaults
+//     to the hostname). An IP address without a TLS name is rejected.
+//   - DoH:  "https://IP/dns-query|TLS-NAME", "https://HOSTNAME/dns-query|TLS-NAME"
+//     or "https://HOSTNAME/dns-query" (TLS name defaults to the hostname).
+//     The path must be exactly /dns-query and an IP address without a TLS name
+//     is rejected.
+//
+// Hostname targets are marked so that writeEncryptedListeners adds the
+// CoreDNS forward "resolver" bootstrap option. Validation happens before the
+// Corefile is opened, preserving the working configuration on errors.
 func parseEncryptedServers(mode string, raw []string) ([]encryptedServer, error) {
 	if len(raw) == 0 || len(raw) > 15 {
 		return nil, fmt.Errorf("encrypted DNS list must contain 1 to 15 servers")
@@ -468,48 +534,121 @@ func parseEncryptedServers(mode string, raw []string) ([]encryptedServer, error)
 	seen := make(map[string]bool)
 	servers := make([]encryptedServer, 0, len(raw))
 	for _, entry := range raw {
-		parts := strings.Split(entry, "|")
-		if len(parts) != 2 || len(parts[1]) == 0 || len(parts[1]) > 253 || strings.ContainsAny(entry, " \t\n\r,{}") {
+		if strings.ContainsAny(entry, " \t\n\r,{}") {
 			return nil, fmt.Errorf("invalid encrypted DNS entry %q", entry)
 		}
-		name := parts[1]
-		for _, label := range strings.Split(name, ".") {
-			if len(label) == 0 || len(label) > 63 {
+		parts := strings.Split(entry, "|")
+		if len(parts) < 1 || len(parts) > 2 || parts[0] == "" {
+			return nil, fmt.Errorf("invalid encrypted DNS entry %q", entry)
+		}
+		target := parts[0]
+		hasTlsName := len(parts) == 2
+		name := ""
+		if hasTlsName {
+			name = parts[1]
+			if !validTlsName(name) {
 				return nil, fmt.Errorf("invalid TLS name %q", name)
-			}
-			for _, c := range label {
-				if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
-					return nil, fmt.Errorf("invalid TLS name %q", name)
-				}
 			}
 		}
 		var address string
+		hostnameTarget := false
 		if mode == "dot" {
-			ip, err := netip.ParseAddr(parts[0])
-			if err != nil || !ip.IsValid() {
-				return nil, fmt.Errorf("invalid DoT IP %q", parts[0])
-			}
-			address = "tls://" + ip.String()
-			if ip.Is6() {
-				address = "tls://[" + ip.String() + "]"
+			if ip, err := netip.ParseAddr(target); err == nil && ip.IsValid() {
+				if ip.Zone() != "" {
+					return nil, fmt.Errorf("invalid DoT IP %q", target)
+				}
+				if !hasTlsName {
+					return nil, fmt.Errorf("missing TLS name for DoT IP %q", target)
+				}
+				address = "tls://" + ip.String()
+				if ip.Is6() {
+					address = "tls://[" + ip.String() + "]"
+				}
+			} else if validHostname(target) {
+				hostnameTarget = true
+				if !hasTlsName {
+					name = target
+				}
+				address = "tls://" + target
+			} else {
+				return nil, fmt.Errorf("invalid DoT server %q", target)
 			}
 		} else {
-			u, err := url.Parse(parts[0])
-			if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "/dns-query" || u.Port() != "" {
-				return nil, fmt.Errorf("invalid DoH URL %q", parts[0])
+			u, err := url.Parse(target)
+			if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil ||
+				u.RawQuery != "" || u.Fragment != "" || u.Path != "/dns-query" ||
+				(u.RawPath != "" && u.RawPath != "/dns-query") || u.Port() != "" {
+				return nil, fmt.Errorf("invalid DoH URL %q", target)
 			}
-			if _, err := netip.ParseAddr(u.Hostname()); err != nil {
-				return nil, fmt.Errorf("invalid DoH IP %q", u.Hostname())
+			host := u.Hostname()
+			if ip, err := netip.ParseAddr(host); err == nil && ip.IsValid() {
+				if ip.Zone() != "" {
+					return nil, fmt.Errorf("invalid DoH IP %q", host)
+				}
+				if !hasTlsName {
+					return nil, fmt.Errorf("missing TLS name for DoH IP %q", host)
+				}
+				address = "https://" + u.Host
+			} else if validHostname(host) && u.Host == host {
+				hostnameTarget = true
+				if !hasTlsName {
+					name = host
+				}
+				address = "https://" + host
+			} else {
+				return nil, fmt.Errorf("invalid DoH host %q", host)
 			}
-			address = "https://" + u.Host
 		}
 		if seen[entry] {
 			return nil, fmt.Errorf("duplicate encrypted DNS entry %q", entry)
 		}
 		seen[entry] = true
-		servers = append(servers, encryptedServer{address, name, entry})
+		servers = append(servers, encryptedServer{address: address, name: name, label: entry, hostname: hostnameTarget})
 	}
 	return servers, nil
+}
+
+// plainBootstrapResolvers collects usable plain DNS resolver IPs from
+// DnsServerConfig.ResolverConfigs for CoreDNS' forward "resolver" option, which
+// resolves hostname-based encrypted upstreams without consulting
+// /etc/resolv.conf (which points back to CoreDNS itself). Only UDP/TCP
+// resolvers with valid, non-loopback, non-unspecified IP addresses are used,
+// deduplicated in deterministic order (resolver config names sorted, entries
+// in configured order). Hostnames are never accepted as bootstrap resolvers.
+func plainBootstrapResolvers(config DnsServerConfig) []string {
+	names := make([]string, 0, len(config.ResolverConfigs))
+	for name := range config.ResolverConfigs {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	seen := make(map[string]bool)
+	var resolvers []string
+	for _, name := range names {
+		resolverConfig := config.ResolverConfigs[name]
+		for _, server := range resolverConfig.NameServers {
+			if !strings.EqualFold(server.Protocol, "UDP") && !strings.EqualFold(server.Protocol, "TCP") {
+				continue
+			}
+			addr := server.Address
+			if !addr.IsValid() || addr.Zone() != "" {
+				continue
+			}
+			addr = addr.Unmap()
+			if addr.IsLoopback() || addr.IsUnspecified() {
+				continue
+			}
+			value := addr.String()
+			if server.Port != 0 && server.Port != 53 {
+				value = netip.AddrPortFrom(addr, server.Port).String()
+			}
+			if seen[value] {
+				continue
+			}
+			seen[value] = true
+			resolvers = append(resolvers, value)
+		}
+	}
+	return resolvers
 }
 
 func parsePlainServers(raw []string) ([]netip.Addr, error) {
@@ -568,10 +707,14 @@ func writeAggregator(file *os.File, block string, firstPort, count int, strategy
 	fmt.Fprint(file, "}\n")
 }
 
-func writeEncryptedListeners(file *os.File, mode string, servers []encryptedServer) {
+func writeEncryptedListeners(file *os.File, mode string, servers []encryptedServer, bootstrap []string) {
 	for index, server := range servers {
-		fmt.Fprintf(file, ".:%d {\n\tbind 127.0.0.1\n\tmetadata\n\tforward . %s {\n\t\tpolicy sequential\n\t\ttls_servername %s\n\t}\n\tresolverstats %s %s\n\terrors\n}\n",
-			encryptedPort(mode, index), server.address, server.name, mode, server.label)
+		fmt.Fprintf(file, ".:%d {\n\tbind 127.0.0.1\n\tmetadata\n\tforward . %s {\n\t\tpolicy sequential\n\t\ttls_servername %s\n",
+			encryptedPort(mode, index), server.address, server.name)
+		if server.hostname {
+			fmt.Fprintf(file, "\t\tresolver %s\n", strings.Join(bootstrap, " "))
+		}
+		fmt.Fprintf(file, "\t}\n\tresolverstats %s %s\n\terrors\n}\n", mode, server.label)
 	}
 }
 

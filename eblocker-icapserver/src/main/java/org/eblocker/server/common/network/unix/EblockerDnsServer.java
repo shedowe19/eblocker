@@ -414,6 +414,20 @@ public class EblockerDnsServer {
         }
     }
 
+    /**
+     * Validates encrypted DNS endpoints.
+     * <p>
+     * Persisted entries keep the user-supplied string:
+     * <ul>
+     *     <li>DoT: {@code IP|TLS-NAME}, {@code HOSTNAME|TLS-NAME} or {@code HOSTNAME}.
+     *     Without {@code |TLS-NAME} the hostname itself is used as TLS certificate name.
+     *     An IP address without a TLS name is rejected.</li>
+     *     <li>DoH: {@code https://IP/dns-query|TLS-NAME}, {@code https://HOSTNAME/dns-query|TLS-NAME}
+     *     or {@code https://HOSTNAME/dns-query}. Without {@code |TLS-NAME} the URL hostname is
+     *     used as TLS certificate name. The path must be exactly {@code /dns-query}; an IP
+     *     address without a TLS name is rejected.</li>
+     * </ul>
+     */
     private void validateEncryptedServers(List<String> servers, String transport) {
         if (servers == null || servers.size() > MAX_ENCRYPTED_SERVERS) {
             throw new IllegalArgumentException("Invalid encrypted DNS server list");
@@ -426,21 +440,35 @@ public class EblockerDnsServer {
                 throw new IllegalArgumentException("Invalid encrypted DNS server");
             }
             String[] parts = server.split("\\|", -1);
-            if (parts.length != 2 || !validTlsName(parts[1])) {
+            if (parts.length < 1 || parts.length > 2 || parts[0].isEmpty()) {
+                throw new IllegalArgumentException("Invalid encrypted DNS server");
+            }
+            boolean hasTlsName = parts.length == 2;
+            if (hasTlsName && !validTlsName(parts[1])) {
                 throw new IllegalArgumentException("Invalid TLS server name");
             }
             try {
                 if (SECURE_TRANSPORT_DOT.equals(transport)) {
-                    if (!validIp(parts[0])) {
-                        throw new IllegalArgumentException("Invalid DoT server IP");
+                    if (validIp(parts[0])) {
+                        if (!hasTlsName) {
+                            throw new IllegalArgumentException("Invalid DoT server IP");
+                        }
+                    } else if (!validHostname(parts[0])) {
+                        throw new IllegalArgumentException("Invalid DoT server");
                     }
                 } else {
                     URI uri = new URI(parts[0]);
                     if (!"https".equals(uri.getScheme()) || uri.getHost() == null ||
-                            !validUriIp(uri.getHost()) || uri.getRawUserInfo() != null ||
-                            uri.getRawQuery() != null || uri.getRawFragment() != null ||
-                            !"/dns-query".equals(uri.getPath()) || !"/dns-query".equals(uri.getRawPath()) ||
-                            uri.getPort() != -1) {
+                            uri.getRawUserInfo() != null || uri.getRawQuery() != null ||
+                            uri.getRawFragment() != null || uri.getPort() != -1 ||
+                            !"/dns-query".equals(uri.getPath()) || !"/dns-query".equals(uri.getRawPath())) {
+                        throw new IllegalArgumentException("Invalid DoH URL");
+                    }
+                    if (validUriIp(uri.getHost())) {
+                        if (!hasTlsName) {
+                            throw new IllegalArgumentException("Invalid DoH URL");
+                        }
+                    } else if (!validHostname(uri.getHost())) {
                         throw new IllegalArgumentException("Invalid DoH URL");
                     }
                 }
@@ -452,6 +480,19 @@ public class EblockerDnsServer {
 
     private boolean validTlsName(String name) {
         return name != null && name.length() <= MAX_TLS_NAME_LENGTH && TLS_NAME_PATTERN.matcher(name).matches();
+    }
+
+    private boolean validHostname(String name) {
+        if (!validTlsName(name)) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); ++i) {
+            char c = name.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean validIp(String value) {
