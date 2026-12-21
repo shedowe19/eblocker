@@ -11,7 +11,7 @@ name: Release packages
 #     with actions/cache@v6 restore/save of the compiled .deb results
 #
 # Triggers:
-#   * push of a version tag v* (e.g. v4.3.0): builds and creates/updates the
+#   * push of a version tag v* (e.g. v4.3.1): builds and creates/updates the
 #     GitHub release for that tag
 #   * manual workflow_dispatch: builds all packages; if release_tag is set the
 #     release is created/updated, otherwise the packages stay as workflow

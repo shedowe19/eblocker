@@ -87,9 +87,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.3.0` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.3.1` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.3.0` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.3.1` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -119,9 +119,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `eblocker-squid`/`eblocker-squid-common 7.2-2`; Verify green. Signed
   multiarch APT repository synchronized (`binary-amd64` + `binary-arm64`,
   9 packages each, app version `4.3.0.20261221195124`).
-* **Project version:** `4.3.0` (application POMs, `eblocker-ui/package.json`/
+* **Project version:** `4.3.1` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
-  `eblocker-icapserver:4.3.0`); latest published release is `4.3.0`.
+  `eblocker-icapserver:4.3.1`); latest published release is `4.3.0`.
 * **Packages (final build `4.3.0.20261221195124`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.3.0.20261221195124` (`all`;
@@ -193,7 +193,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.3.0; publishes to local APT by default)
+#    including eblocker-icapserver 4.3.1; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)

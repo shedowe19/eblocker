@@ -4,11 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.3.0`; the historical `4.2.0` and `4.1.2`
+version (current release `4.3.1`; the historical `4.3.0`, `4.2.0` and `4.1.2`
 releases are retained below). The project is licensed under EUPL-1.2 (see
 `LICENSE.md`).
 
 ## [Unreleased]
+
+No unreleased changes.
+
+## [4.3.1] - 2026-12-21
 
 - **DNS hardening – Firefox DoH canary and DoH/DoT provider blocking
   (upstream #133, `eblocker-coredns` 0.9-7):** CoreDNS now answers
