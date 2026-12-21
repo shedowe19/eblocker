@@ -2,7 +2,9 @@ name: Release packages
 
 # Build all eBlocker Debian packages from source for amd64 and arm64 and attach
 # them together with SHA256SUMS to a GitHub release:
-#   * app/lists packages and eblocker-squid-common are Architecture: all
+#   * app/lists packages and eblocker-squid-common are Architecture: all; the
+#     app job cross-builds both eblocker-tls-forwarder Go binaries and embeds
+#     them in eblocker-icapserver
 #   * eblocker-coredns is cross-built for amd64 and arm64 with Go on the host
 #   * amd64 network-tools/squid are built in a Debian 12 container
 #   * arm64 network-tools/squid are built in a Debian 12 arm64 qemu-user chroot
@@ -62,6 +64,12 @@ jobs:
           cache: npm
           cache-dependency-path: eblocker-ui/package-lock.json
 
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: eblocker-tls-forwarder/go.mod
+          cache-dependency-path: eblocker-tls-forwarder/go.sum
+
       - name: Install eBlocker Maven dependencies from subprojects
         run: workflows/eblocker/build-dependencies.sh
 
@@ -70,6 +78,20 @@ jobs:
           EBLOCKER_DEB_OUTPUT_DIR: release-assets
           EBLOCKER_SKIP_APT_PUBLISH: '1'
         run: workflows/eblocker/build-eblocker-packages.sh
+
+      - name: Verify eblocker-icapserver package contains TLS forwarder
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(ls -t release-assets/eblocker-icapserver_*_all.deb | head -1)"
+          contents="$(dpkg-deb -c "$deb")"
+          for path in \
+            opt/eblocker-icap/bin/eblocker-tls-forwarder \
+            opt/eblocker-icap/bin/eblocker-tls-forwarder-amd64 \
+            opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64 \
+            lib/systemd/system/eblocker-tls-forwarder.service; do
+            grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
+          done
 
       - name: Build eblocker-lists package with fresh lists
         run: workflows/lists/build-eblocker-lists-deb.sh release-assets

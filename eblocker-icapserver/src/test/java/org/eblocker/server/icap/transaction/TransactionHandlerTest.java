@@ -28,6 +28,7 @@ import org.mockito.Mockito;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class TransactionHandlerTest {
 
@@ -159,6 +160,50 @@ public class TransactionHandlerTest {
         Mockito.verify(configuration, Mockito.times(n)).getResponseProcessors();
         Mockito.verify(successProcessor, Mockito.times(n)).process(transaction);
         Mockito.verify(channel, Mockito.times(n)).writeAndFlush(Mockito.any());
+    }
+
+    @Test
+    public void testUpstreamForwardedResponseRunsResponseProcessors() {
+        AtomicBoolean response = new AtomicBoolean(false);
+        Mockito.when(transaction.isRequest()).thenAnswer(invocation -> !response.get());
+        Mockito.when(transaction.isResponse()).thenAnswer(invocation -> response.get());
+        Mockito.when(transaction.isComplete()).thenReturn(false);
+        TransactionProcessor requestForwarder = Mockito.mock(TransactionProcessor.class);
+        Mockito.when(requestForwarder.process(transaction)).thenAnswer(invocation -> {
+            response.set(true);
+            return false;
+        });
+        List<TransactionProcessor> requestProcessors = Collections.singletonList(requestForwarder);
+        List<TransactionProcessor> responseProcessors = Arrays.asList(successProcessor, successProcessor);
+        Mockito.when(configuration.getRequestProcessors()).thenReturn(requestProcessors);
+        Mockito.when(configuration.getResponseProcessors()).thenReturn(responseProcessors);
+
+        handler.channelRead(channelHandlerContext, transaction);
+
+        Mockito.verify(requestForwarder).process(transaction);
+        Mockito.verify(successProcessor, Mockito.times(2)).process(transaction);
+        Mockito.verify(recorder).addTransaction(transaction, false);
+        Mockito.verify(channel).writeAndFlush(transaction);
+    }
+
+    @Test
+    public void testCompletedUpstreamForwardedResponseSkipsResponseProcessors() {
+        AtomicBoolean response = new AtomicBoolean(false);
+        Mockito.when(transaction.isRequest()).thenAnswer(invocation -> !response.get());
+        Mockito.when(transaction.isResponse()).thenAnswer(invocation -> response.get());
+        Mockito.when(transaction.isComplete()).thenReturn(true);
+        TransactionProcessor requestForwarder = Mockito.mock(TransactionProcessor.class);
+        Mockito.when(requestForwarder.process(transaction)).thenAnswer(invocation -> {
+            response.set(true);
+            return false;
+        });
+        Mockito.when(configuration.getRequestProcessors()).thenReturn(Collections.singletonList(requestForwarder));
+
+        handler.channelRead(channelHandlerContext, transaction);
+
+        Mockito.verify(requestForwarder).process(transaction);
+        Mockito.verify(configuration, Mockito.never()).getResponseProcessors();
+        Mockito.verify(channel).writeAndFlush(transaction);
     }
 
     @Test

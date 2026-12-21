@@ -36,6 +36,7 @@ if [ "$1" = remove ]; then
 
     # Stop services:
     systemctl stop icapserver || true
+    systemctl stop eblocker-tls-forwarder || true
 
 fi
 

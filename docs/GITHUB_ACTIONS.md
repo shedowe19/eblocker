@@ -23,7 +23,7 @@ are built from source first:
 | `org.eblocker:netty-icap:2.1.5` | `subprojects/netty-icap` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-crypto:2.9.8` | `subprojects/eblocker-crypto` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
-| App packages (`4.2.0.<timestamp>`) | repository root | `workflows/eblocker/build-eblocker-packages.sh` |
+| App packages (`4.2.0.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
 | `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` |
 | `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` |
@@ -59,7 +59,7 @@ Notes:
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests), compiles `eblocker-lists` against the current icapserver, uploads test reports and app `.deb`s |
+| `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | sets up Go from `eblocker-tls-forwarder/go.mod`, runs `go test ./...` for `eblocker-tls-forwarder`, builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, uploads test reports and app `.deb`s |
 | `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), and `eblocker-network-tools`/`eblocker-squid` for `amd64` (Debian 12 container) and `arm64` (Debian 12 qemu-user chroot); verifies 12 `.deb` assets, creates `SHA256SUMS`; creates/updates a GitHub release |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
 
@@ -104,8 +104,14 @@ programmatic API).
 
 The jobs build the assets in parallel:
 
-* `app` builds the four application packages and `eblocker-lists`
-  (`Architecture: all`).
+* `app` sets up Go from `eblocker-tls-forwarder/go.mod`, runs the
+  `eblocker-tls-forwarder` Go tests through
+  `workflows/eblocker/build-eblocker-packages.sh`, builds the four
+  application packages and `eblocker-lists` (`Architecture: all`), and
+  verifies that `eblocker-icapserver` contains the static `amd64`/`arm64`
+  forwarder binaries, dispatcher and systemd unit. Maven cross-builds both
+  binaries from `eblocker-tls-forwarder/` during `prepare-package` (Go >=
+  1.26.0, `CGO_ENABLED=0`).
 * `coredns` sets up Go from `subprojects/eblocker-coredns/go.mod` and builds
   `eblocker-coredns` for `amd64` and `arm64` on the host (`ARCH=amd64` and
   `ARCH=arm64`, with `make clean` between runs).

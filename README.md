@@ -98,6 +98,10 @@ For local development you need:
 * **Node.js 24** (`node -v`) for direct UI development. The Maven UI build
   downloads Node `v24.24.0` through `frontend-maven-plugin` and runs
   `npm ci` (target state).
+* **Go >= 1.26.0** and `make` for packaging `eblocker-icapserver`: Maven
+  cross-builds the static `eblocker-tls-forwarder` binaries for `amd64` and
+  `arm64` into the Debian package (`make -C eblocker-tls-forwarder test`
+  runs the Go unit tests; CI uses `eblocker-tls-forwarder/go.mod`).
 * **Redis** server and `redis-cli` on `localhost:6379` (local package or
   the Docker command below).
 * **IPv6 enabled** on the loopback/network interfaces for full local

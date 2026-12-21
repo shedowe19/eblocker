@@ -1,0 +1,44 @@
+[Unit]
+Description=eBlocker TLS/HTTP2 Upstream Forwarder (uTLS)
+Documentation=https://github.com/eblocker/eblocker
+Before=squid.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=icapd
+Group=icapd
+Restart=on-failure
+RestartSec=2s
+ExecStart=/opt/eblocker-icap/bin/eblocker-tls-forwarder -listen 127.0.0.1:3129 -fingerprint chrome
+KillMode=process
+# Bound Go runtime memory so the dynamic JVM heap sizing in
+# eblocker-icapserver.sh (60% of RAM) keeps enough headroom for the OS and
+# other services. The listener is restricted to loopback in ExecStart.
+Environment=GOMEMLIMIT=128MiB
+MemoryHigh=192M
+MemoryMax=256M
+LimitNOFILE=4096
+TasksMax=64
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

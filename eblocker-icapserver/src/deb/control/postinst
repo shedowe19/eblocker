@@ -78,6 +78,8 @@ if [ "$1" = configure ]; then
     # Install services:
     systemctl enable eblocker-reset
     systemctl enable icapserver
+    systemctl enable eblocker-tls-forwarder
+    systemctl restart eblocker-tls-forwarder || true
 
     # Install network configuration import service
     systemctl enable eblocker-network-config-import

@@ -51,8 +51,14 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: subprojects/eblocker-coredns/go.mod
-          cache-dependency-path: subprojects/eblocker-coredns/go.sum
+          go-version-file: eblocker-tls-forwarder/go.mod
+          cache-dependency-path: |
+            eblocker-tls-forwarder/go.sum
+            subprojects/eblocker-coredns/go.sum
+
+      - name: Test eblocker-tls-forwarder (Go)
+        working-directory: eblocker-tls-forwarder
+        run: go test ./...
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
@@ -62,6 +68,20 @@ jobs:
 
       - name: Build and verify with Maven
         run: mvn -B -ntp verify
+
+      - name: Verify eblocker-icapserver package contains TLS forwarder
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(ls -t eblocker-icapserver/target/eblocker-icapserver_*_all.deb | head -1)"
+          contents="$(dpkg-deb -c "$deb")"
+          for path in \
+            opt/eblocker-icap/bin/eblocker-tls-forwarder \
+            opt/eblocker-icap/bin/eblocker-tls-forwarder-amd64 \
+            opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64 \
+            lib/systemd/system/eblocker-tls-forwarder.service; do
+            grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
+          done
 
       - name: Compile eblocker-lists against the current icapserver
         run: |

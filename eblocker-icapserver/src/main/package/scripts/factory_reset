@@ -75,6 +75,7 @@ apt-get clean
 
 # Stopping services...
 systemctl stop icapserver
+systemctl stop eblocker-tls-forwarder
 systemctl stop arpread
 systemctl stop arpwrite
 systemctl stop redis-server

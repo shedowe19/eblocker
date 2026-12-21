@@ -13,12 +13,13 @@ Check overall state first:
 
 ```sh
 systemctl --failed
-systemctl status icapserver certvalidator squid eblocker-coredns redis-server
+systemctl status icapserver eblocker-tls-forwarder certvalidator squid eblocker-coredns redis-server
 ```
 
 | Unit / process | Managed by | Notes |
 | --- | --- | --- |
 | `icapserver.service` | this repo (Debian package) | Java backend, user `icapd`, `Restart=on-failure`, `UMask=0027`; starts after `redis-server`, `arpread`, `arpwrite`. |
+| `eblocker-tls-forwarder.service` | this repo (Debian package) | Static Go uTLS/HTTP2 upstream forwarder, user `icapd`, loopback `127.0.0.1:3129`, ordered before `squid.service`; enabled/restarted by package `postinst` on install/upgrade; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
 | `certvalidator.service` | this repo | User `certvalidatord`, `UMask=0077`; reads `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`; port 7443. |
 | `eblocker-updater.service` | this repo | Root; runs `apt-get update` + `dist-upgrade`; `OnSuccess=eblocker-reboot.service`. |
 | `eblocker-reboot.service` | this repo | Reboots when `/run/reboot-required` exists. |
@@ -40,14 +41,16 @@ systemctl status icapserver certvalidator squid eblocker-coredns redis-server
 ss -lntup
 curl -sS http://127.0.0.1:3000/api/adminconsole/systemstatus | head
 nc -z 127.0.0.1 1344 && echo "ICAP up"
+nc -z 127.0.0.1 3129 && echo "TLS forwarder up"
 nc -z 127.0.0.1 7443 && echo "certvalidator up"
 redis-cli ping
 redis-cli get version
 systemctl status squid --no-pager
 ```
 
-Ports: HTTP 3000, HTTPS 3443, ICAP 1344, Squid 3128/3130, cert-validator
-7443, CoreDNS 5300, Redis 6379, domain blocking service 7777, plus optional
+Ports: HTTP 3000, HTTPS 3443, ICAP 1344, TLS forwarder 127.0.0.1:3129, Squid
+3128/3130, cert-validator 7443, CoreDNS 5300, Redis 6379, domain blocking
+service 7777, plus optional
 internal listeners 3001/3002 (SSL tests), 3003/3004 (parental-control
 redirect), 9051/9053/12346 (Tor), 1194/udp (OpenVPN), 9000 (LED). See
 [ARCHITECTURE.md](ARCHITECTURE.md) for evidence and source paths.

@@ -9,7 +9,19 @@ below). The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-No unreleased changes.
+- **Upstream TLS/HTTP2 forwarder (PR #522):** added the static Go
+  `eblocker-tls-forwarder` daemon (Chrome uTLS, TLS GREASE, HTTP/2 with
+  HTTP/1.1 fallback), its `UpstreamTlsForwarderProcessor` REQMOD integration
+  that runs the standard RESPMOD filtering pipeline on forwarded responses,
+  and the `tls.forwarder.enabled`/`url`/`max.body.bytes` configuration.
+  `eblocker-icapserver` now cross-builds and embeds static `amd64` and
+  `arm64` binaries plus the `eblocker-tls-forwarder` dispatcher; the
+  `eblocker-tls-forwarder.service` unit runs as `icapd`, is ordered before
+  Squid, listens only on `127.0.0.1:3129`, is memory-bounded for coexistence
+  with the dynamic JVM heap, and is enabled/restarted by package `postinst`
+  on install/upgrade (and verified in VM/RPi image builds). `squid.static`
+  REQMOD methods now include `HEAD PUT DELETE PATCH OPTIONS`; Go tests and
+  package-content checks run in Verify/Release CI.
 
 ## [4.2.0] - 2026-12-21
 

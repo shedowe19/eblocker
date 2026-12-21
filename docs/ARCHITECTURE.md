@@ -77,6 +77,7 @@ certificate validator properties unless noted.
 | 3000 | TCP HTTP | `eblocker-icapserver` (`EblockerHttpsServer`) | REST API and static UI (`httpPort=3000`); baseconfig redirects eth0/tun33 port 80 to 3000. **[verified]** |
 | 3443 | TCP HTTPS | `eblocker-icapserver` | REST/UI over TLS (`httpsPort=3443`); available only when SSL service/CA is enabled; baseconfig redirects 443 to 3443. **[verified]** |
 | 1344 | TCP ICAP | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`); binds `0.0.0.0`; used by Squid as `icap://127.0.0.1:1344/request` and `/response`. **[verified]** |
+| 3129 | TCP HTTP loopback | `eblocker-tls-forwarder` | Local upstream TLS/HTTP2 forwarder used by `UpstreamTlsForwarderProcessor` inside ICAP REQMOD (`tls.forwarder.url=http://127.0.0.1:3129/`); `systemd` pins `-listen 127.0.0.1:3129`. **[verified by unit/test; on-device smoke to verify]** |
 | 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static`. **[verified]** |
 | 3130 | TCP HTTPS ssl-bump intercept | Squid | `https_port 3130 ssl-bump intercept ...` in `squid.ssl.template` (SSL enabled). **[verified]** |
 | 8080 | TCP | Squid (exclusive mode config fragments) | `squid.ssl.exclusive` / `squid.no_ssl.exclusive` use `http_port 8080`; mode selection by `SquidConfigController`. **[verified config fragments; runtime selection to verify]** |
@@ -101,6 +102,7 @@ Units shipped by this repository **[verified]** (under
 | Unit | User | Purpose |
 | --- | --- | --- |
 | `icapserver.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-icapserver.sh` (Java, `ExitOnOutOfMemoryError`, JVM heap sized dynamically from system RAM and the total pattern-list size: `max(512 MB, 400 MB + 80 MB per MB of *.txt lists)`, capped at 60% of RAM with a warning, e.g. 2000 MB for the ~20 MB full public list set on a 4 GB system); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
+| `eblocker-tls-forwarder.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-tls-forwarder -listen 127.0.0.1:3129 -fingerprint chrome` (static Go uTLS/HTTP2 daemon, `Before=squid.service`); memory is capped with `GOMEMLIMIT=128MiB`, `MemoryHigh=192M`, `MemoryMax=256M` to stay compatible with the dynamic JVM heap. Package `postinst` enables/restarts it on configure so upgrades activate it; `prerm`/`postrm` stop/disable it on removal. |
 | `certvalidator.service` | `certvalidatord` | Runs `/opt/eblocker-network/certificate-validator/bin/certificate-validator.sh` (`-Xmx250m`); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
 | `eblocker-reset.service` | root | Oneshot: USB recovery/factory-reset/status logic via `eblocker-reset.sh`. |
 | `eblocker-updater.service` | root | Runs Debian update install script; `OnSuccess=eblocker-reboot.service`. |

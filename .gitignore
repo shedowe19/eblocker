@@ -25,6 +25,8 @@ eblocker-icapserver/src/htdocs/stylesheets/app.css
 settings.xml
 
 # monorepo additions: keep evidence logs/screenshots, ignore large binaries
+eblocker-tls-forwarder/build/
+eblocker-tls-forwarder/eblocker-tls-forwarder
 *.qcow2
 *.vdi
 *.vmdk

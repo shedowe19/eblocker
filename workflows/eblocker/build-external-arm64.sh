@@ -8,6 +8,10 @@
 # eblocker-coredns is built on the host with Go (see
 # build-external-packages.sh) and eblocker-squid-common is Architecture: all,
 # so it is intentionally not copied by this helper (the amd64 job provides it).
+# eblocker-tls-forwarder is also not a separate package: Maven cross-builds
+# both its amd64 and arm64 static binaries into the Architecture: all
+# eblocker-icapserver package in the app job (Go version from
+# eblocker-tls-forwarder/go.mod).
 #
 # The script must run as root because it mounts /proc, /sys, /dev and /dev/pts
 # inside the chroot and removes the temporary chroot on exit. It never modifies

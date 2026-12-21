@@ -313,6 +313,22 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>copy-resources-tls-forwarder</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/package/bin</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.build.directory}/tls-forwarder</directory>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>copy-resources-scripts</id>
                         <phase>package</phase>
                         <goals>
@@ -647,6 +663,23 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.8.0</version>
+                <executions>
+                    <execution>
+                        <id>build-tls-forwarder</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration combine.self="override">
+                            <executable>make</executable>
+                            <workingDirectory>${project.basedir}/../eblocker-tls-forwarder</workingDirectory>
+                            <arguments>
+                                <argument>all</argument>
+                                <argument>OUT_DIR=${project.build.directory}/tls-forwarder</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
                 <configuration>
                     <executable>java</executable>
                     <arguments>

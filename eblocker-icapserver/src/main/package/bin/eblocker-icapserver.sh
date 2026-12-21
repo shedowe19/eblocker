@@ -24,8 +24,9 @@ LOG4JCONF=file://$BASEDIR/conf/icapserver-log4j2.xml
 # while the current ~20 MB set (including the HaGeZi Multi PRO/TIF mini
 # adblock lists) needs roughly 1.8-2.0 GB. Estimate 400 MB base plus 80 MB
 # per MB of *.txt pattern lists, with a floor of 512 MB. Cap the heap at 60%
-# of system RAM so at least 40% remains for the OS, other services, JVM
-# metaspace/native memory and direct memory; keep at least 256 MB.
+# of system RAM so at least 40% remains for the OS, other services (including
+# the memory-bounded Go TLS forwarder), JVM metaspace/native memory and direct
+# memory; keep at least 256 MB.
 MEMINFO_FILE="${EBLOCKER_ICAP_MEMINFO:-/proc/meminfo}"
 SYSTEM_MEMORY_IN_MB=2048
 if [ -r "$MEMINFO_FILE" ]; then

@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 418
+**Keys:** 421
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -435,6 +435,9 @@ generation time.
 | `external.disk.mountpoint_wait.command` | `mountpoint_wait` |  |
 | `external.disk.mountpoint_wait.timeout_ms` | `3000` |  |
 | `external.disk.unmount.command` | `mountpoint_unmount` |  |
+| `tls.forwarder.enabled` | `true` | Forward eligible bumped HTTPS requests through the local uTLS/HTTP2 daemon. |
+| `tls.forwarder.url` | `http://127.0.0.1:3129/` |  |
+| `tls.forwarder.max.body.bytes` | `16777216` |  |
 
 ---
 
