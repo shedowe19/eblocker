@@ -41,6 +41,12 @@ public class SquidStaticConfigTest {
         assertTrue(config.contains("\nicap_io_timeout 5 seconds\n"), "icap_io_timeout 5 seconds must be configured");
         assertTrue(config.contains("\nicap_service eblocker_reqmod  reqmod_precache  0 icap://127.0.0.1:1344/request\n"));
         assertTrue(config.contains("\nicap_service eblocker_respmod respmod_precache 0 icap://127.0.0.1:1344/response\n"));
+        assertTrue(config.contains("\nacl allowed_reqmod_method method GET POST HEAD\n"),
+                "REQMOD must allow HEAD requests");
+        assertTrue(config.contains("\nadaptation_access eblocker_reqmod deny !allowed_reqmod_method\n"),
+                "REQMOD must use the HEAD-capable method ACL");
+        assertTrue(config.contains("\nadaptation_access eblocker_respmod deny !allowed_method\n"),
+                "RESPMOD method ACL must remain unchanged");
         assertFalse(config.contains("bypass=on"), "ICAP bypass must not be enabled");
     }
 }
