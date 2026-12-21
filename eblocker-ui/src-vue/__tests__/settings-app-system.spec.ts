@@ -337,6 +337,78 @@ describe('Settings Vue app - system pages', () => {
         expect(window.location.hash).toBe('#!/standby');
     });
 
+    it('shows live system parameters, refreshes manually and polls only while mounted', async () => {
+        const routes: Record<string, MockHandler | MockResponseSpec> = {
+            'GET /api/adminconsole/systemstatus/parameters': {
+                body: {
+                    cpuTemperatureCelsius: 52.375,
+                    loadAverage1Minute: 0.11,
+                    loadAverage5Minutes: 0.22,
+                    loadAverage15Minutes: 0.33,
+                    memoryAvailableBytes: 2 * 1024 * 1024 * 1024,
+                    memoryTotalBytes: 8 * 1024 * 1024 * 1024,
+                    swapFreeBytes: 0,
+                    swapTotalBytes: 1024 * 1024 * 1024,
+                    rootDiskAvailableBytes: 32 * 1024 * 1024 * 1024,
+                    rootDiskTotalBytes: 64 * 1024 * 1024 * 1024,
+                    uptimeSeconds: 90061,
+                    cpuCoreCount: 4,
+                    architecture: 'aarch64',
+                    operatingSystemName: 'Debian GNU/Linux 12 (bookworm)',
+                    kernelVersion: '6.12.34+rpt-rpi-v8',
+                    hardwareModel: 'Raspberry Pi 5 Model B Rev 1.0'
+                }
+            }
+        };
+        const mock = await start('#!/system/status', routes);
+        const live = wrapper!.find('.settings-system-info-live');
+        expect(live.text()).toContain('52.4 °C');
+        expect(live.text()).toContain('0.11 / 0.22 / 0.33');
+        expect(live.text()).toContain('2.0 GB / 8.0 GB');
+        expect(live.text()).toContain('0 MB / 1.0 GB');
+        expect(live.text()).toContain('32.0 GB / 64.0 GB');
+        expect(live.text()).toContain('1d 1h 1m');
+        const specs = wrapper!.find('.settings-system-info-specs');
+        expect(specs.text()).toContain('Raspberry Pi 5 Model B Rev 1.0');
+        expect(specs.text()).toContain('Debian GNU/Linux 12 (bookworm)');
+        expect(specs.text()).toContain('6.12.34+rpt-rpi-v8');
+        expect(specs.text()).toContain('aarch64');
+        expect(specs.text()).toContain('4');
+        expect(wrapper!.find('.settings-system-info').text()).toContain('Updated:');
+        expect(mock.count('GET', '/api/adminconsole/systemstatus/parameters')).toBe(1);
+
+        await wrapper!.findAll('.settings-system-info button')
+            .find((button) => button.text().trim() === 'Refresh')!.trigger('click');
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/systemstatus/parameters')).toBe(2);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/systemstatus/parameters')).toBe(3);
+
+        wrapper!.unmount();
+        wrapper = undefined;
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(mock.count('GET', '/api/adminconsole/systemstatus/parameters')).toBe(3);
+    });
+
+    it('shows placeholders for unavailable system parameters', async () => {
+        await start('#!/system/status', {
+            'GET /api/adminconsole/systemstatus/parameters': {
+                body: {
+                    cpuTemperatureCelsius: null,
+                    memoryAvailableBytes: 1024 * 1024,
+                    memoryTotalBytes: null,
+                    uptimeSeconds: null,
+                    architecture: '',
+                    cpuCoreCount: null
+                }
+            }
+        });
+        expect(wrapper!.find('.settings-system-info-live').text()).toContain('n/a');
+        expect(wrapper!.find('.settings-system-info-specs').text()).toContain('n/a');
+    });
+
     it('performs shutdown and factory reset with confirmation dialogs', async () => {
         const mock = await start('#!/system/status', {});
         await wrapper!.findAll('.settings-narrow-view button')

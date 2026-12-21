@@ -22,6 +22,25 @@ export interface SystemStatus {
     [key: string]: unknown;
 }
 
+export interface SystemParameters {
+    cpuTemperatureCelsius?: number | null;
+    loadAverage1Minute?: number | null;
+    loadAverage5Minutes?: number | null;
+    loadAverage15Minutes?: number | null;
+    memoryAvailableBytes?: number | null;
+    memoryTotalBytes?: number | null;
+    swapFreeBytes?: number | null;
+    swapTotalBytes?: number | null;
+    uptimeSeconds?: number | null;
+    rootDiskAvailableBytes?: number | null;
+    rootDiskTotalBytes?: number | null;
+    cpuCoreCount?: number | null;
+    architecture?: string | null;
+    operatingSystemName?: string | null;
+    kernelVersion?: string | null;
+    hardwareModel?: string | null;
+}
+
 export interface SystemServiceOptions {
     path?: string;
     statusTimeoutMs?: number;
@@ -114,6 +133,11 @@ export class SystemService {
 
     getStatusPromise(): Promise<SystemStatus> {
         return this.systemStatusPromise || Promise.reject({});
+    }
+
+    loadSystemParameters(): Promise<SystemParameters> {
+        return this.api.get<SystemParameters>(this.path + '/parameters', { timeoutMs: 2000 })
+            .then((response) => response.data || {});
     }
 
     loadSystemStatus(): Promise<SystemStatus> {

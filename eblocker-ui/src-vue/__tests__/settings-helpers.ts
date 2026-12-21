@@ -117,6 +117,7 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
         'PUT /api/adminconsole/settings': (request) => ({ body: request.body }),
         'GET /api/adminconsole/console/ip': { body: 'https://192.168.3.10:3443' },
         'GET /api/adminconsole/systemstatus': { body: { executionState: options.systemState || 'RUNNING' } },
+        'GET /api/adminconsole/systemstatus/parameters': { body: {} },
         'POST /api/adminconsole/systemstatus/reboot': { body: {} },
         'POST /api/adminconsole/systemstatus/shutdown': { body: {} },
         'POST /api/adminconsole/systemstatus/reboot/onerror': { body: {} },
@@ -382,6 +383,9 @@ export function settingsFallback(request: { method: string; url: string }): Mock
     }
     if (path === '/api/adminconsole/ssl/status') {
         return { body: true };
+    }
+    if (path === '/api/adminconsole/systemstatus/parameters') {
+        return { body: {} };
     }
     if (path === '/api/adminconsole/dns/status') {
         return { body: true };

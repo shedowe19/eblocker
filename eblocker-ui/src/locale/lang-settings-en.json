@@ -2797,6 +2797,32 @@
             "EXPLANATION" : "Switch off or restart the eBlocker.",
             "LABEL" : "Reboot"
         },
+        "SYSTEM_INFO" : {
+            "ACTION" : {
+                "REFRESH" : "Refresh"
+            },
+            "EXPLANATION" : "Live system values and hardware specifications.",
+            "LABEL" : "System parameters",
+            "LAST_UPDATED" : "Updated:",
+            "LIVE" : {
+                "CPU_LOAD" : "CPU load (1 / 5 / 15 min)",
+                "CPU_TEMPERATURE" : "CPU temperature",
+                "MEMORY" : "Memory free / total",
+                "ROOT_DISK" : "System storage free / total",
+                "SWAP" : "Swap free / total",
+                "TITLE" : "Live values",
+                "UPTIME" : "Uptime"
+            },
+            "NOT_AVAILABLE" : "n/a",
+            "SPECS" : {
+                "ARCHITECTURE" : "Architecture",
+                "CPU_CORES" : "CPU cores",
+                "KERNEL" : "Kernel",
+                "MODEL" : "Model",
+                "OS" : "Operating system",
+                "TITLE" : "Specifications"
+            }
+        },
         "SYSTEM" : {
             "LABEL" : "System"
         },

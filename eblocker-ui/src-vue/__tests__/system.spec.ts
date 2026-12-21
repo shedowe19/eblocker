@@ -120,6 +120,23 @@ describe('SystemService', () => {
         service.stopTokenWatcher();
     });
 
+    it('loads system parameters with authorization and falls back to an empty object', async () => {
+        const mock = createMockFetch({
+            ['GET ' + PATH + '/parameters']: {
+                body: { cpuTemperatureCelsius: 52.4, architecture: 'aarch64' }
+            }
+        });
+        const api = new ApiClient(() => 'jwt', mock.fetchFn);
+        const service = new SystemService(api);
+        const parameters = await service.loadSystemParameters();
+        expect(parameters).toEqual({ cpuTemperatureCelsius: 52.4, architecture: 'aarch64' });
+        const request = mock.find('GET', PATH + '/parameters')[0];
+        expect(request.headers.get('Authorization')).toBe('Bearer jwt');
+
+        mock.route('GET', PATH + '/parameters', { body: undefined });
+        await expect(service.loadSystemParameters()).resolves.toEqual({});
+    });
+
     it('tracks restart and reload flags', () => {
         const service = new SystemService(new ApiClient(undefined, createMockFetch().fetchFn));
         expect(service.isRestarting()).toBe(false);
