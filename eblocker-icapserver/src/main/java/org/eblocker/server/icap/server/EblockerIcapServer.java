@@ -21,7 +21,6 @@ import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.ChannelFuture;
-import io.netty.channel.ChannelInitializer;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
@@ -46,7 +45,7 @@ public class EblockerIcapServer {
     private static final Logger STATUS = LoggerFactory.getLogger("STATUS");
 
     private final int serverPort;
-    private final ChannelInitializer pipelineFactory;
+    private final EblockerIcapServerChannelPipelineFactory pipelineFactory;
     private final EventLoopGroup bossGroup;
     private final EventLoopGroup workerGroup;
     private final FatalErrorHandler fatalErrorHandler;
@@ -106,6 +105,9 @@ public class EblockerIcapServer {
         stopping = true;
         if (channelFuture != null) {
             channelFuture.channel().close().awaitUninterruptibly();
+        }
+        if (pipelineFactory != null) {
+            pipelineFactory.shutdown();
         }
         STATUS.info("ICAP server stopped");
     }

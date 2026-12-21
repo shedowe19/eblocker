@@ -41,6 +41,9 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -58,9 +61,11 @@ public class UpstreamTlsForwarderProcessorTest {
     private Session session;
     private Device device;
     private UpstreamTlsForwarderProcessor processor;
+    private CountDownLatch releaseServerResponse;
 
     @BeforeEach
     public void setUp() throws IOException {
+        releaseServerResponse = new CountDownLatch(1);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         serverPort = server.getAddress().getPort();
         server.start();
@@ -88,8 +93,20 @@ public class UpstreamTlsForwarderProcessorTest {
 
     @AfterEach
     public void tearDown() {
+        releaseServerResponse.countDown();
+        if (processor != null) {
+            processor.shutdown();
+        }
         if (server != null) {
             server.stop(0);
+        }
+    }
+
+    private void holdServerResponse() {
+        try {
+            releaseServerResponse.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -267,5 +284,89 @@ public class UpstreamTlsForwarderProcessorTest {
 
         Assertions.assertTrue(processor.process(tx), "oversized response must fall back to Squid");
         Assertions.assertTrue(tx.isRequest());
+    }
+
+    @Test
+    public void stalledResponseBodyTimesOutAndFallsBackToSquid() {
+        server.createContext("/", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, 100);
+            exchange.getResponseBody().write("{\"partial\":".getBytes(StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            holdServerResponse();
+            exchange.close();
+        });
+        processor.setBodyTimeout(Duration.ofMillis(300));
+
+        IcapTransaction tx = newReqmodTransaction(HttpMethod.GET, "https://www.miruro-test.example/stalled", null, false);
+        long start = System.nanoTime();
+        boolean cont = processor.process(tx);
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+        Assertions.assertTrue(cont, "stalled response body must fall back to Squid");
+        Assertions.assertTrue(tx.isRequest());
+        Assertions.assertTrue(elapsedMs < 2000, "process() took " + elapsedMs + "ms; body timeout was not enforced");
+    }
+
+    @Test
+    public void streamingContentTypeFallsBackImmediatelyWithoutReadingBody() {
+        server.createContext("/", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream; charset=utf-8");
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write("data: hello\n\n".getBytes(StandardCharsets.UTF_8));
+            exchange.getResponseBody().flush();
+            holdServerResponse();
+            exchange.close();
+        });
+        processor.setBodyTimeout(Duration.ofSeconds(5));
+
+        IcapTransaction tx = newReqmodTransaction(HttpMethod.GET, "https://www.miruro-test.example/events", null, false);
+        long start = System.nanoTime();
+        boolean cont = processor.process(tx);
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+        Assertions.assertTrue(cont, "streaming content type must fall back to Squid");
+        Assertions.assertTrue(tx.isRequest());
+        Assertions.assertTrue(elapsedMs < 1500, "streaming response waited " + elapsedMs + "ms before falling back");
+    }
+
+    @Test
+    public void chunkedResponseExceedingMaxBodyBytesFallsBackToSquid() {
+        server.createContext("/", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/octet-stream");
+            exchange.sendResponseHeaders(200, 0);
+            byte[] respBytes = new byte[64];
+            exchange.getResponseBody().write(respBytes);
+            exchange.getResponseBody().flush();
+            holdServerResponse();
+            exchange.close();
+        });
+        processor.setMaxBodyBytes(16);
+        processor.setBodyTimeout(Duration.ofSeconds(5));
+
+        IcapTransaction tx = newReqmodTransaction(HttpMethod.GET, "https://www.miruro-test.example/chunked-large", null, false);
+        long start = System.nanoTime();
+        boolean cont = processor.process(tx);
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+        Assertions.assertTrue(cont, "chunked oversized response must fall back to Squid");
+        Assertions.assertTrue(tx.isRequest());
+        Assertions.assertTrue(elapsedMs < 2000, "oversized chunked response waited " + elapsedMs + "ms");
+    }
+
+    @Test
+    public void chunkedResponseWithinLimitIsForwarded() {
+        server.createContext("/", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "text/plain");
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write("chunked-ok".getBytes(StandardCharsets.UTF_8));
+            exchange.close();
+        });
+
+        IcapTransaction tx = newReqmodTransaction(HttpMethod.GET, "https://www.miruro-test.example/chunked-ok", null, false);
+
+        Assertions.assertFalse(processor.process(tx));
+        Assertions.assertTrue(tx.isResponse());
+        Assertions.assertEquals("chunked-ok", tx.getResponse().content().toString(StandardCharsets.UTF_8));
     }
 }

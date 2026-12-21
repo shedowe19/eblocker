@@ -26,6 +26,11 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelPipeline;
+import io.netty.channel.group.ChannelGroup;
+import io.netty.channel.group.DefaultChannelGroup;
+import io.netty.util.concurrent.DefaultEventExecutorGroup;
+import io.netty.util.concurrent.EventExecutorGroup;
+import io.netty.util.concurrent.GlobalEventExecutor;
 import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.icap.ch.mimo.icap.IcapRequestHandler;
 import org.eblocker.server.icap.ch.mimo.icap.IcapResponseHandler;
@@ -34,9 +39,16 @@ import org.eblocker.server.icap.transaction.TransactionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
 public class EblockerIcapServerChannelPipelineFactory extends ChannelInitializer {
 
     private static final Logger ICAP_LOG = LoggerFactory.getLogger("ICAP");
+
+    static final int DEFAULT_TRANSACTOR_THREADS = 32;
+    static final String TRANSACTOR_THREAD_NAME_PREFIX = "icap-transaction";
 
     // Configuration parameters:
     @Inject
@@ -61,6 +73,8 @@ public class EblockerIcapServerChannelPipelineFactory extends ChannelInitializer
     private ChannelHandler transactor;
     private ChannelHandler icapRequestor;
     private IcapChunkSeparator icapChunkSeparator;
+    private final EventExecutorGroup transactorExecutorGroup;
+    private final ChannelGroup activeChannels = new DefaultChannelGroup("icap-connections", GlobalEventExecutor.INSTANCE);
 
     public EblockerIcapServerChannelPipelineFactory(TransactionHandler transactor, int separationSize) {
         this(transactor, separationSize, FatalErrorHandler.noOp());
@@ -70,14 +84,47 @@ public class EblockerIcapServerChannelPipelineFactory extends ChannelInitializer
     public EblockerIcapServerChannelPipelineFactory(TransactionHandler transactor,
                                                     @Named("separationSize") int separationSize,
                                                     FatalErrorHandler fatalErrorHandler) {
+        this(transactor, separationSize, fatalErrorHandler, newTransactorExecutorGroup(DEFAULT_TRANSACTOR_THREADS));
+    }
+
+    EblockerIcapServerChannelPipelineFactory(TransactionHandler transactor,
+                                             int separationSize,
+                                             FatalErrorHandler fatalErrorHandler,
+                                             EventExecutorGroup transactorExecutorGroup) {
         super();
         this.transactor = transactor;
         this.icapRequestor = new IcapRequestHandler(fatalErrorHandler);
         this.icapChunkSeparator = new IcapChunkSeparator(separationSize);
+        this.transactorExecutorGroup = transactorExecutorGroup != null
+                ? transactorExecutorGroup
+                : newTransactorExecutorGroup(DEFAULT_TRANSACTOR_THREADS);
+    }
+
+    private static EventExecutorGroup newTransactorExecutorGroup(int threads) {
+        AtomicInteger threadNumber = new AtomicInteger();
+        ThreadFactory threadFactory = runnable -> {
+            Thread thread = new Thread(runnable, TRANSACTOR_THREAD_NAME_PREFIX + "-" + threadNumber.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+        return new DefaultEventExecutorGroup(threads, threadFactory);
+    }
+
+    EventExecutorGroup getTransactorExecutorGroup() {
+        return transactorExecutorGroup;
+    }
+
+    public void shutdown() {
+        activeChannels.close().awaitUninterruptibly(5, TimeUnit.SECONDS);
+        if (!transactorExecutorGroup.isShuttingDown()) {
+            transactorExecutorGroup.shutdownGracefully(0, 5, TimeUnit.SECONDS);
+        }
+        transactorExecutorGroup.terminationFuture().awaitUninterruptibly(5, TimeUnit.SECONDS);
     }
 
     @Override
     protected void initChannel(Channel ch) throws Exception {
+        activeChannels.add(ch);
         ChannelPipeline pipeline = ch.pipeline();
 
         if (ICAP_LOG.isDebugEnabled()) {
@@ -90,6 +137,6 @@ public class EblockerIcapServerChannelPipelineFactory extends ChannelInitializer
         pipeline.addLast("chunkSeparator", icapChunkSeparator);
         pipeline.addLast("icapRequestor", icapRequestor);
         pipeline.addLast("icapResponder", icapResponder);
-        pipeline.addLast("transactor", transactor);
+        pipeline.addLast(transactorExecutorGroup, "transactor", transactor);
     }
 }

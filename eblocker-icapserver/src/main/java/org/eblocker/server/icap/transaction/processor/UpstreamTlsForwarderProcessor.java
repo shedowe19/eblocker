@@ -43,19 +43,28 @@ import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Flow;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -81,6 +90,21 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
     private static final int DEFAULT_MAX_BODY_BYTES = 16 * 1024 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(25);
+    private static final Duration DEFAULT_BODY_TIMEOUT = Duration.ofSeconds(12);
+    private static final String BODY_TIMEOUT_THREAD_NAME = "tls-forwarder-body-timeout";
+
+    private static final Set<String> STREAMING_CONTENT_TYPES = Set.of(
+            "text/event-stream",
+            "multipart/x-mixed-replace",
+            "application/grpc",
+            "application/grpc+proto",
+            "application/grpc-web",
+            "application/grpc-web+proto",
+            "application/x-ndjson",
+            "application/json-seq",
+            "application/stream+json",
+            "application/x-json-stream"
+    );
 
     private static final Set<String> RESTRICTED_OR_HOP_REQ_HEADERS = Set.of(
             "connection",
@@ -121,10 +145,12 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
     private final PatternBlockerUtils patternBlockerUtils;
     private final String controlBarHostName;
     private final HttpClient httpClient;
+    private final ScheduledExecutorService bodyTimeoutScheduler;
 
     private boolean enabled = true;
     private URI forwarderUri = URI.create(DEFAULT_FORWARDER_URL);
     private int maxBodyBytes = DEFAULT_MAX_BODY_BYTES;
+    private Duration bodyTimeout = DEFAULT_BODY_TIMEOUT;
 
     @Inject
     public UpstreamTlsForwarderProcessor(
@@ -153,6 +179,11 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
         this.patternBlockerUtils = patternBlockerUtils;
         this.controlBarHostName = controlBarHostName;
         this.httpClient = httpClient;
+        this.bodyTimeoutScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, BODY_TIMEOUT_THREAD_NAME);
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     @Inject(optional = true)
@@ -172,6 +203,16 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
         if (maxBodyBytes > 0) {
             this.maxBodyBytes = maxBodyBytes;
         }
+    }
+
+    void setBodyTimeout(Duration bodyTimeout) {
+        if (bodyTimeout != null && !bodyTimeout.isZero() && !bodyTimeout.isNegative()) {
+            this.bodyTimeout = bodyTimeout;
+        }
+    }
+
+    void shutdown() {
+        bodyTimeoutScheduler.shutdownNow();
     }
 
     @Override
@@ -204,60 +245,61 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
             return true;
         }
 
-        HttpResponse<InputStream> upstreamResp;
+        HttpResponse<BodyResult> upstreamResp;
         try {
-            upstreamResp = httpClient.send(outboundReq, HttpResponse.BodyHandlers.ofInputStream());
+            BoundedBodyHandler bodyHandler = new BoundedBodyHandler(
+                    maxBodyBytes,
+                    bodyTimeout,
+                    bodyTimeoutScheduler,
+                    HttpMethod.HEAD.equals(req.getMethod()));
+            upstreamResp = httpClient.send(outboundReq, bodyHandler);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.debug("Interrupted waiting on eblocker-tls-forwarder for {}", url);
             return true;
         } catch (IOException e) {
-            log.debug("eblocker-tls-forwarder unavailable for {}, falling back to Squid direct: {}", url, e.toString());
-            return true;
-        }
-
-        try (InputStream bodyStream = upstreamResp.body()) {
-            if (upstreamResp.headers().firstValue(PROXY_ERROR_HEADER).isPresent()) {
-                log.debug("eblocker-tls-forwarder reported upstream error for {}, falling back to Squid", url);
-                return true;
-            }
-
-            long declaredLen = upstreamResp.headers().firstValueAsLong("content-length").orElse(-1L);
-            if (declaredLen > maxBodyBytes) {
-                log.debug("Response {} declares Content-Length={} > {}, falling back to Squid streaming", url, declaredLen, maxBodyBytes);
-                return true;
-            }
-
-            byte[] bodyBytes = HttpMethod.HEAD.equals(req.getMethod())
-                    ? new byte[0]
-                    : readBoundedBody(bodyStream, maxBodyBytes);
-            if (bodyBytes == null) {
-                log.debug("Response {} exceeded maxBodyBytes={}, falling back to Squid", url, maxBodyBytes);
-                return true;
-            }
-
-            FullHttpResponse nettyResp = toNettyResponse(req.getMethod(), upstreamResp, bodyBytes);
-
-            Session session = transaction.getSession();
-            if (session != null) {
-                FILTER_LOG.info("{}\tFI\t{}\t{}\t{}", session.getShortId(), Decision.PASS, url, "TLSFWD");
-                patternBlockerUtils.countPassedDomain(session, transaction);
-            }
-
-            if (transaction instanceof IcapTransaction) {
-                ((IcapTransaction) transaction).getIcapRequest().removeHeader(IcapHeaders.Names.PREVIEW);
-            }
-            transaction.setResponse(nettyResp);
-            if (HttpMethod.HEAD.equals(req.getMethod())) {
-                transaction.setComplete(true);
-            } else {
-                transaction.setComplete(false);
-            }
-            return false;
-        } catch (IOException e) {
             log.debug("Failed reading response from eblocker-tls-forwarder for {}, falling back to Squid: {}", url, e.toString());
             return true;
         }
+
+        BodyResult bodyResult = upstreamResp.body();
+        if (bodyResult == null || bodyResult.isFallback()) {
+            if (bodyResult != null) {
+                switch (bodyResult.fallbackReason()) {
+                    case PROXY_ERROR:
+                        log.debug("eblocker-tls-forwarder reported upstream error for {}, falling back to Squid", url);
+                        break;
+                    case OVERSIZED_DECLARED:
+                        long declaredLen = upstreamResp.headers().firstValueAsLong("content-length").orElse(-1L);
+                        log.debug("Response {} declares Content-Length={} > {}, falling back to Squid streaming", url, declaredLen, maxBodyBytes);
+                        break;
+                    case STREAMING_CONTENT:
+                        log.debug("Response {} has streaming content type or upgrade status, falling back to Squid streaming", url);
+                        break;
+                }
+            }
+            return true;
+        }
+
+        byte[] bodyBytes = bodyResult.bytes();
+        FullHttpResponse nettyResp = toNettyResponse(req.getMethod(), upstreamResp, bodyBytes);
+
+        Session session = transaction.getSession();
+        if (session != null) {
+            FILTER_LOG.info("{}\tFI\t{}\t{}\t{}", session.getShortId(), Decision.PASS, url, "TLSFWD");
+            patternBlockerUtils.countPassedDomain(session, transaction);
+        }
+
+        if (transaction instanceof IcapTransaction) {
+            ((IcapTransaction) transaction).getIcapRequest().removeHeader(IcapHeaders.Names.PREVIEW);
+        }
+        transaction.setResponse(nettyResp);
+        if (HttpMethod.HEAD.equals(req.getMethod())) {
+            transaction.setComplete(true);
+        } else {
+            transaction.setComplete(false);
+        }
+        return false;
     }
 
     private boolean isEligibleUrl(String url, FullHttpRequest req, Session session) {
@@ -364,22 +406,230 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
                 .collect(Collectors.joining(", "));
     }
 
-    private static byte[] readBoundedBody(InputStream in, int maxBytes) throws IOException {
-        if (in == null) {
-            return new byte[0];
+    private enum FallbackReason {
+        PROXY_ERROR,
+        OVERSIZED_DECLARED,
+        STREAMING_CONTENT
+    }
+
+    private static final class BodyResult {
+        private final byte[] bytes;
+        private final FallbackReason fallbackReason;
+
+        private BodyResult(byte[] bytes, FallbackReason fallbackReason) {
+            this.bytes = bytes;
+            this.fallbackReason = fallbackReason;
         }
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int total = 0;
-        int n;
-        while ((n = in.read(buf)) != -1) {
-            total += n;
-            if (total > maxBytes) {
-                return null;
+
+        static BodyResult of(byte[] bytes) {
+            return new BodyResult(bytes, null);
+        }
+
+        static BodyResult fallback(FallbackReason reason) {
+            return new BodyResult(null, reason);
+        }
+
+        boolean isFallback() {
+            return fallbackReason != null;
+        }
+
+        FallbackReason fallbackReason() {
+            return fallbackReason;
+        }
+
+        byte[] bytes() {
+            return bytes;
+        }
+    }
+
+    private static final class BoundedBodyHandler implements HttpResponse.BodyHandler<BodyResult> {
+        private final int maxBytes;
+        private final Duration timeout;
+        private final ScheduledExecutorService scheduler;
+        private final boolean headRequest;
+
+        private BoundedBodyHandler(int maxBytes, Duration timeout, ScheduledExecutorService scheduler, boolean headRequest) {
+            this.maxBytes = maxBytes;
+            this.timeout = timeout;
+            this.scheduler = scheduler;
+            this.headRequest = headRequest;
+        }
+
+        @Override
+        public HttpResponse.BodySubscriber<BodyResult> apply(HttpResponse.ResponseInfo responseInfo) {
+            java.net.http.HttpHeaders headers = responseInfo.headers();
+            if (headers.firstValue(PROXY_ERROR_HEADER).isPresent()) {
+                return new ImmediateBodySubscriber(BodyResult.fallback(FallbackReason.PROXY_ERROR));
             }
-            out.write(buf, 0, n);
+
+            long declaredLen = headers.firstValueAsLong("content-length").orElse(-1L);
+            if (declaredLen > maxBytes) {
+                return new ImmediateBodySubscriber(BodyResult.fallback(FallbackReason.OVERSIZED_DECLARED));
+            }
+
+            if (headRequest) {
+                return new ImmediateBodySubscriber(BodyResult.of(new byte[0]));
+            }
+
+            if (responseInfo.statusCode() == 101 || isStreamingContentType(headers.firstValue("content-type").orElse(null))) {
+                return new ImmediateBodySubscriber(BodyResult.fallback(FallbackReason.STREAMING_CONTENT));
+            }
+
+            return new BoundedBodySubscriber(maxBytes, timeout, scheduler);
         }
-        return out.toByteArray();
+
+        private static boolean isStreamingContentType(String contentType) {
+            if (contentType == null) {
+                return false;
+            }
+            int semicolon = contentType.indexOf(';');
+            String baseType = (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
+                    .trim()
+                    .toLowerCase(Locale.ROOT);
+            return STREAMING_CONTENT_TYPES.contains(baseType);
+        }
+    }
+
+    private static final class ImmediateBodySubscriber implements HttpResponse.BodySubscriber<BodyResult> {
+        private final CompletableFuture<BodyResult> body = new CompletableFuture<>();
+        private final BodyResult result;
+
+        private ImmediateBodySubscriber(BodyResult result) {
+            this.result = result;
+        }
+
+        @Override
+        public CompletionStage<BodyResult> getBody() {
+            return body;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            body.complete(result);
+            subscription.cancel();
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> item) {
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            body.completeExceptionally(throwable);
+        }
+
+        @Override
+        public void onComplete() {
+            body.complete(result);
+        }
+    }
+
+    private static final class BoundedBodySubscriber implements HttpResponse.BodySubscriber<BodyResult> {
+        private final CompletableFuture<BodyResult> body = new CompletableFuture<>();
+        private final ByteArrayOutputStream out;
+        private final int maxBytes;
+        private final Duration timeout;
+        private final ScheduledExecutorService scheduler;
+        private final AtomicBoolean finished = new AtomicBoolean(false);
+        private volatile Flow.Subscription subscription;
+        private volatile ScheduledFuture<?> timeoutTask;
+
+        private BoundedBodySubscriber(int maxBytes, Duration timeout, ScheduledExecutorService scheduler) {
+            this.maxBytes = maxBytes;
+            this.timeout = timeout;
+            this.scheduler = scheduler;
+            this.out = new ByteArrayOutputStream(Math.min(maxBytes, 8192));
+        }
+
+        @Override
+        public CompletionStage<BodyResult> getBody() {
+            return body;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            this.subscription = subscription;
+            if (finished.get()) {
+                subscription.cancel();
+                return;
+            }
+            if (timeout != null && !timeout.isZero() && !timeout.isNegative()) {
+                timeoutTask = scheduler.schedule(this::onTimeout, timeout.toNanos(), TimeUnit.NANOSECONDS);
+            }
+            if (finished.get()) {
+                subscription.cancel();
+                return;
+            }
+            subscription.request(1);
+        }
+
+        @Override
+        public void onNext(List<ByteBuffer> items) {
+            if (finished.get()) {
+                return;
+            }
+            long incomingBytes = 0;
+            for (ByteBuffer buffer : items) {
+                incomingBytes += buffer.remaining();
+            }
+            if (out.size() + incomingBytes > maxBytes) {
+                fail(new IOException("response body exceeded maxBodyBytes=" + maxBytes));
+                return;
+            }
+            for (ByteBuffer buffer : items) {
+                int remaining = buffer.remaining();
+                if (remaining == 0) {
+                    continue;
+                }
+                byte[] chunk = new byte[remaining];
+                buffer.get(chunk);
+                out.write(chunk, 0, remaining);
+            }
+            if (!finished.get()) {
+                Flow.Subscription current = subscription;
+                if (current != null) {
+                    current.request(1);
+                }
+            }
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            if (finished.compareAndSet(false, true)) {
+                cancelTimeout();
+                body.completeExceptionally(throwable);
+            }
+        }
+
+        @Override
+        public void onComplete() {
+            if (finished.compareAndSet(false, true)) {
+                cancelTimeout();
+                body.complete(BodyResult.of(out.toByteArray()));
+            }
+        }
+
+        private void onTimeout() {
+            fail(new HttpTimeoutException("timed out reading response body after " + timeout.toMillis() + " ms"));
+        }
+
+        private void fail(Throwable error) {
+            if (finished.compareAndSet(false, true)) {
+                cancelTimeout();
+                Flow.Subscription current = subscription;
+                if (current != null) {
+                    current.cancel();
+                }
+                body.completeExceptionally(error);
+            }
+        }
+
+        private void cancelTimeout() {
+            ScheduledFuture<?> task = timeoutTask;
+            if (task != null) {
+                task.cancel(false);
+            }
+        }
     }
 
     private static FullHttpResponse toNettyResponse(
