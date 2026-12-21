@@ -136,6 +136,17 @@ public class GeneratingKeyManagerTest {
     }
 
     @Test
+    public void testSingleCreationLongSniAvailable() throws UnknownHostException, CertificateParsingException {
+        String longHostname = "86aa0123456789abcdef0123456789abcdef0123456789abcdef0123456789a.us-east-1.prod.service.minerva.devices.a2z.com";
+        Assertions.assertEquals(110, longHostname.length());
+        SSLSocket socket = createMockSslSocket(longHostname, "138.68.124.96", 443);
+
+        String key = keyManager.chooseServerAlias("EC_EC", null, socket);
+        X509Certificate[] chain = keyManager.getCertificateChain(key);
+        assertChain(longHostname, longHostname.substring(0, 64), chain);
+    }
+
+    @Test
     public void testCaching() throws UnknownHostException, CertificateParsingException {
         List<String> hostnames = new ArrayList<>();
         List<String> ipAddresses = new ArrayList<>();
@@ -170,12 +181,16 @@ public class GeneratingKeyManagerTest {
     }
 
     private void assertChain(String hostname, X509Certificate[] chain) throws CertificateParsingException {
+        assertChain(hostname, hostname, chain);
+    }
+
+    private void assertChain(String hostname, String expectedCommonName, X509Certificate[] chain) throws CertificateParsingException {
         Assertions.assertNotNull(chain);
         Assertions.assertEquals(1, chain.length);
         Assertions.assertNotNull(chain[0]);
         Assertions.assertEquals(keyPair.getPublic(), chain[0].getPublicKey());
         Assertions.assertEquals(chain[0].getIssuerX500Principal(), eblockerCa.getCertificate().getSubjectX500Principal());
-        Assertions.assertEquals(new X500Principal("cn=" + hostname), chain[0].getSubjectX500Principal());
+        Assertions.assertEquals(new X500Principal("cn=" + expectedCommonName), chain[0].getSubjectX500Principal());
         Assertions.assertEquals(2, chain[0].getSubjectAlternativeNames().size());
         Assertions.assertTrue(chain[0].getSubjectAlternativeNames().contains(Arrays.asList(2, hostname)));
         Assertions.assertTrue(chain[0].getSubjectAlternativeNames().contains(Arrays.asList(2, DEFAULT_NAME)));

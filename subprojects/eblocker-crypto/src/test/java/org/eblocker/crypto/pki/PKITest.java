@@ -131,6 +131,35 @@ public class PKITest {
     }
 
     @Test
+    public void testSelfSignedCertificateRequestTruncatesLongCommonName() throws Exception {
+        String longName = "86aa0123456789abcdef0123456789abcdef0123456789abcdef0123456789a.us-east-1.prod.service.minerva.devices.a2z.com";
+        Assert.assertEquals(110, longName.length());
+
+        CertificateAndKey certificateAndKey = PKI.generateSelfSignedCertificateRequest(longName, 1024, Arrays.asList(longName));
+
+        X509Certificate certificate = certificateAndKey.getCertificate();
+        String commonName = PKI.getCN(certificate);
+        Assert.assertTrue(commonName.length() <= 64);
+        Assert.assertEquals(longName.substring(0, 64), commonName);
+        Assert.assertTrue(certificate.getSubjectAlternativeNames().contains(Arrays.asList(2, longName)));
+    }
+
+    @Test
+    public void testSelfSignedCertificateRequestTruncatesLongUnicodeCommonName() throws Exception {
+        String longName = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\ude00.example.com";
+        Assert.assertTrue(longName.length() > 64);
+
+        CertificateAndKey certificateAndKey = PKI.generateSelfSignedCertificateRequest(longName, 1024, Arrays.asList("unicode.example.com"));
+
+        X509Certificate certificate = certificateAndKey.getCertificate();
+        String commonName = PKI.getCN(certificate);
+        Assert.assertTrue(commonName.length() <= 64);
+        Assert.assertEquals(longName.substring(0, 63), commonName);
+        Assert.assertFalse(Character.isHighSurrogate(commonName.charAt(commonName.length() - 1)));
+        Assert.assertTrue(certificate.getSubjectAlternativeNames().contains(Arrays.asList(2, "unicode.example.com")));
+    }
+
+    @Test
     public void testGenerateSelfSignedDeviceCertificate() throws Exception {
         String name = "Device 1";
 

@@ -255,7 +255,9 @@ secrets:
   Jackson's `StreamReadConstraints.maxStringLength` so encrypted filter
   caches larger than 20 MB (EasyList/EasyPrivacy caches 43 MB/39 MB) load
   instead of failing with `StreamConstraintsException`; only
-  `eblocker-crypto-2.9.8.jar` is packaged.
+  `eblocker-crypto-2.9.8.jar` is packaged. The current vendored 2.9.8 source
+  also includes the PKI commonName truncation fix for SNI hostnames over 64
+  characters (see CHANGELOG 4.2.0); the verified image above predates it.
 * **APT source.** `/etc/apt/sources.list.d/eblocker-apt.list` contains
   `deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main`.
   The local CA `/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`

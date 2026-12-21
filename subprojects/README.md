@@ -9,7 +9,7 @@ because its generated EasyList files are the repository's tracked content.
 | Directory | Upstream repository | Branch | Imported commit | Notes |
 | --- | --- | --- | --- | --- |
 | `eblocker-lists/` | https://github.com/eblocker/eblocker-lists.git | develop | `89ccf20d12` | Filter/list package builder (EasyList, parental-control, malware, CAs, scriptlets). Generated `lists_src/` and `lists/` are build outputs and stay untracked; build with `tools/apt-server/refresh-eblocker-lists.sh`. Local Maven `settings.xml` with GitHub tokens excluded. |
-| `eblocker-crypto/` | https://github.com/eblocker/eblocker-crypto.git | develop | `fe4bb98844` | Local commit `fe4bb98` (version 2.9.8): `JSONCryptoHandler` maxStringLength fix for >20 MB encrypted caches + regression test. `settings.xml` excluded. |
+| `eblocker-crypto/` | https://github.com/eblocker/eblocker-crypto.git | develop | `fe4bb98844` | Local changes (version 2.9.8, baseline local commit `fe4bb98`): `JSONCryptoHandler` maxStringLength fix for >20 MB encrypted caches; `PKI.getSubjectDN` caps the CN at 64 characters for long SNI hostnames while SAN retains the full name; regression tests added. `settings.xml` excluded. |
 | `eblocker-top/` | https://github.com/eblocker/eblocker-top.git | develop | `dae741ad23` | Parent POM/dependency management. |
 | `eblocker-registration-api/` | https://github.com/eblocker/eblocker-registration-api.git | develop | `0a1eb8cae1` | Registration/license API library. `settings.xml` excluded. |
 | `eblocker-network-tools/` | https://github.com/eblocker/eblocker-network-tools.git | develop | `820a2000ca` | C tools (`arpread`/`arpwrite`, network helpers), Debian package source. |

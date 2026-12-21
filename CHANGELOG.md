@@ -699,6 +699,17 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Fixed
 
+- **HTTPS certificate generation for long hostnames (2026-12-21):**
+  `PKI.getSubjectDN` now caps the subject commonName at the RFC 5280
+  `ub-common-name` limit of 64 characters (BouncyCastle counts UTF-16 code
+  units; truncation avoids splitting surrogate pairs), while the SAN
+  extension retains the full hostname. This prevents
+  `IllegalArgumentException: commonName length ... exceeds RFC 5280
+  ub-common-name (64)` and TLS handshake failures for SNI names longer than
+  64 characters (observed on Raspberry Pi 4 for
+  `86aa...minerva.devices.a2z.com`); `eblocker-crypto` remains version
+  `2.9.8` with new regression tests in `PKITest` and
+  `GeneratingKeyManagerTest`.
 - **eBlocker updater non-interactive conffile handling (2026-12-21):**
   `eblocker-icapserver/src/main/package/bin/install-eblocker-updates.sh` now
   runs the real `apt-get -y dist-upgrade` with

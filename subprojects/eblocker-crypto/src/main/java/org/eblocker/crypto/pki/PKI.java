@@ -71,6 +71,7 @@ public class PKI {
 
     private static final String KEY_ALGORITHM = "RSA";
     private static final String CERT_SIGN_ALOGORITHM = "SHA256withRSA";
+    private static final int MAX_COMMON_NAME_LENGTH = 64;
 
     static {
         Security.addProvider(new BouncyCastleProvider());
@@ -583,9 +584,20 @@ public class PKI {
         //x500NameBuilder.addRDN(BCStyle.L, "Hamburg");
         //x500NameBuilder.addRDN(BCStyle.ST, "Hamburg");
         //x500NameBuilder.addRDN(BCStyle.EmailAddress, "info@eblocker.com");
-        x500NameBuilder.addRDN(BCStyle.CN, name);
+        x500NameBuilder.addRDN(BCStyle.CN, limitCommonNameLength(name));
 
         return x500NameBuilder.build();
+    }
+
+    private static String limitCommonNameLength(String name) {
+        if (name == null || name.length() <= MAX_COMMON_NAME_LENGTH) {
+            return name;
+        }
+        int end = MAX_COMMON_NAME_LENGTH;
+        if (Character.isHighSurrogate(name.charAt(end - 1))) {
+            end--;
+        }
+        return name.substring(0, end);
     }
 
     private static BigInteger generateSerialNumber() {

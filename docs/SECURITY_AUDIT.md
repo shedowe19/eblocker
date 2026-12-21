@@ -5,6 +5,12 @@ of the eBlocker backend/UI baseline (4.1.2) and their implementation status
 in the `modernization/phase-1` tree (inspected 2026-12-18). It intentionally
 contains **no secret values**.
 
+> **Post-audit fix (2026-12-21):** `PKI.getSubjectDN` now caps the certificate
+> subject CN at the RFC 5280 limit of 64 characters while the SAN extension
+> retains the full hostname, preventing TLS handshake failures for SNI names
+> longer than 64 characters (regression tests in `PKITest` and
+> `GeneratingKeyManagerTest`; see CHANGELOG 4.2.0).
+
 Status vocabulary:
 
 * **Fixed (branch)** — code/configuration change is present in this checkout;

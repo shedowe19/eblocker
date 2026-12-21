@@ -16,7 +16,8 @@ evidence. It is hosted as the private GitHub repository
                            .github/workflows/, ...)
 subprojects/               former sibling repositories (source snapshots):
   eblocker-lists/          filter/list package builder
-  eblocker-crypto/         crypto library (local 2.9.8 cache fix, commit fe4bb98)
+  eblocker-crypto/         crypto library (local 2.9.8 cache + long-CN fixes,
+                           baseline commit fe4bb98)
   eblocker-top/            parent POM
   eblocker-registration-api/
   eblocker-network-tools/

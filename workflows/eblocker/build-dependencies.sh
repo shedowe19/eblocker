@@ -6,7 +6,7 @@
 # Order matters:
 #   1. eblocker-top              parent POM (2.4.20)
 #   2. netty-icap                ICAP codec (2.1.5)
-#   3. eblocker-crypto           crypto library (2.9.8, local cache fix)
+#   3. eblocker-crypto           crypto library (2.9.8, local cache + long-CN fixes)
 #   4. eblocker-registration-api license/registration API (2.7.9)
 #
 # After these are installed, the root reactor (4.2.0) and the lists builder
