@@ -2669,24 +2669,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.3.0: Sicheres DNS, moderne Filter-Engine und HTTP/2-TLS-Forwarder",
+                "INTRO": "eBlockerOS 4.3.1: DoH-/DoT-Blockierung und bessere DNS-Diagnose",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Sicheres DNS:</strong> DNSSEC-Validierung sowie DoT- und DoH-Upstreams mit unabhängigen Serverlisten; CoreDNS 0.9-7 nutzt Unbound mit Root-Trust-Anchor.",
-                    "LI_2": "<strong>Moderne Filter:</strong> EasyList-, uBO- und AdGuard-Regeln für Netzwerk-, Cosmetic- und Scriptlet-Filter; Pi-hole-/AdGuard-Domainlisten (Dnsmasq, Unbound, RPZ, REGEX, AUTO, !#include) und $removeparam.",
-                    "LI_3": "<strong>HTTPS und UI:</strong> uTLS/HTTP2-Upstream-TLS-Forwarder mit Chrome-Fingerprint und neue Vue-3-Oberflächen für DNS-Sicherheit und Listenformate."
+                    "LI_1": "<strong>DoH/DoT-Schutz:</strong> Firefox-DoH-Canary use-application-dns.net liefert NXDOMAIN, 26 bekannte DoH/DoT-Provider-Domains werden blockiert und DoT/DoQ-Port 853 wird für Clients gesperrt; eBlocker-Secure-DNS-Upstreams bleiben unberührt.",
+                    "LI_2": "<strong>DNS-Diagnose:</strong> Der Dashboard-Funktionstest erklärt bei rotem DNS-Firewall-Test Cache, Browser-„Sichere DNS“/DoH, DoT/Private DNS und VPN und klappt die Erklärung automatisch auf; die DNS-Statusseite zeigt einen Hinweis.",
+                    "LI_3": "<strong>CoreDNS 0.9-7:</strong> neue Canary-/DoH-Block-Konfiguration; DNSSEC/DoT/DoH und alle 4.3.0-Features bleiben erhalten."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.3.0",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.3.1",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.3.0"
+                "TITLE": "eBlockerOS Release 4.3.1"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.3.0",
+            "MENU_LABEL": "Neu in eBlockerOS 4.3.1",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.3.0"
+                "TITLE": "Neues eBlockerOS Release 4.3.1"
             }
         },
         "SSL": {

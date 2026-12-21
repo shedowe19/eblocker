@@ -38,6 +38,15 @@ No unreleased changes.
   expands the explanation automatically. The DNS Firewall settings page
   notes UDP/53 redirection, port 853 blocking, Firefox's automatic canary
   handling and the manual Chrome/Edge Secure DNS opt-out.
+- **UI release/splash message on eBlockerOS 4.3.1 (2026-12-21):** updated the
+  settings splash screen (card/toolbar/menu, DE/EN), intro and three
+  highlights (DoH/DoT protection with Firefox DoH canary, 26 provider domains
+  and port 853 blocking, DNS diagnostics for cache/Secure DNS/DoT/Private
+  DNS/VPN, CoreDNS 0.9-7 canary/DoH blocking with DNSSEC/DoT/DoH and all
+  4.3.0 features) plus the controlbar message-center release-notes content
+  and both release-notes links to GitHub release
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.3.1`; UI test
+  expectations updated accordingly.
 
 ## [4.3.0] - 2026-12-21
 
