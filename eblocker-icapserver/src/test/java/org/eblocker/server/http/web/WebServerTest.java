@@ -250,6 +250,45 @@ public class WebServerTest {
     }
 
     @Test
+    public void defaultMaxContentSizeAllowsSettingsBackupsUpToOneMegabyte() throws Exception {
+        WebServer uploadServer = new WebServer(JsonHttpSerializer.standard()).noCompression();
+        uploadServer.uri("/api/echo", new TestController())
+                .action("echo", io.netty.handler.codec.http.HttpMethod.POST)
+                .name("test.upload.echo");
+        WebServer.BoundConnector connector = uploadServer.bind(0);
+        try {
+            int port = connector.getLocalPort();
+            String backup26Kb = jsonBodyOfSize(26 * 1024);
+            HttpResult small = sendTo(port, "http", "POST", "/api/echo", backup26Kb,
+                    Map.of("Content-Type", "application/json"));
+            assertEquals(200, small.status);
+
+            String backup1Mb = jsonBodyOfSize(1024 * 1024);
+            HttpResult boundary = sendTo(port, "http", "POST", "/api/echo", backup1Mb,
+                    Map.of("Content-Type", "application/json"));
+            assertEquals(200, boundary.status);
+
+            String tooLarge = jsonBodyOfSize(1024 * 1024 + 1);
+            try {
+                HttpResult rejected = sendTo(port, "http", "POST", "/api/echo", tooLarge,
+                        Map.of("Content-Type", "application/json"));
+                assertEquals(413, rejected.status);
+            } catch (IOException e) {
+                // An oversized request may be rejected while the client is still sending the body.
+            }
+        } finally {
+            connector.close();
+            uploadServer.shutdown();
+        }
+    }
+
+    private static String jsonBodyOfSize(int totalBytes) {
+        String prefix = "{\"name\":\"";
+        String suffix = "\"}";
+        return prefix + "x".repeat(totalBytes - prefix.length() - suffix.length()) + suffix;
+    }
+
+    @Test
     public void unresolvableUrlWithoutCatchAllReturns404() throws Exception {
         WebServer smallServer = new WebServer();
         smallServer.uri("/known", new SimpleController())
