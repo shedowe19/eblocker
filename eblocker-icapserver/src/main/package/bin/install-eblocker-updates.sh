@@ -53,8 +53,12 @@ if [ $? -ne 1 ]; then
     exit 1
 fi
 
-# Perform the upgrade
-apt-get -y dist-upgrade || {
+# Perform the upgrade. There is no terminal: never prompt for conffiles
+# (e.g. initramfs.conf during base-OS upgrades); keep the existing config.
+apt-get -y \
+    -o Dpkg::Options::=--force-confdef \
+    -o Dpkg::Options::=--force-confold \
+    dist-upgrade || {
     echo "$ERROR_TAG: Could not run apt-get dist-upgrade" >&2
     exit 1
 }

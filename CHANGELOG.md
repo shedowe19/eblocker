@@ -655,6 +655,18 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Fixed
 
+- **eBlocker updater non-interactive conffile handling (2026-12-21):**
+  `eblocker-icapserver/src/main/package/bin/install-eblocker-updates.sh` now
+  runs the real `apt-get -y dist-upgrade` with
+  `-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold`
+  (same options as the image builds and `recover-eblocker-updates.sh`),
+  preventing an aborted unattended base-OS update at a dpkg conffile prompt
+  (observed on the Pi 4 with 209 base updates at `initramfs.conf`). The guard
+  refusing removal of `eblocker-icapserver`/`eblocker-ui` remains before the
+  upgrade; `updates-check.sh` (`--just-print`) and `updates-download.sh`
+  (`--download-only`) do not unpack/configure and are unchanged. Regression
+  test: `tests/updater/test-install-eblocker-updates.sh`; documented in
+  `docs/RUNBOOK.md`.
 - **Upstream issue/PR backlog and UI HTML rendering (2026-12-20, build
   `4.1.2.20261220045224`):**
   - Custom-list hardening (PRs #471–#476): EasyList option/empty/wildcard

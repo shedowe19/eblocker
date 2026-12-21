@@ -3,6 +3,9 @@
 Scripts are kept next to the evidence they produced and copied here for
 convenience:
 
+* `updater/` — `test-install-eblocker-updates.sh` static regression test for
+  the non-interactive updater `dist-upgrade` conffile options and the
+  `eblocker-icapserver`/`eblocker-ui` removal guard.
 * `proxmox-vm-106/` — Playwright/Chromium UI suites (`ui-nav2.mjs`,
   `ui-functional.mjs`, `ui-controlbar-pause.mjs`, `ui-update-install.mjs`,
   `ui-update-check-final.mjs`, `ui-lists-update.mjs`) and API backup checks

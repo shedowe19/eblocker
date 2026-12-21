@@ -239,9 +239,15 @@ access-controlled.
     (`apt-get -y update && apt-get -y --download-only dist-upgrade`).
   * install: `updates-start` → `systemctl start eblocker-updater.service`
     → `install-eblocker-updates.sh` (`apt-get -y update`, refuses removal of
-    `eblocker-icapserver`/`eblocker-ui`, `apt-get -y dist-upgrade`, `apt-get clean`,
-    `sync`). On success, `OnSuccess=eblocker-reboot.service` reboots if
-    `/run/reboot-required` exists.
+    `eblocker-icapserver`/`eblocker-ui`, then `apt-get -y` with
+    `-o Dpkg::Options::=--force-confdef` and
+    `-o Dpkg::Options::=--force-confold` for `dist-upgrade`, `apt-get clean`,
+    `sync`). The non-interactive conffile options keep existing configuration
+    files and prevent dpkg prompts (for example `initramfs.conf` during
+    base-OS upgrades); `--just-print` in `updates-check.sh` and
+    `--download-only` in `updates-download.sh` do not unpack/configure
+    packages and are unaffected. On success, `OnSuccess=eblocker-reboot.service`
+    reboots if `/run/reboot-required` exists.
   * repo: default local mode uses the self-hosted signed APT repository
     (`tools/apt-server/`, `http://10.0.2.2:18090/eblocker` in dev/test;
     `docs/APT_SERVER.md`) without a license client certificate; cloud opt-in
@@ -275,8 +281,14 @@ apt-get -s dist-upgrade | head -50
 Common causes: network/DNS failure, apt repository/signature problem (or in
 cloud opt-in mode, license cert/key permissions or revoked license), dpkg
 interrupted state, disk full
-(`df -h`), or an update that would remove a core package (blocked by the
-update script). Do not delete `/var/lib/dpkg` state.
+(`df -h`), an update that would remove a core package (blocked by the
+update script), or a dpkg conffile prompt that aborted an unattended base-OS
+upgrade (for example `initramfs.conf`; the updater now runs `dist-upgrade`
+with `-o Dpkg::Options::=--force-confdef` and
+`-o Dpkg::Options::=--force-confold`, keeping existing config). Check
+`/var/log/apt/term.log` and `/var/log/dpkg.log`; if an older device aborted
+mid-upgrade, run the recovery (`dpkg --force-confold --force-confdef
+--configure -a`) described below. Do not delete `/var/lib/dpkg` state.
 
 ### Update recovery
 
