@@ -127,27 +127,30 @@ key must never be placed in the repository, documentation, logs, or chat output.
 ### Package set and APT version metadata
 
 The documented snapshot publishes all twelve packages from release `v4.2.0`
-(build `4.2.0.20261221091835`, lists `3.1.0~daily+20261221033125`; the live
-source directory `/var/lib/eblocker-vm/debs` is updated by the GitHub release
-sync and matches `/var/lib/eblocker-vm/debs/SHA256SUMS`):
+(final app build `4.2.0.20261221103325` with the Splash-/Release-Notes-Update
+`b1508685`, lists `3.1.0~daily+20261221033125`; the live source directory
+`/var/lib/eblocker-vm/debs` is updated by the GitHub release sync and matches
+`/var/lib/eblocker-vm/debs/SHA256SUMS`):
 
 | Package | APT version | Architecture | SHA-256 (matches `SHA256SUMS`) |
 | --- | --- | --- | --- |
-| `eblocker-baseconfig` | `4.2.0.20261221091835` | `all` | `ee5f15024e3fe7f7140bb1be871efefa8179285c60cc941d0c86121be297e3b2` |
-| `eblocker-certificate-validator` | `4.2.0.20261221091835` | `all` | `1349f5e50f76cc0f4c93e4a684cff625ea7ee5876530d1952b063d71107e673b` |
+| `eblocker-baseconfig` | `4.2.0.20261221103325` | `all` | `c73ab0202e542e9eb10dded7325390acb49f59289a2947fa9283b34b6f35cce7` |
+| `eblocker-certificate-validator` | `4.2.0.20261221103325` | `all` | `9c7ac89d9573b8422d239d0abbf074b93fa86489936ba7a4906734882ad69c03` |
 | `eblocker-coredns` | `0.9-4` | `amd64` | `83ac2670a13ec8e2e89990cd6f264d04b930375935d0f17d9fa24f0e71f7c974` |
 | `eblocker-coredns` | `0.9-4` | `arm64` | `316dae34720a9d9c56936894b64ff638922f2c07ba11e2b84dd9e233f135ee58` |
-| `eblocker-icapserver` | `4.2.0.20261221091835` | `all` | `6b01f6313fb5b753ff049cbe1ce63912d46f6305cea4db8d159e411d8ce1133c` |
+| `eblocker-icapserver` | `4.2.0.20261221103325` | `all` | `6717510f57e37da21b120e5c2835a4a8101dd2b7e6fcf4bd2a38dad30b5d6041` |
 | `eblocker-lists` | `3.1.0~daily+20261221033125` | `all` | `271059aaf14bfefa56a7acd2c50dc35157606da3467f7d1f8b851f87773752f0` |
 | `eblocker-network-tools` | `2.4.4` | `amd64` | `b1b7054c715df5bf8061fc428ddc25072b8a5be21cfcc75233cbecf6601d5899` |
 | `eblocker-network-tools` | `2.4.4` | `arm64` | `338e54ca6f7ce457a0a9d45418d1aae6300d0bf5bc876de683f09f470fbaf83d` |
 | `eblocker-squid` | `7.2-2` | `amd64` | `ec2fb20215cdbbaabcb6e993e137366d4f841881c2cc11801eaf3284a54be463` |
 | `eblocker-squid` | `7.2-2` | `arm64` | `f51eb547b04aca5a454ab870bc49683383c0dd51a1e72218174d0e372776f484` |
 | `eblocker-squid-common` | `7.2-2` | `all` | `c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7` |
-| `eblocker-ui` | `4.2.0.20261221091835` | `all` | `d1a909187714e64b1672af62b7c75016b78fdc645a6465333bae84ab1ffe76e9` |
+| `eblocker-ui` | `4.2.0.20261221103325` | `all` | `6344881aa69964143cb71c3b20c0b09cc16875ad2186cd2c3167a4808b4ccd02` |
 
 The previous snapshot (`v4.1.2`, build `4.1.2.20261221033032`) is superseded
-and retained only in the historical release-sync section below.
+and retained only in the historical release-sync section below; the earlier
+`v4.2.0` build `4.2.0.20261221091835` was replaced by the final `103325`
+build after the Splash-/Release-Notes update.
 
 **Build-qualified package version (resolved):** Previously the jdeb control files
 said `Version: 4.1.2` while filenames carried the build timestamp, and `publish.sh`
@@ -156,11 +159,11 @@ packaging source: `eblocker-parent` defines `build.timestamp=${maven.build.times
 all four control templates use `Version: [[version]].[[build.timestamp]]`, and jdeb
 substitutes the same reactor timestamp used in the `.deb` filenames. A clean build now
 produces `dpkg-deb -f <deb> Version` == filename version == `4.2.0.<timestamp>`
-(`4.2.0.20261221091835` for the latest build) for all four application packages.
+(`4.2.0.20261221103325` for the final build) for all four application packages.
 `publish.sh` no longer rewrites versions: it validates every staged `.deb` so control
 `Package`/`Version` match the filename, and fails on mismatch. The
 `eblocker-icapserver` dependency remains `eblocker-certificate-validator (>= 1.10)`,
-which is satisfied by `4.2.0.20261221091835` (`4.2.0... > 1.10`). APT, `dpkg` and
+which is satisfied by `4.2.0.20261221103325` (`4.2.0... > 1.10`). APT, `dpkg` and
 filenames now agree, and installed package versions are build-qualified.
 
 ### Multiarch and ARM64 packages
@@ -1022,29 +1025,30 @@ Security properties:
   index with all 9 eBlocker packages installed == candidate (evidence:
   `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`).
 
-## Release v4.2.0 / GitHub release sync — build 4.2.0.20261221091835 (2026-12-21)
+## Release v4.2.0 / GitHub release sync — build 4.2.0.20261221103325 (2026-12-21)
 
 - **GitHub release `v4.2.0` (latest):** tag `v4.2.0` resolves to source commit
-  `0c852d6f`; the release carries 12 `.deb` assets + `SHA256SUMS` (6
-  `Architecture: all` packages: app/UI/baseconfig/certificate-validator
-  `4.2.0.20261221091835`, `eblocker-lists` `3.1.0~daily+20261221033125`,
-  `eblocker-squid-common` `7.2-2`; plus `amd64`+`arm64` each for
-  `eblocker-coredns` `0.9-4`, `eblocker-network-tools` `2.4.4` and
-  `eblocker-squid` `7.2-2`).
+  `0c852d6f`; the release assets were replaced with 12 `.deb` files for the
+  final app build `4.2.0.20261221103325` (Splash-/Release-Notes update
+  `b1508685`) + `SHA256SUMS`: 6 `Architecture: all` packages (app/UI/
+  baseconfig/certificate-validator `4.2.0.20261221103325`, `eblocker-lists`
+  `3.1.0~daily+20261221033125`, `eblocker-squid-common` `7.2-2`; plus
+  `amd64`+`arm64` each for `eblocker-coredns` `0.9-4`,
+  `eblocker-network-tools` `2.4.4` and `eblocker-squid` `7.2-2`).
 - **Multiarch sync:** `tools/apt-server/sync-github-releases.sh` and
   `publish.sh` updated `/var/lib/eblocker-vm/debs` (12 `.deb` files +
   `SHA256SUMS`, hashes match release assets) and `/var/lib/eblocker-apt/repo`;
   `binary-amd64` and `binary-arm64` indexes contain 9 packages each (6 `all` +
-  3 native), `Release` declares `Architectures: amd64 arm64`, and `InRelease`/
-  `Release.gpg` verify with `gpgv`.
+  3 native, app version `4.2.0.20261221103325`), `Release` declares
+  `Architectures: amd64 arm64`, and `InRelease`/`Release.gpg` verify with
+  `gpgv`.
 - **TLS/verification:** local CA (`https://10.0.17.138/eblocker`) and ZeroSSL
   (`https://apt-eblocker.clawsucht.eu` via `--resolve` and public) returned
-  HTTP 200 / `verify=0` (fresh-overlay evidence:
+  HTTP 200 / `verify=0` (fresh-overlay evidence for build `091835`:
   `/var/lib/eblocker-vm/evidence/new-build-4.2.0.20261221091835/fresh-overlay/REPORT.md`).
-  Fresh-overlay guest `apt-get update` exited 0 with all 9 packages
-  installed == candidate and an empty `dist-upgrade` simulation; the Pi 4 UI
-  updater installed the four app packages from the HTTPS APT repository with
-  an empty errors log (evidence:
-  `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221091835/REPORT.md`).
+  The Pi 4 UI updater installed the four app packages from the HTTPS APT
+  repository with an empty errors log (evidence:
+  `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221103325/REPORT.md`).
 - **CI:** GitHub Actions `Verify` runs `50755170994` (`4a39bf9b`),
-  `50768383300` (`0c852d6f`) and `50773706677` (`b27e250b`) are green.
+  `50768383300` (`0c852d6f`), `50773706677` (`b27e250b`) and `50781302841`
+  (`b1508685`) are green.

@@ -112,42 +112,51 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 ## Current release state
 
 * **Release:** `v4.2.0` (GitHub release latest; tag `v4.2.0` on source commit
-  `0c852d6f`) with 12 `.deb` assets + `SHA256SUMS`. GitHub Actions `Verify`
-  runs `50755170994` (`4a39bf9b`), `50768383300` (`0c852d6f`) and
-  `50773706677` (`b27e250b`) are green. Signed multiarch APT repository
-  synchronized (`binary-amd64` + `binary-arm64`, 9 packages each; local CA
-  and ZeroSSL 200/`verify=0`).
+  `0c852d6f`); release assets replaced with 12 `.deb` files for the final app
+  build `4.2.0.20261221103325` (Splash-/Release-Notes update `b1508685`) +
+  `SHA256SUMS`. GitHub Actions `Verify` runs `50755170994` (`4a39bf9b`),
+  `50768383300` (`0c852d6f`), `50773706677` (`b27e250b`) and `50781302841`
+  (`b1508685`) are green. Signed multiarch APT repository synchronized
+  (`binary-amd64` + `binary-arm64`, 9 packages each, app version
+  `4.2.0.20261221103325`).
 * **Project version:** `4.2.0` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
   `eblocker-icapserver:4.2.0`).
-* **Packages (build `4.2.0.20261221091835`):** app packages
+* **Packages (final build `4.2.0.20261221103325`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver`, `eblocker-ui` `4.2.0.20261221091835` (`all`);
+  `eblocker-icapserver`, `eblocker-ui` `4.2.0.20261221103325` (`all`;
+  `eblocker-ui` includes the Splash-/Release-Notes 4.2.0 strings/links);
   `eblocker-lists 3.1.0~daily+20261221033125` (`all`); `eblocker-coredns
   0.9-4` (amd64/arm64), `eblocker-network-tools 2.4.4` (amd64/arm64),
   `eblocker-squid 7.2-2` (amd64/arm64), `eblocker-squid-common 7.2-2`
   (`all`). `eblocker-crypto` remains local `2.9.8` (JSON crypto cache fix and
   long-CN CN≤64/SAN-full fix); updater conffile fix in `eblocker-icapserver`.
-* **Images:** VM
-  `eblocker-vm-4.2.0.20261221091835-amd64.{qcow2,vdi,vmdk}` (fresh-overlay
-  verification **PASS**: 21/21 first boot, 20/20 post-reboot, E2E 21/21,
+* **Images:** final VM
+  `eblocker-vm-4.2.0.20261221103325-amd64.{qcow2,vdi,vmdk}` and Raspberry Pi
+  `eblocker-rpi-4.2.0.20261221103325-arm64.img.xz` (Root-SSH mode,
+  USB-Ethernet `eth0`; build/chroot/SSH-login test PASS, no hardware boot of
+  the 103325 image itself; evidence directory
+  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325/`). The
+  fresh-overlay **PASS** (21/21 first boot, 20/20 post-reboot, E2E 21/21,
   navigation 38/38, blocked 12/12, real reboot; evidence
   `/var/lib/eblocker-vm/evidence/new-build-4.2.0.20261221091835/fresh-overlay/REPORT.md`)
-  and Raspberry Pi
-  `eblocker-rpi-4.2.0.20261221091835-arm64.img.xz` (Root-SSH mode,
-  USB-Ethernet `eth0`; build/chroot/SSH-login test PASS, no hardware boot of
-  the 4.2.0 image itself; evidence
-  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835/REPORT.md`).
-  Checksums (4 lines) are in `artifacts/SHA256SUMS`; old `4.1.2` VM/RPi images
-  were removed. Pi 4 hardware: earlier boot of `4.1.2.20261221033032` passed
-  47/47, then updated via UI updater from `4.1.2.20261221075437` to
-  `4.2.0.20261221091835` with **20/20** checks PASS including the live
-  long-CN HTTPS test (evidence
-  `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221091835/REPORT.md`).
+  applied to build `4.2.0.20261221091835`; build `103325` changes only
+  Splash-/Release-Notes locales/tests (UI) and was verified on Pi 4
+  (**23/23** checks incl. Splash/Release-Notes DE/EN) plus UI tests/Verify;
+  the new VM image `103325` was built and `qemu-img check`-verified, not
+  re-run through a complete fresh-overlay test. Checksums (4 lines) are in
+  `artifacts/SHA256SUMS`; old `091835` and `4.1.2` VM/RPi images were removed;
+  the Tryout VM was switched to `103325`. Pi 4 hardware: earlier boot of
+  `4.1.2.20261221033032` passed 47/47, updated from
+  `4.1.2.20261221075437` to `4.2.0.20261221091835` (20/20, live long-CN
+  HTTPS), then via UI updater `091835 -> 103325` (**23/23**, Splash/Release-
+  Notes DE/EN; evidence
+  `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221103325/REPORT.md`).
 * **Included fixes:** version bump `8df49b4f`; updater conffile fix `4a39bf9b`;
   long-CN fix `0c852d6f` (`PKI.getSubjectDN` CN ≤ 64, SAN full); image build
   fixes `b27e250b` (RPi `update_initramfs=no`/restore, VM stop
-  `icapserver`/`certvalidator` before secret deletion).
+  `icapserver`/`certvalidator` before secret deletion); Splash-/Release-Notes
+  update `b1508685` (eBlockerOS 4.2.0 DE/EN, GitHub release link).
 * **Proxmox VM 106:** `eblocker-vm` on `intern1`, `10.0.17.90/24`, gw
   `10.0.17.254`; HTTPS/SSL enabled; APT `https://10.0.17.138/eblocker`;
   automatic updates 02:30–04:30; GitHub release sync cron every 15 minutes
@@ -175,15 +184,15 @@ EBLOCKER_EXTERNAL_PACKAGES="coredns network-tools squid" \
 sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-sync-cron.sh
 
 # 6) build the VM image (requires root, KVM, running eblocker-apt-server)
-EBLOCKER_EXPECTED_VERSION=4.2.0.20261221091835 TMPDIR=/var/lib/eblocker-vm/tmp \
+EBLOCKER_EXPECTED_VERSION=4.2.0.20261221103325 TMPDIR=/var/lib/eblocker-vm/tmp \
   EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh
 
 # 7) build the Raspberry Pi ARM64 image (requires root, qemu-aarch64 binfmt,
 #    arm64-native packages and the multiarch APT index; see docs/RASPBERRY_PI_IMAGE.md)
 sudo tools/rpi/build-rpi-image.sh --check
-sudo EBLOCKER_EXPECTED_VERSION=4.2.0.20261221091835 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835 \
+sudo EBLOCKER_EXPECTED_VERSION=4.2.0.20261221103325 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325 \
   tools/rpi/build-rpi-image.sh
 
 # 8) Proxmox deployment/test scripts

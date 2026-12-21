@@ -7,17 +7,18 @@ Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
 Status: **final image built and verified (2026-12-21)** for release `v4.2.0`,
-build `4.2.0.20261221091835` (Root-SSH mode).
+final app build `4.2.0.20261221103325` (Root-SSH mode, includes the
+Splash-/Release-Notes update `b1508685`).
 
-* **Image:** `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.2.0.20261221091835-arm64.img.xz`
-  (`1,034,918,956` bytes / 987.0 MiB), SHA-256
-  `ed6025e3c630f44e96f81af695011453f3f89a9266337138d8a69cc14bc1d037`;
+* **Image:** `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.2.0.20261221103325-arm64.img.xz`
+  (`1,047,816,224` bytes / 999.3 MiB), SHA-256
+  `bc76e37136e9e461ecf025411dc476539e18e9aba4d24a3f7eac6e855e027d67`;
   `SHA256SUMS` in the same directory (`sha256sum -c` OK).
 * **Base:** Raspberry Pi OS Lite 64-bit Bookworm 2025-05-13, unchanged
   (`443,120,736` bytes, SHA-256
   `62d025b9bc7ca0e1facfec74ae56ac13978b6745c58177f081d39fbb8041ed45`).
 * **Packages:** 9 eBlocker packages — application/UI/baseconfig/certificate
-  validator `4.2.0.20261221091835` (`all`), `eblocker-lists`
+  validator `4.2.0.20261221103325` (`all`), `eblocker-lists`
   `3.1.0~daily+20261221033125` (`all`), `eblocker-squid-common` `7.2-2`
   (`all`), `eblocker-squid` `7.2-2` (`arm64`), `eblocker-coredns` `0.9-4`
   (`arm64`), `eblocker-network-tools` `2.4.4` (`arm64`); no `amd64` package.
@@ -28,29 +29,34 @@ build `4.2.0.20261221091835` (Root-SSH mode).
   22, `ssh.service` enabled, `ssh.socket` disabled,
   `eblocker-firstboot-sshkeys.service` enabled, no host keys baked into the
   image. Real SSH login test succeeded in a throwaway qemu-user chroot copy
-  (correct password → login OK, wrong password → rejected). The new 4.2.0
-  image itself was **not** booted on Pi hardware; the Pi 4 hardware boot used
-  the `4.1.2.20261221033032` image (which also had Root-SSH enabled) and was
-  subsequently updated to 4.2.0 (see hardware section below).
+  (correct password → login OK, wrong password → rejected). The new 103325
+  image itself was **not** booted on Pi hardware; Pi 4 hardware was booted
+  with `4.1.2.20261221033032`, updated to `4.2.0.20261221091835` (20/20 +
+  Long-CN live), then updated to `4.2.0.20261221103325` (23/23 incl.
+  Splash/Release-Notes DE/EN; see hardware section below).
 * **USB Ethernet:** `firmware-realtek` with `rtl8153a-2.fw`, kernel modules
   `r8152`, `cdc_ether`, `cdc_ncm`, `ax88179_178a`, `asix` and `rndis_host`
   present for both kernels, no blacklists, `/usr/lib/eblocker/eblocker-usb-ethernet`
   + enabled `eblocker-usb-ethernet.service` (USB NIC becomes `eth0` at boot,
   onboard NIC becomes `eth1`, Pi Zero automatic; see hotplug limits below).
-  Verified statically in the 4.2.0 image and on Raspberry Pi 4 hardware
-  (booted `4.1.2.20261221033032`, then updated to 4.2.0) with a Realtek
-  `r8152` USB 2.5GbE adapter: adapter became `eth0` (`192.168.50.131/24`),
-  onboard `bcmgenet` became `eth1` (down), service active.
+  Verified statically in the 103325 image and on Raspberry Pi 4 hardware
+  (booted `4.1.2.20261221033032`, updated through `091835` to `103325`) with
+  a Realtek `r8152` USB 2.5GbE adapter: adapter became `eth0`
+  (`192.168.50.131/24`), onboard `bcmgenet` became `eth1` (down), service
+  active after the 103325 update.
 * **Verification:** software/offline 0 errors; `e2fsck`/`fsck.vfat`/`xz -t`/
   `sha256sum` OK; APT in the throwaway chroot: 9 eBlocker packages installed
   == candidate, 209 base OS updates available (0 eBlocker updates) but not
-  applied; throwaway chroot SSH root login test passed. The Pi 4 hardware
-  device was updated from `4.1.2.20261221075437` to `4.2.0.20261221091835`
-  via the UI updater: **20/20 checks PASS** including the live long-CN HTTPS
-  test; **no hardware boot of the new 4.2.0 image itself** was performed.
+  applied; SSH login test in the build/chroot passed. Pi 4 hardware:
+  `4.1.2.20261221075437 -> 4.2.0.20261221091835` passed **20/20** checks
+  including live long-CN; `4.2.0.20261221091835 -> 4.2.0.20261221103325`
+  passed **23/23** checks including Splash/Release-Notes DE/EN; **no
+  hardware boot of the new 103325 image file** was performed.
 * **Evidence:** build/chroot/SSH-login
-  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835/REPORT.md`;
-  Pi 4 update/long-CN `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221091835/REPORT.md`;
+  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325/`;
+  Pi 4 update/Splash `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221103325/REPORT.md`;
+  historical Pi 4 update/Long-CN
+  `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221091835/REPORT.md`;
   historical Pi 4 boot of `4.1.2.20261221033032`
   `/var/lib/eblocker-vm/evidence/pi4-4.1.2.20261221033032/REPORT.md`.
 
@@ -98,11 +104,11 @@ The build needs nine eBlocker packages, split by architecture:
 
 The four application packages must share one coherent build-qualified version
 (`4.2.0.<14-digit timestamp>`; current final image is
-`4.2.0.20261221091835`, the historical baseline was
-`4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the
-script selects the newest coherent set and fails if the four versions differ;
-set `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example
-`4.2.0.20261221091835`).
+`4.2.0.20261221103325`, previous was `4.2.0.20261221091835`, the historical
+baseline was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty,
+the script selects the newest coherent set and fails if the four versions
+differ; set `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example
+`4.2.0.20261221103325`).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
 `/var/lib/eblocker-vm/rpi-build/debs`):
@@ -160,8 +166,8 @@ Examples (run from the repository root):
 sudo tools/rpi/build-rpi-image.sh --check
 
 # Real build once all arm64 packages and the multiarch APT index are available
-sudo EBLOCKER_EXPECTED_VERSION=4.2.0.20261221091835 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835 \
+sudo EBLOCKER_EXPECTED_VERSION=4.2.0.20261221103325 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325 \
   tools/rpi/build-rpi-image.sh
 
 # Optional intermediate test before the final APT index is published
@@ -451,21 +457,23 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
-* **Hardware coverage:** the 4.2.0 image passed build-time/offline checks
-  (`e2fsck -f -n`, `fsck.vfat -vn`, `xz -t`, `sha256sum -c`, throwaway qemu-user
-  chroot SSH login test); **no hardware boot of the new 4.2.0 image itself**
-  was performed yet. The earlier `4.1.2.20261221033032` image was booted on a
-  **Raspberry Pi 4 Model B Rev. 1.4** (8 GB, arm64, kernel
-  `6.12.25+rpt-rpi-v8`): **47/47 target checks PASS** (real boot/reboot, USB
-  Ethernet `eth0` swap, root SSH password login with first-boot host keys,
-  HTTPS/SSL, UI/E2E, ICAP filter matrix, backup v7 and APT); that device was
-  then updated via the UI updater from `4.1.2.20261221075437` to
-  `4.2.0.20261221091835` and passed **20/20 checks** including the live
-  long-CN HTTPS test (E2E 20/1/0, navigation 38/38, USB `eth0` r8152, SSL and
-  Root-SSH active). There is still no test on other Pi models (Pi Zero/Pi
-  3B+/CM/Pi 5), no separate real LAN-client/TAP/bridge traffic (filter checks
-  used direct ICAP probes and DNS/config; parental tests were config/API
-  only), and no hardware-specific late USB hotplug test.
+* **Hardware coverage:** the final `103325` image passed build-time/offline
+  checks (`e2fsck -f -n`, `fsck.vfat -vn`, `xz -t`, `sha256sum -c`, build/
+  throwaway chroot SSH login test); **no hardware boot of the new `103325`
+  image file** was performed yet. Pi 4 hardware history: the
+  `4.1.2.20261221033032` image was booted on a **Raspberry Pi 4 Model B
+  Rev. 1.4** (8 GB, arm64, kernel `6.12.25+rpt-rpi-v8`) with **47/47 target
+  checks PASS**; that device was updated via the UI updater from
+  `4.1.2.20261221075437` to `4.2.0.20261221091835` (**20/20 checks**, live
+  long-CN HTTPS test, E2E 20/1/0, navigation 38/38, USB `eth0` r8152, SSL and
+  Root-SSH active), and then from `4.2.0.20261221091835` to
+  `4.2.0.20261221103325` (**23/23 checks**, including Splash/Release-Notes
+  DE/EN title/menu/intro/highlights, SafeRichText `strong` tags, GitHub
+  release link, no old `4.1`/`release-notes-4-1` texts; navigation 38/38,
+  E2E 20/1/0, Backup v7, USB/SSL/SSH/Timer). There is still no test on other
+  Pi models (Pi Zero/Pi 3B+/CM/Pi 5), no separate real LAN-client/TAP/bridge
+  traffic (filter checks used direct ICAP probes and DNS/config; parental
+  tests were config/API only), and no hardware-specific late USB hotplug test.
 * **Root SSH is intentionally active:** root password login over SSH port 22
   is enabled (`PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM
   yes`) and the password set at build time is not documented in this
@@ -473,19 +481,19 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   change it after first login with `passwd`; the active root password is also
   usable on the local console. First-boot SSH host keys are not yet generated
   in the image (the image contains none; `eblocker-firstboot-sshkeys.service`
-  creates them on first boot). For the 4.2.0 image, SSH root password login
-  was verified in a throwaway chroot copy (correct password accepted, wrong
-  password rejected); on the Pi 4 hardware test (booted
-  `4.1.2.20261221033032`, then updated to 4.2.0), first-boot host keys were
-  generated and remained unchanged after reboot. SSL and root SSH remain active
-  on the test Pi.
-* **USB Ethernet rename is boot-only / hotplug limits:** the final 4.2.0 image
-  was verified statically (helper, unit, firmware, modules, no blacklists), by
-  host-side fake-sysfs/mock-`ip` tests; on real Raspberry Pi 4 hardware
-  (booted `4.1.2.20261221033032` and updated to 4.2.0) with a Realtek `r8152`
-  USB 2.5GbE adapter, the adapter became `eth0` `192.168.50.131/24`, onboard
-  `bcmgenet` became `eth1` down, and the service remained active after the
-  4.2.0 update.
+  creates them on first boot). For the `103325` image, SSH root password login
+  was verified in the build/throwaway chroot test (correct password accepted,
+  wrong password rejected); on the Pi 4 hardware test (booted
+  `4.1.2.20261221033032`, updated through `091835` to `103325`), first-boot
+  host keys were generated and remained unchanged across the updates. SSL and
+  root SSH remain active on the test Pi.
+* **USB Ethernet rename is boot-only / hotplug limits:** the final `103325`
+  image was verified statically (helper, unit, firmware, modules, no
+  blacklists), by host-side fake-sysfs/mock-`ip` tests; on real Raspberry Pi 4
+  hardware (booted `4.1.2.20261221033032`, updated through `091835` to
+  `103325`) with a Realtek `r8152` USB 2.5GbE adapter, the adapter became
+  `eth0` `192.168.50.131/24`, onboard `bcmgenet` became `eth1` down, and the
+  service remained active after the `103325` update.
   No hardware test was performed with other USB Ethernet adapters or on other
   Pi models. `eblocker-usb-ethernet.service` runs once at boot with a bounded
   wait (max 5 s); attach the adapter before boot for automatic `eth0`
@@ -507,18 +515,21 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   selecting them for a release.
 * The build host needs `qemu-aarch64-static`/binfmt support and root; no
   secrets or private signing keys are copied into the output image or logs.
-  The final 4.2.0 image build/verification report and evidence are in
-  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835/REPORT.md`
-  (0 verification errors; no password/hash values in evidence).
+  The final `103325` image build/verification evidence directory is
+  `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325/`
+  (`verification.txt`, `build-summary.txt`, factory-reset/fsck logs; 0
+  verification errors; no password/hash values in evidence).
 
 ## Hardware verification: Raspberry Pi 4 (2026-12-21)
 
 **Distinction:** the hardware boot was performed with the earlier
 `4.1.2.20261221033032` image (47/47 checks). That Pi 4 was later updated via
 the UI updater from `4.1.2.20261221075437` to `4.2.0.20261221091835` (20/20
-checks, including the live long-CN HTTPS test). The new **4.2.0 image itself
-was verified via build/chroot/offline checks and a throwaway chroot SSH login
-test, not booted on Pi hardware yet**.
+checks, including the live long-CN HTTPS test), and then from
+`4.2.0.20261221091835` to `4.2.0.20261221103325` (23/23 checks, including
+Splash/Release-Notes DE/EN). The new **`103325` RPi image file was verified
+via build/chroot/offline checks and the build SSH login test, not booted on
+Pi hardware yet**.
 
 ### Raspberry Pi 4 hardware boot with `4.1.2.20261221033032` (47/47 checks)
 
@@ -577,14 +588,46 @@ errors log 0 bytes, apt history shows only the 4 app upgrades, downtime
   `squid -k parse` OK.
 * **Evidence:** `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221091835/REPORT.md`.
 
-### Final 4.2.0 RPi image (build/chroot/SSH-login verification)
+### Pi 4 update to `4.2.0.20261221103325` (23/23 checks + Splash/Release-Notes)
 
-The final `eblocker-rpi-4.2.0.20261221091835-arm64.img.xz` (Root-SSH mode,
-USB-Ethernet) was built with repo `b27e250b`, passed build/in-chroot/offline
-checks (`verification.txt`, `e2fsck`, `fsck.vfat`, `xz -t`, `sha256sum -c`,
-update_initramfs=yes/empty conf.d/no wrapper residue) and a throwaway
-qemu-user chroot SSH login test (correct password accepted, wrong password
-rejected). It was **not** booted on Raspberry Pi hardware; the 209 base-OS
-updates remain uninstalled (`EBLOCKER_RPI_APT_UPGRADE=none`, 0 eBlocker
-updates). Evidence:
-`/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221091835/REPORT.md`.
+The same Pi 4 was updated via the eBlocker UI updater from
+`4.2.0.20261221091835` to **`4.2.0.20261221103325`** (4 app packages:
+baseconfig, certificate-validator, icapserver, ui) with automatic reboot;
+errors log 0 bytes, apt history shows only the 4 app upgrades, downtime
+139.83 s, boot ID changed, kernel/lists/CoreDNS/Squid/network-tools/OpenSSH
+unchanged: **23/23 checks PASS**.
+
+* **Splash/Release-Notes DE/EN:** auto-splash with `showSplashScreen=true`
+  and menu reopen; title `eBlockerOS Release 4.2.0` (DE toolbar
+  `Neues eBlockerOS Release 4.2.0`), menu labels `Neu in eBlockerOS 4.2.0` /
+  `New in eBlockerOS 4.2.0`; 4.2.0 intro/highlights; 3 `strong` tags rendered
+  as formatting (no raw HTML); release-notes link exactly
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.2.0`
+  (`target=_blank`, `rel="noopener noreferrer"`); 0 old
+  `4.1`/`release-notes-4-1` hits on splash, menu or main page; Message-Center
+  DE/EN has no old 4.1 texts/links and updated shared release-notes strings
+  in all 5 UI bundles.
+* **Post-update state:** `projectVersion=4.2.0`, `updatesAvailable=false`,
+  `updateablePackages=[]`, updater fix confirmed, 0 failed units, logs clean
+  (benign BPjM info only), USB `eth0` r8152 up, `eth1` bcmgenet down,
+  SSL/HTTPS active, Root-SSH active, timer/iptables intact, navigation
+  **38/38**, E2E **20 pass / 1 skip / 0 fail**, Backup v7 PASS, Splash flag
+  restored to baseline `false`, temporary test device removed.
+* **Deviations:** one transient Squid boot race after the automatic reboot
+  (`ssl_crt_validator helpers are crashing too rapidly`) recovered by systemd
+  restart; final state `active (running)`, `NRestarts=0`, `ExecMainStatus=0`,
+  `squid -k parse` OK. No release-notes MessageContainer 42/43 active
+  (`VersionInfo` already 4.2.0); updated shared strings verified in bundles.
+* **Evidence:** `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221103325/REPORT.md`.
+
+### Final 4.2.0 RPi image (`4.2.0.20261221103325`, build/chroot/SSH-login verification)
+
+The final `eblocker-rpi-4.2.0.20261221103325-arm64.img.xz` (Root-SSH mode,
+USB-Ethernet) was built with repo `b1508685` (Splash-/Release-Notes update),
+passed build/in-chroot/offline checks (`verification.txt`, `e2fsck`,
+`fsck.vfat`, `xz -t`, `sha256sum -c`, `update_initramfs=yes`/empty conf.d/no
+wrapper residue; 9 eBlocker packages at `4.2.0.20261221103325`) and the
+build/chroot SSH login test. It was **not** booted on Raspberry Pi hardware;
+the 209 base-OS updates remain uninstalled (`EBLOCKER_RPI_APT_UPGRADE=none`,
+0 eBlocker updates). Evidence:
+`/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325/`.
