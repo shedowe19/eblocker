@@ -16,6 +16,7 @@
  */
 package org.eblocker.server.common.system.unix;
 
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.common.system.LoggingProcess;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,11 +35,12 @@ public class ScriptRunnerUnixTest {
 
     private Executor executor;
     private ScriptRunnerUnix runner;
+    private String wrapperPath;
 
     @BeforeEach
     public void setUp() throws Exception {
         executor = Executors.newFixedThreadPool(2);
-        String wrapperPath = ClassLoader.getSystemResource("test-data/script-runner/scriptWrapper.sh").toURI().getPath();
+        wrapperPath = ClassLoader.getSystemResource("test-data/script-runner/scriptWrapper.sh").toURI().getPath();
         new File(wrapperPath).setExecutable(true); // Maven seems to ignore file permissions when copying test resources
         runner = new ScriptRunnerUnix(wrapperPath, "killCommand", executor);
     }
@@ -71,6 +73,13 @@ public class ScriptRunnerUnixTest {
     public void testStopScript() throws IOException, InterruptedException {
         LoggingProcess p = Mockito.mock(LoggingProcess.class);
         runner.stopScript(p);
+    }
+
+    @Test
+    public void testRunnerWithFatalErrorHandler() throws Exception {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        ScriptRunnerUnix runnerWithHandler = new ScriptRunnerUnix(wrapperPath, "killCommand", executor, fatalErrorHandler);
+        assertEquals(42, runnerWithHandler.runScript("foobar"));
     }
 
 }
