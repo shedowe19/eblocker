@@ -37,6 +37,7 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.component.LifeCycle;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.slf4j.Logger;
@@ -206,6 +207,16 @@ public class WebServer {
         return new BoundConnector(this, connector);
     }
 
+    public synchronized LifeCycle getServerLifeCycle() {
+        return jettyServer;
+    }
+
+    public synchronized LifeCycle getThreadPoolLifeCycle() {
+        return jettyServer != null && jettyServer.getThreadPool() instanceof LifeCycle
+                ? (LifeCycle) jettyServer.getThreadPool()
+                : null;
+    }
+
     public synchronized void shutdown() {
         shutdown = true;
         Server server = jettyServer;
@@ -317,6 +328,10 @@ public class WebServer {
 
         public boolean isOpen() {
             return !closed && connector.isOpen();
+        }
+
+        public boolean addLifeCycleListener(LifeCycle.Listener listener) {
+            return connector.addEventListener(listener);
         }
     }
 

@@ -17,6 +17,7 @@
 package org.eblocker.server.http.server;
 
 import io.netty.handler.codec.http.HttpMethod;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.http.web.exception.MethodNotAllowedException;
 import org.eblocker.server.http.web.exception.ServiceNotAvailableServiceException;
 import org.eblocker.server.http.web.Request;
@@ -28,6 +29,15 @@ import org.slf4j.LoggerFactory;
 
 public class ExceptionLogger implements Postprocessor {
     private static final Logger log = LoggerFactory.getLogger(ExceptionLogger.class);
+    private final FatalErrorHandler fatalErrorHandler;
+
+    public ExceptionLogger() {
+        this(FatalErrorHandler.noOp());
+    }
+
+    public ExceptionLogger(FatalErrorHandler fatalErrorHandler) {
+        this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
+    }
 
     @Override
     public void process(Request request, Response response) {
@@ -36,6 +46,12 @@ public class ExceptionLogger implements Postprocessor {
         }
 
         Throwable e = response.getException();
+        if (e instanceof Error) {
+            String url = request != null ? request.getUrl() : "<unknown>";
+            log.error("Fatal error during HTTP request {}", url, e);
+            fatalErrorHandler.onFatalError("HTTP pipeline " + url, e);
+            return;
+        }
         if (isExpectedException(request, response, e)) {
             return;
         }

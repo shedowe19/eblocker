@@ -22,10 +22,12 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.http.web.exception.MethodNotAllowedException;
 import org.eblocker.server.http.web.exception.ServiceNotAvailableServiceException;
 import org.eblocker.server.http.web.exception.UnauthorizedException;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.util.List;
 
@@ -89,6 +91,45 @@ public class ExceptionLoggerTest {
         response.setResponseStatus(HttpResponseStatus.SERVICE_UNAVAILABLE);
         response.setException(unavailable);
         assertTrue(exceptionLogger.isExpectedException(request, response, unavailable));
+    }
+
+    @Test
+    public void errorsAreEscalatedToFatalErrorHandler() {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        ExceptionLogger logger = new ExceptionLogger(fatalErrorHandler);
+        Request request = createRequest(HttpMethod.GET);
+        Response response = new Response();
+        OutOfMemoryError error = new OutOfMemoryError("simulated");
+        response.setResponseStatus(HttpResponseStatus.INTERNAL_SERVER_ERROR);
+        response.setException(error);
+
+        logger.process(request, response);
+
+        Mockito.verify(fatalErrorHandler).onFatalError("HTTP pipeline " + request.getUrl(), error);
+    }
+
+    @Test
+    public void errorWithMissingRequestUsesUnknownUrl() {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        ExceptionLogger logger = new ExceptionLogger(fatalErrorHandler);
+        Response response = new Response();
+        AssertionError error = new AssertionError("simulated");
+        response.setResponseStatus(HttpResponseStatus.INTERNAL_SERVER_ERROR);
+        response.setException(error);
+
+        logger.process(null, response);
+
+        Mockito.verify(fatalErrorHandler).onFatalError("HTTP pipeline <unknown>", error);
+    }
+
+    @Test
+    public void defaultExceptionLoggerHandlesErrorsWithoutThrowing() {
+        ExceptionLogger logger = new ExceptionLogger();
+        Response response = new Response();
+        response.setResponseStatus(HttpResponseStatus.INTERNAL_SERVER_ERROR);
+        response.setException(new AssertionError("simulated"));
+
+        logger.process(createRequest(HttpMethod.GET), response);
     }
 
     private Request createRequest(HttpMethod method) {

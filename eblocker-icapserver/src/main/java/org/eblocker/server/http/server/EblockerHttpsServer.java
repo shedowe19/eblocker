@@ -30,6 +30,7 @@ import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
 import org.eblocker.server.common.startup.SubSystemShutdown;
 import org.eblocker.server.common.status.StartupStatusReporter;
+import org.eblocker.server.common.system.FatalErrorHandler;
 import org.eblocker.server.http.controller.AnonymousController;
 import org.eblocker.server.http.controller.AppWhitelistModuleController;
 import org.eblocker.server.http.controller.AuthenticationController;
@@ -87,10 +88,15 @@ import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.WebServer;
 import org.eblocker.server.http.web.Preprocessor;
 import org.eblocker.server.http.web.serialization.JsonHttpSerializer;
+import org.eclipse.jetty.util.component.LifeCycle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.net.ssl.SSLContext;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * This HTTP server provides a REST JSON API for the toolbar
@@ -169,8 +175,142 @@ public class EblockerHttpsServer implements Preprocessor {
     private final BlockerController blockerController;
     private final DomainRecorderController domainRecorderController;
     private final DoctorController doctorController;
+    private final FatalErrorHandler fatalErrorHandler;
+    private final Set<LifeCycle> watchedLifeCycles = Collections.newSetFromMap(new IdentityHashMap<>());
 
+    private WebServer.BoundConnector httpChannel;
     private WebServer.BoundConnector httpsChannel;
+    private volatile boolean stopping = false;
+    private volatile WebServer.BoundConnector expectedUnbindingChannel;
+
+    public EblockerHttpsServer(int httpPort,
+                               int httpsPort,
+                               boolean useSystemOut,
+                               int maxContentSize,
+
+                               SecurityProcessor securityProcessor,
+                               DashboardAuthorizationProcessor dashboardAuthorizationProcessor,
+                               StartupStatusReporter startupStatusReporter,
+                               BaseURLs baseUrls,
+
+                               // Controllers that are available during boot phase
+                               StaticFileController staticFileController,
+                               DiagnosticsReportController diagnosticsReportController,
+                               SystemStatusController systemStatusController,
+                               SSLContextHandler sslContextHandler,
+
+                               // Controllers that are NOT available during boot phase
+                               AnonymousController anonymousController,
+                               AppWhitelistModuleController appModulesController,
+                               AuthenticationController authenticationController,
+                               ControlBarController controlBarController,
+                               SplashController splashController,
+                               DeviceController deviceController,
+                               DeviceRegistrationController deviceRegistrationController,
+                               DnsController dnsController,
+                               DomainWhiteListController domainWhiteListController,
+                               EventController eventController,
+                               FactoryResetController factoryResetController,
+                               FeatureToggleController featureToggleController,
+                               FilterController filterController,
+                               MessageCenterController messageCenterController,
+                               NetworkController networkController,
+                               OpenVpnController openVpnController,
+                               OpenVpnServerController openVpnServerController,
+                               PageContextController pageContextController,
+                               ParentalControlController parentalControlController,
+                               ParentalControlFilterListsController filterListsController,
+                               RecordingController recordingController,
+                               RedirectController redirectController,
+                               ReminderController reminderController,
+                               RestoreFromBackupController restoreFromBackupController,
+                               SSLController sslController,
+                               SettingsController settingsController,
+                               SetupWizardController setupWizardController,
+                               TimestampController timestampController,
+                               TimezoneController timezoneController,
+                               TransactionRecorderController transactionRecorderController,
+                               UpdateController updateController,
+                               UserAgentController userAgentController,
+                               UserController userController,
+                               ProductMigrationController productMigrationController,
+                               DashboardCardController dashboardCardController,
+                               CustomerInfoController customerInfoController,
+                               FeatureController featureController,
+                               MobileConnectionCheckController mobileConnectionCheckController,
+                               MobileDnsCheckController mobileDnsCheckController,
+                               TosController tosController,
+                               FilterStatisticsController filterStatisticsController,
+                               ConfigurationBackupController configBackupController,
+                               CustomDomainFilterConfigController customDomainFilterConfigController,
+                               TasksController tasksController,
+                               ConnectionCheckController connectionCheckController,
+                               BlockerController blockerController,
+                               DomainRecorderController domainRecorderController,
+                               DoctorController doctorController
+    ) {
+        this(httpPort,
+                httpsPort,
+                useSystemOut,
+                maxContentSize,
+                securityProcessor,
+                dashboardAuthorizationProcessor,
+                startupStatusReporter,
+                baseUrls,
+                staticFileController,
+                diagnosticsReportController,
+                systemStatusController,
+                sslContextHandler,
+                anonymousController,
+                appModulesController,
+                authenticationController,
+                controlBarController,
+                splashController,
+                deviceController,
+                deviceRegistrationController,
+                dnsController,
+                domainWhiteListController,
+                eventController,
+                factoryResetController,
+                featureToggleController,
+                filterController,
+                messageCenterController,
+                networkController,
+                openVpnController,
+                openVpnServerController,
+                pageContextController,
+                parentalControlController,
+                filterListsController,
+                recordingController,
+                redirectController,
+                reminderController,
+                restoreFromBackupController,
+                sslController,
+                settingsController,
+                setupWizardController,
+                timestampController,
+                timezoneController,
+                transactionRecorderController,
+                updateController,
+                userAgentController,
+                userController,
+                productMigrationController,
+                dashboardCardController,
+                customerInfoController,
+                featureController,
+                mobileConnectionCheckController,
+                mobileDnsCheckController,
+                tosController,
+                filterStatisticsController,
+                configBackupController,
+                customDomainFilterConfigController,
+                tasksController,
+                connectionCheckController,
+                blockerController,
+                domainRecorderController,
+                doctorController,
+                FatalErrorHandler.noOp());
+    }
 
     @Inject
     public EblockerHttpsServer(@Named("httpPort") int httpPort,
@@ -237,8 +377,10 @@ public class EblockerHttpsServer implements Preprocessor {
                                ConnectionCheckController connectionCheckController,
                                BlockerController blockerController,
                                DomainRecorderController domainRecorderController,
-                               DoctorController doctorController
+                               DoctorController doctorController,
+                               FatalErrorHandler fatalErrorHandler
     ) {
+        this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
         // Configure JSON serialization to make sure special characters like "&"
         // are transported to the frontend without HTML encoding.
         JsonHttpSerializer serializer = new JsonHttpSerializer(mapper -> {
@@ -252,7 +394,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 .addPreprocessor(securityProcessor)
                 .addPreprocessor(dashboardAuthorizationProcessor)
                 .addPostprocessor(new CacheControlPostProcessor())
-                .addFinallyProcessor(new ExceptionLogger())
+                .addFinallyProcessor(new ExceptionLogger(this.fatalErrorHandler))
                 .setExecutorThreadCount(2 * Runtime.getRuntime().availableProcessors())
                 .setMaxContentSize(maxContentSize)
                 .noCompression()
@@ -356,12 +498,16 @@ public class EblockerHttpsServer implements Preprocessor {
     @SubSystemInit
     public void run() throws Throwable {
         log.info("Binding on http port {}", httpPort);
-        server.bindHttp(httpPort);
+        httpChannel = server.bindHttp(httpPort);
+        attachServerWatchdogs("HTTP server", httpChannel);
+        watchLifeCycle("HTTP server Jetty server", server.getServerLifeCycle());
+        watchLifeCycle("HTTP server thread pool", server.getThreadPoolLifeCycle());
         startupStatusReporter.portConnected("HTTP", baseUrls.getHttpURL());
     }
 
     @SubSystemShutdown
     public void stop() {
+        stopping = true;
         server.shutdown();
         STATUS.info("HTTP server stopped");
     }
@@ -382,8 +528,12 @@ public class EblockerHttpsServer implements Preprocessor {
             log.info("Binding on https port {}", httpsPort);
             try {
                 httpsChannel = server.bindHttps(httpsPort, newSSLContext);
+                attachServerWatchdogs("HTTPS server", httpsChannel);
             } catch (Throwable t) {
                 log.error("failed to bind to {}", httpsPort, t);
+                if (t instanceof Error) {
+                    fatalErrorHandler.onFatalError("HTTPS server bind", t);
+                }
                 return;
             }
             if (!httpsUpdate) {
@@ -393,11 +543,67 @@ public class EblockerHttpsServer implements Preprocessor {
     }
 
     private void unbindHttpsChannel() {
-        if (httpsChannel != null) {
+        WebServer.BoundConnector channel = this.httpsChannel;
+        if (channel != null) {
             log.info("Unbinding open HTTPS port");
-            httpsChannel.close();
-            httpsChannel = null;
+            expectedUnbindingChannel = channel;
+            try {
+                channel.close();
+            } finally {
+                if (expectedUnbindingChannel == channel) {
+                    expectedUnbindingChannel = null;
+                }
+                if (httpsChannel == channel) {
+                    httpsChannel = null;
+                }
+            }
         }
+    }
+
+    private void attachServerWatchdogs(String serverName, WebServer.BoundConnector channel) {
+        if (channel == null) {
+            return;
+        }
+        AtomicBoolean reported = new AtomicBoolean();
+        channel.addLifeCycleListener(new LifeCycle.Listener() {
+            @Override
+            public void lifeCycleFailure(LifeCycle event, Throwable cause) {
+                reportUnexpectedChannelFailure(serverName, channel, cause, reported);
+            }
+
+            @Override
+            public void lifeCycleStopped(LifeCycle event) {
+                reportUnexpectedChannelFailure(serverName, channel, null, reported);
+            }
+        });
+    }
+
+    private void reportUnexpectedChannelFailure(String serverName, WebServer.BoundConnector channel,
+                                                Throwable cause, AtomicBoolean reported) {
+        if (!stopping && channel != expectedUnbindingChannel && reported.compareAndSet(false, true)) {
+            fatalErrorHandler.onFatalError(serverName + " channel closed unexpectedly", cause);
+        }
+    }
+
+    private void watchLifeCycle(String name, LifeCycle lifeCycle) {
+        if (lifeCycle == null || !watchedLifeCycles.add(lifeCycle)) {
+            return;
+        }
+        lifeCycle.addEventListener(new LifeCycle.Listener() {
+            @Override
+            public void lifeCycleFailure(LifeCycle event, Throwable cause) {
+                if (!stopping) {
+                    fatalErrorHandler.onFatalError(name + " failed unexpectedly", cause);
+                }
+            }
+
+            @Override
+            public void lifeCycleStopped(LifeCycle event) {
+                if (!stopping) {
+                    fatalErrorHandler.onFatalError(name + " terminated unexpectedly", null);
+                }
+            }
+        });
     }
 
     private void setUpRoutes() {
