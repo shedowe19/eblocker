@@ -82,17 +82,32 @@ programmatic API).
 
 ### Release assets
 
-`release.yml` publishes these assets together with `SHA256SUMS`:
+`release.yml` publishes these assets together with `SHA256SUMS` (in this
+repository state the workflow still builds the native packages for amd64
+only; arm64 package builds are a separate workflow follow-up):
 
 * `eblocker-baseconfig_4.1.2.<timestamp>_all.deb`
 * `eblocker-certificate-validator_4.1.2.<timestamp>_all.deb`
 * `eblocker-icapserver_4.1.2.<timestamp>_all.deb`
 * `eblocker-ui_4.1.2.<timestamp>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
-* `eblocker-coredns_0.9-3_amd64.deb`
+* `eblocker-coredns_0.9-4_amd64.deb`
 * `eblocker-network-tools_2.4.4_amd64.deb`
 * `eblocker-squid_7.2-2_amd64.deb`
 * `eblocker-squid-common_7.2-2_all.deb`
+
+The APT server/sync tooling is multiarch-ready (`all`, `amd64`, `arm64`) and
+supports same-named packages for both architectures in one release. Once the
+arm64 package build is added to the release workflow (separate task), the
+expected native counterparts are:
+
+* `eblocker-coredns_0.9-4_arm64.deb`
+* `eblocker-network-tools_2.4.4_arm64.deb`
+* `eblocker-squid_7.2-2_arm64.deb`
+
+The application packages and `eblocker-squid-common_7.2-2_all.deb` remain
+`Architecture: all` and are included in both `binary-amd64` and `binary-arm64`
+indexes.
 
 `lists-release.yml` publishes only `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 plus `SHA256SUMS`.
@@ -116,20 +131,26 @@ gh workflow run lists-release.yml --repo shedowe19/eblocker
 
 Release packages use the Maven build timestamp (`4.1.2.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
-an existing release tag it first deletes the old `*.deb`/`SHA256SUMS` assets
-from that release, so a release never contains two builds of the same package.
-GitHub normalizes the `~` in the lists package filename to `.` in release asset
-names (`3.1.0.daily+...`); `SHA256SUMS` still lists the canonical
-`3.1.0~daily+...` name and `tools/apt-server/sync-github-releases.sh` maps the
-asset back to the canonical filename before verification and publishing.
+an existing release tag it currently deletes the old `*.deb`/`SHA256SUMS` assets
+from that release; once arm64 assets are added, the workflow must keep/upload
+both architecture variants and only avoid duplicate builds of the same
+`(package, architecture)` pair. GitHub normalizes the `~` in the lists package
+filename to `.` in release asset names (`3.1.0.daily+...`); `SHA256SUMS` still
+lists the canonical `3.1.0~daily+...` name and
+`tools/apt-server/sync-github-releases.sh` maps the asset back to the canonical
+filename before verification and publishing.
 
 ## APT server release sync
 
 `tools/apt-server/sync-github-releases.sh` downloads the `SHA256SUMS` and
 `*.deb` assets of the latest GitHub release (or a specific tag), verifies
-hashes and package metadata, merges packages by package name into
-`/var/lib/eblocker-vm/debs` (packages absent from the release stay in place)
-and republishes the signed APT repository via `publish.sh`.
+hashes and package metadata, merges packages by `(package, architecture)` into
+`/var/lib/eblocker-vm/debs` (other architectures of the same package and
+packages absent from the release stay in place) and republishes the signed APT
+repository via `publish.sh` with multiarch indexes (default
+`EBLOCKER_APT_ARCH="amd64 arm64"`). A `lists-release.yml` release therefore
+replaces only `eblocker-lists_..._all.deb` while existing amd64/arm64 native
+packages remain published.
 
 For a private repository, provide a token with read access to the repository
 in a root-only env file:
@@ -142,8 +163,9 @@ sudo chmod 0600 /etc/eblocker-github-sync.env
 sudo sed -i '1s/^/GITHUB_TOKEN=/' /etc/eblocker-github-sync.env
 ```
 
-Install the 15-minute cron job; this also writes the repository name to
-`/etc/eblocker-github-sync.conf` (mode 0600) without any token:
+Install the 15-minute cron job; this also writes the repository name and
+`EBLOCKER_APT_ARCH` (default `amd64 arm64`) to `/etc/eblocker-github-sync.conf`
+(mode 0600) without any token:
 
 ```bash
 sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker \

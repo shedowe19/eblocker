@@ -137,6 +137,27 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
 
 ### Changed
 
+- **Multiarch APT tooling (amd64 + arm64, 2026-12-21):**
+  `tools/apt-server/publish.sh` accepts space- or comma-separated
+  `EBLOCKER_APT_ARCH` (default `amd64 arm64`; single-architecture values keep
+  the previous behavior), builds `dists/stable/main/binary-amd64/Packages` and
+  `binary-arm64/Packages` (+ `Packages.gz`) with `Architecture: all` packages
+  in every index, validates per-index duplicates, pool/index coverage and
+  `Release` `Architectures`, keeps existing signing/`gpgv`/fingerprint behavior
+  and `EBLOCKER_APT_KEEP_OLD`. `tools/apt-server/sync-github-releases.sh` now
+  accepts `all|amd64|arm64` assets, rejects duplicate
+  `(package, architecture)` pairs, merges by `(package, architecture)` so
+  same-named amd64/arm64 packages coexist and lists-only releases keep native
+  packages, verifies SHA-256 for all assets including the `~` -> `.` alias, and
+  writes state schema 2 with `architecture` per package (schema 1 is read
+  backward-compatibly). `setup-server.sh` defaults to `amd64 arm64`;
+  `install-github-sync-cron.sh` records `EBLOCKER_APT_ARCH` in the sync config.
+  Tests cover multiarch publish and sync. Target arm64 package versions for the
+  follow-up release-workflow build are `eblocker-coredns` `0.9-4`,
+  `eblocker-network-tools` `2.4.4`, `eblocker-squid` `7.2-2` (amd64 and arm64)
+  and `eblocker-squid-common` `7.2-2` plus the application packages as
+  `Architecture: all`; `.github/workflows/release.yml` arm64 package builds
+  are intentionally not changed in this batch.
 - **Major dependency refresh (2026-12-19):** JUnit Jupiter `5.14.5 -> 6.1.3`,
   Jakarta `jaxb-impl` `2.3.9 -> 4.0.10`, Jakarta `jaxws-ri`
   `2.3.7 -> 4.0.5` with `javax.xml.ws.Holder -> jakarta.xml.ws.Holder` in

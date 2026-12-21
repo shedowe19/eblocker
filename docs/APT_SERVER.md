@@ -82,13 +82,22 @@ Published layout:
     ├── InRelease                    # clearsigned Release (APT's primary file)
     ├── Release.gpg                  # armored detached signature of Release
     ├── Release                      # checksums for Packages and Packages.gz
-    └── main/binary-amd64/
+    ├── main/binary-amd64/
+    │   ├── Packages
+    │   └── Packages.gz
+    └── main/binary-arm64/
         ├── Packages
         └── Packages.gz
 ```
 
-The repository metadata is generated for architecture `amd64`; `dpkg-scanpackages
---arch amd64` includes both `amd64` and `Architecture: all` packages.
+By default `publish.sh` generates metadata for `amd64` and `arm64`
+(`EBLOCKER_APT_ARCH="amd64 arm64"`). For every configured architecture
+`main/binary-<arch>/Packages` is generated with `dpkg-scanpackages --arch <arch>`,
+which includes both architecture-specific packages and `Architecture: all`
+packages. The pool contains every `.deb` exactly once, and `Release` lists
+`Architectures: amd64 arm64` (or the configured subset). Setting
+`EBLOCKER_APT_ARCH=amd64` (or `arm64`) keeps the previous single-architecture
+behavior; whitespace- and comma-separated lists are accepted.
 
 ### Signing key
 
@@ -117,8 +126,9 @@ key must never be placed in the repository, documentation, logs, or chat output.
 
 ### Package set and APT version metadata
 
-The repository publishes all nine packages currently present in
-`/var/lib/eblocker-vm/debs` (release `v4.1.2`, build `4.1.2.20261220045224`):
+The documented snapshot publishes all nine packages from release `v4.1.2`
+(build `4.1.2.20261220045224`; the live source directory is updated by the
+GitHub release sync):
 
 | Package | APT version | Architecture | SHA-256 (matches `SHA256SUMS`) |
 | --- | --- | --- | --- |
@@ -146,6 +156,25 @@ produces `dpkg-deb -f <deb> Version` == filename version == `4.1.2.<timestamp>`
 which is satisfied by `4.1.2.20261220045224` (`4.1.2... > 1.10`). APT, `dpkg` and
 filenames now agree, and installed package versions are build-qualified.
 
+### Multiarch and ARM64 packages
+
+The repository tooling supports amd64, arm64 and `Architecture: all` packages in
+the same pool and indexes so an arm64 (Raspberry Pi Bookworm) client and an amd64
+client can use the same repository. The application packages
+(`eblocker-baseconfig`, `eblocker-certificate-validator`, `eblocker-icapserver`,
+`eblocker-ui`) and `eblocker-squid-common` remain `Architecture: all`; native
+packages can be published per architecture. The package table above reflects that
+nine-package snapshot (amd64/all). The
+target arm64 package versions to be built by a separate build/release-workflow
+task are: `eblocker-coredns` `0.9-4`, `eblocker-network-tools` `2.4.4`,
+`eblocker-squid` `7.2-2` (amd64 and arm64 each) and `eblocker-squid-common`
+`7.2-2` (`all`). For example, `eblocker-coredns_0.9-4_amd64.deb` and
+`eblocker-coredns_0.9-4_arm64.deb` can coexist in `pool/main/`; the amd64 index
+lists the amd64 package, the arm64 index lists the arm64 package, and every
+`Architecture: all` package appears in both indexes. The GitHub release workflow
+itself still builds the native packages for amd64 only in this repository state;
+arm64 package builds in `.github/workflows/release.yml` follow separately.
+
 ## Scripts
 
 All scripts are executable Bash scripts under `tools/apt-server/` and pass `bash -n`
@@ -172,7 +201,8 @@ sudo EBLOCKER_APT_BIND=0.0.0.0 EBLOCKER_APT_PORT=18090 \
 Environment overrides include `EBLOCKER_APT_BIND`, `EBLOCKER_APT_PORT`,
 `EBLOCKER_APT_NGINX_CONF`, `EBLOCKER_APT_SOURCE_DIR`, `EBLOCKER_APT_BASE`,
 `EBLOCKER_APT_KEYS_DIR`, `EBLOCKER_APT_REPO_DIR`, `EBLOCKER_APT_CONTAINER_NAME`,
-and `EBLOCKER_APT_IMAGE`. Run with `--help` for the full list.
+`EBLOCKER_APT_IMAGE`, and `EBLOCKER_APT_ARCH` (default `amd64 arm64`; space- or
+comma-separated, allowed `amd64` and `arm64`). Run with `--help` for the full list.
 
 ### `nginx.conf` (directory listing)
 
@@ -209,17 +239,26 @@ Behavior:
   the current source directory contents. Set `EBLOCKER_APT_KEEP_OLD=1` to retain
   existing pool packages that are not in the source directory (same-named files are
   replaced).
+- Reads `EBLOCKER_APT_ARCH` (default `amd64 arm64`), accepts whitespace- or
+  comma-separated values, rejects anything other than `amd64`/`arm64`, and
+  preserves the configured order in `Release`. A single architecture keeps the
+  previous behavior.
 - Validates that every staged `.deb` has filename format
   `<package>_<version>_<architecture>.deb` and that `dpkg-deb -f` reports the same
-  `Package` and `Version`; metadata mismatches abort publication instead of being
-  rewritten.
-- Generates `Packages` with `dpkg-scanpackages --arch amd64` and `Packages.gz`
-  deterministically, then rejects duplicate `Package`/`Version`/`Architecture`
-  entries.
-- Generates `Release` with `apt-ftparchive release` (SHA-256/SHA-1/MD5 sums), signs
-  `InRelease` (clearsign) and `Release.gpg` (armored detached signature) with the
-  dedicated key using SHA-256, and verifies both signatures with `gpgv` against the
-  public keyring before publishing.
+  `Package`, `Version` and `Architecture`; metadata mismatches and pool package
+  architectures not covered by `EBLOCKER_APT_ARCH` abort publication instead of
+  being rewritten.
+- Generates `Packages` and deterministic `Packages.gz` for every configured
+  architecture (`main/binary-<arch>/Packages` via `dpkg-scanpackages --arch
+  <arch>`), including `Architecture: all` packages in each index, and validates
+  that each index has no duplicate `Package`/`Version`/`Architecture` entry, that
+  every pool `.deb` is present in its matching index(es), and that every
+  `Architecture: all` package appears in every index.
+- Generates `Release` with `apt-ftparchive release` (SHA-256/SHA-1/MD5 sums),
+  `Architectures` set to the configured list, covering all `binary-<arch>` index
+  files; signs `InRelease` (clearsign) and `Release.gpg` (armored detached
+  signature) with the dedicated key using SHA-256, and verifies both signatures
+  with `gpgv` against the public keyring before publishing.
 - Copies only `eblocker-apt.gpg` and `eblocker-apt.asc` (public key material) into
   the repository.
 - Synchronizes files into the existing `/var/lib/eblocker-apt/repo` directory in
@@ -230,9 +269,11 @@ Behavior:
   `Packages.gz` content and no duplicate entries (the Release date/signature changes
   on each republish, as usual for APT repositories).
 
-`publish.sh` prints the signing key fingerprint and a table of package name,
-version, architecture, and SHA-256. It never prints private key material and refuses
-to run if the private key mode is not `0600` or `0400`.
+`publish.sh` prints the signing key fingerprint and a summary per
+architecture/index with package name, version, architecture, and SHA-256. It never
+prints private key material and refuses to run if the private key mode is not
+`0600` or `0400`. `EBLOCKER_APT_KEEP_OLD=1` retains previously published packages
+in all configured indexes.
 
 ### `configure-client.sh`
 
@@ -298,7 +339,8 @@ versions must remain published.
 2. Run `sudo tools/apt-server/publish.sh` and confirm the summary and `gpgv` checks.
 3. Run `sudo apt-get update` on the VM (or let eBlocker's updater scripts run it).
 4. Check `apt-cache policy <package>` for the expected candidate from
-   `http://10.0.2.2:18090/eblocker stable/main amd64 Packages`.
+   `http://10.0.2.2:18090/eblocker stable/main <arch> Packages` (for example
+   `amd64` or `arm64`).
 5. Perform the actual install/upgrade only when intended, for example via the
    eBlocker update flow or `sudo apt-get install --reinstall eblocker-ui`.
    For a dry run, use
@@ -654,8 +696,9 @@ window 02:30-04:30 was restored afterwards. Evidence:
 
 `tools/apt-server/sync-github-releases.sh` automatically synchronizes `.deb`
 packages from a GitHub release into the local APT source directory and
-republishes the signed repository with `publish.sh`. It is intended to replace
-manual copying of downloaded packages and SHA256SUMS into
+republishes the signed repository with `publish.sh`. It supports `all`, `amd64`
+and `arm64` assets, including same-named packages for both architectures, and
+is intended to replace manual copying of downloaded packages and SHA256SUMS into
 `/var/lib/eblocker-vm/debs` once the GitHub Actions workflows publish release
 assets.
 
@@ -672,10 +715,10 @@ Typical workflow:
 3. APT clients (including the VM and appliance updater) receive the new
    packages on their next `apt-get update`.
 
-Because the sync merges by package name, a daily release containing only
-`eblocker-lists` replaces only `eblocker-lists` and leaves
-`eblocker-coredns`, `eblocker-squid`, `eblocker-squid-common` and other local
-packages untouched.
+Because the sync merges by `(package, architecture)`, a daily release containing
+only `eblocker-lists` (`all`) replaces only `eblocker-lists` and leaves both
+`eblocker-coredns` architectures, `eblocker-squid`, `eblocker-squid-common` and
+other local packages untouched.
 
 **Replacing the local list-refresh cron:** once the GitHub Actions
 list-release workflow and this sync are active, the local daily refresh job
@@ -693,17 +736,20 @@ For the selected release (default `latest`), the script expects:
   images are allowed and ignored, but every downloaded `.deb` must have an
   entry. Missing `SHA256SUMS` or a missing entry fails the sync.
 - **One or more `*.deb` assets:** filename schema
-  `<package>_<version>_<architecture>.deb`, with architecture `all` or
-  `amd64`. The Debian control fields `Package`, `Version` and `Architecture`
+  `<package>_<version>_<architecture>.deb`, with architecture `all`, `amd64` or
+  `arm64`. The Debian control fields `Package`, `Version` and `Architecture`
   read with `dpkg-deb -f` define the canonical filename and must match the
-  asset filename. GitHub release uploads replace `~` in asset names with `.`
-  (for example `eblocker-lists_3.1.0.daily+<timestamp>_all.deb` while the
-  control `Version` and the `SHA256SUMS` entry use
+  asset filename. Same-named packages for different architectures coexist in
+  one release (for example `eblocker-coredns_0.9-4_amd64.deb` and
+  `eblocker-coredns_0.9-4_arm64.deb`); duplicate `(package, architecture)`
+  combinations in one release are rejected. GitHub release uploads replace `~`
+  in asset names with `.` (for example
+  `eblocker-lists_3.1.0.daily+<timestamp>_all.deb` while the control `Version`
+  and the `SHA256SUMS` entry use
   `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`); the sync accepts exactly
   the canonical name or this `~` -> `.` alias, verifies the bytes against the
   canonical `SHA256SUMS` entry, and stores the package under the canonical
-  filename required by `publish.sh`. Duplicate package names in one release
-  are rejected.
+  filename required by `publish.sh`.
 - **Other assets** (for example `.qcow2` VM images, tarballs, signatures) are
   ignored and not downloaded.
 - **Draft releases** are rejected. The release is fetched from
@@ -727,13 +773,17 @@ and never contain the GitHub token.
 The sync maintains the source directory (default
 `/var/lib/eblocker-vm/debs`) with the following merge semantics:
 
-- For every package name present in the release, all existing `.deb` files of
-  that package name in the source directory are replaced by the release's
-  `.deb` file(s). For example, a new `eblocker-ui` replaces an older
-  `eblocker-ui` version instead of keeping both.
-- Packages present in the source directory but not in the release are kept
-  byte-identically (for example `eblocker-coredns` and `eblocker-squid` when a
-  lists-only release is synced).
+- For every `(package, architecture)` pair present in the release, existing
+  `.deb` files of the same package and architecture in the source directory are
+  replaced by the release's `.deb` file. For example, a new `eblocker-ui`
+  (`all`) replaces an older `eblocker-ui` version instead of keeping both; a
+  new `eblocker-coredns` arm64 package replaces only the previous arm64 one
+  while an amd64 or older foreign-architecture file of the same package stays
+  in place. A release `_all` package replaces only the previous `_all` package.
+- Packages/architectures present in the source directory but not in the
+  release are kept byte-identically (for example both `eblocker-coredns`
+  architectures stay when a lists-only release containing only
+  `eblocker-lists_..._all.deb` is synced).
 - The merged candidate directory is built under a temporary directory, with a
   fresh `SHA256SUMS` generated for all merged `.deb` files.
 - `publish.sh <candidate>` is invoked on the candidate. It rebuilds the
@@ -755,11 +805,14 @@ The sync maintains the source directory (default
 State and idempotency:
 
 - Sync state is stored in `$EBLOCKER_APT_SYNC_STATE_DIR/last-sync.json`
-  (default `/var/lib/eblocker-apt/sync/last-sync.json`) and records the
-  repository, release tag, requested release selector, each processed asset's
-  ID, name and SHA-256 (including `SHA256SUMS`; ignored VM images are not
-  included) as well as the canonical package filenames and hashes in the
-  source directory. The state file never contains tokens or private keys.
+  (default `/var/lib/eblocker-apt/sync/last-sync.json`) with
+  `schema_version: 2` and records the repository, release tag, requested
+  release selector, each processed asset's ID, name, SHA-256 and architecture
+  (including `SHA256SUMS`; ignored VM images are not included) as well as the
+  canonical package filenames, package/version/architecture and hashes in the
+  source directory. Older state files without `schema_version` (schema 1) are
+  accepted and validated against the release; the state file never contains
+  tokens or private keys.
 - On subsequent runs, if the release tag, asset IDs/names, `SHA256SUMS`
   content hash and all expected `.deb` files in the source directory match the
   state, the script logs `already up to date` and exits successfully without
@@ -798,7 +851,8 @@ files:
 | `EBLOCKER_APT_SYNC_STATE_DIR` | `/var/lib/eblocker-apt/sync` | Directory for `last-sync.json` |
 | `EBLOCKER_GITHUB_SYNC_LOCK` | `$EBLOCKER_APT_BASE/.github-sync.lock` | Lock file (default base `/var/lib/eblocker-apt`) |
 | `EBLOCKER_GITHUB_SYNC_DRY_RUN` | `0` | `1` = download/verify/print merge plan only; write nothing to source, APT repo or state |
-| `EBLOCKER_APT_BASE`, `EBLOCKER_APT_KEYS_DIR`, `EBLOCKER_APT_REPO_DIR`, `EBLOCKER_APT_SUITE`, `EBLOCKER_APT_COMPONENT`, `EBLOCKER_APT_ARCH` | as in `publish.sh` | Passed through to `publish.sh` |
+| `EBLOCKER_APT_BASE`, `EBLOCKER_APT_KEYS_DIR`, `EBLOCKER_APT_REPO_DIR`, `EBLOCKER_APT_SUITE`, `EBLOCKER_APT_COMPONENT` | as in `publish.sh` | Passed through to `publish.sh` |
+| `EBLOCKER_APT_ARCH` | `amd64 arm64` | Architectures passed to `publish.sh` (space- or comma-separated; allowed `amd64`, `arm64`); set explicitly to publish a single architecture |
 
 `GITHUB_TOKEN` is accepted from the environment/env file/secure config; do not
 put it in a world-readable config file, and never place tokens or private keys
@@ -811,7 +865,7 @@ in logs, the repository, or documentation.
 with output appended to `/var/log/eblocker-github-sync.log`:
 
 ```bash
-# install/update cron and write a mode 0600 config with only EBLOCKER_GITHUB_REPO
+# install/update cron and write a mode 0600 config with repo + architectures
 sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker \
   tools/apt-server/install-github-sync-cron.sh
 ```
@@ -823,8 +877,10 @@ Behavior:
   `EBLOCKER_GITHUB_SYNC_CONFIG`/`EBLOCKER_GITHUB_SYNC_ENV` paths, and
   `*/15 * * * * root <abs-script-path> >> /var/log/eblocker-github-sync.log 2>&1`.
 - If `EBLOCKER_GITHUB_REPO` is set, writes a `0600` config file at
-  `/etc/eblocker-github-sync.conf` containing only comments and
-  `EBLOCKER_GITHUB_REPO=...`. It never writes `GITHUB_TOKEN` to the config or
+  `/etc/eblocker-github-sync.conf` containing comments,
+  `EBLOCKER_GITHUB_REPO=...` and `EBLOCKER_APT_ARCH=...` (default
+  `amd64 arm64`, override with the `EBLOCKER_APT_ARCH` environment variable;
+  space- or comma-separated). It never writes `GITHUB_TOKEN` to the config or
   cron file. If `EBLOCKER_GITHUB_REPO` is unset, an existing config is kept
   untouched (and a note is printed if none exists).
 - Idempotent: re-running with the same settings reports `unchanged` and keeps
@@ -884,11 +940,20 @@ temporary `EBLOCKER_APT_BASE` with a temporary copy of the signing keys
 (replacement/addition/keep semantics, signed `InRelease`, `gpgv`,
 `dpkg-scanpackages`/`apt-ftparchive` consistency, package versions), idempotent
 second run with token handling, tampered SHA-256 rejection, missing
-`SHA256SUMS` rejection, cron installer idempotency/`--dry-run`, and verifies
-that production metadata was not touched. Run:
+`SHA256SUMS` rejection, mixed amd64/arm64/`all` releases with same-named
+amd64+arm64 packages, lists-only releases preserving arm64 packages and the
+`~` -> `.` alias, duplicate `(package, architecture)` rejection, cron installer
+idempotency/`--dry-run`, and verifies that production metadata was not touched.
+`tests/apt-sync/test-publish-multiarch.sh` additionally tests `publish.sh` in
+isolation with a temporary GPG key: default `amd64 arm64` indexes and
+`Architectures`, comma/space-separated and single-architecture
+`EBLOCKER_APT_ARCH`, `Architecture: all` packages in every index, signature
+verification with `gpgv`, invalid/uncovered architectures and
+`EBLOCKER_APT_KEEP_OLD=1`. Run:
 
 ```bash
 ./tests/apt-sync/test-sync.sh
+./tests/apt-sync/test-publish-multiarch.sh
 ```
 
 Security properties:
