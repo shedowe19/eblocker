@@ -111,6 +111,30 @@ No unreleased changes.
   `artifacts/README.md`/`artifacts/SHA256SUMS` and the chat context copies/
   3-line `SHA256SUMS` updated; old 4.2.0 VM artifacts retained (not deleted).
   Latest RPi image remains `4.2.0.20261221103325` (no 4.3.0 RPi build).
+- **UI style and status-screen fixes (4.3.0):** repaired regressions from the
+  Vue 3 migration: added missing `.eb-spinner-small`/`.eb-spinner-tiny`
+  styles (spinners no longer overflow orange headers on boot/update/shutdown
+  screens), removed double padding in `SystemPendingView` so card headers are
+  flush, sized the blocker status icon (`.settings-filter-status-image`
+  56x56 instead of a giant SVG) and status dots, normalized dialog titles and
+  actions/backdrops, restored missing styles (Splash highlight list, EULA
+  scroll box, hint boxes, tables, dashboard/controlbar/advice details) and
+  fixed overlay z-indexes. The Squid `ERR_ICAP_FAILURE` error page was
+  redesigned (responsive, self-contained, dark-mode capable, helpful restart/
+  update hint; Squid placeholders kept). Blocker create/update/delete and
+  reload requests now use a 180s timeout instead of the 10s default, avoiding
+  false `0 - timeout` notifications while large lists are activated.
+- **ICAP/TLS-forwarder hang fix (4.3.0):** ICAP transaction processing now
+  runs on a dedicated `DefaultEventExecutorGroup` (32 daemon threads) instead
+  of the Netty NIO event loops, with orderly shutdown. The upstream TLS
+  forwarder no longer reads response bodies via an unbounded `InputStream`:
+  a bounded `BodySubscriber` enforces `maxBodyBytes` and a configurable body
+  timeout (default 12s), cancels the subscription on overflow/timeout and
+  falls back to Squid immediately for streaming content types (SSE, gRPC,
+  NDJSON, etc.), status 101, proxy errors or oversized `Content-Length`.
+  This prevents stalled upstream responses from blocking all ICAP threads
+  (which previously led to Squid marking ICAP as down and frequent
+  `ERR_ICAP_FAILURE` pages).
 ## [4.2.0] - 2026-12-21
 
 Release overview / highlights:
