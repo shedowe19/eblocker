@@ -20,6 +20,7 @@ import io.netty.handler.codec.http.HttpMethod;
 import org.eblocker.server.common.PauseDeviceController;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceFactory;
+import org.eblocker.server.common.data.IconSettings;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.ShowWelcomeFlags;
 import org.eblocker.server.common.data.TestDeviceFactory;
@@ -41,6 +42,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 
@@ -453,5 +455,130 @@ public class DeviceControllerImplTest {
         Mockito.verify(deviceService).updateDevice(updated.capture());
         assertFalse(updated.getValue().isShowWelcomePage());
         assertTrue(updated.getValue().isShowBookmarkDialog());
+    }
+
+    @Test
+    public void testUpdateDeviceRequiresDeviceIdAndPayload() {
+        Request request = Mockito.mock(Request.class);
+        assertThrows(BadRequestException.class, () -> controller.updateDevice(request, response));
+
+        Mockito.when(request.getHeader("deviceId")).thenReturn("device:0123456789ab");
+        Mockito.when(request.getBodyAs(Device.class)).thenReturn(null);
+        assertThrows(BadRequestException.class, () -> controller.updateDevice(request, response));
+        verify(deviceService, never()).updateDevice(Mockito.any(Device.class));
+    }
+
+    @Test
+    public void testUpdateUnknownDeviceIsRejected() {
+        Request request = Mockito.mock(Request.class);
+        Mockito.when(request.getHeader("deviceId")).thenReturn("device:ffffffffffff");
+        Device device = new Device();
+        device.setId("device:ffffffffffff");
+        Mockito.when(request.getBodyAs(Device.class)).thenReturn(device);
+
+        assertThrows(NotFoundException.class, () -> controller.updateDevice(request, response));
+        verify(deviceService, never()).updateDevice(Mockito.any(Device.class));
+    }
+
+    @Test
+    public void testUpdateDeviceDashboardRejectsMissingPayload() {
+        Device currentDevice = deviceService.getDeviceById("device:0123456789ab");
+        Request request = ControllerTestUtils.mockRequestByDevice(currentDevice);
+        Mockito.when(request.getHeader("deviceId")).thenReturn(currentDevice.getId());
+        Mockito.when(deviceService.getDeviceByIp(currentDevice.getIpAddresses().get(0))).thenReturn(currentDevice);
+        Mockito.when(devicePermissionsService.operatingUserMayUpdate(currentDevice)).thenReturn(true);
+        Mockito.when(request.getBodyAs(Device.class)).thenReturn(null);
+
+        assertThrows(BadRequestException.class, () -> controller.updateDeviceDashboard(request, response));
+    }
+
+    @Test
+    public void testUpdateShowWelcomeFlagsRejectsMissingPayload() {
+        Device device = TestDeviceFactory.createDevice("abcdef012345", "192.168.1.42", true);
+        Request request = ControllerTestUtils.mockRequestByDevice(device);
+        Mockito.when(deviceService.getDeviceByIp(device.getIpAddresses().get(0))).thenReturn(device);
+        Mockito.when(request.getBodyAs(ShowWelcomeFlags.class)).thenReturn(null);
+
+        assertThrows(BadRequestException.class, () -> controller.updateShowWelcomeFlags(request, response));
+    }
+
+    @Test
+    public void testBooleanAndLongSettersRejectMissingPayload() {
+        Request request = Mockito.mock(Request.class);
+        Mockito.when(request.getBodyAs(Long.class)).thenReturn(null);
+        assertThrows(BadRequestException.class, () -> controller.setScanningInterval(request, response));
+
+        Mockito.when(request.getBodyAs(Boolean.class)).thenReturn(null);
+        assertThrows(BadRequestException.class, () -> controller.setAutoEnableNewDevices(request, response));
+        assertThrows(BadRequestException.class, () -> controller.setAutoEnableNewDevicesAndResetExisting(request, response));
+        Mockito.verifyNoInteractions(deviceFactory, deviceScanningService);
+    }
+
+    @Test
+    public void testPostShowWarningsRejectsMissingFlag() {
+        Device device = deviceService.getDeviceById("device:0123456789ab");
+        Request request = ControllerTestUtils.mockRequestByDevice(device);
+        Mockito.when(deviceService.getDeviceByIp(device.getIpAddresses().get(0))).thenReturn(device);
+        Mockito.when(request.getBodyAs(Map.class)).thenReturn(null);
+        assertThrows(BadRequestException.class, () -> controller.postShowWarnings(request, response));
+
+        Mockito.when(request.getBodyAs(Map.class)).thenReturn(Collections.emptyMap());
+        assertThrows(BadRequestException.class, () -> controller.postShowWarnings(request, response));
+    }
+
+    @Test
+    public void testPauseDialogStatusUpdatesRejectMissingFlag() {
+        Device device = deviceService.getDeviceById("device:0123456789ab");
+        Request request = ControllerTestUtils.mockRequestByDevice(device);
+        Mockito.when(deviceService.getDeviceByIp(device.getIpAddresses().get(0))).thenReturn(device);
+        Mockito.when(request.getBodyAs(Map.class)).thenReturn(Collections.emptyMap());
+
+        assertThrows(BadRequestException.class, () -> controller.updatePauseDialogStatus(request, response));
+        assertThrows(BadRequestException.class, () -> controller.updatePauseDialogStatusDoNotShowAgain(request, response));
+    }
+
+    @Test
+    public void testIconSettingsRequireCurrentDeviceAndPayload() {
+        Device missingDevice = TestDeviceFactory.createDevice("abcdef012345", "192.168.1.42", true);
+        Request missingRequest = ControllerTestUtils.mockRequestByDevice(missingDevice);
+        assertThrows(NotFoundException.class, () -> controller.getIconSettings(missingRequest, response));
+        assertThrows(NotFoundException.class, () -> controller.resetIconSettings(missingRequest, response));
+
+        Device device = deviceService.getDeviceById("device:0123456789ab");
+        Request request = ControllerTestUtils.mockRequestByDevice(device);
+        Mockito.when(deviceService.getDeviceByIp(device.getIpAddresses().get(0))).thenReturn(device);
+        Mockito.when(request.getBodyAs(IconSettings.class)).thenReturn(null);
+        assertThrows(BadRequestException.class, () -> controller.setIconSettings(request, response));
+    }
+
+    @Test
+    public void testSetIconPositionValidatesDeviceAndHeader() {
+        Device missingDevice = TestDeviceFactory.createDevice("abcdef012345", "192.168.1.42", true);
+        Request missingRequest = ControllerTestUtils.mockRequestByDevice(missingDevice);
+        assertThrows(NotFoundException.class, () -> controller.setIconPosition(missingRequest, response));
+
+        Device device = deviceService.getDeviceById("device:0123456789ab");
+        Request request = ControllerTestUtils.mockRequestByDevice(device);
+        Mockito.when(deviceService.getDeviceByIp(device.getIpAddresses().get(0))).thenReturn(device);
+        Mockito.when(request.getHeader("iconPos")).thenReturn(null);
+        assertThrows(BadRequestException.class, () -> controller.setIconPosition(request, response));
+
+        Mockito.when(request.getHeader("iconPos")).thenReturn("NOT_AN_ICON_POSITION");
+        assertThrows(BadRequestException.class, () -> controller.setIconPosition(request, response));
+    }
+
+    @Test
+    public void testDnsFilterStatusUpdatesValidateDeviceAndValue() {
+        Request request = Mockito.mock(Request.class);
+        Mockito.when(request.getHeader("deviceId")).thenReturn("device:missing");
+        assertThrows(NotFoundException.class, () -> controller.updateDeviceDnsAdsEnabledStatus(request, response));
+        assertThrows(NotFoundException.class, () -> controller.updateDeviceDnsTrackersEnabledStatus(request, response));
+
+        Device device = deviceService.getDeviceById("device:0123456789ab");
+        Mockito.when(request.getHeader("deviceId")).thenReturn("device:0123456789ab");
+        Mockito.when(request.getBodyAs(Boolean.class)).thenReturn(null);
+        assertThrows(BadRequestException.class, () -> controller.updateDeviceDnsAdsEnabledStatus(request, response));
+        assertThrows(BadRequestException.class, () -> controller.updateDeviceDnsTrackersEnabledStatus(request, response));
+        verify(deviceService, never()).updateDevice(device);
     }
 }
