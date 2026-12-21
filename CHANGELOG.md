@@ -4,10 +4,54 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (baseline `4.1.2`). The project is licensed under EUPL-1.2 (see
-`LICENSE.md`).
+version (current release `4.2.0`; the historical `4.1.2` baseline is retained
+below). The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
+
+No unreleased changes.
+
+## [4.2.0] - 2026-12-21
+
+Release overview / highlights:
+
+- **Modernization:** JDK 21 build toolchain emitting Java 17 bytecode for
+  Debian Bookworm (OpenJDK 17 runtime), Jetty 12 HTTP stack, full Vue 3 +
+  Vite + TypeScript UI (setup, advice, controlbar, dashboard, settings;
+  AngularJS/Gulp/Karma removed), Maven Wrapper 3.9.9, self-contained
+  subproject Maven builds, current dependency stack (JUnit 6, Mockito,
+  Netty 4.2, Log4j 2.26.1, Jackson 2.23, BouncyCastle 1.87, Guava 33.8,
+  etc.) and Node 24 frontend build.
+- **Security and backup hardening:** cloud-free local FAMLFT license mode,
+  authenticated encrypted backups v6/v7 (AES-256-GCM/random salt, F4
+  passwordless-backup/token revocation semantics), per-install
+  keystore/truststore secrets, PBKDF2-HMAC-SHA256 password/PIN hashing,
+  boot-gated password reset, JWT signing key/revocation epoch, trusted-proxy
+  XFF, Tor cookie auth, security headers/CSP and SEC fixes; the updater now
+  handles dpkg conffile prompts non-interactively
+  (`--force-confdef`/`--force-confold`).
+- **Free filter lists and filtering:** HaGeZi, EasyList, EasyPrivacy,
+  AdGuard, uBlock, Disconnect.me, Phishing Army, Spam404, PhishTank,
+  OpenPhish and Threat-Intel sources; API-key filters (BPjM, MalwarePatrol,
+  URLhaus) removed; dynamic JVM heap sizing and pattern/custom-list/parser
+  hardening.
+- **Robustness/upstream hardening:** PRs #495–#516 (including #501
+  disabled-device isolation, #510 packaging filter-cache invalidation, #512
+  certvalidator CRL bounds, #513 PNA/blocked counters, #516 subresource
+  blocking with `307 about:blank`), plus issue fixes/tests #399 (CoreDNS
+  HTTPS/SVCB suppression), #405 (memory polling/learning queue), #410
+  (system parameters API/UI), #411 (device sort persistence), #414 (DNS
+  reachability test), #445 (unique filter-list names), #104/#393 tests.
+- **Multiarch release and artifacts:** amd64+arm64 Debian packages and
+  release workflow for `eblocker-coredns` `0.9-4`, `eblocker-network-tools`
+  `2.4.4` and `eblocker-squid` `7.2-2` plus `eblocker-squid-common` `7.2-2`
+  (`all`); signed multiarch APT repository (`binary-amd64`+`binary-arm64`);
+  distributable VM images (VM 106 update verification 78/78 and fresh-overlay
+  verification PASS) and Raspberry Pi Bookworm ARM64 image (Root-SSH
+  optional, USB-Ethernet `eth0` mapping, Pi 4 hardware verification 47/47).
+- **UI updater conffile fix:** non-interactive `dist-upgrade` keeps existing
+  conffiles, preventing aborts at prompts such as `initramfs.conf` during
+  base-OS upgrades.
 
 Modernization/phase-1 work on the backend, UI build, security baseline, and
 documentation. Implemented and verified items are recorded below; remaining
@@ -420,7 +464,7 @@ external limitations are listed in `docs/SECURITY_AUDIT.md`.
   express 4.22.3, body-parser 1.20.6, morgan 1.12.1, serve-favicon 2.5.1,
   ajv 8.20.0, moment 2.31.0, jQuery 3.8.0, jQuery UI 1.14.2, lodash 4.18.1;
   removed `angular-bootstrap`, Bower files, unused devDependencies and the
-  unused `sample` SPA; `package.json` now EUPL-1.2 / version 4.1.2; legacy
+  unused `sample` SPA; `package.json` now EUPL-1.2 / version 4.2.0; legacy
   Karma suite 299 tests green; `npm audit` reduced from 209 to 176/177
   findings (remaining in legacy dev toolchain/AngularJS ecosystem).
 - **Vue 3/Vite pilot:** `setup` and `advice` SPAs migrated from AngularJS to
@@ -942,4 +986,4 @@ release history is not reconstructed in this file.
   minimal `eblocker-icapserver/readme.md`, `LICENSE.md` (EUPL-1.2).
 - Existing CI workflows (`verify.yml`, `deployPackage.yml`) built on Java
   11; prior `settings.xml`/`.mvn/maven.config` contained committed
-  credentials (removed in Unreleased).
+  credentials (removed in 4.2.0).

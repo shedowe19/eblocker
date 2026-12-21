@@ -90,7 +90,7 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.2-2` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.1.2.<14-digit timestamp>`). If `EBLOCKER_EXPECTED_VERSION` is empty, the
+(`4.2.0.<14-digit timestamp>`; previous final image was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the
 script selects the newest coherent set and fails if the four versions differ;
 set `EBLOCKER_EXPECTED_VERSION` to pin an exact release.
 

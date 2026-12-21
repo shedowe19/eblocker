@@ -6,7 +6,7 @@
 # from subprojects/ and installed into the local Maven repository first, so no
 # GitHub Packages credentials are required. The root reactor is installed so
 # the lists builder (subprojects/eblocker-lists) can resolve
-# eblocker-icapserver 4.1.2 from the local repository.
+# eblocker-icapserver 4.2.0 from the local repository.
 #
 # By default the packages are copied to the local APT source directory,
 # checksummed and published to the local signed APT repository. For CI/release
@@ -35,7 +35,11 @@ export PATH="$JAVA_HOME/bin:$PATH"
 MVN_BIN="${MVN:-mvn}"
 
 [[ -f "$EBLOCKER_DIR/pom.xml" ]] || { echo "missing $EBLOCKER_DIR/pom.xml" >&2; exit 1; }
+[[ -f "$EBLOCKER_DIR/eblocker-parent/pom.xml" ]] || { echo "missing $EBLOCKER_DIR/eblocker-parent/pom.xml" >&2; exit 1; }
 [[ -x "$SCRIPT_DIR/build-dependencies.sh" ]] || { echo "missing $SCRIPT_DIR/build-dependencies.sh" >&2; exit 1; }
+PROJECT_VERSION="$(sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$EBLOCKER_DIR/eblocker-parent/pom.xml" | head -n1)"
+[[ "$PROJECT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    || { echo "could not determine project version from $EBLOCKER_DIR/eblocker-parent/pom.xml" >&2; exit 1; }
 mkdir -p "$OUTPUT_DIR"
 
 echo "[build] installing eBlocker build dependencies from subprojects/"
@@ -55,9 +59,14 @@ echo "[build] building eblocker packages (JAVA_HOME=$JAVA_HOME)"
 
 shopt -s nullglob
 for pkg in eblocker-baseconfig eblocker-certificate-validator eblocker-icapserver eblocker-ui; do
-    debs=("$EBLOCKER_DIR/$pkg/target/${pkg}_4.1.2."*"_all.deb")
+    debs=("$EBLOCKER_DIR/$pkg/target/${pkg}_${PROJECT_VERSION}."*"_all.deb")
     ((${#debs[@]} > 0)) || { echo "no built deb for $pkg" >&2; exit 1; }
-    latest="$(ls -t "${debs[@]}" | head -1)"
+    latest="${debs[0]}"
+    for deb in "${debs[@]}"; do
+        if [[ "$deb" -nt "$latest" ]]; then
+            latest="$deb"
+        fi
+    done
     version="$(dpkg-deb -f "$latest" Version)"
     [[ "$(basename "$latest")" == "${pkg}_${version}_all.deb" ]] || { echo "filename/version mismatch: $latest" >&2; exit 1; }
     for old_deb in "$OUTPUT_DIR/${pkg}_"*"_all.deb"; do

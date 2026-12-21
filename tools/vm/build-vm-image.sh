@@ -30,7 +30,6 @@ set -euo pipefail
 umask 022
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 APT_SERVER_DIR="$(cd "$SCRIPT_DIR/../apt-server" && pwd)"
 
 VM_DIR="${EBLOCKER_VM_DIR:-/var/lib/eblocker-vm}"
@@ -46,7 +45,7 @@ BUILD_APT_URL="${EBLOCKER_BUILD_APT_URL:-http://10.0.2.2:18090/eblocker}"
 FINAL_APT_URL="${EBLOCKER_FINAL_APT_URL:-https://10.0.17.138/eblocker}"
 APT_LAN_CA="${EBLOCKER_APT_LAN_CA:-$SCRIPT_DIR/eblocker-apt-lan-ca.crt}"
 EXPECTED_KEY_FPR="28196AD226A85F18512B06D26C9CD2931A932182"
-EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION:-4.1.2.20261221033032}"
+EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION:-}"
 BUILD_SERIAL_COPY="${EBLOCKER_BUILD_SERIAL_COPY:-}"
 KEEP_LAB="${EBLOCKER_KEEP_LAB:-0}"
 PACKAGES=(
@@ -84,7 +83,8 @@ Environment:
                                 (default: https://10.0.17.138/eblocker)
   EBLOCKER_APT_LAN_CA           Local CA certificate trusted for the final APT IP
                                 (default: tools/vm/eblocker-apt-lan-ca.crt)
-  EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default: $EXPECTED_VERSION)
+  EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default:
+                                empty = any version matching ^4.2.0.<timestamp>$)
   EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
   EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
 EOF
@@ -447,7 +447,7 @@ fi
 EOS
 
 VERSION="$(vm_ssh "dpkg-query -W -f='\${Version}' eblocker-icapserver" | tr -d '\r\n')"
-[[ "$VERSION" =~ ^4\.1\.2\.[0-9]{14}$ ]] || die "unexpected eblocker-icapserver version: $VERSION"
+[[ "$VERSION" =~ ^4\.2\.0\.[0-9]{14}$ ]] || die "unexpected eblocker-icapserver version: $VERSION"
 if [[ -n "$EXPECTED_VERSION" && "$VERSION" != "$EXPECTED_VERSION" ]]; then
     die "version mismatch: installed $VERSION, expected $EXPECTED_VERSION"
 fi

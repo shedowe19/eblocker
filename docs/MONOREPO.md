@@ -86,9 +86,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.1.2` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.2.0` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.1.2` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.2.0` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -110,37 +110,34 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ## Current release state
 
-* App packages: `4.1.2.20261220014119` (icapserver, ui, baseconfig,
-  certificate-validator) built with `eblocker-crypto 2.9.8` and the upgraded
-  backend/UI dependency stack (JUnit 6.1.3, Jakarta JAXB 4.0.10/JAX-WS 4.0.5,
-  Syntaxe 1.0, MockServer 9.4.1, TypeScript 7.1.2, @types/node 26.6.12,
-  playwright-core 1.66.1, Vue 3.5.48).
-* Lists package: `eblocker-lists 3.1.0~daily+20261220014211`. Public
-  EasyList/EasyPrivacy/EasyList Germany/Cookie/DDG/uBO plus free AdGuard
-  Base/German/Annoyances and uBlock Badware/Privacy pattern lists; HaGeZi
-  Multi PRO + TIF Mini adblock pattern lists; free domain lists from HaGeZi
-  (Multi PRO in ads/trackers, NSFW, gambling mini, anti-piracy,
-  threat-intelligence mini), Phishing Army, BlocklistProject, Spam404,
-  Disconnect.me; PhishTank and free OpenPhish/Threat-Intel malware URL feeds;
-  intermediate CAs and scriptlets. Stale justdomains/umbrella lists, the
-  separate pop-up-ads list and Peter Lowe's list were removed; API-key filters
-  (BPjM, MalwarePatrol, URLhaus) remain removed; 14 builtin domain list
-  metadata entries.
-* VM image: `eblocker-vm-4.1.2.20261220014119-amd64.{qcow2,vdi,vmdk}`,
-  checksums in `artifacts/SHA256SUMS`; verification summary in
-  `docs/VM_LATEST_BUILD_VERIFICATION.md`.
+* **Project version:** `4.2.0` (application POMs, `eblocker-ui/package.json`/
+  `package-lock.json` and `eblocker-lists` dependency on
+  `eblocker-icapserver:4.2.0`); the latest built/published baseline remains
+  the 4.1.2 packages and images below until a fresh 4.2.0 build is published.
+* **Latest built baseline (pre-4.2.0):** app packages
+  `4.1.2.20261221075437` (icapserver, ui, baseconfig, certificate-validator)
+  with `eblocker-crypto 2.9.8`, `eblocker-lists 3.1.0~daily+20261221033125`,
+  `eblocker-coredns 0.9-4`, `eblocker-squid`/`-common 7.2-2` and
+  `eblocker-network-tools 2.4.4` in the local package baseline.
+* Verified baseline images: VM
+  `eblocker-vm-4.1.2.20261221033032-amd64.{qcow2,vdi,vmdk}` (VM 106 78/78,
+  fresh-overlay PASS) and Raspberry Pi
+  `eblocker-rpi-4.1.2.20261221033032-arm64.img.xz` (Pi 4 47/47); checksums in
+  `artifacts/SHA256SUMS`, details in `docs/VM_LATEST_BUILD_VERIFICATION.md`,
+  `docs/RASPBERRY_PI_IMAGE.md` and `docs/APT_SERVER.md`.
 * Proxmox VM 106: `eblocker-vm` on `intern1`, `10.0.17.90/24`, gw
-  `10.0.17.254`; updated via the UI updater to build `4.1.2.20261220014119`
-  and lists `3.1.0~daily+20261220014211`; HTTPS/SSL enabled; APT
+  `10.0.17.254`; updated via the UI updater to build `4.1.2.20261221033032`
+  and lists `3.1.0~daily+20261221033125`; HTTPS/SSL enabled; APT
   `https://10.0.17.138/eblocker`; automatic updates 02:30–04:30; GitHub
   release sync cron every 15 minutes on the APT host (local list refresh cron
-  removed).
+  removed); APT serves the signed multiarch `binary-amd64`/`binary-arm64`
+  indexes.
 
 ## Reproducing
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.1.2; publishes to local APT by default)
+#    including eblocker-icapserver 4.2.0; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)

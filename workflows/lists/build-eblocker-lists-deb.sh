@@ -4,7 +4,7 @@
 # (eblocker-lists_<version>_all.deb, e.g. 3.1.0~daily+20261219162958).
 #
 # This is the CI/release build helper. It expects the root reactor
-# (eblocker-icapserver 4.1.2) to be installed in the local Maven repository
+# (eblocker-icapserver 4.2.0) to be installed in the local Maven repository
 # first (for example via `mvn -DskipTests clean install` in the repository
 # root, or workflows/eblocker/build-eblocker-packages.sh).
 #
@@ -64,7 +64,12 @@ LISTS_JAVA_XMX="${EBLOCKER_LISTS_JAVA_XMX:-4g}"
 shopt -s nullglob
 debs=("$LISTS_DIR"/target/eblocker-lists_*_all.deb)
 ((${#debs[@]} > 0)) || { echo "no built eblocker-lists .deb found in $LISTS_DIR/target" >&2; exit 1; }
-built_deb="$(ls -t "${debs[@]}" | head -1)"
+built_deb="${debs[0]}"
+for deb in "${debs[@]}"; do
+    if [[ "$deb" -nt "$built_deb" ]]; then
+        built_deb="$deb"
+    fi
+done
 
 package="$(dpkg-deb -f "$built_deb" Package)"
 version="$(dpkg-deb -f "$built_deb" Version)"
