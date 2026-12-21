@@ -100,7 +100,8 @@ public class ContentFilterServiceTest {
 
         Assertions.assertTrue(html.contains("<style>\n.ad {display: none;}\n</style>\n"));
         Assertions.assertTrue(html.contains("alert('good')"));
-        Assertions.assertTrue(html.contains("<script type=\"text/javascript\">\n</script>"));
+        Assertions.assertFalse(html.contains("<script type=\"text/javascript\">\n</script>"),
+                "failed scriptlet must not emit an empty script element");
     }
 
     private ContentFilterList getFilterList(Stream<String> filters) {
