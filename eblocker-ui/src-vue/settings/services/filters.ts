@@ -38,11 +38,16 @@ export const BLOCKER_CATEGORY = {
 
 const BLOCKER_PATH = '/api/blockers/';
 const BLOCKER_FORMAT = [
-    { key: 'EASYLIST', availableTypeList: [BLOCKER_TYPE.PATTERN as string] },
+    { key: 'AUTO', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
+    { key: 'EASYLIST', availableTypeList: [BLOCKER_TYPE.PATTERN as string, BLOCKER_TYPE.DOMAIN as string] },
     { key: 'URLS', availableTypeList: [BLOCKER_TYPE.PATTERN as string] },
     { key: 'DOMAINS', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
     { key: 'SQUID_ACL', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
-    { key: 'ETC_HOSTS', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] }
+    { key: 'ETC_HOSTS', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
+    { key: 'REGEX', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
+    { key: 'DNSMASQ', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
+    { key: 'UNBOUND', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] },
+    { key: 'RPZ', availableTypeList: [BLOCKER_TYPE.DOMAIN as string] }
 ];
 
 export interface BlockerQueryConfig {

@@ -893,6 +893,29 @@ describe('Settings dialogs', () => {
         blockerBad.wrapper.unmount();
     });
 
+    it('exposes new domain rule formats in the filter download dialog', async () => {
+        const formatKeys = ['AUTO', 'EASYLIST', 'DOMAINS', 'SQUID_ACL', 'ETC_HOSTS', 'REGEX', 'DNSMASQ', 'UNBOUND', 'RPZ'];
+        const formatList = formatKeys.map((key) => ({ key }));
+        const createBlocker = vi.fn(async (blocker: Record<string, unknown>) => ({ data: { id: 9, ...blocker } }));
+        const dialog = await openDialog('filterAdd', { module: {}, filterType: 'blacklist' }, {
+            blockers: { getFormatList: vi.fn(() => formatList), createBlocker }
+        });
+        await dialog.wrapper.findAll('input[type="radio"]')[1].setValue(true);
+        await dialog.wrapper.findAll('input[type="text"]')[0].setValue('DNS Rules');
+        await dialog.wrapper.get('input[type="url"]').setValue('https://example.org/rules.txt');
+        const select = dialog.wrapper.get('.settings-dialog select');
+        expect(select.findAll('option').map((option) => option.attributes('value'))).toEqual(formatKeys);
+        expect(dialog.wrapper.text()).toContain('Auto-Detect (Adblock / Hosts / Domains)');
+        expect(dialog.wrapper.text()).toContain('Regex List');
+        expect(dialog.wrapper.text()).toContain('RPZ Zone List');
+        await select.setValue('RPZ');
+        await dialog.wrapper.get('form').trigger('submit');
+        await settle(10);
+        expect(createBlocker).toHaveBeenCalledWith(expect.objectContaining({ format: 'RPZ' }));
+        expect((await dialog.result).ok).toBe(true);
+        dialog.wrapper.unmount();
+    });
+
     it('TrustedAppAddDialog, TrustedDomainDialog, AddDomainToAppDialog and DomainIpRangeDialog save data', async () => {
         const app = await openDialog('trustedAppAdd', { module: { name: '', domainsIps: '', localizedDescription: '' } });
         await app.wrapper.get('form').trigger('submit');

@@ -412,6 +412,8 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         await values[3].get('button').trigger('click');
         await nextTick();
         expect(wrapper!.find('.settings-dialog select').exists()).toBe(true);
+        const formatOptions = wrapper!.get('.settings-dialog select').findAll('option').map((option) => option.attributes('value'));
+        expect(formatOptions).toEqual(['AUTO', 'EASYLIST', 'DOMAINS', 'SQUID_ACL', 'ETC_HOSTS', 'REGEX', 'DNSMASQ', 'UNBOUND', 'RPZ']);
         await wrapper!.get('.settings-dialog select').setValue('DOMAINS');
         await wrapper!.get('.settings-dialog form').trigger('submit');
         await settleSettings();
@@ -497,6 +499,7 @@ describe('Settings Vue app - users, parental controls and filters', () => {
         await settleSettings();
         expect(wrapper!.find('.settings-filter-details').exists()).toBe(true);
         expect(wrapper!.text()).toContain('Custom Ads');
+        expect(wrapper!.find('.settings-filter-details tbody').text()).toContain('easylist / Adblock');
         const enableCheckbox = wrapper!.get('.settings-filter-details tbody input[type="checkbox"]');
         await enableCheckbox.setValue(false);
         await settleSettings();

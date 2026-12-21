@@ -223,6 +223,15 @@ public class UpdateTask implements Runnable {
                         org.eblocker.server.icap.filter.easylist.EasyListIncludeExpander.DEFAULT_MAX_INCLUDES,
                         maxDownloadBytes(definition));
             }
+        } else if (definition.getType() == Type.DOMAIN
+                && (definition.getFormat() == Format.EASYLIST || definition.getFormat() == Format.AUTO)) {
+            try (OutputStream out = Files.newOutputStream(path)) {
+                DomainIncludeExpander.expand(
+                        definition.getUrl(), httpClient::download, out,
+                        DomainIncludeExpander.DEFAULT_MAX_DEPTH,
+                        DomainIncludeExpander.DEFAULT_MAX_INCLUDES,
+                        maxDownloadBytes(definition));
+            }
         } else {
             try (InputStream in = httpClient.download(definition.getUrl());
                  OutputStream out = Files.newOutputStream(path)) {

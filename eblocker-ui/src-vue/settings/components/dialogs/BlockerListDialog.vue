@@ -21,7 +21,10 @@ const name = ref(blockerList.name && typeof blockerList.name === 'object'
 const isDownload = ref(blockerList.url !== undefined);
 const url = ref(blockerList.url || '');
 const content = ref(blockerList.content || '');
-const format = ref(blockerList.format || (formatList.length > 0 ? formatList[0].key : ''));
+const defaultFormat = isDownload.value
+    ? (formatList.length > 0 ? formatList[0].key : '')
+    : (formatList.some((item) => item.key === 'DOMAINS') ? 'DOMAINS' : (formatList.length > 0 ? formatList[0].key : ''));
+const format = ref(blockerList.format || defaultFormat);
 const updates = ref(blockerList.updateInterval === 'DAILY');
 const error = ref('');
 const loading = ref(false);

@@ -17,12 +17,14 @@
 package org.eblocker.server.common.blocker;
 
 import com.google.common.net.InternetDomainName;
+import org.eblocker.server.common.blacklist.DomainRuleSetParser;
 import org.eblocker.server.common.blocker.parser.EtcHostsParser;
 import org.eblocker.server.common.blocker.parser.SquidAclParser;
 import org.eblocker.server.icap.filter.easylist.EasyListLineParser;
 import org.eblocker.server.icap.filter.url.UrlLineParser;
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,7 +53,9 @@ final class BlockerListValidator {
         long suspicious = 0;
         long plainDomains = 0;
         long lineNumber = 0;
-        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.ISO_8859_1)) {
+        Charset charset = definition.getType() == Type.DOMAIN && isRuleSetFormat(definition.getFormat())
+                ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1;
+        try (BufferedReader reader = Files.newBufferedReader(path, charset)) {
             String line;
             while ((line = reader.readLine()) != null) {
                 lineNumber++;
@@ -89,15 +93,46 @@ final class BlockerListValidator {
         }
     }
 
+    private boolean isRuleSetFormat(Format format) {
+        switch (format) {
+            case EASYLIST:
+            case AUTO:
+            case REGEX:
+            case DNSMASQ:
+            case UNBOUND:
+            case RPZ:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private boolean recognizes(ExternalDefinition definition, String value) {
         if (definition.getType() == Type.DOMAIN) {
-            if (definition.getFormat() == Format.ETC_HOSTS) {
-                return new EtcHostsParser().parse(Stream.of(value)).findAny().isPresent();
+            switch (definition.getFormat()) {
+                case ETC_HOSTS:
+                    return new EtcHostsParser().parse(Stream.of(value)).findAny().isPresent();
+                case DOMAINS:
+                    if (new SquidAclParser().parse(Stream.of(value)).findAny().isPresent()) {
+                        return true;
+                    }
+                    // Keep rejecting EasyList/Adblock syntax when DOMAINS is selected; allow wildcard domain entries.
+                    if (value.startsWith("@@") || value.startsWith("||") || value.startsWith("/") || value.startsWith("!#")) {
+                        return false;
+                    }
+                    return !DomainRuleSetParser.parseLine(value, Format.DOMAINS).isEmpty();
+                case SQUID_ACL:
+                    return new SquidAclParser().parse(Stream.of(value)).findAny().isPresent();
+                case EASYLIST:
+                case AUTO:
+                case REGEX:
+                case DNSMASQ:
+                case UNBOUND:
+                case RPZ:
+                    return !DomainRuleSetParser.parseLine(value, definition.getFormat()).isEmpty();
+                default:
+                    return false;
             }
-            if (definition.getFormat() == Format.DOMAINS || definition.getFormat() == Format.SQUID_ACL) {
-                return new SquidAclParser().parse(Stream.of(value)).findAny().isPresent();
-            }
-            return false;
         }
         if (definition.getType() == Type.PATTERN) {
             if (definition.getFormat() == Format.EASYLIST) {

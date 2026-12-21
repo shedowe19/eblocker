@@ -20,22 +20,88 @@ import com.google.common.net.InetAddresses;
 import com.google.common.net.InternetDomainName;
 
 import java.util.Arrays;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public class EtcHostsParser implements DomainParser {
 
+    private static final Set<String> IGNORED_HOSTNAMES = Set.of(
+            "localhost",
+            "localhost.localdomain",
+            "localhost6",
+            "localhost6.localdomain6",
+            "local",
+            "broadcasthost",
+            "ip6-localhost",
+            "ip6-loopback",
+            "ip6-localnet",
+            "ip6-mcastprefix",
+            "ip6-allnodes",
+            "ip6-allrouters",
+            "ip6-allhosts"
+    );
+
     @Override
     public Stream<String> parse(Stream<String> lines) {
-        return lines
-                .map(line -> line.replaceAll("#.*", ""))
+        return lines.flatMap(EtcHostsParser::parseLine);
+    }
+
+    public static Stream<String> parseLine(String rawLine) {
+        if (rawLine == null) {
+            return Stream.empty();
+        }
+        String line = stripBomAndComments(rawLine).trim();
+        if (line.isEmpty()) {
+            return Stream.empty();
+        }
+
+        String[] tokens = line.split("\\s+");
+        if (tokens.length < 2) {
+            return Stream.empty();
+        }
+
+        String ipToken = stripIpv6Zone(tokens[0]);
+        if (!InetAddresses.isInetAddress(ipToken)) {
+            return Stream.empty();
+        }
+
+        return Arrays.stream(tokens, 1, tokens.length)
                 .map(String::trim)
-                .filter(line -> !line.isEmpty())
-                .map(line -> line.split("\\s+"))
-                .filter(tokens -> tokens.length > 1 && InetAddresses.isInetAddress(tokens[0]))
-                .flatMap(tokens -> Arrays.stream(tokens).skip(1))
-                .filter(domain -> !"localhost".equalsIgnoreCase(domain))
+                .map(EtcHostsParser::stripTrailingDot)
+                .filter(host -> !host.isEmpty())
+                .filter(host -> !IGNORED_HOSTNAMES.contains(host.toLowerCase(Locale.ROOT)))
+                .filter(host -> !InetAddresses.isInetAddress(stripIpv6Zone(host)))
                 .filter(InternetDomainName::isValid)
-                .filter(domain -> !InternetDomainName.from(domain).isPublicSuffix());
+                .filter(host -> !InternetDomainName.from(host).isPublicSuffix());
+    }
+
+    private static String stripBomAndComments(String rawLine) {
+        String s = rawLine;
+        if (!s.isEmpty() && s.charAt(0) == '\uFEFF') {
+            s = s.substring(1);
+        }
+        int hashIdx = s.indexOf('#');
+        if (hashIdx >= 0) {
+            s = s.substring(0, hashIdx);
+        }
+        s = s.trim();
+        if (s.startsWith("!")) {
+            return "";
+        }
+        return s;
+    }
+
+    private static String stripIpv6Zone(String token) {
+        int pct = token.indexOf('%');
+        return pct > 0 ? token.substring(0, pct) : token;
+    }
+
+    private static String stripTrailingDot(String host) {
+        if (host.length() > 1 && host.endsWith(".")) {
+            return host.substring(0, host.length() - 1);
+        }
+        return host;
     }
 
 }

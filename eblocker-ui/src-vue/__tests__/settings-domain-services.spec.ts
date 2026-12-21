@@ -590,7 +590,9 @@ describe('Settings domain services', () => {
             await service.getBlockers(false, { params: { type: 'DOMAIN', category: 'ADS' } });
             expect(mock.count('GET', '/api/blockers/?type=DOMAIN&category=ADS')).toBe(1);
             expect(service.getFormatList('PATTERN').map((f) => f.key)).toEqual(['EASYLIST', 'URLS']);
-            expect(service.getFormatList('DOMAIN').map((f) => f.key)).toEqual(['DOMAINS', 'SQUID_ACL', 'ETC_HOSTS']);
+            expect(service.getFormatList('DOMAIN').map((f) => f.key)).toEqual([
+                'AUTO', 'EASYLIST', 'DOMAINS', 'SQUID_ACL', 'ETC_HOSTS', 'REGEX', 'DNSMASQ', 'UNBOUND', 'RPZ'
+            ]);
             expect(service.getFormatList(undefined)).toEqual([]);
             await service.createBlocker({ name: 'new' });
             expect(mock.find('POST', '/api/blockers/')[0].body).toEqual({ name: 'new' });
