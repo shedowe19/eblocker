@@ -22,6 +22,22 @@ below). The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   on install/upgrade (and verified in VM/RPi image builds). `squid.static`
   REQMOD methods now include `HEAD PUT DELETE PATCH OPTIONS`; Go tests and
   package-content checks run in Verify/Release CI.
+- **CoreDNS DNSSEC and secure DNS (upstream #8, package 0.9-5):** added
+  configurable DNSSEC validation via loopback Unbound, DoT/DoH upstreams with
+  independent ordered multi-server lists and IPv4/IPv6 endpoints, a shared
+  upstream aggregator and per-server resolver stats labels. The package now
+  depends on `unbound`, `unbound-anchor` and `dns-root-data` and ships
+  `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`; VM/RPi image builds
+  verify the dependencies, config and Unbound service.
+- **Secure DNS modes (PR #493):** added DNSSEC, DoT and DoH configuration in
+  the backend and UI with independent ordered server lists, legacy
+  configuration compatibility, validation rules and DNS status display.
+- **Modern network filter engine (PR #517):** added EasyList preprocessing
+  and include expansion, indexed URL and query-parameter matching,
+  content-type/exclusion handling and uBlock/EasyList parity tests.
+- **Cosmetic filtering and scriptlets (PR #518):** added the domain-based
+  cosmetic index, HTML injection/CSP integration and expanded scriptlet
+  handling.
 
 ## [4.2.0] - 2026-12-21
 

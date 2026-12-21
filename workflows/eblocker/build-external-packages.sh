@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the native eBlocker Debian packages from the vendored subprojects:
-#   - eblocker-coredns         (Go, static; any host with Go >= 1.22.5)
+#   - eblocker-coredns         (Go, static; any host with Go >= 1.25.0)
 #   - eblocker-network-tools   (C; build on Debian 12/bookworm)
 #   - eblocker-squid + eblocker-squid-common (C++; build on Debian 12/bookworm
 #     with the squid Build-Depends installed, e.g. via mk-build-deps)
@@ -54,7 +54,7 @@ cleanup_dpkg_artifacts() {
 }
 
 build_coredns() {
-    command -v go >/dev/null 2>&1 || { echo "go not found; install Go >= 1.22.5 for eblocker-coredns" >&2; exit 1; }
+    command -v go >/dev/null 2>&1 || { echo "go not found; install Go >= 1.25.0 for eblocker-coredns" >&2; exit 1; }
     local dir="$ROOT_DIR/subprojects/eblocker-coredns"
     echo "[external] building eblocker-coredns"
     (

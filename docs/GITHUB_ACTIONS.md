@@ -44,8 +44,9 @@ Notes:
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` is a static Go binary and is cross-built
-  for `amd64` and `arm64` on the host. The release workflow builds amd64
+  compatibility; `eblocker-coredns` 0.9-5 is a static Go binary (Go >= 1.25.0,
+  runtime dependencies `unbound`, `unbound-anchor` and `dns-root-data`) and is
+  cross-built for `amd64` and `arm64` on the host. The release workflow builds amd64
   network-tools/squid in a `debian:bookworm` container and arm64
   network-tools/squid in a temporary Debian 12 arm64 chroot via
   `qemu-user`/binfmt_misc (`workflows/eblocker/build-external-arm64.sh`, run
@@ -59,7 +60,7 @@ Notes:
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | sets up Go from `eblocker-tls-forwarder/go.mod`, runs `go test ./...` for `eblocker-tls-forwarder`, builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, uploads test reports and app `.deb`s |
+| `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | sets up Go from `eblocker-tls-forwarder/go.mod` (Go 1.26.0, sufficient for CoreDNS Go 1.25.0), runs `go test ./...` for `eblocker-tls-forwarder` and `go test ./... -count=1` for `eblocker-coredns`, builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, uploads test reports and app `.deb`s |
 | `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), and `eblocker-network-tools`/`eblocker-squid` for `amd64` (Debian 12 container) and `arm64` (Debian 12 qemu-user chroot); verifies 12 `.deb` assets, creates `SHA256SUMS`; creates/updates a GitHub release |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
 
@@ -95,8 +96,8 @@ programmatic API).
 * `eblocker-ui_4.2.0.<timestamp>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 * `eblocker-squid-common_7.2-2_all.deb`
-* `eblocker-coredns_0.9-4_amd64.deb`
-* `eblocker-coredns_0.9-4_arm64.deb`
+* `eblocker-coredns_0.9-5_amd64.deb`
+* `eblocker-coredns_0.9-5_arm64.deb`
 * `eblocker-network-tools_2.4.4_amd64.deb`
 * `eblocker-network-tools_2.4.4_arm64.deb`
 * `eblocker-squid_7.2-2_amd64.deb`

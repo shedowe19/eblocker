@@ -13,7 +13,7 @@ Check overall state first:
 
 ```sh
 systemctl --failed
-systemctl status icapserver eblocker-tls-forwarder certvalidator squid eblocker-coredns redis-server
+systemctl status icapserver eblocker-tls-forwarder certvalidator squid eblocker-coredns unbound redis-server
 ```
 
 | Unit / process | Managed by | Notes |
@@ -28,6 +28,7 @@ systemctl status icapserver eblocker-tls-forwarder certvalidator squid eblocker-
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
 | `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure`. |
 | `eblocker-coredns` | eblocker-coredns package | DNS on 5300 (see `docs/ARCHITECTURE.md`). |
+| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-5) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
 | `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
 | `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |
@@ -436,7 +437,12 @@ trusted support channels.
 
 ### DNS / CoreDNS
 
-* `systemctl status eblocker-coredns`; check `ss -lntup | grep 5300`.
+* `systemctl status eblocker-coredns unbound`; check
+  `ss -lntup | grep -E ':(5300|5354)\b'` (CoreDNS on 5300, local DNSSEC
+  validator on `127.0.0.1:5354` when DNSSEC validation is enabled).
+  Verify the packaged Unbound config with
+  `test -f /etc/unbound/unbound.conf.d/eblocker-dnssec.conf` and check
+  `journalctl -u unbound` for validator errors.
 * Enable flag file: `/opt/eblocker-icap/conf/eblocker/eblocker-dns.enabled`
   (created when DNS server enabled; `/etc/resolv.conf` should point to
   `127.0.0.1` in DNS-server mode, and dhclient hook suppresses

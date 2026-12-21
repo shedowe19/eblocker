@@ -99,8 +99,8 @@ EOF
 SRC_MIX="$TMP_ROOT/src-mix"
 mkdir -p "$SRC_MIX"
 make_deb eblocker-ui 1.0.0 all "$SRC_MIX/eblocker-ui_1.0.0_all.deb"
-make_deb eblocker-coredns 0.9-4 amd64 "$SRC_MIX/eblocker-coredns_0.9-4_amd64.deb"
-make_deb eblocker-coredns 0.9-4 arm64 "$SRC_MIX/eblocker-coredns_0.9-4_arm64.deb"
+make_deb eblocker-coredns 0.9-5 amd64 "$SRC_MIX/eblocker-coredns_0.9-5_amd64.deb"
+make_deb eblocker-coredns 0.9-5 arm64 "$SRC_MIX/eblocker-coredns_0.9-5_arm64.deb"
 make_deb eblocker-network-tools 2.4.4 arm64 "$SRC_MIX/eblocker-network-tools_2.4.4_arm64.deb"
 make_deb eblocker-squid 7.2-2 amd64 "$SRC_MIX/eblocker-squid_7.2-2_amd64.deb"
 
@@ -240,18 +240,18 @@ grep -Fq "binary-arm64" "$LOG_DEFAULT" || fail "publish summary does not mention
 check_release_architectures "$REPO_DEFAULT" "amd64 arm64"
 check_release_indexes "$REPO_DEFAULT" amd64 arm64
 check_pool_files "$REPO_DEFAULT" \
-    eblocker-coredns_0.9-4_amd64.deb \
-    eblocker-coredns_0.9-4_arm64.deb \
+    eblocker-coredns_0.9-5_amd64.deb \
+    eblocker-coredns_0.9-5_arm64.deb \
     eblocker-network-tools_2.4.4_arm64.deb \
     eblocker-squid_7.2-2_amd64.deb \
     eblocker-ui_1.0.0_all.deb
 check_index "$REPO_DEFAULT" amd64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
-    "eblocker-coredns|0.9-4|amd64|eblocker-coredns_0.9-4_amd64.deb" \
+    "eblocker-coredns|0.9-5|amd64|eblocker-coredns_0.9-5_amd64.deb" \
     "eblocker-squid|7.2-2|amd64|eblocker-squid_7.2-2_amd64.deb"
 check_index "$REPO_DEFAULT" arm64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
-    "eblocker-coredns|0.9-4|arm64|eblocker-coredns_0.9-4_arm64.deb" \
+    "eblocker-coredns|0.9-5|arm64|eblocker-coredns_0.9-5_arm64.deb" \
     "eblocker-network-tools|2.4.4|arm64|eblocker-network-tools_2.4.4_arm64.deb"
 if grep -RIl "PRIVATE KEY" "$REPO_DEFAULT" >/dev/null 2>&1; then
     fail "published repository contains private key material"
@@ -277,7 +277,7 @@ echo "== test (3) single architecture compatibility =="
 SRC_AMD64="$TMP_ROOT/src-amd64"
 mkdir -p "$SRC_AMD64"
 cp "$SRC_MIX/eblocker-ui_1.0.0_all.deb" "$SRC_AMD64/"
-cp "$SRC_MIX/eblocker-coredns_0.9-4_amd64.deb" "$SRC_AMD64/"
+cp "$SRC_MIX/eblocker-coredns_0.9-5_amd64.deb" "$SRC_AMD64/"
 cp "$SRC_MIX/eblocker-squid_7.2-2_amd64.deb" "$SRC_AMD64/"
 APT_AMD64="$TMP_ROOT/apt-amd64"
 REPO_AMD64="$APT_AMD64/repo"
@@ -291,7 +291,7 @@ check_release_architectures "$REPO_AMD64" "amd64"
 check_release_indexes "$REPO_AMD64" amd64
 check_index "$REPO_AMD64" amd64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
-    "eblocker-coredns|0.9-4|amd64|eblocker-coredns_0.9-4_amd64.deb" \
+    "eblocker-coredns|0.9-5|amd64|eblocker-coredns_0.9-5_amd64.deb" \
     "eblocker-squid|7.2-2|amd64|eblocker-squid_7.2-2_amd64.deb"
 pass "single-arch EBLOCKER_APT_ARCH=amd64 remains compatible"
 
@@ -331,8 +331,8 @@ if [[ $rc -ne 0 ]]; then cat "$LOG_KEEP" >&2; fi
 check_release_architectures "$REPO_DEFAULT" "amd64 arm64"
 check_release_indexes "$REPO_DEFAULT" amd64 arm64
 check_pool_files "$REPO_DEFAULT" \
-    eblocker-coredns_0.9-4_amd64.deb \
-    eblocker-coredns_0.9-4_arm64.deb \
+    eblocker-coredns_0.9-5_amd64.deb \
+    eblocker-coredns_0.9-5_arm64.deb \
     eblocker-network-tools_2.4.4_arm64.deb \
     eblocker-squid_7.2-2_amd64.deb \
     eblocker-squid-common_7.2-2_all.deb \
@@ -340,12 +340,12 @@ check_pool_files "$REPO_DEFAULT" \
 check_index "$REPO_DEFAULT" amd64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
     "eblocker-squid-common|7.2-2|all|eblocker-squid-common_7.2-2_all.deb" \
-    "eblocker-coredns|0.9-4|amd64|eblocker-coredns_0.9-4_amd64.deb" \
+    "eblocker-coredns|0.9-5|amd64|eblocker-coredns_0.9-5_amd64.deb" \
     "eblocker-squid|7.2-2|amd64|eblocker-squid_7.2-2_amd64.deb"
 check_index "$REPO_DEFAULT" arm64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
     "eblocker-squid-common|7.2-2|all|eblocker-squid-common_7.2-2_all.deb" \
-    "eblocker-coredns|0.9-4|arm64|eblocker-coredns_0.9-4_arm64.deb" \
+    "eblocker-coredns|0.9-5|arm64|eblocker-coredns_0.9-5_arm64.deb" \
     "eblocker-network-tools|2.4.4|arm64|eblocker-network-tools_2.4.4_arm64.deb"
 pass "KEEP_OLD=1 retains old multiarch packages and adds the new all package"
 
