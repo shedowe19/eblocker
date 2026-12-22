@@ -19,6 +19,7 @@ package org.eblocker.server.http.backup;
 import org.eblocker.server.common.blocker.Blocker;
 import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.CompressionMode;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 
 import java.util.List;
@@ -35,6 +36,7 @@ public class BlockersBackup {
     private CompressionMode compressionMode;
     private HttpsShieldMode httpsShieldMode;
     private Boolean httpsShieldMediaAdblockEnabled;
+    private HttpsShieldDownloadProtectionMode httpsShieldDownloadProtectionMode;
 
     public List<Blocker> getBlockers() {
         return blockers;
@@ -106,5 +108,13 @@ public class BlockersBackup {
 
     public void setHttpsShieldMediaAdblockEnabled(Boolean httpsShieldMediaAdblockEnabled) {
         this.httpsShieldMediaAdblockEnabled = httpsShieldMediaAdblockEnabled;
+    }
+
+    public HttpsShieldDownloadProtectionMode getHttpsShieldDownloadProtectionMode() {
+        return httpsShieldDownloadProtectionMode;
+    }
+
+    public void setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode httpsShieldDownloadProtectionMode) {
+        this.httpsShieldDownloadProtectionMode = httpsShieldDownloadProtectionMode;
     }
 }

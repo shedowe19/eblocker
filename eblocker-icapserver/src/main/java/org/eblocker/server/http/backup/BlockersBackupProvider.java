@@ -83,6 +83,7 @@ public class BlockersBackupProvider extends BackupProvider {
         backup.setWebRtcBlockingState(featureService.getWebRTCBlockingState());
         backup.setHttpsShieldMode(featureService.getHttpsShieldMode());
         backup.setHttpsShieldMediaAdblockEnabled(featureService.getHttpsShieldMediaAdblockEnabled());
+        backup.setHttpsShieldDownloadProtectionMode(featureService.getHttpsShieldDownloadProtectionMode());
 
         return backup;
     }
@@ -133,6 +134,9 @@ public class BlockersBackupProvider extends BackupProvider {
         }
         if (backup.getHttpsShieldMediaAdblockEnabled() != null) {
             featureService.setHttpsShieldMediaAdblockEnabled(backup.getHttpsShieldMediaAdblockEnabled());
+        }
+        if (backup.getHttpsShieldDownloadProtectionMode() != null) {
+            featureService.setHttpsShieldDownloadProtectionMode(backup.getHttpsShieldDownloadProtectionMode());
         }
     }
 

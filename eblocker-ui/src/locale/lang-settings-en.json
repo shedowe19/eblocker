@@ -2061,6 +2061,26 @@
                 "DISABLED" : "Experimental YouTube/Twitch ad blocking disabled",
                 "WARNING" : "May cause playback errors or broken apps/websites. Disable if problems occur."
             },
+            "DOWNLOAD_PROTECTION" : {
+                "TITLE" : "HTTPS download and content protection",
+                "DESCRIPTION" : "Standard blocks downloads or responses with clearly malicious signatures (EICAR test pattern, PE/ELF/Mach-O executables disguised as documents/images/archives, dangerous PowerShell encoded commands and suspicious double/hidden file extensions). Optional ClamAV is used if configured/available. Strict additionally blocks risky executable, installer and script downloads by extension, Content-Type or magic bytes and cross-domain HTML password forms (phishing).",
+                "WARNING" : "Blocking downloads or forms can cause false positives and break legitimate downloads or login/SSO flows. Use Strict only if you accept this risk.",
+                "HTTPS_NOTE" : "Requires HTTPS support and the eBlocker certificate to inspect encrypted HTTPS downloads and HTML pages. Fully content-scanned responses are limited to HTTP 200 and the scan size limit; large downloads are still checked by extension/type rules in Strict mode.",
+                "MODE" : {
+                    "OFF" : {
+                        "LABEL" : "Off",
+                        "DESCRIPTION" : "No action by this feature."
+                    },
+                    "STANDARD" : {
+                        "LABEL" : "Standard",
+                        "DESCRIPTION" : "Blocks clearly malicious signatures, disguised executables and dangerous double extensions."
+                    },
+                    "STRICT" : {
+                        "LABEL" : "Strict",
+                        "DESCRIPTION" : "Additionally blocks risky executable/installer/script downloads and cross-domain password forms."
+                    }
+                }
+            },
             "NOTIFICATION" : {
                 "SAVED" : "HTTPS shield setting saved.",
                 "ERROR_SAVE" : "Could not save HTTPS shield setting."

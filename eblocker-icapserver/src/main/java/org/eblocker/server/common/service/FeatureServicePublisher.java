@@ -20,6 +20,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.CompressionMode;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
@@ -98,6 +99,18 @@ public class FeatureServicePublisher implements FeatureService {
 
     public void setHttpsShieldMediaAdblockEnabled(boolean enabled) {
         dataSource.setHttpsShieldMediaAdblockEnabled(enabled);
+        triggerReload();
+    }
+
+    @Override
+    public HttpsShieldDownloadProtectionMode getHttpsShieldDownloadProtectionMode() {
+        HttpsShieldDownloadProtectionMode mode = dataSource.getHttpsShieldDownloadProtectionMode();
+        return mode != null ? mode : HttpsShieldDownloadProtectionMode.OFF;
+    }
+
+    public void setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode mode) {
+        dataSource.setHttpsShieldDownloadProtectionMode(
+                mode != null ? mode : HttpsShieldDownloadProtectionMode.OFF);
         triggerReload();
     }
 

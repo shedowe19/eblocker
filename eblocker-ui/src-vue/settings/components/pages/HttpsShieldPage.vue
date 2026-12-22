@@ -34,14 +34,51 @@ const MODES: ModeOption[] = [
     }
 ];
 
+const DOWNLOAD_PROTECTION_MODES: ModeOption[] = [
+    {
+        value: 'OFF',
+        labelKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.MODE.OFF.LABEL',
+        descriptionKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.MODE.OFF.DESCRIPTION'
+    },
+    {
+        value: 'STANDARD',
+        labelKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.MODE.STANDARD.LABEL',
+        descriptionKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.MODE.STANDARD.DESCRIPTION'
+    },
+    {
+        value: 'STRICT',
+        labelKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.MODE.STRICT.LABEL',
+        descriptionKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.MODE.STRICT.DESCRIPTION'
+    }
+];
+
 const mode = ref<HttpsShieldMode>('OFF');
 const mediaAdblockEnabled = ref(false);
+const downloadProtectionMode = ref<HttpsShieldMode>('OFF');
 const sslEnabled = ref(true);
 const loading = ref(true);
 const saving = ref(false);
 const savingMediaAdblock = ref(false);
+const savingDownloadProtection = ref(false);
 let lastSavedMode: HttpsShieldMode = 'OFF';
 let lastSavedMediaAdblockEnabled = false;
+let lastSavedDownloadProtectionMode: HttpsShieldMode = 'OFF';
+
+function saveDownloadProtectionMode(): void {
+    const requestedMode = downloadProtectionMode.value;
+    savingDownloadProtection.value = true;
+    ctx.httpsShield.setDownloadProtectionMode(requestedMode).then((savedMode) => {
+        downloadProtectionMode.value = savedMode;
+        lastSavedDownloadProtectionMode = savedMode;
+        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.SAVED');
+    }).catch((error) => {
+        ctx.logger.error('Error saving HTTPS shield download protection mode', error);
+        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.ERROR_SAVE', error);
+        downloadProtectionMode.value = lastSavedDownloadProtectionMode;
+    }).finally(() => {
+        savingDownloadProtection.value = false;
+    });
+}
 
 function saveMediaAdblock(): void {
     const requestedEnabled = mediaAdblockEnabled.value;
@@ -78,15 +115,18 @@ function saveMode(): void {
 onMounted(async () => {
     loading.value = true;
     try {
-        const [loadedMode, loadedMediaAdblock, sslStatusResponse] = await Promise.all([
+        const [loadedMode, loadedMediaAdblock, loadedDownloadMode, sslStatusResponse] = await Promise.all([
             ctx.httpsShield.getContentBlockerMode().catch(() => 'OFF' as HttpsShieldMode),
             ctx.httpsShield.getMediaAdblockEnabled().catch(() => false),
+            ctx.httpsShield.getDownloadProtectionMode().catch(() => 'OFF' as HttpsShieldMode),
             ctx.ssl.getStatus().catch(() => undefined)
         ]);
         mode.value = loadedMode;
         lastSavedMode = loadedMode;
         mediaAdblockEnabled.value = loadedMediaAdblock;
         lastSavedMediaAdblockEnabled = loadedMediaAdblock;
+        downloadProtectionMode.value = loadedDownloadMode;
+        lastSavedDownloadProtectionMode = loadedDownloadMode;
         if (sslStatusResponse !== undefined) {
             sslEnabled.value = sslStatusResponse.data === true;
         }
@@ -141,6 +181,26 @@ onMounted(async () => {
                 <span>{{ i18n.t(mediaAdblockEnabled ? 'ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.ENABLED' : 'ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.DISABLED') }}</span>
             </label>
             <p class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.WARNING') }}</p>
+        </div>
+        <div class="config-frame settings-https-shield-download-protection">
+            <h4>{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.TITLE') }}</h4>
+            <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.DESCRIPTION') }}</p>
+            <p class="settings-muted">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.HTTPS_NOTE') }}</p>
+            <label v-for="option in DOWNLOAD_PROTECTION_MODES" :key="option.value" class="settings-radio">
+                <input
+                    v-model="downloadProtectionMode"
+                    type="radio"
+                    name="httpsShieldDownloadProtectionMode"
+                    :value="option.value"
+                    :disabled="loading || savingDownloadProtection"
+                    @change="saveDownloadProtectionMode"
+                >
+                <span>
+                    <span class="settings-bold">{{ i18n.t(option.labelKey) }}</span>
+                    <span class="settings-radio-text">{{ i18n.t(option.descriptionKey) }}</span>
+                </span>
+            </label>
+            <p class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.WARNING') }}</p>
         </div>
     </div>
 </template>

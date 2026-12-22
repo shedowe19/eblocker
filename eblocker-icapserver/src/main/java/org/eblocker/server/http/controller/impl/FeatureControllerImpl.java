@@ -19,6 +19,7 @@ package org.eblocker.server.http.controller.impl;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.CompressionMode;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.service.FeatureServicePublisher;
 import org.eblocker.server.http.controller.FeatureController;
@@ -103,5 +104,33 @@ public class FeatureControllerImpl implements FeatureController {
         boolean enabled = (Boolean) rawEnabled;
         featureService.setHttpsShieldMediaAdblockEnabled(enabled);
         return Map.of("enabled", enabled);
+    }
+
+    @Override
+    public Map<String, String> getHttpsShieldDownloadProtection(Request request, Response response) {
+        HttpsShieldDownloadProtectionMode mode = featureService.getHttpsShieldDownloadProtectionMode();
+        return Map.of("mode", (mode != null ? mode : HttpsShieldDownloadProtectionMode.OFF).name());
+    }
+
+    @Override
+    public Map<String, String> setHttpsShieldDownloadProtection(Request request, Response response) {
+        Map<?, ?> body;
+        try {
+            body = request.getBodyAs(Map.class);
+        } catch (RuntimeException e) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield download protection mode");
+        }
+        Object rawMode = body != null ? body.get("mode") : null;
+        if (!(rawMode instanceof String)) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield download protection mode");
+        }
+        HttpsShieldDownloadProtectionMode mode;
+        try {
+            mode = HttpsShieldDownloadProtectionMode.valueOf(((String) rawMode).trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield download protection mode");
+        }
+        featureService.setHttpsShieldDownloadProtectionMode(mode);
+        return Map.of("mode", mode.name());
     }
 }

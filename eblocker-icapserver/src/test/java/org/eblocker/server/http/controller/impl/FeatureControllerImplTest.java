@@ -17,6 +17,7 @@
 package org.eblocker.server.http.controller.impl;
 
 import io.netty.handler.codec.http.HttpMethod;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.service.FeatureServicePublisher;
 import org.eblocker.server.http.web.Request;
@@ -148,5 +149,42 @@ public class FeatureControllerImplTest {
             assertThrows(BadRequestException.class, () -> controller.setHttpsShieldMediaAdblock(request, response));
         }
         verify(featureService, never()).setHttpsShieldMediaAdblockEnabled(Mockito.anyBoolean());
+    }
+
+    @Test
+    public void getHttpsShieldDownloadProtectionReturnsPersistedModeAndDefaultsToOff() {
+        when(featureService.getHttpsShieldDownloadProtectionMode()).thenReturn(HttpsShieldDownloadProtectionMode.STRICT);
+        assertEquals(Map.of("mode", "STRICT"),
+                controller.getHttpsShieldDownloadProtection(Mockito.mock(Request.class), response));
+
+        when(featureService.getHttpsShieldDownloadProtectionMode()).thenReturn(null);
+        assertEquals(Map.of("mode", "OFF"),
+                controller.getHttpsShieldDownloadProtection(Mockito.mock(Request.class), response));
+    }
+
+    @Test
+    public void setHttpsShieldDownloadProtectionPersistsAllModes() {
+        for (HttpsShieldDownloadProtectionMode mode : HttpsShieldDownloadProtectionMode.values()) {
+            Request request = ControllerTestUtils.createRequest(
+                    "{\"mode\":\"" + mode.name() + "\"}", HttpMethod.PUT,
+                    "/api/adminconsole/https-shield/download-protection");
+            assertEquals(Map.of("mode", mode.name()),
+                    controller.setHttpsShieldDownloadProtection(request, response));
+            verify(featureService).setHttpsShieldDownloadProtectionMode(mode);
+        }
+
+        Request lowercase = ControllerTestUtils.createRequest(
+                "{\"mode\":\"strict\"}", HttpMethod.PUT, "/api/adminconsole/https-shield/download-protection");
+        assertEquals(Map.of("mode", "STRICT"), controller.setHttpsShieldDownloadProtection(lowercase, response));
+    }
+
+    @Test
+    public void setHttpsShieldDownloadProtectionRejectsInvalidValuesWithBadRequest() {
+        for (String body : new String[]{ "{}", "{\"mode\":\"BOGUS\"}", "{\"mode\":1}", "not-json" }) {
+            Request request = ControllerTestUtils.createRequest(
+                    body, HttpMethod.PUT, "/api/adminconsole/https-shield/download-protection");
+            assertThrows(BadRequestException.class, () -> controller.setHttpsShieldDownloadProtection(request, response));
+        }
+        verify(featureService, never()).setHttpsShieldDownloadProtectionMode(Mockito.any());
     }
 }

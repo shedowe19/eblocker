@@ -20,6 +20,7 @@ import SettingsApp from '../settings/App.vue';
 import { AdminApiClient } from '../settings/services/AdminApi';
 import {
     HTTPS_SHIELD_CONTENT_BLOCKER_PATH,
+    HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH,
     HTTPS_SHIELD_MEDIA_ADBLOCK_PATH,
     HttpsShieldService,
     normalizeHttpsShieldMode
@@ -78,12 +79,23 @@ describe('Settings Vue app - HTTPS shield page', () => {
     }
 
     function radioValues(): string[] {
-        return wrapper!.findAll('.settings-https-shield input[type="radio"]')
+        return wrapper!.findAll('.settings-https-shield input[name="httpsShieldContentBlockerMode"]')
             .map((input) => input.attributes('value') || '');
     }
 
     function checkedRadioValue(): string | undefined {
-        const checked = wrapper!.findAll('.settings-https-shield input[type="radio"]')
+        const checked = wrapper!.findAll('.settings-https-shield input[name="httpsShieldContentBlockerMode"]')
+            .find((input) => (input.element as HTMLInputElement).checked);
+        return checked ? checked.attributes('value') : undefined;
+    }
+
+    function downloadRadioValues(): string[] {
+        return wrapper!.findAll('.settings-https-shield input[name="httpsShieldDownloadProtectionMode"]')
+            .map((input) => input.attributes('value') || '');
+    }
+
+    function checkedDownloadRadioValue(): string | undefined {
+        const checked = wrapper!.findAll('.settings-https-shield input[name="httpsShieldDownloadProtectionMode"]')
             .find((input) => (input.element as HTMLInputElement).checked);
         return checked ? checked.attributes('value') : undefined;
     }
@@ -113,7 +125,7 @@ describe('Settings Vue app - HTTPS shield page', () => {
         const mock = await start();
 
         expect(checkedRadioValue()).toBe('OFF');
-        const strictRadio = wrapper!.find('.settings-https-shield input[type="radio"][value="STRICT"]');
+        const strictRadio = wrapper!.find('.settings-https-shield input[name="httpsShieldContentBlockerMode"][value="STRICT"]');
         await strictRadio.setValue(true);
         await settleSettings();
 
@@ -122,7 +134,7 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(puts[0].body).toEqual({ mode: 'STRICT' });
         expect(checkedRadioValue()).toBe('STRICT');
 
-        const offRadio = wrapper!.find('.settings-https-shield input[type="radio"][value="OFF"]');
+        const offRadio = wrapper!.find('.settings-https-shield input[name="httpsShieldContentBlockerMode"][value="OFF"]');
         await offRadio.setValue(true);
         await settleSettings();
 
@@ -151,7 +163,7 @@ describe('Settings Vue app - HTTPS shield page', () => {
         await settleSettings();
 
         expect(checkedRadioValue()).toBe('OFF');
-        await wrapper!.find('.settings-https-shield input[type="radio"][value="STANDARD"]').setValue(true);
+        await wrapper!.find('.settings-https-shield input[name="httpsShieldContentBlockerMode"][value="STANDARD"]').setValue(true);
         await settleSettings();
 
         expect(mock.find('PUT', HTTPS_SHIELD_CONTENT_BLOCKER_PATH)).toHaveLength(1);
@@ -178,6 +190,10 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(text).toContain('YouTube/Twitch- & Same-Domain-Werbeblocker (experimentell)');
         expect(text).toContain('EasyList/EasyPrivacy');
         expect(text).toContain('Experimenteller YouTube-/Twitch-Werbeblocker');
+        expect(text).toContain('HTTPS-Download- und Inhalts-Schutz');
+        expect(text).toContain('EICAR-Testmuster');
+        expect(text).toContain('domänenfremde HTML-Passwortformulare');
+        expect(text).toContain('HTTPS-Unterstützung und eBlocker-Zertifikat');
         expect(wrapper!.findAll('.settings-tab').map((tab) => tab.text())).toContain('HTTPS-Schutz');
     });
 
@@ -243,6 +259,71 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect((wrapper!.find('.settings-https-shield-media-adblock input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
     });
 
+    it('loads and saves the download protection mode with explanations and warnings', async () => {
+        const mock = await start({}, {
+            'GET /api/adminconsole/https-shield/download-protection': { body: { mode: 'STANDARD' } }
+        });
+
+        const card = wrapper!.find('.settings-https-shield-download-protection');
+        expect(card.exists()).toBe(true);
+        expect(downloadRadioValues()).toEqual(['OFF', 'STANDARD', 'STRICT']);
+        expect(checkedDownloadRadioValue()).toBe('STANDARD');
+        const text = card.text();
+        expect(text).toContain('HTTPS download and content protection');
+        expect(text).toContain('EICAR test pattern');
+        expect(text).toContain('PE/ELF/Mach-O executables disguised as documents/images/archives');
+        expect(text).toContain('Optional ClamAV is used if configured/available');
+        expect(text).toContain('cross-domain HTML password forms (phishing)');
+        expect(text).toContain('false positives and break legitimate downloads or login/SSO flows');
+        expect(text).toContain('Requires HTTPS support and the eBlocker certificate');
+        expect(text).toContain('scan size limit');
+        expect(mock.count('GET', HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH)).toBe(1);
+
+        await wrapper!.find('.settings-https-shield input[name="httpsShieldDownloadProtectionMode"][value="STRICT"]')
+            .setValue(true);
+        await settleSettings();
+
+        const puts = mock.find('PUT', HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH);
+        expect(puts).toHaveLength(1);
+        expect(puts[0].body).toEqual({ mode: 'STRICT' });
+        expect(checkedDownloadRadioValue()).toBe('STRICT');
+
+        await wrapper!.find('.settings-https-shield input[name="httpsShieldDownloadProtectionMode"][value="OFF"]')
+            .setValue(true);
+        await settleSettings();
+
+        const allPuts = mock.find('PUT', HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH);
+        expect(allPuts).toHaveLength(2);
+        expect(allPuts[1].body).toEqual({ mode: 'OFF' });
+        expect(checkedDownloadRadioValue()).toBe('OFF');
+        expect(card.text()).toContain('Strict additionally blocks risky executable, installer and script downloads');
+    });
+
+    it('reverts the download protection selection when saving fails', async () => {
+        const base = makeSettingsRoutes();
+        setLocation('/settings/#!/https/shield');
+        const mock = createMockFetch({
+            ...base,
+            'PUT /api/adminconsole/https-shield/download-protection': { status: 500, body: 'failed' }
+        }, (request) => {
+            if (request.url.endsWith(HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH)) {
+                return { body: { mode: 'OFF' } };
+            }
+            return { body: {} };
+        });
+        vi.stubGlobal('fetch', mock.fetchFn);
+        wrapper = mount(SettingsApp);
+        await settleSettings();
+
+        expect(checkedDownloadRadioValue()).toBe('OFF');
+        await wrapper!.find('.settings-https-shield input[name="httpsShieldDownloadProtectionMode"][value="STANDARD"]')
+            .setValue(true);
+        await settleSettings();
+
+        expect(mock.find('PUT', HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH)).toHaveLength(1);
+        expect(checkedDownloadRadioValue()).toBe('OFF');
+    });
+
     it('normalizes service responses and sends the mode in the documented shape', async () => {
         expect(normalizeHttpsShieldMode('standard')).toBe('STANDARD');
         expect(normalizeHttpsShieldMode('invalid')).toBe('OFF');
@@ -253,7 +334,9 @@ describe('Settings Vue app - HTTPS shield page', () => {
             'GET /api/adminconsole/https-shield/content-blocker': { body: { mode: 'STANDARD' } },
             'PUT /api/adminconsole/https-shield/content-blocker': (request) => ({ body: request.body }),
             'GET /api/adminconsole/https-shield/media-adblock': { body: { enabled: true } },
-            'PUT /api/adminconsole/https-shield/media-adblock': (request) => ({ body: request.body })
+            'PUT /api/adminconsole/https-shield/media-adblock': (request) => ({ body: request.body }),
+            'GET /api/adminconsole/https-shield/download-protection': { body: { mode: 'STRICT' } },
+            'PUT /api/adminconsole/https-shield/download-protection': (request) => ({ body: request.body })
         });
         const api = new AdminApiClient(() => 'jwt', mock.fetchFn);
         const service = new HttpsShieldService(api, logger);
@@ -264,6 +347,9 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(await service.getMediaAdblockEnabled()).toBe(true);
         expect(await service.setMediaAdblockEnabled(false)).toBe(false);
         expect(mock.find('PUT', HTTPS_SHIELD_MEDIA_ADBLOCK_PATH)[0].body).toEqual({ enabled: false });
+        expect(await service.getDownloadProtectionMode()).toBe('STRICT');
+        expect(await service.setDownloadProtectionMode('STANDARD')).toBe('STANDARD');
+        expect(mock.find('PUT', HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH)[0].body).toEqual({ mode: 'STANDARD' });
 
         const failingMock = createMockFetch({}, { status: 500, body: 'failed' });
         const failingService = new HttpsShieldService(new AdminApiClient(() => 'jwt', failingMock.fetchFn), logger);
@@ -271,6 +357,8 @@ describe('Settings Vue app - HTTPS shield page', () => {
         await expect(failingService.setContentBlockerMode('OFF')).rejects.toBeInstanceOf(Error);
         await expect(failingService.getMediaAdblockEnabled()).rejects.toBeInstanceOf(Error);
         await expect(failingService.setMediaAdblockEnabled(true)).rejects.toBeInstanceOf(Error);
+        await expect(failingService.getDownloadProtectionMode()).rejects.toBeInstanceOf(Error);
+        await expect(failingService.setDownloadProtectionMode('OFF')).rejects.toBeInstanceOf(Error);
         expect(logger.error).toHaveBeenCalled();
     });
 });

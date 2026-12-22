@@ -2061,6 +2061,26 @@
                 "DISABLED": "Experimenteller YouTube-/Twitch-Werbeblocker deaktiviert",
                 "WARNING": "Kann zu Wiedergabefehlern oder fehlerhaften Apps/Websites führen. Bei Problemen deaktivieren."
             },
+            "DOWNLOAD_PROTECTION": {
+                "TITLE": "HTTPS-Download- und Inhalts-Schutz",
+                "DESCRIPTION": "Standard blockiert Downloads oder Antworten mit eindeutig schädlichen Signaturen (EICAR-Testmuster, als Dokument/Bild/Archiv getarnte PE/ELF/Mach-O-Executables, gefährliche PowerShell-EncodedCommand-Muster und verdächtige doppelte/versteckte Dateiendungen). Optionales ClamAV wird verwendet, falls konfiguriert/verfügbar. Strict blockiert zusätzlich riskante ausführbare, Installer- und Skript-Downloads per Endung, Content-Type oder Magic Bytes sowie domänenfremde HTML-Passwortformulare (Phishing).",
+                "WARNING": "Das Blockieren von Downloads oder Formularen kann zu Fehlalarmen und beeinträchtigten Downloads oder Login-/SSO-Abläufen führen. Strict nur verwenden, wenn dieses Risiko akzeptiert wird.",
+                "HTTPS_NOTE": "Für die Prüfung verschlüsselter HTTPS-Downloads und HTML-Seiten sind HTTPS-Unterstützung und eBlocker-Zertifikat nötig. Vollständige Inhaltsprüfungen sind auf HTTP 200 und das Scan-Größenlimit begrenzt; große Downloads werden im Strict-Modus weiterhin per Endungs-/Typregeln geprüft.",
+                "MODE": {
+                    "OFF": {
+                        "LABEL": "Aus",
+                        "DESCRIPTION": "Keine Aktion durch diese Funktion."
+                    },
+                    "STANDARD": {
+                        "LABEL": "Standard",
+                        "DESCRIPTION": "Blockiert eindeutig schädliche Signaturen, getarnte Executables und gefährliche doppelte Endungen."
+                    },
+                    "STRICT": {
+                        "LABEL": "Strikt",
+                        "DESCRIPTION": "Blockiert zusätzlich riskante ausführbare/Installer-/Skript-Downloads und domänenfremde Passwortformulare."
+                    }
+                }
+            },
             "NOTIFICATION": {
                 "SAVED": "Einstellung für HTTPS-Schutz gespeichert.",
                 "ERROR_SAVE": "Einstellung für HTTPS-Schutz konnte nicht gespeichert werden."

@@ -17,6 +17,7 @@
 package org.eblocker.server.common.service;
 
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
@@ -189,6 +190,25 @@ public class FeatureServiceTest {
         verify(dataSource).setHttpsShieldMediaAdblockEnabled(true);
         assertTrue(featureServiceSubscriber.getHttpsShieldMediaAdblockEnabled());
         assertTrue(featureServicePublisher.getHttpsShieldMediaAdblockEnabled());
+    }
+
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void test_httpsShieldDownloadProtectionDefaultsToOffAndReloadsOnPublish() throws InterruptedException {
+        when(dataSource.getHttpsShieldDownloadProtectionMode()).thenReturn(null);
+
+        FeatureServiceSubscriber featureServiceSubscriber = new FeatureServiceSubscriber(dataSource, pubSubService, executorService);
+        Thread.sleep(100);
+        assertEquals(HttpsShieldDownloadProtectionMode.OFF, featureServiceSubscriber.getHttpsShieldDownloadProtectionMode());
+
+        when(dataSource.getHttpsShieldDownloadProtectionMode()).thenReturn(HttpsShieldDownloadProtectionMode.STRICT);
+        FeatureServicePublisher featureServicePublisher = new FeatureServicePublisher(dataSource, pubSubService);
+        featureServicePublisher.setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode.STRICT);
+        Thread.sleep(100);
+
+        verify(dataSource).setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode.STRICT);
+        assertEquals(HttpsShieldDownloadProtectionMode.STRICT, featureServiceSubscriber.getHttpsShieldDownloadProtectionMode());
+        assertEquals(HttpsShieldDownloadProtectionMode.STRICT, featureServicePublisher.getHttpsShieldDownloadProtectionMode());
     }
 
 }

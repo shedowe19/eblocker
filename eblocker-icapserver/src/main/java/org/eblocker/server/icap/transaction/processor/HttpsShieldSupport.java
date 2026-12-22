@@ -313,6 +313,23 @@ final class HttpsShieldSupport {
         return null;
     }
 
+    static boolean isSameSiteOrHost(String hostA, String hostB) {
+        String normalizedA = normalizeHost(hostA);
+        String normalizedB = normalizeHost(hostB);
+        if (normalizedA == null || normalizedB == null) {
+            return false;
+        }
+        if (normalizedA.equals(normalizedB)) {
+            return true;
+        }
+        if (!isComparableHost(normalizedA) || !isComparableHost(normalizedB)) {
+            return false;
+        }
+        String domainA = UrlUtils.getRegistrableDomain(normalizedA);
+        String domainB = UrlUtils.getRegistrableDomain(normalizedB);
+        return domainA != null && domainB != null && domainA.equalsIgnoreCase(domainB);
+    }
+
     static boolean isLocalHost(String host) {
         if (host == null) {
             return true;

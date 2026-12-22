@@ -23,6 +23,7 @@ import org.eblocker.server.common.blocker.BlockerType;
 import org.eblocker.server.common.blocker.BlockerUtils;
 import org.eblocker.server.common.blocker.Category;
 import org.eblocker.server.common.blocker.TypeId;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.service.FeatureServicePublisher;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,6 +66,8 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.when(exportFeatureService.getDntHeaderState()).thenReturn(true);
         Mockito.when(exportFeatureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
         Mockito.when(exportFeatureService.getHttpsShieldMediaAdblockEnabled()).thenReturn(true);
+        Mockito.when(exportFeatureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STRICT);
     }
 
     // In production code, BlockerService.getBlockers() fills the cache. Here we must do it "manually":
@@ -84,6 +87,7 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.verify(importFeatureService).setDntHeaderState(true);
         Mockito.verify(importFeatureService).setHttpsShieldMode(HttpsShieldMode.STRICT);
         Mockito.verify(importFeatureService).setHttpsShieldMediaAdblockEnabled(true);
+        Mockito.verify(importFeatureService).setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode.STRICT);
     }
 
     private Blocker blockerWithNameOf(Blocker blocker) {

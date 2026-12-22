@@ -23,6 +23,7 @@ export type HttpsShieldMode = (typeof HTTPS_SHIELD_MODES)[number];
 
 export const HTTPS_SHIELD_CONTENT_BLOCKER_PATH = '/api/adminconsole/https-shield/content-blocker';
 export const HTTPS_SHIELD_MEDIA_ADBLOCK_PATH = '/api/adminconsole/https-shield/media-adblock';
+export const HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH = '/api/adminconsole/https-shield/download-protection';
 
 export function normalizeHttpsShieldMode(value: unknown): HttpsShieldMode {
     if (typeof value === 'string') {
@@ -81,6 +82,29 @@ export class HttpsShieldService {
             })
             .catch((error) => {
                 this.logger.error('Error saving HTTPS shield media adblock setting', error);
+                throw error;
+            });
+    }
+
+    getDownloadProtectionMode(): Promise<HttpsShieldMode> {
+        return this.api.get<{ mode?: string }>(HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH).then((response) => {
+            return normalizeHttpsShieldMode(response.data ? response.data.mode : undefined);
+        }).catch((error) => {
+            this.logger.error('Error loading HTTPS shield download protection mode', error);
+            throw error;
+        });
+    }
+
+    setDownloadProtectionMode(mode: HttpsShieldMode): Promise<HttpsShieldMode> {
+        const normalized = normalizeHttpsShieldMode(mode);
+        return this.api.put<{ mode?: string }>(HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH, { mode: normalized })
+            .then((response) => {
+                return normalizeHttpsShieldMode(response.data && response.data.mode !== undefined
+                    ? response.data.mode
+                    : normalized);
+            })
+            .catch((error) => {
+                this.logger.error('Error saving HTTPS shield download protection mode', error);
                 throw error;
             });
     }

@@ -17,6 +17,7 @@
 package org.eblocker.server.common.service;
 
 import org.eblocker.server.common.data.CompressionMode;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 
 /**
@@ -37,4 +38,6 @@ public interface FeatureService {
     HttpsShieldMode getHttpsShieldMode();
 
     boolean getHttpsShieldMediaAdblockEnabled();
+
+    HttpsShieldDownloadProtectionMode getHttpsShieldDownloadProtectionMode();
 }

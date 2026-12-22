@@ -350,6 +350,17 @@ public interface DataSource {
      */
     void setHttpsShieldMediaAdblockEnabled(boolean enabled);
 
+    /**
+     * Returns the global mode of the HTTPS shield download/content protection.
+     * Defaults to OFF when unset.
+     */
+    HttpsShieldDownloadProtectionMode getHttpsShieldDownloadProtectionMode();
+
+    /**
+     * Sets the global mode of the HTTPS shield download/content protection.
+     */
+    void setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode mode);
+
     boolean getSslRecordErrors();
 
     void setSslRecordErrors(boolean recordSslErrors);

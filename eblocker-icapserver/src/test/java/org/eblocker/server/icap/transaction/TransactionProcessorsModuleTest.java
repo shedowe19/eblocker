@@ -21,6 +21,7 @@ import org.eblocker.server.icap.transaction.processor.CompressProcessor;
 import org.eblocker.server.icap.transaction.processor.DecompressProcessor;
 import org.eblocker.server.icap.transaction.processor.DomainWhiteListProcessor;
 import org.eblocker.server.icap.transaction.processor.HtmlInjectionProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldDownloadProtectionResponseProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldMediaAdblockRequestProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldMediaAdblockResponseProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldRequestProcessor;
@@ -47,6 +48,7 @@ class TransactionProcessorsModuleTest {
     private HttpsShieldResponseProcessor httpsShieldResponse;
     private HttpsShieldMediaAdblockRequestProcessor mediaAdblockRequest;
     private HttpsShieldMediaAdblockResponseProcessor mediaAdblockResponse;
+    private HttpsShieldDownloadProtectionResponseProcessor downloadProtectionResponse;
     private UpstreamTlsForwarderProcessor upstreamTlsForwarder;
     private ResponseShortCutProcessor responseShortCut;
     private PageContextProcessor pageContext;
@@ -63,6 +65,7 @@ class TransactionProcessorsModuleTest {
         httpsShieldResponse = Mockito.mock(HttpsShieldResponseProcessor.class);
         mediaAdblockRequest = Mockito.mock(HttpsShieldMediaAdblockRequestProcessor.class);
         mediaAdblockResponse = Mockito.mock(HttpsShieldMediaAdblockResponseProcessor.class);
+        downloadProtectionResponse = Mockito.mock(HttpsShieldDownloadProtectionResponseProcessor.class);
         upstreamTlsForwarder = Mockito.mock(UpstreamTlsForwarderProcessor.class);
         responseShortCut = Mockito.mock(ResponseShortCutProcessor.class);
         pageContext = Mockito.mock(PageContextProcessor.class);
@@ -76,7 +79,7 @@ class TransactionProcessorsModuleTest {
         List<TransactionProcessor> processors = module.getResponseProcessors(null, null, null, null, null,
                 htmlInjection,
                 null, null, null, null, null, null, null, null, null, null, null, null,
-                captivePortalCheck, httpsShieldResponse, mediaAdblockResponse);
+                captivePortalCheck, httpsShieldResponse, mediaAdblockResponse, downloadProtectionResponse);
 
         // The captive portal check processor must run before HTML injection:
         assertTrue(processors.indexOf(captivePortalCheck) < processors.indexOf(htmlInjection));
@@ -86,7 +89,8 @@ class TransactionProcessorsModuleTest {
     void httpsShieldResponseRunsBeforeResponseShortCutAndAfterPageContext() {
         List<TransactionProcessor> processors = module.getResponseProcessors(null, null, null, domainWhiteList,
                 null, htmlInjection, null, null, null, null, pageContext, responseShortCut,
-                null, null, null, null, null, null, captivePortalCheck, httpsShieldResponse, mediaAdblockResponse);
+                null, null, null, null, null, null, captivePortalCheck, httpsShieldResponse, mediaAdblockResponse,
+                downloadProtectionResponse);
 
         assertTrue(processors.indexOf(pageContext) < processors.indexOf(httpsShieldResponse));
         assertTrue(processors.indexOf(domainWhiteList) < processors.indexOf(httpsShieldResponse));
@@ -111,10 +115,12 @@ class TransactionProcessorsModuleTest {
     void mediaAdblockResponseRunsAfterDecompressAndBeforeCompress() {
         List<TransactionProcessor> processors = module.getResponseProcessors(compress, null, decompress, null,
                 null, htmlInjection, null, null, null, null, null, responseShortCut, null, null, null, null,
-                null, null, captivePortalCheck, httpsShieldResponse, mediaAdblockResponse);
+                null, null, captivePortalCheck, httpsShieldResponse, mediaAdblockResponse,
+                downloadProtectionResponse);
 
         assertTrue(processors.indexOf(decompress) < processors.indexOf(mediaAdblockResponse));
-        assertTrue(processors.indexOf(mediaAdblockResponse) < processors.indexOf(compress));
+        assertTrue(processors.indexOf(mediaAdblockResponse) < processors.indexOf(downloadProtectionResponse));
+        assertTrue(processors.indexOf(downloadProtectionResponse) < processors.indexOf(compress));
         assertTrue(processors.indexOf(mediaAdblockResponse) < processors.indexOf(htmlInjection));
     }
 }

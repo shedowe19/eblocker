@@ -1427,6 +1427,14 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/https-shield/media-adblock", featureController)
                 .action("setHttpsShieldMediaAdblock", HttpMethod.PUT)
                 .name("adminconsole.httpsshield.mediaadblock.set.route");
+        server
+                .uri("/api/adminconsole/https-shield/download-protection", featureController)
+                .action("getHttpsShieldDownloadProtection", HttpMethod.GET)
+                .name("adminconsole.httpsshield.downloadprotection.get.route");
+        server
+                .uri("/api/adminconsole/https-shield/download-protection", featureController)
+                .action("setHttpsShieldDownloadProtection", HttpMethod.PUT)
+                .name("adminconsole.httpsshield.downloadprotection.set.route");
 
         // ** New Adminconsole: System Timezone
         server

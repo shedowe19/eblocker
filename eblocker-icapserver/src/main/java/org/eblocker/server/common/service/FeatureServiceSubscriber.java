@@ -21,6 +21,7 @@ import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.CompressionMode;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
@@ -53,6 +54,7 @@ public class FeatureServiceSubscriber implements FeatureService {
     private CompressionMode compressionMode;
     private HttpsShieldMode httpsShieldMode = HttpsShieldMode.OFF;
     private boolean httpsShieldMediaAdblockEnabled;
+    private HttpsShieldDownloadProtectionMode httpsShieldDownloadProtectionMode = HttpsShieldDownloadProtectionMode.OFF;
 
     private class FeatureServiceSubscriberRunner implements Runnable {
         @Override
@@ -108,6 +110,10 @@ public class FeatureServiceSubscriber implements FeatureService {
         HttpsShieldMode loadedHttpsShieldMode = dataSource.getHttpsShieldMode();
         httpsShieldMode = loadedHttpsShieldMode != null ? loadedHttpsShieldMode : HttpsShieldMode.OFF;
         httpsShieldMediaAdblockEnabled = dataSource.getHttpsShieldMediaAdblockEnabled();
+        HttpsShieldDownloadProtectionMode loadedDownloadMode = dataSource.getHttpsShieldDownloadProtectionMode();
+        httpsShieldDownloadProtectionMode = loadedDownloadMode != null
+                ? loadedDownloadMode
+                : HttpsShieldDownloadProtectionMode.OFF;
 
         // notify listeners
         listeners.forEach(FeatureServiceListener::onReload);
@@ -146,6 +152,11 @@ public class FeatureServiceSubscriber implements FeatureService {
     @Override
     public boolean getHttpsShieldMediaAdblockEnabled() {
         return httpsShieldMediaAdblockEnabled;
+    }
+
+    @Override
+    public HttpsShieldDownloadProtectionMode getHttpsShieldDownloadProtectionMode() {
+        return httpsShieldDownloadProtectionMode;
     }
 
     /**

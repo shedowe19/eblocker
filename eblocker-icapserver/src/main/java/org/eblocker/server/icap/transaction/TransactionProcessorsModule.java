@@ -33,6 +33,7 @@ import org.eblocker.server.icap.transaction.processor.EBlockerFilterProcessor;
 import org.eblocker.server.icap.transaction.processor.FinalizeProcessor;
 import org.eblocker.server.icap.transaction.processor.ForwardDecisionProcessor;
 import org.eblocker.server.icap.transaction.processor.HtmlInjectionProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldDownloadProtectionResponseProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldMediaAdblockRequestProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldMediaAdblockResponseProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldRequestProcessor;
@@ -143,7 +144,8 @@ public class TransactionProcessorsModule extends AbstractModule {
                                                             SuccessfulSSLDetector successfulSSLDetector,
                                                             CaptivePortalCheckProcessor captivePortalCheckProcessor,
                                                             HttpsShieldResponseProcessor httpsShieldResponseProcessor,
-                                                            HttpsShieldMediaAdblockResponseProcessor httpsShieldMediaAdblockResponseProcessor) {
+                                                            HttpsShieldMediaAdblockResponseProcessor httpsShieldMediaAdblockResponseProcessor,
+                                                            HttpsShieldDownloadProtectionResponseProcessor httpsShieldDownloadProtectionResponseProcessor) {
         return Arrays.asList(
                 successfulSSLDetector,
                 sessionProcessor,
@@ -157,6 +159,7 @@ public class TransactionProcessorsModule extends AbstractModule {
                 captivePortalCheckProcessor,
                 decompressProcessor,
                 httpsShieldMediaAdblockResponseProcessor,
+                httpsShieldDownloadProtectionResponseProcessor,
                 webRTCBlocker,
                 setInjectionsProcessor,
                 insertToolbarProcessor,
