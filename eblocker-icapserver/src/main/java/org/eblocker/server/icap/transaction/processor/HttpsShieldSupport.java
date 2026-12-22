@@ -163,6 +163,14 @@ final class HttpsShieldSupport {
         if (!isComparableHost(targetHost) || !isComparableHost(sourceHost)) {
             return false;
         }
+        try {
+            if (context.isThirdParty()) {
+                // Reuse the existing transaction context result once the context has been validated.
+                return true;
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to the explicit registrable-domain comparison below.
+        }
         String targetDomain = UrlUtils.getRegistrableDomain(targetHost);
         String sourceDomain = UrlUtils.getRegistrableDomain(sourceHost);
         if (targetDomain == null || sourceDomain == null) {
