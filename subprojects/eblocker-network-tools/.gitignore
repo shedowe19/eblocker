@@ -3,6 +3,7 @@ arp_read
 script_wrapper
 rgb_led_controller
 dhcp_discover
+dhcp_options_test
 debian/eblocker-network-tools/
 debian/eblocker-network-tools.debhelper.log
 debian/eblocker-network-tools.substvars

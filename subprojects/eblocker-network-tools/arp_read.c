@@ -38,6 +38,7 @@
 #include <netinet/in.h>
 
 #include "dhcp.h"
+#include "dhcp_options.h"
 #include "nd_ext.h"
 
 /*
@@ -119,25 +120,70 @@ void process_arp_packet(redisContext* redis_ctx, const struct pcap_pkthdr* pkthd
 }
 
 void process_ip_packet(redisContext* redis_ctx, const struct pcap_pkthdr* pkthdr, const u_char* packet) {
-    if (pkthdr->caplen >= sizeof(struct ether_header) + sizeof(struct iphdr) + sizeof(struct udphdr) + sizeof(struct bootp)) {
-        struct iphdr* iphdr = (struct iphdr*) (packet + sizeof(struct ether_header));
-        // ignore non broadcast packets
-        if (iphdr->saddr != 0 || iphdr->daddr != 0xffffffff) {
-            return;
-        }
+    const size_t ether_header_len = sizeof(struct ether_header);
+    if (pkthdr->caplen < ether_header_len + sizeof(struct iphdr)) {
+        return;
+    }
 
-        struct bootp* bootp = (struct bootp*) (packet + sizeof(struct ether_header) + sizeof(struct iphdr) + sizeof(struct udphdr));
-        // ignore non-dhcp packets
-        if (bootp->vend[0] != 0x63 || bootp->vend[1] != (char) 0x82 || bootp->vend[2] != 0x53 || bootp->vend[3] != 0x63) {
-            return;
-        }
+    const struct iphdr* iphdr = (const struct iphdr*) (packet + ether_header_len);
+    if (iphdr->version != 4) {
+        return;
+    }
+    size_t ip_header_len = (size_t) iphdr->ihl * 4;
+    if (ip_header_len < sizeof(struct iphdr)) {
+        return;
+    }
+    // ignore non broadcast packets
+    if (iphdr->saddr != 0 || iphdr->daddr != 0xffffffff) {
+        return;
+    }
 
-        // ignore replies
-        if (bootp->op != 1) {
-            return;
-        }
+    size_t udp_offset = ether_header_len + ip_header_len;
+    size_t bootp_offset = udp_offset + sizeof(struct udphdr);
+    size_t fixed_bootp_len = sizeof(struct bootp) + DHCP_MAGIC_COOKIE_LENGTH;
+    if (pkthdr->caplen < bootp_offset + fixed_bootp_len) {
+        return;
+    }
 
-        sprintf(message, "1/%02x%02x%02x%02x%02x%02x", bootp->chaddr[0], bootp->chaddr[1], bootp->chaddr[2], bootp->chaddr[3], bootp->chaddr[4], bootp->chaddr[5]);
+    const struct bootp* bootp = (const struct bootp*) (packet + bootp_offset);
+    // ignore replies
+    if (bootp->op != 1) {
+        return;
+    }
+
+    const uint8_t* vend = (const uint8_t*) bootp->vend;
+    size_t vend_len = pkthdr->caplen - bootp_offset - sizeof(struct bootp);
+    // ignore non-dhcp packets
+    if (!dhcp_has_magic_cookie(vend, vend_len)) {
+        return;
+    }
+
+    uint8_t hostname[DHCP_MAX_HOSTNAME_LENGTH];
+    int hostname_len = dhcp_parse_host_name(vend, vend_len,
+                                            (const uint8_t*) bootp->file, sizeof(bootp->file),
+                                            (const uint8_t*) bootp->sname, sizeof(bootp->sname),
+                                            hostname, sizeof(hostname));
+
+    int written;
+    if (hostname_len > 0) {
+        char hex_hostname[DHCP_HOSTNAME_HEX_BUFFER_SIZE];
+        if (dhcp_hex_encode(hostname, (size_t) hostname_len, hex_hostname, sizeof(hex_hostname)) > 0) {
+            written = snprintf(message, sizeof(message),
+                    "1/%02x%02x%02x%02x%02x%02x/%s",
+                    bootp->chaddr[0], bootp->chaddr[1], bootp->chaddr[2], bootp->chaddr[3], bootp->chaddr[4], bootp->chaddr[5],
+                    hex_hostname);
+        } else {
+            written = snprintf(message, sizeof(message),
+                    "1/%02x%02x%02x%02x%02x%02x",
+                    bootp->chaddr[0], bootp->chaddr[1], bootp->chaddr[2], bootp->chaddr[3], bootp->chaddr[4], bootp->chaddr[5]);
+        }
+    } else {
+        written = snprintf(message, sizeof(message),
+                "1/%02x%02x%02x%02x%02x%02x",
+                bootp->chaddr[0], bootp->chaddr[1], bootp->chaddr[2], bootp->chaddr[3], bootp->chaddr[4], bootp->chaddr[5]);
+    }
+
+    if (written > 0 && (size_t) written < sizeof(message)) {
         redisPublish(redis_ctx, "dhcp:in", message);
     }
 }
