@@ -22,7 +22,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.netty.handler.codec.http.FullHttpResponse;
-import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.registration.ProductFeature;
 import org.eblocker.server.common.RequireFeature;
 import org.eblocker.server.common.network.BaseURLs;
@@ -78,7 +77,7 @@ public class HttpsShieldMediaAdblockResponseProcessor implements TransactionProc
             return true;
         }
         FullHttpResponse response = transaction.getResponse();
-        if (response == null || !HttpResponseStatus.OK.equals(response.status())) {
+        if (response == null || response.status() == null || response.status().code() != 200) {
             return true;
         }
         String url = transaction.getUrl();
