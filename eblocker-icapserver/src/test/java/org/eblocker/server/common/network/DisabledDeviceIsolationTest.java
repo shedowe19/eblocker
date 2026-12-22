@@ -52,7 +52,7 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
     public void testIp6DisabledDeviceAndPrivacyAddressesAreIsolatedFromDnsProxyAndMasquerade() {
         TableGeneratorIp6 gen = new TableGeneratorIp6(
                 standardInterface, mobileVpnInterface, httpPort, httpsPort,
-                proxyPort, proxyHTTPSPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
+                proxyPort, proxyHTTPSPort, proxyHTTPSMacPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
 
         Device enabledPc = createLanDevice("001122334455", true, false, false, "192.168.1.42", "fe80::aa:bb:cc:dd", "2a00:1111::ea:b1ed");
         Device disabledPc = createLanDevice("66778899aabb", false, false, false, "192.168.1.41", "fe80::11:22:33:44", "2a00:1111::d15a:b1ed");
@@ -95,7 +95,7 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
     public void testIp6MacRulesCoverUntrackedPrivacyAddressesWithoutAffectingDisabledGatewayOrEblocker() {
         TableGeneratorIp6 gen = new TableGeneratorIp6(
                 standardInterface, mobileVpnInterface, httpPort, httpsPort,
-                proxyPort, proxyHTTPSPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
+                proxyPort, proxyHTTPSPort, proxyHTTPSMacPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
 
         Device enabledPc = createLanDevice("001122334455", true, false, false, "192.168.1.42", "fe80::aa:bb:cc:dd", "2a00:1111::ea:b1ed");
         enabledPc.setSslEnabled(true);
@@ -117,6 +117,7 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
         createTablesAndSimulators(gen);
         natPre.setInput(standardInterface);
         filterForward.setInput(standardInterface);
+        filterInput.setInput(standardInterface);
 
         String untrackedPrivacyIp = "2a00:1111::dead:beef";
         String enabledMac = "00:11:22:33:44:55";
@@ -124,8 +125,8 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
         String gatewayMac = "10:20:30:40:50:60";
         String eblockerMac = "00:01:02:03:04:05";
 
-        // Enabled SSL device: known MAC catches untracked temporary IPv6 immediately.
-        Assertions.assertEquals(Action.redirectTo("fe80::eb10", proxyHTTPSPort),
+        // Enabled SSL device: known MAC catches untracked temporary IPv6 immediately on the MAC-bump port.
+        Assertions.assertEquals(Action.redirectTo("fe80::eb10", proxyHTTPSMacPort),
                 natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, enabledMac));
         Assertions.assertEquals(Action.redirectTo("fe80::eb10", proxyPort),
                 natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 80, enabledMac));
@@ -133,6 +134,12 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
                 natPre.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 53, enabledMac));
         Assertions.assertEquals(Action.reject(),
                 filterForward.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, enabledMac));
+        Assertions.assertEquals(Action.accept(),
+                filterInput.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", proxyHTTPSMacPort, enabledMac));
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", proxyHTTPSMacPort, disabledMac));
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", proxyHTTPSMacPort, gatewayMac));
 
         // Disabled device MAC bypasses every redirect/reject.
         Assertions.assertEquals(Action.returnFromChain(),

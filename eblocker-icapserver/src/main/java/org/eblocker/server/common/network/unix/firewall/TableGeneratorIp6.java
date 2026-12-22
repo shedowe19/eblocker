@@ -36,6 +36,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
 
     private Set<String> prefixes = Set.of();
     private final String malwareIp6SetName;
+    private final int proxyHTTPSMacPort;
 
     @Inject
     public TableGeneratorIp6(@Named("network.interface.name") String standardInterface,
@@ -44,6 +45,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                              @Named("httpsPort") int httpsPort,
                              @Named("proxyPort") int proxyPort,
                              @Named("proxyHTTPSPort") int proxyHTTPSPort,
+                             @Named("proxyHTTPSMacPort") int proxyHTTPSMacPort,
                              @Named("dns.server.port") int localDnsPort,
                              @Named("malware.filter.ip6set.name") String malwareIp6SetName,
                              @Named("tor.port") int torPort,
@@ -52,6 +54,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                              ) {
         super(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, localDnsPort, torPort, torDnsPort, torMark);
         this.malwareIp6SetName = malwareIp6SetName;
+        this.proxyHTTPSMacPort = proxyHTTPSMacPort;
     }
 
     @Override
@@ -100,13 +103,33 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         if (dnsEnabled) {
             // Redirect external DNS only for enabled devices (prevents untracked temporary IPv6 privacy addresses on disabled devices from hitting eblocker-dns;
             // explicit DNS queries directly to ownIpAddress are still handled above):
+            // MAC-based rules come first so untracked IPv6 temporary addresses are covered immediately;
+            // IP-based rules remain as fallback for interfaces without a usable Ethernet MAC (mobile/VPN).
+            ipAddressFilter.getEnabledDevicesMacs()
+                    .forEach(mac -> preRouting.rule(new Rule(standardInput).macSource(mac).dns().redirectTo(localDnsPort)));
             ipAddressFilter.getEnabledDevicesIps().stream()
                     .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
                     .forEach(ip -> preRouting.rule(autoInputForSource(ip).dns().redirectTo(localDnsPort)));
-            // Also match enabled devices by MAC so newly created IPv6 privacy/temporary addresses
-            // (not yet learned as device IPs) are redirected immediately.
-            ipAddressFilter.getEnabledDevicesMacs()
-                    .forEach(mac -> preRouting.rule(new Rule(standardInput).macSource(mac).dns().redirectTo(localDnsPort)));
+        }
+
+        // MAC-based redirects come before IP-based rules. LAN devices are matched by their
+        // stable Ethernet MAC (including not yet learned IPv6 privacy/temporary addresses);
+        // IP rules remain as fallback for mobile/VPN/legacy paths without a usable MAC.
+        ipAddressFilter.getEnabledDevicesMacs().forEach(mac ->
+                localRedirects.rule(new Rule(standardInput).macSource(mac).http().redirectTo(selectTargetIp(), proxyPort)));
+        if (sslEnabled) {
+            // MAC-intercepted SSL traffic goes to the dedicated Squid port that bumps without
+            // requiring the (not yet learned) IPv6 temporary address in sslclients.
+            ipAddressFilter.getSslEnabledDevicesMacs().forEach(mac ->
+                    localRedirects.rule(new Rule(standardInput).macSource(mac).https().redirectTo(selectTargetIp(), proxyHTTPSMacPort)));
+        }
+        if (malwareSetEnabled) {
+            ipAddressFilter.getMalwareDevicesMacs().forEach(mac ->
+                    localRedirects.rule(new Rule(standardInput)
+                            .macSource(mac)
+                            .tcp()
+                            .matchSet(true, malwareIp6SetName, "dst", "dst")
+                            .redirectTo(selectTargetIp(), proxyPort)));
         }
 
         // Redirect port 80 to the proxy only for enabled devices (prevents untracked temporary IPv6 privacy addresses on disabled devices from hitting Squid):
@@ -114,8 +137,6 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                 .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
                 .filter(this::isPublicOrUniqueLocalIp)
                 .forEach(ip -> localRedirects.rule(autoInputForSource(ip).http().redirectTo(selectTargetIp(ip), proxyPort)));
-        ipAddressFilter.getEnabledDevicesMacs().forEach(mac ->
-                localRedirects.rule(new Rule(standardInput).macSource(mac).http().redirectTo(selectTargetIp(), proxyPort)));
 
         if (sslEnabled) {
             //Redirect only devices, which are enabled and SSL is enabled
@@ -123,9 +144,6 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                     .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
                     .filter(this::isPublicOrUniqueLocalIp)
                     .forEach(ip -> localRedirects.rule(autoInputForSource(ip).https().redirectTo(selectTargetIp(ip), proxyHTTPSPort)));
-            // MAC-based HTTPS redirect covers rotating IPv6 temporary addresses of SSL-enabled devices.
-            ipAddressFilter.getSslEnabledDevicesMacs().forEach(mac ->
-                    localRedirects.rule(new Rule(standardInput).macSource(mac).https().redirectTo(selectTargetIp(), proxyHTTPSPort)));
         }
 
         // Redirect any ip / non-standard-ports known to host malware to squid for filtering
@@ -138,28 +156,22 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                                     .tcp()
                                     .matchSet(true, malwareIp6SetName, "dst", "dst")
                                     .redirectTo(selectTargetIp(ip), proxyPort)));
-            ipAddressFilter.getMalwareDevicesMacs().forEach(mac ->
-                    localRedirects.rule(new Rule(standardInput)
-                            .macSource(mac)
-                            .tcp()
-                            .matchSet(true, malwareIp6SetName, "dst", "dst")
-                            .redirectTo(selectTargetIp(), proxyPort)));
         }
 
-        // Redirect all traffic from tor-clients
-        ipAddressFilter.getTorDevicesIps()
-                .forEach(ip -> {
-                    if (!dnsEnabled) {
-                        preRouting.rule(autoInputForSource(ip).dns().redirectTo(selectTargetIp(ip), torDnsPort));
-                    }
-                    preRouting.rule(autoInputForSource(ip).tcp().redirectTo(selectTargetIp(ip), torPort));
-                });
+        // Redirect all traffic from tor-clients (MAC first, then IP fallback)
         ipAddressFilter.getTorDevicesMacs()
                 .forEach(mac -> {
                     if (!dnsEnabled) {
                         preRouting.rule(new Rule(standardInput).macSource(mac).dns().redirectTo(selectTargetIp(), torDnsPort));
                     }
                     preRouting.rule(new Rule(standardInput).macSource(mac).tcp().redirectTo(selectTargetIp(), torPort));
+                });
+        ipAddressFilter.getTorDevicesIps()
+                .forEach(ip -> {
+                    if (!dnsEnabled) {
+                        preRouting.rule(autoInputForSource(ip).dns().redirectTo(selectTargetIp(ip), torDnsPort));
+                    }
+                    preRouting.rule(autoInputForSource(ip).tcp().redirectTo(selectTargetIp(ip), torPort));
                 });
 
         // Send traffic from Squid marked with 0x100 to Tor
@@ -204,17 +216,25 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                 .rule(new Rule().dot().rejectWithTcpReset())
                 .rule(new Rule().doq().reject());
 
-        // Drop all traffic which has not been diverted to tor here
-        ipAddressFilter.getTorDevicesIps()
-                .forEach(ip -> forward.rule(new Rule(standardInput).sourceIp(ip).reject()));
+        // Drop all traffic which has not been diverted to tor here (MAC first, then IP fallback)
         ipAddressFilter.getTorDevicesMacs()
                 .forEach(mac -> forward.rule(new Rule(standardInput).macSource(mac).reject()));
+        ipAddressFilter.getTorDevicesIps()
+                .forEach(ip -> forward.rule(new Rule(standardInput).sourceIp(ip).reject()));
 
-        // block HTTP/3 for all SSL enabled devices
-        ipAddressFilter.getSslEnabledDevicesIps().forEach(ip ->
-                forward.rule(new Rule().sourceIp(ip).http3().reject()));
+        // block HTTP/3 for all SSL enabled devices (MAC first, then IP fallback)
         ipAddressFilter.getSslEnabledDevicesMacs().forEach(mac ->
                 forward.rule(new Rule(standardInput).macSource(mac).http3().reject()));
+        ipAddressFilter.getSslEnabledDevicesIps().forEach(ip ->
+                forward.rule(new Rule().sourceIp(ip).http3().reject()));
+
+        // The dedicated MAC-bump Squid port is only meant for sslEnabled LAN device MACs
+        // redirected by the MAC NAT rules above. Reject direct connections from other LAN MACs.
+        if (sslEnabled) {
+            ipAddressFilter.getSslEnabledDevicesMacs().forEach(mac ->
+                    input.rule(new Rule(standardInput).macSource(mac).tcp().destinationPort(proxyHTTPSMacPort).accept()));
+            input.rule(new Rule().tcp().destinationPort(proxyHTTPSMacPort).rejectWithTcpReset());
+        }
 
         // block IPv6 for VPN provider that do not support it
         for (OpenVpnClientState client : anonVpnClients) {
