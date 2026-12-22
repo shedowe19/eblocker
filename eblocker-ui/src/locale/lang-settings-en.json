@@ -2027,6 +2027,37 @@
         "HOME" : {
             "LABEL" : "License & Update"
         },
+        "HTTPS_SHIELD" : {
+            "LABEL" : "HTTPS Shield",
+            "TITLE" : "HTTPS Shield",
+            "INTRO" : "Network-wide protection against third-party content and fingerprinting for all devices and apps, without a client add-on.",
+            "EXISTING_FEATURES" : "Existing eBlocker protections such as HTTP referrer removal, Do-Not-Track, tracking parameter removal, WebRTC blocking, content filters/scriptlets and the ad, tracker and malware filter lists remain unchanged. This feature only adds a generic third-party resource policy for the gaps they do not cover.",
+            "HTTPS_REQUIREMENT" : "Encrypted HTTPS connections can only be filtered when HTTPS support is enabled and the eBlocker certificate is installed on the device. Without HTTPS support this feature only protects unencrypted HTTP connections.",
+            "HTTPS_DISABLED_WARNING" : "HTTPS support is currently disabled. Until you enable HTTPS support and install the eBlocker certificate on your devices, this feature only works for unencrypted HTTP connections.",
+            "CONTENT_BLOCKER" : {
+                "TITLE" : "Third-party content and fingerprinting protection",
+                "DESCRIPTION" : "Standard blocks third-party scripts and removes fingerprinting headers (Sec-CH-UA*, Device-Memory, Downlink, ECT, RTT, Save-Data, Viewport-Width and Width). Strict additionally blocks third-party iframes and XHR/fetch requests and removes third-party cookies from requests and responses.",
+                "WARNING" : "Blocking third-party resources can break websites or apps. If a site stops working, choose a lower mode.",
+                "MODE" : {
+                    "OFF" : {
+                        "LABEL" : "Off",
+                        "DESCRIPTION" : "No action by this feature."
+                    },
+                    "STANDARD" : {
+                        "LABEL" : "Standard",
+                        "DESCRIPTION" : "Blocks third-party scripts and removes fingerprinting headers."
+                    },
+                    "STRICT" : {
+                        "LABEL" : "Strict",
+                        "DESCRIPTION" : "Additionally blocks third-party iframes and XHR/fetch requests and removes third-party cookies."
+                    }
+                }
+            },
+            "NOTIFICATION" : {
+                "SAVED" : "HTTPS shield setting saved.",
+                "ERROR_SAVE" : "Could not save HTTPS shield setting."
+            }
+        },
         "IP_ANON" : {
             "LABEL" : "IP-Anonymization"
         },

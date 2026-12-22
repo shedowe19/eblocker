@@ -65,6 +65,7 @@ import type {
     TrustedAppsService,
     TrustedDomainsService
 } from './services/ssl';
+import type { HttpsShieldService } from './services/httpsShield';
 import type { DnsService, NetworkService } from './services/network';
 import type {
     DoctorService,
@@ -122,6 +123,7 @@ export interface SettingsContext {
     sslSuggestions: SslSuggestionsService;
     trustedApps: TrustedAppsService;
     trustedDomains: TrustedDomainsService;
+    httpsShield: HttpsShieldService;
     dns: DnsService;
     network: NetworkService;
     tor: TorService;

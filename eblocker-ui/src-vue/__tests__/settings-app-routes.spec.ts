@@ -51,6 +51,7 @@ const ROUTE_CASES: RouteCase[] = [
     { name: 'ssl/trustedapps', hash: '#!/https/trustedapps', expectedHash: '#!/https/trustedapps', selector: '.settings-trusted-apps', toolbarTitle: 'HTTPS' },
     { name: 'ssl/trusteddomains', hash: '#!/https/trusteddomains', expectedHash: '#!/https/trusteddomains', selector: '.settings-trusted-domains', toolbarTitle: 'HTTPS' },
     { name: 'ssl/manualrecording', hash: '#!/https/manualrecording', expectedHash: '#!/https/manualrecording', selector: '.settings-manual-recording', toolbarTitle: 'HTTPS' },
+    { name: 'ssl/https-shield', hash: '#!/https/shield', expectedHash: '#!/https/shield', selector: '.settings-https-shield', toolbarTitle: 'HTTPS' },
     { name: 'anonymization/tor', hash: '#!/anonymization', expectedHash: '#!/anonymization/tor', selector: '.settings-tor-view', toolbarTitle: 'IP-Anonymization' },
     { name: 'anonymization/vpn', hash: '#!/anonymization/vpn', expectedHash: '#!/anonymization/vpn', selector: '.settings-vpn-connect', toolbarTitle: 'IP-Anonymization' },
     { name: 'mobile/status', hash: '#!/mobile', expectedHash: '#!/mobile', selector: '.settings-mobile-status', toolbarTitle: 'eBlocker Mobile' },

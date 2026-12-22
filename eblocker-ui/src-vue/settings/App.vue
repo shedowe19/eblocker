@@ -61,6 +61,7 @@ import {
     TrustedAppsService,
     TrustedDomainsService
 } from './services/ssl';
+import { HttpsShieldService } from './services/httpsShield';
 import { DnsService, NetworkService } from './services/network';
 import {
     DoctorService,
@@ -123,6 +124,7 @@ import TrustedAppsPage from './components/pages/TrustedAppsPage.vue';
 import TrustedAppsDetailsPage from './components/pages/TrustedAppsDetailsPage.vue';
 import TrustedDomainsPage from './components/pages/TrustedDomainsPage.vue';
 import ManualRecordingPage from './components/pages/ManualRecordingPage.vue';
+import HttpsShieldPage from './components/pages/HttpsShieldPage.vue';
 import DnsStatusPage from './components/pages/DnsStatusPage.vue';
 import DnsServerPage from './components/pages/DnsServerPage.vue';
 import DnsLocalPage from './components/pages/DnsLocalPage.vue';
@@ -193,6 +195,7 @@ const dnsStatistics = new DnsStatisticsService(api, logger);
 const ssl = new SslService(api, i18n, notifications, logger);
 const trustedApps = new TrustedAppsService(api, i18n, logger);
 const trustedDomains = new TrustedDomainsService(api);
+const httpsShield = new HttpsShieldService(api, logger);
 const sslSuggestions = new SslSuggestionsService(trustedApps, device, ssl);
 const dns = new DnsService(api, i18n, logger);
 const network = new NetworkService(api, i18n);
@@ -240,6 +243,7 @@ const pageComponents: Record<string, Component> = {
     trustedAppsDetails: TrustedAppsDetailsPage,
     trustedDomains: TrustedDomainsPage,
     manualRecording: ManualRecordingPage,
+    httpsShield: HttpsShieldPage,
     filterOverview: FilterOverviewPage,
     filterDetails: FilterDetailsPage,
     advancedSettings: AdvancedSettingsPage,
@@ -426,6 +430,7 @@ const ctx: SettingsContext = {
     sslSuggestions,
     trustedApps,
     trustedDomains,
+    httpsShield,
     dns,
     network,
     tor,

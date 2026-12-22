@@ -2027,6 +2027,37 @@
         "HOME": {
             "LABEL": "Lizenz & Aktualisierung"
         },
+        "HTTPS_SHIELD": {
+            "LABEL": "HTTPS-Schutz",
+            "TITLE": "HTTPS-Schutz",
+            "INTRO": "Netzwerkweiter Schutz gegen Drittanbieter-Inhalte und Fingerprinting für alle Geräte und Apps, ohne Client-Add-on.",
+            "EXISTING_FEATURES": "Bestehende eBlocker-Schutzfunktionen wie das Entfernen des HTTP-Referrers, Do-Not-Track, das Entfernen von Tracking-Parametern, WebRTC-Blockade, Content-Filter/Scriptlets sowie die Werbe-, Tracker- und Malware-Filterlisten bleiben unverändert. Diese Funktion ergänzt lediglich eine generische Drittanbieter-Ressourcen-Policy für die Lücken, die diese Funktionen nicht abdecken.",
+            "HTTPS_REQUIREMENT": "Verschlüsselte HTTPS-Verbindungen können nur gefiltert werden, wenn die HTTPS-Unterstützung aktiviert und das eBlocker-Zertifikat auf dem Gerät installiert ist. Ohne HTTPS-Unterstützung schützt diese Funktion nur unverschlüsselte HTTP-Verbindungen.",
+            "HTTPS_DISABLED_WARNING": "Die HTTPS-Unterstützung ist derzeit deaktiviert. Solange du HTTPS nicht aktivierst und das eBlocker-Zertifikat auf deinen Geräten installierst, wirkt diese Funktion nur auf unverschlüsselte HTTP-Verbindungen.",
+            "CONTENT_BLOCKER": {
+                "TITLE": "Drittanbieter-Inhalte und Fingerprinting-Schutz",
+                "DESCRIPTION": "Standard blockiert Drittanbieter-Skripte und entfernt Fingerprinting-Header (Sec-CH-UA*, Device-Memory, Downlink, ECT, RTT, Save-Data, Viewport-Width und Width). Strict blockiert zusätzlich Drittanbieter-iframes sowie XHR/fetch-Anfragen und entfernt Drittanbieter-Cookies aus Anfragen und Antworten.",
+                "WARNING": "Das Blockieren von Drittanbieter-Ressourcen kann Websites oder Apps beeinträchtigen. Wenn eine Seite nicht mehr funktioniert, wähle einen niedrigeren Modus.",
+                "MODE": {
+                    "OFF": {
+                        "LABEL": "Aus",
+                        "DESCRIPTION": "Keine Aktion durch diese Funktion."
+                    },
+                    "STANDARD": {
+                        "LABEL": "Standard",
+                        "DESCRIPTION": "Blockiert Drittanbieter-Skripte und entfernt Fingerprinting-Header."
+                    },
+                    "STRICT": {
+                        "LABEL": "Strikt",
+                        "DESCRIPTION": "Blockiert zusätzlich Drittanbieter-iframes sowie XHR/fetch-Anfragen und entfernt Drittanbieter-Cookies."
+                    }
+                }
+            },
+            "NOTIFICATION": {
+                "SAVED": "Einstellung für HTTPS-Schutz gespeichert.",
+                "ERROR_SAVE": "Einstellung für HTTPS-Schutz konnte nicht gespeichert werden."
+            }
+        },
         "IP_ANON": {
             "LABEL": "IP-Anonymisierung"
         },

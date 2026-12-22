@@ -43,6 +43,7 @@ export const STATES = {
     FILTER_ANALYSIS: 'filteranalysis',
     HOME: 'home',
     HTTPS: 'https',
+    HTTPS_SHIELD: 'httpsShield',
     LEGAL: 'legal',
     LICENSE: 'license',
     LOGIN: 'login',
@@ -381,6 +382,15 @@ const stateDefs: StateDef[] = [
         requiredLicense: req('PRO'),
         translationKey: 'ADMINCONSOLE.MANUAL_RECORDING.LABEL',
         component: 'manualRecording'
+    },
+    {
+        name: STATES.HTTPS_SHIELD,
+        url: '/shield',
+        parent: 'sslstate',
+        tabOrder: 7,
+        requiredLicense: req('PRO'),
+        translationKey: 'ADMINCONSOLE.HTTPS_SHIELD.LABEL',
+        component: 'httpsShield'
     },
 
     // Anonymization

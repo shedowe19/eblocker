@@ -144,6 +144,10 @@ describe('Settings routing - states, URLs and parameters', () => {
         expect(getSubStates('home').map((state) => state.name)).toEqual(['license', 'update', 'about', 'legal']);
         expect(getSubStates('filterstate', 'PRO').map((state) => state.name))
             .toEqual(['filteroverview', 'advancedsettings', 'filteranalysis']);
+        expect(getSubStates('sslstate', 'PRO').map((state) => state.name)).toEqual([
+            'sslstatus', 'sslcertificate', 'sslfails', 'trustedapps', 'trusteddomains', 'manualrecording', 'httpsShield'
+        ]);
+        expect(getFullUrlPattern(STATES.HTTPS_SHIELD)).toBe('/https/shield');
         expect(isStateUnder('trustedapps', 'app')).toBe(true);
         expect(isStateUnder('standby', 'main')).toBe(false);
         expect(isStateUnder('main', 'main')).toBe(true);
