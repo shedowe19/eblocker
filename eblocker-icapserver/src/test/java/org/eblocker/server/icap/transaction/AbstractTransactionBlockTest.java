@@ -130,6 +130,26 @@ public class AbstractTransactionBlockTest {
     }
 
     @Test
+    public void nativeRequestsWithoutFetchMetadataDoNotReceiveAboutBlankRedirect() {
+        // Twitch's native player uses an IVS OkHttp bridge that crashes while resolving a
+        // 307 Location: about:blank response from its analytics endpoint. Native HTTP
+        // clients do not send browser Fetch Metadata, so they must keep the legacy 200.
+        DefaultFullHttpRequest nativePost = new DefaultFullHttpRequest(
+                HttpVersion.HTTP_1_1, HttpMethod.POST, "https://player.stats.live-video.net/");
+        nativePost.headers().set("User-Agent", "Twitch/32.6.0");
+        StubTransaction tx = new StubTransaction(nativePost);
+
+        tx.block();
+
+        assertTrue(tx.isResponse());
+        assertNotNull(tx.getResponse());
+        assertEquals(HttpResponseStatus.OK, tx.getResponse().status());
+        assertNull(tx.getResponse().headers().get("Location"));
+        assertEquals("image/svg+xml", tx.getResponse().headers().get("Content-Type"));
+        assertTrue(tx.getResponse().content().readableBytes() > 0);
+    }
+
+    @Test
     public void realScriptSurrogateIframeDocumentAndNoContentBehaviorsPreserved() {
         // Real <script> tag for a surrogate URL returns the JS surrogate (200 OK)
         DefaultFullHttpRequest scriptAd = new DefaultFullHttpRequest(
