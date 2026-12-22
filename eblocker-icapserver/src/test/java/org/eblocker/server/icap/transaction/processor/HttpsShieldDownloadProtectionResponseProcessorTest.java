@@ -21,6 +21,15 @@ import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Configuration;
+import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.WhiteListConfig;
 import org.eblocker.server.common.network.BaseURLs;
@@ -34,10 +43,15 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -48,6 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -757,8 +772,245 @@ public class HttpsShieldDownloadProtectionResponseProcessorTest {
         verify(attachment).block();
     }
 
+    @Test
+    public void virusTotalInfectedBlocksDownloadCandidateWithReason() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        HttpsShieldMalwareScanner virusTotal = mock(HttpsShieldMalwareScanner.class);
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.INFECTED);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(virusTotal,
+                HttpsShieldDownloadProtectionResponseProcessor.DEFAULT_MAX_SCAN_BYTES);
+
+        Logger logger = (Logger) LogManager.getLogger(HttpsShieldDownloadProtectionResponseProcessor.class);
+        Configuration configuration = logger.getContext().getConfiguration();
+        LoggerConfig loggerConfig = configuration.getLoggerConfig(logger.getName());
+        Level previousLevel = loggerConfig.getLevel();
+        CapturingAppender appender = new CapturingAppender();
+        appender.start();
+        loggerConfig.addAppender(appender, Level.DEBUG, null);
+        loggerConfig.setLevel(Level.DEBUG);
+        logger.getContext().updateLoggers();
+
+        Transaction tx;
+        try {
+            tx = transaction("https://example.com/files/report.pdf", "application/pdf",
+                    "attachment; filename=\"report.pdf\"", "harmless pdf content", 200, null);
+            assertFalse(vtProcessor.process(tx));
+            verify(tx).block();
+        } finally {
+            loggerConfig.removeAppender(appender.getName());
+            appender.stop();
+            loggerConfig.setLevel(previousLevel);
+            logger.getContext().updateLoggers();
+        }
+        verify(virusTotal, times(1)).scan(any());
+        verify(scanner, times(1)).scan(any());
+        assertTrue(appender.getMessages().stream().anyMatch(message -> message.contains("(VirusTotal)")));
+    }
+
+    @Test
+    public void virusTotalUnavailableOrCleanLeavesHarmlessDownloadUntouched() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        HttpsShieldMalwareScanner virusTotal = mock(HttpsShieldMalwareScanner.class);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(virusTotal,
+                HttpsShieldDownloadProtectionResponseProcessor.DEFAULT_MAX_SCAN_BYTES);
+
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.UNAVAILABLE);
+        Transaction unavailable = transaction("https://example.com/file.txt", "application/octet-stream",
+                "attachment; filename=\"file.txt\"", "harmless", 200, null);
+        assertTrue(vtProcessor.process(unavailable));
+        verify(unavailable, never()).block();
+
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.CLEAN);
+        Transaction clean = transaction("https://example.com/file.txt", "application/octet-stream",
+                "attachment; filename=\"file.txt\"", "harmless", 200, null);
+        assertTrue(vtProcessor.process(clean));
+        verify(clean, never()).block();
+    }
+
+    @Test
+    public void virusTotalIsNotCalledForRenderedHtmlPage() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        HttpsShieldMalwareScanner virusTotal = mock(HttpsShieldMalwareScanner.class);
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.INFECTED);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(virusTotal,
+                HttpsShieldDownloadProtectionResponseProcessor.DEFAULT_MAX_SCAN_BYTES);
+
+        Transaction rendered = transaction("https://example.com/page.html", "text/html; charset=UTF-8",
+                null, "<html><body><h1>Hello</h1><p>Harmless page</p></body></html>", 200, "document");
+        assertTrue(vtProcessor.process(rendered));
+        verify(rendered, never()).block();
+        verify(virusTotal, never()).scan(any());
+    }
+
+    @Test
+    public void virusTotalIsNotCalledWhenModeOffOrRequestExcluded() {
+        HttpsShieldMalwareScanner virusTotal = mock(HttpsShieldMalwareScanner.class);
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.INFECTED);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(virusTotal,
+                HttpsShieldDownloadProtectionResponseProcessor.DEFAULT_MAX_SCAN_BYTES);
+
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.OFF);
+        Transaction off = transaction("https://example.com/file.bin", "application/octet-stream",
+                "attachment; filename=\"file.bin\"", "harmless", 200, null);
+        assertTrue(vtProcessor.process(off));
+        verify(off, never()).block();
+
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        PageContext pageContext = mock(PageContext.class);
+        when(pageContext.getWhiteListConfig()).thenReturn(new WhiteListConfig(true, false));
+        Transaction whitelisted = transaction("https://example.com/file.bin", "application/octet-stream",
+                "attachment; filename=\"file.bin\"", "harmless", 200, "document");
+        when(whitelisted.getPageContext()).thenReturn(pageContext);
+        assertTrue(vtProcessor.process(whitelisted));
+        verify(whitelisted, never()).block();
+
+        Transaction preview = transaction("https://example.com/file.bin", "application/octet-stream",
+                "attachment; filename=\"file.bin\"", "harmless", 200, "document");
+        when(preview.isPreview()).thenReturn(true);
+        assertTrue(vtProcessor.process(preview));
+        verify(preview, never()).block();
+
+        verify(virusTotal, never()).scan(any());
+    }
+
+    @Test
+    public void virusTotalIsNotCalledForAlreadyLocallyBlockedDownloads() throws Exception {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        HttpsShieldMalwareScanner virusTotal = mock(HttpsShieldMalwareScanner.class);
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.INFECTED);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(virusTotal,
+                HttpsShieldDownloadProtectionResponseProcessor.DEFAULT_MAX_SCAN_BYTES);
+
+        Transaction eicar = transaction("https://example.com/download", "application/octet-stream",
+                "attachment; filename=\"eicar.com\"", EICAR, 200, null);
+        assertFalse(vtProcessor.process(eicar));
+        verify(eicar).block();
+
+        when(scanner.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.INFECTED);
+        Transaction clamAv = transaction("https://example.com/download", "application/octet-stream",
+                "attachment; filename=\"file.bin\"", "clamav infected payload", 200, null);
+        assertFalse(vtProcessor.process(clamAv));
+        verify(clamAv).block();
+
+        byte[] eicarZip = zip(ZipEntry.DEFLATED,
+                new ZipFileEntry("eicar.com", EICAR.getBytes(StandardCharsets.ISO_8859_1)));
+        when(scanner.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.UNAVAILABLE);
+        Transaction zipEicar = transactionBytes("https://example.com/download", "application/zip",
+                "attachment; filename=\"eicar.zip\"", eicarZip, 200, null);
+        assertFalse(vtProcessor.process(zipEicar));
+        verify(zipEicar).block();
+
+        verify(virusTotal, never()).scan(any());
+    }
+
+    @Test
+    public void virusTotalRunsAfterCleanClamAvAndZipScan() throws Exception {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        HttpsShieldMalwareScanner virusTotal = mock(HttpsShieldMalwareScanner.class);
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.INFECTED);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(virusTotal,
+                HttpsShieldDownloadProtectionResponseProcessor.DEFAULT_MAX_SCAN_BYTES);
+
+        byte[] archive = zip(ZipEntry.DEFLATED,
+                new ZipFileEntry("readme.txt", "harmless".getBytes(StandardCharsets.ISO_8859_1)));
+        Transaction zip = transactionBytes("https://example.com/download", "application/zip",
+                "attachment; filename=\"download.zip\"", archive, 200, null);
+        assertFalse(vtProcessor.process(zip));
+        verify(zip).block();
+        verify(virusTotal, times(1)).scan(argThat((byte[] scanned) -> Arrays.equals(scanned, archive)));
+    }
+
+    @Test
+    public void virusTotalIsNotCalledForOversizedUnbufferableContent() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        HttpsShieldMalwareScanner virusTotal = mock(HttpsShieldMalwareScanner.class);
+        when(virusTotal.scan(any())).thenReturn(HttpsShieldMalwareScanner.ScanResult.INFECTED);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(virusTotal, 16);
+
+        Transaction tx = transaction("https://example.com/download", "application/octet-stream",
+                "attachment; filename=\"large.bin\"", "harmless content beyond scan limit", 200, null);
+        assertTrue(vtProcessor.process(tx));
+        verify(tx, never()).block();
+        verify(virusTotal, never()).scan(any());
+    }
+
+    @Test
+    public void virusTotalApiKeyIsNotLoggedByProcessor() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        String secretKey = "processor-vt-secret-key";
+        HttpsShieldVirusTotalScanner.HttpTransport transport = (URI uri, String key, Duration timeout) ->
+                new HttpsShieldVirusTotalScanner.HttpResult(200,
+                        "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":1}}}}");
+        HttpsShieldVirusTotalScanner vtScanner = new HttpsShieldVirusTotalScanner(secretKey,
+                "https://vt.example.test/api/v3/files/", Duration.ofSeconds(3), 10, Clock.systemUTC(), transport);
+        HttpsShieldDownloadProtectionResponseProcessor vtProcessor = processorWithVirusTotal(vtScanner,
+                HttpsShieldDownloadProtectionResponseProcessor.DEFAULT_MAX_SCAN_BYTES);
+
+        Logger logger = (Logger) LogManager.getLogger(HttpsShieldDownloadProtectionResponseProcessor.class);
+        Configuration configuration = logger.getContext().getConfiguration();
+        LoggerConfig loggerConfig = configuration.getLoggerConfig(logger.getName());
+        Level previousLevel = loggerConfig.getLevel();
+        CapturingAppender appender = new CapturingAppender();
+        appender.start();
+        loggerConfig.addAppender(appender, Level.DEBUG, null);
+        loggerConfig.setLevel(Level.DEBUG);
+        logger.getContext().updateLoggers();
+
+        Transaction tx;
+        try {
+            tx = transaction("https://example.com/download", "application/octet-stream",
+                    "attachment; filename=\"file.bin\"", "vt infected content", 200, null);
+            assertFalse(vtProcessor.process(tx));
+            verify(tx).block();
+        } finally {
+            loggerConfig.removeAppender(appender.getName());
+            appender.stop();
+            loggerConfig.setLevel(previousLevel);
+            logger.getContext().updateLoggers();
+        }
+        assertFalse(appender.getMessages().isEmpty());
+        assertTrue(appender.getMessages().stream().anyMatch(message -> message.contains("(VirusTotal)")));
+        for (String message : appender.getMessages()) {
+            assertFalse(message.contains(secretKey));
+        }
+    }
+
     private HttpsShieldDownloadProtectionResponseProcessor processorWithLimit(int maxScanBytes) {
         return new HttpsShieldDownloadProtectionResponseProcessor(featureService, baseURLs, scanner, maxScanBytes);
+    }
+
+    private HttpsShieldDownloadProtectionResponseProcessor processorWithVirusTotal(
+            HttpsShieldMalwareScanner virusTotal, int maxScanBytes) {
+        return new HttpsShieldDownloadProtectionResponseProcessor(featureService, baseURLs, scanner,
+                virusTotal, maxScanBytes);
+    }
+
+    private static class CapturingAppender extends AbstractAppender {
+        private final List<String> messages = new ArrayList<>();
+
+        private CapturingAppender() {
+            super("capturing", null, PatternLayout.newBuilder().withPattern("%m").build(), true, Property.EMPTY_ARRAY);
+        }
+
+        @Override
+        public void append(LogEvent event) {
+            if (event.getLoggerName().equals(HttpsShieldDownloadProtectionResponseProcessor.class.getName())) {
+                messages.add(event.getMessage().getFormattedMessage());
+            }
+        }
+
+        private List<String> getMessages() {
+            return messages;
+        }
     }
 
     private static byte[] harmlessZip() throws IOException {
