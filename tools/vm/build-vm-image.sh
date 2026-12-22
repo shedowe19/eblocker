@@ -84,7 +84,7 @@ Environment:
   EBLOCKER_APT_LAN_CA           Local CA certificate trusted for the final APT IP
                                 (default: tools/vm/eblocker-apt-lan-ca.crt)
   EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default:
-                                empty = any version matching ^4.4.1.<timestamp>$)
+                                empty = any version matching ^${PROJECT_VERSION}.<timestamp>$)
   EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
   EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
 EOF
@@ -98,6 +98,15 @@ die() {
     printf '[build-vm-image] ERROR: %s\n' "$*" >&2
     exit 1
 }
+
+# Derive the accepted package version from the project version so the guard
+# cannot drift from the POMs (previously hard-coded to an older release).
+PROJECT_POM="$SCRIPT_DIR/../../eblocker-parent/pom.xml"
+[[ -r "$PROJECT_POM" ]] || die "missing project POM: $PROJECT_POM"
+PROJECT_VERSION="$(sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$PROJECT_POM" | head -n1)"
+[[ "$PROJECT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    || die "could not determine project version from $PROJECT_POM"
+EXPECTED_VERSION_PATTERN="^${PROJECT_VERSION//./\\.}\\.[0-9]{14}$"
 
 case "${1:-}" in
     -h|--help)
@@ -494,7 +503,7 @@ fi
 EOS
 
 VERSION="$(vm_ssh "dpkg-query -W -f='\${Version}' eblocker-icapserver" | tr -d '\r\n')"
-[[ "$VERSION" =~ ^4\.4\.0\.[0-9]{14}$ ]] || die "unexpected eblocker-icapserver version: $VERSION"
+[[ "$VERSION" =~ $EXPECTED_VERSION_PATTERN ]] || die "unexpected eblocker-icapserver version: $VERSION (expected $EXPECTED_VERSION_PATTERN)"
 if [[ -n "$EXPECTED_VERSION" && "$VERSION" != "$EXPECTED_VERSION" ]]; then
     die "version mismatch: installed $VERSION, expected $EXPECTED_VERSION"
 fi

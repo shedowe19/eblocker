@@ -87,9 +87,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.4.1` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.5.0` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.4.1` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.5.0` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -134,9 +134,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   The previous `v4.4.0` release (tag on `312f40e8`, 2871 Java tests,
   release run `50982553719`) is superseded and documented in historical
   sections below and in `CHANGELOG.md`.
-* **Project version:** `4.4.1` (application POMs, `eblocker-ui/package.json`/
+* **Project version:** `4.5.0` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
-  `eblocker-icapserver:4.4.1`); latest published release is `4.4.1`.
+  `eblocker-icapserver:4.5.0`); latest published release is `4.4.1`.
 * **Packages (final build `4.4.1.20261222173649`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.4.1.20261222173649` (`all`;
@@ -273,7 +273,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.4.1; publishes to local APT by default)
+#    including eblocker-icapserver 4.5.0; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)
@@ -289,8 +289,9 @@ EBLOCKER_EXTERNAL_PACKAGES="coredns network-tools squid" \
 sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-sync-cron.sh
 
 # 6) build the VM image (requires root, KVM, running eblocker-apt-server)
-#    note: build-vm-image.sh currently checks ^4.4.0 in its version guard;
-#    the final 4.4.1 build used a temporary copy with ^4.4.1 (see docs/VM_IMAGE.md)
+#    note: build-vm-image.sh derives its version guard from the project
+#    version (4.5.0); the final 4.4.1 build used a temporary copy with ^4.4.1
+#    before the guard was fixed (see docs/VM_IMAGE.md)
 EBLOCKER_EXPECTED_VERSION=4.4.1.20261222173649 TMPDIR=/var/lib/eblocker-vm/tmp \
   EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh

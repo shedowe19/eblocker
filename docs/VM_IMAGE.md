@@ -160,13 +160,14 @@ EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.l
   tools/vm/build-vm-image.sh > /var/lib/eblocker-vm/evidence/vm-image-build.log 2>&1
 ```
 
-Note: at HEAD `3082f6fd`, `tools/vm/build-vm-image.sh` documents
-`^4.4.1.<timestamp>` in `--help` but its version guard still checks
-`^4\.4\.0\.[0-9]{14}$`. The final 4.4.1 image build therefore used a
+Note: in the 4.4.1 release (`3082f6fd`), `tools/vm/build-vm-image.sh`
+documented `^4.4.1.<timestamp>` in `--help` but its version guard still
+checked `^4\.4\.0\.[0-9]{14}$`. The final 4.4.1 image build therefore used a
 byte-identical temporary copy outside the repository with only that guard
-updated to `^4\.4\.1\.` (the repository was not modified; see
-[VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md) and the
-follow-up note in §6).
+updated to `^4\.4\.1\.` (the repository was not modified). For 4.5.0 the
+guard is fixed: the script now derives the accepted pattern from the project
+version in `eblocker-parent/pom.xml` (`^4\.5\.0\.[0-9]{14}$`) and reports the
+expected pattern on mismatch (see the follow-up note in §6).
 
 Inputs and environment (see `--help`):
 
@@ -176,7 +177,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `4.4.1.<timestamp>` install from the configured APT repository; latest verified build: `4.4.1.20261222173649`) | Build fails on eblocker-icapserver version mismatch or non-`4.4.1.<timestamp>` format (the committed script still checks `^4.4.0.`; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `4.5.0.<timestamp>` install from the configured APT repository; latest verified build: `4.4.1.20261222173649`) | Build fails on eblocker-icapserver version mismatch or non-`4.5.0.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -680,12 +681,16 @@ update-flow tests on Proxmox VM 106 are documented in
   user, no authorized keys and no cloud-init; console login is locked. Use the
   Web UI (or attach a cloud-init-free console for debugging if you modify the
   image yourself). `qemu-guest-agent` is active for host management.
-* **Build script version guard:** `tools/vm/build-vm-image.sh` at HEAD
-  `3082f6fd` documents `^4.4.1.<timestamp>` in `--help` while its guard still
-  checks `^4\.4\.0\.[0-9]{14}$`. The final 4.4.1 image was built with a
+* **Build script version guard (fixed in 4.5.0):** at 4.4.1 HEAD
+  `3082f6fd`, `tools/vm/build-vm-image.sh` documented
+  `^4.4.1.<timestamp>` in `--help` while its guard still checked
+  `^4\.4\.0\.[0-9]{14}$`. The final 4.4.1 image was built with a
   byte-identical temporary external copy with only that guard updated to
-  `^4\.4\.1\.` (removed afterwards); the repository was not changed. Update
-  the guard in the repo before the next rebuild.
+  `^4\.4\.1\.` (removed afterwards). Since 4.5.0, the script derives
+  `EXPECTED_VERSION_PATTERN` from `eblocker-parent/pom.xml` (currently
+  `^4\.5\.0\.[0-9]{14}$`), so no hard-coded old version remains;
+  `tools/rpi/build-rpi-image.sh` already uses the generic
+  `^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]{14}$` pattern.
 * **Old images:** the superseded VM build `4.4.0.20261222054000`
   (`qcow2`/`vdi`/`vmdk`) was removed after the final
   `4.4.1.20261222173649` build passed verification (its pre-cleanup listing is

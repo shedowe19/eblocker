@@ -16,12 +16,15 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.4.1 release
-  entries (Twitch KPSDK auth exemption in the HTTPS content blocker,
-  AutoTrustApp repeated TLS reset evidence, tracking-link-loop/EICAR fixes),
-  the 4.4.0 release entries (HTTPS Shield content/header blocker,
-  experimental YouTube/Twitch ad blocking, HTTPS download/content
-  protection) and the historical 4.3.2/4.3.1/4.3.0/4.2.0/4.1.2 release notes.
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.5.0 release
+  entries (QUIC/HTTP3-MITM proxy, MAC-based IPv6 firewall rules and Squid
+  `macssl` port 3132, recursive ZIP archive inspection, optional VirusTotal
+  hash lookup and the Twitch stream crash fix), the 4.4.1 release entries
+  (Twitch KPSDK auth exemption in the HTTPS content blocker, AutoTrustApp
+  repeated TLS reset evidence, tracking-link-loop/EICAR fixes), the 4.4.0
+  release entries (HTTPS Shield content/header blocker, experimental
+  YouTube/Twitch ad blocking, HTTPS download/content protection) and the
+  historical 4.3.2/4.3.1/4.3.0/4.2.0/4.1.2 release notes.
 * [eblocker-icapserver/readme.md](../eblocker-icapserver/readme.md) —
   backend module map, runtime, build/run notes.
 
@@ -95,7 +98,7 @@ depending on external repositories or concurrent work are marked
   (21 tests, passing on the test device and final main VM; `playwright-core`,
   no browser download).
 * [configuration-reference.md](configuration-reference.md) — generated
-  reference for all **421** keys in
+  reference for all **423** keys in
   `eblocker-icapserver/src/main/resources/configuration.properties`
   (credential-like values redacted; includes `registration.cloud.enabled`).
 
@@ -179,7 +182,7 @@ depending on external repositories or concurrent work are marked
 
   The script attaches contiguous `#`/`!` comments directly above a key as
   the description and redacts values of credential keys ending in
-  `password`, `passwd`, `secret`, or `token`. Current count: **421 keys**.
+  `password`, `passwd`, `secret`, or `token`. Current count: **423 keys**.
 * **ADRs:** copy `docs/adr/0000-template.md`, number sequentially, set an
   honest status (e.g. proposed/accepted, implementation pending), and link
   from this index.
