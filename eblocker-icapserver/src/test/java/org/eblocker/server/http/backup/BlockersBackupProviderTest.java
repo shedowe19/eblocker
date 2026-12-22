@@ -23,6 +23,7 @@ import org.eblocker.server.common.blocker.BlockerType;
 import org.eblocker.server.common.blocker.BlockerUtils;
 import org.eblocker.server.common.blocker.Category;
 import org.eblocker.server.common.blocker.TypeId;
+import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.service.FeatureServicePublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,7 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.when(importBlockerService.getBlockers()).thenReturn(importBlockers);
 
         Mockito.when(exportFeatureService.getDntHeaderState()).thenReturn(true);
+        Mockito.when(exportFeatureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
     }
 
     // In production code, BlockerService.getBlockers() fills the cache. Here we must do it "manually":
@@ -79,6 +81,7 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.verify(importBlockerService).updateBlocker(blockerWithNameOf(builtinBlocker));
         Mockito.verify(importBlockerService).deleteBlocker(1007);
         Mockito.verify(importFeatureService).setDntHeaderState(true);
+        Mockito.verify(importFeatureService).setHttpsShieldMode(HttpsShieldMode.STRICT);
     }
 
     private Blocker blockerWithNameOf(Blocker blocker) {

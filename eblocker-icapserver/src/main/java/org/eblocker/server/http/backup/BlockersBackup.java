@@ -19,6 +19,7 @@ package org.eblocker.server.http.backup;
 import org.eblocker.server.common.blocker.Blocker;
 import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.CompressionMode;
+import org.eblocker.server.common.data.HttpsShieldMode;
 
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,7 @@ public class BlockersBackup {
     private boolean httpReferrerRemovingState;
     private boolean webRtcBlockingState;
     private CompressionMode compressionMode;
+    private HttpsShieldMode httpsShieldMode;
 
     public List<Blocker> getBlockers() {
         return blockers;
@@ -87,5 +89,13 @@ public class BlockersBackup {
 
     public void setCompressionMode(CompressionMode compressionMode) {
         this.compressionMode = compressionMode;
+    }
+
+    public HttpsShieldMode getHttpsShieldMode() {
+        return httpsShieldMode;
+    }
+
+    public void setHttpsShieldMode(HttpsShieldMode httpsShieldMode) {
+        this.httpsShieldMode = httpsShieldMode;
     }
 }

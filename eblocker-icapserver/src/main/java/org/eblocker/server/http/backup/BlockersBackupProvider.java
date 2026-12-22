@@ -81,6 +81,7 @@ public class BlockersBackupProvider extends BackupProvider {
         backup.setDntHeaderState(featureService.getDntHeaderState());
         backup.setHttpReferrerRemovingState(featureService.getHTTPRefererRemovingState());
         backup.setWebRtcBlockingState(featureService.getWebRTCBlockingState());
+        backup.setHttpsShieldMode(featureService.getHttpsShieldMode());
 
         return backup;
     }
@@ -125,6 +126,10 @@ public class BlockersBackupProvider extends BackupProvider {
         featureService.setDntHeaderState(backup.getDntHeaderState());
         featureService.setHTTPRefererRemovingState(backup.getHttpReferrerRemovingState());
         featureService.setWebRTCBlockingState(backup.getWebRtcBlockingState());
+        if (backup.getHttpsShieldMode() != null) {
+            // Older backups do not contain this setting; keep the current mode in that case.
+            featureService.setHttpsShieldMode(backup.getHttpsShieldMode());
+        }
     }
 
     private void deleteUserDefinedBlockers() {

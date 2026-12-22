@@ -17,6 +17,7 @@
 package org.eblocker.server.common.service;
 
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import java.util.concurrent.Executors;
 
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Timeout;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -149,6 +151,25 @@ public class FeatureServiceTest {
         verify(dataSource, times(2)).getGoogleCaptivePortalRedirectorState();
         verify(dataSource, times(2)).getHTTPRefererRemovingState();
         verify(dataSource, times(2)).getWebRTCBlockingState();
+    }
+
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void test_httpsShieldModeDefaultsToOffAndReloadsOnPublish() throws InterruptedException {
+        when(dataSource.getHttpsShieldMode()).thenReturn(null);
+
+        FeatureServiceSubscriber featureServiceSubscriber = new FeatureServiceSubscriber(dataSource, pubSubService, executorService);
+        Thread.sleep(100);
+        assertEquals(HttpsShieldMode.OFF, featureServiceSubscriber.getHttpsShieldMode());
+
+        when(dataSource.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
+        FeatureServicePublisher featureServicePublisher = new FeatureServicePublisher(dataSource, pubSubService);
+        featureServicePublisher.setHttpsShieldMode(HttpsShieldMode.STRICT);
+        Thread.sleep(100);
+
+        verify(dataSource).setHttpsShieldMode(HttpsShieldMode.STRICT);
+        assertEquals(HttpsShieldMode.STRICT, featureServiceSubscriber.getHttpsShieldMode());
+        assertEquals(HttpsShieldMode.STRICT, featureServicePublisher.getHttpsShieldMode());
     }
 
 }

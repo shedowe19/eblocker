@@ -21,6 +21,7 @@ import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.CompressionMode;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
 import org.slf4j.Logger;
@@ -50,6 +51,7 @@ public class FeatureServiceSubscriber implements FeatureService {
     private boolean googleCaptivePortalRedirectorState;
     private boolean dntHeaderState;
     private CompressionMode compressionMode;
+    private HttpsShieldMode httpsShieldMode = HttpsShieldMode.OFF;
 
     private class FeatureServiceSubscriberRunner implements Runnable {
         @Override
@@ -102,6 +104,8 @@ public class FeatureServiceSubscriber implements FeatureService {
         googleCaptivePortalRedirectorState = dataSource.getGoogleCaptivePortalRedirectorState();
         dntHeaderState = dataSource.getDntHeaderState();
         compressionMode = dataSource.getCompressionMode();
+        HttpsShieldMode loadedHttpsShieldMode = dataSource.getHttpsShieldMode();
+        httpsShieldMode = loadedHttpsShieldMode != null ? loadedHttpsShieldMode : HttpsShieldMode.OFF;
 
         // notify listeners
         listeners.forEach(FeatureServiceListener::onReload);
@@ -130,6 +134,11 @@ public class FeatureServiceSubscriber implements FeatureService {
     @Override
     public CompressionMode getCompressionMode() {
         return compressionMode;
+    }
+
+    @Override
+    public HttpsShieldMode getHttpsShieldMode() {
+        return httpsShieldMode;
     }
 
     /**

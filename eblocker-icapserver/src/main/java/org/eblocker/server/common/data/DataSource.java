@@ -328,6 +328,17 @@ public interface DataSource {
 
     void setCompressionMode(CompressionMode compressionMode);
 
+    /**
+     * Returns the global mode of the network-wide HTTPS shield content/header blocker.
+     * Defaults to OFF when unset.
+     */
+    HttpsShieldMode getHttpsShieldMode();
+
+    /**
+     * Sets the global mode of the network-wide HTTPS shield content/header blocker.
+     */
+    void setHttpsShieldMode(HttpsShieldMode mode);
+
     boolean getSslRecordErrors();
 
     void setSslRecordErrors(boolean recordSslErrors);

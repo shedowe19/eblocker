@@ -19,6 +19,7 @@ package org.eblocker.server.http.controller.impl;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.CompressionMode;
+import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.service.FeatureServicePublisher;
 import org.eblocker.server.http.controller.FeatureController;
 import org.eblocker.server.http.web.Request;
@@ -26,6 +27,7 @@ import org.eblocker.server.http.web.Response;
 
 import jakarta.ws.rs.BadRequestException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 @Singleton
 public class FeatureControllerImpl implements FeatureController {
@@ -51,5 +53,33 @@ public class FeatureControllerImpl implements FeatureController {
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("unknown compression mode");
         }
+    }
+
+    @Override
+    public Map<String, String> getHttpsShieldContentBlockerMode(Request request, Response response) {
+        HttpsShieldMode mode = featureService.getHttpsShieldMode();
+        return Map.of("mode", (mode != null ? mode : HttpsShieldMode.OFF).name());
+    }
+
+    @Override
+    public Map<String, String> setHttpsShieldContentBlockerMode(Request request, Response response) {
+        Map<?, ?> body;
+        try {
+            body = request.getBodyAs(Map.class);
+        } catch (RuntimeException e) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield mode");
+        }
+        Object rawMode = body != null ? body.get("mode") : null;
+        if (!(rawMode instanceof String)) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield mode");
+        }
+        HttpsShieldMode mode;
+        try {
+            mode = HttpsShieldMode.valueOf(((String) rawMode).trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield mode");
+        }
+        featureService.setHttpsShieldMode(mode);
+        return Map.of("mode", mode.name());
     }
 }

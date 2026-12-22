@@ -17,6 +17,7 @@
 package org.eblocker.server.common.service;
 
 import org.eblocker.server.common.data.CompressionMode;
+import org.eblocker.server.common.data.HttpsShieldMode;
 
 /**
  * Service interface to retrieve some simple eBlocker feature settings.
@@ -32,4 +33,6 @@ public interface FeatureService {
     boolean getDntHeaderState();
 
     CompressionMode getCompressionMode();
+
+    HttpsShieldMode getHttpsShieldMode();
 }

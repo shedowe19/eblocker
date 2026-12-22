@@ -1,0 +1,120 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" basis,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+package org.eblocker.server.http.controller.impl;
+
+import io.netty.handler.codec.http.HttpMethod;
+import org.eblocker.server.common.data.HttpsShieldMode;
+import org.eblocker.server.common.service.FeatureServicePublisher;
+import org.eblocker.server.http.web.Request;
+import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.BadRequestException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+public class FeatureControllerImplTest {
+
+    private FeatureServicePublisher featureService;
+    private FeatureControllerImpl controller;
+    private Response response;
+
+    @BeforeEach
+    public void setUp() {
+        featureService = Mockito.mock(FeatureServicePublisher.class);
+        controller = new FeatureControllerImpl(featureService);
+        response = new Response();
+    }
+
+    @Test
+    public void getHttpsShieldContentBlockerModeReturnsPersistedMode() {
+        when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STANDARD);
+
+        Map<String, String> result = controller.getHttpsShieldContentBlockerMode(Mockito.mock(Request.class), response);
+
+        assertEquals(Map.of("mode", "STANDARD"), result);
+    }
+
+    @Test
+    public void getHttpsShieldContentBlockerModeDefaultsToOffWhenServiceReturnsNull() {
+        when(featureService.getHttpsShieldMode()).thenReturn(null);
+
+        Map<String, String> result = controller.getHttpsShieldContentBlockerMode(Mockito.mock(Request.class), response);
+
+        assertEquals(Map.of("mode", "OFF"), result);
+    }
+
+    @Test
+    public void setHttpsShieldContentBlockerModePersistsAndReturnsMode() {
+        for (HttpsShieldMode mode : HttpsShieldMode.values()) {
+            Request request = ControllerTestUtils.createRequest(
+                    "{\"mode\":\"" + mode.name() + "\"}", HttpMethod.PUT,
+                    "/api/adminconsole/https-shield/content-blocker");
+
+            Map<String, String> result = controller.setHttpsShieldContentBlockerMode(request, response);
+
+            assertEquals(Map.of("mode", mode.name()), result);
+            verify(featureService).setHttpsShieldMode(mode);
+        }
+    }
+
+    @Test
+    public void setHttpsShieldContentBlockerModeAcceptsCaseInsensitiveMode() {
+        Request request = ControllerTestUtils.createRequest(
+                "{\"mode\":\"strict\"}", HttpMethod.PUT,
+                "/api/adminconsole/https-shield/content-blocker");
+
+        Map<String, String> result = controller.setHttpsShieldContentBlockerMode(request, response);
+
+        assertEquals(Map.of("mode", "STRICT"), result);
+        verify(featureService).setHttpsShieldMode(HttpsShieldMode.STRICT);
+    }
+
+    @Test
+    public void setHttpsShieldContentBlockerModeRejectsInvalidModeWithBadRequest() {
+        Request request = ControllerTestUtils.createRequest(
+                "{\"mode\":\"TURBO\"}", HttpMethod.PUT,
+                "/api/adminconsole/https-shield/content-blocker");
+
+        assertThrows(BadRequestException.class, () -> controller.setHttpsShieldContentBlockerMode(request, response));
+        verify(featureService, never()).setHttpsShieldMode(Mockito.any());
+    }
+
+    @Test
+    public void setHttpsShieldContentBlockerModeRejectsMissingOrNonStringModeWithBadRequest() {
+        Request missing = ControllerTestUtils.createRequest(
+                "{}", HttpMethod.PUT, "/api/adminconsole/https-shield/content-blocker");
+        assertThrows(BadRequestException.class, () -> controller.setHttpsShieldContentBlockerMode(missing, response));
+
+        Request nonString = ControllerTestUtils.createRequest(
+                "{\"mode\":1}", HttpMethod.PUT, "/api/adminconsole/https-shield/content-blocker");
+        assertThrows(BadRequestException.class, () -> controller.setHttpsShieldContentBlockerMode(nonString, response));
+
+        Request malformed = ControllerTestUtils.createRequest(
+                "not-json", HttpMethod.PUT, "/api/adminconsole/https-shield/content-blocker");
+        assertThrows(BadRequestException.class, () -> controller.setHttpsShieldContentBlockerMode(malformed, response));
+
+        verify(featureService, never()).setHttpsShieldMode(Mockito.any());
+    }
+}

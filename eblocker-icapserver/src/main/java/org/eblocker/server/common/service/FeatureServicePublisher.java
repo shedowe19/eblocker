@@ -20,6 +20,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.CompressionMode;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
 
@@ -76,6 +77,17 @@ public class FeatureServicePublisher implements FeatureService {
 
     public void setCompressionMode(CompressionMode compressionMode) {
         dataSource.setCompressionMode(compressionMode);
+        triggerReload();
+    }
+
+    @Override
+    public HttpsShieldMode getHttpsShieldMode() {
+        HttpsShieldMode mode = dataSource.getHttpsShieldMode();
+        return mode != null ? mode : HttpsShieldMode.OFF;
+    }
+
+    public void setHttpsShieldMode(HttpsShieldMode mode) {
+        dataSource.setHttpsShieldMode(mode != null ? mode : HttpsShieldMode.OFF);
         triggerReload();
     }
 

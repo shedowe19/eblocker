@@ -20,8 +20,14 @@ import org.eblocker.server.common.data.CompressionMode;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 
+import java.util.Map;
+
 public interface FeatureController {
     CompressionMode getCompressionMode(Request request, Response response);
 
     CompressionMode setCompressionMode(Request request, Response response);
+
+    Map<String, String> getHttpsShieldContentBlockerMode(Request request, Response response);
+
+    Map<String, String> setHttpsShieldContentBlockerMode(Request request, Response response);
 }

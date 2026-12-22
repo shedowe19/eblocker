@@ -1410,6 +1410,16 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("setCompressionMode", HttpMethod.PUT)
                 .name("adminconsole.features.compressionmode");
 
+        // ** New Adminconsole: HTTPS shield
+        server
+                .uri("/api/adminconsole/https-shield/content-blocker", featureController)
+                .action("getHttpsShieldContentBlockerMode", HttpMethod.GET)
+                .name("adminconsole.httpsshield.contentblocker.get.route");
+        server
+                .uri("/api/adminconsole/https-shield/content-blocker", featureController)
+                .action("setHttpsShieldContentBlockerMode", HttpMethod.PUT)
+                .name("adminconsole.httpsshield.contentblocker.set.route");
+
         // ** New Adminconsole: System Timezone
         server
                 .uri("/api/adminconsole/timezone/continents", timezoneController)

@@ -84,6 +84,7 @@ public class JedisDataSource implements DataSource {
     private static final String KEY_SHOW_SPLASH_SCREEN = "showSplashScreen";
     private static final String KEY_AUTO_ENABLE_NEW_DEVICES = "autoEnableNewDevices";
     private static final String KEY_COMPRESSION_MODE = "compression_mode";
+    static final String KEY_HTTPS_SHIELD_MODE = "https_shield_mode";
     private static final String VALUE_FALSE = "false";
     private static final String VALUE_TRUE = "true";
     private static final String KEY_MESSAGE_SHOW_INFO = "messageShowInfo";
@@ -1207,6 +1208,20 @@ public class JedisDataSource implements DataSource {
     public void setCompressionMode(CompressionMode compressionMode) {
         try (Jedis jedis = pool.getResource()) {
             jedis.set(KEY_COMPRESSION_MODE, compressionMode.name());
+        }
+    }
+
+    @Override
+    public HttpsShieldMode getHttpsShieldMode() {
+        try (Jedis jedis = pool.getResource()) {
+            return HttpsShieldMode.failSafeValueOf(jedis.get(KEY_HTTPS_SHIELD_MODE));
+        }
+    }
+
+    @Override
+    public void setHttpsShieldMode(HttpsShieldMode mode) {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.set(KEY_HTTPS_SHIELD_MODE, (mode != null ? mode : HttpsShieldMode.OFF).name());
         }
     }
 

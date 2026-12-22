@@ -218,4 +218,25 @@ public class JedisDataSourceTest {
         assertFalse(devices.contains(null));
         assertEquals(1, devices.size());
     }
+
+    @Test
+    public void testHttpsShieldModeDefaultsToOff() {
+        Mockito.when(jedis.get(JedisDataSource.KEY_HTTPS_SHIELD_MODE)).thenReturn(null);
+        assertEquals(HttpsShieldMode.OFF, dataSource.getHttpsShieldMode());
+    }
+
+    @Test
+    public void testHttpsShieldModeReadsAndWritesMode() {
+        Mockito.when(jedis.get(JedisDataSource.KEY_HTTPS_SHIELD_MODE)).thenReturn("STANDARD");
+        assertEquals(HttpsShieldMode.STANDARD, dataSource.getHttpsShieldMode());
+
+        dataSource.setHttpsShieldMode(HttpsShieldMode.STRICT);
+        Mockito.verify(jedis).set(JedisDataSource.KEY_HTTPS_SHIELD_MODE, "STRICT");
+    }
+
+    @Test
+    public void testHttpsShieldModeFallsBackToOffForUnknownValue() {
+        Mockito.when(jedis.get(JedisDataSource.KEY_HTTPS_SHIELD_MODE)).thenReturn("UNKNOWN");
+        assertEquals(HttpsShieldMode.OFF, dataSource.getHttpsShieldMode());
+    }
 }
