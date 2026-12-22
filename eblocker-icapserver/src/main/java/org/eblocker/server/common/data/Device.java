@@ -51,6 +51,7 @@ public class Device extends ModelObject {
     private DisplayIconMode iconMode = DisplayIconMode.getDefault();
     private DisplayIconPosition iconPosition = DisplayIconPosition.getDefault();
     private String name;//optional
+    private NameSource nameSource;//optional, null for legacy devices
     private String vendor;
     private boolean isCurrentDevice = false;//just use this boolean temporarily to avoid looping over all devices again (does not have to be saved to redis)
     private boolean areDeviceMessagesSettingsDefault = true;
@@ -150,6 +151,20 @@ public class Device extends ModelObject {
 
     public String getName() {
         return name;
+    }
+
+    public NameSource getNameSource() {
+        return nameSource;
+    }
+
+    public void setNameSource(NameSource nameSource) {
+        this.nameSource = nameSource;
+    }
+
+    public enum NameSource {
+        DEFAULT,
+        DHCP,
+        MANUAL
     }
 
     public boolean isEnabled() {

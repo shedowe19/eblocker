@@ -19,6 +19,7 @@ package org.eblocker.server.http.service;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceFactory;
+import org.eblocker.server.common.data.PendingDeviceNames;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.MacPrefix;
@@ -77,7 +78,7 @@ public class DeviceServiceTest {
         networkInterfaceWrapper = Mockito.mock(NetworkInterfaceWrapper.class);
         deviceRegistrationProperties = Mockito.mock(DeviceRegistrationProperties.class);
         macPrefix = new MacPrefix();
-        deviceFactory = new DeviceFactory(dataSource, macPrefix);
+        deviceFactory = new DeviceFactory(dataSource, macPrefix, new PendingDeviceNames());
         ipResponseTable = new IpResponseTable();
         clock = Mockito.mock(Clock.class);
 
@@ -502,6 +503,7 @@ public class DeviceServiceTest {
         Assertions.assertEquals(nextUserId, device.getAssignedUser());
         Assertions.assertEquals(nextUserId, device.getDefaultSystemUser());
         Assertions.assertEquals(nextUserId, device.getOperatingUser());
+        Assertions.assertEquals(Device.NameSource.DEFAULT, device.getNameSource());
     }
 
     @Test

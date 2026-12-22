@@ -19,6 +19,7 @@ package org.eblocker.server.common.data.migrations;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceFactory;
+import org.eblocker.server.common.data.PendingDeviceNames;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.Language;
 import org.eblocker.server.common.data.MacPrefix;
@@ -57,7 +58,7 @@ public class SchemaMigrationVersion24Test {
         Mockito.when(dataSource.getCurrentLanguage()).thenReturn(lang, lang, lang, lang);
 
         macPrefix = new MacPrefix();
-        deviceFactory = new DeviceFactory(dataSource, macPrefix);
+        deviceFactory = new DeviceFactory(dataSource, macPrefix, new PendingDeviceNames());
         migration = new SchemaMigrationVersion24(dataSource, deviceFactory, macPrefix);
     }
 

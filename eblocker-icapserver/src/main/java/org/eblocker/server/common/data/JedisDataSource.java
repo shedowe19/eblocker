@@ -57,6 +57,7 @@ public class JedisDataSource implements DataSource {
     private static final Logger LOG = LoggerFactory.getLogger(JedisDataSource.class);
 
     private static final String KEY_NAME = "name";
+    private static final String KEY_NAME_SOURCE = "nameSource";
     private static final String KEY_VERSION = "version";
     private static final String KEY_USERS = "users";
     private static final String KEY_GATEWAY = "gateway";
@@ -375,6 +376,14 @@ public class JedisDataSource implements DataSource {
         Device device = new Device();
         device.setId(deviceId);
         device.setName(map.get(KEY_NAME));
+        String nameSource = map.get(KEY_NAME_SOURCE);
+        if (nameSource != null) {
+            try {
+                device.setNameSource(Device.NameSource.valueOf(nameSource));
+            } catch (IllegalArgumentException e) {
+                LOG.warn("Ignoring invalid stored name source '{}' for device {}", nameSource, deviceId);
+            }
+        }
 
         if (map.get(KEY_IP_ADDRESS) != null) {
             List<IpAddress> ipAddresses = new ArrayList<>();
@@ -547,6 +556,11 @@ public class JedisDataSource implements DataSource {
             Map<String, String> map = new HashMap<>();
             if (device.getName() != null) {
                 map.put(KEY_NAME, device.getName());
+            }
+            if (device.getNameSource() != null) {
+                map.put(KEY_NAME_SOURCE, device.getNameSource().name());
+            } else {
+                jedis.hdel(device.getId(), KEY_NAME_SOURCE);
             }
 
             if (!device.getIpAddresses().isEmpty()) {

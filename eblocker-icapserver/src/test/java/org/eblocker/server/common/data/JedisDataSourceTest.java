@@ -126,6 +126,33 @@ public class JedisDataSourceTest {
         assertEquals(2, device.getIpAddresses().size());
         assertTrue(device.getIpAddresses().contains(IpAddress.parse("10.10.10.10")));
         assertTrue(device.getIpAddresses().contains(IpAddress.parse("10.10.10.11")));
+        assertNull(device.getNameSource()); // legacy devices have no name source
+    }
+
+    @Test
+    public void testDeviceSaveAndLoadNameSource() {
+        String deviceId = "device:112233445566";
+        Device device = new Device();
+        device.setId(deviceId);
+        device.setName("My Phone");
+        device.setNameSource(Device.NameSource.DHCP);
+
+        dataSource.save(device);
+
+        ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
+        Mockito.verify(jedis).hmset(Mockito.eq(deviceId), captor.capture());
+        assertEquals("DHCP", captor.getValue().get("nameSource"));
+
+        Map<String, String> map = new HashMap<>();
+        map.put("name", "My Phone");
+        map.put("nameSource", "DHCP");
+        Mockito.when(jedis.hgetAll(deviceId)).thenReturn(map);
+        Device loaded = dataSource.getDevice(deviceId);
+        assertEquals(Device.NameSource.DHCP, loaded.getNameSource());
+
+        map.put("nameSource", "INVALID");
+        Device loadedWithInvalidSource = dataSource.getDevice(deviceId);
+        assertNull(loadedWithInvalidSource.getNameSource());
     }
 
     @Test

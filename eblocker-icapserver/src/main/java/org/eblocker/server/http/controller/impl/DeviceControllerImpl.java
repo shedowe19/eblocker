@@ -236,6 +236,15 @@ public class DeviceControllerImpl implements DeviceController {
             throw new BadRequestException("Attempt to update the default system user of device " + device.getId() + ". The default system user must not be updated.");
         }
 
+        // A name changed by the user must never be overwritten by DHCP later.
+        // If the name is unchanged, keep the server-side origin (the client
+        // may not know or must not be able to reset it).
+        if (!Objects.equals(current.getName(), device.getName())) {
+            device.setNameSource(Device.NameSource.MANUAL);
+        } else {
+            device.setNameSource(current.getNameSource());
+        }
+
         // Was a paused device reactivated (via console)?
         if (device.isEnabled() && device.isPaused() && !current.isEnabled() && current.isPaused()) {
             // Cancel pause by setting remaining pause to 0 (it remains paused if the pause is now != 0)

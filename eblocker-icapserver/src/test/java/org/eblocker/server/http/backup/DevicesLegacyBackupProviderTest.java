@@ -193,11 +193,13 @@ public class DevicesLegacyBackupProviderTest extends BackupProviderTestBase {
         assertTrue(restoredGateway.isGateway());
         assertFalse(restoredGateway.isEblocker());
         assertEquals(restoredGateway.getName(), gatewayAfter.getName());
+        assertEquals(Device.NameSource.MANUAL, restoredGateway.getNameSource());
 
         // Verify computer has been restored correctly
         // User References are set to default value
         assertTrue(restoredDevice.isOnline());// The device stayed online
         assertEquals(computerBefore.getName(), restoredDevice.getName());
+        assertEquals(Device.NameSource.MANUAL, restoredDevice.getNameSource());
         assertEquals(computerBefore.getAreDeviceMessagesSettingsDefault(),
                 restoredDevice.getAreDeviceMessagesSettingsDefault());
         // User References of existing device are not restored

@@ -24,18 +24,30 @@ import org.eblocker.server.common.pubsub.PubSubService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Locale;
 import java.util.concurrent.ConcurrentMap;
+import java.util.regex.Pattern;
 
 public class DhcpListener {
     private static final Logger log = LoggerFactory.getLogger(DhcpListener.class);
+    private static final Pattern HARDWARE_ADDRESS_PATTERN = Pattern.compile("[0-9a-fA-F]{12}");
 
     private final ConcurrentMap<String, Long> arpProbeCache;
     private final PubSubService pubSubService;
+    private final NamingService namingService;
 
     @Inject
-    public DhcpListener(@Named("arpProbeCache") ConcurrentMap<String, Long> arpProbeCache, PubSubService pubSubService) {
+    public DhcpListener(@Named("arpProbeCache") ConcurrentMap<String, Long> arpProbeCache,
+                        PubSubService pubSubService,
+                        NamingService namingService) {
         this.arpProbeCache = arpProbeCache;
         this.pubSubService = pubSubService;
+        this.namingService = namingService;
+    }
+
+    public DhcpListener(@Named("arpProbeCache") ConcurrentMap<String, Long> arpProbeCache,
+                        PubSubService pubSubService) {
+        this(arpProbeCache, pubSubService, null);
     }
 
     public void run() {
@@ -44,16 +56,26 @@ public class DhcpListener {
                 log.warn("Ignoring null or empty DHCP message");
                 return;
             }
-            String[] tokens = message.split("/");
-            if (tokens.length != 2 || !"1".equals(tokens[0]) || tokens[1].trim().isEmpty()) {
-                log.warn("unexpected message: {}", message);
+            String[] tokens = message.split("/", -1);
+            if (tokens.length < 2 || tokens.length > 3 || !"1".equals(tokens[0])
+                    || !HARDWARE_ADDRESS_PATTERN.matcher(tokens[1]).matches()) {
+                log.warn("unexpected DHCP message of length {}", message.length());
                 return;
             }
 
-            String hardwareAddress = tokens[1];
+            String hardwareAddress = tokens[1].toLowerCase(Locale.ROOT);
             String deviceId = Device.ID_PREFIX + hardwareAddress;
             arpProbeCache.put(deviceId, System.currentTimeMillis());
             log.debug("detected dhcp discover / request for {}", deviceId);
+
+            if (tokens.length == 3) {
+                String hostname = HostnameSanitizer.decodeHexAndSanitize(tokens[2]);
+                if (hostname == null) {
+                    log.debug("ignoring invalid DHCP host name for {}", deviceId);
+                } else if (namingService != null) {
+                    namingService.onHostnameReceived(deviceId, hostname);
+                }
+            }
         });
     }
 

@@ -170,6 +170,62 @@ public class DeviceControllerImplTest {
     }
 
     @Test
+    public void updateDeviceMarksChangedNameAsManual() throws IOException {
+        Device current = deviceService.getDeviceById("device:0123456789ab");
+        current.setName("Samsung Electronics Co.,Ltd (No. 2)");
+        current.setNameSource(Device.NameSource.DEFAULT);
+
+        Device device = TestDeviceFactory.createDevice("0123456789ab", "10.2.3.4", "Mein Handy", true);
+        Request request = ControllerTestUtils.createRequest(ControllerTestUtils.toJSON(device), HttpMethod.PUT, "/some/path");
+        request.addHeader("deviceId", "device:0123456789ab");
+
+        Object returnValue = controller.updateDevice(request, response);
+
+        Device updated = (Device) returnValue;
+        assertEquals("Mein Handy", updated.getName());
+        assertEquals(Device.NameSource.MANUAL, updated.getNameSource());
+        verify(deviceService).updateDevice(updated);
+    }
+
+    @Test
+    public void updateDeviceKeepsNameSourceWhenNameIsUnchanged() throws IOException {
+        Device current = deviceService.getDeviceById("device:0123456789ab");
+        current.setName("Samsung Electronics Co.,Ltd (No. 2)");
+        current.setNameSource(Device.NameSource.DEFAULT);
+
+        Device device = TestDeviceFactory.createDevice("0123456789ab", "10.2.3.4", "Samsung Electronics Co.,Ltd (No. 2)", true);
+        device.setNameSource(null);
+        Request request = ControllerTestUtils.createRequest(ControllerTestUtils.toJSON(device), HttpMethod.PUT, "/some/path");
+        request.addHeader("deviceId", "device:0123456789ab");
+
+        Object returnValue = controller.updateDevice(request, response);
+
+        Device updated = (Device) returnValue;
+        assertEquals("Samsung Electronics Co.,Ltd (No. 2)", updated.getName());
+        assertEquals(Device.NameSource.DEFAULT, updated.getNameSource());
+        verify(deviceService).updateDevice(updated);
+    }
+
+    @Test
+    public void updateDeviceCannotResetManualNameSourceViaPayload() throws IOException {
+        Device current = deviceService.getDeviceById("device:0123456789ab");
+        current.setName("Mein Handy");
+        current.setNameSource(Device.NameSource.MANUAL);
+
+        Device device = TestDeviceFactory.createDevice("0123456789ab", "10.2.3.4", "Mein Handy", true);
+        device.setNameSource(Device.NameSource.DEFAULT);
+        Request request = ControllerTestUtils.createRequest(ControllerTestUtils.toJSON(device), HttpMethod.PUT, "/some/path");
+        request.addHeader("deviceId", "device:0123456789ab");
+
+        Object returnValue = controller.updateDevice(request, response);
+
+        Device updated = (Device) returnValue;
+        assertEquals("Mein Handy", updated.getName());
+        assertEquals(Device.NameSource.MANUAL, updated.getNameSource());
+        verify(deviceService).updateDevice(updated);
+    }
+
+    @Test
     public void firewallIsUpdatedForEnabledDevice() throws IOException {
         Device device = TestDeviceFactory.createDevice("caffee001122", "10.2.3.5", true);
 

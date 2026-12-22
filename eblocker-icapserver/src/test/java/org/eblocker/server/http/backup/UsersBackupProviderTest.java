@@ -31,6 +31,7 @@ import org.eblocker.server.common.blocker.BlockerService;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceFactory;
+import org.eblocker.server.common.data.PendingDeviceNames;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.JedisDataSource;
 import org.eblocker.server.common.data.MacPrefix;
@@ -161,7 +162,7 @@ class UsersBackupProviderTest extends BackupProviderTestBase {
             UserAgentService userAgentService = Mockito.mock(UserAgentService.class);
             NetworkInterfaceWrapper networkInterfaceWrapper = Mockito.mock(NetworkInterfaceWrapper.class);
             MacPrefix macPrefix = new MacPrefix();
-            deviceFactory = new DeviceFactory(dataSource, macPrefix);
+            deviceFactory = new DeviceFactory(dataSource, macPrefix, new PendingDeviceNames());
             deviceService = new DeviceService(dataSource, deviceRegistrationProperties, userAgentService, networkInterfaceWrapper, deviceFactory, new IpResponseTable(), Clock.systemDefaultZone(), 120, macPrefix);
             dashboardCardService = new DashboardCardService(dataSource);
             userService = new UserService(dataSource, deviceService, dashboardCardService,"SHARED.USER.NAME.STANDARD_USER");

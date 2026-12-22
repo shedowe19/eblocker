@@ -19,6 +19,7 @@ package org.eblocker.server.common.network;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.DeviceFactory;
+import org.eblocker.server.common.data.PendingDeviceNames;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.Language;
 import org.eblocker.server.common.data.MacPrefix;
@@ -53,7 +54,7 @@ public class DeviceIpUpdaterTest {
         deviceService = Mockito.mock(DeviceService.class);
         networkStateMachine = Mockito.mock(NetworkStateMachine.class);
         macPrefix = new MacPrefix();
-        deviceFactory = new DeviceFactory(dataSource, macPrefix);
+        deviceFactory = new DeviceFactory(dataSource, macPrefix, new PendingDeviceNames());
         userService = Mockito.mock(UserService.class);
 
         tdf = new TestDeviceFactory(deviceService);
