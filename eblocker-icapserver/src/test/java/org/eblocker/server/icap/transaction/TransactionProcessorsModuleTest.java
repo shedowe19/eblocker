@@ -17,7 +17,13 @@
 package org.eblocker.server.icap.transaction;
 
 import org.eblocker.server.icap.transaction.processor.CaptivePortalCheckProcessor;
+import org.eblocker.server.icap.transaction.processor.DomainWhiteListProcessor;
 import org.eblocker.server.icap.transaction.processor.HtmlInjectionProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldRequestProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldResponseProcessor;
+import org.eblocker.server.icap.transaction.processor.PageContextProcessor;
+import org.eblocker.server.icap.transaction.processor.ResponseShortCutProcessor;
+import org.eblocker.server.icap.transaction.processor.UpstreamTlsForwarderProcessor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -33,12 +39,24 @@ class TransactionProcessorsModuleTest {
     private TransactionProcessorsModule module;
     private HtmlInjectionProcessor htmlInjection;
     private CaptivePortalCheckProcessor captivePortalCheck;
+    private HttpsShieldRequestProcessor httpsShieldRequest;
+    private HttpsShieldResponseProcessor httpsShieldResponse;
+    private UpstreamTlsForwarderProcessor upstreamTlsForwarder;
+    private ResponseShortCutProcessor responseShortCut;
+    private PageContextProcessor pageContext;
+    private DomainWhiteListProcessor domainWhiteList;
 
     @BeforeEach
     void setUp() {
         module = new TransactionProcessorsModule();
         htmlInjection = Mockito.mock(HtmlInjectionProcessor.class);
         captivePortalCheck = Mockito.mock(CaptivePortalCheckProcessor.class);
+        httpsShieldRequest = Mockito.mock(HttpsShieldRequestProcessor.class);
+        httpsShieldResponse = Mockito.mock(HttpsShieldResponseProcessor.class);
+        upstreamTlsForwarder = Mockito.mock(UpstreamTlsForwarderProcessor.class);
+        responseShortCut = Mockito.mock(ResponseShortCutProcessor.class);
+        pageContext = Mockito.mock(PageContextProcessor.class);
+        domainWhiteList = Mockito.mock(DomainWhiteListProcessor.class);
     }
 
     @Test
@@ -46,9 +64,32 @@ class TransactionProcessorsModuleTest {
         List<TransactionProcessor> processors = module.getResponseProcessors(null, null, null, null, null,
                 htmlInjection,
                 null, null, null, null, null, null, null, null, null, null, null, null,
-                captivePortalCheck);
+                captivePortalCheck, httpsShieldResponse);
 
         // The captive portal check processor must run before HTML injection:
         assertTrue(processors.indexOf(captivePortalCheck) < processors.indexOf(htmlInjection));
+    }
+
+    @Test
+    void httpsShieldResponseRunsBeforeResponseShortCutAndAfterPageContext() {
+        List<TransactionProcessor> processors = module.getResponseProcessors(null, null, null, domainWhiteList,
+                null, htmlInjection, null, null, null, null, pageContext, responseShortCut,
+                null, null, null, null, null, null, captivePortalCheck, httpsShieldResponse);
+
+        assertTrue(processors.indexOf(pageContext) < processors.indexOf(httpsShieldResponse));
+        assertTrue(processors.indexOf(domainWhiteList) < processors.indexOf(httpsShieldResponse));
+        assertTrue(processors.indexOf(httpsShieldResponse) < processors.indexOf(responseShortCut));
+        assertTrue(processors.indexOf(httpsShieldResponse) < processors.indexOf(htmlInjection));
+    }
+
+    @Test
+    void httpsShieldRequestRunsBeforeUpstreamTlsForwarder() {
+        List<TransactionProcessor> processors = module.getRequestProcessors(
+                null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, upstreamTlsForwarder, null, null, null,
+                httpsShieldRequest);
+
+        assertTrue(processors.indexOf(httpsShieldRequest) >= 0);
+        assertTrue(processors.indexOf(httpsShieldRequest) < processors.indexOf(upstreamTlsForwarder));
     }
 }

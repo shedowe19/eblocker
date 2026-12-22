@@ -1,0 +1,178 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" basis,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+package org.eblocker.server.icap.transaction.processor;
+
+import io.netty.handler.codec.http.DefaultHttpHeaders;
+import io.netty.handler.codec.http.HttpHeaders;
+import org.eblocker.server.common.transaction.Decision;
+import org.eblocker.server.common.transaction.ImmutableTransactionContext;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+public class HttpsShieldSupportTest {
+
+    @Test
+    public void thirdPartyUsesSecFetchSiteWithPrecedence() {
+        assertTrue(HttpsShieldSupport.isThirdParty(context("https://tracker.net/a.js", null, null, "script", "cross-site", null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://example.com/a.js", null, "https://other.net/", "script", "same-site", null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://example.com/a.js", null, "https://other.net/", "script", "same-origin", null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://example.com/a.js", null, "https://other.net/", "script", "none", null, null)));
+    }
+
+    @Test
+    public void unknownSecFetchSiteFallsBackToReferrerAndFailsOpenWithoutIt() {
+        assertTrue(HttpsShieldSupport.isThirdParty(context("https://tracker.net/a.js", "https://news.example.com/", null, "script", "weird", null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://tracker.net/a.js", null, null, "script", "weird", null, null)));
+    }
+
+    @Test
+    public void thirdPartyComparesRegistrableDomainsIncludingSubdomainsAndCoUk() {
+        assertTrue(HttpsShieldSupport.isThirdParty(context("https://tracker.net/lib.js", "https://news.example.com/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://api.example.com/lib.js", "https://www.example.com/", null, "script", null, null, null)));
+        assertTrue(HttpsShieldSupport.isThirdParty(context("https://cdn.other.co.uk/lib.js", "https://www.news.co.uk/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://cdn.news.co.uk/lib.js", "https://www.news.co.uk/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://news.co.uk/lib.js", "https://news.co.uk/", null, "script", null, null, null)));
+    }
+
+    @Test
+    public void thirdPartyUsesOriginWhenReferrerIsMissing() {
+        assertTrue(HttpsShieldSupport.isThirdParty(context("https://tracker.net/lib.js", null, null, "script", null, "https://news.example.com", null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://cdn.example.com/lib.js", null, null, "script", null, "https://www.example.com", null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://tracker.net/lib.js", null, null, "script", null, "null", null)));
+    }
+
+    @Test
+    public void missingOrMalformedContextFailsOpen() {
+        assertFalse(HttpsShieldSupport.isThirdParty(null));
+        assertFalse(HttpsShieldSupport.isThirdParty(context(null, "https://news.example.com/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("not-a-url", "https://news.example.com/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://tracker.net/lib.js", null, null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("https://93.184.216.34/lib.js", "https://news.example.com/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("http://localhost/lib.js", "https://news.example.com/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("http://127.0.0.1/lib.js", "https://news.example.com/", null, "script", null, null, null)));
+        assertFalse(HttpsShieldSupport.isThirdParty(context("http://192.168.1.20/lib.js", "https://news.example.com/", null, "script", null, null, null)));
+    }
+
+    @Test
+    public void detectsLocalHostsAndPublicHosts() {
+        assertTrue(HttpsShieldSupport.isLocalHost("localhost"));
+        assertTrue(HttpsShieldSupport.isLocalHost("foo.localhost"));
+        assertTrue(HttpsShieldSupport.isLocalHost("printer.local"));
+        assertTrue(HttpsShieldSupport.isLocalHost("intranet"));
+        assertTrue(HttpsShieldSupport.isLocalHost("127.0.0.1"));
+        assertTrue(HttpsShieldSupport.isLocalHost("10.1.2.3"));
+        assertTrue(HttpsShieldSupport.isLocalHost("172.16.0.1"));
+        assertTrue(HttpsShieldSupport.isLocalHost("172.31.255.254"));
+        assertTrue(HttpsShieldSupport.isLocalHost("192.168.0.1"));
+        assertTrue(HttpsShieldSupport.isLocalHost("169.254.1.1"));
+        assertTrue(HttpsShieldSupport.isLocalHost("::1"));
+        assertTrue(HttpsShieldSupport.isLocalHost("fe80::1"));
+        assertTrue(HttpsShieldSupport.isLocalHost("fd00::1"));
+        assertFalse(HttpsShieldSupport.isLocalHost("8.8.8.8"));
+        assertFalse(HttpsShieldSupport.isLocalHost("example.com"));
+    }
+
+    @Test
+    public void classifiesRequestKindsAndMainDocumentNavigations() {
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.SCRIPT, false, "https://x.net/a",
+                "script", null, null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.FRAME, false, "https://x.net/a",
+                "iframe", null, null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.FRAME, false, "https://x.net/a",
+                "frame", null, null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.FRAME, false, "https://x.net/a",
+                "fencedframe", null, null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.XHR_FETCH, false, "https://x.net/api",
+                "empty", null, null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.DOCUMENT, true, "https://x.net/",
+                null, "text/html,application/xhtml+xml", null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.DOCUMENT, true, "https://x.net/",
+                null, null, "navigate", null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.XHR_FETCH, false, "https://x.net/api",
+                null, "application/json", null, null, "XMLHttpRequest");
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.SCRIPT, false, "https://x.net/static/app.js?v=1",
+                null, "*/*", null, "https://news.example.com/", null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.SCRIPT, false, "https://x.net/loader",
+                null, "application/javascript", null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.DOCUMENT, true, "https://x.net/static/app.js",
+                null, "text/html", null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.OTHER, false, "https://x.net/image.png",
+                null, "image/png", null, null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.XHR_FETCH, false, "https://x.net/api",
+                null, "*/*", "cors", null, null);
+        assertKindAndDocument(HttpsShieldSupport.RequestKind.OTHER, false, "https://x.net/style.css",
+                null, "text/css", "cors", null, null);
+    }
+
+    private void assertKindAndDocument(HttpsShieldSupport.RequestKind expectedKind,
+                                       boolean expectedDocument,
+                                       String url,
+                                       String dest,
+                                       String accept,
+                                       String secFetchMode,
+                                       String referrer,
+                                       String xrw) {
+        ImmutableTransactionContext context = new ImmutableTransactionContext(
+                null, url, referrer, null, null, accept, Decision.NO_DECISION, null, false,
+                dest, null, secFetchMode, null, "GET", xrw);
+        org.junit.jupiter.api.Assertions.assertEquals(expectedKind, HttpsShieldSupport.classifyRequest(context));
+        org.junit.jupiter.api.Assertions.assertEquals(expectedDocument, HttpsShieldSupport.isMainDocumentNavigation(context));
+    }
+
+    @Test
+    public void recognizesFingerprintHeadersCaseInsensitively() {
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("Sec-CH-UA"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("sec-ch-ua-mobile"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("SEC-CH-UA-Platform"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("Device-Memory"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("downlink"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("ECT"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("Rtt"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("Save-Data"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("Viewport-Width"));
+        assertTrue(HttpsShieldSupport.isFingerprintHeader("Width"));
+        assertFalse(HttpsShieldSupport.isFingerprintHeader("Sec-CH-U"));
+        assertFalse(HttpsShieldSupport.isFingerprintHeader("X-Device-Memory"));
+        assertFalse(HttpsShieldSupport.isFingerprintHeader("Cookie"));
+    }
+
+    @Test
+    public void removesMatchingHeadersCaseInsensitivelyAndKeepsOthers() {
+        HttpHeaders headers = new DefaultHttpHeaders();
+        headers.add("Sec-CH-UA", "v1");
+        headers.add("sec-ch-ua-mobile", "?1");
+        headers.add("DEVICE-MEMORY", "8");
+        headers.add("X-Keep", "yes");
+
+        assertTrue(HttpsShieldSupport.removeHeaders(headers, HttpsShieldSupport::isFingerprintHeader));
+        assertFalse(headers.contains("Sec-CH-UA"));
+        assertFalse(headers.contains("sec-ch-ua-mobile"));
+        assertFalse(headers.contains("Device-Memory"));
+        assertEquals("yes", headers.get("X-Keep"));
+        assertFalse(HttpsShieldSupport.removeHeaders(headers, HttpsShieldSupport::isFingerprintHeader));
+        assertEquals("yes", headers.get("X-Keep"));
+    }
+
+    private ImmutableTransactionContext context(String url, String referrer, String referrerHostname,
+                                                 String dest, String secFetchSite, String origin, String accept) {
+        return new ImmutableTransactionContext(null, url, referrer, null, referrerHostname, accept,
+                Decision.NO_DECISION, null, false, dest, secFetchSite, null, origin, "GET", null);
+    }
+}

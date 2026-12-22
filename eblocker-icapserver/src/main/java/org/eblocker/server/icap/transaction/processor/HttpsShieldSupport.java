@@ -1,0 +1,458 @@
+/*
+ * Copyright 2026 eBlocker Open Source GmbH
+ *
+ * Licensed under the EUPL, Version 1.2 or - as soon they will be
+ * approved by the European Commission - subsequent versions of the EUPL
+ * (the "License"); You may not use this work except in compliance with
+ * the License. You may obtain a copy of the License at:
+ *
+ *   https://joinup.ec.europa.eu/page/eupl-text-11-12
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" basis,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+ * implied. See the License for the specific language governing
+ * permissions and limitations under the License.
+ */
+package org.eblocker.server.icap.transaction.processor;
+
+import io.netty.handler.codec.http.HttpHeaders;
+import org.eblocker.server.common.data.WhiteListConfig;
+import org.eblocker.server.common.network.BaseURLs;
+import org.eblocker.server.common.page.PageContext;
+import org.eblocker.server.common.session.Session;
+import org.eblocker.server.common.transaction.Decision;
+import org.eblocker.server.common.transaction.TransactionContext;
+import org.eblocker.server.common.util.IpUtils;
+import org.eblocker.server.common.util.UrlUtils;
+import org.eblocker.server.icap.transaction.Transaction;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * Shared rules for the HTTPS shield feature 1 processors.
+ * <p>
+ * Existing eBlocker protections (referrer/DNT/tracking-parameter removal, user-agent spoofing,
+ * WebRTC blocking, content filters/surrogates and the filter lists) remain untouched. This class
+ * only supplies the generic third-party resource classification and header/cookie helpers.
+ */
+final class HttpsShieldSupport {
+
+    enum RequestKind {
+        DOCUMENT,
+        FRAME,
+        SCRIPT,
+        XHR_FETCH,
+        OTHER
+    }
+
+    /**
+     * Fingerprinting headers sent by Chromium-based browsers. Sec-CH-UA* is matched by prefix.
+     * Viewport-Width and Width are legacy client hints which are still sent by some Chromium
+     * versions and only serve fingerprinting today, so they are removed as well.
+     */
+    private static final Set<String> FINGERPRINT_HEADERS = Set.of(
+            "device-memory",
+            "downlink",
+            "ect",
+            "rtt",
+            "save-data",
+            "viewport-width",
+            "width"
+    );
+    private static final String SEC_CH_UA_PREFIX = "sec-ch-ua";
+
+    private HttpsShieldSupport() {
+    }
+
+    static boolean isFingerprintHeader(String headerName) {
+        if (headerName == null) {
+            return false;
+        }
+        String lower = headerName.toLowerCase(Locale.ROOT);
+        return lower.startsWith(SEC_CH_UA_PREFIX) || FINGERPRINT_HEADERS.contains(lower);
+    }
+
+    static boolean isCookieHeader(String headerName) {
+        return headerName != null && "cookie".equalsIgnoreCase(headerName);
+    }
+
+    static boolean isSetCookieHeader(String headerName) {
+        return headerName != null && "set-cookie".equalsIgnoreCase(headerName);
+    }
+
+    static boolean isExcluded(Transaction transaction, BaseURLs baseURLs) {
+        if (transaction == null) {
+            return true;
+        }
+        if (transaction.isPreview()) {
+            return true;
+        }
+        if (Decision.PASS.equals(transaction.getDecision())) {
+            return true;
+        }
+        PageContext pageContext = transaction.getPageContext();
+        if (pageContext != null) {
+            WhiteListConfig whiteListConfig = pageContext.getWhiteListConfig();
+            if (whiteListConfig != null && (whiteListConfig.isAds() || whiteListConfig.isTrackers())) {
+                return true;
+            }
+        }
+        return isLocalOrInternal(transaction, baseURLs);
+    }
+
+    static boolean isLocalOrInternal(Transaction transaction, BaseURLs baseURLs) {
+        if (transaction == null) {
+            return true;
+        }
+        String url = safe(transaction::getUrl);
+        if (url == null || url.isBlank()) {
+            return true;
+        }
+        if (baseURLs != null) {
+            try {
+                if (baseURLs.matchesAny(url)) {
+                    return true;
+                }
+            } catch (RuntimeException ignored) {
+                // A broken base URL configuration must not break transaction processing.
+            }
+        }
+        String targetHost = getTargetHost(transaction);
+        return targetHost == null || isLocalHost(targetHost);
+    }
+
+    /**
+     * Determines whether the request is reliably in a third-party context.
+     * <p>
+     * Sec-Fetch-Site takes precedence when present. Otherwise the registrable domains
+     * (eTLD+1 via Guava's public suffix data in {@link UrlUtils#getRegistrableDomain}) of the
+     * target host and referrer/Origin host are compared. Same-site and subdomains are first
+     * party. If any required context is missing or malformed, {@code false} is returned so
+     * that the caller fails open and does not block or strip cookies based on a guess.
+     */
+    static boolean isThirdParty(TransactionContext context) {
+        if (context == null) {
+            return false;
+        }
+        String targetHost = getTargetHost(context);
+        if (targetHost == null || isLocalHost(targetHost)) {
+            return false;
+        }
+        String secFetchSite = trimToNull(safe(context::getSecFetchSite));
+        if (secFetchSite != null) {
+            if ("cross-site".equalsIgnoreCase(secFetchSite)) {
+                return true;
+            }
+            if ("same-origin".equalsIgnoreCase(secFetchSite)
+                    || "same-site".equalsIgnoreCase(secFetchSite)
+                    || "none".equalsIgnoreCase(secFetchSite)) {
+                return false;
+            }
+            // Unknown values are treated as unclear context and fall through to referrer/Origin.
+        }
+        String sourceHost = getSourceHost(context);
+        if (sourceHost == null || isLocalHost(sourceHost)) {
+            return false;
+        }
+        if (!isComparableHost(targetHost) || !isComparableHost(sourceHost)) {
+            return false;
+        }
+        String targetDomain = UrlUtils.getRegistrableDomain(targetHost);
+        String sourceDomain = UrlUtils.getRegistrableDomain(sourceHost);
+        if (targetDomain == null || sourceDomain == null) {
+            return false;
+        }
+        return !targetDomain.equalsIgnoreCase(sourceDomain);
+    }
+
+    static RequestKind classifyRequest(TransactionContext context) {
+        if (context == null) {
+            return RequestKind.OTHER;
+        }
+        String dest = trimToNull(safe(context::getSecFetchDest));
+        if (dest != null) {
+            switch (dest.toLowerCase(Locale.ROOT)) {
+                case "document":
+                    return RequestKind.DOCUMENT;
+                case "iframe":
+                case "frame":
+                case "fencedframe":
+                    return RequestKind.FRAME;
+                case "script":
+                    return RequestKind.SCRIPT;
+                case "empty":
+                    return RequestKind.XHR_FETCH;
+                default:
+                    return RequestKind.OTHER;
+            }
+        }
+
+        String mode = trimToNull(safe(context::getSecFetchMode));
+        String xRequestedWith = trimToNull(safe(context::getXRequestedWith));
+        String accept = safe(context::getAccept);
+        String acceptLower = accept != null ? accept.toLowerCase(Locale.ROOT) : "";
+        boolean htmlAccept = acceptLower.contains("text/html") || acceptLower.contains("application/xhtml+xml");
+
+        if ("navigate".equalsIgnoreCase(mode) || (htmlAccept && !"XMLHttpRequest".equalsIgnoreCase(xRequestedWith))) {
+            // Without an explicit iframe/frame destination a legacy HTML navigation could be
+            // a top-level document navigation; fail open and treat it as a document.
+            return RequestKind.DOCUMENT;
+        }
+        if ("XMLHttpRequest".equalsIgnoreCase(xRequestedWith)) {
+            return RequestKind.XHR_FETCH;
+        }
+        if (isJavaScriptAccept(acceptLower) || hasJavaScriptExtension(safe(context::getUrl))) {
+            return RequestKind.SCRIPT;
+        }
+        if (acceptLower.contains("application/json")
+                || acceptLower.contains("text/json")
+                || acceptLower.contains("application/xml")
+                || acceptLower.contains("text/xml")) {
+            return RequestKind.XHR_FETCH;
+        }
+        if ("cors".equalsIgnoreCase(mode) || "same-origin".equalsIgnoreCase(mode)) {
+            if (!isClearlyNonFetchAccept(acceptLower)) {
+                return RequestKind.XHR_FETCH;
+            }
+        }
+        return RequestKind.OTHER;
+    }
+
+    static boolean isMainDocumentNavigation(TransactionContext context) {
+        if (context == null) {
+            return false;
+        }
+        String dest = trimToNull(safe(context::getSecFetchDest));
+        if (dest != null) {
+            String lower = dest.toLowerCase(Locale.ROOT);
+            if ("iframe".equals(lower) || "frame".equals(lower) || "fencedframe".equals(lower)) {
+                return false;
+            }
+            if ("document".equals(lower)) {
+                return true;
+            }
+            return false;
+        }
+        return classifyRequest(context) == RequestKind.DOCUMENT;
+    }
+
+    static boolean removeHeaders(HttpHeaders headers, Predicate<String> predicate) {
+        if (headers == null) {
+            return false;
+        }
+        List<String> namesToRemove = new ArrayList<>();
+        for (String name : headers.names()) {
+            if (predicate.test(name)) {
+                namesToRemove.add(name);
+            }
+        }
+        if (namesToRemove.isEmpty()) {
+            return false;
+        }
+        for (String name : namesToRemove) {
+            headers.remove(name);
+        }
+        return true;
+    }
+
+    static String getTargetHost(TransactionContext context) {
+        if (context == null) {
+            return null;
+        }
+        String host = hostFromUrl(safe(context::getUrl));
+        if (host != null) {
+            return normalizeHost(host);
+        }
+        try {
+            String domain = context.getDomain();
+            if (domain != null && !domain.isBlank()) {
+                return normalizeHost(domain);
+            }
+        } catch (RuntimeException ignored) {
+            // Malformed URL/domain: fail open.
+        }
+        return null;
+    }
+
+    static String getSourceHost(TransactionContext context) {
+        if (context == null) {
+            return null;
+        }
+        String referrerHostname = trimToNull(safe(context::getReferrerHostname));
+        if (referrerHostname != null) {
+            return normalizeHost(referrerHostname);
+        }
+        String referrer = trimToNull(safe(context::getReferrer));
+        if (referrer != null && !"null".equalsIgnoreCase(referrer)) {
+            String host = hostFromUrl(referrer);
+            if (host != null) {
+                return normalizeHost(host);
+            }
+        }
+        String origin = trimToNull(safe(context::getOrigin));
+        if (origin != null && !"null".equalsIgnoreCase(origin)) {
+            String host = hostFromUrl(origin);
+            if (host != null) {
+                return normalizeHost(host);
+            }
+        }
+        return null;
+    }
+
+    static boolean isLocalHost(String host) {
+        if (host == null) {
+            return true;
+        }
+        String normalized = normalizeHost(host);
+        if (normalized.isEmpty()) {
+            return true;
+        }
+        if ("localhost".equals(normalized)
+                || normalized.endsWith(".localhost")
+                || "local".equals(normalized)
+                || normalized.endsWith(".local")) {
+            return true;
+        }
+        if (!normalized.contains(".")) {
+            // Single-label host names are only resolvable in local networks.
+            return true;
+        }
+        return isLocalIpLiteral(normalized);
+    }
+
+    private static String hostFromUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            return UrlUtils.getHostname(url);
+        } catch (RuntimeException e) {
+            try {
+                URI uri = URI.create(url);
+                return uri.getHost();
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+    }
+
+    private static String normalizeHost(String host) {
+        String normalized = host.trim().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("[") && normalized.endsWith("]") && normalized.length() > 2) {
+            normalized = normalized.substring(1, normalized.length() - 1);
+        }
+        if (normalized.endsWith(".")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
+    }
+
+    private static boolean isComparableHost(String host) {
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        if (IpUtils.isIPAddress(host) || host.startsWith("[") || host.contains(":")) {
+            return false;
+        }
+        if (!host.contains(".")) {
+            return false;
+        }
+        return UrlUtils.getRegistrableDomain(host) != null;
+    }
+
+    private static boolean isLocalIpLiteral(String host) {
+        if (IpUtils.isIPAddress(host)) {
+            String[] parts = host.split("\\.");
+            if (parts.length == 4) {
+                try {
+                    int first = Integer.parseInt(parts[0]);
+                    int second = Integer.parseInt(parts[1]);
+                    return first == 0
+                            || first == 10
+                            || first == 127
+                            || (first == 169 && second == 254)
+                            || (first == 172 && second >= 16 && second <= 31)
+                            || (first == 192 && second == 168);
+                } catch (NumberFormatException ignored) {
+                    return true;
+                }
+            }
+        }
+        if (host.contains(":")) {
+            // IPv6 loopback, link-local (fe80::/10) and unique-local (fc00::/7) addresses.
+            return "::1".equals(host)
+                    || "0:0:0:0:0:0:0:1".equals(host)
+                    || host.startsWith("fe80:")
+                    || host.startsWith("fe9")
+                    || host.startsWith("fea")
+                    || host.startsWith("feb")
+                    || host.startsWith("fc")
+                    || host.startsWith("fd");
+        }
+        return false;
+    }
+
+    private static boolean isJavaScriptAccept(String acceptLower) {
+        return acceptLower.contains("javascript") || acceptLower.contains("ecmascript");
+    }
+
+    private static boolean isClearlyNonFetchAccept(String acceptLower) {
+        if (acceptLower.isEmpty()) {
+            return false;
+        }
+        return acceptLower.contains("text/css")
+                || acceptLower.startsWith("image/")
+                || acceptLower.contains(",image/")
+                || acceptLower.contains("font/")
+                || acceptLower.startsWith("audio/")
+                || acceptLower.startsWith("video/");
+    }
+
+    private static boolean hasJavaScriptExtension(String url) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        String path = url;
+        int query = path.indexOf('?');
+        if (query >= 0) {
+            path = path.substring(0, query);
+        }
+        int fragment = path.indexOf('#');
+        if (fragment >= 0) {
+            path = path.substring(0, fragment);
+        }
+        int scheme = path.indexOf("://");
+        if (scheme >= 0) {
+            int slash = path.indexOf('/', scheme + 3);
+            path = slash >= 0 ? path.substring(slash) : "";
+        }
+        String lower = path.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs");
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private interface StringSupplier {
+        String get();
+    }
+
+    private static String safe(StringSupplier supplier) {
+        try {
+            return supplier.get();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+}

@@ -33,6 +33,8 @@ import org.eblocker.server.icap.transaction.processor.EBlockerFilterProcessor;
 import org.eblocker.server.icap.transaction.processor.FinalizeProcessor;
 import org.eblocker.server.icap.transaction.processor.ForwardDecisionProcessor;
 import org.eblocker.server.icap.transaction.processor.HtmlInjectionProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldRequestProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldResponseProcessor;
 import org.eblocker.server.icap.transaction.processor.IgnoreEBlockerProcessor;
 import org.eblocker.server.icap.transaction.processor.InsertClientSslCheckProcessor;
 import org.eblocker.server.icap.transaction.processor.InsertToolbarProcessor;
@@ -86,7 +88,8 @@ public class TransactionProcessorsModule extends AbstractModule {
                                                            UpstreamTlsForwarderProcessor upstreamTlsForwarderProcessor,
                                                            UserAgentSpoofProcessor userAgentSpoofProcessor,
                                                            SuccessfulSSLDetector successfulSSLDetector,
-                                                           CaptivePortalCheckProcessor captivePortalCheckProcessor) {
+                                                           CaptivePortalCheckProcessor captivePortalCheckProcessor,
+                                                           HttpsShieldRequestProcessor httpsShieldRequestProcessor) {
         return Arrays.asList(
                 successfulSSLDetector,
                 sessionProcessor,
@@ -108,6 +111,7 @@ public class TransactionProcessorsModule extends AbstractModule {
                 referrerRemoveProcessor,
                 removeTrackingParametersProcessor,
                 setDntHeaderProcessor,
+                httpsShieldRequestProcessor,
                 upstreamTlsForwarderProcessor,
                 finalizeProcessor
         );
@@ -133,7 +137,8 @@ public class TransactionProcessorsModule extends AbstractModule {
                                                             WebRTCBlocker webRTCBlocker,
                                                             ContentFilterProcessor contentFilterProcessor,
                                                             SuccessfulSSLDetector successfulSSLDetector,
-                                                            CaptivePortalCheckProcessor captivePortalCheckProcessor) {
+                                                            CaptivePortalCheckProcessor captivePortalCheckProcessor,
+                                                            HttpsShieldResponseProcessor httpsShieldResponseProcessor) {
         return Arrays.asList(
                 successfulSSLDetector,
                 sessionProcessor,
@@ -141,6 +146,7 @@ public class TransactionProcessorsModule extends AbstractModule {
                 pageContextProcessor,
                 setBaseUrlProcessor,
                 domainWhiteListProcessor,
+                httpsShieldResponseProcessor,
                 responseShortCutProcessor,
                 contentSecurityPoliciesProcessor,
                 captivePortalCheckProcessor,
