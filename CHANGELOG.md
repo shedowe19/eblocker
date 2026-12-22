@@ -78,6 +78,63 @@ No unreleased changes.
   `release.yml` transfers packages through a temporary staging draft release
   and deletes it afterwards); no `upload-artifact`/`download-artifact` actions
   are used.
+- **Final 4.4.0 release, packages and APT:** Release `v4.4.0` was published
+  on GitHub (tag `v4.4.0` on `312f40e8`; `main` at `312f40e8`) by the new
+  artifact-free `Release packages` workflow via a temporary staging draft
+  release and final cleanup; run `50982553719` was green through Publish and
+  Cleanup and used no Actions artifacts. The release carries 12 `.deb` assets
+  + `SHA256SUMS`: app/UI/baseconfig/certificate-validator
+  `4.4.0.20261222054000`, `eblocker-lists 3.1.0~daily+20261222054534`,
+  `eblocker-network-tools 2.4.5` amd64/arm64, `eblocker-coredns 0.9-7`
+  amd64/arm64 and `eblocker-squid`/`-common 7.2-2`. APT sync of `v4.4.0`
+  succeeded (`binary-amd64`/`binary-arm64`, 9 packages each, `gpgv` key
+  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA and ZeroSSL verified);
+  `/var/lib/eblocker-vm/debs` holds the 12 packages + `SHA256SUMS`.
+- **Final 4.4.0 VM and RPi images, verification and retention:** VM images
+  `eblocker-vm-4.4.0.20261222054000-amd64.qcow2` 1,299,972,096 B SHA-256
+  `3c14cd51d920556b449f536d6bc4a885c96fed33df7baa4543c38528243f25e7`;
+  VDI `eblocker-vm-4.4.0.20261222054000-amd64.vdi` 3,071,316,480 B
+  `ef2ae173903e6cbacd232b0cab062f0135288d99214cbf1da092bfb0bd28499b`;
+  VMDK `eblocker-vm-4.4.0.20261222054000-amd64.vmdk` 1,265,033,728 B
+  `55284e9a414cfd22f1cd6d098cf2fe34cbbc4714dd91f2a7fb998dea8bdf341b`.
+  Fresh-overlay verification **PASS** (21/21 first boot, 20/20 post-reboot,
+  guest checks 78/78 pre/post and 79/79 final, 0 failed units, 0 OOM; HTTPS
+  Shield API validation 14/14 and 48/48 live HTTPS content/header,
+  media-adblock and download-protection checks pre and post via real
+  Squid/ICAP/TLS-forwarder; ICAP OPTIONS 300/300, filter smoke 15/15, Secure
+  DNS 14/14, TLS forwarder 15/15, Backup v7 12/12, UI 42/42 routes + 6/6
+  functional, E2E 20 pass/1 skip/0 fail, real reboot/persistence; evidence
+  `/var/lib/eblocker-vm/evidence/4.4.0/vm-image-final/REPORT.md`).
+  RPi image `eblocker-rpi-4.4.0.20261222054000-arm64.img.xz` 1,061,158,412 B
+  SHA-256 `04469cc29273a305c5aa1ab821e2e1fd95b318a888b5c618abd3e7508c5d1713`;
+  offline/chroot **210/210** OK. VM 106 updated and verified **55/55**
+  (5 package update, live tests of all three HTTPS Shield features over real
+  HTTPS bump/CA, regression, 0 failed units; evidence
+  `/var/lib/eblocker-vm/evidence/4.4.0/vm106-final/REPORT.md`). Pi 4 updated
+  and verified **74/74** (5 package update, features 1-3 via direct ICAP
+  19/19, HTTP/ICAP 11/11, HTTPS bump/CA 6/6, CoreDNS 14/14, Secure DNS 8/8,
+  filter 16/16, ICAP < 20 ms, UI/E2E 20 pass/1 skip/0 fail, Backup v7;
+  test device removed and 12 existing devices incl. S26 preserved). The Pi
+  features were activated and left active: `content-blocker=STANDARD`,
+  `media-adblock=true`, `download-protection=STANDARD` (API+Redis+UI; active
+  smokes 4/4, pages 7/7, E2E 20/1/0). Superseded 4.3.2 VM artifacts were
+  removed and 4.2.0 VM images retained; RPi 4.3.1 was removed while 4.3.2
+  and 4.2.0 were retained (`rpi/SHA256SUMS` 2 lines: 4.4.0 + 4.3.2). The
+  context folder now holds the 4.4.0 VM qcow2, the retained 4.2.0 VM qcow2,
+  the 4.4.0 RPi image, the retained 4.2.0 RPi image and a matching 4-line
+  `SHA256SUMS` (`sha256sum -c` OK); superseded context copies 4.3.2 qcow2
+  and RPi 4.3.1 were removed. Documentation/artifacts updated: `CHANGELOG.md`,
+  `artifacts/README.md`, `artifacts/SHA256SUMS`, `docs/APT_SERVER.md`,
+  `docs/VM_IMAGE.md`, `docs/VM_LATEST_BUILD_VERIFICATION.md`,
+  `docs/MONOREPO.md`, `docs/RASPBERRY_PI_IMAGE.md` and
+  `docs/GITHUB_ACTIONS.md`.
+- **Verify runs and artifact-free CI:** Verify runs `50977625373` (CI
+  workflow conversion), `50979680382` (HTTPS Shield features) and
+  `50982550750` (release 4.4.0) were green with 2871 Java tests (2790
+  icapserver + 81 certificate-validator), UI 513 tests in 39 files,
+  typecheck, C 12/12 and CI helper tests 8+5; reports are published as job
+  summaries/logs (optional `EBLOCKER_CI_REPORT_DIR`) with no Actions
+  artifacts, and release assets use separate GitHub Release storage.
 
 ## [4.3.2] - 2026-12-22
 

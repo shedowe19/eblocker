@@ -207,6 +207,32 @@ parallel:
 * A rerun attempts a new `GITHUB_RUN_ATTEMPT` and therefore a new staging
   tag; the cleanup job always targets its own run's staging tag.
 
+#### Validated artifact-free runs (4.4.0)
+
+The artifact-free workflows were validated end-to-end for release 4.4.0
+(tag `v4.4.0` on `main` @ `312f40e8`):
+
+* Verify runs `50977625373` (CI workflow conversion), `50979680382` (HTTPS
+  Shield features) and `50982550750` (release 4.4.0) are green: 2871 Java
+  tests (2790 icapserver + 81 certificate-validator), UI 513 tests in 39
+  files, typecheck, C 12/12 and CI helper tests 8+5. Results are available in
+  the job summary and logs (optional `EBLOCKER_CI_REPORT_DIR`); no Actions
+  artifacts are uploaded or downloaded.
+* Release run `50982553719` (`Release packages`, tag `v4.4.0`) is fully
+  green including `Publish` and `Cleanup`: the 12 `.deb` assets were
+  transferred through the temporary staging draft release, verified,
+  published with `SHA256SUMS` (app/UI/baseconfig/certificate-validator
+  `4.4.0.20261222054000`, lists `3.1.0~daily+20261222054534`,
+  network-tools `2.4.5`, CoreDNS `0.9-7`, Squid `7.2-2`), and the staging
+  draft/tag was deleted; no Actions artifacts or staging release remain.
+* The helper validation covers `python3 -m unittest discover -s tests/ci`
+  (8 tests) and `bash tests/ci/test-release-assets.sh` (5 tests); mock
+  dry-run/publish/cleanup checks are recorded under
+  `/var/lib/eblocker-vm/evidence/4.4.0/ci-reports/`.
+* Release assets are stored as GitHub Release assets (separate from the
+  Actions artifact quota) and were synced into the signed multiarch APT
+  repository; see `docs/APT_SERVER.md`.
+
 The APT server/sync tooling is multiarch-ready (`all`, `amd64`, `arm64`) and
 supports same-named packages for both architectures in one release; the
 release workflow now publishes both variants. The application packages and
@@ -220,9 +246,10 @@ matrix runner (private-repository `ubuntu-latest`/`ubuntu-24.04-arm` runners
 have 2 vCPU/8 GB; the job timeout is 90 minutes per leg), and a cache hit
 takes only the download/verify/upload steps (under a minute). For comparison,
 the same Squid build took about 57 minutes on a 16-core host under
-`qemu-user`. The native-matrix + cache workflow change is validated by the
-next release workflow run; earlier local verification covered the ARM64
-packages and the QEMU fallback script.
+`qemu-user`. The native-matrix + cache workflow change was validated by the
+4.4.0 release run `50982553719` (all jobs green including Publish and
+Cleanup); earlier local verification covered the ARM64 packages and the QEMU
+fallback script.
 
 `lists-release.yml` publishes only `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 plus `SHA256SUMS`.
