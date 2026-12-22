@@ -1,7 +1,7 @@
 {
     "name": "eblocker-ui",
     "description": "eBlocker UI",
-    "version": "4.3.1",
+    "version": "4.3.2",
     "scripts": {
         "init": "npm install",
         "test": "npm run test:vue",

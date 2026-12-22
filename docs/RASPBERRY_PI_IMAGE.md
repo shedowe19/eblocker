@@ -110,7 +110,7 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.2-2` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.3.1.<14-digit timestamp>` for new builds; the current final published image
+(`4.3.2.<14-digit timestamp>` for new builds; the current final published image
 is `4.3.1.20261221225203`, previous 4.3.1/4.3.0 builds included
 `4.3.0.20261221195124`, the last 4.2.0 build was `4.2.0.20261221103325`, and
 the historical baseline was `4.1.2.20261221033032`). If
@@ -125,7 +125,7 @@ pin an exact release (for example the current published
 | Package | Default expected version |
 | --- | --- |
 | `eblocker-coredns` | `0.9-7` |
-| `eblocker-network-tools` | `2.4.4` |
+| `eblocker-network-tools` | `2.4.5` |
 | `eblocker-squid` | `7.2-2` |
 
 Expected versions can be overridden with `EBLOCKER_EXPECTED_COREDNS_VERSION`,
@@ -220,7 +220,7 @@ reference.
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
 | `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-7` | Expected arm64 CoreDNS version |
-| `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.4` | Expected arm64 network-tools version |
+| `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.2-2` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.2-2` | Expected `eblocker-squid-common` version |
 | `EBLOCKER_FINAL_APT_URL` | `https://10.0.17.138/eblocker` | Final eBlocker APT URL written to the image |

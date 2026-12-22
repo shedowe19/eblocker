@@ -41,7 +41,7 @@
   (EN/DE parity required; `lang-sample-*` was removed with the sample SPA).
 * **Licensing:** `package.json`/`bower.json` previously declared `UNLICENSED`
   and `1.6.0-SNAPSHOT`; the modernization branch sets `EUPL-1.2` and
-  `4.3.1` (lockfile updated; legacy `bower.json` removed).
+  `4.3.2` (lockfile updated; legacy `bower.json` removed).
 
 ## 2. Goals and non-goals
 

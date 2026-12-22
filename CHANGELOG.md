@@ -4,13 +4,38 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.3.1`; the historical `4.3.0`, `4.2.0` and `4.1.2`
-releases are retained below). The project is licensed under EUPL-1.2 (see
-`LICENSE.md`).
+version (current release `4.3.2`; the historical `4.3.1`, `4.3.0`, `4.2.0`
+and `4.1.2` releases are retained below). The project is licensed under EUPL-1.2
+(see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.3.2] - 2026-12-22
+
+- **Automatic device names from DHCP host names (commits `cfe6c863`,
+  `ddfdb37d`, `eblocker-network-tools` 2.4.5):** `arp_read` now parses DHCP
+  option 12 client host names (with option-overload handling and bounds
+  checks) and publishes them hex-encoded as a third token on Redis `dhcp:in`.
+  The backend decodes and sanitizes the host name (UTF-8 validation, control
+  characters removed, whitespace collapsed, max. 64 characters), caches names
+  for devices that do not exist yet (`PendingDeviceNames`), and names new
+  devices like their router DHCP host name, making the name unique with a
+  `(2)`, `(3)`, ... suffix if needed. Existing devices whose name is still
+  automatically generated (`Device (No. N)`, `Gerät (No. N)` or
+  `<vendor> (No. N)`) are renamed when a DHCP host name arrives; manual names
+  and names already assigned from DHCP stay protected. `Device.nameSource`
+  (`DEFAULT`, `DHCP`, `MANUAL`) is persisted and handled by device creation,
+  controller updates and backup/restore. The `eblocker-network-tools` package
+  version is bumped to `2.4.5`.
+- **Tests (4.3.2):** C unit tests for the DHCP option parser pass 12/12
+  (`make -C subprojects/eblocker-network-tools test`); Maven tests pass with
+  2686 tests in `eblocker-icapserver` (0 failures, 0 errors, 6 pre-existing
+  skipped) and 81 in `eblocker-certificate-validator` (0 failures, 0 errors);
+  UI tests pass (38 files, 503 tests) with a clean `npm run typecheck:vue`;
+  `arp_read` and the Debian packages build for amd64 and arm64. Final release
+  and image verification details will be recorded separately.
 
 ## [4.3.1] - 2026-12-21
 
