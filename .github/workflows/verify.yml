@@ -58,15 +58,36 @@ jobs:
 
       - name: Test DHCP option parser (C)
         working-directory: subprojects/eblocker-network-tools
-        run: make test
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          status=0
+          make test 2>&1 | tee /tmp/ci-reports/c-network-tools.log || status=$?
+          printf '%s\n' "$status" > /tmp/ci-reports/c-network-tools.exit
+          exit "$status"
 
       - name: Test eblocker-tls-forwarder (Go)
         working-directory: eblocker-tls-forwarder
-        run: go test ./...
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          status=0
+          go test ./... 2>&1 | tee /tmp/ci-reports/go-eblocker-tls-forwarder.log || status=$?
+          printf '%s\n' "$status" > /tmp/ci-reports/go-eblocker-tls-forwarder.exit
+          exit "$status"
 
       - name: Test eblocker-coredns (Go)
         working-directory: subprojects/eblocker-coredns
-        run: go test ./... -count=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          status=0
+          go test ./... -count=1 2>&1 | tee /tmp/ci-reports/go-eblocker-coredns.log || status=$?
+          printf '%s\n' "$status" > /tmp/ci-reports/go-eblocker-coredns.exit
+          exit "$status"
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
@@ -75,7 +96,14 @@ jobs:
         run: workflows/eblocker/build-dependencies.sh
 
       - name: Build and verify with Maven
-        run: mvn -B -ntp verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          status=0
+          mvn -B -ntp verify 2>&1 | tee /tmp/ci-reports/mvn-verify.log || status=$?
+          printf '%s\n' "$status" > /tmp/ci-reports/mvn-verify.exit
+          exit "$status"
 
       - name: Verify eblocker-icapserver package contains TLS forwarder
         shell: bash
@@ -98,23 +126,10 @@ jobs:
           cd subprojects/eblocker-lists
           mvn -B -ntp -DskipTests compile
 
-      - name: Upload test reports
+      - name: Summarize test reports
         if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports
-          path: |
-            **/target/surefire-reports/
-            **/target/failsafe-reports/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload Debian packages
-        if: success()
-        uses: actions/upload-artifact@v7
-        with:
-          name: debian-packages
-          path: |
-            eblocker-*/target/*.deb
-          if-no-files-found: error
-          retention-days: 7
+        shell: bash
+        env:
+          EBLOCKER_CI_LOG_DIR: /tmp/ci-reports
+          EBLOCKER_CI_REPORT_DIR: ${{ vars.EBLOCKER_CI_REPORT_DIR }}
+        run: python3 workflows/ci/summarize-test-reports.py

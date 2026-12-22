@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.IntegrationIT" tests="3" errors="0" failures="1" skipped="1" time="1.234">
+  <testcase name="integrationPasses" classname="com.example.IntegrationIT" time="0.500"/>
+  <testcase name="failsafeFailure" classname="com.example.IntegrationIT" time="0.600">
+    <failure message="integration failed because response was 500" type="org.junit.ComparisonFailure">integration stack</failure>
+  </testcase>
+  <testcase name="skippedIntegration" classname="com.example.IntegrationIT" time="0.000">
+    <skipped message="not applicable"/>
+  </testcase>
+</testsuite>
