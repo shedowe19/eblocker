@@ -386,6 +386,100 @@ public class HttpsShieldRequestProcessorTest {
     }
 
     @Test
+    public void standardAndStrictAllowTwitchAuthKpsdkScriptForLoginAndSignup() {
+        for (HttpsShieldMode mode : new HttpsShieldMode[]{ HttpsShieldMode.STANDARD, HttpsShieldMode.STRICT }) {
+            when(featureService.getHttpsShieldMode()).thenReturn(mode);
+            for (String referrer : new String[]{
+                    "https://m.twitch.tv/wv/auth/login?sid=110852f4-06e9-4777-aec7-2d3939564b8f",
+                    "https://m.twitch.tv/wv/auth/signup?sid=110852f4-06e9-4777-aec7-2d3939564b8f"}) {
+                FullHttpRequest request = request("https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js");
+                Transaction tx = transaction(request, "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js",
+                        "script", "cross-site", referrer, null, "*/*", null);
+
+                assertTrue(processor.process(tx), "should allow KPSDK script in " + mode + " for " + referrer);
+                verify(tx, never()).block();
+            }
+        }
+    }
+
+    @Test
+    public void strictAllowsTwitchAuthKpsdkScriptButStillRemovesCookiesAndFingerprintHeaders() {
+        when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
+        String url = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js";
+        FullHttpRequest request = request(url);
+        request.headers().set("Cookie", "session=1");
+        request.headers().set("Sec-CH-UA", "v1");
+        Transaction tx = transaction(request, url, "script", "cross-site",
+                "https://m.twitch.tv/wv/auth/login?sid=abc", null, "*/*", null);
+
+        assertTrue(processor.process(tx));
+
+        verify(tx, never()).block();
+        assertNull(request.headers().get("Cookie"));
+        assertNull(request.headers().get("Sec-CH-UA"));
+        verify(tx).setHeadersChanged(true);
+    }
+
+    @Test
+    public void twitchAuthKpsdkScriptExceptionIsNarrow() {
+        when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
+        String url = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js";
+        String loginReferrer = "https://m.twitch.tv/wv/auth/login?sid=abc";
+
+        // Foreign or unsuitable referrer, including Twitch pages outside the auth portal.
+        for (String referrer : new String[]{
+                "https://www.twitch.tv/wv/auth/login",
+                "https://m.twitch.tv/",
+                "https://m.twitch.tv/wv/auth/other",
+                "https://evil.example/wv/auth/login",
+                "https://m.twitch.tv.evil.example/wv/auth/login"}) {
+            Transaction tx = transaction(request(url), url, "script", "cross-site", referrer, null, "*/*", null);
+            assertFalse(processor.process(tx), "should block referrer " + referrer);
+            verify(tx).block();
+        }
+
+        // Missing context must not unlock the exception.
+        Transaction missingContext = transaction(request(url), url, "script", "cross-site", null, null, "*/*", null);
+        assertFalse(processor.process(missingContext));
+        verify(missingContext).block();
+
+        // Origin alone cannot prove the /wv/auth/ path.
+        Transaction originOnly = transaction(request(url), url, "script", "cross-site", null, "https://m.twitch.tv", "*/*", null);
+        assertFalse(processor.process(originOnly));
+        verify(originOnly).block();
+
+        // Conflicting Origin must not be accepted.
+        Transaction conflictingOrigin = transaction(request(url), url, "script", "cross-site", loginReferrer, "https://evil.example", "*/*", null);
+        assertFalse(processor.process(conflictingOrigin));
+        verify(conflictingOrigin).block();
+
+        // Only the exact k.twitchcdn.net host is exempt, without subdomains, suffixes or userinfo.
+        for (String otherHostUrl : new String[]{
+                "https://sub.k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js",
+                "https://k.twitchcdn.net.evil.example/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js",
+                "https://k.twitchcdn.net@evil.example/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js",
+                "https://evil.example@k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js"}) {
+            Transaction tx = transaction(request(otherHostUrl), otherHostUrl, "script", "cross-site", loginReferrer, null, "*/*", null);
+            assertFalse(processor.process(tx), "should block target " + otherHostUrl);
+            verify(tx).block();
+        }
+
+        // Other third-party scripts remain blocked even inside the Twitch auth portal.
+        String trackerUrl = "https://tracker.net/lib.js";
+        Transaction otherScript = transaction(request(trackerUrl), trackerUrl, "script", "cross-site", loginReferrer, null, "*/*", null);
+        assertFalse(processor.process(otherScript));
+        verify(otherScript).block();
+
+        // Non-script requests to k.twitchcdn.net remain blocked in STRICT.
+        for (String dest : new String[]{ "empty", "iframe", "frame" }) {
+            String kpsdkUrl = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/fp";
+            Transaction tx = transaction(request(kpsdkUrl), kpsdkUrl, dest, "cross-site", loginReferrer, null, "*/*", null);
+            assertFalse(processor.process(tx), "should block non-script dest " + dest);
+            verify(tx).block();
+        }
+    }
+
+    @Test
     public void responseTransactionsAreIgnored() {
         FullHttpRequest request = request("https://tracker.net/lib.js");
         Transaction tx = transaction(request, "https://tracker.net/lib.js", "script", "cross-site", null, null, null, null);

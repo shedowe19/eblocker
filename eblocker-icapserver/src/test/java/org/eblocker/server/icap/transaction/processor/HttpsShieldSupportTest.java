@@ -137,6 +137,78 @@ public class HttpsShieldSupportTest {
     }
 
     @Test
+    public void allowsOnlyTwitchAuthKpsdkScriptInAuthContext() {
+        String pjs = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js";
+
+        assertTrue(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv/wv/auth/login?sid=abc", null,
+                        "script", "cross-site", null, "*/*")));
+        assertTrue(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv/wv/auth/signup?sid=abc", null,
+                        "script", "cross-site", null, "*/*")));
+        assertTrue(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://passport.twitch.tv/wv/auth/login?sid=abc", null,
+                        "script", "cross-site", "https://m.twitch.tv", "*/*")));
+        assertTrue(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context("https://K.TWITCHCDN.NET/p.js", "HTTPS://M.TWITCH.TV/wv/auth/login", null,
+                        "script", "cross-site", "https://m.twitch.tv:443", "*/*")));
+    }
+
+    @Test
+    public void twitchAuthKpsdkScriptRejectsWrongHostPathAndContext() {
+        String pjs = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js";
+
+        // Wrong target hosts, subdomains, suffixes and userinfo tricks.
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context("https://sub.k.twitchcdn.net/p.js", "https://m.twitch.tv/wv/auth/login", null,
+                        "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context("https://k.twitchcdn.net.evil.example/p.js", "https://m.twitch.tv/wv/auth/login", null,
+                        "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context("https://k.twitchcdn.net@evil.example/p.js", "https://m.twitch.tv/wv/auth/login", null,
+                        "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context("https://evil.example@k.twitchcdn.net/p.js", "https://m.twitch.tv/wv/auth/login", null,
+                        "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context("http://k.twitchcdn.net/p.js", "https://m.twitch.tv/wv/auth/login", null,
+                        "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context("not-a-url", "https://m.twitch.tv/wv/auth/login", null,
+                        "script", "cross-site", null, "*/*")));
+
+        // Wrong or missing Twitch auth context.
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv/", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv/wv/auth/other", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://www.twitch.tv/wv/auth/login", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://evil.example/wv/auth/login", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv.evil.example/wv/auth/login", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://evil.example@m.twitch.tv/wv/auth/login", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "http://m.twitch.tv/wv/auth/login", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, null, null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, null, null, "script", "cross-site", "https://m.twitch.tv", "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv/wv/auth/login", null, "script", "cross-site", "https://evil.example", "*/*")));
+
+        // Only script requests qualify.
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv/wv/auth/login", null, "empty", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(
+                context(pjs, "https://m.twitch.tv/wv/auth/login", null, "iframe", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isTwitchAuthKpsdkScript(null));
+    }
+
+    @Test
     public void recognizesFingerprintHeadersCaseInsensitively() {
         assertTrue(HttpsShieldSupport.isFingerprintHeader("Sec-CH-UA"));
         assertTrue(HttpsShieldSupport.isFingerprintHeader("sec-ch-ua-mobile"));

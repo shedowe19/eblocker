@@ -77,9 +77,13 @@ public class HttpsShieldRequestProcessor implements TransactionProcessor {
         HttpsShieldSupport.RequestKind requestKind = HttpsShieldSupport.classifyRequest(transaction);
 
         if (thirdParty && isBlockedByMode(mode, requestKind)) {
-            log.debug("HTTPS shield blocking third-party {} for {}", requestKind, transaction.getUrl());
-            transaction.block();
-            return false;
+            if (HttpsShieldSupport.isTwitchAuthKpsdkScript(transaction)) {
+                log.debug("HTTPS shield allowing Twitch auth KPSDK script for {}", transaction.getUrl());
+            } else {
+                log.debug("HTTPS shield blocking third-party {} for {}", requestKind, transaction.getUrl());
+                transaction.block();
+                return false;
+            }
         }
 
         boolean headersChanged = false;

@@ -28,6 +28,7 @@ import org.eblocker.server.common.util.UrlUtils;
 import org.eblocker.server.icap.transaction.Transaction;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -66,6 +67,10 @@ final class HttpsShieldSupport {
             "width"
     );
     private static final String SEC_CH_UA_PREFIX = "sec-ch-ua";
+
+    private static final String TWITCH_KPSDK_HOST = "k.twitchcdn.net";
+    private static final Set<String> TWITCH_AUTH_HOSTS = Set.of("m.twitch.tv", "passport.twitch.tv");
+    private static final Set<String> TWITCH_AUTH_PATHS = Set.of("/wv/auth/login", "/wv/auth/signup");
 
     private HttpsShieldSupport() {
     }
@@ -230,6 +235,79 @@ final class HttpsShieldSupport {
             }
         }
         return RequestKind.OTHER;
+    }
+
+    /**
+     * Narrow exemption for the Kasada/KPSDK script loaded by Twitch's WebView auth portal.
+     * Only requests classified as scripts to the exact host {@code k.twitchcdn.net} are
+     * accepted, and only when the Referer URL proves the Twitch auth login/signup page.
+     * A present Origin must agree with that Twitch auth context. Missing, malformed or
+     * conflicting context fails closed.
+     */
+    static boolean isTwitchAuthKpsdkScript(TransactionContext context) {
+        if (context == null || classifyRequest(context) != RequestKind.SCRIPT) {
+            return false;
+        }
+        URI target = parseHttpsUri(safe(context::getUrl));
+        if (target == null || !TWITCH_KPSDK_HOST.equalsIgnoreCase(target.getHost())) {
+            return false;
+        }
+        String referrer = trimToNull(safe(context::getReferrer));
+        if (referrer == null || !isTwitchAuthPage(referrer)) {
+            return false;
+        }
+        String origin = trimToNull(safe(context::getOrigin));
+        if (origin != null && !"null".equalsIgnoreCase(origin) && !isTwitchAuthOrigin(origin)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean isTwitchAuthPage(String url) {
+        URI uri = parseHttpsUri(url);
+        if (uri == null || uri.getRawFragment() != null) {
+            return false;
+        }
+        String host = uri.getHost();
+        if (host == null || !TWITCH_AUTH_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
+            return false;
+        }
+        return TWITCH_AUTH_PATHS.contains(uri.getRawPath());
+    }
+
+    private static boolean isTwitchAuthOrigin(String origin) {
+        URI uri = parseHttpsUri(origin);
+        if (uri == null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            return false;
+        }
+        String host = uri.getHost();
+        if (host == null || !TWITCH_AUTH_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
+            return false;
+        }
+        String path = uri.getRawPath();
+        return path == null || path.isEmpty() || "/".equals(path);
+    }
+
+    private static URI parseHttpsUri(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            URI uri = new URI(url);
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getRawUserInfo() != null
+                    || uri.getHost() == null
+                    || uri.getHost().isBlank()) {
+                return null;
+            }
+            int port = uri.getPort();
+            if (port != -1 && port != 443) {
+                return null;
+            }
+            return uri;
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            return null;
+        }
     }
 
     static boolean isMainDocumentNavigation(TransactionContext context) {
