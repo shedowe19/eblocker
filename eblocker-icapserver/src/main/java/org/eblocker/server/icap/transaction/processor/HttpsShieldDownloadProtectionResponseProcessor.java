@@ -45,10 +45,14 @@ import java.util.regex.Pattern;
  * <ul>
  *     <li>STANDARD: blocks clearly malicious signatures (EICAR, executable
  *     magic in disguised downloads, PowerShell encoded commands, ClamAV if
- *     configured) and dangerous double/hidden extensions.</li>
+ *     configured) and dangerous double/hidden extensions. ZIP archives are
+ *     inspected recursively for malicious entries; encrypted, corrupt or
+ *     oversized archives are not blocked in STANDARD.</li>
  *     <li>STRICT: additionally blocks risky executable/installer/script file
  *     types by extension, Content-Type or magic and cross-domain password
- *     forms in HTML responses.</li>
+ *     forms in HTML responses. It also blocks suspicious archive anomalies
+ *     (encrypted, corrupt/unsupported or scan limits exceeded) and dangerous
+ *     entry extensions inside ZIP archives.</li>
  * </ul>
  * Runs after DecompressProcessor and before CompressProcessor. Binary content is
  * only scanned and never modified.
@@ -99,6 +103,8 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
             "application/octet-stream",
             "application/pdf",
             "application/zip",
+            "application/x-zip-compressed",
+            "application/zip-compressed",
             "application/x-rar-compressed",
             "application/vnd.rar",
             "application/x-7z-compressed",
@@ -108,6 +114,12 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
             "application/msword",
             "application/vnd.ms-excel",
             "application/vnd.ms-powerpoint"
+    );
+
+    private static final Set<String> ZIP_CONTENT_TYPES = Set.of(
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/zip-compressed"
     );
 
     private static final Set<String> BENIGN_EXTENSIONS = Set.of(
@@ -124,6 +136,7 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
     private final FeatureServiceSubscriber featureService;
     private final BaseURLs baseURLs;
     private final HttpsShieldMalwareScanner malwareScanner;
+    private final HttpsShieldZipScanner zipScanner;
     private final int maxScanBytes;
 
     @Inject
@@ -139,6 +152,7 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         this.baseURLs = baseURLs;
         this.malwareScanner = malwareScanner != null ? malwareScanner : new HttpsShieldClamAvScanner();
         this.maxScanBytes = maxScanBytes > 0 ? maxScanBytes : DEFAULT_MAX_SCAN_BYTES;
+        this.zipScanner = new HttpsShieldZipScanner(this.malwareScanner, this.maxScanBytes);
     }
 
     @Override
@@ -169,7 +183,8 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
                 && fileNames.stream().anyMatch(name -> "js".equals(getExtension(name)));
         boolean filenamePolicyApplies = attachment || dangerousContentType || (!subresource && !jsAsWebAsset);
 
-        boolean dangerousExtension = fileNames.stream().anyMatch(this::isDangerousExtension);
+        boolean dangerousExtension = fileNames.stream()
+                .anyMatch(HttpsShieldDownloadProtectionResponseProcessor::isDangerousExtension);
         boolean doubleExtension = fileNames.stream()
                 .anyMatch(HttpsShieldDownloadProtectionResponseProcessor::hasDangerousDoubleOrHiddenExtension);
         boolean suspiciousFilename = filenamePolicyApplies && (dangerousExtension || doubleExtension);
@@ -201,6 +216,21 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
             } else if (downloadCandidate && malwareScanner.scan(contentBytes) == HttpsShieldMalwareScanner.ScanResult.INFECTED) {
                 blocked = true;
                 reason = "ClamAV";
+            } else if (!renderedHtml && isZipArchiveCandidate(contentType, fileNames, attachment,
+                    downloadCandidate, contentBytes)) {
+                HttpsShieldZipScanner.Result archiveResult = zipScanner.scan(contentBytes, downloadCandidate, mode);
+                if (archiveResult.getMaliciousReason() != null) {
+                    blocked = true;
+                    reason = archiveResult.getMaliciousReason();
+                } else if (archiveResult.getAnomalyReason() != null) {
+                    if (mode == HttpsShieldDownloadProtectionMode.STRICT) {
+                        blocked = true;
+                        reason = archiveResult.getAnomalyReason();
+                    } else {
+                        log.debug("HTTPS shield archive scan stopped early for {} ({})", url,
+                                archiveResult.getAnomalyReason());
+                    }
+                }
             }
         }
         if (!blocked && filenamePolicyApplies && doubleExtension) {
@@ -295,11 +325,11 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         }
     }
 
-    private boolean isDangerousExtension(String fileName) {
+    static boolean isDangerousExtension(String fileName) {
         return DANGEROUS_EXTENSIONS.contains(getExtension(fileName));
     }
 
-    private static String getExtension(String fileName) {
+    static String getExtension(String fileName) {
         if (fileName == null) {
             return "";
         }
@@ -311,7 +341,7 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         return base.substring(dot + 1);
     }
 
-    private static boolean hasDangerousDoubleOrHiddenExtension(String fileName) {
+    static boolean hasDangerousDoubleOrHiddenExtension(String fileName) {
         if (fileName == null) {
             return false;
         }
@@ -350,6 +380,37 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         return value.substring(0, end);
     }
 
+    private static boolean isZipContentType(String contentType) {
+        String base = baseContentType(contentType);
+        return base != null && ZIP_CONTENT_TYPES.contains(base);
+    }
+
+    private static boolean isDocumentArchive(String contentType, List<String> fileNames) {
+        String base = baseContentType(contentType);
+        if (base != null && (base.startsWith("application/vnd.openxmlformats-officedocument")
+                || base.startsWith("application/vnd.oasis.opendocument")
+                || base.startsWith("application/vnd.ms-")
+                || "application/epub+zip".equals(base))) {
+            return true;
+        }
+        return fileNames.stream().anyMatch(HttpsShieldZipScanner::isDocumentArchiveName);
+    }
+
+    private static boolean isZipArchiveCandidate(String contentType, List<String> fileNames, boolean attachment,
+                                                 boolean downloadCandidate, byte[] contentBytes) {
+        if (isDocumentArchive(contentType, fileNames)) {
+            return false;
+        }
+        if (HttpsShieldZipScanner.hasZipMagic(contentBytes)) {
+            return true;
+        }
+        if (isZipContentType(contentType)) {
+            return true;
+        }
+        boolean zipFileName = fileNames.stream().anyMatch(name -> "zip".equals(getExtension(name)));
+        return zipFileName && (attachment || downloadCandidate);
+    }
+
     private static boolean isDangerousContentType(String contentType) {
         String base = baseContentType(contentType);
         return base != null && DANGEROUS_CONTENT_TYPES.contains(base);
@@ -384,13 +445,13 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         return base.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static boolean containsEicar(byte[] content) {
+    static boolean containsEicar(byte[] content) {
         return new String(content, StandardCharsets.ISO_8859_1)
                 .toLowerCase(Locale.ROOT)
                 .contains(EICAR_MARKER);
     }
 
-    private static boolean hasExecutableMagic(byte[] content) {
+    static boolean hasExecutableMagic(byte[] content) {
         if (content == null || content.length < 2) {
             return false;
         }
@@ -414,7 +475,7 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
                 || magic == 0xcffaedfe;
     }
 
-    private static boolean containsPowerShellEncodedCommand(byte[] content) {
+    static boolean containsPowerShellEncodedCommand(byte[] content) {
         String text = new String(content, StandardCharsets.ISO_8859_1);
         return POWERSHELL_ENCODED_COMMAND.matcher(text).find();
     }
