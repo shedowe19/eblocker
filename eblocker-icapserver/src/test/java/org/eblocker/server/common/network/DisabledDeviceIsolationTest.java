@@ -52,7 +52,7 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
     public void testIp6DisabledDeviceAndPrivacyAddressesAreIsolatedFromDnsProxyAndMasquerade() {
         TableGeneratorIp6 gen = new TableGeneratorIp6(
                 standardInterface, mobileVpnInterface, httpPort, httpsPort,
-                proxyPort, proxyHTTPSPort, quicProxyPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
+                proxyPort, proxyHTTPSPort, quicProxyPort, proxyHTTPSMacPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
 
         Device enabledPc = createLanDevice("001122334455", true, false, false, "192.168.1.42", "fe80::aa:bb:cc:dd", "2a00:1111::ea:b1ed");
         Device disabledPc = createLanDevice("66778899aabb", false, false, false, "192.168.1.41", "fe80::11:22:33:44", "2a00:1111::d15a:b1ed");
@@ -89,6 +89,85 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
         Assertions.assertEquals(Action.redirectTo(localDnsPort), natPre.udpPacket("2a00:1111::ea:b1ed", "2a00:eeee::4321", 53));
         Assertions.assertEquals(Action.redirectTo("fe80::eb10", proxyPort), natPre.tcpPacket("2a00:1111::ea:b1ed", "2a00:eeee::4321", 80));
         Assertions.assertEquals(Action.masquerade(), natPost.tcpPacket("2a00:1111::ea:b1ed", "2a00:eeee::4321", 1234));
+    }
+
+    @Test
+    public void testIp6MacRulesCoverUntrackedPrivacyAddressesWithoutAffectingDisabledGatewayOrEblocker() {
+        TableGeneratorIp6 gen = new TableGeneratorIp6(
+                standardInterface, mobileVpnInterface, httpPort, httpsPort,
+                proxyPort, proxyHTTPSPort, quicProxyPort, proxyHTTPSMacPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
+
+        Device enabledPc = createLanDevice("001122334455", true, false, false, "192.168.1.42", "fe80::aa:bb:cc:dd", "2a00:1111::ea:b1ed");
+        enabledPc.setSslEnabled(true);
+        Device disabledPc = createLanDevice("66778899aabb", false, false, false, "192.168.1.41", "fe80::11:22:33:44", "2a00:1111::d15a:b1ed");
+        Device gateway = createLanDevice("102030405060", true, true, false, "192.168.1.1", "fe80::1", "2a00:1111::1");
+        gateway.setSslEnabled(true);
+        Device eblocker = createLanDevice("000102030405", true, false, true, "192.168.1.10", "fe80::eb10", "2a00:1111::eb10");
+        eblocker.setSslEnabled(true);
+
+        ParentalControlAccessRestrictionsService restrictions = Mockito.mock(ParentalControlAccessRestrictionsService.class);
+        Mockito.when(restrictions.isAccessPermitted(Mockito.any())).thenReturn(true);
+        deviceIpFilter = new IpAddressFilter(Set.of(enabledPc, disabledPc, gateway, eblocker), IpAddress::isIpv6, restrictions);
+        anonVpnClients = Set.of();
+
+        gen.setOwnIpAddress("fe80::eb10");
+        gen.setDnsEnabled(true);
+        gen.setSslEnabled(true);
+        gen.setPrefixes(Set.of("2a00:1111::/64"));
+        createTablesAndSimulators(gen);
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+        filterInput.setInput(standardInterface);
+
+        String untrackedPrivacyIp = "2a00:1111::dead:beef";
+        String enabledMac = "00:11:22:33:44:55";
+        String disabledMac = "66:77:88:99:aa:bb";
+        String gatewayMac = "10:20:30:40:50:60";
+        String eblockerMac = "00:01:02:03:04:05";
+
+        // Enabled SSL device: known MAC catches untracked temporary IPv6 immediately on the MAC-bump port.
+        Assertions.assertEquals(Action.redirectTo("fe80::eb10", proxyHTTPSMacPort),
+                natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, enabledMac));
+        Assertions.assertEquals(Action.redirectTo("fe80::eb10", proxyPort),
+                natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 80, enabledMac));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort),
+                natPre.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 53, enabledMac));
+        Assertions.assertEquals(Action.redirectTo("fe80::eb10", quicProxyPort),
+                natPre.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, enabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, enabledMac));
+        Assertions.assertEquals(Action.accept(),
+                filterInput.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", proxyHTTPSMacPort, enabledMac));
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", proxyHTTPSMacPort, disabledMac));
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", proxyHTTPSMacPort, gatewayMac));
+
+        // Disabled device MAC bypasses every redirect/reject.
+        Assertions.assertEquals(Action.returnFromChain(),
+                natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, disabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 80, disabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                natPre.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 53, disabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                natPre.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, disabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, disabledMac));
+
+        // Gateway / own eBlocker MACs are not turned into client MAC rules.
+        for (String mac : List.of(gatewayMac, eblockerMac)) {
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.tcpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 80, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 53, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    filterForward.udpPacket(untrackedPrivacyIp, "2a00:eeee::4321", 443, mac));
+        }
     }
 
     @Test

@@ -53,7 +53,10 @@ certificate/key from `/opt/eblocker-icap/keys/ssl/` with the same memory
 budget and hardening. IPv4/IPv6 firewall NAT redirects UDP/443 (HTTP/3) of
 SSL-enabled devices to local port `3140` (`quic.proxy.port`); devices without
 SSL inspection remain unchanged and no HTTP/3-specific FORWARD reject is
-generated. The package `postinst` enables and restarts both services on every
+generated. On IPv6, SSL-enabled LAN devices are additionally matched by MAC:
+TCP/443 goes to the dedicated Squid HTTPS MAC-bump port `3132`
+(`proxyHTTPSMacPort`, `name=macssl`), while the IP/mobile fallback remains on
+`3130`. The package `postinst` enables and restarts both services on every
 configure/upgrade, so existing devices activate them through the normal package
 upgrade; `prerm`/`postrm` stop and disable them on removal.
 
@@ -87,12 +90,13 @@ upgrade; `prerm`/`postrm` stop and disable them on removal.
 | 3443 | HTTPS: REST + UI (when SSL is enabled; `httpsPort`). |
 | 1344 | ICAP `reqmod_precache` / `respmod_precache` used by Squid (`icapPort`). |
 | 3129 | Local uTLS/HTTP2 upstream TLS forwarder (`127.0.0.1` only; `tls.forwarder.url`). |
-| 3140 | Local QUIC/HTTP3 MITM proxy (UDP, dual-stack `:3140`; `quic.proxy.port`), firewall NAT target for UDP/443 from SSL-enabled devices; ICAP backend `127.0.0.1:1344`. |
+| 3132 | Squid HTTPS MAC-bump port (`name=macssl`; `proxyHTTPSMacPort`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv4 direct connections are spliced via `macsslport ipv4clients`. |
+| 3140 | Local QUIC/HTTP3 MITM proxy (UDP, dual-stack `:3140`; `quic.proxy.port`), firewall NAT target for UDP/443 from SSL-enabled devices (IP and IPv6 MAC); ICAP backend `127.0.0.1:1344`. |
 | 7777 | Domain blocking service (TCP+UDP, `127.0.0.1`; line protocol for Squid external ACL/CoreDNS). |
 | 3001, 3002 | SSL test endpoints for current/renewal CA cert. |
 | 3003, 3004 | Parental-control redirect HTTP/HTTPS server. |
 
-Squid (3128 HTTP / 3130 HTTPS bump), CoreDNS (5300), certificate validator
+Squid (3128 HTTP / 3130 HTTPS bump / 3132 HTTPS MAC bump), CoreDNS (5300), certificate validator
 (7443), Redis (6379), Tor (9051/9053/12346) and OpenVPN (1194/udp) are
 separate host services/packages configured by this module. See
 [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for flows and sources.
@@ -132,7 +136,7 @@ at <http://localhost:3000/> once built.
 
 Defaults are in
 [`src/main/resources/configuration.properties`](../eblocker-icapserver/src/main/resources/configuration.properties)
-(422 keys in the current tree, documented in [`docs/configuration-reference.md`](../docs/configuration-reference.md)).
+(423 keys in the current tree, documented in [`docs/configuration-reference.md`](../docs/configuration-reference.md)).
 At startup `ConfigurableModule` loads these defaults and overlays the file
 at `localConfiguration.path = /opt/eblocker-icap/conf/configuration.properties`
 if present. See the reference for ports, paths, timeouts, feature URLs and

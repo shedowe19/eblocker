@@ -52,7 +52,7 @@ systemctl status squid --no-pager
 
 Ports: HTTP 3000, HTTPS 3443, ICAP 1344, TLS forwarder 127.0.0.1:3129, QUIC
 proxy UDP 3140, Squid
-3128/3130, cert-validator 7443, CoreDNS 5300, Redis 6379, domain blocking
+3128/3130/3132 (`macssl`), cert-validator 7443, CoreDNS 5300, Redis 6379, domain blocking
 service 7777, plus optional
 internal listeners 3001/3002 (SSL tests), 3003/3004 (parental-control
 redirect), 9051/9053/12346 (Tor), 1194/udp (OpenVPN), 9000 (LED). See

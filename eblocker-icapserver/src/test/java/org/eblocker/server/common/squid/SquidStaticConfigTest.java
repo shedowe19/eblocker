@@ -19,11 +19,14 @@ package org.eblocker.server.common.squid;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Properties;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,5 +51,56 @@ public class SquidStaticConfigTest {
         assertTrue(config.contains("\nadaptation_access eblocker_respmod deny !allowed_method\n"),
                 "RESPMOD method ACL must remain unchanged");
         assertFalse(config.contains("bypass=on"), "ICAP bypass must not be enabled");
+    }
+
+    @Test
+    public void sslTemplateHasDedicatedMacSslPortWithoutRemovingSslclientsProtection() throws IOException {
+        Path path = Paths.get("src/main/package/conf/squid.ssl.template");
+        if (!Files.exists(path)) {
+            path = Paths.get("eblocker-icapserver/src/main/package/conf/squid.ssl.template");
+        }
+        String config = Files.readString(path, StandardCharsets.UTF_8);
+
+        Properties properties = new Properties();
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("configuration.properties")) {
+            assertTrue(in != null, "configuration.properties must be on the test classpath");
+            properties.load(in);
+        }
+        String macPort = properties.getProperty("proxyHTTPSMacPort");
+        assertEquals("3132", macPort, "proxyHTTPSMacPort must be configured as 3132");
+        assertEquals("3130", properties.getProperty("proxyHTTPSPort"), "legacy IP/mobile SSL port must remain 3130");
+
+        String legacyPort = "https_port 3130 ssl-bump intercept generate-host-certificates=on dynamic_cert_mem_cache_size=4MB cert=/opt/eblocker-icap/keys/ssl/eblocker.cert key=/opt/eblocker-icap/keys/ssl/eblocker.key";
+        String macSslPort = "https_port " + macPort + " ssl-bump intercept generate-host-certificates=on dynamic_cert_mem_cache_size=4MB cert=/opt/eblocker-icap/keys/ssl/eblocker.cert key=/opt/eblocker-icap/keys/ssl/eblocker.key name=macssl";
+        assertTrue(config.contains(legacyPort), "legacy SSL bump port 3130 must remain unchanged");
+        assertTrue(config.contains(macSslPort), "dedicated MAC-bump SSL port 3132 name=macssl must be configured");
+        assertTrue(config.contains("\nacl sslclients src \"/etc/squid/sslclients\"\n"),
+                "per-IP sslclients ACL must remain for the legacy port");
+        assertTrue(config.contains("\nacl macsslport myportname macssl\n"));
+        assertTrue(config.contains("\nacl ipv4clients src 0.0.0.0/0\n"),
+                "IPv4 direct connections must not be bumped on the MAC-bump port");
+        assertTrue(config.contains("\nssl_bump splice localhost\n"));
+        assertTrue(config.contains("\nssl_bump splice macsslport ipv4clients\n"));
+        assertTrue(config.contains("\nssl_bump splice !sslclients !macsslport\n"),
+                "sslclients protection must stay active for all ports except the dedicated MAC-bump port");
+        assertFalse(config.contains("\nssl_bump splice !sslclients\n"),
+                "blanket sslclients safeguard must not be removed");
+        assertTrue(config.contains("\nssl_bump splice disabledClients !XForwardForDstDomain !XForwardForDst\n"));
+        assertTrue(config.contains("\nssl_bump splice SSL_test_ports\n"));
+        assertTrue(config.contains("\nssl_bump splice sslwhitelist !parentalcontrolfilter\n"));
+        assertTrue(config.contains("\nssl_bump splice sslwhitelist parentalcontrolfilter !domainblacklist\n"));
+        assertTrue(config.contains("\nssl_bump splice ipwhitelist # do this before step1: looking for SNI may already break the handshake\n"));
+        assertTrue(config.contains("\nssl_bump peek step1 all # only peek at step 1 to find the SNI in the client hello message (needed for sslwhitelist)\n"));
+        assertTrue(config.trim().endsWith("ssl_bump bump # the default"), "default bump must remain the final ssl_bump rule");
+
+        int peek = config.indexOf("ssl_bump peek step1 all");
+        int macIpv4Splice = config.indexOf("ssl_bump splice macsslport ipv4clients");
+        int sslClientsSplice = config.indexOf("ssl_bump splice !sslclients !macsslport");
+        int disabledSplice = config.indexOf("ssl_bump splice disabledClients");
+        int whitelistSplice = config.indexOf("ssl_bump splice sslwhitelist");
+        int defaultBump = config.lastIndexOf("ssl_bump bump");
+        assertTrue(peek < macIpv4Splice && macIpv4Splice < sslClientsSplice && sslClientsSplice < disabledSplice
+                && disabledSplice < whitelistSplice && whitelistSplice < defaultBump,
+                "ssl_bump rules must keep the safe evaluation order");
     }
 }
