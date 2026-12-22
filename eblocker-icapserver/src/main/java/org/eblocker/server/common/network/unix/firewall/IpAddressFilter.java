@@ -74,6 +74,25 @@ public class IpAddressFilter {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * MAC addresses of enabled LAN devices (excluding the gateway and eBlocker itself).
+     * Used for IPv6 rules that must also match untracked temporary privacy addresses before
+     * eBlocker has learned them as device IP addresses.
+     */
+    public List<String> getEnabledDevicesMacs() {
+        return collectDeviceMacs(devices.stream()
+                .filter(Device::isEnabled));
+    }
+
+    /**
+     * MAC addresses of enabled devices with SSL inspection enabled (excluding gateway/eBlocker).
+     */
+    public List<String> getSslEnabledDevicesMacs() {
+        return collectDeviceMacs(devices.stream()
+                .filter(Device::isEnabled)
+                .filter(Device::isSslEnabled));
+    }
+
     public List<String> getSslEnabledDevicesIps() {
         return collectIpAddresses(devices.stream()
                 .filter(Device::isEnabled)
@@ -88,10 +107,32 @@ public class IpAddressFilter {
                 .filter(Device::isRoutedThroughTor));
     }
 
+    public List<String> getTorDevicesMacs() {
+        return collectDeviceMacs(devices.stream()
+                .filter(Device::isEnabled)
+                .filter(Device::isUseAnonymizationService)
+                .filter(Device::isRoutedThroughTor));
+    }
+
     public List<String> getMalwareDevicesIps() {
         return collectIpAddresses(devices.stream()
                 .filter(Device::isEnabled)
                 .filter(Device::isMalwareFilterEnabled));
+    }
+
+    public List<String> getMalwareDevicesMacs() {
+        return collectDeviceMacs(devices.stream()
+                .filter(Device::isEnabled)
+                .filter(Device::isMalwareFilterEnabled));
+    }
+
+    private List<String> collectDeviceMacs(Stream<Device> deviceStream) {
+        return deviceStream
+                .filter(device -> !device.isGateway() && !device.isEblocker())
+                .map(Device::getHardwareAddress)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
     }
 
     public List<String> getMobileVpnDevicesIps() {
