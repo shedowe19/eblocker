@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * Shared rules for the HTTPS shield feature 1 processors.
@@ -71,6 +72,10 @@ final class HttpsShieldSupport {
     private static final String TWITCH_KPSDK_HOST = "k.twitchcdn.net";
     private static final Set<String> TWITCH_AUTH_HOSTS = Set.of("m.twitch.tv", "passport.twitch.tv");
     private static final Set<String> TWITCH_AUTH_PATHS = Set.of("/wv/auth/login", "/wv/auth/signup");
+    private static final Pattern TWITCH_KPSDK_PATH = Pattern.compile(
+            "^/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                    + "/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                    + "/(p\\.js|ips\\.js|mfc|fp|tl)$");
 
     private HttpsShieldSupport() {
     }
@@ -238,54 +243,91 @@ final class HttpsShieldSupport {
     }
 
     /**
-     * Narrow exemption for the Kasada/KPSDK script loaded by Twitch's WebView auth portal.
-     * Only requests classified as scripts to the exact host {@code k.twitchcdn.net} are
-     * accepted, and only when the Referer URL proves the Twitch auth login/signup page.
-     * A present Origin must agree with that Twitch auth context. Missing, malformed or
-     * conflicting context fails closed.
+     * Narrow exemption for Kasada/KPSDK requests triggered by Twitch's WebView auth portal.
+     * Only script, XHR/fetch and frame requests to the exact host {@code k.twitchcdn.net}
+     * for known KPSDK path/kind pairs are accepted. The Referer must be HTTPS on
+     * {@code m.twitch.tv} or {@code passport.twitch.tv}, either with the full auth path
+     * ({@code /wv/auth/login} or {@code /wv/auth/signup}) or as the origin-only referrer
+     * {@code https://m.twitch.tv/} that Chromium sends by default for cross-origin requests.
+     * A present Origin must be on the same Twitch auth host. Missing, malformed or conflicting
+     * context fails closed.
      */
-    static boolean isTwitchAuthKpsdkScript(TransactionContext context) {
-        if (context == null || classifyRequest(context) != RequestKind.SCRIPT) {
+    static boolean isTwitchAuthKpsdkRequest(TransactionContext context) {
+        if (context == null) {
+            return false;
+        }
+        RequestKind kind = classifyRequest(context);
+        if (!isTwitchKpsdkRequestKind(kind)) {
             return false;
         }
         URI target = parseHttpsUri(safe(context::getUrl));
-        if (target == null || !TWITCH_KPSDK_HOST.equalsIgnoreCase(target.getHost())) {
+        if (target == null
+                || !TWITCH_KPSDK_HOST.equalsIgnoreCase(target.getHost())
+                || !isPlausibleTwitchKpsdkPathForKind(target.getRawPath(), kind)) {
             return false;
         }
         String referrer = trimToNull(safe(context::getReferrer));
-        if (referrer == null || !isTwitchAuthPage(referrer)) {
+        if (referrer == null) {
+            return false;
+        }
+        URI referrerUri = parseHttpsUri(referrer);
+        if (referrerUri == null || referrerUri.getRawFragment() != null) {
+            return false;
+        }
+        String referrerHost = lowerHost(referrerUri);
+        if (referrerHost == null || !TWITCH_AUTH_HOSTS.contains(referrerHost)) {
+            return false;
+        }
+        String referrerPath = referrerUri.getRawPath();
+        boolean authPage = TWITCH_AUTH_PATHS.contains(referrerPath);
+        boolean originOnly = (referrerPath == null || referrerPath.isEmpty() || "/".equals(referrerPath))
+                && referrerUri.getRawQuery() == null;
+        if (!authPage && !originOnly) {
             return false;
         }
         String origin = trimToNull(safe(context::getOrigin));
-        if (origin != null && !"null".equalsIgnoreCase(origin) && !isTwitchAuthOrigin(origin)) {
-            return false;
+        if (origin != null && !"null".equalsIgnoreCase(origin)) {
+            URI originUri = parseHttpsUri(origin);
+            if (originUri == null || originUri.getRawQuery() != null || originUri.getRawFragment() != null) {
+                return false;
+            }
+            String originHost = lowerHost(originUri);
+            if (originHost == null || !originHost.equals(referrerHost)) {
+                return false;
+            }
+            String originPath = originUri.getRawPath();
+            if (originPath != null && !originPath.isEmpty() && !"/".equals(originPath)) {
+                return false;
+            }
         }
         return true;
     }
 
-    private static boolean isTwitchAuthPage(String url) {
-        URI uri = parseHttpsUri(url);
-        if (uri == null || uri.getRawFragment() != null) {
-            return false;
-        }
-        String host = uri.getHost();
-        if (host == null || !TWITCH_AUTH_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
-            return false;
-        }
-        return TWITCH_AUTH_PATHS.contains(uri.getRawPath());
+    private static boolean isTwitchKpsdkRequestKind(RequestKind kind) {
+        return kind == RequestKind.SCRIPT
+                || kind == RequestKind.XHR_FETCH
+                || kind == RequestKind.FRAME;
     }
 
-    private static boolean isTwitchAuthOrigin(String origin) {
-        URI uri = parseHttpsUri(origin);
-        if (uri == null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+    private static boolean isPlausibleTwitchKpsdkPathForKind(String rawPath, RequestKind kind) {
+        if (rawPath == null || !TWITCH_KPSDK_PATH.matcher(rawPath).matches()) {
             return false;
         }
+        switch (kind) {
+            case SCRIPT:
+                return rawPath.endsWith("/p.js") || rawPath.endsWith("/ips.js");
+            case XHR_FETCH:
+                return rawPath.endsWith("/mfc") || rawPath.endsWith("/tl");
+            case FRAME:
+                return rawPath.endsWith("/fp");
+            default:
+                return false;
+        }
+    }
+
+    private static String lowerHost(URI uri) {
         String host = uri.getHost();
-        if (host == null || !TWITCH_AUTH_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
-            return false;
-        }
-        String path = uri.getRawPath();
-        return path == null || path.isEmpty() || "/".equals(path);
+        return host == null ? null : host.toLowerCase(Locale.ROOT);
     }
 
     private static URI parseHttpsUri(String url) {

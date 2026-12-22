@@ -410,7 +410,7 @@ public class HttpsShieldRequestProcessorTest {
         request.headers().set("Cookie", "session=1");
         request.headers().set("Sec-CH-UA", "v1");
         Transaction tx = transaction(request, url, "script", "cross-site",
-                "https://m.twitch.tv/wv/auth/login?sid=abc", null, "*/*", null);
+                "https://m.twitch.tv/", null, "*/*", null);
 
         assertTrue(processor.process(tx));
 
@@ -421,16 +421,31 @@ public class HttpsShieldRequestProcessorTest {
     }
 
     @Test
-    public void twitchAuthKpsdkScriptExceptionIsNarrow() {
+    public void standardAndStrictAllowRealOriginOnlyTwitchAuthKpsdkRequests() {
+        String base = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/";
+        for (HttpsShieldMode mode : new HttpsShieldMode[]{ HttpsShieldMode.STANDARD, HttpsShieldMode.STRICT }) {
+            // Chromium's default cross-origin referrer is only https://m.twitch.tv/.
+            assertAllowedTwitchKpsdkRequest(mode, base + "p.js", "script", "https://m.twitch.tv/", null);
+            assertAllowedTwitchKpsdkRequest(mode, base + "mfc", "empty", "https://m.twitch.tv/", "https://m.twitch.tv");
+            assertAllowedTwitchKpsdkRequest(mode, base + "fp?x-kpsdk-v=j-1.2.1124", "iframe", "https://m.twitch.tv/", null);
+        }
+    }
+
+    @Test
+    public void twitchAuthKpsdkRequestExceptionIsNarrow() {
         when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
-        String url = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/p.js";
+        String base = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/";
+        String url = base + "p.js";
         String loginReferrer = "https://m.twitch.tv/wv/auth/login?sid=abc";
 
-        // Foreign or unsuitable referrer, including Twitch pages outside the auth portal.
+        // Foreign or unsuitable referrer, including other m.twitch.tv paths and www.twitch.tv.
         for (String referrer : new String[]{
+                "https://www.twitch.tv/",
                 "https://www.twitch.tv/wv/auth/login",
-                "https://m.twitch.tv/",
+                "https://m.twitch.tv/?sid=abc",
                 "https://m.twitch.tv/wv/auth/other",
+                "https://m.twitch.tv/other",
+                "https://evil.example/",
                 "https://evil.example/wv/auth/login",
                 "https://m.twitch.tv.evil.example/wv/auth/login"}) {
             Transaction tx = transaction(request(url), url, "script", "cross-site", referrer, null, "*/*", null);
@@ -443,7 +458,7 @@ public class HttpsShieldRequestProcessorTest {
         assertFalse(processor.process(missingContext));
         verify(missingContext).block();
 
-        // Origin alone cannot prove the /wv/auth/ path.
+        // Origin alone cannot prove the Twitch auth context.
         Transaction originOnly = transaction(request(url), url, "script", "cross-site", null, "https://m.twitch.tv", "*/*", null);
         assertFalse(processor.process(originOnly));
         verify(originOnly).block();
@@ -452,6 +467,9 @@ public class HttpsShieldRequestProcessorTest {
         Transaction conflictingOrigin = transaction(request(url), url, "script", "cross-site", loginReferrer, "https://evil.example", "*/*", null);
         assertFalse(processor.process(conflictingOrigin));
         verify(conflictingOrigin).block();
+        Transaction mismatchedOrigin = transaction(request(url), url, "script", "cross-site", "https://m.twitch.tv/", "https://passport.twitch.tv", "*/*", null);
+        assertFalse(processor.process(mismatchedOrigin));
+        verify(mismatchedOrigin).block();
 
         // Only the exact k.twitchcdn.net host is exempt, without subdomains, suffixes or userinfo.
         for (String otherHostUrl : new String[]{
@@ -464,19 +482,40 @@ public class HttpsShieldRequestProcessorTest {
             verify(tx).block();
         }
 
-        // Other third-party scripts remain blocked even inside the Twitch auth portal.
+        // Only plausible KPSDK paths and matching request kinds are exempt.
+        String otherKpsdkPath = "https://k.twitchcdn.net/other.js";
+        Transaction otherPath = transaction(request(otherKpsdkPath), otherKpsdkPath, "script", "cross-site", loginReferrer, null, "*/*", null);
+        assertFalse(processor.process(otherPath));
+        verify(otherPath).block();
+        Transaction originOnlyOtherPath = transaction(request(otherKpsdkPath), otherKpsdkPath, "script", "cross-site", "https://m.twitch.tv/", null, "*/*", null);
+        assertFalse(processor.process(originOnlyOtherPath));
+        verify(originOnlyOtherPath).block();
+
+        Transaction pjsAsFrame = transaction(request(url), url, "iframe", "cross-site", "https://m.twitch.tv/", null, "*/*", null);
+        assertFalse(processor.process(pjsAsFrame));
+        verify(pjsAsFrame).block();
+        String mfcUrl = base + "mfc";
+        Transaction mfcAsScript = transaction(request(mfcUrl), mfcUrl, "script", "cross-site", "https://m.twitch.tv/", null, "*/*", null);
+        assertFalse(processor.process(mfcAsScript));
+        verify(mfcAsScript).block();
+        String fpUrl = base + "fp?x-kpsdk-v=j-1.2.1124";
+        Transaction fpAsXhr = transaction(request(fpUrl), fpUrl, "empty", "cross-site", "https://m.twitch.tv/", null, "*/*", null);
+        assertFalse(processor.process(fpAsXhr));
+        verify(fpAsXhr).block();
+
+        // Other third-party scripts, frames and XHR/fetch remain blocked even inside the auth portal.
         String trackerUrl = "https://tracker.net/lib.js";
         Transaction otherScript = transaction(request(trackerUrl), trackerUrl, "script", "cross-site", loginReferrer, null, "*/*", null);
         assertFalse(processor.process(otherScript));
         verify(otherScript).block();
-
-        // Non-script requests to k.twitchcdn.net remain blocked in STRICT.
-        for (String dest : new String[]{ "empty", "iframe", "frame" }) {
-            String kpsdkUrl = "https://k.twitchcdn.net/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/fp";
-            Transaction tx = transaction(request(kpsdkUrl), kpsdkUrl, dest, "cross-site", loginReferrer, null, "*/*", null);
-            assertFalse(processor.process(tx), "should block non-script dest " + dest);
-            verify(tx).block();
-        }
+        String trackerFrameUrl = "https://tracker.net/frame.html";
+        Transaction otherFrame = transaction(request(trackerFrameUrl), trackerFrameUrl, "iframe", "cross-site", "https://m.twitch.tv/", null, "*/*", null);
+        assertFalse(processor.process(otherFrame));
+        verify(otherFrame).block();
+        String trackerApiUrl = "https://tracker.net/api";
+        Transaction otherXhr = transaction(request(trackerApiUrl), trackerApiUrl, "empty", "cross-site", "https://m.twitch.tv/", null, "*/*", null);
+        assertFalse(processor.process(otherXhr));
+        verify(otherXhr).block();
     }
 
     @Test
@@ -560,6 +599,14 @@ public class HttpsShieldRequestProcessorTest {
         protected void doSetHttpResponse(FullHttpResponse httpResponse) {
             this.response = httpResponse;
         }
+    }
+
+    private void assertAllowedTwitchKpsdkRequest(HttpsShieldMode mode, String url, String secFetchDest,
+                                                 String referrer, String origin) {
+        when(featureService.getHttpsShieldMode()).thenReturn(mode);
+        Transaction tx = transaction(request(url), url, secFetchDest, "cross-site", referrer, origin, "*/*", null);
+        assertTrue(processor.process(tx), "should allow " + url + " in " + mode);
+        verify(tx, never()).block();
     }
 
     private FullHttpRequest request(String url) {
