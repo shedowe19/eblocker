@@ -207,7 +207,59 @@ parallel:
 * A rerun attempts a new `GITHUB_RUN_ATTEMPT` and therefore a new staging
   tag; the cleanup job always targets its own run's staging tag.
 
-#### Validated artifact-free runs (4.4.0)
+#### Validated artifact-free runs (4.4.1)
+
+The artifact-free workflows were validated end-to-end for release 4.4.1
+(annotated tag `v4.4.1` on `main` @ `3082f6fdb751d2aea37920bfc7a1710e2d5f4a5a`,
+published 2026-12-22T17:50:57Z as latest, not a draft/prerelease):
+
+* Verify run `51124528360` (`Verify`, `Build and verify` job on `main` @
+  `3082f6fd`) is `completed/success`: all steps 1–13 and post-steps green
+  (C DHCP parser, Go `eblocker-tls-forwarder` and CoreDNS tests, Maven
+  verify, TLS-forwarder package check, lists compile, test-report summary).
+  The release-build verification records **2889** Java tests (2808
+  `eblocker-icapserver` + 81 `eblocker-certificate-validator`; 0 failures,
+  0 errors, 6 pre-existing skipped), UI **513** tests in **39** files, clean
+  typecheck, C **12/12** and CI helper tests **8+5**. The compact report is
+  available in the job summary/logs (optional `EBLOCKER_CI_REPORT_DIR`); no
+  Actions artifacts are uploaded or downloaded.
+* Release run `51124538413` (`Release packages`, tag `v4.4.1`, head
+  `3082f6fd`) is `completed/success` through all jobs: Prepare staging
+  release, Build app and lists packages, Build eblocker-coredns
+  (amd64 + arm64), Build amd64 network-tools and squid (Debian 12), Build
+  arm64 network-tools and squid (Debian 12), Publish release assets and Clean
+  up staging release. The 13 release assets are 12 `.deb` files + `SHA256SUMS`
+  (app/UI/baseconfig/certificate-validator `4.4.1.20261222173649`, lists
+  `3.1.0~daily+20261222174054`, network-tools `2.4.5` amd64/arm64, CoreDNS
+  `0.9-7` amd64/arm64 rebuilt by the workflow, Squid `7.2-2` amd64/arm64 and
+  Squid-common `7.2-2` all). They were transferred through the temporary
+  staging draft release `staging-51124538413-1`, strictly verified, published
+  with `SHA256SUMS`, and the staging draft/tag was deleted by Cleanup
+  (post-run checks: `release not found` and no staging tag refs; the cleanup
+  step warning was the expected already-deleted draft retry with
+  `PUBLISH_RESULT=success`). Both runs report `total_count=0` Actions
+  artifacts.
+* The helper validation covers `python3 -m unittest discover -s tests/ci`
+  (8 tests) and `bash tests/ci/test-release-assets.sh` (5 tests); local
+  release-build evidence is under
+  `/var/lib/eblocker-vm/evidence/4.4.1/release-build/`; GitHub run/release
+  and artifact checks are under
+  `/var/lib/eblocker-vm/evidence/4.4.1/apt-sync/` (`run-release-51124538413.json`,
+  `run-verify-51124528360.json`, `runs-summary.txt`,
+  `actions-artifacts-check.txt`, `staging-cleanup-check.txt`,
+  `release-v4.4.1.json`). The earlier 4.4.0 mock
+  dry-run/publish/cleanup checks remain under
+  `/var/lib/eblocker-vm/evidence/4.4.0/ci-reports/`.
+* GitHub Release assets are stored in a separate storage pool from GitHub
+  Actions artifacts, so the former Actions artifact quota does not affect
+  Verify or Release; the temporary staging release is deleted by Cleanup and
+  the published 13 assets remain on the release. The release assets were
+  synced into the signed multiarch APT repository (9 packages per
+  architecture, `gpgv` key
+  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL verified; see
+  `docs/APT_SERVER.md`).
+
+#### Validated artifact-free runs (4.4.0, historical)
 
 The artifact-free workflows were validated end-to-end for release 4.4.0
 (tag `v4.4.0` on `main` @ `312f40e8`):
@@ -247,9 +299,9 @@ have 2 vCPU/8 GB; the job timeout is 90 minutes per leg), and a cache hit
 takes only the download/verify/upload steps (under a minute). For comparison,
 the same Squid build took about 57 minutes on a 16-core host under
 `qemu-user`. The native-matrix + cache workflow change was validated by the
-4.4.0 release run `50982553719` (all jobs green including Publish and
-Cleanup); earlier local verification covered the ARM64 packages and the QEMU
-fallback script.
+4.4.0 release run `50982553719` and again by the 4.4.1 release run
+`51124538413` (all jobs green including Publish and Cleanup); earlier local
+verification covered the ARM64 packages and the QEMU fallback script.
 
 `lists-release.yml` publishes only `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 plus `SHA256SUMS`.
