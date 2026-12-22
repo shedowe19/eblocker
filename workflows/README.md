@@ -10,6 +10,7 @@ inside this monorepo:
 | `tools/apt-server/` | Local signed APT server (`setup-server.sh`, `publish.sh`, `configure-client.sh`, `nginx.conf`), GitHub release sync (`sync-github-releases.sh`, `install-github-sync-cron.sh`), local list refresh (`refresh-eblocker-lists.sh`, `install-lists-cron.sh`) |
 | `workflows/eblocker/` | `build-dependencies.sh` (subprojects -> local Maven repo), `build-eblocker-packages.sh` (4 app packages + local APT publish), `build-external-packages.sh` (coredns/network-tools/squid), `build-external-arm64.sh` (arm64 network-tools/squid in a Debian 12 qemu-user chroot) |
 | `workflows/lists/` | `build-eblocker-lists-deb.sh` (fresh eblocker-lists package for CI/release) + notes |
+| `workflows/ci/` | CI helpers: `summarize-test-reports.py` (Surefire/Failsafe XML -> job summary/local report copy) and `verify-release-assets.sh` (strict `.deb` release asset validation and `SHA256SUMS`); tests under `tests/ci/` |
 | `workflows/vm-image/` | VM image workflow notes; scripts are in `tools/vm/` |
 | `.github/workflows/` | GitHub Actions: `verify.yml`, `release.yml`, `lists-release.yml`, `codeql.yml`, `dependency-review.yml`, `osv-scanner.yml`; see `docs/GITHUB_ACTIONS.md` |
 | `tests/proxmox-vm-106/` | Playwright/API verification scripts for the Proxmox VM and image |

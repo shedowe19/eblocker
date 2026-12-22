@@ -3,6 +3,11 @@
 Scripts are kept next to the evidence they produced and copied here for
 convenience:
 
+* `ci/` — local tests for the CI helpers: `test_summarize_test_reports.py`
+  (unit tests + XML fixtures for `workflows/ci/summarize-test-reports.py`) and
+  `test-release-assets.sh` (synthetic `.deb` dry-run test for
+  `workflows/ci/verify-release-assets.sh`, including GitHub's `~` -> `.`
+  release-asset filename normalization).
 * `updater/` — `test-install-eblocker-updates.sh` static regression test for
   the non-interactive updater `dist-upgrade` conffile options and the
   `eblocker-icapserver`/`eblocker-ui` removal guard.
