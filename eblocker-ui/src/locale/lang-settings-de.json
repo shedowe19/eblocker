@@ -2728,24 +2728,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.3.2: Automatische Gerätenamen aus DHCP-Hostnamen",
+                "INTRO": "eBlockerOS 4.4.0: Neuer HTTPS-Schutz mit Content-/Header-Blocker, experimentellem Media-Werbeblocker und Download-Schutz",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Automatische Gerätenamen:</strong> Neue Geräte werden automatisch nach dem DHCP-Hostnamen benannt, den dein Router meldet, und sind so in der Geräteliste leichter zu erkennen.",
-                    "LI_2": "<strong>Schutz für eigene Namen:</strong> Bestehende Geräte mit automatisch erzeugtem Namen (z. B. Gerät (No. 2)) werden auf den DHCP-Hostnamen umbenannt; manuell vergebene Namen bleiben geschützt und werden nie überschrieben.",
-                    "LI_3": "<strong>network-tools 2.4.5:</strong> Die aktualisierten Netzwerk-Tools lesen DHCP-Option-12-Hostnamen aus und übergeben sie an das Backend; alle DNS-Schutz- und Filterfunktionen aus 4.3.1 bleiben erhalten."
+                    "LI_1": "<strong>HTTPS Content-/Header-Blocker:</strong> Netzwerkweite Blockade von Drittanbieter-Skripten im Standard-Modus und Entfernung von Fingerprinting-Headern (Sec-CH-UA*, Device-Memory, Downlink, ECT, RTT, Save-Data, Viewport-Width, Width); Strikt blockiert zusätzlich Drittanbieter-iframes/XHR/fetch und entfernt Drittanbieter-Cookies. Globaler Schalter (standardmäßig aus), erfordert HTTPS-Unterstützung und eBlocker-Zertifikat.",
+                    "LI_2": "<strong>YouTube-/Twitch- & Same-Domain-Werbeblocker (experimentell):</strong> Optionaler Blocker für bekannte YouTube-/Twitch-Werbe- und Telemetrie-Endpunkte, entfernt Werbefelder aus YouTube-Player-JSON und schreibt markierte Twitch-HLS-Playlists um. Globaler Schalter (standardmäßig aus); Best-Effort und kann Apps/Websites beeinträchtigen. Deckt keine server-seitigen Anzeigen, DRM, gepinnte Apps oder QUIC/HTTP3 ab.",
+                    "LI_3": "<strong>HTTPS-Download- & Inhalts-Schutz:</strong> Standard blockiert eindeutig schädliche EICAR-/Magic-Signaturen, gefährliche PowerShell-EncodedCommand-Muster und verdächtige doppelte/versteckte Dateiendungen, mit optionalem ClamAV. Strikt blockiert zusätzlich riskante ausführbare, Installer- und Skript-Downloads sowie domänenfremde Passwortformulare (Phishing). Globaler Schalter (standardmäßig aus), 8-MiB-Scanlimit; Fehlalarme sind möglich."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.3.2",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.4.0",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.3.2"
+                "TITLE": "eBlockerOS Release 4.4.0"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.3.2",
+            "MENU_LABEL": "Neu in eBlockerOS 4.4.0",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.3.2"
+                "TITLE": "Neues eBlockerOS Release 4.4.0"
             }
         },
         "SSL": {

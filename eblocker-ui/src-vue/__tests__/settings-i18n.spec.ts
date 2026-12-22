@@ -60,39 +60,45 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(dashboardDeKeys).toEqual(dashboardEnKeys);
     });
 
-    it('publishes matching 4.3.2 splash and message-center release-notes metadata', () => {
-        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.3.2';
+    it('publishes matching 4.4.0 splash and message-center release-notes metadata', () => {
+        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.4.0';
         const enSplash = (enSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         const deSplash = (deSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         for (const splash of [enSplash, deSplash]) {
-            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.3.2');
-            expect(splash.CARD.INTRO).toContain('4.3.2');
+            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.4.0');
+            expect(splash.CARD.INTRO).toContain('4.4.0');
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
             expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toMatch(/DHCP/);
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toMatch(/router/i);
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toMatch(/HTTPS/);
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toMatch(/blocker/i);
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('No. 2');
-            expect(splash.CARD.HIGHLIGHTS.LI_2).toMatch(/DHCP/);
+            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('YouTube');
+            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('Twitch');
             expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('network-tools 2.4.5');
-            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('4.3.1');
+            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('ClamAV');
+            expect(splash.CARD.HIGHLIGHTS.LI_3).toMatch(/8[ -]MiB/);
         }
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('New devices');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('DHCP host name');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('manual names remain protected');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Neue Geräte');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('DHCP-Hostnamen');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('manuell vergebene Namen bleiben geschützt');
-        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.3.2');
-        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.3.2');
-        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.3.2');
-        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.3.2');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('third-party scripts');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Device-Memory');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('experimental');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('YouTube player JSON');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('EICAR');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('cross-domain password forms');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Drittanbieter-Skripten');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Device-Memory');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('experimentell');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('YouTube-Player-JSON');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('EICAR');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('domänenfremde Passwortformulare');
+        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.4.0');
+        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.4.0');
+        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.4.0');
+        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.4.0');
         const enMessages = (sharedEn as any).SHARED.MESSAGES;
         const deMessages = (sharedDe as any).SHARED.MESSAGES;
         for (const messages of [enMessages, deMessages]) {
-            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('4.3.2');
+            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('4.4.0');
             expect(messages.MESSAGE_RELEASE_NOTES_URL).toBe(releaseUrl);
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
         }

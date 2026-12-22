@@ -4,13 +4,80 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.3.2`; the historical `4.3.1`, `4.3.0`, `4.2.0`
-and `4.1.2` releases are retained below). The project is licensed under EUPL-1.2
-(see `LICENSE.md`).
+version (current release `4.4.0`; the historical `4.3.2`, `4.3.1`, `4.3.0`,
+`4.2.0` and `4.1.2` releases are retained below). The project is licensed under
+EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.4.0] - 2026-12-22
+
+- **Network-wide HTTPS content/header blocker (commits `c79140f6`, `766e5605`,
+  `213defe8`, `0137b661`):** new global `HttpsShieldMode` (`OFF`, `STANDARD`,
+  `STRICT`; default `OFF`, Redis key `https_shield_mode`, additive
+  backup/restore that keeps existing settings when the field is absent) and
+  API `GET/PUT /api/adminconsole/https-shield/content-blocker`
+  (`{"mode":"OFF|STANDARD|STRICT"}`, HTTP 400 on invalid input). `STANDARD`
+  blocks third-party scripts and removes fingerprinting headers (`Sec-CH-UA*`,
+  `Device-Memory`, `Downlink`, `ECT`, `RTT`, `Save-Data`, `Viewport-Width`,
+  `Width`); `STRICT` additionally blocks third-party iframes/frames/XHR/fetch
+  and removes third-party `Cookie`/`Set-Cookie` headers from subresources.
+  Existing filters, whitelists and top-level document navigation remain
+  untouched; third-party detection fails open without context. UI: HTTPS
+  settings page `HttpsShieldPage` (`#!/https/shield`) with OFF/STANDARD/STRICT
+  selector and DE/EN copy. Requires HTTPS support and the eBlocker certificate
+  for HTTPS traffic.
+- **Experimental YouTube/Twitch and same-domain ad blocking (commits
+  `4fb8f8e1`, `921c0ea1`):** new global boolean
+  `https_shield_media_adblock_enabled` (default `false`, additive
+  backup/restore) and API `GET/PUT
+  /api/adminconsole/https-shield/media-adblock` (`{"enabled":true|false}`,
+  HTTP 400 on invalid input). Blocks known YouTube/YouTube-nocookie/YouTubei
+  and Twitch ad/telemetry endpoints, removes ad fields from YouTube player
+  JSON (`adPlacements`, `playerAds`, `adSlots`, `adBreakHeartbeatParams`,
+  `adParams`) and rewrites marked Twitch HLS stitched-ad playlists.
+  Experimental best-effort: arms race with providers; server-side ad
+  insertion, DRM, pinned apps, QUIC/HTTP3 or unpinned/non-bumped HTTPS are not
+  covered; normal video/player/API paths are intentionally not blocked and
+  Twitch playlists without explicit markers are not rewritten. UI: toggle in
+  `HttpsShieldPage` with DE/EN warning; requires HTTPS support and the
+  eBlocker certificate for HTTPS traffic.
+- **HTTPS download and content protection (commit `d5623f90`):** new global
+  `HttpsShieldDownloadProtectionMode` (`OFF`, `STANDARD`, `STRICT`; default
+  `OFF`, Redis key `https_shield_download_protection_mode`, additive
+  backup/restore) and API `GET/PUT
+  /api/adminconsole/https-shield/download-protection`
+  (`{"mode":"OFF|STANDARD|STRICT"}`, HTTP 400 on invalid input). `STANDARD`
+  blocks EICAR markers, disguised executable magic bytes (PE/ELF/Mach-O),
+  dangerous PowerShell encoded commands, suspicious double/hidden extensions
+  and optional ClamAV `INFECTED` results; `STRICT` additionally blocks risky
+  executable/installer/script downloads by extension, Content-Type or magic
+  and cross-domain HTML password forms (phishing). Content scan limit is
+  8 MiB (only HTTP 200 responses; larger downloads skip content scanning but
+  `STRICT` extension/type rules still apply); ClamAV is optional
+  (`eblocker.httpsShield.clamav.command` or
+  `EBLOCKER_HTTPS_SHIELD_CLAMAV_COMMAND`, else `clamdscan`/`clamscan` on
+  PATH, 5 s timeout, no mandatory dependency). Blocking uses
+  `transaction.block()` without modifying content; legitimate cross-domain
+  password forms (SSO/OAuth) and downloads can trigger false positives,
+  especially in `STRICT`. UI: OFF/STANDARD/STRICT selector in
+  `HttpsShieldPage` with DE/EN copy; requires HTTPS support and the eBlocker
+  certificate for HTTPS traffic. All three switches are global and default to
+  OFF.
+- **Tests (4.4.0):** `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn -B
+  -ntp verify` passes with 2871 tests (2790 in `eblocker-icapserver` + 81 in
+  `eblocker-certificate-validator`; 0 failures, 0 errors, 6 pre-existing
+  skipped); UI tests pass (39 files, 513 tests) with a clean `npm run
+  typecheck:vue`; C tests `make -C subprojects/eblocker-network-tools test`
+  pass 12/12; CI helper tests pass (`python3 -m unittest discover -s tests/ci`
+  8 tests, `bash tests/ci/test-release-assets.sh` 5 tests).
+- **CI (4.4.0, commits `36ec9ef1`, `a82dc12b`, `0b6afd72`):** workflows are
+  artifact-free (`verify.yml` writes compact test reports to the job summary;
+  `release.yml` transfers packages through a temporary staging draft release
+  and deletes it afterwards); no `upload-artifact`/`download-artifact` actions
+  are used.
 
 ## [4.3.2] - 2026-12-22
 
