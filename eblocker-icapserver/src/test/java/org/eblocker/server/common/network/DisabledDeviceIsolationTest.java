@@ -52,7 +52,7 @@ public class DisabledDeviceIsolationTest extends TableGeneratorTestBase {
     public void testIp6DisabledDeviceAndPrivacyAddressesAreIsolatedFromDnsProxyAndMasquerade() {
         TableGeneratorIp6 gen = new TableGeneratorIp6(
                 standardInterface, mobileVpnInterface, httpPort, httpsPort,
-                proxyPort, proxyHTTPSPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
+                proxyPort, proxyHTTPSPort, quicProxyPort, localDnsPort, "malware6", torPort, torDnsPort, torMark);
 
         Device enabledPc = createLanDevice("001122334455", true, false, false, "192.168.1.42", "fe80::aa:bb:cc:dd", "2a00:1111::ea:b1ed");
         Device disabledPc = createLanDevice("66778899aabb", false, false, false, "192.168.1.41", "fe80::11:22:33:44", "2a00:1111::d15a:b1ed");

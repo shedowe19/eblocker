@@ -162,8 +162,8 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `ece4dd197f7c5521dbba9ff6a441e3f8e15d776f2560b039bb233d413867f816`,
   matching the 4.4.0 `eblocker-icapserver` package; 4.3.2 was
   `9bb9867f…9ef6`); updater conffile fix in `eblocker-icapserver`; static
-  Go `eblocker-tls-forwarder` dispatcher/binaries and unit in
-  `eblocker-icapserver`. `eblocker-coredns 0.9-7` postinst masks
+  Go `eblocker-tls-forwarder` and `eblocker-quic-proxy`
+  dispatcher/binaries and units in `eblocker-icapserver`. `eblocker-coredns 0.9-7` postinst masks
   `unbound-resolvconf.service` and writes `RESOLVCONF=false` in
   `/etc/default/unbound`; invalid Secure-DNS configs return HTTP 400 and
   leave the config unchanged.

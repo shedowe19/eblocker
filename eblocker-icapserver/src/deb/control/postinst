@@ -80,6 +80,8 @@ if [ "$1" = configure ]; then
     systemctl enable icapserver
     systemctl enable eblocker-tls-forwarder
     systemctl restart eblocker-tls-forwarder || true
+    systemctl enable eblocker-quic-proxy
+    systemctl restart eblocker-quic-proxy || true
 
     # Install network configuration import service
     systemctl enable eblocker-network-config-import

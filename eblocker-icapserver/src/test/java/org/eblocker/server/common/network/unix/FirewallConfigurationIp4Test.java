@@ -84,6 +84,7 @@ public class FirewallConfigurationIp4Test {
                 "255.255.255.0",
                 1234,
                 3333,
+                3140,
                 13,
                 3000,
                 3443,

@@ -58,7 +58,7 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
     public void setUp() {
         generator = new TableGeneratorIp4(standardInterface,
                 mobileVpnInterface, mobileVpnSubnet, mobileVpnNetmask,
-                proxyPort, proxyHTTPSPort,
+                proxyPort, proxyHTTPSPort, quicProxyPort,
                 13,
                 httpPort, httpsPort,
                 parentalControlRedirectIp, parentalControlRedirectHttpPort, parentalControlRedirectHttpsPort,
@@ -112,6 +112,16 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
         Assertions.assertEquals(Action.returnFromChain(), sim.tcpPacket(enabledDevice, externalHost, 443));
         Assertions.assertEquals(Action.returnFromChain(), sim.tcpPacket(disabledDevice, externalHost, 443));
 
+        // HTTP/3 (UDP/443) from SSL-enabled devices is redirected to the local QUIC proxy
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, quicProxyPort), sim.udpPacket(sslEnabledDevice, externalHost, 443));
+
+        // ... but UDP/443 from devices without SSL inspection (or disabled devices) passes through
+        Assertions.assertEquals(Action.returnFromChain(), sim.udpPacket(enabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), sim.udpPacket(disabledDevice, externalHost, 443));
+
+        // Local network traffic is not redirected to the QUIC proxy
+        Assertions.assertEquals(Action.returnFromChain(), sim.udpPacket(sslEnabledDevice, otherLocalDevice, 443));
+
         // UDP:80 passes through
         Assertions.assertEquals(Action.returnFromChain(), sim.udpPacket(enabledDevice, externalHost, 80));
 
@@ -142,8 +152,9 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
 
     @Test
     public void testFilterForward() {
-        // HTTP/3 is blocked only for SSL enabled devices
-        Assertions.assertEquals(Action.reject(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
+        // HTTP/3 from SSL-enabled devices is redirected to the QUIC proxy in NAT;
+        // FORWARD must not reject it (failed QUIC proxy connections are handled by the proxy itself)
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
         Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(enabledDevice, externalHost, 443));
 
         // HTTPS via TCP is not blocked:
@@ -199,6 +210,24 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
     }
 
     @Test
+    public void testParentalControlHttp3Priority() {
+        String restrictedSslDevice = "192.168.1.46";
+        Mockito.when(deviceIpFilter.getAccessRestrictedIps()).thenReturn(List.of(restrictedSslDevice));
+        Mockito.when(deviceIpFilter.getSslEnabledDevicesIps()).thenReturn(List.of(restrictedSslDevice));
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        // Parental Control TCP redirects still take precedence:
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, parentalControlRedirectHttpPort), natPre.tcpPacket(restrictedSslDevice, externalHost, 80));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, parentalControlRedirectHttpsPort), natPre.tcpPacket(restrictedSslDevice, externalHost, 443));
+
+        // Access-restricted devices must not reach the local QUIC proxy; FORWARD still drops their UDP/443
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(restrictedSslDevice, externalHost, 443));
+        Assertions.assertEquals(Action.drop(), filterForward.udpPacket(restrictedSslDevice, externalHost, 443));
+    }
+
+    @Test
     public void testAccessSettings() {
         natPre.setInput(standardInterface);
 
@@ -240,6 +269,10 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
 
         // ... but it is not forwarded to the router
         Assertions.assertEquals(Action.reject(), filterForward.udpPacket(torClientDevice, externalHost, 1234));
+
+        // HTTP/3 from Tor clients must not be redirected to the QUIC proxy; Tor's FORWARD reject remains
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(torClientDevice, externalHost, 443));
+        Assertions.assertEquals(Action.reject(), filterForward.udpPacket(torClientDevice, externalHost, 443));
     }
 
     @Test
@@ -262,6 +295,9 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
         // ports 80 and 443 are redirected to Squid:
         Assertions.assertEquals(Action.redirectTo(mobileVpnIp, proxyPort), natPre.tcpPacket(mobileVpnDevice, externalHost, 80));
         Assertions.assertEquals(Action.redirectTo(mobileVpnIp, proxyHTTPSPort), natPre.tcpPacket(mobileVpnDevice, externalHost, 443));
+
+        // HTTP/3 is redirected to the QUIC proxy on the mobile VPN target IP:
+        Assertions.assertEquals(Action.redirectTo(mobileVpnIp, quicProxyPort), natPre.udpPacket(mobileVpnDevice, externalHost, 443));
     }
 
     @Test
@@ -271,6 +307,9 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
         // ports 80 and 443 are redirected to Squid:
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyPort), natPre.tcpPacket(anonVpnClientDevice, externalHost, 80));
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyHTTPSPort), natPre.tcpPacket(anonVpnClientDevice, externalHost, 443));
+
+        // HTTP/3 is redirected to the QUIC proxy:
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, quicProxyPort), natPre.udpPacket(anonVpnClientDevice, externalHost, 443));
 
         // Outgoing traffic from VPN clients is masqueraded
         natPost.setOutput(anonVpnInterface);

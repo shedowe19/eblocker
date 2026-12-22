@@ -22,7 +22,7 @@ runtime paths:
 | Path | Content |
 | --- | --- |
 | `/opt/eblocker-icap/lib/` | `eblocker-icapserver-*.jar` and runtime dependencies. |
-| `/opt/eblocker-icap/bin/` | `eblocker-icapserver.sh`, update helpers (`updates-check.sh`, `updates-download.sh`, `install-eblocker-updates.sh`, `recover-eblocker-updates.sh`), `eblocker-reset.sh`, `network-config-import.sh`, USB helpers, `squid-helper-connection`, and the architecture dispatcher `eblocker-tls-forwarder` with static `eblocker-tls-forwarder-amd64`/`-arm64` Go binaries. |
+| `/opt/eblocker-icap/bin/` | `eblocker-icapserver.sh`, update helpers (`updates-check.sh`, `updates-download.sh`, `install-eblocker-updates.sh`, `recover-eblocker-updates.sh`), `eblocker-reset.sh`, `network-config-import.sh`, USB helpers, `squid-helper-connection`, the architecture dispatcher `eblocker-tls-forwarder` with static `eblocker-tls-forwarder-amd64`/`-arm64` Go binaries, and the architecture dispatcher `eblocker-quic-proxy` with static `eblocker-quic-proxy-amd64`/`-arm64` Go binaries. |
 | `/opt/eblocker-icap/scripts/` | Privileged helper scripts invoked through `script_wrapper` (network/firewall, Squid reload, Tor/OpenVPN, updates, Redis, reset, diagnostics, recording, etc.). |
 | `/opt/eblocker-icap/conf/` | Packaged `configuration.properties` defaults (inside the jar), `icapserver-log4j2.xml`, Squid config templates/fragments, Tor/OpenVPN templates, `ssl-default-domain-whitelist.txt`, `useragents.properties`. Local overrides go in `/opt/eblocker-icap/conf/configuration.properties`. |
 | `/opt/eblocker-icap/keys/` | PKI/keys: `systemkey.properties`, `license.key/cert`, `ssl/` (CA/server JKS and PEM), `mobile/` (eBlocker Mobile CA/client certs). Packaged mode **0750** `icapd:proxy` (top-level), `ssl/` **2750** setgid `icapd:proxy` (Squid/certvalidator need group access), `mobile/` and `mobile/clients/` **0700** `icapd:icapd`; direct secret files are normalized to 0600 by postinst. |
@@ -32,7 +32,7 @@ runtime paths:
 | `/opt/eblocker-icap/mnt/` | Mount point for USB backup/reset drives. |
 | `/var/cache/eblocker-icap/` | Domain filter caches and MapDB statistics (`stats.db`). |
 | `/var/log/eblocker/` | `eblocker-system.log`, `eblocker-audit.log`, `icapserver-optimize.log`, update logs. |
-| `/lib/systemd/system/` | `icapserver.service`, `eblocker-tls-forwarder.service`, `eblocker-updater.service`, `eblocker-reboot.service`, `eblocker-reset.service`, `eblocker-network-config-import.service`, `eblocker-usb-mount.service`, `eblocker-usb-detect@.service`. |
+| `/lib/systemd/system/` | `icapserver.service`, `eblocker-tls-forwarder.service`, `eblocker-quic-proxy.service`, `eblocker-updater.service`, `eblocker-reboot.service`, `eblocker-reset.service`, `eblocker-network-config-import.service`, `eblocker-usb-mount.service`, `eblocker-usb-detect@.service`. |
 
 The service runs as user `icapd` via `/opt/eblocker-icap/bin/eblocker-icapserver.sh`
 with `-XX:+ExitOnOutOfMemoryError`, a base heap of 500 MB (scaled above 2 GB
@@ -40,15 +40,22 @@ system RAM), and log4j2 config `/opt/eblocker-icap/conf/icapserver-log4j2.xml`.
 
 The `eblocker-icapserver` package is `Architecture: all`; the Maven build
 therefore cross-builds static `linux/amd64` and `linux/arm64` binaries of
-`eblocker-tls-forwarder` (Go >= 1.26.0, `CGO_ENABLED=0`) and installs the
-`eblocker-tls-forwarder` dispatcher plus both binaries. The
+`eblocker-tls-forwarder` and `eblocker-quic-proxy` (Go >= 1.26.0,
+`CGO_ENABLED=0`) and installs both dispatchers plus all four binaries. The
 `eblocker-tls-forwarder.service` unit runs as `icapd`, is ordered
 `Before=squid.service`, and listens only on `127.0.0.1:3129` with a bounded
 Go memory budget (`GOMEMLIMIT=128MiB`, `MemoryHigh=192M`, `MemoryMax=256M`),
-leaving headroom alongside the dynamic JVM heap cap (60% of RAM). The package
-`postinst` enables and restarts the service on every configure/upgrade, so
-existing devices activate it through the normal package upgrade; `prerm`/
-`postrm` stop and disable it on removal.
+leaving headroom alongside the dynamic JVM heap cap (60% of RAM).
+`eblocker-quic-proxy.service` also runs as `icapd`, is ordered
+`After=network-online.target icapserver.service`, listens dual-stack on UDP
+`:3140`, forwards to local ICAP `127.0.0.1:1344`, and reads the CA
+certificate/key from `/opt/eblocker-icap/keys/ssl/` with the same memory
+budget and hardening. IPv4/IPv6 firewall NAT redirects UDP/443 (HTTP/3) of
+SSL-enabled devices to local port `3140` (`quic.proxy.port`); devices without
+SSL inspection remain unchanged and no HTTP/3-specific FORWARD reject is
+generated. The package `postinst` enables and restarts both services on every
+configure/upgrade, so existing devices activate them through the normal package
+upgrade; `prerm`/`postrm` stop and disable them on removal.
 
 ## Source map (`src/main/java/org/eblocker/server`)
 
@@ -80,6 +87,7 @@ existing devices activate it through the normal package upgrade; `prerm`/
 | 3443 | HTTPS: REST + UI (when SSL is enabled; `httpsPort`). |
 | 1344 | ICAP `reqmod_precache` / `respmod_precache` used by Squid (`icapPort`). |
 | 3129 | Local uTLS/HTTP2 upstream TLS forwarder (`127.0.0.1` only; `tls.forwarder.url`). |
+| 3140 | Local QUIC/HTTP3 MITM proxy (UDP, dual-stack `:3140`; `quic.proxy.port`), firewall NAT target for UDP/443 from SSL-enabled devices; ICAP backend `127.0.0.1:1344`. |
 | 7777 | Domain blocking service (TCP+UDP, `127.0.0.1`; line protocol for Squid external ACL/CoreDNS). |
 | 3001, 3002 | SSL test endpoints for current/renewal CA cert. |
 | 3003, 3004 | Parental-control redirect HTTP/HTTPS server. |
@@ -100,8 +108,9 @@ From the repository root:
 
 Packaging requires Maven GitHub Packages authentication (see root README,
 `settings.xml.example`) plus Go >= 1.26.0 and `make` for the statically
-cross-built `eblocker-tls-forwarder` binaries (`make -C eblocker-tls-forwarder
-test` runs the Go unit tests). The module has JUnit 5 (Jupiter) + Mockito tests (see `src/test/java`); `jedis-mock` and
+cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` binaries
+(`make -C eblocker-tls-forwarder test` and `make -C eblocker-quic-proxy test`
+run the Go unit tests). The module has JUnit 5 (Jupiter) + Mockito tests (see `src/test/java`); `jedis-mock` and
 mock-server are used for tests that need Redis/HTTP stubs.
 
 For local development, follow the root README to create `/opt` directories,
@@ -123,7 +132,7 @@ at <http://localhost:3000/> once built.
 
 Defaults are in
 [`src/main/resources/configuration.properties`](../eblocker-icapserver/src/main/resources/configuration.properties)
-(417 keys in the current tree, documented in [`docs/configuration-reference.md`](../docs/configuration-reference.md)).
+(422 keys in the current tree, documented in [`docs/configuration-reference.md`](../docs/configuration-reference.md)).
 At startup `ConfigurableModule` loads these defaults and overlays the file
 at `localConfiguration.path = /opt/eblocker-icap/conf/configuration.properties`
 if present. See the reference for ports, paths, timeouts, feature URLs and

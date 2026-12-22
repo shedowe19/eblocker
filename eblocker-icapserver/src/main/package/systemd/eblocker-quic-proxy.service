@@ -1,0 +1,44 @@
+[Unit]
+Description=eBlocker QUIC/HTTP3 MITM Proxy
+Documentation=https://github.com/eblocker/eblocker
+After=network-online.target
+After=icapserver.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=icapd
+Group=icapd
+Restart=on-failure
+RestartSec=2s
+ExecStart=/opt/eblocker-icap/bin/eblocker-quic-proxy -listen :3140 -icap 127.0.0.1:1344 -ca-cert /opt/eblocker-icap/keys/ssl/eblocker.cert -ca-key /opt/eblocker-icap/keys/ssl/eblocker.key
+KillMode=process
+# Bound Go runtime memory so the dynamic JVM heap sizing in
+# eblocker-icapserver.sh (60% of RAM) keeps enough headroom for the OS and
+# other services. The listener is dual-stack UDP :3140.
+Environment=GOMEMLIMIT=128MiB
+MemoryHigh=192M
+MemoryMax=256M
+LimitNOFILE=4096
+TasksMax=64
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

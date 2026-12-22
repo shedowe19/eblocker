@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 public class TableGeneratorTestBase {
     protected final int proxyPort = 3128;
     protected final int proxyHTTPSPort = 3130;
+    protected final int quicProxyPort = 3140;
     protected final int localDnsPort = 5300;
     protected final int parentalControlRedirectHttpPort = 3003;
     protected final int parentalControlRedirectHttpsPort = 3004;

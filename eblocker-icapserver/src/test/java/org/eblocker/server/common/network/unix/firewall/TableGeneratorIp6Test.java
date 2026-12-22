@@ -53,7 +53,7 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
     private final String malwareIp6SetName = "malware6";
     @BeforeEach
     public void setUp() {
-        generator = new TableGeneratorIp6(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, localDnsPort, malwareIp6SetName, torPort, torDnsPort, torMark);
+        generator = new TableGeneratorIp6(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, quicProxyPort, localDnsPort, malwareIp6SetName, torPort, torDnsPort, torMark);
 
         deviceIpFilter = Mockito.mock(IpAddressFilter.class);
         Mockito.when(deviceIpFilter.getEnabledDevicesIps()).thenReturn(List.of(enabledDevice, sslEnabledDevice, torClientDevice));
@@ -78,13 +78,34 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
 
     @Test
     public void testFilterForward() {
-        // HTTP/3 is blocked only for SSL enabled devices
-        Assertions.assertEquals(Action.reject(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
+        // HTTP/3 from SSL-enabled devices is redirected to the QUIC proxy in NAT;
+        // FORWARD must not reject it
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
         Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(enabledDevice, externalHost, 443));
 
         // HTTPS via TCP is not blocked:
         Assertions.assertEquals(Action.returnFromChain(), filterForward.tcpPacket(sslEnabledDevice, externalHost, 443));
         Assertions.assertEquals(Action.returnFromChain(), filterForward.tcpPacket(enabledDevice, externalHost, 443));
+    }
+
+    @Test
+    public void testHttp3Redirect() {
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        // SSL-enabled devices get UDP/443 DNATed to the local QUIC proxy port
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, quicProxyPort), natPre.udpPacket(sslEnabledDevice, externalHost, 443));
+
+        // Devices without SSL inspection remain unchanged (no NAT redirect, FORWARD allows UDP/443)
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(enabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(enabledDevice, externalHost, 443));
+
+        // Disabled devices stay isolated even if they are listed as SSL-enabled
+        Mockito.when(deviceIpFilter.getSslEnabledDevicesIps()).thenReturn(List.of(sslEnabledDevice, disabledDevice));
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(disabledDevice, externalHost, 443));
     }
 
     @Test
@@ -155,6 +176,10 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
 
         // ... but it is not forwarded to the router
         Assertions.assertEquals(Action.reject(), filterForward.udpPacket(torClientDevice, externalHost, 1234));
+
+        // HTTP/3 from Tor clients must not be redirected to the QUIC proxy; Tor's FORWARD reject remains
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(torClientDevice, externalHost, 443));
+        Assertions.assertEquals(Action.reject(), filterForward.udpPacket(torClientDevice, externalHost, 443));
     }
 
     @Test

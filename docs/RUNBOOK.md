@@ -13,13 +13,14 @@ Check overall state first:
 
 ```sh
 systemctl --failed
-systemctl status icapserver eblocker-tls-forwarder certvalidator squid eblocker-coredns unbound redis-server
+systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalidator squid eblocker-coredns unbound redis-server
 ```
 
 | Unit / process | Managed by | Notes |
 | --- | --- | --- |
 | `icapserver.service` | this repo (Debian package) | Java backend, user `icapd`, `Restart=on-failure`, `UMask=0027`; starts after `redis-server`, `arpread`, `arpwrite`. |
 | `eblocker-tls-forwarder.service` | this repo (Debian package) | Static Go uTLS/HTTP2 upstream forwarder, user `icapd`, loopback `127.0.0.1:3129`, ordered before `squid.service`; enabled/restarted by package `postinst` on install/upgrade; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
+| `eblocker-quic-proxy.service` | this repo (Debian package) | Static Go QUIC/HTTP3 MITM proxy, user `icapd`, dual-stack UDP `:3140`, ICAP backend `127.0.0.1:1344`, ordered after `network-online.target` and `icapserver.service`; enabled/restarted by package `postinst` on install/upgrade; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
 | `certvalidator.service` | this repo | User `certvalidatord`, `UMask=0077`; reads `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`; port 7443. |
 | `eblocker-updater.service` | this repo | Root; runs `apt-get update` + `dist-upgrade`; `OnSuccess=eblocker-reboot.service`. |
 | `eblocker-reboot.service` | this repo | Reboots when `/run/reboot-required` exists. |
@@ -49,7 +50,8 @@ redis-cli get version
 systemctl status squid --no-pager
 ```
 
-Ports: HTTP 3000, HTTPS 3443, ICAP 1344, TLS forwarder 127.0.0.1:3129, Squid
+Ports: HTTP 3000, HTTPS 3443, ICAP 1344, TLS forwarder 127.0.0.1:3129, QUIC
+proxy UDP 3140, Squid
 3128/3130, cert-validator 7443, CoreDNS 5300, Redis 6379, domain blocking
 service 7777, plus optional
 internal listeners 3001/3002 (SSL tests), 3003/3004 (parental-control

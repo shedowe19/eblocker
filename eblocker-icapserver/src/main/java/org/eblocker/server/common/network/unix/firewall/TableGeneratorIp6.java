@@ -44,13 +44,14 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                              @Named("httpsPort") int httpsPort,
                              @Named("proxyPort") int proxyPort,
                              @Named("proxyHTTPSPort") int proxyHTTPSPort,
+                             @Named("quic.proxy.port") int quicProxyPort,
                              @Named("dns.server.port") int localDnsPort,
                              @Named("malware.filter.ip6set.name") String malwareIp6SetName,
                              @Named("tor.port") int torPort,
                              @Named("tor.dns.port") int torDnsPort,
                              @Named("tor.mark") int torMark
                              ) {
-        super(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, localDnsPort, torPort, torDnsPort, torMark);
+        super(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, quicProxyPort, localDnsPort, torPort, torDnsPort, torMark);
         this.malwareIp6SetName = malwareIp6SetName;
     }
 
@@ -117,6 +118,20 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                     .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
                     .filter(this::isPublicOrUniqueLocalIp)
                     .forEach(ip -> localRedirects.rule(autoInputForSource(ip).https().redirectTo(selectTargetIp(ip), proxyHTTPSPort)));
+
+            List<String> sslEnabledDevices = ipAddressFilter.getSslEnabledDevicesIps().stream()
+                    .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
+                    .filter(this::isPublicOrUniqueLocalIp)
+                    .toList();
+            if (!sslEnabledDevices.isEmpty()) {
+                // Preserve Tor priority: Tor does not carry UDP/443, so leave it to the FORWARD reject rule
+                ipAddressFilter.getTorDevicesIps().forEach(ip ->
+                        localRedirects.rule(autoInputForSource(ip).http3().returnFromChain()));
+
+                //Redirect HTTP/3 (UDP/443) of SSL-enabled devices to the local QUIC proxy
+                sslEnabledDevices.forEach(ip ->
+                        localRedirects.rule(autoInputForSource(ip).http3().redirectTo(selectTargetIp(ip), quicProxyPort)));
+            }
         }
 
         // Redirect any ip / non-standard-ports known to host malware to squid for filtering
@@ -186,9 +201,8 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         ipAddressFilter.getTorDevicesIps()
                 .forEach(ip -> forward.rule(new Rule(standardInput).sourceIp(ip).reject()));
 
-        // block HTTP/3 for all SSL enabled devices
-        ipAddressFilter.getSslEnabledDevicesIps().forEach(ip ->
-                forward.rule(new Rule().sourceIp(ip).http3().reject()));
+        // HTTP/3 for SSL-enabled devices is redirected to the local QUIC proxy via NAT.
+        // No HTTP/3-specific FORWARD reject is generated; the Tor reject rule above still applies.
 
         // block IPv6 for VPN provider that do not support it
         for (OpenVpnClientState client : anonVpnClients) {

@@ -53,6 +53,7 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                              @Named("network.vpn.subnet.netmask") String mobileVpnNetmask,
                              @Named("proxyPort") int proxyPort,
                              @Named("proxyHTTPSPort") int proxyHTTPSPort,
+                             @Named("quic.proxy.port") int quicProxyPort,
                              @Named("squid.uid") Integer squidUid,
                              @Named("httpPort") int httpPort,
                              @Named("httpsPort") int httpsPort,
@@ -67,7 +68,7 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                              @Named("tor.dns.port") int torDnsPort,
                              @Named("tor.mark") int torMark
                           ) {
-        super(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, localDnsPort, torPort, torDnsPort, torMark);
+        super(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, quicProxyPort, localDnsPort, torPort, torDnsPort, torMark);
         this.mobileVpnSubnet = Ip4Utils.convertIpStringToInt(mobileVpnSubnet);
         this.mobileVpnNetmask = Ip4Utils.convertIpStringToInt(mobileVpnNetmask);
         this.squidUid = squidUid;
@@ -163,6 +164,38 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
             ipAddressFilter.getSslEnabledDevicesIps().stream()
                     .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
                     .forEach(ip -> preRouting.rule(autoInputForSource(ip).https().redirectTo(selectTargetIp(ip), proxyHTTPSPort)));
+
+            List<String> sslEnabledDevices = ipAddressFilter.getSslEnabledDevicesIps().stream()
+                    .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
+                    .toList();
+            if (!sslEnabledDevices.isEmpty()) {
+                // no local QUIC traffic to be redirected to the QUIC proxy
+                Rule quicReturn = new Rule(standardInput).http3().returnFromChain();
+                Rule quicReturnVpn = new Rule(mobileVpnInput).http3().returnFromChain();
+                preRouting
+                        .rule(new Rule(quicReturn).destinationIp(NetworkUtils.privateClassC))
+                        .rule(new Rule(quicReturn).destinationIp(NetworkUtils.privateClassB))
+                        .rule(new Rule(quicReturn).destinationIp(NetworkUtils.privateClassA))
+                        .rule(new Rule(quicReturn).destinationIp(NetworkUtils.linkLocal))
+                        .rule(new Rule(quicReturn).destinationIp(fallbackIp))
+                        .rule(new Rule(quicReturnVpn).destinationIp(NetworkUtils.privateClassC))
+                        .rule(new Rule(quicReturnVpn).destinationIp(NetworkUtils.privateClassB))
+                        .rule(new Rule(quicReturnVpn).destinationIp(NetworkUtils.privateClassA))
+                        .rule(new Rule(quicReturnVpn).destinationIp(NetworkUtils.linkLocal))
+                        .rule(new Rule(quicReturnVpn).destinationIp(fallbackIp));
+
+                // Preserve Parental Control priority: leave UDP/443 to the FORWARD drop rule
+                ipAddressFilter.getAccessRestrictedIps().forEach(ip ->
+                        preRouting.rule(autoInputForSource(ip).http3().returnFromChain()));
+
+                // Preserve Tor priority: Tor does not carry UDP/443, so leave it to the FORWARD reject rule
+                ipAddressFilter.getTorDevicesIps().forEach(ip ->
+                        preRouting.rule(autoInputForSource(ip).http3().returnFromChain()));
+
+                //Redirect HTTP/3 (UDP/443) of SSL-enabled devices to the local QUIC proxy
+                sslEnabledDevices.forEach(ip ->
+                        preRouting.rule(autoInputForSource(ip).http3().redirectTo(selectTargetIp(ip), quicProxyPort)));
+            }
         }
 
         // Redirect any ip / non-standard-ports known to host malware to squid for filtering
@@ -300,9 +333,8 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                     .rule(new Rule(dstIp).drop());
         }
 
-        // block HTTP/3 for all SSL enabled devices
-        ipAddressFilter.getSslEnabledDevicesIps().forEach(ip ->
-            forward.rule(new Rule().sourceIp(ip).http3().reject()));
+        // HTTP/3 for SSL-enabled devices is redirected to the local QUIC proxy via NAT.
+        // No HTTP/3-specific FORWARD reject is generated; Tor and Parental Control rules above still apply.
 
         for (OpenVpnClientState client : anonVpnClients) {
             List<String> clientIps = ipAddressFilter.getDevicesIps(client.getDevices());
