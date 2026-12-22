@@ -2669,24 +2669,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.3.1: DoH-/DoT-Blockierung und bessere DNS-Diagnose",
+                "INTRO": "eBlockerOS 4.3.2: Automatische Gerätenamen aus DHCP-Hostnamen",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>DoH/DoT-Schutz:</strong> Firefox-DoH-Canary use-application-dns.net liefert NXDOMAIN, 26 bekannte DoH/DoT-Provider-Domains werden blockiert und DoT/DoQ-Port 853 wird für Clients gesperrt; eBlocker-Secure-DNS-Upstreams bleiben unberührt. DoT-/DoH-Server lassen sich jetzt auch per Hostname eintragen (CoreDNS-Bootstrap).",
-                    "LI_2": "<strong>DNS-Diagnose:</strong> Der Dashboard-Funktionstest erklärt bei rotem DNS-Firewall-Test Cache, Browser-„Sichere DNS“/DoH, DoT/Private DNS und VPN und klappt die Erklärung automatisch auf; die DNS-Statusseite zeigt einen Hinweis.",
-                    "LI_3": "<strong>CoreDNS 0.9-7:</strong> neue Canary-/DoH-Block-Konfiguration; DNSSEC/DoT/DoH und alle 4.3.0-Features bleiben erhalten."
+                    "LI_1": "<strong>Automatische Gerätenamen:</strong> Neue Geräte werden automatisch nach dem DHCP-Hostnamen benannt, den dein Router meldet, und sind so in der Geräteliste leichter zu erkennen.",
+                    "LI_2": "<strong>Schutz für eigene Namen:</strong> Bestehende Geräte mit automatisch erzeugtem Namen (z. B. Gerät (No. 2)) werden auf den DHCP-Hostnamen umbenannt; manuell vergebene Namen bleiben geschützt und werden nie überschrieben.",
+                    "LI_3": "<strong>network-tools 2.4.5:</strong> Die aktualisierten Netzwerk-Tools lesen DHCP-Option-12-Hostnamen aus und übergeben sie an das Backend; alle DNS-Schutz- und Filterfunktionen aus 4.3.1 bleiben erhalten."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.3.1",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.3.2",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.3.1"
+                "TITLE": "eBlockerOS Release 4.3.2"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.3.1",
+            "MENU_LABEL": "Neu in eBlockerOS 4.3.2",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.3.1"
+                "TITLE": "Neues eBlockerOS Release 4.3.2"
             }
         },
         "SSL": {

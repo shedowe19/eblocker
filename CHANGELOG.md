@@ -36,6 +36,14 @@ No unreleased changes.
   UI tests pass (38 files, 503 tests) with a clean `npm run typecheck:vue`;
   `arp_read` and the Debian packages build for amd64 and arm64. Final release
   and image verification details will be recorded separately.
+- **UI release/splash message on eBlockerOS 4.3.2 (2026-12-22):** updated the
+  settings splash screen (card/toolbar/menu, DE/EN), intro and three
+  highlights (automatic device names from DHCP host names for new devices,
+  renaming existing automatically generated names while protecting manual
+  names, and network-tools 2.4.5) plus the controlbar message-center
+  release-notes content and both release-notes links to GitHub release
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.3.2`; UI test
+  expectations updated accordingly.
 
 ## [4.3.1] - 2026-12-21
 
