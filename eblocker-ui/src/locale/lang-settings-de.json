@@ -2728,24 +2728,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.4.0: Neuer HTTPS-Schutz mit Content-/Header-Blocker, experimentellem Media-Werbeblocker und Download-Schutz",
+                "INTRO": "eBlockerOS 4.4.1: Fehlerbehebungen für Twitch-Anmeldung, AutoTrustApp und HTTPS-Download-Schutz",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>HTTPS Content-/Header-Blocker:</strong> Netzwerkweite Blockade von Drittanbieter-Skripten im Standard-Modus und Entfernung von Fingerprinting-Headern (Sec-CH-UA*, Device-Memory, Downlink, ECT, RTT, Save-Data, Viewport-Width, Width); Strikt blockiert zusätzlich Drittanbieter-iframes/XHR/fetch und entfernt Drittanbieter-Cookies. Globaler Schalter (standardmäßig aus), erfordert HTTPS-Unterstützung und eBlocker-Zertifikat.",
-                    "LI_2": "<strong>YouTube-/Twitch- & Same-Domain-Werbeblocker (experimentell):</strong> Optionaler Blocker für bekannte YouTube-/Twitch-Werbe- und Telemetrie-Endpunkte, entfernt Werbefelder aus YouTube-Player-JSON und schreibt markierte Twitch-HLS-Playlists um. Globaler Schalter (standardmäßig aus); Best-Effort und kann Apps/Websites beeinträchtigen. Deckt keine server-seitigen Anzeigen, DRM, gepinnte Apps oder QUIC/HTTP3 ab.",
-                    "LI_3": "<strong>HTTPS-Download- & Inhalts-Schutz:</strong> Standard blockiert eindeutig schädliche EICAR-/Magic-Signaturen, gefährliche PowerShell-EncodedCommand-Muster und verdächtige doppelte/versteckte Dateiendungen, mit optionalem ClamAV. Strikt blockiert zusätzlich riskante ausführbare, Installer- und Skript-Downloads sowie domänenfremde Passwortformulare (Phishing). Globaler Schalter (standardmäßig aus), 8-MiB-Scanlimit; Fehlalarme sind möglich."
+                    "LI_1": "<strong>Twitch-Anmeldung im HTTPS-Content-Blocker:</strong> Enge Ausnahme für die Twitch-KPSDK-Authentifizierung (exakt k.twitchcdn.net, passende KPSDK-Pfad-/Kind-Paare und Twitch-Auth-Referer) in Standard und Strikt; andere Drittanbieter-Inhalte und Arkose-Captcha bleiben blockiert. Header- und Cookie-Regeln bleiben unverändert.",
+                    "LI_2": "<strong>AutoTrustApp bei TLS-Resets:</strong> Wiederholte TLS-Reset-/Syscall-Fehler aus der Squid-Aggregation werden innerhalb des 30-Minuten-Fensters einzeln gezählt und können die betroffene Domain whitelisten; ein einzelner Reset bleibt ausstehend, Guard und Schwellen bleiben unverändert.",
+                    "LI_3": "<strong>Tracking-Link-Schleife und EICAR-Fehlalarm behoben:</strong> Gerenderte HTML-Seiten mit EICAR-Text werden nicht mehr als Download blockiert (HTML-Anhänge und Nicht-HTML-Inhalte werden weiterhin gescannt); die Einmal-Entscheidung „Fortsetzen“ wird jetzt in der Antwortphase respektiert."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.4.0",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.4.1",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.4.0"
+                "TITLE": "eBlockerOS Release 4.4.1"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.4.0",
+            "MENU_LABEL": "Neu in eBlockerOS 4.4.1",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.4.0"
+                "TITLE": "Neues eBlockerOS Release 4.4.1"
             }
         },
         "SSL": {

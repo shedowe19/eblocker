@@ -4,13 +4,87 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.4.0`; the historical `4.3.2`, `4.3.1`, `4.3.0`,
-`4.2.0` and `4.1.2` releases are retained below). The project is licensed under
-EUPL-1.2 (see `LICENSE.md`).
+version (current release `4.4.1`; the historical `4.4.0`, `4.3.2`, `4.3.1`,
+`4.3.0`, `4.2.0` and `4.1.2` releases are retained below). The project is
+licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.4.1] - 2026-12-22
+
+- **Twitch auth KPSDK exemption in the HTTPS content blocker (commits
+  `b16b1265`, `d798f6e6`):** Twitch's WebView auth portal loads its Kasada
+  KPSDK script and follow-up requests from `k.twitchcdn.net`, which the 4.4.0
+  third-party content blocker classified as `SCRIPT`/`XHR_FETCH`/`FRAME` and
+  blocked in `STANDARD`/`STRICT`; the missing `window.KPSDK` broke the passport
+  integrity chain (`5025`). `HttpsShieldRequestProcessor` now skips
+  `transaction.block()` only when `HttpsShieldSupport.isTwitchAuthKpsdkRequest`
+  proves all of: HTTPS target on exactly `k.twitchcdn.net`
+  (default/443 port, no userinfo), raw path
+  `/<uuid>/<uuid>/(p.js|ips.js|mfc|fp|tl)` with kind pairs `SCRIPT`
+  `p.js`/`ips.js`, `XHR_FETCH` `mfc`/`tl`, `FRAME` `fp`, and an HTTPS
+  `Referer` on `m.twitch.tv` or `passport.twitch.tv` either with the full auth
+  path `/wv/auth/login` or `/wv/auth/signup` (query allowed) or the
+  origin-only `/`/empty path without query that Chromium sends for
+  cross-origin subresources; an optional non-`null` `Origin` must be
+  origin-only and match the referrer host. Everything else fails closed,
+  including `www.twitch.tv`, subdomains/suffix/userinfo tricks, other
+  `k.twitchcdn.net` paths/kinds and conflicting origins. Header and cookie
+  rules are unchanged (fingerprinting headers are still removed and `STRICT`
+  still removes third-party cookies/headers); there is no general WebView/UA
+  exemption. **Limits:** Arkose captcha scripts/frames from
+  `api.arkoselabs.com`/`client-api.arkoselabs.com` remain blocked, so a Twitch
+  Arkose challenge can still fail; the exemption is tied to the observed KPSDK
+  path pattern and returns fail-closed if Twitch changes the UUID/file layout
+  (pattern must be maintained with provider changes).
+- **Repeated TLS reset evidence in AutoTrustApp (commit `698eb83e`):**
+  `SquidWarningService` aggregated failures per domain and persisted only
+  `lastOccurrence`, while `AutoTrustAppService.pendingDomains` deduplicated
+  timestamps in a `TreeSet<Instant>`; repeated `CONNECTION_RESET` /
+  `SSL_ERROR_SYSCALL` errors within one polling interval or second therefore
+  collapsed into one occurrence and kept the host pending. `FailedConnection`
+  now carries up to 32 individual `occurrences` (backward-compatible fallback
+  to `[lastOccurrence]` for old Redis entries), `SquidWarningService` appends
+  each polled entry and keeps occurrences in `clearFailedConnections`, and
+  `AutoTrustAppService` uses `Occurrence(instant, duplicateIndex)` tokens for
+  repeated `CONNECTION_RESET`/`SSL_ERROR_SYSCALL` entries only. Existing
+  thresholds and guards are unchanged: 2 occurrences within 30 minutes
+  (`api.` immediate, `www.` 3, certificate errors immediate), device
+  `enabled && sslEnabled`, `tooOld`, `isBlocked`/pattern guard,
+  `SuccessfulSSLDomains`, explicit exclusions and purge behavior. **Limits:**
+  a single TLS reset remains pending until a second reset occurs within the
+  30-minute window; reset/syscall is not definitive certificate-pinning
+  evidence; the global success bloom filter and the disabled built-in Twitch
+  module #76 are unchanged.
+- **Tracking-link loop and EICAR false positive in HTTPS download protection
+  (commit `4d0b92d9`):** the 4.4.0 download protection scanned rendered HTML
+  pages for the EICAR substring, so an antivirus vendor page mentioning
+  `EICAR-STANDARD-ANTIVIRUS-TEST-FILE` was blocked as an infected download;
+  after clicking Continue, `ForwardDecisionProcessor` returned `false` on
+  `PASS` without setting `Decision.PASS`, so the response phase re-blocked the
+  page and generated a new warning UUID each time (tracking-link loop).
+  Rendered HTML responses (HTML Content-Type without
+  `Content-Disposition: attachment`) are now excluded from the EICAR scan
+  while HTML attachments and non-HTML content remain scanned; PE/ELF/Mach-O,
+  PowerShell, ClamAV, extension and phishing checks are unchanged.
+  `ForwardDecisionProcessor` now sets `transaction.setDecision(Decision.PASS)`
+  and continues the pipeline on `PASS`, so filters and response-phase HTTPS
+  shield processors honor the user's one-time approval. **Limits:** rendered
+  HTML containing the actual EICAR test string is no longer scanned as a
+  download (attachments still are); blocked top-level download responses still
+  use the tracking-link `BlockOptions` warning copy (UX follow-up); on
+  separate ICAP RESP MOD transactions (for example plain-HTTP/fallback paths)
+  the transaction decision can still be lost and would need a session-based
+  response approval follow-up.
+- **Tests (4.4.1):** `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn -B
+  -ntp verify` passes with 2889 tests (2808 in `eblocker-icapserver` + 81 in
+  `eblocker-certificate-validator`; 0 failures, 0 errors, 6 pre-existing
+  skipped); UI tests pass (39 files, 513 tests) with a clean `npm run
+  typecheck:vue`; C tests `make -C subprojects/eblocker-network-tools test`
+  pass 12/12; CI helper tests pass (`python3 -m unittest discover -s tests/ci`
+  8 tests, `bash tests/ci/test-release-assets.sh` 5 tests).
 
 ## [4.4.0] - 2026-12-22
 
