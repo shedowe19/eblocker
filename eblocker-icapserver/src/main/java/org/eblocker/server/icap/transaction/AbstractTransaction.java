@@ -294,6 +294,13 @@ public abstract class AbstractTransaction implements Transaction, TransactionIde
         } else if ("document".equalsIgnoreCase(destination)) {
             log.info("Returning one pixel SVG for blocked document {}", url);
             setResponse(getOnePixelImageResponse(url));
+        } else if (destination == null && !isFetchOrXhr) {
+            // Native apps and legacy HTTP clients do not implement the WHATWG Fetch
+            // redirect handling and may fail hard on a 307 to the non-HTTP(S) scheme
+            // about:blank (e.g. Twitch's native IVS OkHttp bridge). Keep the legacy
+            // benign 200 response for requests without browser fetch metadata.
+            log.info("Returning one pixel SVG for blocked native/legacy request {}", url);
+            setResponse(getOnePixelImageResponse(url));
         } else {
             // Per WHATWG Fetch §4.4 step 11, an HTTP 307 redirect to a non-HTTP(S) scheme
             // (about:blank) causes Chromium, Firefox, and Safari/WebKit to immediately abort
