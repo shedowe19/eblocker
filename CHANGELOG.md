@@ -34,8 +34,50 @@ No unreleased changes.
   2686 tests in `eblocker-icapserver` (0 failures, 0 errors, 6 pre-existing
   skipped) and 81 in `eblocker-certificate-validator` (0 failures, 0 errors);
   UI tests pass (38 files, 503 tests) with a clean `npm run typecheck:vue`;
-  `arp_read` and the Debian packages build for amd64 and arm64. Final release
-  and image verification details will be recorded separately.
+  `arp_read` and the Debian packages build for amd64 and arm64.
+- **Final 4.3.2 release, images and verification:** Release `v4.3.2` was
+  published on GitHub (tag `v4.3.2` on `013685ea`; 12 `.deb` assets +
+  `SHA256SUMS`: app/UI/baseconfig/certificate-validator
+  `4.3.2.20261222033311`, `eblocker-lists 3.1.0~daily+20261222033336`,
+  `eblocker-network-tools 2.4.5` amd64/arm64, `eblocker-coredns 0.9-7`,
+  `eblocker-squid`/`-common 7.2-2`) and synchronized into the signed
+  multiarch APT repository (`binary-amd64`/`binary-arm64`, 9 packages each,
+  `gpgv` key `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA and ZeroSSL
+  verified); assets were built locally because GitHub Actions artifact
+  uploads hit the storage quota (`Verify` run `50965371365` tests green
+  including 12/12 C parser tests; `Release packages` run `50965373777`
+  upload failed, Publish skipped). VM images
+  `eblocker-vm-4.3.2.20261222033311-amd64.qcow2` 1,345,847,296 B SHA-256
+  `66973b779d62d5db78f79d814a53843ef5c83926ae31433723d86bf046f755ac`;
+  VDI `eblocker-vm-4.3.2.20261222033311-amd64.vdi` 3,144,716,800 B
+  `4ada3774035da7b05357e9ce251d54e91d628249e51869e6d9f73cb612390fd9`;
+  VMDK `eblocker-vm-4.3.2.20261222033311-amd64.vmdk` 1,312,660,992 B
+  `056346699e293615be306416710f8e898a56c1cc190934fd1c32753c220db52b`.
+  Fresh 4 GB overlay **PASS** (21/21 first boot, 20/20 post-reboot, 0 failed
+  units, 0 OOM; DHCP device naming including Pending/Duplicate/Manual
+  protection and reboot persistence; CoreDNS 0.9-7 NXDOMAIN for canary and
+  all 26 provider domains; IPv4/IPv6 port-853 REJECT rules in INPUT/FORWARD;
+  hostname DoT/DoH with bootstrap resolver live; Secure DNS 12/12 + live;
+  UI 4.3.2 splash/Message-Center; ICAP OPTIONS 300/300; TLS forwarder
+  200/400; filter smoke 15/15; Backup v7; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.2/vm-image-final/REPORT.md`).
+  RPi image `eblocker-rpi-4.3.2.20261222033311-arm64.img.xz` 1,063,147,576 B
+  SHA-256 `50b81aa5747a7abb5f25a764bdc9ae4dadf5a3e83c6971a7179b6c174e2e6c92`;
+  offline/chroot **204/204** OK; Pi 4 updated and verified **62/62** (real
+  external DHCP rename of S26 Ultra `9C:83:06:F4:EB:24` from `Samsung
+  Electronics Co.,Ltd (No. 2)` to `S26-Ultra-von-Dominik`/`nameSource=DHCP`,
+  synthetic DHCP test 5/5, CoreDNS 14/14, Secure DNS 8/8, filter smoke 16/16,
+  ICAP final series < 20 ms, UI/E2E 20 pass/1 skip/0 fail, backup v7; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.2/rpi-final/REPORT.md`). VM 106 updated
+  and verified **50/50** (C `arp_read` synthetic DHCP test, Java
+  Pending/Rename/Manual protection, reboot persistence; evidence
+  `/var/lib/eblocker-vm/evidence/4.3.2/vm106-final/REPORT.md`). Superseded
+  4.3.1 VM images (qcow2/vdi/vmdk + context copy) were removed and 4.2.0 VM
+  images retained; RPi 4.3.1 and 4.2.0 images were retained alongside 4.3.2
+  (`rpi/SHA256SUMS` 2 lines: 4.3.2 + 4.3.1). `artifacts/README.md`,
+  `artifacts/SHA256SUMS`, `docs/VM_IMAGE.md`,
+  `docs/VM_LATEST_BUILD_VERIFICATION.md`, `docs/MONOREPO.md`,
+  `docs/RASPBERRY_PI_IMAGE.md` and `docs/APT_SERVER.md` updated.
 - **UI release/splash message on eBlockerOS 4.3.2 (2026-12-22):** updated the
   settings splash screen (card/toolbar/menu, DE/EN), intro and three
   highlights (automatic device names from DHCP host names for new devices,
