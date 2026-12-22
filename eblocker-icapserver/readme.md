@@ -154,6 +154,49 @@ is missing, invalid or incomplete. Credential-like keys are still redacted in
 the generated docs; see [`docs/SECURITY_AUDIT.md`](../docs/SECURITY_AUDIT.md)
 for remaining hardening items.
 
+### Optional HTTPS download protection scanners
+
+In addition to the built-in signature checks, `HttpsShieldDownloadProtectionResponseProcessor`
+can consult optional external scanners for buffered, non-HTML download
+candidates (only after local checks did not already block the response):
+
+* **ClamAV (local):** `eblocker.httpsShield.clamav.command` or
+  `EBLOCKER_HTTPS_SHIELD_CLAMAV_COMMAND`; otherwise `clamdscan`/`clamscan` on
+  `PATH` is used if present. Timeout 5 s.
+* **VirusTotal API v3 (external, opt-in hash lookup):** queries
+  `GET https://www.virustotal.com/api/v3/files/{sha256}` using the `x-apikey`
+  header and sends only the SHA-256 hash of already buffered candidate content.
+  Files are **never uploaded**; an unknown hash (HTTP 404) is treated as
+  `UNAVAILABLE`, and authentication, quota, HTTP, timeout or parsing errors all
+  fail open (`UNAVAILABLE`) so downloads are not blocked when VirusTotal is
+  unavailable. Any `malicious > 0` result blocks with reason `VirusTotal`.
+
+  Configuration (system property / environment variable, optional path property
+  or default key file):
+  * API key: `eblocker.httpsShield.virustotal.apiKey` /
+    `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_API_KEY` / key file from
+    `eblocker.httpsShield.virustotal.keyFile` or
+    `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_KEY_FILE`, default
+    `/opt/eblocker-icap/keys/virustotal.key` (mode `0600`, trimmed; missing or
+    empty disables the lookup). The key is never logged. If no key is
+    configured, no request is made.
+  * Endpoint (tests/proxies): `eblocker.httpsShield.virustotal.endpoint` or
+    `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_ENDPOINT` (default
+    `https://www.virustotal.com/api/v3/files/`).
+  * Timeout: `eblocker.httpsShield.virustotal.timeoutMs` or
+    `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_TIMEOUT_MS` (default 4000 ms).
+  * Request budget: `eblocker.httpsShield.virustotal.maxRequestsPerMinute` or
+    `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_MAX_REQUESTS_PER_MINUTE` (default 4/min;
+    exceeding the budget returns `UNAVAILABLE` without a request).
+  * In-memory cache: LRU, max 512 entries; `CLEAN`/`INFECTED` cached for 1 h,
+    unknown (404) for 5 min.
+
+  Rendered HTML pages are never sent to VirusTotal; only download candidates
+  (`Content-Disposition: attachment`, dangerous/likely download content types,
+  suspicious file names) within the 8 MiB scan limit are eligible. See
+  [`docs/DATA_FLOW.md`](../docs/DATA_FLOW.md) for the external destination
+  inventory.
+
 ## Logs and diagnostics
 
 * Runtime log config: `/opt/eblocker-icap/conf/icapserver-log4j2.xml`

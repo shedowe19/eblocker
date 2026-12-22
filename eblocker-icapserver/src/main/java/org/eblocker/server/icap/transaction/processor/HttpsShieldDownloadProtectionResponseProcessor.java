@@ -45,7 +45,8 @@ import java.util.regex.Pattern;
  * <ul>
  *     <li>STANDARD: blocks clearly malicious signatures (EICAR, executable
  *     magic in disguised downloads, PowerShell encoded commands, ClamAV if
- *     configured) and dangerous double/hidden extensions. ZIP archives are
+ *     configured, optional VirusTotal hash lookup for download candidates)
+ *     and dangerous double/hidden extensions. ZIP archives are
  *     inspected recursively for malicious entries; encrypted, corrupt or
  *     oversized archives are not blocked in STANDARD.</li>
  *     <li>STRICT: additionally blocks risky executable/installer/script file
@@ -136,21 +137,34 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
     private final FeatureServiceSubscriber featureService;
     private final BaseURLs baseURLs;
     private final HttpsShieldMalwareScanner malwareScanner;
+    private final HttpsShieldMalwareScanner virusTotalScanner;
     private final HttpsShieldZipScanner zipScanner;
     private final int maxScanBytes;
 
     @Inject
     public HttpsShieldDownloadProtectionResponseProcessor(FeatureServiceSubscriber featureService, BaseURLs baseURLs) {
-        this(featureService, baseURLs, new HttpsShieldClamAvScanner(), DEFAULT_MAX_SCAN_BYTES);
+        this(featureService, baseURLs, new HttpsShieldClamAvScanner(),
+                new HttpsShieldVirusTotalScanner(), DEFAULT_MAX_SCAN_BYTES);
     }
 
     HttpsShieldDownloadProtectionResponseProcessor(FeatureServiceSubscriber featureService,
                                                   BaseURLs baseURLs,
                                                   HttpsShieldMalwareScanner malwareScanner,
                                                   int maxScanBytes) {
+        this(featureService, baseURLs, malwareScanner, HttpsShieldVirusTotalScanner.disabled(), maxScanBytes);
+    }
+
+    HttpsShieldDownloadProtectionResponseProcessor(FeatureServiceSubscriber featureService,
+                                                  BaseURLs baseURLs,
+                                                  HttpsShieldMalwareScanner malwareScanner,
+                                                  HttpsShieldMalwareScanner virusTotalScanner,
+                                                  int maxScanBytes) {
         this.featureService = featureService;
         this.baseURLs = baseURLs;
         this.malwareScanner = malwareScanner != null ? malwareScanner : new HttpsShieldClamAvScanner();
+        this.virusTotalScanner = virusTotalScanner != null
+                ? virusTotalScanner
+                : HttpsShieldVirusTotalScanner.disabled();
         this.maxScanBytes = maxScanBytes > 0 ? maxScanBytes : DEFAULT_MAX_SCAN_BYTES;
         this.zipScanner = new HttpsShieldZipScanner(this.malwareScanner, this.maxScanBytes);
     }
@@ -250,6 +264,12 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
                 reason = "cross-domain password form";
             }
         }
+        if (!blocked && contentScannable && downloadCandidate && !renderedHtml) {
+            if (scanVirusTotal(contentBytes) == HttpsShieldMalwareScanner.ScanResult.INFECTED) {
+                blocked = true;
+                reason = "VirusTotal";
+            }
+        }
 
         if (blocked) {
             log.debug("HTTPS shield download protection blocked {} ({})", url, reason);
@@ -257,6 +277,14 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
             return false;
         }
         return true;
+    }
+
+    private HttpsShieldMalwareScanner.ScanResult scanVirusTotal(byte[] contentBytes) {
+        try {
+            return virusTotalScanner.scan(contentBytes);
+        } catch (RuntimeException e) {
+            return HttpsShieldMalwareScanner.ScanResult.UNAVAILABLE;
+        }
     }
 
     private boolean isSubresourceDestination(Transaction transaction) {
