@@ -48,7 +48,10 @@ public class ForwardDecisionProcessor implements TransactionProcessor {
                 return false;
 
             case PASS:
-                return false;
+                // Keep the transaction marked as PASS so response-side processors
+                // (for example HTTPS shield download protection) also honor the user's decision.
+                transaction.setDecision(Decision.PASS);
+                return true;
 
             default:
                 return true;

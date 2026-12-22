@@ -161,6 +161,7 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         String url = transaction.getUrl();
         String contentType = response.headers().get(HttpHeaderNames.CONTENT_TYPE);
         boolean attachment = isAttachment(response);
+        boolean renderedHtml = isHtmlContentType(contentType) && !attachment;
         boolean dangerousContentType = isDangerousContentType(contentType);
         boolean subresource = isSubresourceDestination(transaction);
         List<String> fileNames = collectFileNames(response, url);
@@ -186,7 +187,9 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         boolean blocked = false;
         String reason = null;
         if (contentScannable) {
-            if (containsEicar(contentBytes)) {
+            // Rendered HTML pages may legitimately mention the EICAR test string (for example
+            // antivirus vendor documentation). Only scan them when they are served as a download.
+            if (!renderedHtml && containsEicar(contentBytes)) {
                 blocked = true;
                 reason = "EICAR";
             } else if (hasExecutableMagic(contentBytes)) {

@@ -87,6 +87,45 @@ public class HttpsShieldDownloadProtectionResponseProcessorTest {
     }
 
     @Test
+    public void standardAllowsRenderedHtmlPageMentioningEicarTestName() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        String html = "<!doctype html><html><body><h1>EICAR-Testvirus</h1>"
+                + "<p>Die Meldung „<em>EICAR-STANDARD-ANTIVIRUS-TEST-FILE</em>“ wird ausgegeben.</p>"
+                + "<a href=\"/wp-content/downloads/eicar_com.zip\">Download EICAR-Testvirus</a>"
+                + "</body></html>";
+        Transaction tx = transaction("https://www.ikarussecurity.com/testviren-kostenlos-downloaden/",
+                "text/html; charset=UTF-8", null, html, 200, "document");
+
+        assertTrue(processor.process(tx));
+        verify(tx, never()).block();
+    }
+
+    @Test
+    public void standardAllowsRenderedHtmlPageDisplayingFullEicarTestString() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        Transaction tx = transaction("https://example.com/eicar-explained.html",
+                "text/html; charset=UTF-8", null,
+                "<html><body><pre>" + EICAR + "</pre></body></html>", 200, "document");
+
+        assertTrue(processor.process(tx));
+        verify(tx, never()).block();
+    }
+
+    @Test
+    public void standardBlocksEicarInHtmlAttachment() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        Transaction tx = transaction("https://example.com/download/eicar.html",
+                "text/html; charset=UTF-8", "attachment; filename=\"eicar.html\"",
+                "<html><body>" + EICAR + "</body></html>", 200, "document");
+
+        assertFalse(processor.process(tx));
+        verify(tx).block();
+    }
+
+    @Test
     public void standardBlocksPeElfAndMachOMagicInDisguisedDownloads() {
         when(featureService.getHttpsShieldDownloadProtectionMode())
                 .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
