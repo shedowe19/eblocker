@@ -1,0 +1,233 @@
+package main
+
+import (
+	"net/http"
+	"testing"
+)
+
+func TestPrepareHTTPResponseMapsHeadersAndBody(t *testing.T) {
+	msg := &HTTPResponseMessage{
+		StatusCode: http.StatusOK,
+		Header: http.Header{
+			"Connection":        {"keep-alive, X-Hop"},
+			"X-Hop":             {"drop"},
+			"Keep-Alive":        {"timeout=5"},
+			"Transfer-Encoding": {"chunked"},
+			"Content-Encoding":  {"gzip"},
+			"Content-Length":    {"4"},
+			"Content-Type":      {"text/plain"},
+			"Set-Cookie":        {"a=1", "b=2"},
+		},
+		Body: []byte("body"),
+	}
+	prepared, err := prepareHTTPResponse(http.MethodGet, msg)
+	if err != nil {
+		t.Fatalf("prepareHTTPResponse: %v", err)
+	}
+	if prepared.status != http.StatusOK || !prepared.bodyAllowed || string(prepared.body) != "body" {
+		t.Fatalf("unexpected prepared response: %+v", prepared)
+	}
+	if prepared.headers.Get("Content-Encoding") != "gzip" || prepared.headers.Get("Content-Length") != "4" {
+		t.Fatalf("semantic headers lost: %v", prepared.headers)
+	}
+	if cookies := prepared.headers.Values("Set-Cookie"); len(cookies) != 2 || cookies[0] != "a=1" || cookies[1] != "b=2" {
+		t.Fatalf("Set-Cookie = %v", cookies)
+	}
+	for _, dropped := range []string{"Connection", "X-Hop", "Keep-Alive", "Transfer-Encoding"} {
+		if prepared.headers.Get(dropped) != "" {
+			t.Errorf("hop-by-hop header %q leaked: %v", dropped, prepared.headers)
+		}
+	}
+}
+
+func TestPrepareHTTPResponseValidation(t *testing.T) {
+	cases := []struct {
+		name   string
+		method string
+		msg    *HTTPResponseMessage
+	}{
+		{
+			name:   "nil response",
+			method: http.MethodGet,
+			msg:    nil,
+		},
+		{
+			name:   "status too low",
+			method: http.MethodGet,
+			msg:    &HTTPResponseMessage{StatusCode: 199},
+		},
+		{
+			name:   "status too high",
+			method: http.MethodGet,
+			msg:    &HTTPResponseMessage{StatusCode: 600},
+		},
+		{
+			name:   "content-length mismatch",
+			method: http.MethodGet,
+			msg: &HTTPResponseMessage{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Length": {"5"}},
+				Body:       []byte("abc"),
+			},
+		},
+		{
+			name:   "conflicting content-length",
+			method: http.MethodGet,
+			msg: &HTTPResponseMessage{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Length": {"3", "4"}},
+				Body:       []byte("abc"),
+			},
+		},
+		{
+			name:   "invalid content-length",
+			method: http.MethodGet,
+			msg: &HTTPResponseMessage{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Length": {"-1"}},
+				Body:       []byte("abc"),
+			},
+		},
+		{
+			name:   "invalid header value",
+			method: http.MethodGet,
+			msg: &HTTPResponseMessage{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"X-Bad": {"line1\nline2"}},
+				Body:       []byte("abc"),
+			},
+		},
+		{
+			name:   "204 with body",
+			method: http.MethodGet,
+			msg: &HTTPResponseMessage{
+				StatusCode: http.StatusNoContent,
+				Body:       []byte("x"),
+			},
+		},
+		{
+			name:   "304 with body",
+			method: http.MethodGet,
+			msg: &HTTPResponseMessage{
+				StatusCode: http.StatusNotModified,
+				Body:       []byte("x"),
+			},
+		},
+		{
+			name:   "head with body",
+			method: http.MethodHead,
+			msg: &HTTPResponseMessage{
+				StatusCode: http.StatusOK,
+				Body:       []byte("x"),
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if prepared, err := prepareHTTPResponse(tc.method, tc.msg); err == nil {
+				t.Fatalf("expected error, got prepared %+v", prepared)
+			}
+		})
+	}
+}
+
+func TestPrepareHTTPResponseAllowsHEADAnd204WithPreservedContentLength(t *testing.T) {
+	head, err := prepareHTTPResponse(http.MethodHead, &HTTPResponseMessage{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Length": {"12345"}, "Content-Type": {"video/mp4"}},
+	})
+	if err != nil {
+		t.Fatalf("HEAD prepare: %v", err)
+	}
+	if head.bodyAllowed || head.headers.Get("Content-Length") != "12345" {
+		t.Fatalf("HEAD prepared: %+v", head)
+	}
+	noContent, err := prepareHTTPResponse(http.MethodGet, &HTTPResponseMessage{
+		StatusCode: http.StatusNoContent,
+		Header:     http.Header{"Content-Length": {"0"}},
+	})
+	if err != nil {
+		t.Fatalf("204 prepare: %v", err)
+	}
+	if noContent.bodyAllowed {
+		t.Fatalf("204 should not allow a body: %+v", noContent)
+	}
+}
+
+func TestResolveICAPRequestURL(t *testing.T) {
+	valid := []struct {
+		target   string
+		host     string
+		wantURL  string
+		wantHost string
+	}{
+		{
+			target:   "https://WWW.Example.TEST:443/path?q=1",
+			wantURL:  "https://www.example.test/path?q=1",
+			wantHost: "www.example.test",
+		},
+		{
+			target:   "https://www.example.test",
+			wantURL:  "https://www.example.test/",
+			wantHost: "www.example.test",
+		},
+		{
+			target:   "/origin?q=2",
+			host:     "www.example.test:443",
+			wantURL:  "https://www.example.test/origin?q=2",
+			wantHost: "www.example.test",
+		},
+	}
+	for _, tc := range valid {
+		headers := make(http.Header)
+		if tc.host != "" {
+			headers.Set("Host", tc.host)
+		}
+		u, host, err := resolveICAPRequestURL(tc.target, headers)
+		if err != nil {
+			t.Errorf("resolveICAPRequestURL(%q): %v", tc.target, err)
+			continue
+		}
+		if u.String() != tc.wantURL || host != tc.wantHost {
+			t.Errorf("resolveICAPRequestURL(%q) = %q host=%q, want %q host=%q", tc.target, u, host, tc.wantURL, tc.wantHost)
+		}
+	}
+	invalid := []struct {
+		target string
+		host   string
+	}{
+		{target: "http://www.example.test/"},
+		{target: "https://user:pass@www.example.test/"},
+		{target: "https://127.0.0.1/"},
+		{target: "https://www.example.test:8443/"},
+		{target: "www.example.test/path"},
+		{target: "/path"},
+		{target: "/path", host: "bad_host.example"},
+		{target: ""},
+	}
+	for _, tc := range invalid {
+		headers := make(http.Header)
+		if tc.host != "" {
+			headers.Set("Host", tc.host)
+		}
+		if u, host, err := resolveICAPRequestURL(tc.target, headers); err == nil {
+			t.Errorf("resolveICAPRequestURL(%q, host=%q) = %q %q, expected error", tc.target, tc.host, u, host)
+		}
+	}
+}
+
+func TestDefaultConfigMatchesDocumentedContract(t *testing.T) {
+	cfg := DefaultConfig()
+	if cfg.ListenAddr != ":3140" {
+		t.Fatalf("ListenAddr = %q", cfg.ListenAddr)
+	}
+	if cfg.ICAPAddr != "127.0.0.1:1344" {
+		t.Fatalf("ICAPAddr = %q", cfg.ICAPAddr)
+	}
+	if cfg.CACertPath != "/opt/eblocker-icap/keys/ssl/eblocker.cert" || cfg.CAKeyPath != "/opt/eblocker-icap/keys/ssl/eblocker.key" {
+		t.Fatalf("CA defaults = %q %q", cfg.CACertPath, cfg.CAKeyPath)
+	}
+	if cfg.UpstreamInsecure || !cfg.EnableRESPMOD || cfg.MaxICAPBody != 16<<20 {
+		t.Fatalf("unexpected defaults: %+v", cfg)
+	}
+}
