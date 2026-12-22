@@ -84,7 +84,7 @@ Environment:
   EBLOCKER_APT_LAN_CA           Local CA certificate trusted for the final APT IP
                                 (default: tools/vm/eblocker-apt-lan-ca.crt)
   EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default:
-                                empty = any version matching ^4.3.2.<timestamp>$)
+                                empty = any version matching ^4.4.0.<timestamp>$)
   EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
   EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
 EOF
@@ -487,7 +487,7 @@ fi
 EOS
 
 VERSION="$(vm_ssh "dpkg-query -W -f='\${Version}' eblocker-icapserver" | tr -d '\r\n')"
-[[ "$VERSION" =~ ^4\.3\.2\.[0-9]{14}$ ]] || die "unexpected eblocker-icapserver version: $VERSION"
+[[ "$VERSION" =~ ^4\.4\.0\.[0-9]{14}$ ]] || die "unexpected eblocker-icapserver version: $VERSION"
 if [[ -n "$EXPECTED_VERSION" && "$VERSION" != "$EXPECTED_VERSION" ]]; then
     die "version mismatch: installed $VERSION, expected $EXPECTED_VERSION"
 fi

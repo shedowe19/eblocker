@@ -87,9 +87,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.3.2` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.4.0` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.3.2` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.4.0` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -125,9 +125,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `binary-arm64`, 9 packages each, app version `4.3.2.20261222033311`;
   `gpgv` key `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL
   verified).
-* **Project version:** `4.3.2` (application POMs, `eblocker-ui/package.json`/
+* **Project version:** `4.4.0` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
-  `eblocker-icapserver:4.3.2`); latest published release is `4.3.2`.
+  `eblocker-icapserver:4.4.0`); latest published release is `4.3.2`.
 * **Packages (final build `4.3.2.20261222033311`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.3.2.20261222033311` (`all`;
@@ -229,7 +229,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.3.2; publishes to local APT by default)
+#    including eblocker-icapserver 4.4.0; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)
