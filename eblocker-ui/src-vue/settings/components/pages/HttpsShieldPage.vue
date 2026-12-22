@@ -35,10 +35,29 @@ const MODES: ModeOption[] = [
 ];
 
 const mode = ref<HttpsShieldMode>('OFF');
+const mediaAdblockEnabled = ref(false);
 const sslEnabled = ref(true);
 const loading = ref(true);
 const saving = ref(false);
+const savingMediaAdblock = ref(false);
 let lastSavedMode: HttpsShieldMode = 'OFF';
+let lastSavedMediaAdblockEnabled = false;
+
+function saveMediaAdblock(): void {
+    const requestedEnabled = mediaAdblockEnabled.value;
+    savingMediaAdblock.value = true;
+    ctx.httpsShield.setMediaAdblockEnabled(requestedEnabled).then((savedEnabled) => {
+        mediaAdblockEnabled.value = savedEnabled;
+        lastSavedMediaAdblockEnabled = savedEnabled;
+        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.SAVED');
+    }).catch((error) => {
+        ctx.logger.error('Error saving HTTPS shield media adblock setting', error);
+        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.ERROR_SAVE', error);
+        mediaAdblockEnabled.value = lastSavedMediaAdblockEnabled;
+    }).finally(() => {
+        savingMediaAdblock.value = false;
+    });
+}
 
 function saveMode(): void {
     const requestedMode = mode.value;
@@ -59,12 +78,15 @@ function saveMode(): void {
 onMounted(async () => {
     loading.value = true;
     try {
-        const [loadedMode, sslStatusResponse] = await Promise.all([
+        const [loadedMode, loadedMediaAdblock, sslStatusResponse] = await Promise.all([
             ctx.httpsShield.getContentBlockerMode().catch(() => 'OFF' as HttpsShieldMode),
+            ctx.httpsShield.getMediaAdblockEnabled().catch(() => false),
             ctx.ssl.getStatus().catch(() => undefined)
         ]);
         mode.value = loadedMode;
         lastSavedMode = loadedMode;
+        mediaAdblockEnabled.value = loadedMediaAdblock;
+        lastSavedMediaAdblockEnabled = loadedMediaAdblock;
         if (sslStatusResponse !== undefined) {
             sslEnabled.value = sslStatusResponse.data === true;
         }
@@ -104,6 +126,21 @@ onMounted(async () => {
                 </span>
             </label>
             <p class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.CONTENT_BLOCKER.WARNING') }}</p>
+        </div>
+        <div class="config-frame settings-https-shield-media-adblock">
+            <h4>{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.TITLE') }}</h4>
+            <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.DESCRIPTION') }}</p>
+            <p class="settings-muted">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.EXPERIMENTAL_NOTE') }}</p>
+            <label class="settings-switch-row">
+                <input
+                    v-model="mediaAdblockEnabled"
+                    type="checkbox"
+                    :disabled="loading || savingMediaAdblock"
+                    @change="saveMediaAdblock"
+                >
+                <span>{{ i18n.t(mediaAdblockEnabled ? 'ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.ENABLED' : 'ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.DISABLED') }}</span>
+            </label>
+            <p class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.MEDIA_ADBLOCK.WARNING') }}</p>
         </div>
     </div>
 </template>

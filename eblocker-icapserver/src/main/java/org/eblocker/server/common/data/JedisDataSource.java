@@ -85,6 +85,7 @@ public class JedisDataSource implements DataSource {
     private static final String KEY_AUTO_ENABLE_NEW_DEVICES = "autoEnableNewDevices";
     private static final String KEY_COMPRESSION_MODE = "compression_mode";
     static final String KEY_HTTPS_SHIELD_MODE = "https_shield_mode";
+    static final String KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED = "https_shield_media_adblock_enabled";
     private static final String VALUE_FALSE = "false";
     private static final String VALUE_TRUE = "true";
     private static final String KEY_MESSAGE_SHOW_INFO = "messageShowInfo";
@@ -1222,6 +1223,21 @@ public class JedisDataSource implements DataSource {
     public void setHttpsShieldMode(HttpsShieldMode mode) {
         try (Jedis jedis = pool.getResource()) {
             jedis.set(KEY_HTTPS_SHIELD_MODE, (mode != null ? mode : HttpsShieldMode.OFF).name());
+        }
+    }
+
+    @Override
+    public boolean getHttpsShieldMediaAdblockEnabled() {
+        try (Jedis jedis = pool.getResource()) {
+            String state = jedis.get(KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED);
+            return VALUE_TRUE.equals(state);
+        }
+    }
+
+    @Override
+    public void setHttpsShieldMediaAdblockEnabled(boolean enabled) {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.set(KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED, enabled ? VALUE_TRUE : VALUE_FALSE);
         }
     }
 

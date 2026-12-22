@@ -172,4 +172,23 @@ public class FeatureServiceTest {
         assertEquals(HttpsShieldMode.STRICT, featureServicePublisher.getHttpsShieldMode());
     }
 
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void test_httpsShieldMediaAdblockDefaultsToDisabledAndReloadsOnPublish() throws InterruptedException {
+        when(dataSource.getHttpsShieldMediaAdblockEnabled()).thenReturn(false);
+
+        FeatureServiceSubscriber featureServiceSubscriber = new FeatureServiceSubscriber(dataSource, pubSubService, executorService);
+        Thread.sleep(100);
+        assertTrue(!featureServiceSubscriber.getHttpsShieldMediaAdblockEnabled());
+
+        when(dataSource.getHttpsShieldMediaAdblockEnabled()).thenReturn(true);
+        FeatureServicePublisher featureServicePublisher = new FeatureServicePublisher(dataSource, pubSubService);
+        featureServicePublisher.setHttpsShieldMediaAdblockEnabled(true);
+        Thread.sleep(100);
+
+        verify(dataSource).setHttpsShieldMediaAdblockEnabled(true);
+        assertTrue(featureServiceSubscriber.getHttpsShieldMediaAdblockEnabled());
+        assertTrue(featureServicePublisher.getHttpsShieldMediaAdblockEnabled());
+    }
+
 }

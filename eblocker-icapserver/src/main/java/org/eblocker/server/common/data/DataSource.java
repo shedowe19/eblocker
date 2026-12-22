@@ -339,6 +339,17 @@ public interface DataSource {
      */
     void setHttpsShieldMode(HttpsShieldMode mode);
 
+    /**
+     * Returns whether the experimental YouTube/Twitch and same-domain media ad blocker is enabled.
+     * Defaults to false when unset.
+     */
+    boolean getHttpsShieldMediaAdblockEnabled();
+
+    /**
+     * Enables or disables the experimental YouTube/Twitch and same-domain media ad blocker.
+     */
+    void setHttpsShieldMediaAdblockEnabled(boolean enabled);
+
     boolean getSslRecordErrors();
 
     void setSslRecordErrors(boolean recordSslErrors);

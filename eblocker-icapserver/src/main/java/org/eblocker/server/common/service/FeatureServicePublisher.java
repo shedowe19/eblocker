@@ -91,6 +91,16 @@ public class FeatureServicePublisher implements FeatureService {
         triggerReload();
     }
 
+    @Override
+    public boolean getHttpsShieldMediaAdblockEnabled() {
+        return dataSource.getHttpsShieldMediaAdblockEnabled();
+    }
+
+    public void setHttpsShieldMediaAdblockEnabled(boolean enabled) {
+        dataSource.setHttpsShieldMediaAdblockEnabled(enabled);
+        triggerReload();
+    }
+
     private void triggerReload() {
         pubSubService.publish(Channels.FEATURES_IN, FeatureServiceMessage.RELOAD.name());
     }

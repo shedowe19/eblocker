@@ -82,4 +82,26 @@ public class FeatureControllerImpl implements FeatureController {
         featureService.setHttpsShieldMode(mode);
         return Map.of("mode", mode.name());
     }
+
+    @Override
+    public Map<String, Boolean> getHttpsShieldMediaAdblock(Request request, Response response) {
+        return Map.of("enabled", featureService.getHttpsShieldMediaAdblockEnabled());
+    }
+
+    @Override
+    public Map<String, Boolean> setHttpsShieldMediaAdblock(Request request, Response response) {
+        Map<?, ?> body;
+        try {
+            body = request.getBodyAs(Map.class);
+        } catch (RuntimeException e) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield media adblock setting");
+        }
+        Object rawEnabled = body != null ? body.get("enabled") : null;
+        if (!(rawEnabled instanceof Boolean)) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException("invalid HTTPS shield media adblock setting");
+        }
+        boolean enabled = (Boolean) rawEnabled;
+        featureService.setHttpsShieldMediaAdblockEnabled(enabled);
+        return Map.of("enabled", enabled);
+    }
 }

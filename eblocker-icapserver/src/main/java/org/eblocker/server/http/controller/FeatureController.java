@@ -30,4 +30,8 @@ public interface FeatureController {
     Map<String, String> getHttpsShieldContentBlockerMode(Request request, Response response);
 
     Map<String, String> setHttpsShieldContentBlockerMode(Request request, Response response);
+
+    Map<String, Boolean> getHttpsShieldMediaAdblock(Request request, Response response);
+
+    Map<String, Boolean> setHttpsShieldMediaAdblock(Request request, Response response);
 }

@@ -33,6 +33,8 @@ import org.eblocker.server.icap.transaction.processor.EBlockerFilterProcessor;
 import org.eblocker.server.icap.transaction.processor.FinalizeProcessor;
 import org.eblocker.server.icap.transaction.processor.ForwardDecisionProcessor;
 import org.eblocker.server.icap.transaction.processor.HtmlInjectionProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldMediaAdblockRequestProcessor;
+import org.eblocker.server.icap.transaction.processor.HttpsShieldMediaAdblockResponseProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldRequestProcessor;
 import org.eblocker.server.icap.transaction.processor.HttpsShieldResponseProcessor;
 import org.eblocker.server.icap.transaction.processor.IgnoreEBlockerProcessor;
@@ -89,7 +91,8 @@ public class TransactionProcessorsModule extends AbstractModule {
                                                            UserAgentSpoofProcessor userAgentSpoofProcessor,
                                                            SuccessfulSSLDetector successfulSSLDetector,
                                                            CaptivePortalCheckProcessor captivePortalCheckProcessor,
-                                                           HttpsShieldRequestProcessor httpsShieldRequestProcessor) {
+                                                           HttpsShieldRequestProcessor httpsShieldRequestProcessor,
+                                                           HttpsShieldMediaAdblockRequestProcessor httpsShieldMediaAdblockRequestProcessor) {
         return Arrays.asList(
                 successfulSSLDetector,
                 sessionProcessor,
@@ -112,6 +115,7 @@ public class TransactionProcessorsModule extends AbstractModule {
                 removeTrackingParametersProcessor,
                 setDntHeaderProcessor,
                 httpsShieldRequestProcessor,
+                httpsShieldMediaAdblockRequestProcessor,
                 upstreamTlsForwarderProcessor,
                 finalizeProcessor
         );
@@ -138,7 +142,8 @@ public class TransactionProcessorsModule extends AbstractModule {
                                                             ContentFilterProcessor contentFilterProcessor,
                                                             SuccessfulSSLDetector successfulSSLDetector,
                                                             CaptivePortalCheckProcessor captivePortalCheckProcessor,
-                                                            HttpsShieldResponseProcessor httpsShieldResponseProcessor) {
+                                                            HttpsShieldResponseProcessor httpsShieldResponseProcessor,
+                                                            HttpsShieldMediaAdblockResponseProcessor httpsShieldMediaAdblockResponseProcessor) {
         return Arrays.asList(
                 successfulSSLDetector,
                 sessionProcessor,
@@ -151,6 +156,7 @@ public class TransactionProcessorsModule extends AbstractModule {
                 contentSecurityPoliciesProcessor,
                 captivePortalCheckProcessor,
                 decompressProcessor,
+                httpsShieldMediaAdblockResponseProcessor,
                 webRTCBlocker,
                 setInjectionsProcessor,
                 insertToolbarProcessor,

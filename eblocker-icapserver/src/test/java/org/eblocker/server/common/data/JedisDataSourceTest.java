@@ -239,4 +239,22 @@ public class JedisDataSourceTest {
         Mockito.when(jedis.get(JedisDataSource.KEY_HTTPS_SHIELD_MODE)).thenReturn("UNKNOWN");
         assertEquals(HttpsShieldMode.OFF, dataSource.getHttpsShieldMode());
     }
+
+    @Test
+    public void testHttpsShieldMediaAdblockDefaultsToDisabled() {
+        Mockito.when(jedis.get(JedisDataSource.KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED)).thenReturn(null);
+        assertFalse(dataSource.getHttpsShieldMediaAdblockEnabled());
+    }
+
+    @Test
+    public void testHttpsShieldMediaAdblockReadsAndWritesState() {
+        Mockito.when(jedis.get(JedisDataSource.KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED)).thenReturn("true");
+        assertTrue(dataSource.getHttpsShieldMediaAdblockEnabled());
+
+        dataSource.setHttpsShieldMediaAdblockEnabled(true);
+        Mockito.verify(jedis).set(JedisDataSource.KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED, "true");
+
+        dataSource.setHttpsShieldMediaAdblockEnabled(false);
+        Mockito.verify(jedis).set(JedisDataSource.KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED, "false");
+    }
 }

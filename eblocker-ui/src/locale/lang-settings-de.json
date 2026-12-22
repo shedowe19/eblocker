@@ -2053,6 +2053,14 @@
                     }
                 }
             },
+            "MEDIA_ADBLOCK": {
+                "TITLE": "YouTube/Twitch- & Same-Domain-Werbeblocker (experimentell)",
+                "DESCRIPTION": "Best-effort-Blockade bekannter YouTube-/Twitch-Werbe- und Telemetrie-Endpunkte, Entfernen von Werbefeldern aus YouTube-Player-JSON und Umschreiben markierter Twitch-HLS-Playlists. Kein Ersatz für die bestehenden Filterlisten (EasyList/EasyPrivacy, Cookie-/uBO-/AdGuard-Listen) und keine Garantie, alle Werbeanzeigen zu entfernen (z. B. server-seitiges Stitching, DRM oder gepinnte Apps).",
+                "EXPERIMENTAL_NOTE": "Experimentell: Für HTTPS-Verbindungen sind HTTPS-Unterstützung und eBlocker-Zertifikat nötig; kann YouTube-/Twitch-Apps oder Websites beeinträchtigen.",
+                "ENABLED": "Experimenteller YouTube-/Twitch-Werbeblocker aktiviert",
+                "DISABLED": "Experimenteller YouTube-/Twitch-Werbeblocker deaktiviert",
+                "WARNING": "Kann zu Wiedergabefehlern oder fehlerhaften Apps/Websites führen. Bei Problemen deaktivieren."
+            },
             "NOTIFICATION": {
                 "SAVED": "Einstellung für HTTPS-Schutz gespeichert.",
                 "ERROR_SAVE": "Einstellung für HTTPS-Schutz konnte nicht gespeichert werden."

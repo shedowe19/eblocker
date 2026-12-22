@@ -82,6 +82,7 @@ public class BlockersBackupProvider extends BackupProvider {
         backup.setHttpReferrerRemovingState(featureService.getHTTPRefererRemovingState());
         backup.setWebRtcBlockingState(featureService.getWebRTCBlockingState());
         backup.setHttpsShieldMode(featureService.getHttpsShieldMode());
+        backup.setHttpsShieldMediaAdblockEnabled(featureService.getHttpsShieldMediaAdblockEnabled());
 
         return backup;
     }
@@ -129,6 +130,9 @@ public class BlockersBackupProvider extends BackupProvider {
         if (backup.getHttpsShieldMode() != null) {
             // Older backups do not contain this setting; keep the current mode in that case.
             featureService.setHttpsShieldMode(backup.getHttpsShieldMode());
+        }
+        if (backup.getHttpsShieldMediaAdblockEnabled() != null) {
+            featureService.setHttpsShieldMediaAdblockEnabled(backup.getHttpsShieldMediaAdblockEnabled());
         }
     }
 

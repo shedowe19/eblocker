@@ -20,6 +20,7 @@ import SettingsApp from '../settings/App.vue';
 import { AdminApiClient } from '../settings/services/AdminApi';
 import {
     HTTPS_SHIELD_CONTENT_BLOCKER_PATH,
+    HTTPS_SHIELD_MEDIA_ADBLOCK_PATH,
     HttpsShieldService,
     normalizeHttpsShieldMode
 } from '../settings/services/httpsShield';
@@ -174,7 +175,72 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(text).toContain('HTTP-Referrers, Do-Not-Track');
         expect(text).toContain('eBlocker-Zertifikat');
         expect(text).toContain('Das Blockieren von Drittanbieter-Ressourcen kann Websites oder Apps beeinträchtigen');
+        expect(text).toContain('YouTube/Twitch- & Same-Domain-Werbeblocker (experimentell)');
+        expect(text).toContain('EasyList/EasyPrivacy');
+        expect(text).toContain('Experimenteller YouTube-/Twitch-Werbeblocker');
         expect(wrapper!.findAll('.settings-tab').map((tab) => tab.text())).toContain('HTTPS-Schutz');
+    });
+
+    it('loads and saves the experimental media adblock toggle with experimental, HTTPS and filter-list notes', async () => {
+        const mock = await start({}, {
+            'GET /api/adminconsole/https-shield/media-adblock': { body: { enabled: true } }
+        });
+
+        const card = wrapper!.find('.settings-https-shield-media-adblock');
+        expect(card.exists()).toBe(true);
+        const checkbox = card.find('input[type="checkbox"]');
+        expect((checkbox.element as HTMLInputElement).checked).toBe(true);
+        const text = card.text();
+        expect(text).toContain('YouTube/Twitch & same-domain ad blocking (experimental)');
+        expect(text).toContain('Best-effort blocking of known YouTube/Twitch ad and telemetry endpoints');
+        expect(text).toContain('Does not replace the existing filter lists');
+        expect(text).toContain('EasyList/EasyPrivacy, Cookie/uBO/AdGuard lists');
+        expect(text).toContain('requires HTTPS support and the eBlocker certificate');
+        expect(text).toContain('May cause playback errors or broken apps/websites');
+        expect(text).toContain('Experimental YouTube/Twitch ad blocking enabled');
+        expect(mock.count('GET', HTTPS_SHIELD_MEDIA_ADBLOCK_PATH)).toBe(1);
+
+        await checkbox.setValue(false);
+        await settleSettings();
+
+        const puts = mock.find('PUT', HTTPS_SHIELD_MEDIA_ADBLOCK_PATH);
+        expect(puts).toHaveLength(1);
+        expect(puts[0].body).toEqual({ enabled: false });
+        expect((card.find('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+        expect(card.text()).toContain('Experimental YouTube/Twitch ad blocking disabled');
+
+        await card.find('input[type="checkbox"]').setValue(true);
+        await settleSettings();
+
+        const allPuts = mock.find('PUT', HTTPS_SHIELD_MEDIA_ADBLOCK_PATH);
+        expect(allPuts).toHaveLength(2);
+        expect(allPuts[1].body).toEqual({ enabled: true });
+        expect((card.find('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('reverts the media adblock toggle when saving fails', async () => {
+        const base = makeSettingsRoutes();
+        setLocation('/settings/#!/https/shield');
+        const mock = createMockFetch({
+            ...base,
+            'PUT /api/adminconsole/https-shield/media-adblock': { status: 500, body: 'failed' }
+        }, (request) => {
+            if (request.url.endsWith(HTTPS_SHIELD_MEDIA_ADBLOCK_PATH)) {
+                return { body: { enabled: false } };
+            }
+            return { body: {} };
+        });
+        vi.stubGlobal('fetch', mock.fetchFn);
+        wrapper = mount(SettingsApp);
+        await settleSettings();
+
+        const checkbox = wrapper!.find('.settings-https-shield-media-adblock input[type="checkbox"]');
+        expect((checkbox.element as HTMLInputElement).checked).toBe(false);
+        await checkbox.setValue(true);
+        await settleSettings();
+
+        expect(mock.find('PUT', HTTPS_SHIELD_MEDIA_ADBLOCK_PATH)).toHaveLength(1);
+        expect((wrapper!.find('.settings-https-shield-media-adblock input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
     });
 
     it('normalizes service responses and sends the mode in the documented shape', async () => {
@@ -185,7 +251,9 @@ describe('Settings Vue app - HTTPS shield page', () => {
         const logger = makeLogger();
         const mock = createMockFetch({
             'GET /api/adminconsole/https-shield/content-blocker': { body: { mode: 'STANDARD' } },
-            'PUT /api/adminconsole/https-shield/content-blocker': (request) => ({ body: request.body })
+            'PUT /api/adminconsole/https-shield/content-blocker': (request) => ({ body: request.body }),
+            'GET /api/adminconsole/https-shield/media-adblock': { body: { enabled: true } },
+            'PUT /api/adminconsole/https-shield/media-adblock': (request) => ({ body: request.body })
         });
         const api = new AdminApiClient(() => 'jwt', mock.fetchFn);
         const service = new HttpsShieldService(api, logger);
@@ -193,11 +261,16 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(await service.getContentBlockerMode()).toBe('STANDARD');
         expect(await service.setContentBlockerMode('STRICT')).toBe('STRICT');
         expect(mock.find('PUT', HTTPS_SHIELD_CONTENT_BLOCKER_PATH)[0].body).toEqual({ mode: 'STRICT' });
+        expect(await service.getMediaAdblockEnabled()).toBe(true);
+        expect(await service.setMediaAdblockEnabled(false)).toBe(false);
+        expect(mock.find('PUT', HTTPS_SHIELD_MEDIA_ADBLOCK_PATH)[0].body).toEqual({ enabled: false });
 
         const failingMock = createMockFetch({}, { status: 500, body: 'failed' });
         const failingService = new HttpsShieldService(new AdminApiClient(() => 'jwt', failingMock.fetchFn), logger);
         await expect(failingService.getContentBlockerMode()).rejects.toBeInstanceOf(Error);
         await expect(failingService.setContentBlockerMode('OFF')).rejects.toBeInstanceOf(Error);
+        await expect(failingService.getMediaAdblockEnabled()).rejects.toBeInstanceOf(Error);
+        await expect(failingService.setMediaAdblockEnabled(true)).rejects.toBeInstanceOf(Error);
         expect(logger.error).toHaveBeenCalled();
     });
 });

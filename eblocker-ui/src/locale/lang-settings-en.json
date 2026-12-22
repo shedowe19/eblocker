@@ -2053,6 +2053,14 @@
                     }
                 }
             },
+            "MEDIA_ADBLOCK" : {
+                "TITLE" : "YouTube/Twitch & same-domain ad blocking (experimental)",
+                "DESCRIPTION" : "Best-effort blocking of known YouTube/Twitch ad and telemetry endpoints, removal of ad fields from YouTube player JSON and rewriting of marked Twitch HLS playlists. Does not replace the existing filter lists (EasyList/EasyPrivacy, Cookie/uBO/AdGuard lists) and cannot reliably remove all ads (e.g. server-side stitching, DRM or pinned apps).",
+                "EXPERIMENTAL_NOTE" : "Experimental: requires HTTPS support and the eBlocker certificate to affect HTTPS connections; can break YouTube/Twitch apps or websites.",
+                "ENABLED" : "Experimental YouTube/Twitch ad blocking enabled",
+                "DISABLED" : "Experimental YouTube/Twitch ad blocking disabled",
+                "WARNING" : "May cause playback errors or broken apps/websites. Disable if problems occur."
+            },
             "NOTIFICATION" : {
                 "SAVED" : "HTTPS shield setting saved.",
                 "ERROR_SAVE" : "Could not save HTTPS shield setting."

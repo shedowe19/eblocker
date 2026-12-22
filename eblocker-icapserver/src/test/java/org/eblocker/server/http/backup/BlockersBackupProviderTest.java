@@ -64,6 +64,7 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
 
         Mockito.when(exportFeatureService.getDntHeaderState()).thenReturn(true);
         Mockito.when(exportFeatureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
+        Mockito.when(exportFeatureService.getHttpsShieldMediaAdblockEnabled()).thenReturn(true);
     }
 
     // In production code, BlockerService.getBlockers() fills the cache. Here we must do it "manually":
@@ -82,6 +83,7 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.verify(importBlockerService).deleteBlocker(1007);
         Mockito.verify(importFeatureService).setDntHeaderState(true);
         Mockito.verify(importFeatureService).setHttpsShieldMode(HttpsShieldMode.STRICT);
+        Mockito.verify(importFeatureService).setHttpsShieldMediaAdblockEnabled(true);
     }
 
     private Blocker blockerWithNameOf(Blocker blocker) {

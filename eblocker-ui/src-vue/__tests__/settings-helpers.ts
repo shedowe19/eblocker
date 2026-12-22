@@ -320,6 +320,8 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
         'PUT /api/adminconsole/webrtc': { body: {} },
         'GET /api/adminconsole/https-shield/content-blocker': { body: { mode: 'OFF' } },
         'PUT /api/adminconsole/https-shield/content-blocker': (request) => ({ body: request.body }),
+        'GET /api/adminconsole/https-shield/media-adblock': { body: { enabled: false } },
+        'PUT /api/adminconsole/https-shield/media-adblock': (request) => ({ body: request.body }),
         'GET /api/blockers/': { body: [] },
         'GET /api/adminconsole/filterlists': { body: [] },
         'GET /api/adminconsole/filterlists/meta': { body: {} },
@@ -532,6 +534,9 @@ export function settingsFallback(request: { method: string; url: string }): Mock
     }
     if (path === '/api/adminconsole/https-shield/content-blocker') {
         return { body: { mode: 'OFF' } };
+    }
+    if (path === '/api/adminconsole/https-shield/media-adblock') {
+        return { body: { enabled: false } };
     }
     if (path === '/api/configbackup/mountedPartition') {
         return { body: null };

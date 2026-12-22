@@ -117,4 +117,36 @@ public class FeatureControllerImplTest {
 
         verify(featureService, never()).setHttpsShieldMode(Mockito.any());
     }
+
+    @Test
+    public void getHttpsShieldMediaAdblockReturnsPersistedState() {
+        when(featureService.getHttpsShieldMediaAdblockEnabled()).thenReturn(true);
+
+        Map<String, Boolean> result = controller.getHttpsShieldMediaAdblock(Mockito.mock(Request.class), response);
+
+        assertEquals(Map.of("enabled", true), result);
+    }
+
+    @Test
+    public void setHttpsShieldMediaAdblockPersistsBoolean() {
+        Request enable = ControllerTestUtils.createRequest(
+                "{\"enabled\":true}", HttpMethod.PUT, "/api/adminconsole/https-shield/media-adblock");
+        assertEquals(Map.of("enabled", true), controller.setHttpsShieldMediaAdblock(enable, response));
+        verify(featureService).setHttpsShieldMediaAdblockEnabled(true);
+
+        Request disable = ControllerTestUtils.createRequest(
+                "{\"enabled\":false}", HttpMethod.PUT, "/api/adminconsole/https-shield/media-adblock");
+        assertEquals(Map.of("enabled", false), controller.setHttpsShieldMediaAdblock(disable, response));
+        verify(featureService).setHttpsShieldMediaAdblockEnabled(false);
+    }
+
+    @Test
+    public void setHttpsShieldMediaAdblockRejectsInvalidValuesWithBadRequest() {
+        for (String body : new String[]{ "{}", "{\"enabled\":\"true\"}", "{\"enabled\":1}", "not-json" }) {
+            Request request = ControllerTestUtils.createRequest(
+                    body, HttpMethod.PUT, "/api/adminconsole/https-shield/media-adblock");
+            assertThrows(BadRequestException.class, () -> controller.setHttpsShieldMediaAdblock(request, response));
+        }
+        verify(featureService, never()).setHttpsShieldMediaAdblockEnabled(Mockito.anyBoolean());
+    }
 }

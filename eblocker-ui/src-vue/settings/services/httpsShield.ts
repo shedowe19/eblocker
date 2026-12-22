@@ -22,6 +22,7 @@ export const HTTPS_SHIELD_MODES = ['OFF', 'STANDARD', 'STRICT'] as const;
 export type HttpsShieldMode = (typeof HTTPS_SHIELD_MODES)[number];
 
 export const HTTPS_SHIELD_CONTENT_BLOCKER_PATH = '/api/adminconsole/https-shield/content-blocker';
+export const HTTPS_SHIELD_MEDIA_ADBLOCK_PATH = '/api/adminconsole/https-shield/media-adblock';
 
 export function normalizeHttpsShieldMode(value: unknown): HttpsShieldMode {
     if (typeof value === 'string') {
@@ -58,6 +59,28 @@ export class HttpsShieldService {
             })
             .catch((error) => {
                 this.logger.error('Error saving HTTPS shield content blocker mode', error);
+                throw error;
+            });
+    }
+
+    getMediaAdblockEnabled(): Promise<boolean> {
+        return this.api.get<{ enabled?: boolean }>(HTTPS_SHIELD_MEDIA_ADBLOCK_PATH).then((response) => {
+            return response.data ? response.data.enabled === true : false;
+        }).catch((error) => {
+            this.logger.error('Error loading HTTPS shield media adblock setting', error);
+            throw error;
+        });
+    }
+
+    setMediaAdblockEnabled(enabled: boolean): Promise<boolean> {
+        return this.api.put<{ enabled?: boolean }>(HTTPS_SHIELD_MEDIA_ADBLOCK_PATH, { enabled: enabled === true })
+            .then((response) => {
+                return response.data && typeof response.data.enabled === 'boolean'
+                    ? response.data.enabled
+                    : enabled === true;
+            })
+            .catch((error) => {
+                this.logger.error('Error saving HTTPS shield media adblock setting', error);
                 throw error;
             });
     }

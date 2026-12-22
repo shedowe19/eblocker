@@ -52,6 +52,7 @@ public class FeatureServiceSubscriber implements FeatureService {
     private boolean dntHeaderState;
     private CompressionMode compressionMode;
     private HttpsShieldMode httpsShieldMode = HttpsShieldMode.OFF;
+    private boolean httpsShieldMediaAdblockEnabled;
 
     private class FeatureServiceSubscriberRunner implements Runnable {
         @Override
@@ -106,6 +107,7 @@ public class FeatureServiceSubscriber implements FeatureService {
         compressionMode = dataSource.getCompressionMode();
         HttpsShieldMode loadedHttpsShieldMode = dataSource.getHttpsShieldMode();
         httpsShieldMode = loadedHttpsShieldMode != null ? loadedHttpsShieldMode : HttpsShieldMode.OFF;
+        httpsShieldMediaAdblockEnabled = dataSource.getHttpsShieldMediaAdblockEnabled();
 
         // notify listeners
         listeners.forEach(FeatureServiceListener::onReload);
@@ -139,6 +141,11 @@ public class FeatureServiceSubscriber implements FeatureService {
     @Override
     public HttpsShieldMode getHttpsShieldMode() {
         return httpsShieldMode;
+    }
+
+    @Override
+    public boolean getHttpsShieldMediaAdblockEnabled() {
+        return httpsShieldMediaAdblockEnabled;
     }
 
     /**

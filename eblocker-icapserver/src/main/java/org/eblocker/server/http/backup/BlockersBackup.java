@@ -34,6 +34,7 @@ public class BlockersBackup {
     private boolean webRtcBlockingState;
     private CompressionMode compressionMode;
     private HttpsShieldMode httpsShieldMode;
+    private Boolean httpsShieldMediaAdblockEnabled;
 
     public List<Blocker> getBlockers() {
         return blockers;
@@ -97,5 +98,13 @@ public class BlockersBackup {
 
     public void setHttpsShieldMode(HttpsShieldMode httpsShieldMode) {
         this.httpsShieldMode = httpsShieldMode;
+    }
+
+    public Boolean getHttpsShieldMediaAdblockEnabled() {
+        return httpsShieldMediaAdblockEnabled;
+    }
+
+    public void setHttpsShieldMediaAdblockEnabled(Boolean httpsShieldMediaAdblockEnabled) {
+        this.httpsShieldMediaAdblockEnabled = httpsShieldMediaAdblockEnabled;
     }
 }

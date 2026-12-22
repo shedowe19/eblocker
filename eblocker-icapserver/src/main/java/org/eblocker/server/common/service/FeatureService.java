@@ -35,4 +35,6 @@ public interface FeatureService {
     CompressionMode getCompressionMode();
 
     HttpsShieldMode getHttpsShieldMode();
+
+    boolean getHttpsShieldMediaAdblockEnabled();
 }
