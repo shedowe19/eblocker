@@ -60,45 +60,50 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(dashboardDeKeys).toEqual(dashboardEnKeys);
     });
 
-    it('publishes matching 4.4.1 splash and message-center release-notes metadata', () => {
-        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.4.1';
+    it('publishes matching 4.5.0 splash and message-center release-notes metadata', () => {
+        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.5.0';
         const enSplash = (enSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         const deSplash = (deSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         for (const splash of [enSplash, deSplash]) {
-            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.4.1');
-            expect(splash.CARD.INTRO).toContain('4.4.1');
+            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.5.0');
+            expect(splash.CARD.INTRO).toContain('4.5.0');
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
             expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toMatch(/Twitch/);
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toMatch(/KPSDK/);
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('QUIC/HTTP3-MITM');
+            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('3140');
             expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('AutoTrustApp');
-            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('TLS');
+            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('macssl');
+            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('3132');
             expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('EICAR');
-            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('HTML');
+            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('ZIP');
+            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('VirusTotal');
+            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('Twitch');
         }
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('k.twitchcdn.net');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Arkose captcha remain blocked');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('30-minute window');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('single reset remains pending');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('HTML attachments and non-HTML content');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Continue decision');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('k.twitchcdn.net');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Arkose-Captcha bleiben blockiert');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('30-Minuten-Fensters');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('einzelner Reset bleibt ausstehend');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('HTML-Anhänge und Nicht-HTML-Inhalte');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Fortsetzen');
-        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.4.1');
-        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.4.1');
-        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.4.1');
-        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.4.1');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('UDP/443');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('dynamic eBlocker CA leaf certificates');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('falls back to the upstream');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('temporary privacy-address gap');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('ACLs/splices and INPUT protection');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('recursively inside ZIP archives');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('without uploading files');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('200 dummy response instead of 307 about:blank');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('UDP-Port 3140');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('dynamische eBlocker-CA-Zertifikate');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Upstream zurück');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('temporären Privacy-Adressen');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('ACLs/Splices und INPUT-Schutz');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('rekursiv in ZIP-Archiven');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('ohne Dateien hochzuladen');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('200-Dummy-Antwort statt 307 about:blank');
+        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.5.0');
+        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.5.0');
+        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.5.0');
+        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.5.0');
         const enMessages = (sharedEn as any).SHARED.MESSAGES;
         const deMessages = (sharedDe as any).SHARED.MESSAGES;
         for (const messages of [enMessages, deMessages]) {
-            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('4.4.1');
+            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('4.5.0');
             expect(messages.MESSAGE_RELEASE_NOTES_URL).toBe(releaseUrl);
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
         }

@@ -2728,24 +2728,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.4.1: Bug fixes for Twitch login, AutoTrustApp and HTTPS download protection",
+                "INTRO" : "eBlockerOS 4.5.0: QUIC/HTTP3-MITM, IPv6/MAC firewall fix with Squid macssl and expanded download protection",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Twitch login in the HTTPS content blocker:</strong> Narrow exemption for Twitch KPSDK authentication (exact k.twitchcdn.net, matching KPSDK path/kind pairs and Twitch auth referrer) in Standard and Strict; other third-party content and Arkose captcha remain blocked. Header and cookie rules are unchanged.",
-                    "LI_2": "<strong>AutoTrustApp for TLS resets:</strong> Repeated TLS reset/syscall errors in Squid aggregation are counted individually within the 30-minute window and can whitelist the affected domain; a single reset remains pending, guards and thresholds are unchanged.",
-                    "LI_3": "<strong>Tracking-link loop and EICAR false positive fixed:</strong> Rendered HTML pages containing EICAR text are no longer blocked as downloads (HTML attachments and non-HTML content are still scanned); the one-time Continue decision is now honored in the response phase."
+                    "LI_1": "<strong>QUIC/HTTP3-MITM for UDP/443:</strong> HTTPS-enabled devices are redirected via NAT to the local HTTP/3 proxy on UDP port 3140 instead of being rejected; it issues dynamic eBlocker CA leaf certificates, filters through ICAP and falls back to the upstream on errors.",
+                    "LI_2": "<strong>IPv6 and Windows PC fix with Squid macssl port 3132:</strong> IPv6 firewall rules now match device MACs and close the temporary privacy-address gap; IPv6 HTTPS bumping uses the dedicated Squid port 3132 (name=macssl) with ACLs/splices and INPUT protection, while IPv4/IP fallback stays on port 3130.",
+                    "LI_3": "<strong>ZIP inspection, optional VirusTotal and Twitch fix:</strong> Downloads are scanned recursively inside ZIP archives with in-memory limits; optionally, SHA-256 hashes of download candidates are checked via VirusTotal API v3 without uploading files; native/legacy blocked requests now get a 200 dummy response instead of 307 about:blank, preventing Twitch stream crashes."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "Release Notes",
-                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.4.1",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.5.0",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.4.1"
+                "TITLE" : "eBlockerOS Release 4.5.0"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.4.1",
+            "MENU_LABEL" : "New in eBlockerOS 4.5.0",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.4.1"
+                "TITLE" : "eBlockerOS Release 4.5.0"
             }
         },
         "SSL" : {

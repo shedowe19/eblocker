@@ -4,13 +4,150 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.4.1`; the historical `4.4.0`, `4.3.2`, `4.3.1`,
-`4.3.0`, `4.2.0` and `4.1.2` releases are retained below). The project is
-licensed under EUPL-1.2 (see `LICENSE.md`).
+version (current release `4.5.0`; the historical `4.4.1`, `4.4.0`, `4.3.2`,
+`4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are retained below). The
+project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.5.0] - 2026-12-22
+
+- **QUIC/HTTP3-MITM proxy for UDP/443 (commits `b7e6ecc8`, `1fba05fe`,
+  merged in `a8bac85d`):** HTTP/3 traffic from SSL-enabled devices previously
+  bypassed TLS bumping (4.4.1 rejected UDP/443, so browsers/Apps fell back to
+  TCP/443 only if they honored the reject). The new Go daemon
+  `eblocker-quic-proxy` (`eblocker-quic-proxy/`, HTTP/3 server on UDP `:3140`,
+  dual-stack, `quic.proxy.port=3140`) terminates QUIC with dynamic leaf
+  certificates issued from the eBlocker CA (SNI-bound, short-lived, cached,
+  validated CA/key pair and atomic reload), sends REQMOD (and optional
+  `-resmod=true` RESPMOD) to ICAP `127.0.0.1:1344` with `X-Client-IP`, and
+  falls back to the TLS upstream only when ICAP returns 204; ICAP errors fail
+  closed with `502`. IPv4/IPv6 firewall NAT redirects UDP/443 of SSL-enabled
+  devices to local port `3140` instead of the previous FORWARD reject;
+  disabled devices, local/private traffic, parental-control and Tor priorities
+  remain intact, and non-SSL devices are unchanged. Packaging adds the
+  dispatcher, static `amd64`/`arm64` binaries, hardened
+  `eblocker-quic-proxy.service` (after `icapserver`, `GOMEMLIMIT=128MiB`,
+  memory caps), postinst/prerm/postrm lifecycle, diagnostics/factory-reset,
+  Maven/CI/build integration and VM/RPi image verification. **Limits/Risks:**
+  HTTP/3 only via SNI (connections without SNI are rejected); ECH is rejected
+  (no inner SNI inspection); no WebTransport (QUIC datagrams disabled), no
+  WebSocket/CONNECT/Upgrade over HTTP/3 (405/400) and no 0-RTT
+  (`Allow0RTT=false`); ICAP 204 fallback is intentionally unfiltered (streaming,
+  large bodies, disabled processors, excluded/local targets); request bodies
+  are capped by `-max-icap-body` (default 16 MiB, larger uploads get 413);
+  ICAP session/device mapping remains IP-based and the first request of a
+  brand-new IPv6 temporary address can still race NDP learning; live
+  verification used local test servers/clients, not real public QUIC sites.
+- **MAC-based IPv6 firewall rules and Squid `macssl` port 3132 (commits
+  `fd18cf17`, `1407052f`):** modern Windows/Android clients use rotating IPv6
+  privacy/temporary addresses that eBlocker only learns after NDP; until then
+  no per-IP IPv6 rule matched and TCP/UDP 443 traffic was forwarded unfiltered
+  (Windows PC YouTube/HTTPS bypass). The IPv6 firewall now installs MAC-based
+  rules before per-IP rules for enabled/SSL-enabled LAN devices (IPv4 rules
+  unchanged; disabled MACs and Tor/parental-control priorities remain in
+  place), redirecting TCP/443 and UDP/443 for untracked temporary addresses.
+  Squid's `squid.ssl.template` gains a dedicated `https_port 3132 name=macssl`
+  with matching ACLs/splices, `proxyHTTPSMacPort=3132` and an INPUT-3132
+  protection rule so MAC-redirected IPv6 HTTPS is bumped on the dedicated
+  port while IPv4/IP fallback stays on `3130`. **Limits/Risks:** ICAP
+  session/device mapping stays IP-based, so the very first request from a new
+  IPv6 temporary address before eBlocker learns it can still race/fail open
+  (ICAP-session-IP race); the MAC rules protect the firewall path only.
+  VM106 has link-local IPv6 only, so IPv6 MAC rules were verified via live
+  `ip6tables`/unit tests/fixtures rather than an end-to-end IPv6 internet
+  test.
+- **Recursive ZIP archive inspection in HTTPS download protection (commit
+  `a41e6f35`):** the existing raw EICAR scan missed deflated and nested ZIP
+  entries (and stored ZIP fixtures could slip through depending on the
+  transport path). The new `HttpsShieldZipScanner` inspects ZIP archives
+  in-memory (`java.util.zip.ZipInputStream`, no disk extraction/Zip-Slip) by
+  magic/Content-Type/`.zip` filename, recursively up to 3 archive levels,
+  and checks EICAR, PE/ELF/Mach-O magic, PowerShell encoded commands, optional
+  ClamAV (raw scan plus up to 32 entry scans), double/hidden extensions in
+  STANDARD/STRICT and simple dangerous extensions only in STRICT. Resource
+  limits: 512 entries per archive, 8 MiB per entry and total decompressed
+  budget (`maxScanBytes`), 100:1 compression ratio with a 64 KiB floor, and
+  EOCD truncation checks. Encrypted/corrupt/limit-exceeded archives fail open
+  in STANDARD and are blocked (`encrypted archive` / `corrupt or unsupported
+  archive` / `archive scan limit exceeded`) in STRICT; OOXML/ODF/EPUB and
+  rendered HTML pages are deliberately not treated as ZIP archives.
+  **Limits/Risks:** only ZIP is inspected recursively (RAR/7z/TAR/GZIP keep
+  raw/name/ClamAV checks); responses over the 8 MiB scan limit are not
+  archive-scanned; STANDARD's fail-open policy can hide malware in
+  corrupt/encrypted/oversized archives; only the first 32 archive entries are
+  additionally scanned by ClamAV; malformed archives are rejected in STRICT
+  by design.
+- **Optional VirusTotal hash lookup (commit `bb852b7d`):** download protection
+  can additionally query VirusTotal API v3
+  (`GET https://www.virustotal.com/api/v3/files/{sha256}`) for buffered,
+  non-HTML download candidates after local checks did not already block.
+  Only the SHA-256 hash is sent; files are **never uploaded**. The feature is
+  opt-in: without an API key (property
+  `eblocker.httpsShield.virustotal.apiKey`, environment
+  `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_API_KEY`, or key file
+  `eblocker.httpsShield.virustotal.keyFile` /
+  `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_KEY_FILE`, default
+  `/opt/eblocker-icap/keys/virustotal.key`, recommended mode `0600`) no
+  request is made; the key is never logged. Defaults: timeout 4000 ms
+  (capped 30 s), request budget 4/minute (sliding window), in-memory LRU
+  cache of 512 entries (`CLEAN`/`INFECTED` 1 h, unknown/404 5 min); any
+  auth/quota/HTTP/timeout/network/parse error fails open as `UNAVAILABLE`;
+  only `malicious > 0` blocks with reason `VirusTotal`. Rendered HTML,
+  OFF/excluded transactions, oversized responses and locally blocked
+  downloads are never sent; UI DE/EN and docs/configuration reference are
+  updated. **Limits/Risks:** no API key is provisioned on devices/images by
+  this release; unknown hashes remain `UNAVAILABLE` (no upload by design);
+  `suspicious` counts do not block; cache/rate budget are per-process and
+  not persisted; when enabled VirusTotal sees eBlocker's IP, request timing
+  and the downloaded content hash; the live API test is opt-in and skipped in
+  normal unit runs (no real API calls without a key).
+- **Twitch stream crash fix for native clients (commit `9717bce8`):** native
+  Twitch IVS clients (Android `libplayercore.so` via OkHttp) crashed with an
+  NPE when eBlocker answered a blocked request (for example
+  `player.stats.live-video.net`) with `307 Location: about:blank`; the
+  redirect parser cannot handle the non-HTTP `about:blank` URL. In
+  `AbstractTransaction.block()`, browser requests with `Sec-Fetch-Dest` or
+  `X-Requested-With: XMLHttpRequest` keep the previous responses (307
+  `about:blank` for subresources/fetch/HEAD, empty frame/CSS/1-pixel-SVG
+  responses), while requests without fetch metadata now receive the previous
+  harmless `200 OK` 1-pixel-SVG dummy response instead of 307. The blocked
+  request stays blocked; filter decisions, HTTPS Shield, media adblock and
+  certificate handling are unchanged. **Limits/Risks:** native/legacy clients
+  that artificially send `Sec-Fetch-Dest` or `X-Requested-With` still receive
+  the 307 path; the analytics request remains blocked (dummy response);
+  live Twitch app verification on a device after deployment remains a
+  follow-up, and the separate Twitch HLS stitched-ad rewriter behavior is
+  unchanged (not the crash cause).
+- **Configuration, version and build fixes:** `quic.proxy.port=3140` and
+  `proxyHTTPSMacPort=3132` bring the generated configuration reference to
+  **423 keys** (`docs/configuration-reference.md`, `eblocker-icapserver` and
+  docs updated). Project/POM/UI/lists metadata is bumped to `4.5.0`
+  (external versions network-tools `2.4.5`, CoreDNS `0.9-7`, Squid `7.2-2`
+  unchanged). `tools/vm/build-vm-image.sh` no longer hard-codes the stale
+  `^4.4.0` version guard: it derives the accepted
+  `^<project-version>.[0-9]{14}$` pattern from `eblocker-parent/pom.xml`
+  (currently `^4.5.0.[0-9]{14}$`) and reports the expected pattern on
+  mismatch; `tools/rpi/build-rpi-image.sh` already used the generic
+  `^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]{14}$` pattern. Historical 4.4.1/4.4.0/4.3.x
+  release records and artifacts are preserved.
+- **Verification (4.5.0):** pre-release combined candidate live verification on
+  VM106: **20/20 PASS** (QUIC/HTTP3-MITM 14/14 including filter block, media
+  adblock, dynamic CA leaf and `X-Client-IP`; ZIP live 9/9; clean restore to
+  4.4.1). Local release-build verification: `make -C eblocker-quic-proxy test
+  && make all` green (47 test functions / 100 test events, static amd64/arm64
+  binaries); `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 mvn -B -ntp clean
+  verify` green with **2940 Java tests** (2859 `eblocker-icapserver` + 81
+  `eblocker-certificate-validator`; 0 failures, 0 errors, 7 skipped including
+  the opt-in live VirusTotal test; no live VirusTotal calls without key);
+  `npm run test:vue` green (39 files, **513 tests**) and
+  `npm run typecheck:vue` clean; `make -C subprojects/eblocker-network-tools
+  test` green (12/12); CI helper tests green (`python3 -m unittest discover
+  -s tests/ci` 8 tests, `bash tests/ci/test-release-assets.sh` 5 tests);
+  `python3 tests/ci/test_summarize_test_reports.py` green; `git diff --check`
+  clean.
 
 ## [4.4.1] - 2026-12-22
 
