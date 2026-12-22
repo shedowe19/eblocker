@@ -329,6 +329,22 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>copy-resources-quic-proxy</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/package/bin</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.build.directory}/quic-proxy</directory>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>copy-resources-scripts</id>
                         <phase>package</phase>
                         <goals>
@@ -676,6 +692,21 @@
                             <arguments>
                                 <argument>all</argument>
                                 <argument>OUT_DIR=${project.build.directory}/tls-forwarder</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>build-quic-proxy</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration combine.self="override">
+                            <executable>make</executable>
+                            <workingDirectory>${project.basedir}/../eblocker-quic-proxy</workingDirectory>
+                            <arguments>
+                                <argument>all</argument>
+                                <argument>OUT_DIR=${project.build.directory}/quic-proxy</argument>
                             </arguments>
                         </configuration>
                     </execution>

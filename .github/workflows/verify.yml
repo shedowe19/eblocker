@@ -51,9 +51,13 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
+          # Both eblocker-tls-forwarder/go.mod and eblocker-quic-proxy/go.mod
+          # require Go 1.26.0; setup-go reads one go-version-file and caches
+          # both modules' go.sum files.
           go-version-file: eblocker-tls-forwarder/go.mod
           cache-dependency-path: |
             eblocker-tls-forwarder/go.sum
+            eblocker-quic-proxy/go.sum
             subprojects/eblocker-coredns/go.sum
 
       - name: Test DHCP option parser (C)
@@ -76,6 +80,17 @@ jobs:
           status=0
           go test ./... 2>&1 | tee /tmp/ci-reports/go-eblocker-tls-forwarder.log || status=$?
           printf '%s\n' "$status" > /tmp/ci-reports/go-eblocker-tls-forwarder.exit
+          exit "$status"
+
+      - name: Test eblocker-quic-proxy (Go)
+        working-directory: eblocker-quic-proxy
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          status=0
+          go test ./... 2>&1 | tee /tmp/ci-reports/go-eblocker-quic-proxy.log || status=$?
+          printf '%s\n' "$status" > /tmp/ci-reports/go-eblocker-quic-proxy.exit
           exit "$status"
 
       - name: Test eblocker-coredns (Go)
@@ -105,7 +120,7 @@ jobs:
           printf '%s\n' "$status" > /tmp/ci-reports/mvn-verify.exit
           exit "$status"
 
-      - name: Verify eblocker-icapserver package contains TLS forwarder
+      - name: Verify eblocker-icapserver package contains TLS forwarder and QUIC proxy
         shell: bash
         run: |
           set -euo pipefail
@@ -115,7 +130,11 @@ jobs:
             opt/eblocker-icap/bin/eblocker-tls-forwarder \
             opt/eblocker-icap/bin/eblocker-tls-forwarder-amd64 \
             opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64 \
-            lib/systemd/system/eblocker-tls-forwarder.service; do
+            lib/systemd/system/eblocker-tls-forwarder.service \
+            opt/eblocker-icap/bin/eblocker-quic-proxy \
+            opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
+            opt/eblocker-icap/bin/eblocker-quic-proxy-arm64 \
+            lib/systemd/system/eblocker-quic-proxy.service; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
 

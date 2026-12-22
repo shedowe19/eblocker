@@ -74,6 +74,7 @@ reset_network_interfaces
 apt-get clean
 
 # Stopping services...
+systemctl stop eblocker-quic-proxy
 systemctl stop icapserver
 systemctl stop eblocker-tls-forwarder
 systemctl stop arpread

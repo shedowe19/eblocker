@@ -27,6 +27,8 @@ settings.xml
 # monorepo additions: keep evidence logs/screenshots, ignore large binaries
 eblocker-tls-forwarder/build/
 eblocker-tls-forwarder/eblocker-tls-forwarder
+eblocker-quic-proxy/build/
+eblocker-quic-proxy/eblocker-quic-proxy
 *.qcow2
 *.vdi
 *.vmdk

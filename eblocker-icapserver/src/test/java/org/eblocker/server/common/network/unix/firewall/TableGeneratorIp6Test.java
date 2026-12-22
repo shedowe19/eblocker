@@ -50,16 +50,27 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
     private final String anonVpnOnlyIp4DeviceId = "anonVpnIp4OnlyDeviceId";
     private final String anonVpnWithIp6Gateway = "2000:23::1";
 
+    private final String enabledMac = "02:00:00:00:00:01";
+    private final String sslEnabledMac = "02:00:00:00:00:02";
+    private final String torClientMac = "02:00:00:00:00:03";
+    private final String malwareMac = "02:00:00:00:00:04";
+    private final String disabledMac = "02:25:60:00:00:10";
+    private final String untrackedTemporaryIp = "2a00:1111::dead:beef";
+
     private final String malwareIp6SetName = "malware6";
     @BeforeEach
     public void setUp() {
-        generator = new TableGeneratorIp6(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, localDnsPort, malwareIp6SetName, torPort, torDnsPort, torMark);
+        generator = new TableGeneratorIp6(standardInterface, mobileVpnInterface, httpPort, httpsPort, proxyPort, proxyHTTPSPort, quicProxyPort, proxyHTTPSMacPort, localDnsPort, malwareIp6SetName, torPort, torDnsPort, torMark);
 
         deviceIpFilter = Mockito.mock(IpAddressFilter.class);
         Mockito.when(deviceIpFilter.getEnabledDevicesIps()).thenReturn(List.of(enabledDevice, sslEnabledDevice, torClientDevice));
+        Mockito.when(deviceIpFilter.getEnabledDevicesMacs()).thenReturn(List.of(enabledMac, sslEnabledMac, torClientMac));
         Mockito.when(deviceIpFilter.getDisabledDevicesIps()).thenReturn(List.of(disabledDevice));
-        Mockito.when(deviceIpFilter.getDisabledDevicesMacs()).thenReturn(List.of("02:25:60:00:00:10"));
+        Mockito.when(deviceIpFilter.getDisabledDevicesMacs()).thenReturn(List.of(disabledMac));
         Mockito.when(deviceIpFilter.getSslEnabledDevicesIps()).thenReturn(List.of(sslEnabledDevice, torClientDevice));
+        Mockito.when(deviceIpFilter.getSslEnabledDevicesMacs()).thenReturn(List.of(sslEnabledMac, torClientMac));
+        Mockito.when(deviceIpFilter.getMalwareDevicesMacs()).thenReturn(List.of(malwareMac));
+        Mockito.when(deviceIpFilter.getTorDevicesMacs()).thenReturn(List.of(torClientMac));
         Mockito.when(deviceIpFilter.getDevicesIps(Set.of(anonVpnWithIp6DeviceId))).thenReturn(List.of(anonVpnWithIp6Device, anonVpnWithIp6DeviceLocal));
         Mockito.when(deviceIpFilter.getDevicesIps(Set.of(anonVpnOnlyIp4DeviceId))).thenReturn(List.of(anonVpnOnlyIp4Device, anonVpnOnlyIp4DeviceLocal));
         Mockito.when(deviceIpFilter.getTorDevicesIps()).thenReturn(List.of(torClientDevice, torClientDeviceLocal));
@@ -78,13 +89,201 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
 
     @Test
     public void testFilterForward() {
-        // HTTP/3 is blocked only for SSL enabled devices
-        Assertions.assertEquals(Action.reject(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
+        filterForward.setInput(standardInterface);
+
+        // HTTP/3 from SSL-enabled devices (IP and MAC) is redirected to the QUIC proxy in NAT;
+        // FORWARD must not reject it
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
         Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(enabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(untrackedTemporaryIp, externalHost, 443, sslEnabledMac));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(untrackedTemporaryIp, externalHost, 443, enabledMac));
 
         // HTTPS via TCP is not blocked:
         Assertions.assertEquals(Action.returnFromChain(), filterForward.tcpPacket(sslEnabledDevice, externalHost, 443));
         Assertions.assertEquals(Action.returnFromChain(), filterForward.tcpPacket(enabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.tcpPacket(untrackedTemporaryIp, externalHost, 443, sslEnabledMac));
+    }
+
+    @Test
+    public void testSslEnabledMacRulesApplyToUntrackedTemporaryIpv6Address() {
+        generator.setDnsEnabled(true);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        // A new/rotating RFC 8981 temporary address is not in any IP list yet, but its MAC is known.
+        // MAC-based HTTPS redirects go to the dedicated MAC-bump port, not the IP sslclients port.
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyHTTPSMacPort),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 443, sslEnabledMac));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyHTTPSMacPort),
+                natPre.tcpPacket(sslEnabledDevice, externalHost, 443, sslEnabledMac));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyHTTPSPort),
+                natPre.tcpPacket(sslEnabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, quicProxyPort),
+                natPre.udpPacket(untrackedTemporaryIp, externalHost, 443, sslEnabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket(untrackedTemporaryIp, externalHost, 443, sslEnabledMac));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyPort),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 80, sslEnabledMac));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort),
+                natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, sslEnabledMac));
+
+        Assertions.assertTrue(natTable.chain("local-redirects").getRules().stream()
+                .map(Rule::toString)
+                .anyMatch(rule -> rule.contains("-i eth0 -m mac --mac-source " + sslEnabledMac)
+                        && rule.contains("--dport 443") && rule.contains("-j DNAT")
+                        && rule.contains("[" + eBlockerIp + "]:" + proxyHTTPSMacPort)));
+        Assertions.assertTrue(natTable.chain("local-redirects").getRules().stream()
+                .map(Rule::toString)
+                .anyMatch(rule -> rule.contains("-i eth0 -m mac --mac-source " + sslEnabledMac)
+                        && rule.contains("-p udp -m udp --dport 443") && rule.contains("-j DNAT")
+                        && rule.contains("[" + eBlockerIp + "]:" + quicProxyPort)));
+        Assertions.assertTrue(filterTable.chain("FORWARD").getRules().stream()
+                .map(Rule::toString)
+                .noneMatch(rule -> rule.contains("-i eth0 -m mac --mac-source " + sslEnabledMac)
+                        && rule.contains("--dport 443") && rule.contains("-j REJECT")));
+        // MAC rules must precede IP rules, so a known IP with its MAC uses the MAC-bump port.
+        List<String> localRedirectRules = natTable.chain("local-redirects").getRulesAsStrings();
+        int firstMacHttps = -1;
+        int firstIpFallbackHttps = -1;
+        int firstMacQuic = -1;
+        int firstIpFallbackQuic = -1;
+        for (int i = 0; i < localRedirectRules.size(); i++) {
+            String rule = localRedirectRules.get(i);
+            if (rule.contains("--mac-source " + sslEnabledMac) && rule.contains("-p tcp -m tcp --dport 443") && rule.contains("-j DNAT")) {
+                firstMacHttps = firstMacHttps == -1 ? i : firstMacHttps;
+            }
+            if (rule.contains("-s " + sslEnabledDevice) && rule.contains("-p tcp -m tcp --dport 443") && rule.contains("-j DNAT")) {
+                firstIpFallbackHttps = firstIpFallbackHttps == -1 ? i : firstIpFallbackHttps;
+            }
+            if (rule.contains("--mac-source " + sslEnabledMac) && rule.contains("-p udp -m udp --dport 443") && rule.contains("-j DNAT")) {
+                firstMacQuic = firstMacQuic == -1 ? i : firstMacQuic;
+            }
+            if (rule.contains("-s " + sslEnabledDevice) && rule.contains("-p udp -m udp --dport 443") && rule.contains("-j DNAT")) {
+                firstIpFallbackQuic = firstIpFallbackQuic == -1 ? i : firstIpFallbackQuic;
+            }
+        }
+        Assertions.assertTrue(firstMacHttps >= 0, "MAC-based HTTPS DNAT rule must exist");
+        Assertions.assertTrue(firstIpFallbackHttps >= 0, "IP-based fallback HTTPS DNAT rule must exist");
+        Assertions.assertTrue(firstMacHttps < firstIpFallbackHttps, "MAC-based HTTPS rule must precede IP-based fallback");
+        Assertions.assertTrue(firstMacQuic >= 0, "MAC-based HTTP/3 DNAT rule must exist");
+        Assertions.assertTrue(firstIpFallbackQuic >= 0, "IP-based fallback HTTP/3 DNAT rule must exist");
+        Assertions.assertTrue(firstMacQuic < firstIpFallbackQuic, "MAC-based HTTP/3 rule must precede IP-based fallback");
+    }
+
+    @Test
+    public void testMacSslPortInputOnlyAcceptsSslEnabledMacs() {
+        createTablesAndSimulators(generator);
+        filterInput.setInput(standardInterface);
+
+        Assertions.assertEquals(Action.accept(),
+                filterInput.tcpPacket(untrackedTemporaryIp, eBlockerIp, proxyHTTPSMacPort, sslEnabledMac));
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedTemporaryIp, eBlockerIp, proxyHTTPSMacPort, enabledMac));
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedTemporaryIp, eBlockerIp, proxyHTTPSMacPort, disabledMac));
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedTemporaryIp, eBlockerIp, proxyHTTPSMacPort, "02:aa:bb:cc:dd:ee"));
+        filterInput.setInput("lo");
+        Assertions.assertEquals(Action.rejectWithTcpReset(),
+                filterInput.tcpPacket(untrackedTemporaryIp, eBlockerIp, proxyHTTPSMacPort, sslEnabledMac));
+        filterInput.setInput(standardInterface);
+        // Other local ports remain unaffected.
+        Assertions.assertEquals(Action.returnFromChain(),
+                filterInput.tcpPacket(untrackedTemporaryIp, eBlockerIp, proxyHTTPSPort, sslEnabledMac));
+    }
+
+    @Test
+    public void testNonSslEnabledMacOnlyGetsHttpAndDnsForUntrackedTemporaryIpv6Address() {
+        generator.setDnsEnabled(true);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyPort),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 80, enabledMac));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort),
+                natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, enabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 443, enabledMac));
+        Assertions.assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket(untrackedTemporaryIp, externalHost, 443, enabledMac));
+    }
+
+    @Test
+    public void testDisabledAndUnknownMacsAreNotRedirectedForUntrackedTemporaryIpv6Address() {
+        generator.setDnsEnabled(true);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        for (String mac : List.of(disabledMac, "02:aa:bb:cc:dd:ee")) {
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.tcpPacket(untrackedTemporaryIp, externalHost, 80, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.tcpPacket(untrackedTemporaryIp, externalHost, 443, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.udpPacket(untrackedTemporaryIp, externalHost, 443, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    filterForward.udpPacket(untrackedTemporaryIp, externalHost, 443, mac));
+        }
+    }
+
+    @Test
+    public void testTorMacRulesCoverUntrackedTemporaryIpv6Address() {
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, torPort),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 1234, torClientMac));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, torDnsPort),
+                natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, torClientMac));
+        Assertions.assertEquals(Action.reject(),
+                filterForward.udpPacket(untrackedTemporaryIp, externalHost, 1234, torClientMac));
+        Assertions.assertEquals(Action.reject(),
+                filterForward.tcpPacket(untrackedTemporaryIp, externalHost, 1234, torClientMac));
+
+        // Tor MAC priority must win over the SSL MAC QUIC DNAT; FORWARD Tor reject remains.
+        Assertions.assertEquals(Action.returnFromChain(),
+                natPre.udpPacket(untrackedTemporaryIp, externalHost, 443, torClientMac));
+        Assertions.assertEquals(Action.reject(),
+                filterForward.udpPacket(untrackedTemporaryIp, externalHost, 443, torClientMac));
+    }
+
+    @Test
+    public void testMalwareMacRuleUsesMacSourceAndMalwareSet() {
+        generator.setMalwareSetEnabled(true);
+        createTablesAndSimulators(generator);
+
+        Assertions.assertTrue(natTable.chain("local-redirects").getRules().stream()
+                .map(Rule::toString)
+                .anyMatch(rule -> rule.contains("-i eth0 -m mac --mac-source " + malwareMac)
+                        && rule.contains("-p tcp")
+                        && rule.contains("--match-set malware6 dst,dst")
+                        && rule.contains("-j DNAT")
+                        && rule.contains("[" + eBlockerIp + "]:3128")));
+    }
+
+    @Test
+    public void testHttp3Redirect() {
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        // SSL-enabled devices get UDP/443 DNATed to the local QUIC proxy port
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, quicProxyPort), natPre.udpPacket(sslEnabledDevice, externalHost, 443));
+
+        // Devices without SSL inspection remain unchanged (no NAT redirect, FORWARD allows UDP/443)
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(enabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(sslEnabledDevice, externalHost, 443));
+        Assertions.assertEquals(Action.returnFromChain(), filterForward.udpPacket(enabledDevice, externalHost, 443));
+
+        // Disabled devices stay isolated even if they are listed as SSL-enabled
+        Mockito.when(deviceIpFilter.getSslEnabledDevicesIps()).thenReturn(List.of(sslEnabledDevice, disabledDevice));
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(disabledDevice, externalHost, 443));
     }
 
     @Test
@@ -155,6 +354,10 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
 
         // ... but it is not forwarded to the router
         Assertions.assertEquals(Action.reject(), filterForward.udpPacket(torClientDevice, externalHost, 1234));
+
+        // HTTP/3 from Tor clients must not be redirected to the QUIC proxy; Tor's FORWARD reject remains
+        Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(torClientDevice, externalHost, 443));
+        Assertions.assertEquals(Action.reject(), filterForward.udpPacket(torClientDevice, externalHost, 443));
     }
 
     @Test

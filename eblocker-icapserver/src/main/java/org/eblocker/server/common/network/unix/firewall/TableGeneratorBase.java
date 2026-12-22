@@ -27,6 +27,7 @@ public abstract class TableGeneratorBase {
     protected final int httpsPort;
     protected final int proxyPort;
     protected final int proxyHTTPSPort;
+    protected final int quicProxyPort;
     protected final int localDnsPort;
     protected final int torPort;
     protected final int torDnsPort;
@@ -49,7 +50,7 @@ public abstract class TableGeneratorBase {
             String standardInterface,
             String mobileVpnInterface,
             int httpPort, int httpsPort,
-            int proxyPort, int proxyHTTPSPort,
+            int proxyPort, int proxyHTTPSPort, int quicProxyPort,
             int localDnsPort,
             int torPort, int torDnsPort, int torMark) {
 
@@ -59,6 +60,7 @@ public abstract class TableGeneratorBase {
         this.httpsPort = httpsPort;
         this.proxyPort = proxyPort;
         this.proxyHTTPSPort = proxyHTTPSPort;
+        this.quicProxyPort = quicProxyPort;
         this.localDnsPort = localDnsPort;
         this.torPort = torPort;
         this.torDnsPort = torDnsPort;

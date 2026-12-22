@@ -23,7 +23,8 @@
 #   MVN                      Maven executable (default: mvn)
 #   JAVA_HOME                JDK 21 (default /usr/lib/jvm/java-21-openjdk-amd64)
 #   Go >= 1.26.0 and make are required; the eblocker-icapserver package embeds
-#   statically cross-built amd64 and arm64 eblocker-tls-forwarder binaries.
+#   statically cross-built amd64 and arm64 eblocker-tls-forwarder and
+#   eblocker-quic-proxy binaries.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -39,9 +40,10 @@ MVN_BIN="${MVN:-mvn}"
 [[ -f "$EBLOCKER_DIR/pom.xml" ]] || { echo "missing $EBLOCKER_DIR/pom.xml" >&2; exit 1; }
 [[ -f "$EBLOCKER_DIR/eblocker-parent/pom.xml" ]] || { echo "missing $EBLOCKER_DIR/eblocker-parent/pom.xml" >&2; exit 1; }
 [[ -x "$SCRIPT_DIR/build-dependencies.sh" ]] || { echo "missing $SCRIPT_DIR/build-dependencies.sh" >&2; exit 1; }
-command -v go >/dev/null 2>&1 || { echo "go not found; install Go >= 1.26.0 for eblocker-tls-forwarder" >&2; exit 1; }
-command -v make >/dev/null 2>&1 || { echo "make not found; required to build eblocker-tls-forwarder" >&2; exit 1; }
+command -v go >/dev/null 2>&1 || { echo "go not found; install Go >= 1.26.0 for eblocker-tls-forwarder and eblocker-quic-proxy" >&2; exit 1; }
+command -v make >/dev/null 2>&1 || { echo "make not found; required to build eblocker-tls-forwarder and eblocker-quic-proxy" >&2; exit 1; }
 [[ -f "$EBLOCKER_DIR/eblocker-tls-forwarder/Makefile" ]] || { echo "missing $EBLOCKER_DIR/eblocker-tls-forwarder/Makefile" >&2; exit 1; }
+[[ -f "$EBLOCKER_DIR/eblocker-quic-proxy/Makefile" ]] || { echo "missing $EBLOCKER_DIR/eblocker-quic-proxy/Makefile" >&2; exit 1; }
 PROJECT_VERSION="$(sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$EBLOCKER_DIR/eblocker-parent/pom.xml" | head -n1)"
 [[ "$PROJECT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
     || { echo "could not determine project version from $EBLOCKER_DIR/eblocker-parent/pom.xml" >&2; exit 1; }
@@ -52,6 +54,9 @@ echo "[build] installing eBlocker build dependencies from subprojects/"
 
 echo "[build] testing eblocker-tls-forwarder"
 make -C "$EBLOCKER_DIR/eblocker-tls-forwarder" test
+
+echo "[build] testing eblocker-quic-proxy"
+make -C "$EBLOCKER_DIR/eblocker-quic-proxy" test
 
 MVN_ARGS=(-B -ntp)
 if [[ -n "${EBLOCKER_MAVEN_SETTINGS:-}" ]]; then

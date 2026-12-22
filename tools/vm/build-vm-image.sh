@@ -322,25 +322,32 @@ systemctl enable qemu-guest-agent >/dev/null 2>&1 || true
 systemctl restart qemu-guest-agent
 EOS
 
-log "verifying eblocker-tls-forwarder installation, activation and loopback listener"
+log "verifying eblocker-tls-forwarder and eblocker-quic-proxy installation, activation and listeners"
 vm_ssh 'sudo -n bash -s' <<'EOS'
 set -euo pipefail
-for tls_file in \
+for forwarder_file in \
     /opt/eblocker-icap/bin/eblocker-tls-forwarder \
     /opt/eblocker-icap/bin/eblocker-tls-forwarder-amd64 \
-    /opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64; do
-    test -x "$tls_file"
+    /opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64 \
+    /opt/eblocker-icap/bin/eblocker-quic-proxy \
+    /opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
+    /opt/eblocker-icap/bin/eblocker-quic-proxy-arm64; do
+    test -x "$forwarder_file"
 done
 test -f /lib/systemd/system/eblocker-tls-forwarder.service
+test -f /lib/systemd/system/eblocker-quic-proxy.service
 systemctl is-enabled eblocker-tls-forwarder
+systemctl is-enabled eblocker-quic-proxy
 for _ in $(seq 1 20); do
-    if ss -lnt | grep -q '127\.0\.0\.1:3129'; then
+    if ss -lnt | grep -q '127\.0\.0\.1:3129' && ss -lnu | grep -q ':3140'; then
         break
     fi
     sleep 0.25
 done
 ss -lnt | grep -q '127\.0\.0\.1:3129'
+ss -lnu | grep -q ':3140'
 systemctl is-active eblocker-tls-forwarder
+systemctl is-active eblocker-quic-proxy
 EOS
 
 log "verifying eblocker-coredns DNSSEC dependencies, Unbound config and validator listener"
@@ -502,12 +509,13 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "=== eBlocker VM image finalization start ==="
 
-# Stop icapserver/certvalidator/eblocker-tls-forwarder before removing the
-# per-install secrets: icapserver writes jwt-signing.key while starting up, so a
-# still-running or starting instance could recreate it after the cleanup and
-# leave it in the finalized image. Wait until all units are definitely inactive.
-systemctl stop icapserver certvalidator eblocker-tls-forwarder >/dev/null 2>&1 || true
-for unit in icapserver certvalidator eblocker-tls-forwarder; do
+# Stop icapserver/certvalidator/eblocker-tls-forwarder/eblocker-quic-proxy before
+# removing the per-install secrets: icapserver writes jwt-signing.key while
+# starting up, so a still-running or starting instance could recreate it after
+# the cleanup and leave it in the finalized image. Wait until all units are
+# definitely inactive.
+systemctl stop icapserver certvalidator eblocker-tls-forwarder eblocker-quic-proxy >/dev/null 2>&1 || true
+for unit in icapserver certvalidator eblocker-tls-forwarder eblocker-quic-proxy; do
     for _ in $(seq 1 30); do
         systemctl is-active --quiet "$unit" || break
         sleep 1
@@ -529,7 +537,7 @@ cat > /etc/systemd/system/eblocker-firstboot-keystore.service <<'UNIT'
 Description=eBlocker first-boot keystore secret initialization
 ConditionPathExists=!/opt/eblocker-icap/keys/keystore-secrets.properties
 After=local-fs.target
-Before=icapserver.service certvalidator.service
+Before=icapserver.service certvalidator.service eblocker-quic-proxy.service
 
 [Service]
 Type=oneshot
@@ -542,6 +550,7 @@ UNIT
 systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service >/dev/null 2>&1 || true
 systemctl enable eblocker-tls-forwarder.service >/dev/null 2>&1 || true
+systemctl enable eblocker-quic-proxy.service >/dev/null 2>&1 || true
 systemctl enable unbound.service >/dev/null 2>&1 || true
 
 # Keep Redis lists-version in sync with the installed eblocker-lists package
@@ -716,16 +725,23 @@ done
 if [[ ! -s "$OFFLINE_MNT/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt" ]]; then
     die "local APT CA certificate missing in finalized disk"
 fi
-for tls_file in \
+for forwarder_file in \
     opt/eblocker-icap/bin/eblocker-tls-forwarder \
     opt/eblocker-icap/bin/eblocker-tls-forwarder-amd64 \
-    opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64; do
-    [[ -x "$OFFLINE_MNT/$tls_file" ]] || die "missing executable in finalized disk: /$tls_file"
+    opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64 \
+    opt/eblocker-icap/bin/eblocker-quic-proxy \
+    opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
+    opt/eblocker-icap/bin/eblocker-quic-proxy-arm64; do
+    [[ -x "$OFFLINE_MNT/$forwarder_file" ]] || die "missing executable in finalized disk: /$forwarder_file"
 done
 [[ -f "$OFFLINE_MNT/lib/systemd/system/eblocker-tls-forwarder.service" ]] \
     || die "eblocker-tls-forwarder.service missing in finalized disk"
 [[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/eblocker-tls-forwarder.service" ]] \
     || die "eblocker-tls-forwarder.service is not enabled in finalized disk"
+[[ -f "$OFFLINE_MNT/lib/systemd/system/eblocker-quic-proxy.service" ]] \
+    || die "eblocker-quic-proxy.service missing in finalized disk"
+[[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/eblocker-quic-proxy.service" ]] \
+    || die "eblocker-quic-proxy.service is not enabled in finalized disk"
 [[ -f "$OFFLINE_MNT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" ]] \
     || die "CoreDNS DNSSEC Unbound config missing in finalized disk"
 [[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/unbound.service" ]] \

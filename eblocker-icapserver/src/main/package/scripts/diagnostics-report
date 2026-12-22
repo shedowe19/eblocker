@@ -191,8 +191,8 @@ FILE=$OUT_DIR/eblocker-status.log
         echo "UTC: $(date -u -Is)"
         echo "Device detection Redis subscribers:"
         redis-cli PUBSUB NUMSUB arp:in ip6:in
-        echo "Java, proxy and TLS forwarder memory (KiB):"
-        ps -eo pid,rss,comm | grep -E '(^ *PID|java|squid|eblocker-tls)' || true
+        echo "Java, proxy, TLS forwarder and QUIC proxy memory (KiB):"
+        ps -eo pid,rss,comm | grep -E '(^ *PID|java|squid|eblocker-tls|eblocker-quic)' || true
         ICAP_PID=$(systemctl show icapserver -p MainPID --value 2>/dev/null)
         if [[ "$ICAP_PID" =~ ^[1-9][0-9]*$ ]]; then
             echo "ICAP JVM flags (including configured heap limit):"
@@ -201,13 +201,13 @@ FILE=$OUT_DIR/eblocker-status.log
             timeout 8 jstat -gc "$ICAP_PID" 1 1 2>&1 || true
         fi
         echo "Service state:"
-        systemctl show icapserver squid eblocker-tls-forwarder -p Id -p ActiveState -p SubState -p NRestarts -p ExecMainStatus 2>/dev/null
+        systemctl show icapserver squid eblocker-tls-forwarder eblocker-quic-proxy -p Id -p ActiveState -p SubState -p NRestarts -p ExecMainStatus 2>/dev/null
         echo "Squid config reloads in last hour:"
         journalctl -u squid --since '1 hour ago' --no-pager -o cat 2>/dev/null | grep -c 'Reloading squid.service' || true
         echo "Squid config reloads in last 24 hours:"
         journalctl -u squid --since '24 hours ago' --no-pager -o cat 2>/dev/null | grep -c 'Reloading squid.service' || true
     } > "$OUT_DIR/filter-runtime-status.txt" 2>&1
-    journalctl -u icapserver -u squid -u eblocker-tls-forwarder -p warning --since '48 hours ago' --no-pager -o short-iso 2>/dev/null \
+    journalctl -u icapserver -u squid -u eblocker-tls-forwarder -u eblocker-quic-proxy -p warning --since '48 hours ago' --no-pager -o short-iso 2>/dev/null \
         | tail -n 2000 > "$OUT_DIR/filter-service-warnings.log"
     journalctl -u eblocker-coredns --since '48 hours ago' --no-pager -o short-iso 2>/dev/null \
         | grep -Ei 'timeout|refused|failed|error' | tail -n 1000 > "$OUT_DIR/dns-service-errors.log" || true
@@ -221,6 +221,11 @@ FILE=$OUT_DIR/eblocker-status.log
     echo $SEP >> $FILE
     echo "TLS forwarder status:" >> $FILE
     systemctl status eblocker-tls-forwarder >> $FILE
+
+### QUIC proxy status ###
+    echo $SEP >> $FILE
+    echo "QUIC proxy status:" >> $FILE
+    systemctl status eblocker-quic-proxy >> $FILE
 
 ### Certvalidator status ###
     echo $SEP >> $FILE

@@ -35,6 +35,7 @@ if [ "$1" = remove ]; then
     remove_dhcp_defaults_diversion
 
     # Stop services:
+    systemctl stop eblocker-quic-proxy || true
     systemctl stop icapserver || true
     systemctl stop eblocker-tls-forwarder || true
 

@@ -2,13 +2,21 @@
 # SSL support
 #------------------------------------------------------------------------------
 https_port 3130 ssl-bump intercept generate-host-certificates=on dynamic_cert_mem_cache_size=4MB cert=/opt/eblocker-icap/keys/ssl/eblocker.cert key=/opt/eblocker-icap/keys/ssl/eblocker.key
+# Dedicated intercept port for IPv6 firewall MAC redirects (sslEnabled LAN devices).
+# Traffic on this port is known to originate from an sslEnabled device MAC, so it
+# is bumped without waiting for eBlocker to learn the client's temporary IPv6 address.
+https_port 3132 ssl-bump intercept generate-host-certificates=on dynamic_cert_mem_cache_size=4MB cert=/opt/eblocker-icap/keys/ssl/eblocker.cert key=/opt/eblocker-icap/keys/ssl/eblocker.key name=macssl
 
 #options
 sslproxy_cert_error deny all
 sslproxy_cert_sign signTrusted all
 
-# Only these clients shall be bumped:
+# Only these clients shall be bumped on the legacy/IP port:
 acl sslclients src "/etc/squid/sslclients"
+# Dedicated MAC-bump port and protection against direct IPv4 LAN connections on it
+# (IPv4 traffic stays on the legacy sslclients-protected port 3130).
+acl macsslport myportname macssl
+acl ipv4clients src 0.0.0.0/0
 
 # These servers and domains shall be spliced:
 acl sslwhitelist ssl::server_name "/etc/squid/ssldomainwhitelist"
@@ -27,7 +35,8 @@ acl step1 at_step SslBump1
 ssl_bump splice ipwhitelist # do this before step1: looking for SNI may already break the handshake
 ssl_bump peek step1 all # only peek at step 1 to find the SNI in the client hello message (needed for sslwhitelist)
 ssl_bump splice localhost
-ssl_bump splice !sslclients
+ssl_bump splice macsslport ipv4clients
+ssl_bump splice !sslclients !macsslport
 ssl_bump splice disabledClients !XForwardForDstDomain !XForwardForDst
 ssl_bump splice SSL_test_ports
 ssl_bump splice sslwhitelist !parentalcontrolfilter

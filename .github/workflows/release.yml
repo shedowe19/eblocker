@@ -3,8 +3,8 @@ name: Release packages
 # Build all eBlocker Debian packages from source for amd64 and arm64 and attach
 # them together with SHA256SUMS to a GitHub release:
 #   * app/lists packages and eblocker-squid-common are Architecture: all; the
-#     app job cross-builds both eblocker-tls-forwarder Go binaries and embeds
-#     them in eblocker-icapserver
+#     app job cross-builds both eblocker-tls-forwarder and eblocker-quic-proxy
+#     Go binaries and embeds them in eblocker-icapserver
 #   * eblocker-coredns is cross-built for amd64 and arm64 with Go on the host
 #   * native network-tools/squid are built in Debian 12 containers (matrix):
 #     amd64 on ubuntu-latest, arm64 natively on ubuntu-24.04-arm (no qemu-user)
@@ -145,8 +145,13 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
+          # Both eblocker-tls-forwarder/go.mod and eblocker-quic-proxy/go.mod
+          # require Go 1.26.0; setup-go reads one go-version-file and caches
+          # both modules' go.sum files.
           go-version-file: eblocker-tls-forwarder/go.mod
-          cache-dependency-path: eblocker-tls-forwarder/go.sum
+          cache-dependency-path: |
+            eblocker-tls-forwarder/go.sum
+            eblocker-quic-proxy/go.sum
 
       - name: Install eBlocker Maven dependencies from subprojects
         run: workflows/eblocker/build-dependencies.sh
@@ -157,7 +162,7 @@ jobs:
           EBLOCKER_SKIP_APT_PUBLISH: '1'
         run: workflows/eblocker/build-eblocker-packages.sh
 
-      - name: Verify eblocker-icapserver package contains TLS forwarder
+      - name: Verify eblocker-icapserver package contains TLS forwarder and QUIC proxy
         shell: bash
         run: |
           set -euo pipefail
@@ -167,7 +172,11 @@ jobs:
             opt/eblocker-icap/bin/eblocker-tls-forwarder \
             opt/eblocker-icap/bin/eblocker-tls-forwarder-amd64 \
             opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64 \
-            lib/systemd/system/eblocker-tls-forwarder.service; do
+            lib/systemd/system/eblocker-tls-forwarder.service \
+            opt/eblocker-icap/bin/eblocker-quic-proxy \
+            opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
+            opt/eblocker-icap/bin/eblocker-quic-proxy-arm64 \
+            lib/systemd/system/eblocker-quic-proxy.service; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
 

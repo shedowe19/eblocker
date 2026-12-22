@@ -1212,13 +1212,17 @@ EOF
     chroot_run id -nG icapd | grep -qw redis || die "icapd is not a member of redis"
 
     # The Architecture: all eblocker-icapserver package embeds static
-    # eblocker-tls-forwarder binaries for amd64 and arm64 plus an architecture
-    # dispatcher. Verify the arm64 payload and service unit are present.
-    for tls_file in \
+    # eblocker-tls-forwarder and eblocker-quic-proxy binaries for amd64 and
+    # arm64 plus architecture dispatchers. Verify the arm64 payload and service
+    # units are present.
+    for forwarder_file in \
         /opt/eblocker-icap/bin/eblocker-tls-forwarder \
         /opt/eblocker-icap/bin/eblocker-tls-forwarder-amd64 \
-        /opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64; do
-        [[ -x "$ROOT$tls_file" ]] || die "missing executable $tls_file in arm64 image"
+        /opt/eblocker-icap/bin/eblocker-tls-forwarder-arm64 \
+        /opt/eblocker-icap/bin/eblocker-quic-proxy \
+        /opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
+        /opt/eblocker-icap/bin/eblocker-quic-proxy-arm64; do
+        [[ -x "$ROOT$forwarder_file" ]] || die "missing executable $forwarder_file in arm64 image"
     done
     assert_file "$ROOT/lib/systemd/system/eblocker-tls-forwarder.service" "TLS forwarder systemd unit"
     grep -Fxq 'Before=squid.service' "$ROOT/lib/systemd/system/eblocker-tls-forwarder.service" \
@@ -1229,6 +1233,12 @@ EOF
     tls_help="$(chroot_run /opt/eblocker-icap/bin/eblocker-tls-forwarder -h 2>&1 || true)"
     grep -q 'Usage of' <<< "$tls_help" \
         || die "arm64 eblocker-tls-forwarder did not execute under qemu-user: $tls_help"
+    assert_file "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" "QUIC proxy systemd unit"
+    grep -Fxq 'After=icapserver.service' "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" \
+        || die "eblocker-quic-proxy.service is not ordered after icapserver.service"
+    grep -Fxq 'ExecStart=/opt/eblocker-icap/bin/eblocker-quic-proxy -listen :3140 -icap 127.0.0.1:1344 -ca-cert /opt/eblocker-icap/keys/ssl/eblocker.cert -ca-key /opt/eblocker-icap/keys/ssl/eblocker.key' \
+        "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" \
+        || die "eblocker-quic-proxy.service ExecStart mismatch"
 
     # eblocker-coredns 0.9-7 validates DNSSEC through the local Unbound
     # validator. The image installs packages with --no-install-recommends, so
@@ -1358,7 +1368,7 @@ UNIT
 Description=eBlocker first-boot keystore secret initialization
 ConditionPathExists=!/opt/eblocker-icap/keys/keystore-secrets.properties
 After=local-fs.target
-Before=icapserver.service certvalidator.service
+Before=icapserver.service certvalidator.service eblocker-quic-proxy.service
 
 [Service]
 Type=oneshot
@@ -1420,7 +1430,7 @@ UNIT
     run_chroot_script 02-services <<'EOS'
 systemctl daemon-reload
 systemctl enable networking redis-server unbound icapserver certvalidator squid eblocker-coredns \
-    eblocker-tls-forwarder arpread arpwrite eblocker-reset eblocker-network-config-import \
+    eblocker-tls-forwarder eblocker-quic-proxy arpread arpwrite eblocker-reset eblocker-network-config-import \
     eblocker-firstboot-keystore.service eblocker-lists-version.service \
     eblocker-usb-ethernet.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
@@ -1579,7 +1589,7 @@ find /opt/eblocker-icap/keys/mobile -mindepth 1 -delete 2>/dev/null || true
 # Ensure first-boot keystore, lists-version and USB Ethernet services are enabled.
 systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service eblocker-lists-version.service networking \
-    unbound icapserver certvalidator squid eblocker-coredns eblocker-tls-forwarder arpread arpwrite eblocker-reset \
+    unbound icapserver certvalidator squid eblocker-coredns eblocker-tls-forwarder eblocker-quic-proxy arpread arpwrite eblocker-reset \
     eblocker-network-config-import redis-server eblocker-usb-ethernet.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 
@@ -2000,7 +2010,7 @@ EOS
     [[ -x "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" ]] || die "sync-lists-version not executable"
     assert_file "$ROOT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" "CoreDNS DNSSEC Unbound config"
     local unit d found_enabled
-    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service unbound.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
+    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service unbound.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service eblocker-quic-proxy.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
         if [[ -e "$ROOT/etc/systemd/system/$unit" && -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]]; then
             die "$unit is unexpectedly masked"
         fi

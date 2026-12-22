@@ -172,12 +172,14 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   and long-CN CN≤64/SAN-full fix; 4.4.1 build artifact SHA-256
   `d4e31f30c5f75817e7daf2d068d8142f526f75ff9cb09d09c45bc9bb76c5a3aa`,
   matching the 4.4.1 `eblocker-icapserver` package; 4.4.0 was
-  `ece4dd19…f816`, 4.3.2 was `9bb9867f…9ef6`); updater conffile fix in
-  `eblocker-icapserver`; static Go `eblocker-tls-forwarder`
-  dispatcher/binaries and unit in `eblocker-icapserver`.
-  `eblocker-coredns 0.9-7` postinst masks `unbound-resolvconf.service` and
-  writes `RESOLVCONF=false` in `/etc/default/unbound`; invalid Secure-DNS
-  configs return HTTP 400 and leave the config unchanged.
+  `ece4dd197f7c5521dbba9ff6a441e3f8e15d776f2560b039bb233d413867f816`,
+  4.3.2 was `9bb9867f…9ef6`); updater conffile fix in
+  `eblocker-icapserver`; static Go `eblocker-tls-forwarder` and
+  `eblocker-quic-proxy` dispatcher/binaries and units in
+  `eblocker-icapserver`. `eblocker-coredns 0.9-7` postinst masks
+  `unbound-resolvconf.service` and writes `RESOLVCONF=false` in
+  `/etc/default/unbound`; invalid Secure-DNS configs return HTTP 400 and
+  leave the config unchanged.
 * **Images:** final VM
   `eblocker-vm-4.4.1.20261222173649-amd64.{qcow2,vdi,vmdk}` (9 GiB virtual
   disk; qcow2 `474c4d11…80c3` 1,353,449,472 B; VDI `a7a135c8…d58c6`

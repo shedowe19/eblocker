@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 421
+**Keys:** 423
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -23,6 +23,8 @@ generation time.
 | `icapPort` | `1344` |  |
 | `proxyPort` | `3128` |  |
 | `proxyHTTPSPort` | `3130` |  |
+| `proxyHTTPSMacPort` | `3132` |  |
+| `quic.proxy.port` | `3140` | Local QUIC/HTTP3 MITM proxy port used as firewall NAT redirect target for UDP/443 |
 | `tmpDir` | `/opt/eblocker-icap/tmp` |  |
 | `deviceProperties` | `/etc/eblocker-device.properties` |  |
 | `environment` | `embedded` |  |

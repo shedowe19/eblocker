@@ -1,0 +1,68 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+func main() {
+	cfg := DefaultConfig()
+	flag.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "UDP address to listen on (wildcard uses dual-stack IPv4/IPv6)")
+	flag.StringVar(&cfg.ICAPAddr, "icap", cfg.ICAPAddr, "local ICAP server address (host:port)")
+	flag.StringVar(&cfg.CACertPath, "ca-cert", cfg.CACertPath, "eBlocker CA certificate (PEM)")
+	flag.StringVar(&cfg.CAKeyPath, "ca-key", cfg.CAKeyPath, "eBlocker CA private key (PEM)")
+	flag.BoolVar(&cfg.UpstreamInsecure, "upstream-insecure", cfg.UpstreamInsecure, "skip TLS verification for direct upstream HTTPS fallback")
+	flag.StringVar(&cfg.UpstreamCAFile, "upstream-ca", cfg.UpstreamCAFile, "optional PEM CA bundle for direct upstream HTTPS fallback (system roots when empty)")
+	flag.Int64Var(&cfg.MaxICAPBody, "max-icap-body", cfg.MaxICAPBody, "maximum request/ICAP body size in bytes buffered by the proxy")
+	flag.DurationVar(&cfg.ReadTimeout, "read-timeout", cfg.ReadTimeout, "timeout for a complete ICAP REQMOD/RESPMOD exchange")
+	flag.DurationVar(&cfg.UpstreamHeaderTimeout, "upstream-header-timeout", cfg.UpstreamHeaderTimeout, "timeout waiting for direct upstream response headers")
+	flag.IntVar(&cfg.CertCacheSize, "cert-cache-size", cfg.CertCacheSize, "maximum number of dynamic leaf certificates cached per CA generation")
+	flag.BoolVar(&cfg.EnableRESPMOD, "resmod", cfg.EnableRESPMOD, "run ICAP RESPMOD for bufferable HTML responses after an ICAP 204 REQMOD fallback")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		fmt.Fprintf(os.Stderr, "unexpected arguments: %v\n", flag.Args())
+		os.Exit(2)
+	}
+
+	cfg.Logger = log.New(os.Stderr, "eblocker-quic-proxy: ", log.LstdFlags|log.LUTC)
+	proxy, err := NewProxy(cfg)
+	if err != nil {
+		cfg.Logger.Printf("startup failed: %v", err)
+		os.Exit(1)
+	}
+	addr, err := proxy.Listen()
+	if err != nil {
+		cfg.Logger.Printf("startup failed: %v", err)
+		os.Exit(1)
+	}
+	cfg.Logger.Printf("listening on udp %s (icap=%s, resmod=%t)", addr, cfg.ICAPAddr, cfg.EnableRESPMOD)
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- proxy.Serve() }()
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	select {
+	case err := <-serveErr:
+		if err != nil {
+			cfg.Logger.Printf("server error: %v", err)
+			os.Exit(1)
+		}
+	case sig := <-sigCh:
+		cfg.Logger.Printf("received signal %s, shutting down", sig)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := proxy.Shutdown(ctx); err != nil {
+			cfg.Logger.Printf("shutdown failed: %v", err)
+		}
+		if err := <-serveErr; err != nil {
+			cfg.Logger.Printf("server error during shutdown: %v", err)
+			os.Exit(1)
+		}
+	}
+}
