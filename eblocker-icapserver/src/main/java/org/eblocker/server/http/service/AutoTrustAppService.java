@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -136,6 +137,11 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
                     .allMatch(err -> Arrays.stream(KnownError.values()).anyMatch(ke -> ke.matchesError(err)));
         }
 
+        public static boolean hasTlsResetError(FailedConnection fc) {
+            return fc.getErrors().stream()
+                    .anyMatch(err -> CONNECTION_RESET.matchesError(err) || SSL_ERROR_SYSCALL.matchesError(err));
+        }
+
         public String getMessage() {
             return message;
         }
@@ -149,7 +155,7 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
     private final DomainBlockingService domainBlockingService;
     private final DeviceService deviceService;
     private volatile FilterManager filterManager;
-    private final Map<String, List<Instant>> pendingDomains = new ConcurrentHashMap<>();
+    private final Map<String, List<Occurrence>> pendingDomains = new ConcurrentHashMap<>();
     private final SuccessfulSSLDomains successfulSSLDomains = new SuccessfulSSLDomains(1000, 100, 0.001);
 
     @Inject
@@ -264,7 +270,7 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
             log.debug("hasObviousRootCertificateProblemError {}", domain);
             return processCertificateError(domain);
         } else {
-            return processWithPendings(domain, fc.getLastOccurrence());
+            return processWithPendings(domain, fc);
         }
     }
 
@@ -306,10 +312,10 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
         return pendingSuccess(domain);
     }
 
-    private Optional<String> processWithPendings(String domain, Instant lastSeen) {
-        List<Instant> previousSeens = pendingDomains.get(domain);
-        NavigableSet<Instant> allOccurences = previousSeens == null ? new TreeSet<>() : new TreeSet<>(previousSeens);
-        allOccurences.add(lastSeen);
+    private Optional<String> processWithPendings(String domain, FailedConnection fc) {
+        List<Occurrence> previousSeens = pendingDomains.get(domain);
+        NavigableSet<Occurrence> allOccurences = previousSeens == null ? new TreeSet<>() : new TreeSet<>(previousSeens);
+        addOccurrences(allOccurences, fc);
 
         pruneToRange(allOccurences);
 
@@ -334,22 +340,46 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
         }
     }
 
+    private void addOccurrences(Set<Occurrence> target, FailedConnection fc) {
+        List<Instant> occurrences = fc.getOccurrences();
+        Instant lastOccurrence = fc.getLastOccurrence();
+        if (!KnownError.hasTlsResetError(fc) || occurrences == null || occurrences.isEmpty()) {
+            if (lastOccurrence != null) {
+                target.add(new Occurrence(lastOccurrence, 0));
+            }
+            return;
+        }
+        // SquidWarningService aggregates log entries per domain. Preserve multiple TLS resets that occurred within
+        // one polling interval or second, while identical replay entries from the same FailedConnection deduplicate.
+        Map<Instant, Integer> indexes = new HashMap<>();
+        for (Instant instant : occurrences) {
+            if (instant == null) {
+                continue;
+            }
+            int index = indexes.merge(instant, 1, Integer::sum) - 1;
+            target.add(new Occurrence(instant, index));
+        }
+        if (lastOccurrence != null && !occurrences.contains(lastOccurrence)) {
+            target.add(new Occurrence(lastOccurrence, indexes.getOrDefault(lastOccurrence, 0)));
+        }
+    }
+
     private Optional<String> pendingSuccess(String domain) {
         pendingDomains.remove(domain);
         return Optional.of(domain);
     }
 
-    private Optional<String> stillPending(String domain, NavigableSet<Instant> allOccurences) {
+    private Optional<String> stillPending(String domain, NavigableSet<Occurrence> allOccurences) {
         pendingDomains.put(domain, new ArrayList<>(allOccurences));
         log.debug("Updating {} in pendingDomains with newer occurence", domain);
         return Optional.empty();
     }
 
-    private void pruneToRange(Set<Instant> previousSeens) {
+    private void pruneToRange(Set<Occurrence> previousSeens) {
         Instant minimum = Instant.now().minus(FAILED_CONECTIONS_CUT_OFF_DURATION);
         //what 's the difference between the two constants?'
         // TODO: add test for this (needs tooOld to not already filter these)
-        previousSeens.removeIf(i -> i.isBefore(minimum));
+        previousSeens.removeIf(o -> o.getInstant().isBefore(minimum));
     }
 
     private boolean isDomainEligibleForAutoTrustApp(String domain) {
@@ -427,16 +457,38 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
     }
 
     private void pruneTooOldPendingDomains() {
-        Iterator<Map.Entry<String, List<Instant>>> iterator = pendingDomains.entrySet().iterator();
+        Iterator<Map.Entry<String, List<Occurrence>>> iterator = pendingDomains.entrySet().iterator();
         while (iterator.hasNext()) {
-            Map.Entry<String, List<Instant>> e = iterator.next();
-            List<Instant> pruned = e.getValue().stream().filter(not(this::tooOld)).collect(Collectors.toList());
+            Map.Entry<String, List<Occurrence>> e = iterator.next();
+            List<Occurrence> pruned = e.getValue().stream()
+                    .filter(o -> !tooOld(o.getInstant()))
+                    .collect(Collectors.toList());
             if (pruned.isEmpty()) {
                 log.debug("Removing {} from pending domains", e.getKey());
                 iterator.remove();
             } else {
                 e.setValue(pruned);
             }
+        }
+    }
+
+    private static final class Occurrence implements Comparable<Occurrence> {
+        private final Instant instant;
+        private final int index;
+
+        private Occurrence(Instant instant, int index) {
+            this.instant = instant;
+            this.index = index;
+        }
+
+        private Instant getInstant() {
+            return instant;
+        }
+
+        @Override
+        public int compareTo(Occurrence other) {
+            int byInstant = instant.compareTo(other.instant);
+            return byInstant != 0 ? byInstant : Integer.compare(index, other.index);
         }
     }
 

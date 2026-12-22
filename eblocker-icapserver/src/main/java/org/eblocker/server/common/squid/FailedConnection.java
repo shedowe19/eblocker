@@ -20,24 +20,55 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 public class FailedConnection {
+    // Keep enough recent occurrences to evaluate repeated TLS failures without growing the persisted entity unbounded.
+    static final int MAX_OCCURRENCES = 32;
+
     private final List<String> deviceIds;
     private final List<String> domains;
     private final List<String> errors;
     private final Instant lastOccurrence;
+    private final List<Instant> occurrences;
+
+    public FailedConnection(List<String> deviceIds,
+                            List<String> domains,
+                            List<String> errors,
+                            Instant lastOccurrence) {
+        this(deviceIds, domains, errors, lastOccurrence, null);
+    }
 
     @JsonCreator
     public FailedConnection(@JsonProperty("deviceIds") List<String> deviceIds,
                             @JsonProperty("domains") List<String> domains,
                             @JsonProperty("errors") List<String> errors,
-                            @JsonProperty("lastOccurrence") Instant lastOccurrence) {
+                            @JsonProperty("lastOccurrence") Instant lastOccurrence,
+                            @JsonProperty("occurrences") List<Instant> occurrences) {
         this.deviceIds = deviceIds;
         this.domains = domains;
         this.errors = errors;
         this.lastOccurrence = lastOccurrence;
+        this.occurrences = normalizeOccurrences(occurrences, lastOccurrence);
+    }
+
+    private static List<Instant> normalizeOccurrences(List<Instant> occurrences, Instant lastOccurrence) {
+        List<Instant> normalized = occurrences == null ? Collections.emptyList() : occurrences.stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        if (normalized.isEmpty()) {
+            normalized = lastOccurrence == null
+                    ? Collections.emptyList()
+                    : Collections.singletonList(lastOccurrence);
+        }
+        if (normalized.size() > MAX_OCCURRENCES) {
+            normalized = new ArrayList<>(normalized.subList(normalized.size() - MAX_OCCURRENCES, normalized.size()));
+        }
+        return Collections.unmodifiableList(new ArrayList<>(normalized));
     }
 
     public List<String> getDeviceIds() {
@@ -56,6 +87,10 @@ public class FailedConnection {
         return lastOccurrence;
     }
 
+    public List<Instant> getOccurrences() {
+        return occurrences;
+    }
+
     @Override
     public String toString() {
         return "FailedConnection{" +
@@ -63,6 +98,7 @@ public class FailedConnection {
                 ", domains=" + domains +
                 ", errors=" + errors +
                 ", lastOccurrence=" + lastOccurrence +
+                ", occurrences=" + occurrences +
                 '}';
     }
 

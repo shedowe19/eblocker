@@ -151,7 +151,7 @@ public class SquidWarningService {
                     List<String> filteredDeviceIds = c.getDeviceIds().stream()
                             .filter(id -> !id.equals(device.getId()))
                             .collect(Collectors.toList());
-                    return new FailedConnection(filteredDeviceIds, c.getDomains(), c.getErrors(), c.getLastOccurrence());
+                    return new FailedConnection(filteredDeviceIds, c.getDomains(), c.getErrors(), c.getLastOccurrence(), c.getOccurrences());
                 })
                 .filter(c -> !c.getDeviceIds().isEmpty())
                 .collect(Collectors.toList());
@@ -287,12 +287,15 @@ public class SquidWarningService {
                 FailedConnection failedConnection = i.previous();
                 List<String> deviceIds = addIfNotExists(entry.getDeviceId(), failedConnection.getDeviceIds());
                 List<String> errors = addIfNotExists(entry.getError(), failedConnection.getErrors());
-                FailedConnection newConnection = new FailedConnection(deviceIds, domains, errors, entry.getInstant());
+                List<Instant> occurrences = new ArrayList<>(failedConnection.getOccurrences());
+                occurrences.add(entry.getInstant());
+                FailedConnection newConnection = new FailedConnection(deviceIds, domains, errors, entry.getInstant(), occurrences);
                 i.set(newConnection);
             } else {
                 List<String> deviceIds = Lists.newArrayList(entry.getDeviceId());
                 List<String> errors = Lists.newArrayList(entry.getError());
-                FailedConnection newConnection = new FailedConnection(deviceIds, domains, errors, entry.getInstant());
+                FailedConnection newConnection = new FailedConnection(deviceIds, domains, errors, entry.getInstant(),
+                        Collections.singletonList(entry.getInstant()));
                 failedConnections.add(newConnection);
             }
         }
