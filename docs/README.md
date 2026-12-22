@@ -16,10 +16,12 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.4.0 release
-  entries (HTTPS Shield content/header blocker, experimental YouTube/Twitch
-  ad blocking, HTTPS download/content protection) and the historical
-  4.3.2/4.3.1/4.3.0/4.2.0/4.1.2 release notes.
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.4.1 release
+  entries (Twitch KPSDK auth exemption in the HTTPS content blocker,
+  AutoTrustApp repeated TLS reset evidence, tracking-link-loop/EICAR fixes),
+  the 4.4.0 release entries (HTTPS Shield content/header blocker,
+  experimental YouTube/Twitch ad blocking, HTTPS download/content
+  protection) and the historical 4.3.2/4.3.1/4.3.0/4.2.0/4.1.2 release notes.
 * [eblocker-icapserver/readme.md](../eblocker-icapserver/readme.md) —
   backend module map, runtime, build/run notes.
 

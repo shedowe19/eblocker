@@ -135,7 +135,7 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.2-2` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.4.0.<14-digit timestamp>` for new builds; the current final published image
+(`4.4.1.<14-digit timestamp>` for new builds; the current final published image
 is `4.4.0.20261222054000`, previous 4.3.2/4.3.1/4.3.0 builds included
 `4.3.2.20261222033311`, `4.3.1.20261221225203` and `4.3.0.20261221195124`, the
 last 4.2.0 build was `4.2.0.20261221103325`, and the historical baseline was

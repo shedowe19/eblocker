@@ -84,7 +84,7 @@ Environment:
   EBLOCKER_APT_LAN_CA           Local CA certificate trusted for the final APT IP
                                 (default: tools/vm/eblocker-apt-lan-ca.crt)
   EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default:
-                                empty = any version matching ^4.4.0.<timestamp>$)
+                                empty = any version matching ^4.4.1.<timestamp>$)
   EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
   EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
 EOF
