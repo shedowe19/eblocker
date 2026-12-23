@@ -551,6 +551,104 @@ public class HttpsShieldRequestProcessorTest {
     }
 
     @Test
+    public void standardAndStrictAllowDynamicGitHubAssetChunkImports() {
+        String url = "https://github.githubassets.com/assets/chunk-123.js";
+        String referrer = "https://github.githubassets.com/assets/index-abc.js";
+        String origin = "https://github.githubassets.com";
+        for (HttpsShieldMode mode : new HttpsShieldMode[]{ HttpsShieldMode.STANDARD, HttpsShieldMode.STRICT }) {
+            when(featureService.getHttpsShieldMode()).thenReturn(mode);
+
+            Transaction withOrigin = transaction(request(url), url, "script", "cross-site",
+                    referrer, origin, "*/*", null);
+            assertTrue(processor.process(withOrigin), "should allow dynamic chunk in " + mode);
+            verify(withOrigin, never()).block();
+
+            Transaction withoutOrigin = transaction(request(url), url, "script", "cross-site",
+                    referrer, null, "*/*", null);
+            assertTrue(processor.process(withoutOrigin), "should allow dynamic chunk without Origin in " + mode);
+            verify(withoutOrigin, never()).block();
+
+            Transaction originOnly = transaction(request(url), url, "script", "cross-site",
+                    null, origin, "*/*", null);
+            assertTrue(processor.process(originOnly), "should allow dynamic chunk with Origin only in " + mode);
+            verify(originOnly, never()).block();
+        }
+    }
+
+    @Test
+    public void strictDynamicGitHubAssetChunkImportStillRemovesCookiesAndFingerprintHeaders() {
+        when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
+        String url = "https://github.githubassets.com/assets/chunk-123.js";
+        FullHttpRequest request = request(url);
+        request.headers().set("Cookie", "session=1");
+        request.headers().set("Sec-CH-UA", "v1");
+        Transaction tx = transaction(request, url, "script", "cross-site",
+                "https://github.githubassets.com/assets/index-abc.js",
+                "https://github.githubassets.com", "*/*", null);
+
+        assertTrue(processor.process(tx));
+        verify(tx, never()).block();
+        assertNull(request.headers().get("Cookie"));
+        assertNull(request.headers().get("Sec-CH-UA"));
+        verify(tx).setHeadersChanged(true);
+    }
+
+    @Test
+    public void dynamicGitHubAssetChunkImportExceptionIsNarrow() {
+        String url = "https://github.githubassets.com/assets/chunk-123.js";
+        String referrer = "https://github.githubassets.com/assets/index-abc.js";
+        String origin = "https://github.githubassets.com";
+        for (HttpsShieldMode mode : new HttpsShieldMode[]{ HttpsShieldMode.STANDARD, HttpsShieldMode.STRICT }) {
+            when(featureService.getHttpsShieldMode()).thenReturn(mode);
+
+            // Foreign and mixed initiators stay blocked.
+            for (String bad : new String[]{
+                    "https://evil.example/",
+                    "https://sub.github.githubassets.com/",
+                    "https://github.githubassets.com.evil.example/",
+                    "https://github.githubassets.com@evil.example/",
+                    "https://evil.example@github.githubassets.com/",
+                    "https://github.githubassets.com:8443/",
+                    "http://github.githubassets.com/",
+                    "null"}) {
+                Transaction badReferrer = transaction(request(url), url, "script", "cross-site",
+                        bad, origin, "*/*", null);
+                assertFalse(processor.process(badReferrer), "should block referrer " + bad + " in " + mode);
+                verify(badReferrer).block();
+
+                Transaction badOrigin = transaction(request(url), url, "script", "cross-site",
+                        referrer, bad, "*/*", null);
+                assertFalse(processor.process(badOrigin), "should block origin " + bad + " in " + mode);
+                verify(badOrigin).block();
+            }
+            Transaction mixed = transaction(request(url), url, "script", "cross-site",
+                    referrer, "https://evil.example", "*/*", null);
+            assertFalse(processor.process(mixed), "should block mixed context in " + mode);
+            verify(mixed).block();
+
+            // Spoofed target hosts and non-script requests stay blocked.
+            for (String target : new String[]{
+                    "https://github.githubassets.com.evil.example/assets/chunk.js",
+                    "https://sub.github.githubassets.com/assets/chunk.js",
+                    "https://github.githubassets.com:8443/assets/chunk.js",
+                    "http://github.githubassets.com/assets/chunk.js"}) {
+                Transaction tx = transaction(request(target), target, "script", "cross-site",
+                        referrer, origin, "*/*", null);
+                assertFalse(processor.process(tx), "should block target " + target + " in " + mode);
+                verify(tx).block();
+            }
+            if (HttpsShieldMode.STRICT.equals(mode)) {
+                for (String dest : new String[]{ "empty", "iframe", "frame" }) {
+                    Transaction tx = transaction(request(url), url, dest, "cross-site",
+                            referrer, origin, "*/*", null);
+                    assertFalse(processor.process(tx), "should block dest " + dest + " in " + mode);
+                    verify(tx).block();
+                }
+            }
+        }
+    }
+
+    @Test
     public void allowedGitHubAssetScriptDoesNotProduceBlockResponse() {
         when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STANDARD);
         String url = "https://github.githubassets.com/assets/foo.js";
