@@ -76,6 +76,13 @@ export function buildEntries(model: MainEntryModel): ControlbarEntryDescriptor[]
             maxWidth: 88
         },
         {
+            id: 'picker',
+            name: 'Element Picker',
+            hide: restrictUser,
+            licensed: model.hasProductKey('PRO'),
+            maxWidth: 100
+        },
+        {
             id: 'ipAnon',
             name: 'IP-Anon',
             hide: restrictUser,

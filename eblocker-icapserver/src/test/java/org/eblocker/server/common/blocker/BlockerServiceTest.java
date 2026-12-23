@@ -25,6 +25,7 @@ import org.eblocker.server.common.data.parentalcontrol.ParentalControlFilterSumm
 import org.eblocker.server.common.malware.MalwareFilterService;
 import org.eblocker.server.common.util.FileUtils;
 import org.eblocker.server.http.service.ParentalControlFilterListsService;
+import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.icap.filter.FilterDefinitionFormat;
 import org.eblocker.server.icap.filter.FilterLearningMode;
@@ -829,6 +830,83 @@ public class BlockerServiceTest {
         blockerService.init();
         Mockito.verify(updateTaskFactory).create(1000);
         Mockito.verify(executorService).submit(Mockito.any(Runnable.class));
+    }
+
+    @Test
+    public void testUpdateInlineContentListRejectsInvalidContentWithoutLosingOldList() throws IOException {
+        Path file = Files.createTempFile("blocker-content-", ".txt");
+        Files.writeString(file, "example.org##.old-ad\n", StandardCharsets.UTF_8);
+        ExternalDefinition contentDefinition = new ExternalDefinition(1007, "content-1", "description",
+                Category.CONTENT, Type.CONTENT, 1007, Format.EASYLIST, null, UpdateInterval.NEVER,
+                UpdateStatus.READY, null, file.toString(), true, "content");
+        Mockito.when(dataSource.get(ExternalDefinition.class, 1007)).thenReturn(contentDefinition);
+        try {
+            Assertions.assertThrows(BadRequestException.class, () -> blockerService.updateBlocker(new Blocker(
+                    1007,
+                    Collections.singletonMap("en", "content-1"),
+                    Collections.emptyMap(),
+                    BlockerType.PATTERN,
+                    Category.CONTENT,
+                    null,
+                    false,
+                    null,
+                    "||example.org^\n",
+                    Format.EASYLIST,
+                    null,
+                    UpdateInterval.NEVER,
+                    null,
+                    true,
+                    "content"
+            )));
+
+            Assertions.assertEquals("example.org##.old-ad\n", Files.readString(file, StandardCharsets.UTF_8));
+            Assertions.assertEquals(UpdateStatus.READY, contentDefinition.getUpdateStatus());
+            Assertions.assertEquals(Format.EASYLIST, contentDefinition.getFormat());
+            Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(ExternalDefinition.class), Mockito.eq(1007));
+            Mockito.verify(updateTaskFactory, Mockito.never()).create(1007);
+            Mockito.verify(executorService, Mockito.never()).submit(Mockito.any(UpdateTask.class));
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    @Test
+    public void testUpdateInlineContentListReplacesContentAtomically() throws IOException {
+        Path file = Files.createTempFile("blocker-content-", ".txt");
+        Files.writeString(file, "example.org##.old-ad\n", StandardCharsets.UTF_8);
+        ExternalDefinition contentDefinition = new ExternalDefinition(1007, "content-1", "description",
+                Category.CONTENT, Type.CONTENT, 1007, Format.EASYLIST, null, UpdateInterval.NEVER,
+                UpdateStatus.READY, null, file.toString(), true, "content");
+        Mockito.when(dataSource.get(ExternalDefinition.class, 1007)).thenReturn(contentDefinition);
+        try {
+            blockerService.updateBlocker(new Blocker(
+                    1007,
+                    Collections.singletonMap("en", "content-1"),
+                    Collections.emptyMap(),
+                    BlockerType.PATTERN,
+                    Category.CONTENT,
+                    null,
+                    false,
+                    null,
+                    "example.org##.new-ad\n",
+                    Format.EASYLIST,
+                    null,
+                    UpdateInterval.NEVER,
+                    null,
+                    true,
+                    "content"
+            ));
+
+            Assertions.assertEquals("example.org##.new-ad\n", Files.readString(file, StandardCharsets.UTF_8));
+            ArgumentCaptor<ExternalDefinition> definitionCaptor = ArgumentCaptor.forClass(ExternalDefinition.class);
+            Mockito.verify(dataSource).save(definitionCaptor.capture(), Mockito.eq(1007));
+            Assertions.assertEquals(UpdateStatus.INITIAL_UPDATE, definitionCaptor.getValue().getUpdateStatus());
+            Assertions.assertNull(definitionCaptor.getValue().getUpdateError());
+            Mockito.verify(updateTaskFactory).create(1007);
+            Mockito.verify(executorService).submit(Mockito.any(UpdateTask.class));
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     private void assertDefinitionMatchesBlocker(ExternalDefinition definition, Blocker blocker) {

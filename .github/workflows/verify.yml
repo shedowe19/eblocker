@@ -51,10 +51,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          # Both eblocker-tls-forwarder/go.mod and eblocker-quic-proxy/go.mod
-          # require Go 1.26.0; setup-go reads one go-version-file and caches
-          # both modules' go.sum files.
-          go-version-file: eblocker-tls-forwarder/go.mod
+          # Pin the patched Go toolchain explicitly instead of deriving the
+          # minimum version from eblocker-tls-forwarder/go.mod,
+          # eblocker-quic-proxy/go.mod or subprojects/eblocker-coredns/go.mod;
+          # all three Go modules require 1.27.5.
+          go-version: '1.27.5'
           cache-dependency-path: |
             eblocker-tls-forwarder/go.sum
             eblocker-quic-proxy/go.sum

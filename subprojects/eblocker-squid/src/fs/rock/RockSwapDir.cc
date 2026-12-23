@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 1996-2025 The Squid Software Foundation and contributors
+ * Copyright (C) 1996-2026 The Squid Software Foundation and contributors
  *
  * Squid software is distributed under GPLv2+ license and includes
  * contributions from numerous individuals and organizations.
@@ -185,8 +185,7 @@ int64_t
 Rock::SwapDir::slotLimitAbsolute() const
 {
     // the max value is an invalid one; all values must be below the limit
-    assert(std::numeric_limits<Ipc::StoreMapSliceId>::max() ==
-           std::numeric_limits<SlotId>::max());
+    static_assert(std::numeric_limits<Ipc::StoreMapSliceId>::max() == std::numeric_limits<SlotId>::max());
     return std::numeric_limits<SlotId>::max();
 }
 

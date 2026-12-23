@@ -1,7 +1,7 @@
 # eBlocker ICAP and HTTP(S) server
 
 This is the main eBlocker backend module (`org.eblocker:eblocker-icapserver`,
-Maven version `4.5.2` in the modernization branch). It provides:
+Maven version `4.6.0` in the modernization branch). It provides:
 
 * an HTTP(S) REST server and static-file server for the UI
   (HTTP 3000, HTTPS 3443),
@@ -40,7 +40,7 @@ system RAM), and log4j2 config `/opt/eblocker-icap/conf/icapserver-log4j2.xml`.
 
 The `eblocker-icapserver` package is `Architecture: all`; the Maven build
 therefore cross-builds static `linux/amd64` and `linux/arm64` binaries of
-`eblocker-tls-forwarder` and `eblocker-quic-proxy` (Go >= 1.26.0,
+`eblocker-tls-forwarder` and `eblocker-quic-proxy` (Go >= 1.27.5,
 `CGO_ENABLED=0`) and installs both dispatchers plus all four binaries. The
 `eblocker-tls-forwarder.service` unit runs as `icapd`, is ordered
 `Before=squid.service`, and listens only on `127.0.0.1:3129` with a bounded
@@ -115,7 +115,7 @@ From the repository root:
 ```
 
 Packaging requires Maven GitHub Packages authentication (see root README,
-`settings.xml.example`) plus Go >= 1.26.0 and `make` for the statically
+`settings.xml.example`) plus Go >= 1.27.5 and `make` for the statically
 cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` binaries
 (`make -C eblocker-tls-forwarder test` and `make -C eblocker-quic-proxy test`
 run the Go unit tests). The module has JUnit 5 (Jupiter) + Mockito tests (see `src/test/java`); `jedis-mock` and

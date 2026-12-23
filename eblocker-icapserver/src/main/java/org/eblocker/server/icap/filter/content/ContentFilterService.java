@@ -44,7 +44,7 @@ import java.util.regex.PatternSyntaxException;
 @Singleton
 public class ContentFilterService {
     private static final Logger log = LoggerFactory.getLogger(ContentFilterService.class);
-    private Cache<String, String> cache; // Map hostname[|ancestor] to injected HTML (nonce-free base form)
+    private Cache<String, HtmlFragments> cache; // Map hostname[|ancestor] to nonce-free injected HTML
     private Cache<String, List<Pattern>> inlineScriptPatternCache;
     private ContentFilterList filterList = ContentFilterList.emptyList();
     private volatile DomainCosmeticIndex patternCosmeticIndex = DomainCosmeticIndex.EMPTY;
@@ -77,23 +77,38 @@ public class ContentFilterService {
     }
 
     public String getHtmlToInject(String hostname, String ancestorHostname, String cspNonce) {
-        if (!enabled || hostname == null || hostname.isEmpty()
-                || (filterList.size() == 0 && patternCosmeticIndex.isEmpty())) {
-            // don't fill the cache if filter lists are disabled
-            return "";
-        }
-        String cacheKey = buildCacheKey(hostname, ancestorHostname);
-        String baseHtml;
-        try {
-            baseHtml = cache.get(cacheKey, () -> generateHtmlToInject(hostname, ancestorHostname));
-        } catch (ExecutionException e) {
-            log.error("Could not generate HTML to inject", e);
-            return "";
-        }
+        String baseHtml = getFragments(hostname, ancestorHostname).late;
         if (baseHtml.isEmpty() || cspNonce == null || cspNonce.isEmpty()) {
             return baseHtml;
         }
         return applyNonce(baseHtml, cspNonce);
+    }
+
+    public String getEarlyHtmlToInject(String hostname) {
+        return getFragments(hostname, null).early;
+    }
+
+    public String getEarlyHtmlToInject(String hostname, String ancestorHostname, String cspNonce) {
+        String baseHtml = getFragments(hostname, ancestorHostname).early;
+        if (baseHtml.isEmpty() || cspNonce == null || cspNonce.isEmpty()) {
+            return baseHtml;
+        }
+        return applyNonce(baseHtml, cspNonce);
+    }
+
+    private HtmlFragments getFragments(String hostname, String ancestorHostname) {
+        if (!enabled || hostname == null || hostname.isEmpty()
+                || (filterList.size() == 0 && patternCosmeticIndex.isEmpty())) {
+            // don't fill the cache if filter lists are disabled
+            return HtmlFragments.EMPTY;
+        }
+        String cacheKey = buildCacheKey(hostname, ancestorHostname);
+        try {
+            return cache.get(cacheKey, () -> generateHtmlToInject(hostname, ancestorHostname));
+        } catch (ExecutionException e) {
+            log.error("Could not generate HTML to inject", e);
+            return HtmlFragments.EMPTY;
+        }
     }
 
     /**
@@ -196,14 +211,15 @@ public class ContentFilterService {
                         "<script type=\"text/javascript\" nonce=\"" + safeNonce + "\">\n");
     }
 
-    private String generateHtmlToInject(String hostname, String ancestorHostname) {
-        StringBuilder result = new StringBuilder();
+    private HtmlFragments generateHtmlToInject(String hostname, String ancestorHostname) {
+        StringBuilder late = new StringBuilder();
+        StringBuilder early = new StringBuilder();
         List<ContentFilter> matchingFilters = filterList.getMatchingFilters(hostname);
         List<String> patternSelectors = patternCosmeticIndex.getMatchingSelectors(hostname, ancestorHostname);
         List<String> patternScriptlets = patternCosmeticIndex.getMatchingScriptlets(hostname, ancestorHostname);
-        generateElementHidingStylesheet(matchingFilters, patternSelectors, result);
-        generateScriptlets(matchingFilters, patternScriptlets, result);
-        return result.toString();
+        generateElementHidingStylesheet(matchingFilters, patternSelectors, late);
+        generateScriptlets(matchingFilters, patternScriptlets, late, early);
+        return new HtmlFragments(late.toString(), early.toString());
     }
 
     private void generateElementHidingStylesheet(List<ContentFilter> matchingFilters,
@@ -245,28 +261,30 @@ public class ContentFilterService {
 
     private void generateScriptlets(List<ContentFilter> matchingFilters,
                                     List<String> patternScriptlets,
-                                    StringBuilder result) {
+                                    StringBuilder late,
+                                    StringBuilder early) {
         HashSet<String> seen = new HashSet<>();
         for (ContentFilter f : matchingFilters) {
             if (f instanceof ScriptletFilter) {
                 String spec = ((ScriptletFilter) f).getScriptlet();
                 if (seen.add(spec)) {
-                    appendScriptlet(spec, result);
+                    appendScriptlet(spec, late, early);
                 }
             }
         }
         if (patternScriptlets != null && !patternScriptlets.isEmpty()) {
             for (String spec : patternScriptlets) {
                 if (seen.add(spec)) {
-                    appendScriptlet(spec, result);
+                    appendScriptlet(spec, late, early);
                 }
             }
         }
     }
 
-    private void appendScriptlet(String spec, StringBuilder result) {
+    private void appendScriptlet(String spec, StringBuilder late, StringBuilder early) {
         String code = getScriptletCode(spec);
         if (code != null && !code.isEmpty()) {
+            StringBuilder result = scriptletService.isVersion2(code) ? early : late;
             result.append("<script type=\"text/javascript\">\n");
             result.append(code);
             result.append("</script>\n");
@@ -279,7 +297,10 @@ public class ContentFilterService {
         } catch (NoSuchFileException e) {
             log.debug("Skipping unsupported scriptlet: {}", scriptlet);
             return "";
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IllegalArgumentException e) {
+            log.warn("Ignoring invalid scriptlet: {}", scriptlet);
+            return "";
+        } catch (IOException e) {
             log.error("Could not resolve scriptlet: {}", scriptlet, e);
             return "";
         }
@@ -298,5 +319,16 @@ public class ContentFilterService {
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
         clearCache();
+    }
+
+    private static class HtmlFragments {
+        static final HtmlFragments EMPTY = new HtmlFragments("", "");
+        final String late;
+        final String early;
+
+        HtmlFragments(String late, String early) {
+            this.late = late;
+            this.early = early;
+        }
     }
 }

@@ -59,13 +59,16 @@ import { defaultDevice, defaultMessages, defaultUsers, makeControlbarRoutes } fr
 
 describe('controlbar shared helpers', () => {
     it('parses controlbar hash routes with defaults and fallbacks', () => {
-        expect(parseControlbarHash('')).toEqual({ pageContextId: undefined });
-        expect(parseControlbarHash('#')).toEqual({ pageContextId: undefined });
-        expect(parseControlbarHash('#!/')).toEqual({ pageContextId: undefined });
-        expect(parseControlbarHash('#!/null')).toEqual({ pageContextId: 'null' });
-        expect(parseControlbarHash('#!/ctx-123')).toEqual({ pageContextId: 'ctx-123' });
-        expect(parseControlbarHash('#!/ctx%20123?x=1')).toEqual({ pageContextId: 'ctx 123' });
-        expect(parseControlbarHash('#/ctx-456/extra')).toEqual({ pageContextId: 'ctx-456' });
+        expect(parseControlbarHash('')).toEqual({ view: 'main', pageContextId: undefined });
+        expect(parseControlbarHash('#')).toEqual({ view: 'main', pageContextId: undefined });
+        expect(parseControlbarHash('#!/')).toEqual({ view: 'main', pageContextId: undefined });
+        expect(parseControlbarHash('#!/null')).toEqual({ view: 'main', pageContextId: 'null' });
+        expect(parseControlbarHash('#!/ctx-123')).toEqual({ view: 'main', pageContextId: 'ctx-123' });
+        expect(parseControlbarHash('#!/ctx%20123?x=1')).toEqual({ view: 'main', pageContextId: 'ctx 123' });
+        expect(parseControlbarHash('#/ctx-456/extra')).toEqual({ view: 'main', pageContextId: 'ctx-456' });
+        expect(parseControlbarHash('#!/picker-save')).toEqual({ view: 'picker-save' });
+        expect(parseControlbarHash('#!/picker-save/')).toEqual({ view: 'picker-save' });
+        expect(parseControlbarHash('#/picker-save?x=1')).toEqual({ view: 'picker-save' });
     });
 
     it('provides English and German controlbar translations including MessageFormat selects', () => {
@@ -184,7 +187,7 @@ describe('main entries', () => {
         const model = { ...baseModel(), hasProductKey: () => true };
         const entries = buildEntries(model);
         expect(entries.map((entry) => entry.id)).toEqual([
-            'dashboard', 'user', 'trackers', 'ads', 'ipAnon', 'cloaking', 'onlineTime',
+            'dashboard', 'user', 'trackers', 'ads', 'picker', 'ipAnon', 'cloaking', 'onlineTime',
             'pause', 'messages', 'settings', 'help'
         ]);
         const expiring = buildEntries({
@@ -192,7 +195,7 @@ describe('main entries', () => {
             registrationInfo: { isRegistered: false, licenseAboutToExpire: true }
         });
         expect(expiring.map((entry) => entry.id)).toEqual([
-            'dashboard', 'user', 'trackers', 'ads', 'ipAnon', 'cloaking', 'onlineTime',
+            'dashboard', 'user', 'trackers', 'ads', 'picker', 'ipAnon', 'cloaking', 'onlineTime',
             'pause', 'messages', 'settings', 'help', 'activation', 'renew'
         ]);
         expect(expiring.find((entry) => entry.id === 'renew')?.noTruncation).toBe(true);
@@ -226,7 +229,7 @@ describe('main entries', () => {
             messagesCount: 0,
             registrationInfo: { isRegistered: false, licenseAboutToExpire: true }
         }).map((entry) => entry.id)).toEqual([
-            'dashboard', 'user', 'trackers', 'ads', 'ipAnon', 'cloaking', 'onlineTime',
+            'dashboard', 'user', 'trackers', 'ads', 'picker', 'ipAnon', 'cloaking', 'onlineTime',
             'pause', 'settings', 'help', 'activation', 'renew'
         ]);
 

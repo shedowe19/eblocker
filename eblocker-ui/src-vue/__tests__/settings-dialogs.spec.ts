@@ -69,7 +69,9 @@ function makeHarnessContext(overrides: Record<string, unknown> = {}) {
         router,
         blockers: {
             getFormatList: vi.fn(() => [{ key: 'EASYLIST' }, { key: 'DOMAINS' }]),
-            createBlocker: vi.fn(async (blocker: Record<string, unknown>) => ({ data: { id: 9, ...blocker } }))
+            createBlocker: vi.fn(async (blocker: Record<string, unknown>) => ({ data: { id: 9, ...blocker } })),
+            getElementHidingRules: vi.fn(async () => ({ data: ['example.org##.ad-slot'] })),
+            updateElementHidingRules: vi.fn(async (rules: string[]) => ({ data: rules }))
         },
         filterService: {
             uniqueName: vi.fn(async () => undefined),
@@ -167,6 +169,7 @@ function makeDialogProps() {
         configBackupExportToDrive: {},
         confirm: { titleKey: 'ADMINCONSOLE.DIALOG.DELETE_CONFIRM.TITLE', textKey: 'ADMINCONSOLE.DIALOG.DELETE_CONFIRM.TEXT' },
         dnsServer: { entry: { server: '', orderNumber: 0 }, update: false },
+        elementHidingRules: {},
         dnsRecord: { record: {}, isNotUnique: () => false, ip6FeatureEnabled: false, save: vi.fn(async () => ({ name: 'new', ipAddress: '1.2.3.4' })) },
         domainIpRange: { module: { recordedDomain: 'example.com', recordedIp: '192.168.3.10', flag: 'domain' } },
         expertConfirm: { eblockerIsDhcp: true },
@@ -945,6 +948,101 @@ describe('Settings dialogs', () => {
         blockerBad.ctx.dialog.cancelAll();
         await blockerBad.result;
         blockerBad.wrapper.unmount();
+    });
+
+    it('ElementHidingRulesDialog loads, validates and saves custom element hiding rules', async () => {
+        const dialog = await openDialog('elementHidingRules', {});
+        await settle(10);
+        const textarea = dialog.wrapper.get('textarea');
+        expect((textarea.element as HTMLTextAreaElement).value).toBe('example.org##.ad-slot');
+
+        // Invalid line keeps the dialog open and shows a localized validation message.
+        await textarea.setValue('example.org##.ad-slot\nnot-a-rule');
+        await dialog.wrapper.get('form').trigger('submit');
+        await settle(5);
+        expect(dialog.wrapper.text()).toContain('Line 2: Expected domain##CSS-selector');
+        expect(dialog.ctx.blockers.updateElementHidingRules).not.toHaveBeenCalled();
+
+        await textarea.setValue('example.org##.ad-slot\nwww.example.org##.new-ad');
+        await dialog.wrapper.get('form').trigger('submit');
+        await settle(10);
+        expect(dialog.ctx.blockers.updateElementHidingRules)
+            .toHaveBeenCalledWith(['example.org##.ad-slot', 'www.example.org##.new-ad']);
+        expect((await dialog.result).ok).toBe(true);
+        dialog.wrapper.unmount();
+
+        const saveError = vi.fn(async () => { throw new ApiError(400, 'Bad Request', 'Invalid CSS selector'); });
+        const rejected = await openDialog('elementHidingRules', {}, {
+            blockers: {
+                getFormatList: vi.fn(() => []),
+                getElementHidingRules: vi.fn(async () => ({ data: [] })),
+                updateElementHidingRules: saveError
+            }
+        });
+        await settle(10);
+        await rejected.wrapper.get('textarea').setValue('example.org##script[onclick=evil]');
+        await rejected.wrapper.get('form').trigger('submit');
+        await settle(10);
+        expect(rejected.wrapper.text()).toContain('The server rejected the rules');
+        rejected.ctx.dialog.cancelAll();
+        await settle(2);
+        expect((await rejected.result).ok).toBe(false);
+        rejected.wrapper.unmount();
+
+        const loadFailed = await openDialog('elementHidingRules', {}, {
+            blockers: {
+                getFormatList: vi.fn(() => []),
+                getElementHidingRules: vi.fn(async () => { throw new Error('offline'); }),
+                updateElementHidingRules: vi.fn()
+            }
+        });
+        await settle(10);
+        expect(loadFailed.wrapper.text()).toContain('Could not load or save rules');
+        expect(loadFailed.wrapper.get('textarea').attributes('disabled')).toBeDefined();
+        expect(loadFailed.wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+        loadFailed.ctx.dialog.cancelAll();
+        await settle(2);
+        await loadFailed.result;
+        loadFailed.wrapper.unmount();
+    });
+
+    it('BlockerListDialog fixes the format to EasyList and shows the content rule hint for CONTENT lists', async () => {
+        const okAction = vi.fn(async (list: Record<string, any>) => ({ ...list, saved: true }));
+        const dialog = await openDialog('blockerList', {
+            blockerList: { name: 'Content', content: 'example.org##.ad', format: 'URLS', category: 'CONTENT', type: 'PATTERN' },
+            formatList: [{ key: 'EASYLIST' }, { key: 'URLS' }],
+            edit: false,
+            okAction,
+            blockerName: 'Video Ads & Content Blocker'
+        });
+        expect(dialog.wrapper.find('.settings-dialog select').exists()).toBe(false);
+        expect(dialog.wrapper.text()).toContain('easylist / Adblock');
+        expect(dialog.wrapper.text()).toContain('cosmetic ## rules');
+        expect(dialog.wrapper.text()).toContain('#@#');
+        expect(dialog.wrapper.text()).toContain('+js(...)');
+        expect(dialog.wrapper.text()).toContain('Network rules');
+        await dialog.wrapper.get('form').trigger('submit');
+        await settle(10);
+        expect(okAction).toHaveBeenCalledWith(expect.objectContaining({ format: 'EASYLIST', content: 'example.org##.ad' }));
+        expect((await dialog.result).ok).toBe(true);
+        dialog.wrapper.unmount();
+
+        const urlDialog = await openDialog('blockerList', {
+            blockerList: { name: 'Content URL', category: 'CONTENT', type: 'PATTERN', enabled: true },
+            formatList: [{ key: 'EASYLIST' }],
+            edit: false,
+            okAction,
+            blockerName: 'Video Ads & Content Blocker'
+        });
+        await urlDialog.wrapper.findAll('input[type="radio"]')[0].setValue(true);
+        await urlDialog.wrapper.get('input[type="url"]').setValue('https://example.org/content.txt');
+        await urlDialog.wrapper.get('form').trigger('submit');
+        await settle(10);
+        expect(okAction).toHaveBeenLastCalledWith(expect.objectContaining({
+            format: 'EASYLIST', url: 'https://example.org/content.txt', updateInterval: 'NEVER'
+        }));
+        await urlDialog.result;
+        urlDialog.wrapper.unmount();
     });
 
     it('exposes new domain rule formats in the filter download dialog', async () => {

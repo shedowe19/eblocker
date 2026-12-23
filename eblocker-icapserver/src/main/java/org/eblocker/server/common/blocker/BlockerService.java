@@ -23,6 +23,7 @@ import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
+import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -158,6 +160,10 @@ public class BlockerService {
 
         List<Blocker> blockers = new ArrayList<>();
         blockers.addAll(getPendingFilters(definitions, includeContent));
+        definitions.stream()
+                .filter(definition -> definition.getType() == Type.CONTENT && definition.getReferenceId() != null)
+                .map(definition -> BlockerUtils.mapDefinition(definition, null, definition.isEnabled(), includeContent))
+                .forEach(blockers::add);
         blockers.addAll(domainBlockerService.getDomainFilters(definitionByTypeId, includeContent));
         blockers.addAll(patternBlockerService.getPatternFilters(definitionByTypeId));
         blockers.add(patternBlockerService.getMalwareUrlFilter());
@@ -215,7 +221,7 @@ public class BlockerService {
                 BlockerUtils.firstValue(blocker.getName()),
                 BlockerUtils.firstValue(blocker.getDescription()),
                 blocker.getCategory(),
-                BlockerUtils.mapBlockerType(blocker.getType()),
+                blocker.getCategory() == Category.CONTENT ? Type.CONTENT : BlockerUtils.mapBlockerType(blocker.getType()),
                 null,
                 blocker.getFormat(),
                 blockerUrl,
@@ -266,7 +272,8 @@ public class BlockerService {
             }
         }
 
-        if (BlockerUtils.mapBlockerType(blocker.getType()) != definition.getType()) {
+        Type expectedType = blocker.getCategory() == Category.CONTENT ? Type.CONTENT : BlockerUtils.mapBlockerType(blocker.getType());
+        if (expectedType != definition.getType()) {
             throw new UnsupportedOperationException("can not change blocker type");
         }
 
@@ -278,17 +285,32 @@ public class BlockerService {
             validateParentalControlNameUnique(blocker.getName(), definition.getCategory(), definition.getFilterType(), definition.getId());
         }
 
-        boolean needsUpdate = blocker.getFormat() != definition.getFormat() || blocker.getContent() != null || !Objects.equals(blocker.getUrl(), definition.getUrl());
-        definition.setName(BlockerUtils.firstValue(blocker.getName()));
-        definition.setDescription(BlockerUtils.firstValue(blocker.getDescription()));
-        definition.setFormat(blocker.getFormat());
-        definition.setUrl(blocker.getUrl());
+        Format format = blocker.getFormat();
+        String url = blocker.getUrl();
+        String name = BlockerUtils.firstValue(blocker.getName());
+        String description = BlockerUtils.firstValue(blocker.getDescription());
+        boolean needsUpdate = format != definition.getFormat() || blocker.getContent() != null || !Objects.equals(url, definition.getUrl());
+
+        if (blocker.getContent() != null && url == null) {
+            // Validate inline content on a staged copy before replacing the installed list.
+            // Otherwise a rejected edit would overwrite the previous list and lose it.
+            ExternalDefinition candidate = new ExternalDefinition(definition.getId(), name, description,
+                    definition.getCategory(), definition.getType(), definition.getReferenceId(), format, null,
+                    blocker.getUpdateInterval(), UpdateStatus.UPDATE, null, definition.getFile(),
+                    blocker.isEnabled(), definition.getFilterType());
+            replaceInlineContent(candidate, blocker.getContent());
+        }
+
+        definition.setName(name);
+        definition.setDescription(description);
+        definition.setFormat(format);
+        definition.setUrl(url);
         definition.setUpdateInterval(blocker.getUpdateInterval());
         definition.setEnabled(blocker.isEnabled());
 
-        if (blocker.getContent() != null) {
+        if (blocker.getContent() != null && url != null) {
             try {
-                Files.write(Paths.get(definition.getFile()), blocker.getContent().getBytes());
+                Files.write(Paths.get(definition.getFile()), blocker.getContent().getBytes(StandardCharsets.UTF_8));
             } catch (IOException e) {
                 log.error("Failed to write blocker {} content", definition.getId(), e);
                 definition.setUpdateStatus(UpdateStatus.INITIAL_UPDATE_FAILED);
@@ -314,8 +336,38 @@ public class BlockerService {
         if (definition.getType() == Type.DOMAIN) {
             return domainBlockerService.enableDomainFilter(definition.getReferenceId(), definition, definition.isEnabled());
         }
+        if (definition.getType() == Type.CONTENT) {
+            if (!needsUpdate) patternBlockerService.refreshContentFilter();
+            return BlockerUtils.mapDefinition(definition, null, definition.isEnabled());
+        }
 
         return patternBlockerService.enablePatternFilter(definition.getReferenceId(), definition, definition.isEnabled());
+    }
+
+    private void replaceInlineContent(ExternalDefinition candidate, String content) {
+        Path target = Paths.get(candidate.getFile());
+        Path staged = null;
+        try {
+            Path parent = target.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            staged = Files.createTempFile(parent, "eblocker-inline-", ".tmp");
+            Files.writeString(staged, content, StandardCharsets.UTF_8);
+            new BlockerListValidator().validate(candidate, staged);
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            staged = null;
+        } catch (IOException | RuntimeException e) {
+            throw new BadRequestException("Invalid list content: " + e.getMessage(), e);
+        } finally {
+            if (staged != null) {
+                try {
+                    Files.deleteIfExists(staged);
+                } catch (IOException e) {
+                    log.warn("Could not remove staged inline list {}", staged, e);
+                }
+            }
+        }
     }
 
     private void validateParentalControlNameUnique(Map<String, String> name, Category category, String filterType, Integer excludeId) {
@@ -357,12 +409,13 @@ public class BlockerService {
         if (definition.getReferenceId() != null) {
             if (definition.getType() == Type.DOMAIN) {
                 domainBlockerService.deleteFilter(definition.getReferenceId());
-            } else {
+            } else if (definition.getType() != Type.CONTENT) {
                 patternBlockerService.deleteFilter(definition.getReferenceId());
             }
         }
 
         dataSource.delete(ExternalDefinition.class, id);
+        if (definition.getType() == Type.CONTENT) patternBlockerService.refreshContentFilter();
         try {
             Files.deleteIfExists(Paths.get(definition.getFile()));
         } catch (IOException e) {

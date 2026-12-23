@@ -99,6 +99,41 @@ public class UpdateTaskTest {
     }
 
     @Test
+    public void testCreateContentListDoesNotCreatePatternBlocker() throws IOException {
+        Files.writeString(sourceFile, "example.org##.ad-slot\n");
+        ExternalDefinition definition = new ExternalDefinition(0, "content", "", Category.CONTENT,
+                Type.CONTENT, null, Format.EASYLIST, null, UpdateInterval.NEVER, UpdateStatus.NEW,
+                null, sourceFile.toString(), true, "content");
+        Mockito.when(dataSource.get(ExternalDefinition.class, 0)).thenReturn(definition);
+
+        updateTask.run();
+
+        Assertions.assertEquals(2, savedDefinitions.size());
+        Assertions.assertEquals(Integer.valueOf(0), savedDefinitions.get(1).getReferenceId());
+        Assertions.assertEquals(UpdateStatus.READY, savedDefinitions.get(1).getUpdateStatus());
+        Mockito.verify(contentFilterManager).refresh();
+        Mockito.verify(filterManager, Mockito.never()).addFilter(Mockito.any(FilterStoreConfiguration.class));
+    }
+
+    @Test
+    public void testCreateContentListFromUrl() throws IOException {
+        Mockito.when(httpClient.download("https://lists.example.org/content.txt"))
+                .thenReturn(new ByteArrayInputStream("www.example.org##.ad-slot\n".getBytes(StandardCharsets.UTF_8)));
+        ExternalDefinition definition = new ExternalDefinition(0, "content-url", "", Category.CONTENT,
+                Type.CONTENT, null, Format.EASYLIST, "https://lists.example.org/content.txt",
+                UpdateInterval.DAILY, UpdateStatus.NEW, null, sourceFile.toString(), true, "content");
+        Mockito.when(dataSource.get(ExternalDefinition.class, 0)).thenReturn(definition);
+
+        updateTask.run();
+
+        Assertions.assertEquals(2, savedDefinitions.size());
+        Assertions.assertEquals(Integer.valueOf(0), savedDefinitions.get(1).getReferenceId());
+        Assertions.assertEquals(UpdateStatus.READY, savedDefinitions.get(1).getUpdateStatus());
+        Assertions.assertEquals("www.example.org##.ad-slot\n", Files.readString(sourceFile, StandardCharsets.UTF_8));
+        Mockito.verify(contentFilterManager).refresh();
+    }
+
+    @Test
     public void testCreateDomainBlocker() throws IOException {
         Mockito.when(httpClient.download("http://filter.org/domains.txt")).thenReturn(new ByteArrayInputStream("eblocker.com\netracker.com\n".getBytes()));
 

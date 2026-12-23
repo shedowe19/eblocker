@@ -524,6 +524,144 @@ describe('Settings Vue app - users, parental controls and filters', () => {
             === '/api/blockers/?type=DOMAIN&category=ADS&includeContent=false')).toBe(true);
     });
 
+    it('manages content blocker lists and custom element hiding rules in filter details', async () => {
+        const devices = makeDevices();
+        let contentLists: Array<Record<string, any>> = [
+            {
+                id: 1, name: { en: 'uBlock Filters' }, description: {}, category: 'CONTENT', type: 'PATTERN',
+                providedByEblocker: true, enabled: true, format: 'EASYLIST', updateStatus: 'READY',
+                lastUpdate: '2026-12-18T10:00:00Z'
+            },
+            {
+                id: 20, name: { en: 'My Content List' }, description: {}, category: 'CONTENT', type: 'PATTERN',
+                providedByEblocker: false, enabled: true, content: 'example.org##.old-ad', format: 'EASYLIST',
+                updateStatus: 'READY', lastUpdate: '2026-12-18T10:00:00Z'
+            }
+        ];
+        const routes = {
+            ...makeSettingsRoutes({ devices, users: makeUsers(), profiles: makeProfiles() }),
+            'GET /api/adminconsole/devices': { body: devices },
+            'GET /api/adminconsole/stats/total?type=dns': { body: { summary: { blockedQueriesByReason: {} } } },
+            'GET /api/adminconsole/stats/total?type=pattern': { body: { summary: { blockedQueriesByReason: {} } } },
+            'GET /api/adminconsole/dns/status': { body: true },
+            'GET /api/adminconsole/ssl/status': { body: true },
+            'GET /api/blockers/?type=PATTERN&category=CONTENT': () => ({ body: contentLists }),
+            'GET /api/blockers/?type=PATTERN&category=CONTENT&includeContent=false': () => ({ body: contentLists }),
+            'GET /api/blockers/element-hiding/status': { body: { enabled: true } },
+            'PUT /api/blockers/element-hiding/status': (request: any) => ({ body: { enabled: request.body === true } }),
+            'GET /api/blockers/element-hiding/': { body: ['example.org##.existing'] },
+            'PUT /api/blockers/element-hiding/': (request: any) => ({ body: request.body }),
+            'PUT /api/blockers/20': (request: any) => {
+                contentLists = contentLists.map((entry) => entry.id === 20 ? { ...entry, ...request.body } : entry);
+                return { body: contentLists.find((entry) => entry.id === 20) };
+            },
+            'POST /api/blockers/': (request: any) => {
+                const entry = { id: 21, ...request.body, updateStatus: 'READY' };
+                contentLists = [...contentLists, entry];
+                return { body: entry };
+            },
+            'DELETE /api/blockers/20': () => {
+                contentLists = contentLists.filter((entry) => entry.id !== 20);
+                return { body: {} };
+            }
+        };
+        const mock = await start('#!/filter', routes);
+        await wrapper!.findAll('.settings-filter-table')[1].findAll('tbody tr')[3].trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('.settings-filter-details').exists()).toBe(true);
+        expect(wrapper!.text()).toContain('Video Ads & Content Blocker');
+        expect(wrapper!.text()).toContain('My Content List');
+        expect(wrapper!.find('.settings-filter-details tbody').text()).toContain('easylist / Adblock');
+
+        // Custom element hiding rules toggle and dialog
+        const elementHiding = wrapper!.get('.settings-element-hiding');
+        expect(elementHiding.text()).toContain('Custom element hiding rules');
+        const statusCheckbox = elementHiding.get('input[type="checkbox"]');
+        expect((statusCheckbox.element as HTMLInputElement).checked).toBe(true);
+        await statusCheckbox.setValue(false);
+        await settleSettings();
+        expect(mock.find('PUT', '/api/blockers/element-hiding/status')[0].body).toBe(false);
+        expect((elementHiding.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+
+        await elementHiding.findAll('button').find((button) => button.text() === 'Edit')!.trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Custom element hiding rules');
+        const rulesArea = wrapper!.get('.settings-dialog textarea');
+        await settleSettings();
+        expect((rulesArea.element as HTMLTextAreaElement).value).toBe('example.org##.existing');
+        await rulesArea.setValue('example.org##.existing\nbroken-line');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Line 2: Expected domain##CSS-selector');
+        await rulesArea.setValue('example.org##.existing\nwww.example.org##.new-ad');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(mock.find('PUT', '/api/blockers/element-hiding/')[0].body)
+            .toEqual(['example.org##.existing', 'www.example.org##.new-ad']);
+
+        // Failed status update reverts the toggle and shows the status error
+        mock.route('PUT', '/api/blockers/element-hiding/status', { status: 500, body: 'failed' });
+        const beforeFailure = elementHiding.get('input[type="checkbox"]');
+        await beforeFailure.setValue(true);
+        await settleSettings();
+        expect((wrapper!.get('.settings-element-hiding input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+        expect(wrapper!.get('.settings-element-hiding').text()).toContain('Could not save the status.');
+
+        // Toggle content list
+        const customRow = wrapper!.findAll('.settings-filter-details tbody tr')
+            .find((row) => row.text().includes('My Content List'))!;
+        await customRow.get('input[type="checkbox"]').setValue(false);
+        await settleSettings();
+        expect(mock.find('PUT', '/api/blockers/20')[0].body).toMatchObject({ enabled: false });
+
+        // Edit content list: format fixed to EasyList, update sent
+        await customRow.findAll('button')[0].trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog select').exists()).toBe(false);
+        expect(wrapper!.find('.settings-dialog').text()).toContain('easylist / Adblock');
+        expect(wrapper!.find('.settings-dialog').text()).toContain('cosmetic ## rules');
+        const dialogArea = wrapper!.get('.settings-dialog textarea');
+        expect((dialogArea.element as HTMLTextAreaElement).value).toBe('example.org##.old-ad');
+        await dialogArea.setValue('example.org##.new-ad');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(mock.find('PUT', '/api/blockers/20').some((request) => {
+            const body = request.body as Record<string, unknown>;
+            return body.format === 'EASYLIST' && body.content === 'example.org##.new-ad';
+        })).toBe(true);
+
+        // Add a new content list with fixed EasyList format
+        await wrapper!.findAll('.settings-filter-details .settings-action-bar button')
+            .find((button) => button.text().trim() === 'Add')!.trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog select').exists()).toBe(false);
+        await wrapper!.find('.settings-dialog input[type="text"]').setValue('Second Content List');
+        await wrapper!.find('.settings-dialog textarea').setValue('www.example.org##.banner');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        const createRequest = mock.find('POST', '/api/blockers/')[0];
+        expect(createRequest.body).toMatchObject({
+            category: 'CONTENT', type: 'PATTERN', providedByEblocker: false,
+            format: 'EASYLIST', content: 'www.example.org##.banner'
+        });
+
+        // Delete content list
+        await wrapper!.findAll('.settings-filter-details .settings-action-bar .eb-button-flat')
+            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        const deleteRow = wrapper!.findAll('.settings-filter-details tbody tr')
+            .find((row) => row.text().includes('My Content List'))!;
+        await deleteRow.get('input[type="checkbox"]').setValue(true);
+        await wrapper!.findAll('.settings-filter-details .settings-action-bar button')
+            .find((button) => button.text().trim() === 'Remove')!.trigger('click');
+        await nextTick();
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/blockers/20')).toBe(1);
+        expect(wrapper!.find('.settings-filter-details tbody').text()).not.toContain('My Content List');
+    });
+
     it('updates advanced filter settings and errors when saving fails', async () => {
         const routes = {
             ...makeSettingsRoutes(),

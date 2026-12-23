@@ -142,6 +142,20 @@ shared `/var/lib/eblocker-vm/debs` pool contains 12 `.deb` files including the
 arm64 variants; including `eblocker-lists`), and the local APT LAN CA
 certificate.
 
+**4.6.0 package integration (project version bumped, image not yet built):**
+with the 4.6.0 release/APT integration the repository additionally carries the
+Debian Bookworm backports (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2) and
+Squid 7.8. The VM image script installs from that repository and asserts the
+exact versions `unbound`/`unbound-anchor`/`libunbound8
+1.26.3-0+deb12u0.eblocker1`, `tor`/`tor-geoipdb 0.4.9.18-1+deb12u0.eblocker1`
+and `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1`
+(`EBLOCKER_EXPECTED_UNBOUND_VERSION`, `EBLOCKER_EXPECTED_TOR_VERSION`,
+`EBLOCKER_EXPECTED_SQUID_VERSION` override them). OpenSSH is purged from the
+finalized VM image and is not installed there. No 4.6.0 VM image has been
+built yet; the former arm64 Squid 7.8 blocker is resolved (amd64 and arm64
+packages built and verified, 122/122 tests each). No 4.6.0 tag/release or
+VM106/Pi change was performed.
+
 ```sh
 cd <eblocker-monorepo>
 EBLOCKER_EXPECTED_VERSION=4.5.2.20261223155000 \
@@ -173,7 +187,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.5.2.<timestamp>`, latest verified build: `4.5.2.20261223155000`) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.0.<timestamp>`, latest verified build: `4.5.2.20261223155000`) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -851,8 +865,8 @@ update-flow tests on Proxmox VM 106 are documented in
   `^4\.4\.0\.[0-9]{14}$`; the final 4.4.1 image used a byte-identical
   temporary external copy with only that guard updated to `^4\.4\.1\.`.
   Since 4.5.0 the script derives `EXPECTED_VERSION_PATTERN` from
-  `eblocker-parent/pom.xml` (currently `^4\.5\.2\.[0-9]{14}$`; the final 4.5.2 build used
-  `^4\.5\.2\.[0-9]{14}$`, 4.5.1 used `^4\.5\.1\.[0-9]{14}$` and 4.5.0 used
+  `eblocker-parent/pom.xml` (currently `^4\.6\.0\.[0-9]{14}$`; the final 4.5.2 build used
+  `^4\.5\.2\.[0-9]{14}$`, 4.5.1 used `^4\.5\.1\.[0-9]{14}$` and the final 4.5.0 used
   `^4\.5\.0\.[0-9]{14}$`), so no
   hard-coded old version remains; `tools/rpi/build-rpi-image.sh` already
   uses the generic `^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]{14}$` pattern. The final

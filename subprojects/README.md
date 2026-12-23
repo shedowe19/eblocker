@@ -23,7 +23,7 @@ because its generated EasyList files are the repository's tracked content.
 | `netty-icap/` | https://github.com/eblocker/netty-icap.git | master | `1dcfc33699` | ICAP protocol Netty fork. `settings.xml` excluded. |
 | `RestExpress/` | https://github.com/eblocker/RestExpress.git | eblocker | `3f3ca4b3d9` | Legacy HTTP framework fork (no longer used after ADR-0009). `settings.xml` excluded. |
 | `eblocker-coredns/` | https://github.com/eblocker/eblocker-coredns.git | develop | `5d5fc03db7` | Go DNS server. |
-| `eblocker-squid/` | https://github.com/eblocker/eblocker-squid.git | eblocker/develop | `4e6eed57df` | Maintained Squid fork with Debian packaging (7.2-2). |
+| `eblocker-squid/` | https://github.com/eblocker/eblocker-squid.git | eblocker/develop | `4e6eed57df` | Maintained Squid fork with Debian packaging (7.8-1+eblocker1, based on Squid 7.8). |
 | `squid/` | https://github.com/eblocker/squid.git | eblocker/develop | `699f7aef2e` | Older Squid fork/upstream mirror (4.6). |
 | `eblocker-dns/` | https://github.com/eblocker/eblocker-dns.git | develop | `fa0e85399e` | Ruby DNS component. |
 | `eblocker-led/` | https://github.com/eblocker/eblocker-led.git | develop | `75863e8238` | Ruby LED component. |
@@ -57,12 +57,12 @@ imported under `subprojects/`.
 * Root main project: `mvn -B -DskipTests clean install` (JDK 21) or
   `workflows/eblocker/build-eblocker-packages.sh` (runs the dependency install
   and the root install automatically).
-* `eblocker-lists` now depends on `eblocker-icapserver:4.5.2` built from the
+* `eblocker-lists` now depends on `eblocker-icapserver:4.6.0` built from the
   root reactor (not the historical `3.1.0` artifact). Build it after a root
   `install` with `workflows/lists/build-eblocker-lists-deb.sh` (CI/daily
   release) or `tools/apt-server/refresh-eblocker-lists.sh` (local APT publish).
 * Native external packages are built with
-  `workflows/eblocker/build-external-packages.sh` (coredns needs Go >= 1.25.0;
+  `workflows/eblocker/build-external-packages.sh` (coredns needs Go >= 1.27.5;
   network-tools and squid must be built on Debian 12/bookworm).
 * Maven settings are optional (`EBLOCKER_MAVEN_SETTINGS`, gitignored local
   `settings.xml`, or none); the old `.mvn/maven.config` files referencing

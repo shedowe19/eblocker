@@ -31,6 +31,7 @@ function read(relativePath: string): string {
 const baseCss = read('../shared/styles/base.css');
 const settingsCss = read('../settings/styles/settings.css');
 const dashboardCss = read('../dashboard/styles/dashboard.css');
+const controlbarCss = read('../controlbar/styles/controlbar.css');
 
 describe('UI style regressions', () => {
     afterEach(() => {
@@ -58,7 +59,7 @@ describe('UI style regressions', () => {
                 isScanningForStatus: () => true,
                 getStatusPromise: vi.fn(async () => ({
                     executionState: 'BOOTING',
-                    projectVersion: '4.5.2',
+                    projectVersion: '4.6.0',
                     subSystemDetails: [
                         { name: 'HTTP', status: 'OK', order: 1, msgKey: 'SUB_SYSTEM_STATUS_HTTP_SERVER_OK', msgContext: { httpPort: 3000 } },
                         { name: 'OLD', status: 'OFF', order: 2, msgKey: 'SUB_SYSTEM_STATUS_RESTORE_FROM_BACKUP_OFF', msgContext: {} },
@@ -90,6 +91,12 @@ describe('UI style regressions', () => {
         expect(settingsCss).toContain('.settings-highlight-list');
         expect(settingsCss).toContain('.setup-eula-container');
         expect(settingsCss).toContain('.settings-hint-box');
+    });
+
+    it('themes the PR #492 picker save view through the shared design tokens', () => {
+        expect(controlbarCss).toMatch(/\.picker-save-view\s*\{[^}]*background:\s*var\(--eb-bg-surface\);[^}]*color:\s*var\(--eb-text-primary\);/s);
+        expect(controlbarCss).toMatch(/\.picker-save-status\.is-error\s*\{[^}]*color:\s*var\(--eb-error-text\);/s);
+        expect(controlbarCss).not.toMatch(/\.picker-save-view\s*\{[^}]*background:\s*#fff;/s);
     });
 
     it('normalizes dialog title styling for h2 and header wrappers and raises overlay layers coherently', () => {

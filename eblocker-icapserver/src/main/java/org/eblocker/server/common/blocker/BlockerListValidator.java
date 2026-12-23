@@ -20,6 +20,7 @@ import com.google.common.net.InternetDomainName;
 import org.eblocker.server.common.blacklist.DomainRuleSetParser;
 import org.eblocker.server.common.blocker.parser.EtcHostsParser;
 import org.eblocker.server.common.blocker.parser.SquidAclParser;
+import org.eblocker.server.icap.filter.content.ContentFilterParser;
 import org.eblocker.server.icap.filter.easylist.EasyListLineParser;
 import org.eblocker.server.icap.filter.url.UrlLineParser;
 import java.io.BufferedReader;
@@ -35,6 +36,7 @@ final class BlockerListValidator {
     // The current pattern parser loads the complete list into heap before creating its filters.
     static final long MAX_PATTERN_BYTES = 8L * 1024 * 1024;
     static final long MAX_DOMAIN_BYTES = 16L * 1024 * 1024;
+    static final long MAX_CONTENT_BYTES = 16L * 1024 * 1024;
 
     void validate(ExternalDefinition definition, Path path) throws IOException {
         long size = Files.size(path);
@@ -46,6 +48,9 @@ final class BlockerListValidator {
         }
         if (definition.getType() == Type.DOMAIN && size > MAX_DOMAIN_BYTES) {
             throw invalid(definition, "domain list exceeds 16 MiB; split or select a smaller list");
+        }
+        if (definition.getType() == Type.CONTENT && size > MAX_CONTENT_BYTES) {
+            throw invalid(definition, "content list exceeds 16 MiB; split or select a smaller list");
         }
 
         long entries = 0;
@@ -141,6 +146,9 @@ final class BlockerListValidator {
             if (definition.getFormat() == Format.URLS) {
                 return new UrlLineParser().parseLine(value) != null;
             }
+        }
+        if (definition.getType() == Type.CONTENT && definition.getFormat() == Format.EASYLIST) {
+            return !new ContentFilterParser().parse(Stream.of(value)).isEmpty();
         }
         return false;
     }

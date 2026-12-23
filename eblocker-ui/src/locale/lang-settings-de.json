@@ -925,7 +925,8 @@
                 },
                 "INFO": {
                     "PROCESSING": "Diese Liste wird gerade verarbeitet und kann derzeit nicht editiert werden",
-                    "READ_ONLY": "Diese Liste wurde vom eBlocker erstellt und kann nicht editiert werden"
+                    "READ_ONLY": "Diese Liste wurde vom eBlocker erstellt und kann nicht editiert werden",
+                    "CONTENT_RULES": "Unterstützt werden kosmetische ##-Regeln, Ausnahmen #@# und +js(...)-Scriptlets. Netzwerkregeln wie ||example.org^ werden in diesem Bereich nicht angewendet."
                 },
                 "TYPE": {
                     "DOWNLOAD": "Download URL angeben",
@@ -2002,6 +2003,18 @@
             }
         },
         "FILTER_DETAILS": {
+            "ELEMENT_HIDING": {
+                "STATUS_ERROR": "Status konnte nicht gespeichert werden.",
+                "EDIT": "Bearbeiten",
+                "TITLE": "Eigene Element-Hiding-Regeln",
+                "DESCRIPTION": "Eine Regel pro Zeile im Format domain##CSS-Selektor. Mit dem Element-Picker kannst du eine Regel auf der Website auswählen und hier einfügen.",
+                "SAVE": "Regeln speichern",
+                "SAVED": "Gespeichert",
+                "ERROR": "Regeln konnten nicht geladen oder gespeichert werden. Format und Verbindung prüfen.",
+                "ERROR_INVALID": "Der Server hat die Regeln abgelehnt. Format domain##CSS-Selektor prüfen.",
+                "ERROR_LINE": "Zeile {line}: domain##CSS-Selektor mit höchstens 512 Zeichen erwartet.",
+                "ERROR_TOO_MANY": "Es sind höchstens 500 Regeln erlaubt."
+            },
             "ACTION": {
                 "ADD": "Hinzufügen",
                 "REMOVE": "Löschen"
@@ -2772,24 +2785,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.5.2: Statusfilter für die Personal Device Firewall, helles/dunkles Farbschema in allen Vue-Oberflächen und GitHub-CORS-Fix im HTTPS-Shield",
+                "INTRO": "eBlockerOS 4.6.0: Sicherheitsupdates für Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 mit FTP-Sperre, Unbound 1.26.3, Tor 0.4.9.18 und OpenSSH 10.6p2 sowie PR #492 mit Content-Listen, Element-Picker und Scriptlets 2.0; die 4.5.2-Funktionen Statusfilter, Dark Mode und GitHub-CORS-Fix bleiben enthalten",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Statusfilter für die Personal Device Firewall:</strong> Aufgezeichnete Domains lassen sich nach Alle, Erlaubt, Teilweise blockiert und Blockiert filtern; Zähler, Kombination mit der Suche, leerer Zustand und Auswahl-/Bulk-Aktionen bleiben auch bei ausgeblendeten Zeilen nachvollziehbar.",
-                    "LI_2": "<strong>Dark Mode in allen fünf Vue-Oberflächen:</strong> Hell, Dunkel oder System lässt sich in Einstellungen und Dashboard wählen, wird hostweit gespeichert und ohne Aufblitzen schon vor dem ersten Rendern angewendet; Setup, Advice und Controlbar übernehmen die Präferenz automatisch.",
-                    "LI_3": "<strong>GitHub-Assets im HTTPS-Shield freigegeben:</strong> Die First-Party-Skripte von github.githubassets.com werden auf github.com-Seiten nur bei passendem Script-Request und Referer/Origin zugelassen; fremde Third-Party-Skripte bleiben blockiert und der CORS-Fehler verschwindet."
+                    "LI_1": "<strong>Sicherheitsupdates:</strong> Go 1.27.5 und CoreDNS 1.15.0 für die Go-Dienste und DNS-Auflösung, Squid 7.8 inklusive FTP-Deny (FTP-Gateway gesperrt), Unbound 1.26.3, Tor 0.4.9.18 und OpenSSH 10.6p2 als gehärtete Bookworm-Backports.",
+                    "LI_2": "<strong>PR #492: Content-Listen, Element-Picker und Scriptlets 2.0:</strong> Eigene Content-Listen per Eingabe oder Download-URL verwalten, verdächtige Seitenelemente direkt über die ControlBar auswählen und als eigene Element-Hiding-Regel speichern sowie eine gepinnte Auswahl von uBlock-Scriptlets (Scriptlets 2.0) ohne Browser-Erweiterung nutzen.",
+                    "LI_3": "<strong>4.5.2-Funktionen bleiben enthalten:</strong> Statusfilter für die Personal Device Firewall (Alle/Erlaubt/Teilweise blockiert/Blockiert), Dark Mode (Hell/Dunkel/System) in allen fünf Vue-Oberflächen und GitHub-CORS-Fix im HTTPS-Shield für First-Party-Assets von github.githubassets.com."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.5.2",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.6.0",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.5.2"
+                "TITLE": "eBlockerOS Release 4.6.0"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.5.2",
+            "MENU_LABEL": "Neu in eBlockerOS 4.6.0",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.5.2"
+                "TITLE": "Neues eBlockerOS Release 4.6.0"
             }
         },
         "SSL": {

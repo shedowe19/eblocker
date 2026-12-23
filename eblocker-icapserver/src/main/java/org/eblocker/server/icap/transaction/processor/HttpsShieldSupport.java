@@ -327,10 +327,12 @@ final class HttpsShieldSupport {
      * listed in {@link #FIRST_PARTY_ASSET_HOSTS}. Only script requests to an exact HTTPS
      * asset host are exempt, and the page context must prove the allowed page domain:
      * a Referer and/or Origin header must be present, every present value must be a valid
-     * HTTPS URL on the mapped page domain (or one of its subdomains), and if both are
-     * present both must match. Missing, malformed, {@code null} or conflicting context
-     * fails closed. The exception only skips the third-party script block; fingerprint
-     * header removal and the HTTPS shield STRICT cookie rule still apply as usual.
+     * HTTPS URL on the mapped page domain (or one of its subdomains) or exactly the asset
+     * host itself (browsers report the asset host as initiator for dynamic module imports),
+     * and if both are present both must match. Missing, malformed, {@code null} or
+     * conflicting context fails closed. The exception only skips the third-party script
+     * block; fingerprint header removal and the HTTPS shield STRICT cookie rule still apply
+     * as usual.
      */
     static boolean isFirstPartyAssetScriptRequest(TransactionContext context) {
         if (context == null) {
@@ -343,16 +345,17 @@ final class HttpsShieldSupport {
         if (target == null) {
             return false;
         }
-        Set<String> allowedPageDomains = allowedPageDomainsForAssetHost(lowerHost(target));
+        String targetHost = lowerHost(target);
+        Set<String> allowedPageDomains = allowedPageDomainsForAssetHost(targetHost);
         if (allowedPageDomains.isEmpty()) {
             return false;
         }
         String referrer = trimToNull(safe(context::getReferrer));
-        if (referrer != null && !isMatchingHttpsReferrer(referrer, allowedPageDomains)) {
+        if (referrer != null && !isMatchingHttpsReferrer(referrer, allowedPageDomains, targetHost)) {
             return false;
         }
         String origin = trimToNull(safe(context::getOrigin));
-        if (origin != null && !isMatchingHttpsOrigin(origin, allowedPageDomains)) {
+        if (origin != null && !isMatchingHttpsOrigin(origin, allowedPageDomains, targetHost)) {
             return false;
         }
         return referrer != null || origin != null;
@@ -371,7 +374,8 @@ final class HttpsShieldSupport {
         return allowedPageDomains;
     }
 
-    private static boolean isMatchingHttpsReferrer(String referrer, Set<String> allowedPageDomains) {
+    private static boolean isMatchingHttpsReferrer(String referrer, Set<String> allowedPageDomains,
+                                                    String assetHost) {
         if ("null".equalsIgnoreCase(referrer)) {
             return false;
         }
@@ -379,10 +383,11 @@ final class HttpsShieldSupport {
         if (referrerUri == null || referrerUri.getRawFragment() != null) {
             return false;
         }
-        return isHostOnAllowedPageDomain(lowerHost(referrerUri), allowedPageDomains);
+        return isAllowedAssetInitiatorHost(lowerHost(referrerUri), allowedPageDomains, assetHost);
     }
 
-    private static boolean isMatchingHttpsOrigin(String origin, Set<String> allowedPageDomains) {
+    private static boolean isMatchingHttpsOrigin(String origin, Set<String> allowedPageDomains,
+                                                  String assetHost) {
         if ("null".equalsIgnoreCase(origin)) {
             return false;
         }
@@ -394,7 +399,16 @@ final class HttpsShieldSupport {
         if (path != null && !path.isEmpty() && !"/".equals(path)) {
             return false;
         }
-        return isHostOnAllowedPageDomain(lowerHost(originUri), allowedPageDomains);
+        return isAllowedAssetInitiatorHost(lowerHost(originUri), allowedPageDomains, assetHost);
+    }
+
+    private static boolean isAllowedAssetInitiatorHost(String host, Set<String> allowedPageDomains,
+                                                        String assetHost) {
+        if (isHostOnAllowedPageDomain(host, allowedPageDomains)) {
+            return true;
+        }
+        // Exact asset host only (no subdomains), for dynamic imports initiated by the asset host.
+        return host != null && host.equals(assetHost);
     }
 
     private static boolean isHostOnAllowedPageDomain(String host, Set<String> allowedPageDomains) {

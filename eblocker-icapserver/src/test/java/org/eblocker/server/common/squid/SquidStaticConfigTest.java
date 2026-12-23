@@ -54,6 +54,44 @@ public class SquidStaticConfigTest {
     }
 
     @Test
+    public void ftpGatewayIsDisabledInStaticConfig() throws IOException {
+        Path path = Paths.get("src/main/package/conf/squid.static");
+        if (!Files.exists(path)) {
+            path = Paths.get("eblocker-icapserver/src/main/package/conf/squid.static");
+        }
+        String config = Files.readString(path, StandardCharsets.UTF_8);
+
+        assertFalse(config.contains("\nacl Safe_ports port 21 "),
+                "port 21 must not be a Safe_ports entry (blocks ftp:// URLs to port 21)");
+        assertTrue(config.contains("\nacl ftp_proto proto FTP\n"),
+                "ftp_proto ACL must block FTP protocol requests regardless of port");
+        int denyFtp = config.indexOf("\nhttp_access deny ftp_proto\n");
+        assertTrue(denyFtp >= 0, "http_access deny ftp_proto must be configured");
+        int denyNotSafePorts = config.indexOf("\nhttp_access deny !Safe_ports\n");
+        assertTrue(denyNotSafePorts > denyFtp, "ftp_proto deny must precede other access rules");
+        int allowLocalhost = config.indexOf("\nhttp_access allow localhost\n");
+        int allowLocalnet = config.indexOf("\nhttp_access allow localnet\n");
+        assertTrue(allowLocalhost > denyFtp && allowLocalnet > denyFtp,
+                "ftp_proto deny must precede all allow rules");
+        assertEquals(-1, config.indexOf("http_access allow ftp"), "no rule may allow ftp_proto");
+    }
+
+    @Test
+    public void cachePeerAndIcpGuardsRemainDisabled() throws IOException {
+        Path path = Paths.get("src/main/package/conf/squid.static");
+        if (!Files.exists(path)) {
+            path = Paths.get("eblocker-icapserver/src/main/package/conf/squid.static");
+        }
+        String config = Files.readString(path, StandardCharsets.UTF_8);
+
+        assertFalse(config.matches("(?s).*\\n\\s*cache_peer\\s+.*"),
+                "cache_peer must stay absent (CVE-2026-50012 cache digest threat model)");
+        assertFalse(config.matches("(?s).*\\n\\s*icp_port\\s+.*"),
+                "icp_port must stay unset/disabled (ICP CVEs are not reachable in the eBlocker config)");
+        assertTrue(config.contains("\ncache deny all\n"));
+    }
+
+    @Test
     public void sslTemplateHasDedicatedMacSslPortWithoutRemovingSslclientsProtection() throws IOException {
         Path path = Paths.get("src/main/package/conf/squid.ssl.template");
         if (!Files.exists(path)) {

@@ -1,0 +1,10 @@
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -0,0 +1,7 @@
++unbound (1.26.3-0+deb12u0.eblocker1) bookworm; urgency=medium
++
++  * Rebuild Debian trixie-security 1.26.3-0+deb13u1 for Debian 12
++    (bookworm) amd64/arm64.
++
++ -- eBlocker Backports <backports@eblocker.local>  Wed, 23 Dec 2026 16:21:51 +0100
++

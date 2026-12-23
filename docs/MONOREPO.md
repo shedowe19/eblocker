@@ -34,7 +34,7 @@ subprojects/               former sibling repositories (source snapshots):
   eblocker-coredns/        Go DNS server
   eblocker-dns/            Ruby DNS component
   async-dns/               Ruby async DNS library
-  eblocker-squid/          maintained Squid fork (Debian packaging 7.2-2)
+  eblocker-squid/          maintained Squid fork (Debian packaging 7.8-1+eblocker1)
   squid/                   older Squid fork/upstream mirror (4.6)
   eblocker-led/            Ruby LED component
   async-io/                Ruby async I/O library
@@ -49,6 +49,9 @@ workflows/                 operational workflow scripts/docs:
   eblocker/                build-dependencies.sh (subprojects -> ~/.m2),
                            build-eblocker-packages.sh (4 app debs),
                            build-external-packages.sh (coredns/network-tools/squid)
+  backports/               Debian 12 backports build/verify (Unbound/Tor/OpenSSH,
+                           disposable containers; wired into 4.6.0 release
+                           workflow/APT/image integration, no auto-deploy)
   lists/                   build-eblocker-lists-deb.sh + notes
   vm-image/                VM image workflow notes (scripts in tools/vm/)
 tools/apt-server/          signed APT server + publish.sh +
@@ -87,9 +90,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.5.2` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.6.0` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.5.2` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.6.0` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -139,9 +142,15 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Release `v4.5.1` (tag on `913b6dde`, 2960 Java tests, release run
   `51236568317`) and older releases are superseded historical records in
   `CHANGELOG.md` and the dedicated docs/evidence.
-* **Project version:** `4.5.2` (application POMs, `eblocker-ui/package.json`/
+* **Project version:** `4.6.0` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
-  `eblocker-icapserver:4.5.2`); latest published release is `4.5.2`.
+  `eblocker-icapserver:4.6.0`); latest published release is `4.5.2`. The
+  4.6.0 release prep assembles a local canonical 41-package set (12 eBlocker
+  packages including Squid 7.8 amd64/arm64 and CoreDNS 1.15.0/Go 1.27.5 plus
+  29 Debian Bookworm backports) under
+  `/var/lib/eblocker-vm/final-release-4.6.0/`; evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.0/final-prep/REPORT.md`. No 4.6.0
+  push/tag/release/APT publication or VM106/Pi change was performed.
 * **Packages (final build `4.5.2.20261223155000`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.5.2.20261223155000` (`all`;
@@ -256,7 +265,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.5.2; publishes to local APT by default)
+#    including eblocker-icapserver 4.6.0; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)
@@ -266,6 +275,10 @@ workflows/lists/build-eblocker-lists-deb.sh /tmp/eblocker-release-assets
 EBLOCKER_EXTERNAL_PACKAGES="coredns network-tools squid" \
   EBLOCKER_DEB_OUTPUT_DIR=/tmp/eblocker-release-assets \
   workflows/eblocker/build-external-packages.sh
+
+# 3b) optional Debian 12 security backports + disposable verification
+workflows/backports/build-bookworm-backports.sh --arch all --package all
+workflows/backports/verify-bookworm-backports.sh --arch all --deb-dir backports-output
 
 # 4) GitHub: push a tag or dispatch the release workflow (see docs/GITHUB_ACTIONS.md)
 # 5) APT server: sync latest GitHub release and install 15-minute cron

@@ -67,10 +67,14 @@ APT_KEYRING_LOCAL="${EBLOCKER_APT_KEYRING:-}"
 EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION-}"
 EXPECTED_COREDNS_VERSION="${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-7}"
 EXPECTED_NETWORK_TOOLS_VERSION="${EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION-2.4.5}"
-EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION-7.2-2}"
-EXPECTED_SQUID_COMMON_VERSION="${EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.2-2}"
+EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker1}"
+EXPECTED_SQUID_COMMON_VERSION="${EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.8-1+eblocker1}"
+EXPECTED_UNBOUND_VERSION="${EBLOCKER_EXPECTED_UNBOUND_VERSION-1.26.3-0+deb12u0.eblocker1}"
+EXPECTED_TOR_VERSION="${EBLOCKER_EXPECTED_TOR_VERSION-0.4.9.18-1+deb12u0.eblocker1}"
+EXPECTED_OPENSSH_VERSION="${EBLOCKER_EXPECTED_OPENSSH_VERSION-1:10.6p2-1+deb12u0.eblocker1}"
 EXPECTED_LISTS_PATTERN='^3\.1\.0~daily\+[0-9]{14}$'
 EXPECTED_VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]{14}$'
+BACKPORTS_DEB_DIRS="${EBLOCKER_RPI_BACKPORTS_DEB_DIR-}"
 
 # Base OS upgrade after eBlockers packages are installed. Values:
 #   none          do not upgrade base OS packages (default; deterministic)
@@ -99,6 +103,13 @@ ARM64_PACKAGES=(
     eblocker-network-tools
 )
 EBLOCKER_PACKAGES=("${ALL_PACKAGES[@]}" "${ARM64_PACKAGES[@]}")
+BACKPORTS_ARM64_PACKAGES=(unbound unbound-anchor libunbound8 tor)
+BACKPORTS_SSH_ARM64_PACKAGES=(openssh-client openssh-common openssh-server openssh-sftp-server)
+BACKPORTS_ALL_PACKAGES=(tor-geoipdb)
+BACKPORT_PACKAGES=("${BACKPORTS_ARM64_PACKAGES[@]}" "${BACKPORTS_ALL_PACKAGES[@]}")
+if [[ "$ROOT_SSH_MODE" == "1" ]]; then
+    BACKPORT_PACKAGES+=("${BACKPORTS_SSH_ARM64_PACKAGES[@]}")
+fi
 BASE_DEPENDENCIES=(
     ifupdown
     default-jre-headless
@@ -177,6 +188,9 @@ Environment:
                                    (default: $ARM64_DEB_DIR)
   EBLOCKER_RPI_ALL_DEB_DIR         Architecture:all eBlockers .deb directory
                                    or colon-separated list (default: $ALL_DEB_DIRS)
+  EBLOCKER_RPI_BACKPORTS_DEB_DIR   Debian security backport .deb directory or
+                                   colon-separated list (default:
+                                   $ARM64_DEB_DIR:$ALL_DEB_DIRS)
   EBLOCKER_RPI_ROOT_EXTRA_MB       Extra root partition space in MiB
                                    (default: $ROOT_EXTRA_MB)
   EBLOCKER_EXPECTED_VERSION        Expected eblocker-icapserver/baseconfig/ui/
@@ -186,6 +200,10 @@ Environment:
   EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION (default: $EXPECTED_NETWORK_TOOLS_VERSION)
   EBLOCKER_EXPECTED_SQUID_VERSION         (default: $EXPECTED_SQUID_VERSION)
   EBLOCKER_EXPECTED_SQUID_COMMON_VERSION  (default: $EXPECTED_SQUID_COMMON_VERSION)
+  EBLOCKER_EXPECTED_UNBOUND_VERSION       (default: $EXPECTED_UNBOUND_VERSION)
+  EBLOCKER_EXPECTED_TOR_VERSION           (default: $EXPECTED_TOR_VERSION)
+  EBLOCKER_EXPECTED_OPENSSH_VERSION       (default: $EXPECTED_OPENSSH_VERSION;
+                                          used only in root SSH mode)
   EBLOCKER_FINAL_APT_URL           Final eBlockers APT URL
                                    (default: $FINAL_APT_URL)
   EBLOCKER_APT_LAN_CA              Local APT LAN CA certificate (default:
@@ -342,11 +360,13 @@ choose_highest_version() {
     fi
 }
 
-# select_package <package> <architecture> <expected-version|pattern:REGEX|"">
+# select_package <package> <architecture> <expected-version|pattern:REGEX|""> [eblocker|backport]
 select_package() {
-    local pkg="$1" arch="$2" spec="$3"
+    local pkg="$1" arch="$2" spec="$3" scope="${4:-eblocker}"
     local -a dirs=()
-    if [[ "$arch" == "arm64" ]]; then
+    if [[ "$scope" == "backport" ]]; then
+        IFS=':' read -r -a dirs <<< "$BACKPORTS_DEB_DIRS"
+    elif [[ "$arch" == "arm64" ]]; then
         dirs=("$ARM64_DEB_DIR")
     else
         IFS=':' read -r -a dirs <<< "$ALL_DEB_DIRS"
@@ -398,8 +418,18 @@ select_packages() {
         [[ -d "$d" ]] && found_any=1
     done
     [[ "$found_any" -eq 1 ]] || die "no Architecture:all package directory found (EBLOCKER_RPI_ALL_DEB_DIR=$ALL_DEB_DIRS)"
+    if [[ -z "$BACKPORTS_DEB_DIRS" ]]; then
+        BACKPORTS_DEB_DIRS="${ARM64_DEB_DIR}:${ALL_DEB_DIRS}"
+    fi
+    local -a backport_dirs=()
+    IFS=':' read -r -a backport_dirs <<< "$BACKPORTS_DEB_DIRS"
+    found_any=0
+    for d in "${backport_dirs[@]}"; do
+        [[ -d "$d" ]] && found_any=1
+    done
+    [[ "$found_any" -eq 1 ]] || die "no backport package directory found (EBLOCKER_RPI_BACKPORTS_DEB_DIR=$BACKPORTS_DEB_DIRS)"
 
-    local pkg missing=()
+    local pkg b_arch missing=()
     local -a missing_descriptions=()
     local spec
 
@@ -437,8 +467,31 @@ select_packages() {
         fi
     done
 
+    # Debian 12 security backports (amd64/arm64 sources, installed on arm64).
+    declare -A backport_expect=(
+        [unbound]="$EXPECTED_UNBOUND_VERSION"
+        [unbound-anchor]="$EXPECTED_UNBOUND_VERSION"
+        [libunbound8]="$EXPECTED_UNBOUND_VERSION"
+        [tor]="$EXPECTED_TOR_VERSION"
+        [tor-geoipdb]="$EXPECTED_TOR_VERSION"
+        [openssh-client]="$EXPECTED_OPENSSH_VERSION"
+        [openssh-common]="$EXPECTED_OPENSSH_VERSION"
+        [openssh-server]="$EXPECTED_OPENSSH_VERSION"
+        [openssh-sftp-server]="$EXPECTED_OPENSSH_VERSION"
+    )
+    for pkg in "${BACKPORT_PACKAGES[@]}"; do
+        b_arch="arm64"
+        if printf '%s\n' "${BACKPORTS_ALL_PACKAGES[@]}" | grep -qx "$pkg"; then
+            b_arch="all"
+        fi
+        if ! select_package "$pkg" "$b_arch" "${backport_expect[$pkg]}" backport; then
+            missing+=("$pkg")
+            missing_descriptions+=("$pkg ($b_arch, version ${backport_expect[$pkg]}, in $BACKPORTS_DEB_DIRS)")
+        fi
+    done
+
     if [[ "${#missing[@]}" -gt 0 ]]; then
-        printf '[build-rpi-image] missing required eBlockers packages:\n' >&2
+        printf '[build-rpi-image] missing required eBlockers/backport packages:\n' >&2
         local desc
         for desc in "${missing_descriptions[@]}"; do
             printf '  - %s\n' "$desc" >&2
@@ -470,9 +523,17 @@ select_packages() {
     for pkg in "${ARM64_PACKAGES[@]}"; do
         [[ "$(deb_field "${SELECTED_DEB[$pkg]}" Architecture)" == "arm64" ]] || die "$pkg selected package is not Architecture: arm64"
     done
+    for pkg in "${BACKPORT_PACKAGES[@]}"; do
+        [[ "${SELECTED_VER[$pkg]}" == "${backport_expect[$pkg]}" ]] || die "version mismatch for backport $pkg: selected ${SELECTED_VER[$pkg]}, expected ${backport_expect[$pkg]}"
+        [[ "$(deb_field "${SELECTED_DEB[$pkg]}" Architecture)" == "${SELECTED_ARCH[$pkg]}" ]] || die "$pkg backport architecture changed"
+    done
 
     log "selected eBlockers packages:"
     for pkg in "${EBLOCKER_PACKAGES[@]}"; do
+        log "  $(basename "${SELECTED_DEB[$pkg]}")  (${SELECTED_ARCH[$pkg]}, ${SELECTED_VER[$pkg]})"
+    done
+    log "selected Debian security backport packages:"
+    for pkg in "${BACKPORT_PACKAGES[@]}"; do
         log "  $(basename "${SELECTED_DEB[$pkg]}")  (${SELECTED_ARCH[$pkg]}, ${SELECTED_VER[$pkg]})"
     done
 }
@@ -481,7 +542,7 @@ make_local_repo() {
     LOCAL_REPO_DIR="$BUILD_DIR/local-repo"
     mkdir -p "$LOCAL_REPO_DIR/pool"
     local pkg deb base
-    for pkg in "${EBLOCKER_PACKAGES[@]}"; do
+    for pkg in "${EBLOCKER_PACKAGES[@]}" "${BACKPORT_PACKAGES[@]}"; do
         deb="${SELECTED_DEB[$pkg]}"
         cp "$deb" "$LOCAL_REPO_DIR/pool/"
     done
@@ -1194,10 +1255,26 @@ EOF
     chroot_run redis-cli -h 127.0.0.1 -p 6379 ping 2>/dev/null | grep -q PONG \
         || { tail -50 "$ROOT/run/redis/redis-server.log" >&2 2>/dev/null || true; die "temporary chroot Redis server did not start"; }
 
+    log "installing Debian security backports (including OpenSSH in root SSH mode) from local repository"
+    local -a backport_specs=()
+    local pkg actual_backport_ver
+    for pkg in "${BACKPORT_PACKAGES[@]}"; do
+        backport_specs+=("$pkg=${SELECTED_VER[$pkg]}")
+    done
+    chroot_run apt-get install -y --no-install-recommends \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+        "${backport_specs[@]}"
+
     log "installing eBlockers packages (arm64 + all) from local repository"
     chroot_run apt-get install -y --no-install-recommends \
         -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
         "${EBLOCKER_PACKAGES[@]}"
+
+    for pkg in "${BACKPORT_PACKAGES[@]}"; do
+        actual_backport_ver="$(chroot_run dpkg-query -W -f='${Version}' "$pkg")"
+        [[ "$actual_backport_ver" == "${SELECTED_VER[$pkg]}" ]] \
+            || die "$pkg backport version mismatch: installed $actual_backport_ver, expected ${SELECTED_VER[$pkg]}"
+    done
 
     # Verify that postinst keystore migration and tor instance creation worked.
     [[ -s "$ROOT/opt/eblocker-icap/keys/keystore-secrets.properties" ]] \
@@ -1480,6 +1557,12 @@ verify_installed_packages_in_chroot() {
         [[ "$(chroot_run dpkg-query -W -f='${Architecture}' "$pkg")" == "all" ]] || die "$pkg is not Architecture: all"
     done
     [[ "$(chroot_run dpkg-query -W -f='${Version}' eblocker-icapserver)" == "$version" ]] || die "installed eblocker-icapserver version changed unexpectedly"
+    local pkg actual
+    for pkg in "${BACKPORT_PACKAGES[@]}"; do
+        actual="$(chroot_run dpkg-query -W -f='${Version}' "$pkg")"
+        [[ "$actual" == "${SELECTED_VER[$pkg]}" ]] || die "installed backport $pkg version changed unexpectedly: $actual != ${SELECTED_VER[$pkg]}"
+        [[ "$(chroot_run dpkg-query -W -f='${Architecture}' "$pkg")" == "${SELECTED_ARCH[$pkg]}" ]] || die "installed backport $pkg architecture changed unexpectedly"
+    done
     if chroot_run dpkg-query -W -f='${Architecture}\n' 'eblocker-*' 2>/dev/null | grep -qx 'amd64'; then
         die "an amd64 eBlockers package is installed in the arm64 image"
     fi
@@ -1524,7 +1607,7 @@ EOS
             log "upgrading base OS packages (mode: $APT_UPGRADE); eBlockers packages are held to the validated version"
             local hold_args=()
             local pkg
-            for pkg in "${EBLOCKER_PACKAGES[@]}"; do
+            for pkg in "${EBLOCKER_PACKAGES[@]}" "${BACKPORT_PACKAGES[@]}"; do
                 hold_args+=("$pkg")
             done
             chroot_run apt-mark hold "${hold_args[@]}" >/dev/null
@@ -1764,9 +1847,9 @@ verify_final_image_tree() {
     [[ "$dpkg_arch" == "arm64" ]] || die "final dpkg architecture is $dpkg_arch, not arm64"
     echo "dpkg architecture: $dpkg_arch" >> "$report"
 
-    # eBlockers packages and versions.
+    # eBlocker and Debian security backport packages and versions.
     local pkg arch ver
-    for pkg in "${EBLOCKER_PACKAGES[@]}"; do
+    for pkg in "${EBLOCKER_PACKAGES[@]}" "${BACKPORT_PACKAGES[@]}"; do
         ver="$(chroot_run dpkg-query -W -f='${Version}' "$pkg")"
         arch="$(chroot_run dpkg-query -W -f='${Architecture}' "$pkg")"
         chroot_run dpkg-query -W -f='${Status}' "$pkg" | grep -q 'install ok installed' || die "$pkg is not installed"

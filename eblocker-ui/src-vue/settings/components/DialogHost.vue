@@ -18,6 +18,7 @@ import ConfirmDialog from './dialogs/ConfirmDialog.vue';
 import DnsRecordDialog from './dialogs/DnsRecordDialog.vue';
 import DnsServerDialog from './dialogs/DnsServerDialog.vue';
 import DomainIpRangeDialog from './dialogs/DomainIpRangeDialog.vue';
+import ElementHidingRulesDialog from './dialogs/ElementHidingRulesDialog.vue';
 import ExpertConfirmDialog from './dialogs/ExpertConfirmDialog.vue';
 import FilterAddDialog from './dialogs/FilterAddDialog.vue';
 import InformationDialog from './dialogs/InformationDialog.vue';
@@ -68,6 +69,7 @@ const dialogComponents: Record<string, Component> = {
     setPin: SetPinDialog,
     pinResetConfirm: PinResetConfirmDialog,
     blockerList: BlockerListDialog,
+    elementHidingRules: ElementHidingRulesDialog,
     trustedAppAdd: TrustedAppAddDialog,
     addDomainToApp: AddDomainToAppDialog,
     trustedDomainAddEdit: TrustedDomainDialog,

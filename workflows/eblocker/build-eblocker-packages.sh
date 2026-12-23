@@ -6,7 +6,7 @@
 # from subprojects/ and installed into the local Maven repository first, so no
 # GitHub Packages credentials are required. The root reactor is installed so
 # the lists builder (subprojects/eblocker-lists) can resolve
-# eblocker-icapserver 4.5.2 from the local repository.
+# eblocker-icapserver 4.6.0 from the local repository.
 #
 # By default the packages are copied to the local APT source directory,
 # checksummed and published to the local signed APT repository. For CI/release
@@ -22,7 +22,7 @@
 #   EBLOCKER_MVN_OFFLINE     1 = pass -o to Maven
 #   MVN                      Maven executable (default: mvn)
 #   JAVA_HOME                JDK 21 (default /usr/lib/jvm/java-21-openjdk-amd64)
-#   Go >= 1.26.0 and make are required; the eblocker-icapserver package embeds
+#   Go >= 1.27.5 and make are required; the eblocker-icapserver package embeds
 #   statically cross-built amd64 and arm64 eblocker-tls-forwarder and
 #   eblocker-quic-proxy binaries.
 set -euo pipefail
@@ -40,7 +40,7 @@ MVN_BIN="${MVN:-mvn}"
 [[ -f "$EBLOCKER_DIR/pom.xml" ]] || { echo "missing $EBLOCKER_DIR/pom.xml" >&2; exit 1; }
 [[ -f "$EBLOCKER_DIR/eblocker-parent/pom.xml" ]] || { echo "missing $EBLOCKER_DIR/eblocker-parent/pom.xml" >&2; exit 1; }
 [[ -x "$SCRIPT_DIR/build-dependencies.sh" ]] || { echo "missing $SCRIPT_DIR/build-dependencies.sh" >&2; exit 1; }
-command -v go >/dev/null 2>&1 || { echo "go not found; install Go >= 1.26.0 for eblocker-tls-forwarder and eblocker-quic-proxy" >&2; exit 1; }
+command -v go >/dev/null 2>&1 || { echo "go not found; install Go >= 1.27.5 for eblocker-tls-forwarder and eblocker-quic-proxy" >&2; exit 1; }
 command -v make >/dev/null 2>&1 || { echo "make not found; required to build eblocker-tls-forwarder and eblocker-quic-proxy" >&2; exit 1; }
 [[ -f "$EBLOCKER_DIR/eblocker-tls-forwarder/Makefile" ]] || { echo "missing $EBLOCKER_DIR/eblocker-tls-forwarder/Makefile" >&2; exit 1; }
 [[ -f "$EBLOCKER_DIR/eblocker-quic-proxy/Makefile" ]] || { echo "missing $EBLOCKER_DIR/eblocker-quic-proxy/Makefile" >&2; exit 1; }

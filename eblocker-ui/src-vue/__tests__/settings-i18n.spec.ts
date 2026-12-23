@@ -60,12 +60,13 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(dashboardDeKeys).toEqual(dashboardEnKeys);
     });
 
-    it('publishes matching 4.5.2 splash and message-center release-notes metadata', () => {
-        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.5.2';
+    it('publishes matching 4.6.0 splash and message-center release-notes metadata', () => {
+        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.6.0';
         const enSplash = (enSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         const deSplash = (deSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         for (const splash of [enSplash, deSplash]) {
-            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.5.2');
+            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.6.0');
+            expect(splash.CARD.INTRO).toContain('4.6.0');
             expect(splash.CARD.INTRO).toContain('4.5.2');
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
@@ -73,42 +74,101 @@ describe('Settings i18n, safe rich text and static content', () => {
                 expect(splash.CARD.HIGHLIGHTS[key]).toContain('<strong>');
             }
         }
-        expect(enSplash.CARD.INTRO).toContain('status filter for the Personal Device Firewall');
-        expect(enSplash.CARD.INTRO).toContain('light/dark color scheme');
+        expect(enSplash.CARD.INTRO).toContain('security updates');
+        expect(enSplash.CARD.INTRO).toContain('Go 1.27.5/CoreDNS 1.15.0');
+        expect(enSplash.CARD.INTRO).toContain('Squid 7.8 with FTP deny');
+        expect(enSplash.CARD.INTRO).toContain('Unbound 1.26.3');
+        expect(enSplash.CARD.INTRO).toContain('Tor 0.4.9.18');
+        expect(enSplash.CARD.INTRO).toContain('OpenSSH 10.6p2');
+        expect(enSplash.CARD.INTRO).toContain('PR #492');
+        expect(enSplash.CARD.INTRO).toContain('content lists');
+        expect(enSplash.CARD.INTRO).toContain('element picker');
+        expect(enSplash.CARD.INTRO).toContain('Scriptlets 2.0');
+        expect(enSplash.CARD.INTRO).toContain('status filter');
+        expect(enSplash.CARD.INTRO).toContain('dark mode');
         expect(enSplash.CARD.INTRO).toContain('GitHub CORS fix');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('All, Allowed, Partially blocked and Blocked');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('selection/bulk actions');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('Light, Dark or System');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('applied before first paint');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('Setup, Advice and Controlbar');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Go 1.27.5');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('CoreDNS 1.15.0');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Squid 7.8');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('FTP deny');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Unbound 1.26.3');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Tor 0.4.9.18');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('OpenSSH 10.6p2');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Bookworm backports');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('PR #492');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('content lists');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('element picker');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('Scriptlets 2.0');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('uBlock scriptlets');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('element-hiding rules');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Personal Device Firewall');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('dark mode');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('GitHub CORS fix');
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('github.githubassets.com');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Referer/Origin');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('third-party scripts remain blocked');
-        expect(deSplash.CARD.INTRO).toContain('Statusfilter für die Personal Device Firewall');
-        expect(deSplash.CARD.INTRO).toContain('helles/dunkles Farbschema');
+        expect(deSplash.CARD.INTRO).toContain('Sicherheitsupdates');
+        expect(deSplash.CARD.INTRO).toContain('Go 1.27.5/CoreDNS 1.15.0');
+        expect(deSplash.CARD.INTRO).toContain('Squid 7.8 mit FTP-Sperre');
+        expect(deSplash.CARD.INTRO).toContain('Unbound 1.26.3');
+        expect(deSplash.CARD.INTRO).toContain('Tor 0.4.9.18');
+        expect(deSplash.CARD.INTRO).toContain('OpenSSH 10.6p2');
+        expect(deSplash.CARD.INTRO).toContain('PR #492');
+        expect(deSplash.CARD.INTRO).toContain('Content-Listen');
+        expect(deSplash.CARD.INTRO).toContain('Element-Picker');
+        expect(deSplash.CARD.INTRO).toContain('Scriptlets 2.0');
+        expect(deSplash.CARD.INTRO).toContain('Statusfilter');
+        expect(deSplash.CARD.INTRO).toContain('Dark Mode');
         expect(deSplash.CARD.INTRO).toContain('GitHub-CORS-Fix');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Alle, Erlaubt, Teilweise blockiert und Blockiert');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Auswahl-/Bulk-Aktionen');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Hell, Dunkel oder System');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('vor dem ersten Rendern');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Setup, Advice und Controlbar');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Go 1.27.5');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('CoreDNS 1.15.0');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Squid 7.8');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('FTP-Deny');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Unbound 1.26.3');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Tor 0.4.9.18');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('OpenSSH 10.6p2');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Bookworm-Backports');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('PR #492');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Content-Listen');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Element-Picker');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Scriptlets 2.0');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('uBlock-Scriptlets');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Element-Hiding-Regel');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Personal Device Firewall');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Dark Mode');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('GitHub-CORS-Fix');
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('github.githubassets.com');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Referer/Origin');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Third-Party-Skripte bleiben blockiert');
-        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.5.2');
-        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.5.2');
-        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.5.2');
-        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.5.2');
+        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.6.0');
+        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.6.0');
+        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.6.0');
+        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.6.0');
         const enMessages = (sharedEn as any).SHARED.MESSAGES;
         const deMessages = (sharedDe as any).SHARED.MESSAGES;
         for (const messages of [enMessages, deMessages]) {
             for (const key of ['MESSAGE_RELEASE_NOTES_CONTENT', 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT']) {
+                expect(messages[key]).toContain('4.6.0');
+                expect(messages[key]).toContain('Go 1.27.5/CoreDNS 1.15.0');
+                expect(messages[key]).toContain('Squid 7.8');
+                expect(messages[key]).toContain('FTP');
+                expect(messages[key]).toContain('Unbound 1.26.3');
+                expect(messages[key]).toContain('Tor 0.4.9.18');
+                expect(messages[key]).toContain('OpenSSH 10.6p2');
+                expect(messages[key]).toContain('PR #492');
+                expect(messages[key]).toContain('Scriptlets 2.0');
                 expect(messages[key]).toContain('4.5.2');
-                expect(messages[key]).toContain('github.githubassets.com');
-                expect(messages[key]).toContain('4.5.1');
             }
             expect(messages.MESSAGE_RELEASE_NOTES_URL).toBe(releaseUrl);
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
+        }
+        for (const key of ['MESSAGE_RELEASE_NOTES_CONTENT', 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT']) {
+            expect(enMessages[key]).toContain('content lists');
+            expect(enMessages[key]).toContain('element picker');
+            expect(enMessages[key]).toContain('status filter');
+            expect(enMessages[key]).toContain('dark mode');
+            expect(enMessages[key]).toContain('GitHub CORS fix');
+            expect(deMessages[key]).toContain('Content-Listen');
+            expect(deMessages[key]).toContain('Element-Picker');
+            expect(deMessages[key]).toContain('Statusfilter');
+            expect(deMessages[key]).toContain('Dark Mode');
+            expect(deMessages[key]).toContain('GitHub-CORS-Fix');
         }
     });
 

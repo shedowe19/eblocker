@@ -164,10 +164,13 @@ for deb in "${source_debs[@]}"; do
     install -m 0644 "$deb" "$POOL_DIR/"
 done
 
-# The Debian control Package, Version and Architecture must equal the values in
-# the .deb filename (<package>_<version>_<architecture>.deb). Packages files are
-# generated directly by dpkg-scanpackages from the control metadata; reject
-# mismatches instead of rewriting values, so APT, dpkg and filenames always agree.
+# The Debian control Package, Version and Architecture must match the values in
+# the .deb filename (<package>_<version>_<architecture>.deb). Debian omits a
+# version epoch (for example "1:10.6p2...") from filenames while keeping it in
+# the control Version field, so accept either the full control version or the
+# epoch-free version in the filename. Packages files are generated directly by
+# dpkg-scanpackages from the control metadata; reject mismatches instead of
+# rewriting values, so APT, dpkg and filenames always agree.
 POOL_TSV="$WORK_DIR/pool.tsv"
 : > "$POOL_TSV"
 shopt -s nullglob
@@ -194,10 +197,11 @@ for deb in "${pool_debs[@]}"; do
     control_pkg="$(dpkg-deb -f "$deb" Package)"
     control_ver="$(dpkg-deb -f "$deb" Version)"
     control_arch="$(dpkg-deb -f "$deb" Architecture)"
-    if [[ "$control_pkg" != "$deb_pkg" || "$control_ver" != "$deb_filever" || "$control_arch" != "$deb_arch" ]]; then
+    control_filever="${control_ver#*:}"
+    if [[ "$control_pkg" != "$deb_pkg" || ( "$control_ver" != "$deb_filever" && "$control_filever" != "$deb_filever" ) || "$control_arch" != "$deb_arch" ]]; then
         die "package metadata mismatch for $deb_name: Package=$control_pkg Version=$control_ver Architecture=$control_arch"
     fi
-    printf '%s\t%s\t%s\t%s\n' "$deb_name" "$deb_pkg" "$deb_filever" "$deb_arch" >> "$POOL_TSV"
+    printf '%s\t%s\t%s\t%s\n' "$deb_name" "$deb_pkg" "$control_ver" "$deb_arch" >> "$POOL_TSV"
 done
 
 for arch in "${ARCHS[@]}"; do

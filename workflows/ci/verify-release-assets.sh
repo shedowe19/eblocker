@@ -61,7 +61,10 @@ for file in "${entries[@]}"; do
     if [[ -z "$pkg" || -z "$version" || -z "$arch" ]]; then
         die "incomplete package control metadata in ${name}"
     fi
-    canonical="${pkg}_${version}_${arch}.deb"
+    # Debian package filenames omit the epoch (for example OpenSSH
+    # 1:10.6p2-1+deb12u0.eblocker1 is stored as ..._10.6p2-...deb) while the
+    # control Version field keeps it. Restore the epoch-free filename.
+    canonical="${pkg}_${version#*:}_${arch}.deb"
     alias="$(printf '%s' "$canonical" | tr '~' '.')"
     if [[ "$name" == "$canonical" ]]; then
         continue
@@ -89,11 +92,15 @@ check_one() {
 for prefix in \
     eblocker-baseconfig_ eblocker-certificate-validator_ \
     eblocker-icapserver_ eblocker-ui_ eblocker-lists_ \
-    eblocker-squid-common_; do
+    eblocker-squid-common_ tor-geoipdb_; do
     check_one "${ASSETS_DIR}/${prefix}*_all.deb"
 done
 for prefix in \
-    eblocker-coredns_ eblocker-network-tools_ eblocker-squid_; do
+    eblocker-coredns_ eblocker-network-tools_ eblocker-squid_ \
+    unbound_ unbound-anchor_ unbound-host_ libunbound8_ \
+    libunbound-dev_ python3-unbound_ tor_ \
+    openssh-client_ openssh-common_ openssh-server_ \
+    openssh-sftp-server_ openssh-tests_ ssh_ ssh-askpass-gnome_; do
     check_one "${ASSETS_DIR}/${prefix}*_amd64.deb"
     check_one "${ASSETS_DIR}/${prefix}*_arm64.deb"
 done
@@ -101,8 +108,8 @@ done
 mapfile -t debs < <(
     find "$ASSETS_DIR" -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | sort
 )
-if ((${#debs[@]} != 12)); then
-    die "expected exactly 12 .deb assets, found ${#debs[@]}"
+if ((${#debs[@]} != 41)); then
+    die "expected exactly 41 .deb assets, found ${#debs[@]}"
 fi
 
 declare -A seen_packages=()
@@ -110,7 +117,7 @@ for deb in "${debs[@]}"; do
     pkg="$(dpkg-deb -f "$ASSETS_DIR/${deb}" Package)"
     version="$(dpkg-deb -f "$ASSETS_DIR/${deb}" Version)"
     arch="$(dpkg-deb -f "$ASSETS_DIR/${deb}" Architecture)"
-    if [[ "${deb}" != "${pkg}_${version}_${arch}.deb" ]]; then
+    if [[ "${deb}" != "${pkg}_${version#*:}_${arch}.deb" ]]; then
         die "filename/control mismatch: ${deb} (Package=${pkg} Version=${version} Architecture=${arch})"
     fi
     key="${pkg}/${arch}"

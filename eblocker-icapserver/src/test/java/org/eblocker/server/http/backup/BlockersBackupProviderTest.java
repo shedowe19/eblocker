@@ -28,6 +28,7 @@ import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.server.common.service.FeatureServicePublisher;
+import org.eblocker.server.icap.filter.content.ContentFilterManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -49,6 +50,7 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
     private BlockersBackupProvider exportProvider, importProvider, exportProviderNoPassword, importProviderNoPassword;
     private BlockerService exportBlockerService, importBlockerService;
     private FeatureServicePublisher exportFeatureService, importFeatureService;
+    private ContentFilterManager exportContentFilterManager, importContentFilterManager;
     private Blocker builtinBlocker, userDefinedBlocker, otherBlocker;
     private CryptoService cryptoService;
 
@@ -58,15 +60,17 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         importBlockerService = Mockito.mock(BlockerService.class);
         exportFeatureService = Mockito.mock(FeatureServicePublisher.class);
         importFeatureService = Mockito.mock(FeatureServicePublisher.class);
+        exportContentFilterManager = Mockito.mock(ContentFilterManager.class);
+        importContentFilterManager = Mockito.mock(ContentFilterManager.class);
         BlockerIdTypeIdCache exportIdCache = new BlockerIdTypeIdCache();
         BlockerIdTypeIdCache importIdCache = new BlockerIdTypeIdCache();
         cryptoService = createCryptoService("top secret!!!");
-        exportProvider = new BlockersBackupProvider(exportBlockerService, exportIdCache, exportFeatureService, cryptoService);
-        importProvider = new BlockersBackupProvider(importBlockerService, importIdCache, importFeatureService, cryptoService);
+        exportProvider = new BlockersBackupProvider(exportBlockerService, exportIdCache, exportFeatureService, exportContentFilterManager, cryptoService);
+        importProvider = new BlockersBackupProvider(importBlockerService, importIdCache, importFeatureService, importContentFilterManager, cryptoService);
         exportProviderNoPassword = new BlockersBackupProvider(
-                exportBlockerService, exportIdCache, exportFeatureService, null);
+                exportBlockerService, exportIdCache, exportFeatureService, exportContentFilterManager, null);
         importProviderNoPassword = new BlockersBackupProvider(
-                importBlockerService, importIdCache, importFeatureService, null);
+                importBlockerService, importIdCache, importFeatureService, importContentFilterManager, null);
 
         builtinBlocker = new Blocker(0, Map.of("en", "Builtin blocker"), null, BlockerType.DOMAIN, Category.ADS, null, true, null, null, null, null, null, null, true, null);
         userDefinedBlocker = new Blocker(1000, Map.of("en", "User-defined blocker"), null, BlockerType.DOMAIN, Category.ADS, null, false, null, "ads.com", null, null, null, null, true, null);
@@ -85,6 +89,8 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.when(exportFeatureService.getHttpsShieldMediaAdblockEnabled()).thenReturn(true);
         Mockito.when(exportFeatureService.getHttpsShieldDownloadProtectionMode())
                 .thenReturn(HttpsShieldDownloadProtectionMode.STRICT);
+        Mockito.when(exportContentFilterManager.getCustomRules()).thenReturn(List.of("example.org##.advertisement"));
+        Mockito.when(exportContentFilterManager.isCustomElementHidingEnabled()).thenReturn(true);
     }
 
     // In production code, BlockerService.getBlockers() fills the cache. Here we must do it "manually":
@@ -106,6 +112,9 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.verify(importFeatureService).setHttpsShieldMediaAdblockEnabled(true);
         Mockito.verify(importFeatureService).setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode.STRICT);
         Mockito.verify(importFeatureService, Mockito.never()).setHttpsShieldVirusTotalApiKey(Mockito.any());
+        Mockito.verify(importContentFilterManager, Mockito.times(2)).validateCustomRules(List.of("example.org##.advertisement"));
+        Mockito.verify(importContentFilterManager).setCustomRules(List.of("example.org##.advertisement"));
+        Mockito.verify(importContentFilterManager).setCustomElementHidingEnabled(true);
     }
 
     @Test
@@ -134,7 +143,7 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.verify(importFeatureService, Mockito.never()).setHttpsShieldVirusTotalApiKey(Mockito.any());
 
         BlockersBackupProvider freshImportProviderNoPassword = new BlockersBackupProvider(
-                importBlockerService, new BlockerIdTypeIdCache(), importFeatureService, null);
+                importBlockerService, new BlockerIdTypeIdCache(), importFeatureService, importContentFilterManager, null);
         importBackup(backup, freshImportProviderNoPassword);
         assertEquals(List.of(new BackupWarning(BackupWarning.Id.NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED)),
                 freshImportProviderNoPassword.getWarnings());

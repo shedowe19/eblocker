@@ -14,6 +14,12 @@ public class BlockerListValidatorTest {
                 null, null, true, "blacklist");
     }
 
+    private ExternalDefinition content(String name) {
+        return new ExternalDefinition(1040, name, null, Category.CONTENT, Type.CONTENT,
+                null, Format.EASYLIST, null, UpdateInterval.NEVER, UpdateStatus.NEW,
+                null, null, true, "content");
+    }
+
     @Test
     public void acceptsValidPatternListBeyondFiftyThousandRules() throws Exception {
         Path source = Files.createTempFile("eblocker-pattern-rules", ".txt");
@@ -25,6 +31,29 @@ public class BlockerListValidatorTest {
                 }
             }
             new BlockerListValidator().validate(pattern("Large valid list"), source);
+        } finally {
+            Files.deleteIfExists(source);
+        }
+    }
+
+    @Test
+    public void acceptsCosmeticContentList() throws Exception {
+        Path source = Files.createTempFile("eblocker-content-rules", ".txt");
+        try {
+            Files.writeString(source, "! title\nexample.org##.ad-slot\nexample.org#@#.allowed\n");
+            new BlockerListValidator().validate(content("Content list"), source);
+        } finally {
+            Files.deleteIfExists(source);
+        }
+    }
+
+    @Test
+    public void rejectsContentListWithoutCosmeticRules() throws Exception {
+        Path source = Files.createTempFile("eblocker-content-network-only", ".txt");
+        try {
+            Files.writeString(source, "||example.org^\n");
+            assertThrows(java.io.IOException.class,
+                    () -> new BlockerListValidator().validate(content("Network-only content list"), source));
         } finally {
             Files.deleteIfExists(source);
         }

@@ -9,8 +9,8 @@ Forwarded: not-needed
 
 Index: pkg-squid/src/Common.am
 ===================================================================
---- a/src/Common.am
-+++ b/src/Common.am
+--- pkg-squid.orig/src/Common.am
++++ pkg-squid/src/Common.am
 @@ -16,7 +16,7 @@ DEFAULT_ICP_PORT	= 3130
  DEFAULT_PREFIX		= $(prefix)
  DEFAULT_CONFIG_DIR	= $(sysconfdir)

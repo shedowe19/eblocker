@@ -16,12 +16,15 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.5.2 release
-  entry (Personal Device Firewall status filter, persistent dark mode across
-  all five Vue SPAs and the first-party GitHub asset exception in HTTPS
-  Shield), the 4.5.1 release entry (VirusTotal API key configurable in the
-  HTTPS Shield admin UI with Redis storage, dynamic reload and encrypted
-  backup), the 4.5.0 release
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.0 release
+  entry (security updates for Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP
+  deny, Unbound 1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2; PR #492 content
+  lists, element picker and Scriptlets 2.0; retained 4.5.2 status filter,
+  dark mode and GitHub CORS fix), the 4.5.2 release entry (Personal Device
+  Firewall status filter, persistent dark mode across all five Vue SPAs and
+  the first-party GitHub asset exception in HTTPS Shield), the 4.5.1 release
+  entry (VirusTotal API key configurable in the HTTPS Shield admin UI with
+  Redis storage, dynamic reload and encrypted backup), the 4.5.0 release
   entries (QUIC/HTTP3-MITM proxy, MAC-based IPv6 firewall rules and Squid
   `macssl` port 3132, recursive ZIP archive inspection, optional VirusTotal
   hash lookup and the Twitch stream crash fix), the 4.4.1 release entries

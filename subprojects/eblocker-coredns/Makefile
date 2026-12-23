@@ -1,3 +1,9 @@
+GO ?= go
+# go.mod pins the minimum toolchain (go 1.27.5); let Go select/download it.
+GOTOOLCHAIN ?= auto
+export GOTOOLCHAIN
+export GOOS := linux
+
 ARCH ?= $(shell dpkg-architecture -qDEB_HOST_ARCH)
 DNS_HOME := $(DESTDIR)/opt/eblocker-coredns
 UNBOUND_CONF_DIR := $(DESTDIR)/etc/unbound/unbound.conf.d
@@ -14,13 +20,13 @@ endif
 all: eblocker-coredns
 
 test:
-	go test ./...
+	$(GO) test ./...
 
 clean:
 	rm -f eblocker-coredns Corefile hosts
 
-eblocker-coredns: eblocker-coredns.go configupdater.go domainfilter/setup.go domainfilter/domainfilter.go resolverstats/setup.go resolverstats/resolverstats.go
-	GOARCH=$(GOARCH) CGO_ENABLED=0 go build $(GO_BUILD_FLAGS)
+eblocker-coredns: eblocker-coredns.go configupdater.go domainfilter/setup.go domainfilter/domainfilter.go resolverstats/setup.go resolverstats/resolverstats.go go.mod go.sum
+	GOARCH=$(GOARCH) CGO_ENABLED=0 $(GO) build $(GO_BUILD_FLAGS)
 
 install: eblocker-coredns
 	mkdir -p $(DNS_HOME) $(DNS_HOME)/bin

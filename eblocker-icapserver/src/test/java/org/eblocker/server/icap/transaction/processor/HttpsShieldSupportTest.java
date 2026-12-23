@@ -407,6 +407,77 @@ public class HttpsShieldSupportTest {
     }
 
     @Test
+    public void allowsDynamicGitHubAssetChunkImports() {
+        String asset = "https://github.githubassets.com/assets/chunk-123.js";
+        String assetReferrer = "https://github.githubassets.com/assets/index-abc.js";
+
+        // Dynamic import() chunks report the asset host itself as initiator.
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, assetReferrer, null,
+                        "script", "cross-site", "https://github.githubassets.com", "*/*")));
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, assetReferrer, null,
+                        "script", "cross-site", null, "*/*")));
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, null, null,
+                        "script", "cross-site", "https://github.githubassets.com", "*/*")));
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "HTTPS://GITHUB.GITHUBASSETS.COM/assets/index.js", null,
+                        "script", "cross-site", "https://GITHUB.GITHUBASSETS.COM:443", "*/*")));
+    }
+
+    @Test
+    public void dynamicGitHubAssetChunkImportRejectsUnsafeContext() {
+        String asset = "https://github.githubassets.com/assets/chunk-123.js";
+        String assetReferrer = "https://github.githubassets.com/assets/index-abc.js";
+        String assetOrigin = "https://github.githubassets.com";
+
+        // Foreign, mixed, spoofed, plain HTTP, malformed or null initiators fail closed.
+        for (String bad : new String[]{
+                "https://evil.example/",
+                "https://sub.github.githubassets.com/",
+                "https://github.githubassets.com.evil.example/",
+                "https://evilgithubassets.com/",
+                "https://github.githubassets.com@evil.example/",
+                "https://evil.example@github.githubassets.com/",
+                "https://github.githubassets.com:8443/",
+                "http://github.githubassets.com/",
+                "null",
+                "not-a-url",
+                "https://github.githubassets.com/?x=1#fragment"}) {
+            assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                    context(asset, bad, null, "script", "cross-site", null, "*/*")),
+                    "should reject referrer " + bad);
+            assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                    context(asset, null, null, "script", "cross-site", bad, "*/*")),
+                    "should reject origin " + bad);
+        }
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, assetReferrer, null, "script", "cross-site", "https://evil.example", "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://evil.example/", null, "script", "cross-site", assetOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, assetReferrer, null, "script", "cross-site", "https://github.githubassets.com/assets/x", "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, null, null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, assetReferrer, null, "empty", "cross-site", assetOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, assetReferrer, null, "document", "cross-site", assetOrigin, "*/*")));
+
+        // The asset-host initiator must not widen the accepted target host.
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context("https://sub.github.githubassets.com/assets/chunk.js",
+                        assetReferrer, null, "script", "cross-site", assetOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context("https://github.githubassets.com.evil.example/assets/chunk.js",
+                        assetReferrer, null, "script", "cross-site", assetOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context("http://github.githubassets.com/assets/chunk.js",
+                        assetReferrer, null, "script", "cross-site", assetOrigin, "*/*")));
+    }
+
+    @Test
     public void recognizesFingerprintHeadersCaseInsensitively() {
         assertTrue(HttpsShieldSupport.isFingerprintHeader("Sec-CH-UA"));
         assertTrue(HttpsShieldSupport.isFingerprintHeader("sec-ch-ua-mobile"));

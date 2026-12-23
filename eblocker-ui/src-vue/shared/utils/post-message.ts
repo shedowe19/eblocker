@@ -129,6 +129,17 @@ export function shouldAcceptControlbarMessage(
     return true;
 }
 
+export function postParentMessage(
+    win: ParentWindowLike,
+    message: unknown,
+    targetOrigin?: string
+): void {
+    const target = targetOrigin && targetOrigin !== 'null'
+        ? targetOrigin
+        : getParentMessageTargetOrigin(win);
+    win.parent.postMessage(message, target);
+}
+
 export function postOverlayClose(win: ParentWindowLike, icon?: 'left' | 'right'): void {
     let type = 'close-eblocker-overlay';
     if (icon === 'right') {
@@ -136,5 +147,5 @@ export function postOverlayClose(win: ParentWindowLike, icon?: 'left' | 'right')
     } else if (icon === 'left') {
         type = 'close-eblocker-overlay-left';
     }
-    win.parent.postMessage({ type }, getParentMessageTargetOrigin(win));
+    postParentMessage(win, { type });
 }

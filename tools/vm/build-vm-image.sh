@@ -46,6 +46,9 @@ FINAL_APT_URL="${EBLOCKER_FINAL_APT_URL:-https://10.0.17.138/eblocker}"
 APT_LAN_CA="${EBLOCKER_APT_LAN_CA:-$SCRIPT_DIR/eblocker-apt-lan-ca.crt}"
 EXPECTED_KEY_FPR="28196AD226A85F18512B06D26C9CD2931A932182"
 EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION:-}"
+EXPECTED_UNBOUND_VERSION="${EBLOCKER_EXPECTED_UNBOUND_VERSION:-1.26.3-0+deb12u0.eblocker1}"
+EXPECTED_TOR_VERSION="${EBLOCKER_EXPECTED_TOR_VERSION:-0.4.9.18-1+deb12u0.eblocker1}"
+EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker1}"
 BUILD_SERIAL_COPY="${EBLOCKER_BUILD_SERIAL_COPY:-}"
 KEEP_LAB="${EBLOCKER_KEEP_LAB:-0}"
 PACKAGES=(
@@ -85,6 +88,12 @@ Environment:
                                 (default: tools/vm/eblocker-apt-lan-ca.crt)
   EBLOCKER_EXPECTED_VERSION     Expected eblocker-icapserver version (default:
                                 empty = any version matching ^${PROJECT_VERSION}.<timestamp>$)
+  EBLOCKER_EXPECTED_UNBOUND_VERSION  Expected Unbound backport version
+                                (default: $EXPECTED_UNBOUND_VERSION)
+  EBLOCKER_EXPECTED_TOR_VERSION Expected Tor backport version
+                                (default: $EXPECTED_TOR_VERSION)
+  EBLOCKER_EXPECTED_SQUID_VERSION Expected eblocker-squid version
+                                (default: $EXPECTED_SQUID_VERSION)
   EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
   EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
 EOF
@@ -357,6 +366,27 @@ ss -lnt | grep -q '127\.0\.0\.1:3129'
 ss -lnu | grep -q ':3140'
 systemctl is-active eblocker-tls-forwarder
 systemctl is-active eblocker-quic-proxy
+EOS
+
+log "verifying 4.6.0 system/backport package versions from the local APT repository"
+vm_ssh "sudo -n env EXPECTED_UNBOUND_VERSION='$EXPECTED_UNBOUND_VERSION' EXPECTED_TOR_VERSION='$EXPECTED_TOR_VERSION' EXPECTED_SQUID_VERSION='$EXPECTED_SQUID_VERSION' bash -s" <<'EOS'
+set -euo pipefail
+check_version() {
+    local pkg="$1" expected="$2" actual
+    actual="$(dpkg-query -W -f='${Version}' "$pkg")"
+    if [[ "$actual" != "$expected" ]]; then
+        echo "unexpected $pkg version: $actual (expected $expected)" >&2
+        exit 1
+    fi
+    echo "verified $pkg=$actual"
+}
+check_version unbound "$EXPECTED_UNBOUND_VERSION"
+check_version unbound-anchor "$EXPECTED_UNBOUND_VERSION"
+check_version libunbound8 "$EXPECTED_UNBOUND_VERSION"
+check_version tor "$EXPECTED_TOR_VERSION"
+check_version tor-geoipdb "$EXPECTED_TOR_VERSION"
+check_version eblocker-squid "$EXPECTED_SQUID_VERSION"
+check_version eblocker-squid-common "$EXPECTED_SQUID_VERSION"
 EOS
 
 log "verifying eblocker-coredns DNSSEC dependencies, Unbound config and validator listener"

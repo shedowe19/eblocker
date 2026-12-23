@@ -1,4 +1,4 @@
-## Copyright (C) 1996-2025 The Squid Software Foundation and contributors
+## Copyright (C) 1996-2026 The Squid Software Foundation and contributors
 ##
 ## Squid software is distributed under GPLv2+ license and includes
 ## contributions from numerous individuals and organizations.
@@ -17,8 +17,7 @@ EXTRA_DIST = \
 	squid.options \
 	config.site \
 	user-agents.pl \
-	url-normalizer.pl \
-	solaris/solaris-krb5-include.patch
+	url-normalizer.pl
 
 all:
 
@@ -38,15 +37,6 @@ install-solaris2.4 install-solaris2.5:
 	-$(LN_S) ../init.d/squid /etc/rc0.d/K10squid
 	@echo "set SQUID=0 in /etc/init.d/squid to disable squid at startup"
 	@echo "edit /etc/init.d/squid to change options"
-
-install-irix6.2:
-	$(INSTALL_BIN) $(SQUID_RC) /etc/init.d/squid
-	$(INSTALL_FILE) $(SQUID_OPTIONS) /var/config/squid.options
-	-$(LN_S) ../init.d/squid /etc/rc2.d/S99squid
-	-$(LN_S) ../init.d/squid /etc/rc0.d/K01squid
-	/sbin/chkconfig -f squid on
-	@echo "use 'chkconfig squid off' to disable squid at startup"
-	@echo "edit /var/config/squid.options to change options"
 
 install-osf3.2:
 	$(INSTALL_BIN) $(SQUID_RC) /sbin/init.d/squid

@@ -277,11 +277,11 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.5.2');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.5.2');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.5.2: status filter for the Personal Device Firewall (All/Allowed/Partially blocked/Blocked), dark mode (Light/Dark/System) across all five Vue interfaces and GitHub CORS fix in HTTPS Shield for first-party assets from github.githubassets.com; all 4.5.1 features remain included');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.0');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.0');
+        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.0: security updates for Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP deny, Unbound 1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2; PR #492 with content lists, element picker and Scriptlets 2.0; status filter for the Personal Device Firewall, dark mode across all five Vue interfaces and GitHub CORS fix in HTTPS Shield remain included from 4.5.2');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.2');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.0');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -335,7 +335,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.5.2' },
+                    context: { version: '4.6.0' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -388,7 +388,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.5.2 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.0 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -398,7 +398,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-5', version: '4.5.2' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.0' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -408,13 +408,13 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.5.2');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.5.2: Statusfilter für die Personal Device Firewall (Alle/Erlaubt/Teilweise blockiert/Blockiert), Dark Mode (Hell/Dunkel/System) in allen fünf Vue-Oberflächen und GitHub-CORS-Fix im HTTPS-Shield für First-Party-Assets von github.githubassets.com; alle 4.5.1-Funktionen bleiben enthalten');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.2');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.0');
+        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.0: Sicherheitsupdates für Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 mit FTP-Deny, Unbound 1.26.3, Tor 0.4.9.18 und OpenSSH 10.6p2; PR #492 mit Content-Listen, Element-Picker und Scriptlets 2.0; Statusfilter für die Personal Device Firewall, Dark Mode in allen fünf Vue-Oberflächen und GitHub-CORS-Fix im HTTPS-Shield bleiben aus 4.5.2 enthalten');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.0');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.5.2 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.0 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -423,7 +423,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-5', version: '4.5.2' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.0' },
                     date: '2026-12-23T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -433,9 +433,9 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.5.2');
-        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.5.2: status filter for the Personal Device Firewall (All/Allowed/Partially blocked/Blocked), dark mode (Light/Dark/System) across all five Vue interfaces and GitHub CORS fix in HTTPS Shield for first-party assets from github.githubassets.com; all 4.5.1 features remain included');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.2');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.0');
+        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.0: security updates for Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP deny, Unbound 1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2; PR #492 with content lists, element picker and Scriptlets 2.0; status filter for the Personal Device Firewall, dark mode across all five Vue interfaces and GitHub CORS fix in HTTPS Shield remain included from 4.5.2');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.0');
         expect(row.find('a button').text()).toBe('More...');
     });
 
