@@ -209,7 +209,62 @@ parallel:
 * A rerun attempts a new `GITHUB_RUN_ATTEMPT` and therefore a new staging
   tag; the cleanup job always targets its own run's staging tag.
 
-#### Validated artifact-free runs (4.5.1)
+#### Validated artifact-free runs (4.5.2)
+
+The artifact-free workflows were validated end-to-end for release 4.5.2
+(annotated tag object `9ffd94a154107c152362dd3e32c1e24af9c60c34` on commit
+`3c3b23214cb3f09c322ad7d4e018f106ee1b6ae9`; `main` at `3c3b2321`; published
+2026-12-23T15:55:30Z as latest, not a draft/prerelease):
+
+* Verify run `51367523103` (`Verify`, `Build and verify` job on `main`;
+  https://github.com/shedowe19/eblocker/actions/runs/51367523103) is
+  `completed/success`: all steps green, including C DHCP parser, Go tests for
+  `eblocker-tls-forwarder`, `eblocker-quic-proxy` and `eblocker-coredns`,
+  Maven build/verify, icapserver package content check, lists compile and
+  test-report summary. Prep/local verification records **2966** Java tests
+  (2885 `eblocker-icapserver` incl. 7 skipped + 81
+  `eblocker-certificate-validator`; 0 failures/errors), `HttpsShield*Test`
+  129 tests/1 skipped, UI **555** tests in **42** files, clean typecheck/all
+  five SPAs, Go package-build tests and CI helper tests **8+5+8**. Reports are
+  in the job summary/logs (optional `EBLOCKER_CI_REPORT_DIR`); no Actions
+  artifacts are uploaded/downloaded.
+* Release run `51367523210` **attempt 3** (`Release packages`, tag `v4.5.2`,
+  head `3c3b2321`) is `completed/success` through all 7 jobs: Prepare staging
+  release, Build eblocker-coredns, Build app and lists packages, Build amd64
+  and arm64 network-tools and squid, Publish release assets and Clean up
+  staging release. The 13 release assets are 12 `.deb` files + `SHA256SUMS`
+  (app/UI/baseconfig/certificate-validator `4.5.2.20261223155000`, lists
+  `3.1.0~daily+20261223155209`, network-tools `2.4.5` amd64/arm64, CoreDNS
+  `0.9-7` amd64/arm64 rebuilt by the workflow, Squid `7.2-2` amd64/arm64 and
+  Squid-common `7.2-2` all). They were transferred via the temporary staging
+  draft release `staging-51367523210-3`, strictly verified, published with
+  `SHA256SUMS` (1,283 bytes, SHA-256
+  `1fc3029585f70219288f5be017ba6a6e077aade57101db72de05967c54aacbc3`), and
+  the staging draft/tag was deleted by Cleanup (post-run checks show no
+  staging draft/tag; the known cleanup warning is harmless). Both runs report
+  `total_count=0` Actions artifacts.
+* **Retry notes (same run ID 51367523210):** attempt 1 failed in the lists
+  build with a data-dependent `java.nio.BufferOverflowException` in
+  `SingleFileFilter.initStorageFileFromStreamWriteDomains` (fixed 1024-byte
+  buffer; transient upstream list data, no code change); attempt 2
+  (`gh run rerun --failed`) built but failed upload because GitHub reused the
+  already-deleted `staging-51367523210-1` output; attempt 3 (full rerun)
+  succeeded end-to-end. For a failed workflow whose staging draft was already
+  cleaned up, prefer a full rerun (`gh run rerun <id>`) or
+  `workflow_dispatch` over `--failed`.
+* GitHub run/release and artifact checks are under
+  `/var/lib/eblocker-vm/evidence/4.5.2/apt-sync/`
+  (`run-release-51367523210.json`, `run-verify-51367523103.json`,
+  `run-release-failed-attempt1.log`, `run-release-failed-attempt2.log`,
+  `runs-summary.txt`, `actions-artifacts-check.txt`,
+  `staging-cleanup-check.txt`, `release-v4.5.2.json`, `retry-notes.txt`).
+  The release assets were synced into the signed multiarch APT repository
+  (9 packages per architecture, 12 pool `.deb` files, `gpgv` key
+  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL HTTP 200
+  `verify=0`; see `docs/APT_SERVER.md`). GitHub Release assets are stored in
+  a separate storage pool from Actions artifacts.
+
+#### Validated artifact-free runs (4.5.1, historical)
 
 The artifact-free workflows were validated end-to-end for release 4.5.1
 (annotated tag object `adb971c9f0cb56834ef8ac792d9c55f9bc2c5518` on commit

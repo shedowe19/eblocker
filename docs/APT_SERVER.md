@@ -126,33 +126,33 @@ key must never be placed in the repository, documentation, logs, or chat output.
 
 ### Package set and APT version metadata
 
-The documented snapshot publishes all twelve packages from release `v4.5.1`
-(app build `4.5.1.20261223032248`, lists `3.1.0~daily+20261223032737`; the live
+The documented snapshot publishes all twelve packages from release `v4.5.2`
+(app build `4.5.2.20261223155000`, lists `3.1.0~daily+20261223155209`; the live
 source directory `/var/lib/eblocker-vm/debs` is updated by the GitHub release
 sync and matches `/var/lib/eblocker-vm/debs/SHA256SUMS`; sizes are the actual
 file sizes in bytes; all hashes match
-`/var/lib/eblocker-vm/final-release-4.5.1/SHA256SUMS`, 12/12 OK):
+`/var/lib/eblocker-vm/final-release-4.5.2/SHA256SUMS`, 12/12 OK):
 
 | Package | APT version | Architecture | Size (bytes) | SHA-256 (matches `SHA256SUMS`) |
 | --- | --- | --- | ---: | --- |
-| `eblocker-baseconfig` | `4.5.1.20261223032248` | `all` | 11,410 | `9b774a43ab73733c287ba4e7235e966b6723c89ef23847e886f68cbff54c7d67` |
-| `eblocker-certificate-validator` | `4.5.1.20261223032248` | `all` | 37,589,852 | `95e8bfec6e02f94369c24db7c6d6520487128402de94c3cdf4c9678ab4ea9878` |
-| `eblocker-coredns` | `0.9-7` | `amd64` | 6,660,520 | `631ad6b127fb72623409e5edd84688c96d91ec77f73c1ef51cb0b492fb4161ec` |
-| `eblocker-coredns` | `0.9-7` | `arm64` | 5,852,508 | `3aaf97996c7a65a6bb414b1cfe8750b080624f356af8f21ea8b903c8c627aa6a` |
-| `eblocker-icapserver` | `4.5.1.20261223032248` | `all` | 83,397,962 | `2b35bbcf6b99e93baef2a601f7b65518d99e0cedd409acb14b91d43a500319fc` |
-| `eblocker-lists` | `3.1.0~daily+20261223032737` | `all` | 83,361,800 | `d96b37e80c60d3f0de50756f1444017a0d474c8b874cca41fc5e74c0f5d85eb5` |
+| `eblocker-baseconfig` | `4.5.2.20261223155000` | `all` | 11,408 | `c4c1be6aadee5265f40b0eff18f22b564d4e49830cad09f990ee82e5c901f0a1` |
+| `eblocker-certificate-validator` | `4.5.2.20261223155000` | `all` | 37,589,892 | `8a2a741b6c9fa1765ea0130943c99bd0cde9ba876d56ddf019b9d28c1ea4fc6f` |
+| `eblocker-coredns` | `0.9-7` | `amd64` | 6,660,444 | `f5e44978f805f4bafc5e54808bd6584e251a0cc7e7f61df57b4a866a618dd044` |
+| `eblocker-coredns` | `0.9-7` | `arm64` | 5,852,452 | `7f239ccca199949b28f6425f374f46592c3cbe22d2a832affd73d6619e589a17` |
+| `eblocker-icapserver` | `4.5.2.20261223155000` | `all` | 83,399,654 | `115216fe69be53c7cf60f97d1c57a9ff6c13b3fe0bf1b05166e0fbadcf88d5f8` |
+| `eblocker-lists` | `3.1.0~daily+20261223155209` | `all` | 83,436,122 | `cd2733c09dcaa40295fd1182f2bd2ae648da49b6c73b870ba4dc4aeeeee73aae` |
 | `eblocker-network-tools` | `2.4.5` | `amd64` | 17,088 | `2b8dec14404f7c13ce681c6e21664d2949a381d5bcce01783636742d3fad475e` |
 | `eblocker-network-tools` | `2.4.5` | `arm64` | 16,428 | `73eeb2a3211cfd27b983469c9e6dd70b027302c34249249876b3c1c0d846c0dd` |
 | `eblocker-squid` | `7.2-2` | `amd64` | 2,969,004 | `ec2fb20215cdbbaabcb6e993e137366d4f841881c2cc11801eaf3284a54be463` |
 | `eblocker-squid` | `7.2-2` | `arm64` | 2,654,120 | `5467af63c6ae283f88c2807107114f4e56671d37009039bd1da8c21978642d35` |
 | `eblocker-squid-common` | `7.2-2` | `all` | 326,688 | `c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7` |
-| `eblocker-ui` | `4.5.1.20261223032248` | `all` | 2,829,860 | `7dc0f5df15240a28d8de1b174e95d0f1feaf8932d5bad9c20adb5793275c161a` |
+| `eblocker-ui` | `4.5.2.20261223155000` | `all` | 2,843,936 | `65381507a765efffdb7e7d62e613e73069b23b3879efee56d42b10a94ef7a8e5` |
 
-`eblocker-coredns 0.9-7` keeps the same version but was rebuilt by the 4.5.1
-release workflow, so its amd64/arm64 `.deb` bytes/hashes differ from 4.5.0;
+`eblocker-coredns 0.9-7` keeps the same version but was rebuilt by the 4.5.2
+release workflow, so its amd64/arm64 `.deb` bytes/hashes differ from 4.5.1;
 `eblocker-network-tools 2.4.5`, `eblocker-squid 7.2-2` and
-`eblocker-squid-common 7.2-2` are byte-identical to 4.5.0. The previous
-snapshot (`v4.5.0`, final build `4.5.0.20261222192856`) is superseded and
+`eblocker-squid-common 7.2-2` are byte-identical to 4.5.1. The previous
+snapshot (`v4.5.1`, final build `4.5.1.20261223032248`) is superseded and
 retained only in the historical release-sync section below; older releases
 remain documented in their historical sections.
 
@@ -162,12 +162,12 @@ had to rewrite `Version` in the `Packages` index. That discrepancy is fixed at t
 packaging source: `eblocker-parent` defines `build.timestamp=${maven.build.timestamp}`,
 all four control templates use `Version: [[version]].[[build.timestamp]]`, and jdeb
 substitutes the same reactor timestamp used in the `.deb` filenames. A clean build now
-produces `dpkg-deb -f <deb> Version` == filename version == `4.5.1.<timestamp>`
-(`4.5.1.20261223032248` for the current build) for all four application packages.
+produces `dpkg-deb -f <deb> Version` == filename version == `4.5.2.<timestamp>`
+(`4.5.2.20261223155000` for the current build) for all four application packages.
 `publish.sh` no longer rewrites versions: it validates every staged `.deb` so control
 `Package`/`Version` match the filename, and fails on mismatch. The
 `eblocker-icapserver` dependency remains `eblocker-certificate-validator (>= 1.10)`,
-which is satisfied by `4.5.1.20261223032248` (`4.5.1... > 1.10`). APT, `dpkg` and
+which is satisfied by `4.5.2.20261223155000` (`4.5.2... > 1.10`). APT, `dpkg` and
 filenames now agree, and installed package versions are build-qualified.
 
 ### Multiarch and ARM64 packages
@@ -1028,6 +1028,126 @@ Security properties:
   The final RPi ARM64 image for the same build verified the signed arm64 LAN APT
   index with all 9 eBlocker packages installed == candidate (evidence:
   `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`).
+
+## Release v4.5.2 final / GitHub release sync — build 4.5.2.20261223155000 (2026-12-23)
+
+- **GitHub release `v4.5.2`:** annotated tag object
+  `9ffd94a154107c152362dd3e32c1e24af9c60c34` dereferences to commit
+  `3c3b23214cb3f09c322ad7d4e018f106ee1b6ae9` (`main` at `3c3b2321`);
+  published 2026-12-23T15:55:30Z as *latest*, not a draft/prerelease
+  (evidence `/var/lib/eblocker-vm/evidence/4.5.2/apt-sync/release-v4.5.2.json`).
+  Built and published by the artifact-free `Release packages` workflow via a
+  temporary staging draft release: run `51367523210` **attempt 3** is
+  `completed/success` through all 7 jobs (Prepare staging release, Build
+  eblocker-coredns, Build app and lists packages, Build amd64 and arm64
+  network-tools and squid, Publish release assets, Clean up staging release);
+  Verify run `51367523103` on `main` is `completed/success` (all steps
+  including Go tests and icapserver package content check). Both runs have
+  **0 Actions artifacts** (`total_count=0`); staging draft/tag
+  `staging-51367523210-3` is absent after cleanup. The release carries
+  **13 assets** = 12 `.deb` files + `SHA256SUMS` (1,283 bytes, SHA-256
+  `1fc3029585f70219288f5be017ba6a6e077aade57101db72de05967c54aacbc3`,
+  identical to `/var/lib/eblocker-vm/final-release-4.5.2/SHA256SUMS`,
+  `sha256sum -c` 12/12 OK; 12 debs total 225,777,236 bytes):
+  `4.5.2.20261223155000` app packages (baseconfig 11,408 B
+  `c4c1be6aadee5265f40b0eff18f22b564d4e49830cad09f990ee82e5c901f0a1`,
+  certificate-validator 37,589,892 B
+  `8a2a741b6c9fa1765ea0130943c99bd0cde9ba876d56ddf019b9d28c1ea4fc6f`,
+  icapserver 83,399,654 B
+  `115216fe69be53c7cf60f97d1c57a9ff6c13b3fe0bf1b05166e0fbadcf88d5f8`,
+  ui 2,843,936 B
+  `65381507a765efffdb7e7d62e613e73069b23b3879efee56d42b10a94ef7a8e5`);
+  lists `3.1.0~daily+20261223155209` (83,436,122 B
+  `cd2733c09dcaa40295fd1182f2bd2ae648da49b6c73b870ba4dc4aeeeee73aae`;
+  GitHub hosted filename normalizes `~` to `.`, canonicalized in
+  `final-release-4.5.2`); network-tools `2.4.5` amd64 17,088 B
+  `2b8dec14404f7c13ce681c6e21664d2949a381d5bcce01783636742d3fad475e` /
+  arm64 16,428 B
+  `73eeb2a3211cfd27b983469c9e6dd70b027302c34249249876b3c1c0d846c0dd`;
+  CoreDNS `0.9-7` rebuilt by the workflow amd64 6,660,444 B
+  `f5e44978f805f4bafc5e54808bd6584e251a0cc7e7f61df57b4a866a618dd044` /
+  arm64 5,852,452 B
+  `7f239ccca199949b28f6425f374f46592c3cbe22d2a832affd73d6619e589a17`;
+  Squid `7.2-2` amd64 2,969,004 B
+  `ec2fb20215cdbbaabcb6e993e137366d4f841881c2cc11801eaf3284a54be463` /
+  arm64 2,654,120 B
+  `5467af63c6ae283f88c2807107114f4e56671d37009039bd1da8c21978642d35`;
+  Squid-common `7.2-2` all 326,688 B
+  `c664211e0e270a7f434149be4e394de29c3c931711ee7589c21494f3752ee1c7`.
+  Package content checks (`package-inspection.log`): icapserver JAR
+  `Implementation-Version: 4.5.2`, JDK 21, `HttpsShieldSupport`/
+  `HttpsShieldRequestProcessor`, TLS-forwarder and QUIC-proxy binaries/units,
+  Squid template active `acl ipv4clients src ipv4`; UI carries
+  `eBlockerOS 4.5.2`/`releases/tag/v4.5.2`, `theme-init.js` and GitHub
+  asset markers with 0 old 4.5.1 title markers. The local prep prebuild
+  (`4.5.2.20261223150925` / lists `20261223151748`, `SHA256SUMS`
+  `db797f4b…`) was superseded by the workflow release and moved to
+  `/var/lib/eblocker-vm/final-release-4.5.2-local-prebuild/`.
+- **Release workflow retries:** attempt 1 failed in `Build app and lists
+  packages` with a data-dependent `java.nio.BufferOverflowException` in
+  `SingleFileFilter.initStorageFileFromStreamWriteDomains` (fixed 1024-byte
+  domain buffer; transient upstream list data; no code change). Attempt 2
+  (`gh run rerun --failed`) rebuilt successfully but failed upload because
+  GitHub reused the already-deleted attempt-1 staging tag; attempt 3 (full
+  rerun) succeeded. Helper/package verification from the prep run records
+  **2966** Java tests (2885 icapserver incl. 7 skipped + 81
+  certificate-validator; 0 failures/errors), `HttpsShield*Test` 129 tests/
+  1 skipped, UI **555** tests in **42** files, typecheck, all five SPAs and
+  CI helper 8+5+8 (evidence
+  `/var/lib/eblocker-vm/evidence/4.5.2/prep/REPORT.md`).
+- **Multiarch sync:** manual sync with
+  `EBLOCKER_GITHUB_RELEASE=v4.5.2 tools/apt-server/sync-github-releases.sh`
+  ran from `2026-12-23T15:57:15Z` to `15:57:26Z` (evidence
+  `/var/lib/eblocker-vm/evidence/4.5.2/apt-sync/sync.log` and
+  `last-sync.json`). State: repository `shedowe19/eblocker`, requested/tag
+  `v4.5.2`, 13 assets matching GitHub asset IDs/sizes/digests; all old 4.5.1
+  app/lists files replaced and absent from `/var/lib/eblocker-vm/debs` and
+  the pool. `publish.sh` rebuilt and signed the multiarch repository
+  (`amd64 arm64`), with **9 packages per architecture**: app four
+  `4.5.2.20261223155000`, lists `3.1.0~daily+20261223155209`, squid-common
+  `7.2-2`, plus native coredns `0.9-7`, network-tools `2.4.5`, squid `7.2-2`;
+  `InRelease` date `Wed, 23 Dec 2026 15:57:25 +0000`. `Packages`/
+  `Packages.gz` are byte-consistent after gunzip (amd64 6,278 B SHA-256
+  `956397fe3002fda684f57113d0b2c7a93aedff3c66672ef51bb75bbda9eb455a`;
+  arm64 6,280 B SHA-256
+  `38e99492a2f65d19c9046398037bc9ee8c3da2f7e5df836cca27a7341e4314f2`),
+  all 9 stanzas per architecture match pool SHA256/size, and the pool has
+  **12 `.deb` files**. `/var/lib/eblocker-vm/debs` holds 12 `.deb` +
+  `SHA256SUMS`; every `.deb` is byte-identical to
+  `/var/lib/eblocker-vm/final-release-4.5.2` and
+  `/var/lib/eblocker-apt/repo/pool/main`. Note: the sync-regenerated
+  `SOURCE_DIR/SHA256SUMS` has the same 12 names/hashes as the release
+  manifest with different line order for `eblocker-squid-common` vs
+  `eblocker-squid_*`; `sha256sum -c` is 12/12 OK in both directories.
+  `gpgv` verifies `InRelease` and `Release.gpg`/`Release` with fingerprint
+  `28196AD226A85F18512B06D26C9CD2931A932182`, exit 0.
+
+- **TLS/verification:** `https://10.0.17.138/eblocker` (local LAN CA) and
+  `https://apt-eblocker.clawsucht.eu/eblocker` (system/ZeroSSL trust, fetched
+  with SNI/Host against local edge `10.0.17.138` via `curl --resolve`) both
+  return HTTP 200 / TLS `verify=0` and identical bytes to
+  `/var/lib/eblocker-apt/repo`: `InRelease` 2,982 B SHA-256
+  `61f337ac63a9996f0480ae56561f3291efa927f9644844c669b182256ca09612`,
+  `Release` 2,100 B `323968cf953436010258f56b2799f00967270e30bd993d6c672c1eca0fa9f62e`,
+  `Packages` amd64/arm64 as above and `eblocker-apt.gpg` 1,192 B
+  `69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa`.
+  Both indexes contain 9 packages per architecture, all four app packages at
+  `4.5.2.20261223155000`, lists `3.1.0~daily+20261223155209`, unchanged
+  native versions and no old 4.5.1 entries. The certificates are unchanged
+  (LAN subject `CN=10.0.17.138`; ZeroSSL `*.clawsucht.eu`).
+- **Deviations/notes:** (1) attempt-1 lists failure / attempt-2 rerun hazard
+  / attempt-3 success as above; (2) hosted `~`→`.` asset name normalization
+  with canonical names restored in `final-release-4.5.2/`; (3)
+  `SOURCE_DIR/SHA256SUMS` line order differs from the release manifest for
+  squid-common vs squid, all hashes identical and `sha256sum -c` 12/12 OK;
+  (4) CoreDNS `0.9-7` was rebuilt by the workflow at the same version (new
+  hashes), while network-tools/squid/squid-common bytes are identical to
+  4.5.1; (5) cleanup job succeeded with the known HTTP 422/`release not
+  found` warning on the already-deleted staging tag, post-run API shows no
+  staging draft/tag; (6) no open blocking issues and no secrets/tokens/PATs
+  in evidence or logs; docs were not changed by the sync task (this commit
+  updates them). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.5.2/apt-sync/REPORT.md`.
 
 ## Release v4.5.1 final / GitHub release sync — build 4.5.1.20261223032248 (2026-12-23)
 

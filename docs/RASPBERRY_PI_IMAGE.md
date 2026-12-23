@@ -6,151 +6,140 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-Status: **final image built and verified (2026-12-23)** for release `v4.5.1`,
-final app build `4.5.1.20261223032248` (Root-SSH mode, includes the 4.5.1
-changes — VirusTotal API key configuration in the admin UI and the Squid IPv6
-HTTPS filtering fix on `macssl` port 3132 — plus the retained 4.5.0 features:
-QUIC/HTTP3-MITM via `eblocker-quic-proxy`, MAC-based IPv6 firewall rules and
-Squid `macssl` 3132, recursive ZIP archive inspection, optional VirusTotal
-hash lookup, Twitch native/legacy crash fix, dynamic VM build guard, 4.5.1
-Splash/Release-Notes/Message-Center; and the retained 4.4.1 fixes, 4.4.0 HTTPS
-Shield content/header blocker, media ad-blocking, HTTPS download/content
-protection, DHCP device names with network-tools 2.4.5, CoreDNS 0.9-7 DoH/DoT
-blocking and hostname DoT/DoH servers).
+Status: **final image built and verified (2026-12-23)** for release `v4.5.2`,
+final app build `4.5.2.20261223155000` (Root-SSH mode, includes the 4.5.2
+changes — Personal Device Firewall status filter, persistent dark mode across
+all five Vue SPAs and the GitHub first-party asset CORS fix — plus the
+retained 4.5.1 changes: VirusTotal API key configuration in the UI and Squid
+IPv6 HTTPS filtering fix on `macssl` port 3132; plus retained 4.5.0 features,
+4.4.1/4.4.0 fixes and earlier CoreDNS/DoT/DoH/DHCP protections).
 
-* **Image:** `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.5.1.20261223032248-arm64.img.xz`
-  (`1,059,094,816` bytes / 1,010.0 MiB; raw `7,054,819,328` bytes / 6,728.0 MiB;
+* **Image:** `/var/lib/eblocker-vm/images/rpi/eblocker-rpi-4.5.2.20261223155000-arm64.img.xz`
+  (`1,056,824,680` bytes / 1,007.9 MiB; raw `7,054,819,328` bytes / 6,728.0 MiB;
   raw SHA-256
-  `e0274db0aaeec293c2996f9e548f649482ea6a1e6f2d887265ead160d15c8aca`),
-  SHA-256 `c887f601a2d1b8f79a26dce2beadfa7b1eafcf0fe5474e6cccf4e22e5e9ed6e3`;
-  `SHA256SUMS` in the same directory has 2 lines (4.5.1 + 4.5.0;
-  `sha256sum -c` OK for both). The `4.5.0.20261222192856` image
-  (`1,067,177,552` bytes, SHA-256
-  `71c6add352431ce0a57c2ba19a40208822fe6b646a3d109a56a02342cb5eb25b`) and the
+  `4ea166996b263174e4dc1e59f035ef12e525e65b9c46a7c3fc133213252560b5`),
+  SHA-256 `0b2db212c26fc2a3cfee78670e23fce4cdf06b2a924d40751c200ec1b81ed982`;
+  `SHA256SUMS` in the same directory has 3 lines (4.5.2 + 4.5.1 + 4.2.0;
+  `sha256sum -c` OK for all). The `4.5.1.20261223032248` image
+  (`1,059,094,816` bytes, SHA-256
+  `c887f601a2d1b8f79a26dce2beadfa7b1eafcf0fe5474e6cccf4e22e5e9ed6e3`) and the
   `4.2.0.20261221103325` image (`1,047,816,224` bytes, SHA-256
   `bc76e37136e9e461ecf025411dc476539e18e9aba4d24a3f7eac6e855e027d67`) are
-  retained; the `4.4.1.20261222173649` image (`1,047,362,372` bytes, SHA-256
-  `b3f4962f630a09c827db88abf035b5c07886e4c93a4f7e126c25dc805f761296`) was
-  removed in the 4.5.1 retention cleanup; earlier `4.4.0.20261222054000`,
-  `4.3.2.20261222033311`, `4.3.1.20261221225203` and
-  `4.3.0.20261221195124` images had been removed previously. The chat context
-  folder now holds the 4.5.1 RPi copy and the retained 4.2.0 RPi copy; the
-  superseded 4.5.0 RPi context copy was removed (the 4.5.0 RPi image remains
-  only under `/var/lib/eblocker-vm/images/rpi/`).
+  retained; the `4.5.0.20261222192856` image (`1,067,177,552` bytes, SHA-256
+  `71c6add352431ce0a57c2ba19a40208822fe6b646a3d109a56a02342cb5eb25b`) was
+  removed in the 4.5.2 retention cleanup; earlier 4.4.x/4.3.x images had been
+  removed previously. The chat context folder now holds the 4.5.2 RPi copy and
+  the retained 4.2.0 RPi copy; the superseded 4.5.1 RPi context copy was
+  removed (the 4.5.1 RPi image remains only under
+  `/var/lib/eblocker-vm/images/rpi/`).
+* **Kernel note (open follow-up):** the final image was built with
+  `EBLOCKER_RPI_APT_UPGRADE=none` and keeps kernel
+  `6.12.25+rpt-rpi-v8`/`-2712` (`linux-image-rpi-v8 1:6.12.25-1+rpt1`; target
+  `6.12.119` not reached). `dist-upgrade` is technically blocked: (a) the
+  script sets `/etc/resolv.conf` to `127.0.0.1` before the final apt update,
+  so external Debian/RPi lists fail and dist-upgrade is a no-op; (b) with a
+  temporary DNS forwarder the 209-package upgrade (incl. kernel 6.12.119)
+  aborts with `EXDEV` when dpkg replaces the bind-mounted
+  `/usr/bin/systemctl` during the `systemd` upgrade. A script fix (resolver
+  for final apt, avoid wrapper bind-mount during package upgrades) is needed
+  before a kernel-updated RPi image can be built; CVE/update audit for the
+  image remains open. See §6 and the evidence report.
 * **Base:** Raspberry Pi OS Lite 64-bit Bookworm 2025-05-13, unchanged
   (`443,120,736` bytes, SHA-256
   `62d025b9bc7ca0e1facfec74ae56ac13978b6745c58177f081d39fbb8041ed45`).
 * **Packages:** 9 eBlocker packages — application/UI/baseconfig/certificate
-  validator `4.5.1.20261223032248` (`all`), `eblocker-lists`
-  `3.1.0~daily+20261223032737` (`all`), `eblocker-squid-common` `7.2-2`
+  validator `4.5.2.20261223155000` (`all`), `eblocker-lists`
+  `3.1.0~daily+20261223155209` (`all`), `eblocker-squid-common` `7.2-2`
   (`all`), `eblocker-squid` `7.2-2` (`arm64`), `eblocker-coredns` `0.9-7`
-  (`arm64`, rebuilt by the 4.5.1 release workflow; with
-  `unbound`/`unbound-anchor`/`dns-root-data` and `unbound-resolvconf`
-  masked), `eblocker-network-tools` `2.4.5` (`arm64`, `arp_read` with DHCP
-  option 12 format string); no `amd64` package. The 4.5.1
-  `eblocker-icapserver` jar (`eblocker-icapserver_4.5.1.20261223032248_all.jar`,
-  `2,864,659` B, SHA-256
-  `93790adb6af60849971c1309b9b5ddccb2ed5a479c3e3c9c78ec63de40603ef3`)
-  contains all 9 `HttpsShield` classes, 3 API routes, 4 Redis-key constants
-  including `https_shield_virustotal_api_key`, `Implementation-Version:
-  4.5.1`, `HttpsShieldVirusTotalKeyResolver`/`HttpsShieldVirusTotalScanner`
-  and endpoint/timeout/rate property markers, the retained 4.5.0 markers
-  (`HttpsShieldZipScanner`/`HttpsShieldVirusTotalScanner`, `jar_zip_class=5`,
-  `jar_vt_class=2`, `jar_vt_scan=1`, `jar_zip_candidate=2`,
-  `AbstractTransaction` dummy markers `jar_dummy_response=1`/
-  `jar_xhr_marker=1`, `quic.proxy.port`/`proxyHTTPSMacPort`) and the retained
-  4.4.1 markers (Twitch `k.twitchcdn.net`/`isTwitchAuthKpsdkRequest`/
-  `/wv/auth/login`/`/wv/auth/signup`, `isHtmlContentType`,
-  `ForwardDecisionProcessor` `popForwardDecision`/`Decision.PASS`/
-  `Transaction.setDecision`, `AutoTrustAppService$Occurrence`/
-  `addOccurrences`/`stillPending`, `FailedConnection` `getOccurrences`/
-  `MAX_OCCURRENCES`/`bipush 32`). The QUIC proxy dispatcher
-  `/opt/eblocker-icap/bin/eblocker-quic-proxy` (755, POSIX sh) and static
-  `-arm64`/`-amd64` binaries plus hardened unit and enable symlink are
-  present; 6 Netty-QUIC jars and Squid `squid.ssl.template` (SHA-256
-  `636ce4bd527d58b7ce30824faf89253b976cafba85c2d81d98fd8e7dc747d860`)
-  with `https_port 3132 … name=macssl`, active `acl ipv4clients src ipv4`
-  (1×; 0 active legacy `0.0.0.0/0`) and `ssl_bump splice macsslport
-  ipv4clients` are included. `eblocker-crypto-2.9.8.jar` is
-  `cdb446e84776ad331ab21482a62c6e4bfd127314966ec36505f28e98c9ebbdc9`
-  (71,674 B, 4.5.1 rebuild; content class-/file-identical to the 4.5.0 jar
-  `607cf604…4952`, only ZIP timestamp 2026-12-23 03:21 differs). The UI
-  bundle contains `eBlockerOS Release 4.5.1` (5 files), no old 4.5.0/4.4.1
-  splash title (0 files), the 4.5.1 intro and VirusTotal-key/QUIC/IPv6-fix
-  highlights (EN+DE 5 files each), Message-Center 4.5.1 EN/DE (5), release
-  URL `https://github.com/shedowe19/eblocker/releases/tag/v4.5.1` (5),
-  VirusTotal-key UI/status/validation texts EN/DE (5 each), retained
-  HttpsShield cards EN/DE (5) and hostname/Control-D hint (5).
+  (`arm64`, rebuilt by the 4.5.2 workflow; with Unbound/dns-root-data and
+  `unbound-resolvconf` masked), `eblocker-network-tools` `2.4.5` (`arm64`,
+  DHCP option 12); no `amd64` package. The 4.5.2 icapserver JAR
+  `eblocker-icapserver_4.5.2.20261223155000_all.jar` (`2,865,791` B,
+  SHA-256
+  `6f7f60f2d96aa2d9012f128c4aa7124435ec8cf3b28fae98d844f106b4bddf61`)
+  has `Implementation-Version: 4.5.2`, 9 HttpsShield classes, 3 API routes,
+  4 Redis keys incl. `https_shield_virustotal_api_key`, VirusTotal/ZIP/
+  Twitch/QUIC markers and the new 4.5.2 GitHub-CORS markers
+  (`FIRST_PARTY_ASSET_HOSTS`, `github.com`/`github.githubassets.com`,
+  `isFirstPartyAssetScriptRequest`, `allowedPageDomainsForAssetHost`,
+  `isMatchingHttpsReferrer`, `isMatchingHttpsOrigin`,
+  `isHostOnAllowedPageDomain`); 0 64-hex literals. Squid template SHA-256
+  `636ce4bd527d58b7ce30824faf89253b976cafba85c2d81d98fd8e7dc747d860`
+  with active `acl ipv4clients src ipv4` (1×; 0 active legacy `0.0.0.0/0`)
+  and `ssl_bump splice macsslport ipv4clients`; 6 Netty-QUIC jars and QUIC
+  proxy dispatcher/static binaries/unit enabled. `eblocker-crypto-2.9.8.jar`
+  is 71,674 B SHA-256
+  `26869a0784c7caadcbf1b68f9da463bb335b617d86ad880e93a757bb2847078b`
+  (POM 2.9.8, CN limit 64; 4.5.1 was `cdb446e8…bdc9`). The UI bundle has
+  `eBlockerOS Release 4.5.2` (5 files), 0 old 4.5.1/4.5.0/4.4.1 titles,
+  4.5.2 intro/Statusfilter/Dark Mode/GitHub-CORS highlights EN/DE (5 each),
+  Message-Center 4.5.2 (5), release URL `.../releases/tag/v4.5.2` (5; old
+  v4.5.1/v4.5.0 0), Statusfilter keys/empty/partial EN/DE (5 each),
+  `theme-init.js` (2,513 B, 1) + `/theme-init.js` refs in 5 SPAs, theme
+  cookie/storage/data-theme-preference in 6, `[data-theme` CSS in 5,
+  switcher in 7, theme labels/descriptions EN/DE (5 each), GitHub assets
+  domain (5); 4.5.1 feature UI (VirusTotal key/shield cards/Control-D hint)
+  retained.
+
 * **Root SSH:** enabled in this image (built with `EBLOCKER_RPI_ROOT_PASSWORD`
-  from the environment; the value is not documented or stored): active root
-  shadow hash, `/etc/ssh/sshd_config` + `/etc/ssh/sshd_config.d/10-eblocker-root.conf`
-  with `PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`, port
-  22, `ssh.service` enabled, `ssh.socket` disabled,
-  `eblocker-firstboot-sshkeys.service` enabled, no host keys baked into the
-  image. Real SSH login test succeeded in a throwaway qemu-user chroot copy
-  (correct password → login OK, wrong password → rejected). The new
-  `4.5.1.20261223032248` image itself was **not** booted on Pi hardware; the
-  Pi 4 hardware was updated in place via APT to `4.5.1.20261223032248`
-  (101/101 checks; Squid ACL fix active, 0 old warnings after last reload,
-  Ugreen-PC IPv6 traffic on 3132 observed, VirusTotal key UI lifecycle 26/26
-  `KEY_FILE → UI → KEY_FILE` with no `icapd` restart/no leak and real key
-  file unchanged; test device/user removed, baseline 12/14/8/14/19/7,
+  from the environment; value never documented/stored): active root shadow
+  hash, `PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`,
+  port 22, `ssh.service` enabled, `ssh.socket` disabled,
+  `eblocker-firstboot-sshkeys.service` enabled, no host keys baked in; real
+  SSH login test in throwaway chroot succeeded (correct password exit 0, wrong
+  exit 255). The new `4.5.2.20261223155000` image itself was **not** booted
+  on Pi hardware; the Pi 4 hardware was updated in place via APT to
+  `4.5.2.20261223155000` (**86/86** checks; status filter and dark mode live,
+  GitHub-CORS only partial with 49 dynamic chunks blocked, baseline
   `STANDARD/true/STANDARD`, S26 `sslEnabled=false`, Ugreen sole
-  `sslEnabled=true`; earlier hardware verification history below).
-* **USB Ethernet:** `firmware-realtek` with `rtl8153a-2.fw`, kernel modules
-  `r8152`, `cdc_ether`, `cdc_ncm`, `ax88179_178a`, `asix` and `rndis_host`
-  present for both kernels, no blacklists, `/usr/lib/eblocker/eblocker-usb-ethernet`
-  + enabled `eblocker-usb-ethernet.service` (USB NIC becomes `eth0` at boot,
-  onboard NIC becomes `eth1`, Pi Zero automatic; see hotplug limits below).
-  Verified statically in the 4.5.1 image (and earlier images); on Raspberry
-  Pi 4 hardware with a Realtek `r8152` USB 2.5GbE adapter (verified during
-  earlier updates), the adapter became `eth0` (`192.168.50.131/24`), onboard
-  `bcmgenet` became `eth1` (down), and the service remained active across
-  the updates.
-* **Verification:** final `4.5.1.20261223032248` image: offline/chroot
-  **258/258** checks OK, 0 failures (all 237 prior checks from 4.5.0 plus 21
-  new 4.5.1 checks for VirusTotal key UI/-Jar/-Resolver/-Scanner/-Route,
-  Redis key, Squid `acl ipv4clients src ipv4` active + legacy ACL 0, template
-  hash, UI 4.5.1 + old 4.5.0 title/URL 0 and explicit VirusTotal-key scan;
-  `e2fsck`/`fsck.vfat`/`xz -t`/`sha256sum`, image SHA unchanged before/after
-  verify, 9 eBlocker packages == candidate, no amd64 package, `dpkg --audit`
-  empty, unbound-resolvconf mask, root SSH login, Crypto-JAR hash matching the
-  canonical 4.5.1 package; **no VirusTotal key in image**). Pi 4 hardware was
-  updated via APT to `4.5.1.20261223032248` (exactly 5 upgrades: four app
-  packages + lists `3.1.0~daily+20261223032737`; CoreDNS `0.9-7`,
-  network-tools `2.4.5` unchanged) and passed **101/101** checks (0 failed
-  units, 0 OOM, 10 core services; Squid ACL fix active/0 old warnings after
-  last reload; Ugreen-PC IPv6 traffic on 3132 observed with rising counters;
-  VirusTotal key UI lifecycle 26/26 with no restart/no leak and real key file
-  unchanged `0600 icapd:icapd` 64 B; 4.5.1 Splash/Message-Center,
-  HTTPS-Shield UI/API, CoreDNS 14/14, Secure DNS 8/8, port-853 block, ICAP
-  `OPTIONS` < 20 ms, filter smoke 16/16, UI navigation 42/42, E2E **20 pass/
-  1 skip/0 fail**, active page smoke 7/7, Backup v7 8/8, APT LAN-CA/ZeroSSL;
-  baseline 12/14/8/14/19/7, S26 `sslEnabled=false`, Ugreen sole
-  `sslEnabled=true`; test device/user removed and 12 existing devices
-  preserved). **The new image file itself was not booted on Pi hardware.**
-  Earlier Pi 4 hardware checks: `4.5.0.20261222192856` 131/131,
+  `sslEnabled=true`; kernel after reboot `6.18.70-v8+` with boot kernel
+  already present; earlier hardware history below).
+* **USB Ethernet:** `firmware-realtek` with `rtl8153a-2.fw`, six USB net
+  modules for both kernels, no blacklists, helper + enabled service; verified
+  statically in the 4.5.2 image and on Pi 4 hardware during earlier updates
+  with a Realtek `r8152` USB 2.5GbE adapter (`eth0` `192.168.50.131/24`,
+  onboard `bcmgenet` `eth1` down, service active across updates).
+* **Verification:** final `4.5.2.20261223155000` image: offline/chroot
+  **312 OK, 0 FAIL** (`rpi/verify-run.log`, `verify-summary.txt`, exit 0; all
+  4.5.1 checks version-adjusted plus 4.5.2 checks for UI titles/URL/
+  highlights/Statusfilter/Dark Mode/GitHub-CORS EN/DE, Message-Center,
+  `theme-init`, JAR GitHub-CORS classes/methods/bytecode and kernel fallback/
+  blocker evidence; `e2fsck`/`fsck.vfat`/`xz -t`/`sha256sum`, image SHA
+  unchanged before/after verify, 9 eBlocker packages installed, no amd64,
+  `dpkg --audit` empty, `unbound-resolvconf` masked, root SSH login, no
+  VirusTotal key in image). The first verify script run showed 311 OK/1 FAIL
+  due to a grep regex bug (`[data-theme` parsed as regex), rerun on unchanged
+  image gave 312 OK/0 FAIL. Pi 4 hardware was updated via APT to
+  `4.5.2.20261223155000` (exactly 5 upgrades: four app packages + lists
+  `3.1.0~daily+20261223155209`; CoreDNS/network-tools/Squid/Unbound
+  unchanged) and passed **86/86** checks (0 failed units, 0 OOM, 10 core
+  services; status filter DE/EN live, dark mode live min. contrast 4.54:1;
+  GitHub-CORS initial 42/42 assets 200 with ACAO `*` but 49 dynamic chunks
+  blocked; Splash/Message-Center 4.5.2, HTTPS Shield UI/API + VT status
+  `KEY_FILE`, CoreDNS 14/14, Secure DNS 8/8, port 853/ICAP 6/6, filter 16/16,
+  Backup v7 9/9, APT 6/6, Squid IPv6 ACL active/Ugreen IPv6 traffic;
+  baseline 12/14/8/14/19/7, `STANDARD/true/STANDARD`, S26 `sslEnabled=false`,
+  Ugreen sole `sslEnabled=true`; test device/user removed). **The new image
+  file itself was not booted on Pi hardware.** Earlier Pi 4 hardware checks:
+  `4.5.1.20261223032248` 101/101, `4.5.0.20261222192856` 131/131,
   `4.4.1.20261222173649` 134/134, `4.4.0.20261222054000` 74/74,
   `4.3.2.20261222033311` 62/62, `4.3.1.20261221225203` 51/51,
   `4.3.0.20261221195124` 62/62, `4.2.0.20261221103325` 23/23,
   `4.2.0.20261221091835` 20/20 incl. long-CN, initial
   `4.1.2.20261221033032` boot.
-* **Evidence:** Release `v4.5.1` (annotated tag object on `913b6dde`) was
-  built/published by the artifact-free `Release packages` run `51236568317`
-  and verified by Verify run `51236565812` (both green, no Actions artifacts;
+* **Evidence:** Release `v4.5.2` (tag object on `3c3b2321`) was built/published
+  by the artifact-free `Release packages` run `51367523210` attempt 3 and
+  verified by Verify run `51367523103` (both green, no Actions artifacts;
   APT sync verified). Final build/chroot
-  `/var/lib/eblocker-vm/evidence/4.5.1/rpi-image-final/REPORT.md`; Pi 4
-  update/tests `/var/lib/eblocker-vm/evidence/4.5.1/rpi-final/REPORT.md`;
-  historical `/var/lib/eblocker-vm/evidence/4.5.0/rpi-image-final/`,
-  `/var/lib/eblocker-vm/evidence/4.5.0/rpi-final/`,
-  `/var/lib/eblocker-vm/evidence/4.4.1/rpi-image-final/`,
-  `/var/lib/eblocker-vm/evidence/4.4.1/rpi-final/`,
-  `/var/lib/eblocker-vm/evidence/4.4.0/rpi-image-final/`,
-  `/var/lib/eblocker-vm/evidence/4.4.0/rpi-final/`,
-  `/var/lib/eblocker-vm/evidence/4.3.2/rpi-image-final/`,
-  `/var/lib/eblocker-vm/evidence/4.3.2/rpi-final/`, 4.3.1/4.3.0 evidence,
+  `/var/lib/eblocker-vm/evidence/4.5.2/rpi-image-final/REPORT.md`; Pi 4
+  update/tests `/var/lib/eblocker-vm/evidence/4.5.2/rpi-final/REPORT.md`;
+  historical `/var/lib/eblocker-vm/evidence/4.5.1/rpi-image-final/`,
+  `/var/lib/eblocker-vm/evidence/4.5.1/rpi-final/`,
+  `/var/lib/eblocker-vm/evidence/4.5.0/`, `/var/lib/eblocker-vm/evidence/4.4.1/`,
+  `/var/lib/eblocker-vm/evidence/4.4.0/`, 4.3.2/4.3.1/4.3.0,
   `/var/lib/eblocker-vm/evidence/pi-rpi-4.2.0.20261221103325/`,
   `/var/lib/eblocker-vm/evidence/pi4-4.2.0.20261221103325/REPORT.md`.
+
 
 ## 1. Base image
 
@@ -196,16 +185,16 @@ The build needs nine eBlocker packages, split by architecture:
 
 The four application packages must share one coherent build-qualified version
 (`4.5.2.<14-digit timestamp>` for new builds; the current final published image
-is `4.5.1.20261223032248`, previous 4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0
-builds included `4.5.0.20261222192856`, `4.4.1.20261222173649`,
-`4.4.0.20261222054000`, `4.3.2.20261222033311`,
+is `4.5.2.20261223155000`, previous 4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0
+builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
+`4.4.1.20261222173649`, `4.4.0.20261222054000`, `4.3.2.20261222033311`,
 `4.3.1.20261221225203` and `4.3.0.20261221195124`, the last 4.2.0 build was
 `4.2.0.20261221103325`, and the historical baseline was
 `4.1.2.20261221033032`). If
 `EBLOCKER_EXPECTED_VERSION` is empty, the script selects the newest coherent
 set and fails if the four versions differ; set `EBLOCKER_EXPECTED_VERSION` to
 pin an exact release (for example the current published
-`4.5.1.20261223032248`).
+`4.5.2.20261223155000`).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
 `/var/lib/eblocker-vm/rpi-build/debs`):
@@ -269,8 +258,8 @@ Examples (run from the repository root):
 sudo tools/rpi/build-rpi-image.sh --check
 
 # Real build once all arm64 packages and the multiarch APT index are available
-sudo EBLOCKER_EXPECTED_VERSION=4.5.1.20261223032248 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.5.1/rpi-image-final/rpi \
+sudo EBLOCKER_EXPECTED_VERSION=4.5.2.20261223155000 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.5.2/rpi-image-final/rpi \
   tools/rpi/build-rpi-image.sh
 
 # Optional intermediate test before the final APT index is published
@@ -450,9 +439,8 @@ inside the finalized image).
 The output file name uses the installed `eblocker-icapserver` version, for
 example `eblocker-rpi-<version>-arm64.img.xz`; the build script writes a
 `SHA256SUMS` entry with the SHA-256 and file name for the new image. For the
-final 4.5.1 release, the manifest contains two retained entries (4.5.1 and
-4.5.0; 4.2.0 is kept in the directory but is not listed in the manifest; see
-section 6).
+final 4.5.2 release, the manifest contains three retained entries (4.5.2,
+4.5.1 and 4.2.0; see section 6).
 
 ## 5. Network, APT and first-boot behavior
 
@@ -563,21 +551,23 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
-* **Hardware coverage:** the final `4.5.1.20261223032248` image passed
-  build-time/offline checks (**258/258**, 0 failures, including all 237
-  checks from 4.5.0 plus 21 new 4.5.1 checks for VirusTotal key UI/-Jar/
-  -Resolver/-Scanner/-Route, Redis key, Squid `acl ipv4clients src ipv4`
-  active + legacy ACL 0, template hash, UI 4.5.1 texts/no old 4.5.0 title/
-  URL and explicit VirusTotal-key scan; `e2fsck -f -n`, `fsck.vfat -vn`,
-  `xz -t`, `sha256sum -c`, build/throwaway chroot SSH login test, image SHA
-  unchanged, Crypto-JAR hash matching the canonical 4.5.1 package, no
-  VirusTotal key in image); **no hardware boot of the new 4.5.1 image file**
-  was performed. Pi 4 hardware was updated in place to
-  `4.5.1.20261223032248` and passed **101/101** checks (5-upgrade APT update,
-  reboot, 0 failed units, 10 core services, Squid ACL fix active, Ugreen-PC
-  IPv6 traffic on 3132 observed, VirusTotal key UI lifecycle 26/26, 4.5.1
-  Splash/Message-Center, HTTPS-Shield UI/API, CoreDNS 14/14, E2E 20 pass/
-  1 skip/0 fail, Backup v7, APT; baseline restored; details below).
+* **Hardware coverage:** the final `4.5.2.20261223155000` image passed
+  build-time/offline checks (**312 OK, 0 FAIL**; all 4.5.1 checks
+  version-adjusted plus 4.5.2 checks for UI titles/URL/highlights/Statusfilter/
+  Dark Mode/GitHub-CORS EN/DE, Message-Center, `theme-init`, JAR GitHub-CORS
+  classes/methods/bytecode, and kernel-fallback/blocker evidence; `e2fsck -f
+  -n`, `fsck.vfat -vn`, `xz -t`, `sha256sum -c`, build/throwaway chroot SSH
+  login test, image SHA unchanged, no VirusTotal key in image). The initial
+  verify-script run showed 311 OK/1 FAIL due to a grep regex bug
+  (`[data-theme`), not an image defect; rerun on the unchanged image gave
+  312 OK/0 FAIL. **No hardware boot of the new 4.5.2 image file was
+  performed.** Pi 4 hardware was updated in place to
+  `4.5.2.20261223155000` and passed **86/86** checks (5-upgrade APT update,
+  reboot, 0 failed units, 10 core services, status filter and dark mode
+  live, GitHub-CORS partial with 49 dynamic chunks blocked, baseline
+  `STANDARD/true/STANDARD`, S26 `sslEnabled=false`, Ugreen sole
+  `sslEnabled=true`; details below). Historical 4.5.1 image passed 258/258
+  offline/chroot and 101/101 Pi live checks.
   The historical 4.5.0 image passed **237/237** offline/chroot checks and
   **131/131** Pi live checks; the 4.4.1 image **225/225** offline/chroot and
   **134/134** live; the 4.4.0 image **210/210** offline/chroot and **74/74**
@@ -636,17 +626,17 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   change it after first login with `passwd`; the active root password is also
   usable on the local console. First-boot SSH host keys are generated on the
   image only on first boot (`eblocker-firstboot-sshkeys.service`; the image
-  contains none). For the `4.5.1.20261223032248` image, SSH root password
+  contains none). For the `4.5.2.20261223155000` image, SSH root password
   login was verified in the build/throwaway chroot test (correct password
   accepted, wrong password rejected); on the Pi 4 hardware test (updated in
-  place to 4.5.1), root SSH remained active and the temporary test device and
+  place to 4.5.2), root SSH remained active and the temporary test device and
   test user were removed and the 12 existing devices incl. S26 were
   preserved.
 * **USB Ethernet rename is boot-only / hotplug limits:** the final
-  `4.5.1.20261223032248` image was verified statically (helper, unit,
+  `4.5.2.20261223155000` image was verified statically (helper, unit,
   firmware, modules, no blacklists), by host-side fake-sysfs/mock-`ip` tests;
   on real Raspberry Pi 4 hardware (updated through earlier releases to
-  4.5.1) with a Realtek `r8152` USB 2.5GbE adapter, the adapter became `eth0`
+  4.5.2) with a Realtek `r8152` USB 2.5GbE adapter, the adapter became `eth0`
   `192.168.50.131/24`, onboard `bcmgenet` became `eth1` down, and the service
   remained active across updates. No hardware test was performed with other
   USB Ethernet adapters or on other Pi models.
@@ -657,10 +647,19 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   `allow-hotplug eth0` + ifupdown can bring it up, while models with onboard
   `eth0` require a reboot with the adapter attached. Multiple USB adapters:
   only the first is used.
-* **Base OS not updated:** `EBLOCKER_RPI_APT_UPGRADE=none`; the image keeps the
-  base package state (kernel `6.12.25+rpt`) and does not apply the 209
-  available Debian/Raspberry Pi OS updates (including 19 kernel/RPi packages;
-  0 eBlocker updates). The build script temporarily disables
+* **Base OS not updated (kernel blocker, open follow-up):**
+  `EBLOCKER_RPI_APT_UPGRADE=none`; the final image keeps kernel
+  `6.12.25+rpt-rpi-v8`/`-2712` (`linux-image-rpi-v8 1:6.12.25-1+rpt1`) and
+  does not apply the 209 available Debian/RPi updates (19 kernel/RPi, 0
+  eBlocker). Attempt 1 with `dist-upgrade` set `/etc/resolv.conf` to
+  `127.0.0.1` before the final apt update, so external repositories failed
+  and the upgrade became a no-op. Attempt 2 with a temporary DNS forwarder
+  downloaded the 209 packages incl. kernel `6.12.119`, but aborted with
+  `EXDEV` when dpkg replaced the bind-mounted `/usr/bin/systemctl` during
+  the `systemd` upgrade. The script must preserve a resolver for the final
+  apt run and avoid the systemctl bind-mount during package upgrades before a
+  kernel-updated image can be built; image CVE/update audit remains open.
+  The build script temporarily disables
   `update-initramfs` via `/etc/initramfs-tools/update-initramfs.conf` while
   installing packages (the qemu-user chroot cannot run `mkinitramfs` with
   `MODULES=dep`) and restores the stock `update_initramfs=yes` configuration
@@ -668,26 +667,26 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   `/etc/initramfs-tools/conf.d`, no wrapper remnants and the base initramfs
   unchanged. `upgrade`/`dist-upgrade` should be tested separately before
   selecting them for a release.
-* **Image retention:** the final `4.5.1.20261223032248` image is current; the
-  `4.5.0.20261222192856` image and the `4.2.0.20261221103325` image were
-  retained and the `4.4.1.20261222173649` image was removed;
-  `rpi/SHA256SUMS` therefore has two lines (4.5.1 and 4.5.0; the 4.2.0 image
-  is kept in the directory but not listed in the manifest). Earlier 4.4.0,
-  4.3.2, 4.3.1 and 4.3.0 images were removed previously. The context folder
-  holds the 4.5.1 and 4.2.0 RPi copies (the superseded 4.5.0 context copy
-  was removed; the 4.5.0 image remains only under
-  `/var/lib/eblocker-vm/images/rpi/`). No VirusTotal API key is baked into
-  the image (keys directory empty); on the Pi the existing real key file was
-  preserved unchanged (`0600 icapd:icapd`, 64 B) and the UI key lifecycle
-  was tested and removed.
+* **Image retention:** the final `4.5.2.20261223155000` image is current; the
+  `4.5.1.20261223032248` and `4.2.0.20261221103325` images were retained and
+  the `4.5.0.20261222192856` image was removed; `rpi/SHA256SUMS` has three
+  lines (4.5.2, 4.5.1 and 4.2.0; all OK). Earlier 4.4.x/4.3.x images were
+  removed previously. The context folder holds the 4.5.2 and 4.2.0 RPi
+  copies (the superseded 4.5.1 context copy was removed; the 4.5.1 image
+  remains only under `/var/lib/eblocker-vm/images/rpi/`). No VirusTotal API
+  key is baked into the image (keys directory empty); on the Pi the existing
+  real key file was preserved unchanged (`0600 icapd:icapd`, 64 B, SHA-256
+  `2aaca7ba…7b10`).
 * The build host needs `qemu-aarch64-static`/binfmt support and root; no
   secrets or private signing keys are copied into the output image or logs.
-  The final `4.5.1.20261223032248` image build/verification evidence
-  directory is `/var/lib/eblocker-vm/evidence/4.5.1/rpi-image-final/`
+  The final `4.5.2.20261223155000` image build/verification evidence
+  directory is `/var/lib/eblocker-vm/evidence/4.5.2/rpi-image-final/`
   (`rpi/verification.txt`, `rpi/verify-summary.txt`, `rpi/verify-run.log`
-  with 258 OK / 0 failures, build/factory-reset/fsck logs; no password/hash
-  values in evidence); Pi 4 update/feature evidence is in
-  `/var/lib/eblocker-vm/evidence/4.5.1/rpi-final/`; historical 4.5.0
+  with 312 OK / 0 FAIL, build/factory-reset/fsck/kernel-dist-upgrade logs;
+  no password/hash values in evidence); Pi 4 update/feature evidence is in
+  `/var/lib/eblocker-vm/evidence/4.5.2/rpi-final/`; historical 4.5.1
+  evidence is in `/var/lib/eblocker-vm/evidence/4.5.1/rpi-final/` and
+  `/var/lib/eblocker-vm/evidence/4.5.1/rpi-image-final/`, 4.5.0
   evidence is in `/var/lib/eblocker-vm/evidence/4.5.0/rpi-final/` and
   `/var/lib/eblocker-vm/evidence/4.5.0/rpi-image-final/`, 4.4.1 evidence in
   `/var/lib/eblocker-vm/evidence/4.4.1/rpi-final/` and
@@ -706,10 +705,10 @@ the UI updater from `4.1.2.20261221075437` to `4.2.0.20261221091835` (20/20
 checks, including the live long-CN HTTPS test), and then from
 `4.2.0.20261221091835` to `4.2.0.20261221103325` (23/23 checks, including
 Splash/Release-Notes DE/EN). Subsequent final RPi image files (4.2.0, 4.4.0,
-4.4.1, 4.5.0 and 4.5.1) were verified via build/chroot/offline checks and the
-build SSH login test, not booted on Pi hardware; the Pi 4 hardware was updated
-in place via APT for the live checks (74/74 for 4.4.0, 134/134 for 4.4.1,
-131/131 for 4.5.0 and 101/101 for 4.5.1 below).
+4.4.1, 4.5.0, 4.5.1 and 4.5.2) were verified via build/chroot/offline checks
+and the build SSH login test, not booted on Pi hardware; the Pi 4 hardware
+was updated in place via APT for the live checks (74/74 for 4.4.0, 134/134
+for 4.4.1, 131/131 for 4.5.0, 101/101 for 4.5.1 and 86/86 for 4.5.2 below).
 
 ### Raspberry Pi 4 hardware boot with `4.1.2.20261221033032` (47/47 checks)
 
@@ -1015,6 +1014,60 @@ The new `4.5.0.20261222192856` image file was verified via build/chroot
 checks (**237/237**), not booted on Pi hardware. Evidence:
 `/var/lib/eblocker-vm/evidence/4.5.0/rpi-final/REPORT.md` and
 `/var/lib/eblocker-vm/evidence/4.5.0/rpi-image-final/REPORT.md`.
+
+### Pi 4 update to `4.5.2.20261223155000` (86/86 checks; Statusfilter, Dark Mode, GitHub-CORS teilweise)
+
+The same Pi 4 was updated in place via APT from `4.5.1.20261223032248` to
+**`4.5.2.20261223155000`** with exactly 5 upgrades (four app packages + lists
+`3.1.0~daily+20261223155209`; network-tools `2.4.5`, CoreDNS `0.9-7`,
+Squid/-common `7.2-2`, Unbound `1.17.1-2+deb12u4` unchanged; `APT_RC=0`).
+After reboot (boot ID `d5a0ebd1…` → `3f243ebf-d628-4b5b-9b0b-6e57f13e2c36`)
+systemd was `running` with **0 failed units**, 0 OOM and **10 core services**
+active (`NRestarts=0`, `ExecMainStatus=0`, `Result=success`); kernel after
+reboot was `6.18.70-v8+` (the boot partition already contained that kernel
+before the task; the 5 APT upgrades contained no kernel/firmware package, not
+rolled back). The known Squid boot transient (`ssl_crt_validator helpers are
+crashing too rapidly`, 17 error lines) recovered automatically; final state
+had 0 failed units and 0 Squid errors since recovery. The final verification
+passed **86/86** checks:
+
+* **Statusfilter Personal Device Firewall:** synthetic test device with 6
+  domains (2 Allowed, 2 Partially blocked, 2 Blocked incl. pattern promotion);
+  counters, all status filters, search+status AND, DE/EN empty state,
+  selection preserved over filters/search, bulk "Always allow" and "Always
+  block" live applied and filters cleared; test device/user/data removed.
+* **Dark Mode:** Settings/Dashboard live via SSH tunnel, DE/EN light/dark/
+  system switcher, host-wide cookie across ports + localStorage fallback,
+  focus/reload sync, 7-step system mode, no flash (`/theme-init.js` sets
+  `data-theme` before Vue bundle), 8 contrast matrices min. **4.54:1**, 0
+  errors; 16 screenshots.
+* **GitHub-CORS partial:** JAR/code markers present; live through real Pi
+  Squid/ICAP: initial **42/42** `github.githubassets.com` scripts load 200
+  with ACAO `*`, third-party scripts and wrong Referer get 307 `about:blank`;
+  **but 49 dynamic `import()` chunks remain blocked** with 49 CORS errors
+  because their Referer is the asset URL (`github.githubassets.com/assets/…`)
+  with `Origin: https://github.com`, rejected by the fail-closed check. Open
+  follow-up (same finding as VM 106's 52 chunks).
+* **UI/regressions:** Splash/Message-Center 4.5.2 EN/DE PASS (3 highlights,
+  `v4.5.2` link, no old 4.5.1/4.5.0 texts); HTTPS Shield UI/API + VT key
+  status `KEY_FILE` PASS; UI nav **42/42**; active smoke **7/7**; E2E **20
+  pass/1 skip/0 fail**; CoreDNS **14/14**; Secure DNS **8/8**; port 853/ICAP
+  OPTIONS **6/6** (300/300, max <20 ms); filter smoke **16/16**; Backup v7
+  **9/9**; APT LAN-CA/ZeroSSL **6/6**; Squid IPv6 ACL active and Ugreen IPv6
+  traffic/counters active.
+* **Cleanup/baseline:** end counters **12 devices / 14 users / 8 profiles /
+  14 filterlists / 19 blockers / 7 patterns**; normalized config hash
+  before==after (`990d586a…e2078`); Shield `STANDARD/true/STANDARD`,
+  `ssl_enabled=true`, `ataStatus=true`, DNS `dot/plain`, S26
+  `sslEnabled=false`/`OFF`, Ugreen sole `sslEnabled=true`/`ON_ALL_DEVICES`;
+  real VT key file unchanged (`0600 icapd:icapd`, 64 B, SHA-256
+  `2aaca7ba…7b10`); test device/user/keys/alias removed.
+
+The new `4.5.2.20261223155000` image file was verified via offline/chroot
+checks (**312 OK, 0 FAIL**; kernel `6.12.25+rpt-rpi-v8`/`-2712`,
+`dist-upgrade` blocked, see §6), not booted on Pi hardware. Evidence:
+`/var/lib/eblocker-vm/evidence/4.5.2/rpi-final/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.5.2/rpi-image-final/REPORT.md`.
 
 ### Pi 4 update to `4.5.1.20261223032248` (101/101 checks; VT-Key-UI und IPv6-ACL-Fix live)
 
