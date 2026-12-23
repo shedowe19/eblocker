@@ -49,6 +49,8 @@ workflows/                 operational workflow scripts/docs:
   eblocker/                build-dependencies.sh (subprojects -> ~/.m2),
                            build-eblocker-packages.sh (4 app debs),
                            build-external-packages.sh (coredns/network-tools/squid)
+  backports/               Debian 12 backports build/verify (Unbound/Tor/OpenSSH,
+                           disposable containers; local only, no publish)
   lists/                   build-eblocker-lists-deb.sh + notes
   vm-image/                VM image workflow notes (scripts in tools/vm/)
 tools/apt-server/          signed APT server + publish.sh +
@@ -343,6 +345,10 @@ workflows/lists/build-eblocker-lists-deb.sh /tmp/eblocker-release-assets
 EBLOCKER_EXTERNAL_PACKAGES="coredns network-tools squid" \
   EBLOCKER_DEB_OUTPUT_DIR=/tmp/eblocker-release-assets \
   workflows/eblocker/build-external-packages.sh
+
+# 3b) optional Debian 12 security backports + disposable verification
+workflows/backports/build-bookworm-backports.sh --arch all --package all
+workflows/backports/verify-bookworm-backports.sh --arch all --deb-dir backports-output
 
 # 4) GitHub: push a tag or dispatch the release workflow (see docs/GITHUB_ACTIONS.md)
 # 5) APT server: sync latest GitHub release and install 15-minute cron

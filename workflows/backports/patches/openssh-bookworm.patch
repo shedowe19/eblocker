@@ -1,0 +1,37 @@
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -0,0 +1,9 @@
++openssh (1:10.6p2-1+deb12u0.eblocker1) bookworm; urgency=medium
++
++  * Rebuild Debian sid 1:10.6p2-1 for Debian 12 (bookworm) amd64/arm64;
++    use bookworm libselinux1-dev, drop unavailable libwtmpdb-dev and
++    --with-wtmpdb, and install server systemd units under
++    lib/systemd/system for bookworm's debhelper dh_installsystemd.
++
++ -- eBlocker Backports <backports@eblocker.local>  Wed, 23 Dec 2026 16:24:22 +0100
++
+--- a/debian/control
++++ b/debian/control
+@@ -17 +17 @@
+- libselinux-dev [linux-any],
++ libselinux1-dev [linux-any],
+@@ -20 +19,0 @@
+- libwtmpdb-dev,
+--- a/debian/rules
++++ b/debian/rules
+@@ -86 +86 @@
+-confflags += --with-wtmpdb
++# Bookworm does not provide libwtmpdb-dev; keep classic wtmp/utmp support.
+--- a/debian/openssh-server.install
++++ b/debian/openssh-server.install
+@@ -16,5 +16,5 @@
+-debian/systemd/ssh.service usr/lib/systemd/system
+-debian/systemd/ssh.socket usr/lib/systemd/system
+-debian/systemd/rescue-ssh.target usr/lib/systemd/system
+-debian/systemd/sshd@.service usr/lib/systemd/system
+-debian/systemd/sshd-keygen.service usr/lib/systemd/system
++debian/systemd/ssh.service lib/systemd/system
++debian/systemd/ssh.socket lib/systemd/system
++debian/systemd/rescue-ssh.target lib/systemd/system
++debian/systemd/sshd@.service lib/systemd/system
++debian/systemd/sshd-keygen.service lib/systemd/system

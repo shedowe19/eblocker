@@ -1,0 +1,9 @@
+--- a/debian/changelog
++++ b/debian/changelog
+@@ -0,0 +1,6 @@
++tor (0.4.9.18-1+deb12u0.eblocker1) bookworm; urgency=medium
++
++  * Rebuild Debian sid 0.4.9.18-1 for Debian 12 (bookworm) amd64/arm64.
++
++ -- eBlocker Backports <backports@eblocker.local>  Wed, 23 Dec 2026 16:21:51 +0100
++
