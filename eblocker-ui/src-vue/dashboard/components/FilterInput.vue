@@ -15,18 +15,20 @@
   permissions and limitations under the License.
 -->
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
 const props = withDefaults(defineProps<{
     modelValue: string;
     placeholder?: string;
     iconPath?: string;
     ariaLabel?: string;
+    clearAriaLabel?: string;
     clearOnEnter?: boolean;
 }>(), {
     placeholder: '',
     iconPath: '/img/icons/ic_search_black.svg',
     ariaLabel: 'Search',
+    clearAriaLabel: 'Clear',
     clearOnEnter: false
 });
 
@@ -36,6 +38,10 @@ const emit = defineEmits<{
 }>();
 
 const term = ref(props.modelValue);
+
+watch(() => props.modelValue, (value) => {
+    term.value = value;
+});
 
 function onInput(event: Event): void {
     term.value = (event.target as HTMLInputElement).value;
@@ -72,7 +78,7 @@ function onKeyup(event: KeyboardEvent): void {
             @input="onInput"
             @keyup="onKeyup"
         >
-        <button type="button" class="filter-clear icon-pointer" aria-label="Clear" @click="clear">
+        <button type="button" class="filter-clear icon-pointer" :aria-label="clearAriaLabel" @click="clear">
             <img src="/img/icons/ic_close_black_24px.svg" alt="" aria-hidden="true">
         </button>
     </div>
