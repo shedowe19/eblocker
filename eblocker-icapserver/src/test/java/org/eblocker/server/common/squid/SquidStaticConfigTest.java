@@ -77,7 +77,7 @@ public class SquidStaticConfigTest {
         assertTrue(config.contains("\nacl sslclients src \"/etc/squid/sslclients\"\n"),
                 "per-IP sslclients ACL must remain for the legacy port");
         assertTrue(config.contains("\nacl macsslport myportname macssl\n"));
-        assertTrue(config.contains("\nacl ipv4clients src 0.0.0.0/0\n"),
+        assertTrue(config.contains("\nacl ipv4clients src ipv4\n"),
                 "IPv4 direct connections must not be bumped on the MAC-bump port");
         assertTrue(config.contains("\nssl_bump splice localhost\n"));
         assertTrue(config.contains("\nssl_bump splice macsslport ipv4clients\n"));
@@ -102,5 +102,20 @@ public class SquidStaticConfigTest {
         assertTrue(peek < macIpv4Splice && macIpv4Splice < sslClientsSplice && sslClientsSplice < disabledSplice
                 && disabledSplice < whitelistSplice && whitelistSplice < defaultBump,
                 "ssl_bump rules must keep the safe evaluation order");
+    }
+
+    @Test
+    public void macSslPortSplicesOnlyIpv4Clients() throws IOException {
+        Path path = Paths.get("src/main/package/conf/squid.ssl.template");
+        if (!Files.exists(path)) {
+            path = Paths.get("eblocker-icapserver/src/main/package/conf/squid.ssl.template");
+        }
+        String config = Files.readString(path, StandardCharsets.UTF_8);
+
+        assertTrue(config.contains("\nacl ipv4clients src ipv4\n"),
+                "the MAC-bump port's IPv4-only splice ACL must use Squid's 'ipv4' keyword");
+        assertFalse(config.contains("acl ipv4clients src 0.0.0.0/0"),
+                "Squid treats legacy 0.0.0.0/0 as 'all' (including IPv6), which splices IPv6 MAC-redirected traffic uninspected");
+        assertTrue(config.contains("\nssl_bump splice macsslport ipv4clients\n"));
     }
 }

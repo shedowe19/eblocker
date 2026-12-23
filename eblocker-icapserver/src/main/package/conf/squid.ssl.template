@@ -15,8 +15,10 @@ sslproxy_cert_sign signTrusted all
 acl sslclients src "/etc/squid/sslclients"
 # Dedicated MAC-bump port and protection against direct IPv4 LAN connections on it
 # (IPv4 traffic stays on the legacy sslclients-protected port 3130).
+# Use Squid's 'ipv4' keyword: the legacy form 0.0.0.0/0 is treated as 'all' and would
+# also splice IPv6 traffic on the MAC-bump port, bypassing TLS inspection entirely.
 acl macsslport myportname macssl
-acl ipv4clients src 0.0.0.0/0
+acl ipv4clients src ipv4
 
 # These servers and domains shall be spliced:
 acl sslwhitelist ssl::server_name "/etc/squid/ssldomainwhitelist"
