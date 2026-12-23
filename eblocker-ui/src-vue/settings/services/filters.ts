@@ -118,6 +118,22 @@ export class BlockerService {
         return BLOCKER_FORMAT.filter((format) => type !== undefined && format.availableTypeList.indexOf(type) > -1)
             .map((format) => ({ key: format.key, availableTypeList: format.availableTypeList.slice() }));
     }
+
+    getElementHidingStatus(): Promise<ApiResponse<{ enabled?: boolean }>> {
+        return this.api.get<{ enabled?: boolean }>('/api/blockers/element-hiding/status');
+    }
+
+    updateElementHidingStatus(enabled: boolean): Promise<ApiResponse<{ enabled?: boolean }>> {
+        return this.api.put<{ enabled?: boolean }>('/api/blockers/element-hiding/status', enabled);
+    }
+
+    getElementHidingRules(): Promise<ApiResponse<string[]>> {
+        return this.api.get<string[]>('/api/blockers/element-hiding/');
+    }
+
+    updateElementHidingRules(rules: string[]): Promise<ApiResponse<string[]>> {
+        return this.api.put<string[]>('/api/blockers/element-hiding/', rules);
+    }
 }
 
 class SimpleSettingService {

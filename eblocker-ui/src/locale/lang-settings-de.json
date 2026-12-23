@@ -925,7 +925,8 @@
                 },
                 "INFO": {
                     "PROCESSING": "Diese Liste wird gerade verarbeitet und kann derzeit nicht editiert werden",
-                    "READ_ONLY": "Diese Liste wurde vom eBlocker erstellt und kann nicht editiert werden"
+                    "READ_ONLY": "Diese Liste wurde vom eBlocker erstellt und kann nicht editiert werden",
+                    "CONTENT_RULES": "Unterstützt werden kosmetische ##-Regeln, Ausnahmen #@# und +js(...)-Scriptlets. Netzwerkregeln wie ||example.org^ werden in diesem Bereich nicht angewendet."
                 },
                 "TYPE": {
                     "DOWNLOAD": "Download URL angeben",
@@ -2002,6 +2003,18 @@
             }
         },
         "FILTER_DETAILS": {
+            "ELEMENT_HIDING": {
+                "STATUS_ERROR": "Status konnte nicht gespeichert werden.",
+                "EDIT": "Bearbeiten",
+                "TITLE": "Eigene Element-Hiding-Regeln",
+                "DESCRIPTION": "Eine Regel pro Zeile im Format domain##CSS-Selektor. Mit dem Element-Picker kannst du eine Regel auf der Website auswählen und hier einfügen.",
+                "SAVE": "Regeln speichern",
+                "SAVED": "Gespeichert",
+                "ERROR": "Regeln konnten nicht geladen oder gespeichert werden. Format und Verbindung prüfen.",
+                "ERROR_INVALID": "Der Server hat die Regeln abgelehnt. Format domain##CSS-Selektor prüfen.",
+                "ERROR_LINE": "Zeile {line}: domain##CSS-Selektor mit höchstens 512 Zeichen erwartet.",
+                "ERROR_TOO_MANY": "Es sind höchstens 500 Regeln erlaubt."
+            },
             "ACTION": {
                 "ADD": "Hinzufügen",
                 "REMOVE": "Löschen"

@@ -136,14 +136,18 @@ public class UpdateTask implements Runnable {
             }
             if (newBlocker) {
                 int referenceId;
-                if (definition.getType() == Type.DOMAIN) {
+                if (definition.getType() == Type.CONTENT) {
+                    referenceId = definition.getId();
+                } else if (definition.getType() == Type.DOMAIN) {
                     referenceId = domainBlockerService.newDomainBlocker(definition.getCategory(), definition.getName(), definition.getDescription(), definition.getFormat(), definition.getFilterType(), path);
                 } else {
                     referenceId = patternBlockerService.newPatternBlocker(definition.getCategory(), definition.getName(), definition.getFormat(), path);
                 }
                 definition.setReferenceId(referenceId);
             } else {
-                if (definition.getType() == Type.DOMAIN) {
+                if (definition.getType() == Type.CONTENT) {
+                    // The source file is consumed directly by ContentFilterManager.
+                } else if (definition.getType() == Type.DOMAIN) {
                     domainBlockerService.updateDomainBlocker(definition.getReferenceId(), definition.getFormat(), path);
                 } else {
                     patternBlockerService.updatePatternBlocker(definition.getReferenceId(), definition.getFormat());
@@ -152,6 +156,9 @@ public class UpdateTask implements Runnable {
             definition.setUpdateStatus(UpdateStatus.READY);
             definition.setUpdateError(null);
             dataSource.save(definition, definition.getId());
+            if (definition.getType() == Type.CONTENT) {
+                patternBlockerService.refreshContentFilter();
+            }
         } catch (IOException | RuntimeException e) {
             if (downloadedFileInstalled) {
                 try {
@@ -165,8 +172,10 @@ public class UpdateTask implements Runnable {
                         if (definition.getType() == Type.PATTERN) {
                             patternBlockerService.updatePatternBlocker(definition.getReferenceId(),
                                     previousFormat != null ? previousFormat : definition.getFormat());
-                        } else {
+                        } else if (definition.getType() == Type.DOMAIN) {
                             domainBlockerService.updateDomainBlocker(definition.getReferenceId(), definition.getFormat(), path);
+                        } else if (definition.getType() == Type.CONTENT) {
+                            patternBlockerService.refreshContentFilter();
                         }
                     }
                 } catch (IOException | RuntimeException rollbackError) {
@@ -242,8 +251,13 @@ public class UpdateTask implements Runnable {
     }
 
     private static long maxDownloadBytes(ExternalDefinition definition) {
-        return definition.getType() == Type.PATTERN
-                ? BlockerListValidator.MAX_PATTERN_BYTES : BlockerListValidator.MAX_DOMAIN_BYTES;
+        if (definition.getType() == Type.PATTERN) {
+            return BlockerListValidator.MAX_PATTERN_BYTES;
+        }
+        if (definition.getType() == Type.CONTENT) {
+            return BlockerListValidator.MAX_CONTENT_BYTES;
+        }
+        return BlockerListValidator.MAX_DOMAIN_BYTES;
     }
 
 }

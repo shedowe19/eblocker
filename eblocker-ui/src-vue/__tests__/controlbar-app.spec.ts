@@ -90,10 +90,10 @@ describe('Controlbar Vue app', () => {
 
         expect(wrapper!.find('.controlbar-frame').exists()).toBe(true);
         expect(wrapper!.find('.loading-container').exists()).toBe(false);
-        expect(wrapper!.findAll('.controlbar-entry')).toHaveLength(11);
+        expect(wrapper!.findAll('.controlbar-entry')).toHaveLength(12);
         const labels = wrapper!.findAll('.controlbar-entry .controlbar-label').map((node) => node.text());
         expect(labels).toEqual([
-            'Dashboard', 'Alice', 'Trackers', 'Ads', 'IP-Anon', 'Cloaking', 'Online Time',
+            'Dashboard', 'Alice', 'Trackers', 'Ads', 'Pick element', 'IP-Anon', 'Cloaking', 'Online Time',
             'Pause', 'Messages', 'Settings', 'Help'
         ]);
         expect(wrapper!.find('.controlbar-entry .controlbar-entry-button img').attributes('src'))
@@ -112,7 +112,7 @@ describe('Controlbar Vue app', () => {
         const mock = await start({ language: 'de' });
         const labels = wrapper!.findAll('.controlbar-entry .controlbar-label').map((node) => node.text());
         expect(labels).toEqual([
-            'Dashboard', 'Alice', 'Tracker', 'Werbung', 'IP-Anon', 'Tarnung', 'Online-Zeiten',
+            'Dashboard', 'Alice', 'Tracker', 'Werbung', 'Element', 'IP-Anon', 'Tarnung', 'Online-Zeiten',
             'Pause', 'Nachrichten', 'Einstellungen', 'Hilfe'
         ]);
         // open the IP-Anon menu and click "Verbindung prüfen"
@@ -161,7 +161,7 @@ describe('Controlbar Vue app', () => {
             registration: { registrationState: 'NEW', licenseAboutToExpire: true }
         });
         const entries = wrapper!.findAll('.controlbar-entry');
-        expect(entries).toHaveLength(13);
+        expect(entries).toHaveLength(14);
         expect(entries[entries.length - 2].text()).toContain('Activation');
         expect(entries[entries.length - 1].text()).toContain('Renew License');
         expect(entries[entries.length - 1].classes()).not.toContain('restrict-width');
@@ -256,7 +256,7 @@ describe('Controlbar Vue app', () => {
         window.dispatchEvent(new Event('resize'));
         await vi.advanceTimersByTimeAsync(0);
         await settle();
-        expect(wrapper!.findAll('.controlbar-entry')).toHaveLength(11);
+        expect(wrapper!.findAll('.controlbar-entry')).toHaveLength(12);
         expect(wrapper!.find('.controlbar-navigation-right').exists()).toBe(false);
     });
 

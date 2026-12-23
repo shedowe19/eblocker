@@ -59,6 +59,18 @@ public class ScriptletServiceTest {
     }
 
     @Test
+    public void testVersion2ArgumentsAreJsonAndHtmlSafe() throws IOException {
+        Files.writeString(scriptletDirectory.resolve("set-constant.js"),
+                "/* eBlocker scriptlet v2; test */\nconst args = __EBLOCKER_SCRIPTLET_ARGS__;\n");
+
+        String code = service.resolve("set-constant, window.name, '</script>, text'");
+
+        Assertions.assertTrue(code.contains("[\"window.name\",\"\\u003c/script\\u003e, text\"]"));
+        Assertions.assertFalse(code.contains("</script>"));
+        Assertions.assertFalse(code.contains("__EBLOCKER_SCRIPTLET_ARGS__"));
+    }
+
+    @Test
     public void testUnknownScriptlet() throws IOException {
         assertThrows(NoSuchFileException.class, () -> {
             service.resolve("foo, bar, baz");

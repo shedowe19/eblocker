@@ -24,6 +24,7 @@ import FiltersMenu from './FiltersMenu.vue';
 import MessagesEntry from './MessagesEntry.vue';
 import OnlineTimeMenu from './OnlineTimeMenu.vue';
 import PauseEntry from './PauseEntry.vue';
+import PickerEntry from './PickerEntry.vue';
 import SimpleEntry from './SimpleEntry.vue';
 import UserMenu from './UserMenu.vue';
 
@@ -72,6 +73,7 @@ function isSimpleEntry(id: ControlbarEntryId): id is 'dashboard' | 'settings' | 
                     <UserMenu v-else-if="entry.id === 'user'" />
                     <FiltersMenu v-else-if="entry.id === 'trackers'" kind="trackers" />
                     <FiltersMenu v-else-if="entry.id === 'ads'" kind="ads" />
+                    <PickerEntry v-else-if="entry.id === 'picker'" />
                     <AnonMenu v-else-if="entry.id === 'ipAnon'" />
                     <CloakingMenu v-else-if="entry.id === 'cloaking'" />
                     <OnlineTimeMenu v-else-if="entry.id === 'onlineTime'" />

@@ -18,14 +18,17 @@ package org.eblocker.server.icap.service;
 
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -291,6 +294,10 @@ public class ScriptletService {
         BUILTINS = Collections.unmodifiableMap(b);
     }
 
+    private static final String V2_MARKER = "/* eBlocker scriptlet v2;";
+    private static final String V2_ARGUMENTS = "__EBLOCKER_SCRIPTLET_ARGS__";
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private final Path scriptletDirectory;
     private final ConcurrentHashMap<String, String> templateCache = new ConcurrentHashMap<>();
 
@@ -303,9 +310,7 @@ public class ScriptletService {
         if (parameterList == null || parameterList.trim().isEmpty()) {
             throw new IllegalArgumentException("Expected at least a scriptlet name in parameter list");
         }
-        // Split parameter list by comma + optional whitespace, except when preceded by a backslash
-        String[] parameters = parameterList.split("(?<!\\\\),\\s*");
-        String rawName = parameters[0].trim();
+        String rawName = parameterList.split("(?<!\\\\),\\s*", 2)[0].trim();
         if (rawName.isEmpty()) {
             throw new IllegalArgumentException("Expected at least a scriptlet name in parameter list");
         }
@@ -326,13 +331,17 @@ public class ScriptletService {
         if (template == null) {
             throw new NoSuchFileException(scriptletDirectory.resolve(normalized + ".js").toString());
         }
+        if (template.startsWith(V2_MARKER)) {
+            return resolveVersion2(template, parameterList);
+        }
 
+        // Legacy scriptlet path: preserve existing comma/backslash handling and escaping.
+        String[] parameters = parameterList.split("(?<!\\\\),\\s*");
         String scriptlet = template;
         for (int i = 1; i < parameters.length; i++) {
             String value = parameters[i].trim().replace("\\,", ",");
             String placeholder = "{{" + i + "}}";
             String safeValue = escapeForJsSingleQuote(value);
-            // Replace inside single-quoted placeholders with JS-safe escaping; keep unquoted substitution clean
             if (scriptlet.contains("'" + placeholder + "'")) {
                 scriptlet = StringUtils.replaceOnce(scriptlet, "'" + placeholder + "'", "'" + safeValue + "'");
             } else {
@@ -340,6 +349,22 @@ public class ScriptletService {
             }
         }
         return wrapExceptionHandler(scriptlet);
+    }
+
+    private String resolveVersion2(String template, String parameterList) throws IOException {
+        if (!template.contains(V2_ARGUMENTS)) {
+            throw new IllegalArgumentException("Scriptlet v2 has no argument placeholder");
+        }
+        List<String> parameters = splitParameters(parameterList);
+        List<String> arguments = parameters.size() > 1
+                ? parameters.subList(1, parameters.size()) : Collections.emptyList();
+        String json = JSON.writeValueAsString(arguments)
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e")
+                .replace("&", "\\u0026")
+                .replace("\u2028", "\\u2028")
+                .replace("\u2029", "\\u2029");
+        return wrapExceptionHandler(template.replace(V2_ARGUMENTS, json));
     }
 
     private String loadTemplate(String normalized, String lower) {
@@ -407,7 +432,41 @@ public class ScriptletService {
         return sb.toString().replace("</", "<\\/");
     }
 
+    private List<String> splitParameters(String input) {
+        List<String> parameters = new ArrayList<>();
+        StringBuilder value = new StringBuilder();
+        char quote = 0;
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            if (c == '\\' && i + 1 < input.length()) {
+                char next = input.charAt(i + 1);
+                if (next == ',' || next == '\\' || next == quote) {
+                    value.append(next);
+                    i++;
+                    continue;
+                }
+            }
+            if (c == '\'' || c == '"') {
+                if (quote == 0) { quote = c; continue; }
+                if (quote == c) { quote = 0; continue; }
+            }
+            if (c == ',' && quote == 0) {
+                parameters.add(value.toString().trim());
+                value.setLength(0);
+                continue;
+            }
+            value.append(c);
+        }
+        if (quote != 0) throw new IllegalArgumentException("Unclosed scriptlet argument quote");
+        parameters.add(value.toString().trim());
+        return parameters;
+    }
+
     private String wrapExceptionHandler(String scriptlet) {
         return "try {\n" + scriptlet + "\n} catch ( e ) { }\n";
+    }
+
+    public boolean isVersion2(String resolvedCode) {
+        return resolvedCode.startsWith("try {\n" + V2_MARKER);
     }
 }

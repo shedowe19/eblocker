@@ -172,6 +172,7 @@ export type ControlbarEntryId =
     | 'user'
     | 'trackers'
     | 'ads'
+    | 'picker'
     | 'ipAnon'
     | 'cloaking'
     | 'onlineTime'

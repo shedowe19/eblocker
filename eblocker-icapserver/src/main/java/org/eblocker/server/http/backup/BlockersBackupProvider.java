@@ -26,6 +26,7 @@ import org.eblocker.server.common.blocker.Category;
 import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.server.common.service.FeatureServicePublisher;
+import org.eblocker.server.icap.filter.content.ContentFilterManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,17 +49,20 @@ public class BlockersBackupProvider extends BackupProvider {
     private final BlockerIdTypeIdCache idCache;
     private final BlockerService blockerService;
     private final FeatureServicePublisher featureService;
+    private final ContentFilterManager contentFilterManager;
 
     @AssistedInject
     public BlockersBackupProvider(BlockerService blockerService,
                                   BlockerIdTypeIdCache idCache,
                                   FeatureServicePublisher featureService,
+                                  ContentFilterManager contentFilterManager,
                                   @Assisted @Nullable CryptoService cryptoService
     ) {
         super(cryptoService);
         this.blockerService = blockerService;
         this.idCache = idCache;
         this.featureService = featureService;
+        this.contentFilterManager = contentFilterManager;
     }
 
     @Override
@@ -68,11 +72,13 @@ public class BlockersBackupProvider extends BackupProvider {
         writeNextEntry(outputStream, BLOCKERS_ENTRY, backupBytes);
     }
 
-    private BlockersBackup createBackup() {
+    private BlockersBackup createBackup() throws IOException {
         BlockersBackup backup = new BlockersBackup();
         List<Blocker> blockers = getCurrentBlockers();
 
         backup.setBlockers(blockers);
+        backup.setElementHidingRules(contentFilterManager.getCustomRules());
+        backup.setElementHidingEnabled(contentFilterManager.isCustomElementHidingEnabled());
 
         // IDs of blockers are only temporary. So we need to map them to (Type, ID) tuples.
         Map<Integer, TypeId> typeIds = blockers.stream()
@@ -127,7 +133,13 @@ public class BlockersBackupProvider extends BackupProvider {
         if (!canDecrypt() && backup.getHttpsShieldVirusTotalApiKey() != null) {
             addWarning(new BackupWarning(BackupWarning.Id.NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED));
         }
-
+        if (backup.getElementHidingRules() != null) {
+            try {
+                contentFilterManager.validateCustomRules(backup.getElementHidingRules());
+            } catch (IllegalArgumentException e) {
+                throw new CorruptedBackupException("Invalid element hiding rules: " + e.getMessage());
+            }
+        }
         if (!dryRun) {
             restoreBackup(backup);
         }
@@ -137,6 +149,12 @@ public class BlockersBackupProvider extends BackupProvider {
         enableBuiltinBlockers(backup);
         deleteUserDefinedBlockers();
         createUserDefinedBlockers(backup);
+        if (backup.getElementHidingRules() != null) {
+            contentFilterManager.setCustomRules(backup.getElementHidingRules());
+        }
+        if (backup.getElementHidingEnabled() != null) {
+            contentFilterManager.setCustomElementHidingEnabled(backup.getElementHidingEnabled());
+        }
         featureService.setGoogleCaptivePortalRedirectorState(backup.getCaptivePortalRedirectorState());
         featureService.setCompressionMode(backup.getCompressionMode());
         featureService.setDntHeaderState(backup.getDntHeaderState());

@@ -925,7 +925,8 @@
                 },
                 "INFO": {
                     "PROCESSING": "This list is being processed and cannot be edited at the moment",
-                    "READ_ONLY": "This list has been created by the eBlocker and cannot be edited"
+                    "READ_ONLY": "This list has been created by the eBlocker and cannot be edited",
+                    "CONTENT_RULES": "Supported are cosmetic ## rules, exceptions #@#, and +js(...) scriptlets. Network rules such as ||example.org^ are not applied in this area."
                 },
                 "TYPE": {
                     "DOWNLOAD": "Provide download URL",
@@ -2002,6 +2003,18 @@
             }
         },
         "FILTER_DETAILS" : {
+            "ELEMENT_HIDING": {
+                "STATUS_ERROR": "Could not save the status.",
+                "EDIT": "Edit",
+                "TITLE": "Custom element hiding rules",
+                "DESCRIPTION": "One rule per line in domain##CSS-selector format. Use the element picker to select a rule on a website, then paste it here.",
+                "SAVE": "Save rules",
+                "SAVED": "Saved",
+                "ERROR": "Could not load or save rules. Check the format and connection.",
+                "ERROR_INVALID": "The server rejected the rules. Check the domain##CSS-selector format.",
+                "ERROR_LINE": "Line {line}: Expected domain##CSS-selector with a selector of at most 512 characters.",
+                "ERROR_TOO_MANY": "At most 500 rules are allowed."
+            },
             "ACTION": {
                 "ADD": "Add",
                 "REMOVE": "Remove"

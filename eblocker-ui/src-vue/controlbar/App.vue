@@ -15,7 +15,7 @@
   permissions and limitations under the License.
 -->
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { createApiAndSession } from '../shared/api/session';
 import { controlbarMessages, createI18n } from '../shared/i18n';
 import { IdleWatcher } from '../shared/idle/IdleWatcher';
@@ -47,6 +47,7 @@ import { UserService } from './services/UserService';
 import { VpnService } from './services/VpnService';
 import { WhitelistService } from './services/WhitelistService';
 import ControlbarToolbar from './components/ControlbarToolbar.vue';
+import PickerSaveView from './components/PickerSaveView.vue';
 import DialogHost from './components/dialogs/DialogHost.vue';
 import NotificationHost from './components/NotificationHost.vue';
 
@@ -121,6 +122,7 @@ const idle = new IdleWatcher({
 });
 
 const { route } = useHashRoute(parseControlbarHash);
+const isPickerSave = computed(() => route.value.view === 'picker-save');
 const loading = ref(true);
 const ready = ref(false);
 const entries = ref<ControlbarEntryDescriptor[]>([]);
@@ -140,6 +142,11 @@ async function bootstrap(): Promise<void> {
     loading.value = true;
     ready.value = false;
     entries.value = [];
+    if (route.value.view === 'picker-save') {
+        loading.value = false;
+        idle.stop();
+        return;
+    }
     pageContext.setPageContext(route.value.pageContextId);
     user.reset();
     messages.reset();
@@ -227,8 +234,8 @@ function handleBackgroundClick(): void {
     controlbar.closeControlbar();
 }
 
-watch(() => route.value.pageContextId, (newId, oldId) => {
-    if (mounted && newId !== oldId) {
+watch(() => [route.value.view, route.value.pageContextId], (newRoute, oldRoute) => {
+    if (mounted && (newRoute[0] !== oldRoute[0] || newRoute[1] !== oldRoute[1])) {
         void bootstrap();
     }
 });
@@ -249,7 +256,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="eblocker-controlbar">
+    <PickerSaveView v-if="isPickerSave" />
+    <div v-else class="eblocker-controlbar">
         <button
             type="button"
             class="controlbar-eblocker-icon-right unselectable"

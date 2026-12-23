@@ -21,10 +21,12 @@ const name = ref(blockerList.name && typeof blockerList.name === 'object'
 const isDownload = ref(blockerList.url !== undefined);
 const url = ref(blockerList.url || '');
 const content = ref(blockerList.content || '');
+const isContentList = computed(() => blockerList.category === 'CONTENT' ||
+    (formatList.length === 1 && formatList[0].key === 'EASYLIST'));
 const defaultFormat = isDownload.value
     ? (formatList.length > 0 ? formatList[0].key : '')
     : (formatList.some((item) => item.key === 'DOMAINS') ? 'DOMAINS' : (formatList.length > 0 ? formatList[0].key : ''));
-const format = ref(blockerList.format || defaultFormat);
+const format = ref(isContentList.value ? 'EASYLIST' : (blockerList.format || defaultFormat));
 const updates = ref(blockerList.updateInterval === 'DAILY');
 const error = ref('');
 const loading = ref(false);
@@ -67,7 +69,7 @@ async function save(): Promise<void> {
         delete blockerList.url;
         delete blockerList.updateInterval;
     }
-    blockerList.format = format.value;
+    blockerList.format = isContentList.value ? 'EASYLIST' : format.value;
     loading.value = true;
     try {
         const result = typeof props.entry.props.okAction === 'function'
@@ -116,7 +118,11 @@ async function save(): Promise<void> {
                     <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIALOG.UPDATE_CUSTOM_BLOCKER_LIST.LABEL.CONTENT') }}</span>
                     <textarea v-model="content" class="settings-input" rows="8" :disabled="readOnly || isProcessing"></textarea>
                 </label>
-                <label class="settings-field">
+                <div v-if="isContentList" class="settings-field">
+                    <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIALOG.UPDATE_CUSTOM_BLOCKER_LIST.LABEL.FORMAT') }}</span>
+                    <strong>{{ i18n.t('ADMINCONSOLE.FILTER_OVERVIEW.FORMAT_LIST.EASYLIST') }}</strong>
+                </div>
+                <label v-else class="settings-field">
                     <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DIALOG.UPDATE_CUSTOM_BLOCKER_LIST.LABEL.FORMAT') }}</span>
                     <select v-model="format" class="settings-select" :disabled="readOnly || isProcessing">
                         <option v-for="item in formatList" :key="item.key" :value="item.key">
@@ -124,6 +130,9 @@ async function save(): Promise<void> {
                         </option>
                     </select>
                 </label>
+                <p v-if="isContentList" class="settings-info-text">
+                    {{ i18n.t('ADMINCONSOLE.DIALOG.UPDATE_CUSTOM_BLOCKER_LIST.INFO.CONTENT_RULES') }}
+                </p>
                 <p v-if="error" class="settings-field-error" role="alert">{{ error }}</p>
             </div>
             <div class="settings-dialog-actions">

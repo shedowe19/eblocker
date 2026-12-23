@@ -17,6 +17,10 @@ const searchTerm = ref('');
 const editMode = ref(false);
 const loading = ref(false);
 const status = reactive<{ imageClass?: string; imagePath?: string }>({});
+const elementHidingEnabled = ref(false);
+const elementHidingLoading = ref(false);
+const elementHidingError = ref(false);
+const isContentCategory = computed(() => blocker.category === 'CONTENT');
 let listUpdateInterval: ReturnType<typeof setInterval> | undefined;
 
 const displayDevices = computed(() => {
@@ -33,8 +37,47 @@ const filteredData = computed(() => {
         [entry.localizedName, entry.url].some((value) => String(value || '').toLowerCase().includes(term)));
 });
 
-function formatListForType(type: string): Array<{ key: string; availableTypeList: string[] }> {
-    return ctx.blockers.getFormatList(type);
+function formatListForType(type: string, category?: string): Array<{ key: string; availableTypeList: string[] }> {
+    const formats = ctx.blockers.getFormatList(type);
+    return category === 'CONTENT' ? formats.filter((format) => format.key === 'EASYLIST') : formats;
+}
+
+function loadElementHidingStatus(): void {
+    elementHidingLoading.value = true;
+    elementHidingError.value = false;
+    ctx.blockers.getElementHidingStatus().then((response) => {
+        elementHidingEnabled.value = response.data?.enabled === true;
+    }).catch((error) => {
+        ctx.logger.error('Could not load element hiding status', error);
+        elementHidingError.value = true;
+    }).finally(() => {
+        elementHidingLoading.value = false;
+    });
+}
+
+async function onElementHidingEnabledChange(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const enabled = input.checked;
+    elementHidingEnabled.value = enabled;
+    elementHidingLoading.value = true;
+    elementHidingError.value = false;
+    try {
+        const response = await ctx.blockers.updateElementHidingStatus(enabled);
+        if (typeof response.data?.enabled === 'boolean') {
+            elementHidingEnabled.value = response.data.enabled;
+        }
+    } catch (error) {
+        ctx.logger.error('Could not update element hiding status', error);
+        elementHidingEnabled.value = !enabled;
+        input.checked = !enabled;
+        elementHidingError.value = true;
+    } finally {
+        elementHidingLoading.value = false;
+    }
+}
+
+function editElementHidingRules(): void {
+    ctx.dialogService.openElementHidingRules().catch(() => undefined);
 }
 
 function goBack(): void {
@@ -57,6 +100,9 @@ function atLeastOneActive(list: BlockerData[]): boolean {
 
 function updateDisplayData(entry: Record<string, any>, reload: boolean): void {
     Object.assign(blocker, entry);
+    if (entry.category === 'CONTENT') {
+        loadElementHidingStatus();
+    }
     loading.value = true;
     ctx.blockers.getBlockers(reload, { params: { type: entry.type, category: entry.category } }).then((response) => {
         const data = (response.data || []).map((item) => {
@@ -112,7 +158,7 @@ function openUpdateListDialog(entry: BlockerData, isEdit: boolean, isProcessing:
     ctx.dialogService.openBlockerList({
         blockerName: blocker.name ? i18n.t(blocker.name) : (messageKeys.headingKey ? i18n.t(messageKeys.headingKey) : ''),
         edit: isEdit,
-        formatList: formatListForType(blocker.type),
+        formatList: formatListForType(blocker.type, blocker.category),
         blockerList: JSON.parse(JSON.stringify(entry)),
         isProcessing,
         okAction: saveBlockerList
@@ -304,6 +350,31 @@ onBeforeUnmount(() => {
                     </tr>
                 </tbody>
             </table>
+        </div>
+
+        <div v-if="isContentCategory" class="config-frame settings-element-hiding">
+            <div class="settings-element-hiding-row">
+                <label class="settings-switch-row">
+                    <input
+                        type="checkbox"
+                        :checked="elementHidingEnabled"
+                        :disabled="elementHidingLoading"
+                        :aria-label="i18n.t('ADMINCONSOLE.FILTER_DETAILS.ELEMENT_HIDING.TITLE')"
+                        @change="onElementHidingEnabledChange"
+                    >
+                    <span>{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.ELEMENT_HIDING.TITLE') }}</span>
+                </label>
+                <span v-if="elementHidingLoading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                <button
+                    type="button"
+                    class="eb-button eb-button-secondary"
+                    :disabled="elementHidingLoading"
+                    @click="editElementHidingRules"
+                >{{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.ELEMENT_HIDING.EDIT') }}</button>
+            </div>
+            <p v-if="elementHidingError" class="settings-field-error" role="alert">
+                {{ i18n.t('ADMINCONSOLE.FILTER_DETAILS.ELEMENT_HIDING.STATUS_ERROR') }}
+            </p>
         </div>
     </div>
 </template>
