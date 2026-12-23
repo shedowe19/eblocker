@@ -2785,24 +2785,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.5.2: status filter for the Personal Device Firewall, light/dark color scheme across all Vue interfaces and GitHub CORS fix in HTTPS Shield",
+                "INTRO" : "eBlockerOS 4.6.0: security updates for Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP deny, Unbound 1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2, plus PR #492 with content lists, element picker and Scriptlets 2.0; the 4.5.2 features status filter, dark mode and GitHub CORS fix remain included",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Status filter for the Personal Device Firewall:</strong> Recorded domains can be filtered by All, Allowed, Partially blocked and Blocked; counters, combination with search, empty state and selection/bulk actions remain transparent even for hidden rows.",
-                    "LI_2": "<strong>Dark mode across all five Vue interfaces:</strong> Choose Light, Dark or System in Settings and Dashboard; the preference is stored host-wide and applied before first paint without flashing, while Setup, Advice and Controlbar follow it automatically.",
-                    "LI_3": "<strong>GitHub assets allowed in HTTPS Shield:</strong> First-party scripts from github.githubassets.com are permitted on github.com pages only with a matching script request and Referer/Origin; unrelated third-party scripts remain blocked and the CORS error is gone."
+                    "LI_1": "<strong>Security updates:</strong> Go 1.27.5 and CoreDNS 1.15.0 for the Go services and DNS resolution, Squid 7.8 including FTP deny (FTP gateway blocked), Unbound 1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2 as hardened Bookworm backports.",
+                    "LI_2": "<strong>PR #492: content lists, element picker and Scriptlets 2.0:</strong> Manage custom content lists by entry or download URL, pick suspicious page elements directly via the ControlBar and save them as custom element-hiding rules, and use a pinned selection of uBlock scriptlets (Scriptlets 2.0) without a browser extension.",
+                    "LI_3": "<strong>4.5.2 features remain included:</strong> Status filter for the Personal Device Firewall (All/Allowed/Partially blocked/Blocked), dark mode (Light/Dark/System) across all five Vue interfaces and GitHub CORS fix in HTTPS Shield for first-party assets from github.githubassets.com."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "Release Notes",
-                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.5.2",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.0",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.5.2"
+                "TITLE" : "eBlockerOS Release 4.6.0"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.5.2",
+            "MENU_LABEL" : "New in eBlockerOS 4.6.0",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.5.2"
+                "TITLE" : "eBlockerOS Release 4.6.0"
             }
         },
         "SSL" : {

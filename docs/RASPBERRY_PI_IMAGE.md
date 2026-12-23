@@ -6,12 +6,14 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.0 preparation (not yet built):** the build script defaults to
-`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1` and includes the exact
-arm64/all Debian Bookworm backport packages (Unbound 1.26.3, Tor 0.4.9.18,
-OpenSSH 10.6p2 only in root-SSH mode) in its temporary local repository and
-final verification. No 4.6.0 image or version bump exists yet; the local
-arm64 Squid 7.8 package is still an open blocker.
+**4.6.0 preparation (project version bumped, image not yet built):** the build
+script defaults to `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1` and
+includes the exact arm64/all Debian Bookworm backport packages (Unbound 1.26.3,
+Tor 0.4.9.18, OpenSSH 10.6p2 only in root-SSH mode) in its temporary local
+repository and final verification. The former local arm64 Squid 7.8 blocker is
+resolved (amd64 and arm64 packages built and verified, 122/122 tests each), and
+the project version is 4.6.0. No 4.6.0 image has been built yet; no 4.6.0
+tag/release or Pi/VM106 change was performed.
 
 Status: **final image built and verified (2026-12-23)** for release `v4.5.1`,
 final app build `4.5.1.20261223032248` (Root-SSH mode, includes the 4.5.1
@@ -202,7 +204,7 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.8-1+eblocker1` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.5.2.<14-digit timestamp>` for new builds; the current final published image
+(`4.6.0.<14-digit timestamp>` for new builds; the current final published image
 is `4.5.1.20261223032248`, previous 4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0
 builds included `4.5.0.20261222192856`, `4.4.1.20261222173649`,
 `4.4.0.20261222054000`, `4.3.2.20261222033311`,

@@ -2,14 +2,14 @@
 
 ## Supported versions
 
-The current release line in this repository is **4.5.x** (POM version
-`4.5.2`; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
+The current release line in this repository is **4.6.x** (POM version
+`4.6.0`; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
 modernized Vue 3/Jetty 12 codebase).
 
 | Version | Supported |
 | --- | --- |
-| 4.5.x (current release line / modernization branch) | Yes — security fixes are prepared here |
-| <= 4.4.x | No (provided as-is; upgrade to a current image) |
+| 4.6.x (current release line / modernization branch) | Yes — security fixes are prepared here |
+| <= 4.5.x | No (provided as-is; upgrade to a current image) |
 
 Appliance images/packages are assembled from multiple repositories
 (`eblocker-squid`, `eblocker-coredns`, `eblocker-network-tools`,

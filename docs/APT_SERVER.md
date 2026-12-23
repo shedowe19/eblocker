@@ -338,9 +338,13 @@ into the release workflow: the `backports` job builds/verifies and uploads them
 to the temporary staging draft, and the `publish` job verifies the complete
 **41-package** release set (12 eBlocker packages including
 `eblocker-squid`/`-common 7.8-1+eblocker1` for amd64/arm64, plus the 29
-backports) and writes one `SHA256SUMS`. This branch has not published or
-deployed anything; no 4.6.0 tag/release exists and the local arm64 Squid build
-is still an open blocker.
+backports) and writes one `SHA256SUMS`. The former local arm64 Squid 7.8
+blocker is resolved (amd64 and arm64 packages built and verified, 122/122
+tests each), and a canonical local 4.6.0 package set is assembled under
+`/var/lib/eblocker-vm/final-release-4.6.0/` (evidence:
+`/var/lib/eblocker-vm/evidence/4.6.0/final-prep/REPORT.md`). Nothing was
+pushed, tagged, released or deployed; no 4.6.0 tag/release or APT publication
+exists.
 
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
 release and merges them by `(package, architecture)` into

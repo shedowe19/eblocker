@@ -4,14 +4,110 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.5.2`; the historical `4.5.1`, `4.5.0`, `4.4.1`,
-`4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are retained
-below).
+version (current release `4.6.0`; the historical `4.5.2`, `4.5.1`, `4.5.0`,
+`4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are
+retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.6.0] - 2026-12-23
+
+- **Security package updates and 41-package release set:**
+  - **Go/CoreDNS:** Go toolchain pinned to **1.27.5** in all three shipped Go
+    modules and CI; `golang.org/x/net` **0.65.0**, `golang.org/x/crypto`
+    **0.62.0**, `x/sys` 0.51.0 and `x/text` 0.45.0 updated for
+    `eblocker-tls-forwarder`, `eblocker-quic-proxy` and
+    `subprojects/eblocker-coredns`; `quic-go` remains deliberately v0.61.0 in
+    the QUIC proxy (v0.67.0 fails the existing E2E tests). CoreDNS updated from
+    1.14.7 to **1.15.0** and rebuilt as `eblocker-coredns 0.9-7` for amd64 and
+    arm64 with Go 1.27.5.
+  - **Squid 7.8 and FTP deny:** interim FTP gateway mitigation (port 21 removed
+    from `Safe_ports`, `acl ftp_proto proto FTP` denied before all allow rules,
+    guard tests for no `cache_peer`/`icp_port` and `cache deny all`), plus the
+    rebased `subprojects/eblocker-squid` on Squid **7.8** (`7.8-1+eblocker1`,
+    dropped upstream patch 0008, ported eBlocker certificate/logging/ACL/error
+    changes). amd64 and arm64 packages built and verified: `squid -k parse`
+    RC 0, FTP-deny smoke 403 `ERR_ACCESS_DENIED`, Squid test suite **122/122
+    PASS** on both architectures (arm64 under qemu-user binfmt); the former
+    local arm64 blocker is resolved.
+  - **Debian Bookworm security backports:** pinned source rebuilds of Unbound
+    **1.26.3** (`1.26.3-0+deb12u0.eblocker1`), Tor **0.4.9.18**
+    (`0.4.9.18-1+deb12u0.eblocker1`) and OpenSSH **10.6p2**
+    (`1:10.6p2-1+deb12u0.eblocker1`) for amd64/arm64, with build/verify
+    scripts and patches under `workflows/backports/` (29 `.deb` packages).
+  - **Release/APT/image integration:** `release.yml` builds/verifies/uploads
+    the 29 backport packages in a dedicated `backports` job; `publish` and
+    `cleanup` depend on it. `workflows/ci/verify-release-assets.sh` validates
+    exactly **41** packages (7 `all`, 17 `amd64`, 17 `arm64`) including
+    `eblocker-squid 7.8-1+eblocker1` and OpenSSH epoch handling; APT publish
+    and GitHub release sync handle Debian epochs and merge by
+    `(package, architecture)`. `tools/vm/build-vm-image.sh` and
+    `tools/rpi/build-rpi-image.sh` select/verify the exact Squid/Unbound/Tor
+    versions (OpenSSH backport only in RPi root-SSH mode; OpenSSH remains
+    purged from the finalized VM image). Docs updated for the 41-package set;
+    no sync, publish, image build or VM106/Pi change was performed.
+- **PR #492: content lists, element picker and Scriptlets 2.0 (merged in
+  `fcd7697a`, branch `feat/pr492-vue-ui` @ `cef55f7e`):** backend and Vue UI
+  support for custom content lists (manual entry or download URL, `easylist`
+  format, per-list switches), custom element-hiding rules with a ControlBar
+  element picker (domain-scoped preview/check/apply, duplicate handling,
+  parent/underneath selection, large-area confirmation, localized UI), and
+  Scriptlets 2.0 with a pinned uBlock scriptlet set plus fallback aliases.
+  Includes blocking/list validation and persistence updates, CSP/post-message/
+  routing hardening, backup/restore fields, the new
+  `ElementHidingRulesDialog`/`PickerSaveView`/`PickerEntry` UI components and
+  user/help documentation (`docs/CONTENT_BLOCKER_PICKER_{DE,EN}.md`).
+- **Retained 4.5.2 features:** Personal Device Firewall status filter
+  (All/Allowed/Partially blocked/Blocked with facets/search/selection), dark
+  mode (Light/Dark/System) across all five Vue SPAs with `/theme-init.js`, and
+  the first-party GitHub asset CORS exception in HTTPS Shield all remain
+  included.
+- **Version, release notes, splash and message center:** POMs (root, parent,
+  baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency, current-version references in docs/scripts/CI fixtures and the
+  CI release-assets test are bumped to `4.6.0`. DE/EN splash screen,
+  release-notes link/menu label and controlbar message-center release/patch
+  messages plus UI tests now target eBlockerOS `4.6.0` (link `v4.6.0`) and
+  describe the security updates, PR #492 features and retained 4.5.2
+  features. All 4.5.2/4.5.1 release notes, CHANGELOG history and feature texts
+  remain preserved.
+- **Combined verification (JDK 21, Node 24.24.0, npm 11.21.3, Maven 3.9.9,
+  Go 1.27.5):** `npm ci` (127 packages, 0 vulnerabilities), `npm run test:vue`
+  (**44/44 files, 568/568 tests**), `npm run typecheck:vue` and
+  `npm run build:vue` (all five SPAs) pass. Full Maven reactor test
+  (`mvn -B -ntp -pl eblocker-icapserver,eblocker-certificate-validator -am
+  test`, VirusTotal env unset): **2992 tests, 0 failures, 0 errors, 7
+  skipped** (2911 in `eblocker-icapserver`, 81 in
+  `eblocker-certificate-validator`; `BUILD SUCCESS`). CI helper checks
+  (**8 Python + 8 report tests**), release-asset shell tests (**5/5**), APT
+  multiarch publish (**5/5**) and APT sync (**10/10**) pass; `git diff
+  --check` passes.
+- **Local canonical 4.6.0 package build (not published):** 41 `.deb` files
+  plus `SHA256SUMS` (4,684 B, SHA-256
+  `f40d685bb86164ef1eecb80aebd57ed2cdd41378ad6a991aab0b10ac0981b45f`,
+  `sha256sum -c` 41/41 OK) in
+  `/var/lib/eblocker-vm/final-release-4.6.0/`, totaling **244,489,292 B**:
+  four application packages built locally as `4.6.0.20261223165120`; fresh
+  `eblocker-lists` `3.1.0~daily+20261223165157` (56 scriptlet files);
+  `eblocker-coredns 0.9-7` built locally for amd64/arm64 (Go 1.27.5, CoreDNS
+  1.15.0); `eblocker-network-tools 2.4.5` built locally in Debian 12
+  containers for amd64/arm64; `eblocker-squid`/`eblocker-squid-common`
+  `7.8-1+eblocker1` (amd64/arm64/all) taken unchanged from the verified
+  `/var/lib/eblocker-vm/evidence/package-updates/squid/packages/` set; the 29
+  Unbound/Tor/OpenSSH backports taken unchanged from the verified
+  `/var/lib/eblocker-vm/evidence/package-updates/backports/packages/` set
+  (manifest/SHA-256 verified). Validator passed on the actual 41-package
+  directory; packaged content checks confirm 4.6.0 splash/message/link
+  markers, no old 4.5.2/4.5.1 splash titles, `Implementation-Version: 4.6.0`,
+  PR #492 classes, Go 1.27.5/x-net 0.65.0/x-crypto 0.62.0/quic-go 0.61.0 in
+  the embedded binaries, CoreDNS 1.15.0, and the `squid.static` FTP deny.
+  Evidence/logs: `/var/lib/eblocker-vm/evidence/4.6.0/final-prep/REPORT.md`.
+  No push, tag, GitHub release, APT sync/publication, image build or
+  Pi/VM106 change was performed; no secrets were processed.
 
 ## [4.5.2] - 2026-12-23
 

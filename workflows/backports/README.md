@@ -125,10 +125,14 @@ workflow and image builds without performing a publication:
    require rechecking host keys and the actual SSH login path (the RPi
    root-SSH mode is security-sensitive; key-only login is preferable).
 
-### Open blocker before a 4.6.0 release
+### Former arm64 Squid blocker resolved (4.6.0 preparation)
 
-The local arm64 build of `eblocker-squid 7.8-1+eblocker1` and the arm64 native
-verification are still open. The release workflow's `native` arm64 matrix leg
-(`ubuntu-24.04-arm`, Debian 12 container) is configured to build it, but no
-4.6.0 tag/release or image build may happen until that package exists and has
-passed verification (and no 4.6.0 version bump has been made).
+The former local arm64 build gap for `eblocker-squid 7.8-1+eblocker1` is
+resolved: the arm64 package was built and verified (`squid -k parse` RC 0,
+FTP-deny smoke 403 `ERR_ACCESS_DENIED`, Squid test suite 122/122 PASS, same as
+amd64). The release workflow's `native` arm64 matrix leg (`ubuntu-24.04-arm`,
+Debian 12 container) remains configured for CI builds. The project version is
+4.6.0 and a canonical local 41-package pre-release set is assembled under
+`/var/lib/eblocker-vm/final-release-4.6.0/` (evidence:
+`/var/lib/eblocker-vm/evidence/4.6.0/final-prep/REPORT.md`); no 4.6.0
+push/tag/release, APT publication or image build was performed.
