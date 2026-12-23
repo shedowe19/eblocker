@@ -1,7 +1,7 @@
 # eBlocker ICAP and HTTP(S) server
 
 This is the main eBlocker backend module (`org.eblocker:eblocker-icapserver`,
-Maven version `4.5.0` in the modernization branch). It provides:
+Maven version `4.5.1` in the modernization branch). It provides:
 
 * an HTTP(S) REST server and static-file server for the UI
   (HTTP 3000, HTTPS 3443),

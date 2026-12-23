@@ -6,7 +6,7 @@
 # from subprojects/ and installed into the local Maven repository first, so no
 # GitHub Packages credentials are required. The root reactor is installed so
 # the lists builder (subprojects/eblocker-lists) can resolve
-# eblocker-icapserver 4.5.0 from the local repository.
+# eblocker-icapserver 4.5.1 from the local repository.
 #
 # By default the packages are copied to the local APT source directory,
 # checksummed and published to the local signed APT repository. For CI/release
