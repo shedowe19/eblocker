@@ -56,6 +56,7 @@ DEB_CONFIGURE_EXTRA_FLAGS := BUILDCXXFLAGS="$(CXXFLAGS) $(CPPFLAGS) $(LDFLAGS)" 
 		--with-large-files \
 		--enable-ssl \
 		--enable-ssl-crtd \
+		--enable-security-cert-generators="file" \
 		--with-openssl \
 		--with-default-user=proxy
 

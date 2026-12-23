@@ -1,4 +1,4 @@
-## Copyright (C) 1996-2025 The Squid Software Foundation and contributors
+## Copyright (C) 1996-2026 The Squid Software Foundation and contributors
 ##
 ## Squid software is distributed under GPLv2+ license and includes
 ## contributions from numerous individuals and organizations.
@@ -68,7 +68,7 @@ NOTIDY=`$(PO2HTML) --help | grep -o "[-]-notidy"`
 	    echo "Done translating $$lang"; \
 	else \
 	    lang=$(@:.lang=); \
-		echo "Translation of $$lang disabled\n"; \
+		echo "Translation of $$lang disabled"; \
 	fi; \
 	touch $@
 

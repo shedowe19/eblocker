@@ -1,6 +1,11 @@
 #------------------------------------------------------------------------------
 # Minimum Squid version: 3.5
 #------------------------------------------------------------------------------
+# Security guards (do not change without reassessment):
+# - No cache_peer and no icp_port: CVE-2026-50012 (cache digest) and the ICP
+#   CVEs are not reachable. icp_port defaults to 0 (disabled); cache deny all.
+# - No FTP gateway: CVE-2026-47729 is mitigated by removing Safe_ports 21 and
+#   denying ftp_proto before all allow rules.
 
 request_timeout 30 seconds
 

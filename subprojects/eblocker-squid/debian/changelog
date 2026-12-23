@@ -1,3 +1,15 @@
+squid (7.8-1+eblocker1) unstable; urgency=high
+
+  * New upstream release 7.8 (fixes CVE-2026-47729, CVE-2026-61642,
+    CVE-2026-62846 and CVE-2026-104786; CVE-2026-62846 requires >= 7.7).
+  * Rebased eBlocker changes: SSL error logging (eblkr), 44-day generated
+    certificate lifetime, dns_aaaa toggle, base64-encoded error details
+    and local-IP fake CONNECT host.
+  * Refreshed Debian patches from squid 7.8-1; dropped 0008 (CONNECT
+    host with leading digit is fixed upstream in 7.8).
+
+ -- eBlocker Open Source <dev@eblocker.org>  Wed, 23 Dec 2026 16:30:00 +0100
+
 squid (7.2-2) unstable; urgency=high
 
   [ Luigi Gangitano <luigi@debian.org> ]

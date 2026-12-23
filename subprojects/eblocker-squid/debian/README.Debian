@@ -37,6 +37,25 @@ system, you must remove by yourself /var/spool/squid (to save time you can
 use mkfs if you have them on a separate filesystem) and /var/log/squid if
 you are completely sure that you don't need those files anymore.
 
+eBlocker fork notes
+-------------------
+
+This package is the eBlocker fork of Squid (7.8) built with the OpenSSL
+flavour only. The fork carries the eBlocker TLS/SSL error logging hooks
+(eblkr), the 44-day lifetime for generated bump certificates, the dns_aaaa
+toggle (Config.onoff.dns_aaaa) and base64-encoded error details.
+
+Security guards for CVEs that do not apply to the eBlocker configuration:
+- CVE-2026-50012 (cache digest): eBlocker does not configure cache_peer;
+  cache deny all is set in squid.static and no cache digest peers exist.
+- CVE-2026-32748 / CVE-2026-33515 / CVE-2026-33526 (ICP): eblocker's
+  squid.static has no cache_peer and does not enable icp_port (Squid
+  default is 0, disabled). Do not add cache_peer or icp_port entries
+  without reassessing these CVEs.
+- CVE-2026-47729 (FTP gateway): port 21 is removed from Safe_ports and
+  "acl ftp_proto proto FTP" + "http_access deny ftp_proto" is enforced
+  before allow rules; FTP via proxy is unsupported.
+
 The squid homepage is at http://www.squid-cache.org/
 Squid was downloaded from that site with HTTP.
 

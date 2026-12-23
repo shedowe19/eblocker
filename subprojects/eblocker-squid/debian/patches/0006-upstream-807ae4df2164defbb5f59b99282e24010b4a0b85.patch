@@ -4,8 +4,8 @@ Subject: Check mishandles cases where the listening port hostname does not match
 Forwarded: not-needed
 Index: pkg-squid/src/internal.cc
 ===================================================================
---- a/src/internal.cc
-+++ b/src/internal.cc
+--- pkg-squid.orig/src/internal.cc
++++ pkg-squid/src/internal.cc
 @@ -161,6 +161,8 @@ internalHostname(void)
      return host;
  }

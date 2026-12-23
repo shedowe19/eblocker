@@ -1,4 +1,4 @@
-## Copyright (C) 1996-2025 The Squid Software Foundation and contributors
+## Copyright (C) 1996-2026 The Squid Software Foundation and contributors
 ##
 ## Squid software is distributed under GPLv2+ license and includes
 ## contributions from numerous individuals and organizations.
@@ -58,7 +58,6 @@ libcompatsquid_la_SOURCES = \
 	os/openbsd.h \
 	os/os2.h \
 	os/qnx.h \
-	os/sgi.h \
 	os/solaris.h \
 	os/sunos.h \
 	osdetect.h \

@@ -23,7 +23,7 @@ because its generated EasyList files are the repository's tracked content.
 | `netty-icap/` | https://github.com/eblocker/netty-icap.git | master | `1dcfc33699` | ICAP protocol Netty fork. `settings.xml` excluded. |
 | `RestExpress/` | https://github.com/eblocker/RestExpress.git | eblocker | `3f3ca4b3d9` | Legacy HTTP framework fork (no longer used after ADR-0009). `settings.xml` excluded. |
 | `eblocker-coredns/` | https://github.com/eblocker/eblocker-coredns.git | develop | `5d5fc03db7` | Go DNS server. |
-| `eblocker-squid/` | https://github.com/eblocker/eblocker-squid.git | eblocker/develop | `4e6eed57df` | Maintained Squid fork with Debian packaging (7.2-2). |
+| `eblocker-squid/` | https://github.com/eblocker/eblocker-squid.git | eblocker/develop | `4e6eed57df` | Maintained Squid fork with Debian packaging (7.8-1+eblocker1, based on Squid 7.8). |
 | `squid/` | https://github.com/eblocker/squid.git | eblocker/develop | `699f7aef2e` | Older Squid fork/upstream mirror (4.6). |
 | `eblocker-dns/` | https://github.com/eblocker/eblocker-dns.git | develop | `fa0e85399e` | Ruby DNS component. |
 | `eblocker-led/` | https://github.com/eblocker/eblocker-led.git | develop | `75863e8238` | Ruby LED component. |
