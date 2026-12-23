@@ -23,6 +23,7 @@ import { getScreenSize, isOneColumnSize } from '../utils/resolution';
 import DropdownMenu from './DropdownMenu.vue';
 import type { DropdownItem } from './dropdownTypes';
 import RichText from './RichText.vue';
+import ThemeSwitcher from '../../shared/components/ThemeSwitcher.vue';
 
 const ctx = inject(dashboardContextKey)!;
 const t = ctx.i18n.t;
@@ -257,6 +258,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div v-if="isMainState" class="toolbar-menu">
+                <ThemeSwitcher :i18n="ctx.i18n" />
                 <button
                     type="button"
                     class="toolbar-settings icon-pointer"

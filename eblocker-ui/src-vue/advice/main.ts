@@ -17,6 +17,8 @@
 import { createApp } from 'vue';
 import '../shared/styles/base.css';
 import './styles/advice.css';
+import { initTheme } from '../shared/theme';
 import App from './App.vue';
 
+initTheme();
 createApp(App).mount('#app');

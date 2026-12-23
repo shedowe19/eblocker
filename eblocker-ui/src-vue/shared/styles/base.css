@@ -14,18 +14,136 @@
  * implied. See the License for the specific language governing
  * permissions and limitations under the License.
  */
+/*
+ * Shared design tokens. Light is the default (no data-theme attribute),
+ * dark overrides are applied via <html data-theme="dark"> by theme-init.js
+ * before first paint and kept in sync by shared/theme.ts.
+ */
 :root {
+    color-scheme: light;
+
     --eblocker-orange: #ea5a09;
     --eblocker-orange-dark: #bf4600;
-    --eblocker-orange-faded: #feefe6;
+    --eblocker-orange-faded: #fff1e7;
     --eblocker-dark: #2d3037;
     --eblocker-dark-light: #4d4f55;
-    --eblocker-gray: #6f7071;
-    --eblocker-font-dark: rgba(0, 0, 0, 0.87);
-    --eblocker-font-medium: rgba(0, 0, 0, 0.54);
+    --eblocker-gray: #5b6470;
     --eblocker-color-ok: #00b800;
-    --eblocker-color-error: #f44336;
+    --eblocker-color-error: #d32f2f;
     --eblocker-color-warn: #ffeb3b;
+
+    /* Semantic palette (light) */
+    --eb-bg-page: #f2f4f7;
+    --eb-bg-surface: #ffffff;
+    --eb-bg-surface-alt: #f7f8fa;
+    --eb-bg-subtle: #f2f4f8;
+    --eb-bg-hover: #e8edf3;
+    --eb-bg-input: #ffffff;
+    --eb-bg-selected: #fff1e7;
+    --eb-bg-selected-soft: #fff7f0;
+    --eb-bg-tag: #e9edf2;
+    --eb-bg-progress: #dce2e9;
+    --eb-bg-code: #f2f4f8;
+    --eb-bg-warning: #fff6e5;
+    --eb-bg-disabled: #edf0f4;
+    --eb-text-primary: #1f2328;
+    --eb-text-secondary: #57606a;
+    --eb-text-muted: #626c78;
+    --eb-text-disabled: #8a939e;
+    --eb-text-on-accent: #ffffff;
+    --eb-border: rgba(31, 35, 40, 0.15);
+    --eb-border-strong: rgba(31, 35, 40, 0.34);
+    --eb-border-subtle: rgba(31, 35, 40, 0.08);
+    --eb-accent: #c94a00;
+    --eb-accent-hover: #a83c00;
+    --eb-accent-text: #b54300;
+    --eb-accent-soft: #fff1e7;
+    --eb-accent-soft-strong: #feefe6;
+    --eb-accent-ring: rgba(201, 74, 0, 0.45);
+    --eb-focus-ring: #b54300;
+    --eb-success-text: #146c2e;
+    --eb-warning-text: #7a4300;
+    --eb-warning-border: #d98e00;
+    --eb-error-text: #b3261e;
+    --eb-info-text: #1565c0;
+    --eb-status-ok: #2e9e44;
+    --eb-status-warn: #b77900;
+    --eb-status-error: #d32f2f;
+    --eb-status-info: #1976d2;
+    --eb-status-off: #7d8794;
+    --eb-overlay-backdrop: rgba(0, 0, 0, 0.55);
+    --eb-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.14);
+    --eb-shadow-md: 0 3px 12px rgba(0, 0, 0, 0.2);
+    --eb-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.3);
+
+    --eblocker-font-dark: var(--eb-text-primary);
+    --eblocker-font-medium: var(--eb-text-secondary);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --eblocker-orange: #ea5a09;
+    --eblocker-orange-dark: #bf4600;
+    --eblocker-orange-faded: #3a2518;
+    --eblocker-dark: #2d3037;
+    --eblocker-dark-light: #4d4f55;
+    --eblocker-gray: #a2adba;
+    --eblocker-color-ok: #4cd964;
+    --eblocker-color-error: #b3261e;
+    --eblocker-color-warn: #ffeb3b;
+
+    --eb-bg-page: #111418;
+    --eb-bg-surface: #1b2027;
+    --eb-bg-surface-alt: #161a20;
+    --eb-bg-subtle: #20262e;
+    --eb-bg-hover: #2b3440;
+    --eb-bg-input: #151a20;
+    --eb-bg-selected: #3a271b;
+    --eb-bg-selected-soft: #2e2119;
+    --eb-bg-tag: #2a323d;
+    --eb-bg-progress: #3a4350;
+    --eb-bg-code: #14181d;
+    --eb-bg-warning: #35270f;
+    --eb-bg-disabled: #252c35;
+    --eb-text-primary: #eef1f5;
+    --eb-text-secondary: #b9c2ce;
+    --eb-text-muted: #a2adba;
+    --eb-text-disabled: #7f8a97;
+    --eb-text-on-accent: #ffffff;
+    --eb-border: rgba(255, 255, 255, 0.14);
+    --eb-border-strong: rgba(255, 255, 255, 0.34);
+    --eb-border-subtle: rgba(255, 255, 255, 0.08);
+    --eb-accent: #c94a00;
+    --eb-accent-hover: #a83c00;
+    --eb-accent-text: #ff9d52;
+    --eb-accent-soft: #3a2518;
+    --eb-accent-soft-strong: #442b1b;
+    --eb-accent-ring: rgba(255, 157, 82, 0.6);
+    --eb-focus-ring: #ff9d52;
+    --eb-success-text: #62d67c;
+    --eb-warning-text: #ffc266;
+    --eb-warning-border: #ffb300;
+    --eb-error-text: #ff8077;
+    --eb-info-text: #78c2ff;
+    --eb-status-ok: #4cd964;
+    --eb-status-warn: #ffb74d;
+    --eb-status-error: #ff6b60;
+    --eb-status-info: #64b5f6;
+    --eb-status-off: #9aa4b1;
+    --eb-overlay-backdrop: rgba(0, 0, 0, 0.72);
+    --eb-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+    --eb-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.55);
+    --eb-shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-theme="dark"] body {
+    background-color: var(--eb-bg-page);
+    color: var(--eb-text-primary);
+}
+
+:root[data-theme="dark"] {
+    scrollbar-color: #5d6876 #15191f;
 }
 
 *,
@@ -45,8 +163,8 @@ body {
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
     font-size: 16px;
     line-height: 1.42857143;
-    color: var(--eblocker-font-dark);
-    background-color: #ffffff;
+    color: var(--eb-text-primary);
+    background-color: var(--eb-bg-page);
     -webkit-font-smoothing: antialiased;
 }
 
@@ -87,44 +205,70 @@ button {
 }
 
 .eb-button:focus-visible {
-    outline: 3px solid rgba(234, 90, 9, 0.55);
+    outline: 3px solid var(--eb-focus-ring);
     outline-offset: 2px;
 }
 
 .eb-button[disabled] {
     cursor: default;
-    opacity: 0.55;
+    opacity: 0.62;
+}
+
+/*
+ * Disabled buttons keep AA-readable text: use muted palette colors instead of
+ * fading the whole label below contrast thresholds.
+ */
+.eb-button-flat[disabled] {
+    color: var(--eb-text-muted);
+    background-color: transparent;
+    opacity: 1;
+}
+
+.eb-button-primary[disabled],
+.eb-button-secondary[disabled],
+.eb-button-danger[disabled] {
+    color: var(--eb-text-muted);
+    background-color: var(--eb-bg-tag);
+    border-color: var(--eb-border);
+    box-shadow: none;
+    opacity: 1;
+}
+
+.eb-button-danger-outline[disabled] {
+    color: var(--eb-text-muted);
+    border-color: var(--eb-border);
+    opacity: 1;
 }
 
 .eb-button-flat {
-    color: var(--eblocker-orange);
+    color: var(--eb-accent-text);
     background-color: transparent;
     box-shadow: none;
 }
 
 .eb-button-flat:hover:not([disabled]) {
-    background-color: var(--eblocker-orange-faded);
+    background-color: var(--eb-accent-soft);
 }
 
 .eb-button-primary {
-    color: #ffffff;
-    background-color: var(--eblocker-orange);
+    color: var(--eb-text-on-accent);
+    background-color: var(--eb-accent);
     box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.26);
 }
 
 .eb-button-primary:hover:not([disabled]) {
-    background-color: var(--eblocker-orange-dark);
+    background-color: var(--eb-accent-hover);
 }
 
 .eb-button-secondary {
-    color: var(--eblocker-font-dark);
-    background-color: #f5f5f5;
-    border: 1px solid rgba(0, 0, 0, 0.18);
+    color: var(--eb-text-primary);
+    background-color: var(--eb-bg-subtle);
+    border: 1px solid var(--eb-border);
     box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.18);
 }
 
 .eb-button-secondary:hover:not([disabled]) {
-    background-color: #e8e8e8;
+    background-color: var(--eb-bg-hover);
 }
 
 .eb-button-dark {
@@ -148,14 +292,14 @@ button {
 }
 
 .eb-button-danger-outline {
-    color: #c62828;
+    color: var(--eb-error-text);
     background-color: transparent;
-    border: 1px solid rgba(198, 40, 40, 0.6);
+    border: 1px solid var(--eb-error-text);
     box-shadow: none;
 }
 
 .eb-button-danger-outline:hover:not([disabled]) {
-    background-color: rgba(198, 40, 40, 0.08);
+    background-color: rgba(198, 40, 40, 0.12);
 }
 
 .eb-spinner {
@@ -164,8 +308,8 @@ button {
     flex: 0 0 auto;
     width: 48px;
     height: 48px;
-    border: 4px solid rgba(0, 0, 0, 0.12);
-    border-top-color: var(--eblocker-orange);
+    border: 4px solid var(--eb-border);
+    border-top-color: var(--eb-accent-text);
     border-radius: 50%;
     vertical-align: middle;
     animation: eb-spin 1s linear infinite;
@@ -189,8 +333,8 @@ button {
     box-sizing: border-box;
     flex: 0 0 auto;
     border-style: solid;
-    border-color: rgba(0, 0, 0, 0.14);
-    border-top-color: var(--eblocker-orange);
+    border-color: var(--eb-border);
+    border-top-color: var(--eb-accent-text);
     border-radius: 50%;
     vertical-align: middle;
     animation: eb-spin 1s linear infinite;
@@ -237,4 +381,158 @@ button {
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+/* Theme switcher (used in the settings and dashboard toolbars) */
+.theme-switcher {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+}
+
+.theme-switcher-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--eb-text-on-accent);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.theme-switcher-trigger:hover,
+.theme-switcher-trigger:focus-visible,
+.theme-switcher.is-open .theme-switcher-trigger {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.theme-switcher-trigger:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+.theme-switcher-icon {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 auto;
+}
+
+.theme-switcher-current {
+    display: none;
+}
+
+@media (min-width: 1000px) {
+    .theme-switcher-current {
+        display: inline;
+    }
+}
+
+.theme-switcher-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 90;
+    min-width: 244px;
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+    border: 1px solid var(--eb-border);
+    border-radius: 10px;
+    background-color: var(--eb-bg-surface);
+    color: var(--eb-text-primary);
+    box-shadow: var(--eb-shadow-lg);
+}
+
+.theme-switcher-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--eb-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.theme-switcher-option:hover {
+    background-color: var(--eb-bg-hover);
+}
+
+.theme-switcher-option:focus-visible {
+    outline: none;
+    background-color: var(--eb-bg-hover);
+    box-shadow: inset 0 0 0 2px var(--eb-accent-text);
+}
+
+.theme-switcher-option.is-selected {
+    background-color: var(--eb-accent-soft);
+}
+
+.theme-switcher-option-icon {
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    flex: 0 0 auto;
+    color: var(--eb-text-secondary);
+}
+
+.theme-switcher-option.is-selected .theme-switcher-option-icon,
+.theme-switcher-check {
+    color: var(--eb-accent-text);
+}
+
+.theme-switcher-option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.theme-switcher-option-label {
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.theme-switcher-option-description {
+    color: var(--eb-text-muted);
+    font-size: 0.77rem;
+    line-height: 1.3;
+}
+
+.theme-switcher-check {
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    flex: 0 0 auto;
+}
+
+/*
+ * Monochrome black SVG icons are inverted to a light neutral in dark mode.
+ * Zero-specificity :where() keeps every explicit status/toolbar/action icon
+ * filter more specific, so green/red/amber/white icon filters keep working.
+ */
+:where(html[data-theme="dark"]) :where(img[src^="/img/icons/"]) {
+    filter: invert(0.86);
+}
+
+:where(html[data-theme="dark"]) :where(input, textarea)::placeholder {
+    color: var(--eb-text-muted);
+    opacity: 1;
 }

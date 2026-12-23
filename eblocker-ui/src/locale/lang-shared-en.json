@@ -200,5 +200,19 @@
             "MESSAGE_DONATE_LABEL" : "Support the eBlocker",
             "MESSAGE_DONATE_URL" : "https://eblocker.org/en/donate-now"
         }
+    },
+    "THEME": {
+        "LABEL": "Color scheme",
+        "TRIGGER": "Color scheme: {{theme}}",
+        "OPTIONS": {
+            "LIGHT": "Light",
+            "DARK": "Dark",
+            "SYSTEM": "System"
+        },
+        "DESCRIPTIONS": {
+            "LIGHT": "Always use light appearance",
+            "DARK": "Always use dark appearance",
+            "SYSTEM": "Automatically match this device"
+        }
     }
 }
