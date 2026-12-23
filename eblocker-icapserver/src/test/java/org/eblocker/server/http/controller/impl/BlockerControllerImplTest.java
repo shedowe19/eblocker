@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.io.IOException;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.when;
 class BlockerControllerImplTest {
 
     private BlockerService blockerService;
+    private ContentFilterManager contentFilterManager;
     private BlockerControllerImpl controller;
     private Request request;
     private Response response;
@@ -45,7 +47,8 @@ class BlockerControllerImplTest {
     @BeforeEach
     void setUp() {
         blockerService = Mockito.mock(BlockerService.class);
-        controller = new BlockerControllerImpl(blockerService, Mockito.mock(ContentFilterManager.class));
+        contentFilterManager = Mockito.mock(ContentFilterManager.class);
+        controller = new BlockerControllerImpl(blockerService, contentFilterManager);
         request = Mockito.mock(Request.class);
         response = new Response();
     }
@@ -130,5 +133,16 @@ class BlockerControllerImplTest {
 
         assertTrue(controller.getBlockers(request, response).isEmpty());
         verify(blockerService).getBlockers(false);
+    }
+
+    @Test
+    void getElementHidingRulesMapsCorruptFileToBadRequest() throws IOException {
+        when(contentFilterManager.getCustomRules())
+                .thenThrow(new IllegalArgumentException("Expected domain##selector"));
+
+        BadRequestException exception = assertThrows(BadRequestException.class,
+                () -> controller.getElementHidingRules(request, response));
+
+        assertTrue(exception.getMessage().contains("Expected domain##selector"));
     }
 }

@@ -221,6 +221,15 @@ public class ContentFilterManagerTest {
     }
 
     @Test
+    public void testCorruptCustomRulesFileIsReportedAsValidationError() throws IOException {
+        Path corrupt = customDirectory.resolve("element-hiding-rules.txt");
+        Files.writeString(corrupt, "not-a-valid-rule\n");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> manager.getCustomRules());
+        Assertions.assertThrows(IllegalArgumentException.class, () -> manager.appendCustomRule("example.org##.new-ad"));
+        Files.deleteIfExists(corrupt);
+    }
+
+    @Test
     public void testUpdateModified() throws IOException {
         Mockito.when(dataSource.isContentFilterEnabled()).thenReturn(true);
         InOrder inOrder = Mockito.inOrder(service);

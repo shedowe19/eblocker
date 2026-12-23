@@ -87,17 +87,22 @@ export function parseAdviceHash(hash: string): AdviceRoute {
 }
 
 export interface ControlbarRoute {
+    view: 'main' | 'picker-save';
     pageContextId?: string;
 }
 
 export function parseControlbarHash(hash: string): ControlbarRoute {
     const path = stripHashbang(hash);
     if (path === '') {
-        return { pageContextId: undefined };
+        return { view: 'main', pageContextId: undefined };
     }
-    const firstSegment = path.split('/')[0];
+    const segments = path.split('/');
+    const firstSegment = segments[0];
+    if (firstSegment === 'picker-save') {
+        return { view: 'picker-save' };
+    }
     if (firstSegment === '') {
-        return { pageContextId: undefined };
+        return { view: 'main', pageContextId: undefined };
     }
-    return { pageContextId: safeDecode(firstSegment) };
+    return { view: 'main', pageContextId: safeDecode(firstSegment) };
 }

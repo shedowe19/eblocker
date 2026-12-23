@@ -1381,3 +1381,81 @@ body {
         transition: none;
     }
 }
+
+/* Picker save view */
+.picker-save-view {
+    box-sizing: border-box;
+    height: 100%;
+    overflow: auto;
+    padding: 12px;
+    border: 2px solid #e9540d;
+    border-radius: 8px;
+    background: #fff;
+    color: #222;
+    font: 14px Arial, sans-serif;
+}
+
+.picker-save-title {
+    margin-bottom: 7px;
+    font-weight: 700;
+}
+
+.picker-save-rule {
+    margin-bottom: 8px;
+    font: 12px monospace;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.picker-save-metrics {
+    margin-bottom: 6px;
+}
+
+.picker-save-security-note {
+    margin: 0 0 8px;
+    color: #8a4b00;
+    font-size: 12px;
+}
+
+.picker-save-reported-coverage {
+    margin-bottom: 4px;
+    color: #666;
+    font-size: 12px;
+}
+
+.picker-save-field {
+    display: block;
+    margin-bottom: 6px;
+}
+
+.picker-save-field input {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 3px;
+    padding: 4px;
+}
+
+.picker-save-status {
+    margin-bottom: 8px;
+}
+
+.picker-save-status.is-error {
+    color: #b00020;
+}
+
+.picker-save-confirm {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.picker-save-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.picker-save-actions .eb-button {
+    padding: 7px 12px;
+}

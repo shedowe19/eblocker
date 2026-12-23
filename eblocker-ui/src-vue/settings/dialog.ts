@@ -300,6 +300,10 @@ export class DialogService {
         return this.controller.open('blockerList', props);
     }
 
+    openElementHidingRules(): Promise<any> {
+        return this.controller.open('elementHidingRules', {});
+    }
+
     openTrustedAppAdd(module: unknown): Promise<any> {
         return this.controller.open('trustedAppAdd', { module });
     }

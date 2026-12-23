@@ -1812,3 +1812,31 @@ pre.settings-eula-text {
 .settings-https-shield-virustotal-key .settings-inline-actions {
     margin-top: 10px;
 }
+
+/* Element hiding rules */
+.settings-element-hiding {
+    margin-top: 12px;
+}
+
+.settings-element-hiding-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.settings-element-hiding-row .settings-switch-row {
+    flex: 1 1 auto;
+    margin: 0;
+}
+
+.settings-element-hiding-dialog {
+    max-width: 760px;
+}
+
+.settings-element-hiding-textarea {
+    width: 100%;
+    min-height: 180px;
+    box-sizing: border-box;
+    font-family: monospace;
+}

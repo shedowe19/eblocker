@@ -98,6 +98,8 @@ public class BlockerControllerImpl implements BlockerController {
     public List<String> getElementHidingRules(Request request, Response response) {
         try {
             return contentFilterManager.getCustomRules();
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Element hiding rules are invalid: " + e.getMessage(), e);
         } catch (IOException e) {
             throw new IllegalStateException("Could not read element hiding rules", e);
         }

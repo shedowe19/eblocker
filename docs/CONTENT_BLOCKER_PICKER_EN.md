@@ -7,7 +7,7 @@ The device must be protected by eBlocker. On HTTPS sites, HTTPS support must wor
 1. Open the website and the orange eBlocker ControlBar. Choose **Pick element**.
 2. Click the element. For covered elements, use **Underneath** or select a parent element. Check the orange outline and the proposed domain-specific rule.
 3. **Preview** temporarily shows the result. **Select again** discards the selection.
-4. In the eBlocker dialog, click **Check**. The rule must match the current domain and exactly one element on the current page. Hiding a particularly large area requires an additional confirmation.
+4. In the eBlocker dialog, click **Check**. The rule must match the current domain and exactly one element on the current page. Confirm that you checked the rule text and domain; hiding a particularly large area requires an additional confirmation. Match count and area are reported by the website and are not independently verified.
 5. Click **Apply**. eBlocker stores the rule once in **Custom element hiding rules**. A duplicate does not create a second entry.
 6. After a successful save, the dialog closes, the rule field clears, and the picker is ready for the next element. Press **Esc** or **Close** to exit.
 

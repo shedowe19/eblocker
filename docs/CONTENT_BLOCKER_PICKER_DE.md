@@ -7,7 +7,7 @@ Die Funktionen benötigen ein vom eBlocker geschütztes Gerät. Für HTTPS-Seite
 1. Öffne die betreffende Webseite und die orange eBlocker-ControlBar. Wähle **Element**.
 2. Klicke das Element an. Für verdeckte Elemente helfen die Auswahl **Darunter** und die Wahl eines übergeordneten Elements. Prüfe die orange Markierung und die vorgeschlagene Domain-Regel.
 3. **Vorschau** zeigt die Ausblendung vorübergehend. **Erneut auswählen** verwirft die Auswahl.
-4. Klicke im eBlocker-Dialog **Prüfen**. Die Regel muss zur aktuellen Domain passen und genau einen Treffer auf dieser Seite haben. Eine besonders große Ausblendung braucht eine zusätzliche Bestätigung.
+4. Klicke im eBlocker-Dialog **Prüfen**. Die Regel muss zur aktuellen Domain passen und genau einen Treffer auf dieser Seite haben. Bestätige, dass du Regeltext und Domain geprüft hast; eine besonders große Ausblendung braucht eine zusätzliche Bestätigung. Trefferzahl und Fläche werden von der Webseite gemeldet und nicht unabhängig geprüft.
 5. Klicke **Übernehmen**. Die Regel wird einmal in **Eigene Element-Hiding-Regeln** auf dem eBlocker gespeichert. Bei einem Duplikat wird kein zweiter Eintrag erzeugt.
 6. Nach erfolgreicher Übernahme schließt sich der Speicherdialog, das Regelfeld wird geleert und der Picker wartet direkt auf das nächste Element. **Esc** oder **Schließen** beendet ihn.
 
