@@ -90,6 +90,10 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('falls back to the upstream');
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('temporary privacy-address gap');
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('ACLs/splices and INPUT protection');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('0.0.0.0/0');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('ipv4 keyword');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('default ssl_bump bump');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('direct IPv4 connections on 3132 remain excluded from bumping');
         expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('HTTPS-Shield-Einstellungen > Download-Schutz');
         expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('sicher in der eBlocker-Konfiguration gespeichert');
         expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('weder angezeigt noch protokolliert');
@@ -100,6 +104,10 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Upstream zurück');
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('temporären Privacy-Adressen');
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('ACLs/Splices und INPUT-Schutz');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('0.0.0.0/0');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Schlüsselwort ipv4');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Standard-ssl_bump-bump');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('direkte IPv4-Verbindungen auf 3132 bleiben vom Bump ausgeschlossen');
         expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.5.1');
         expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.5.1');
         expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.5.1');
@@ -109,8 +117,10 @@ describe('Settings i18n, safe rich text and static content', () => {
         for (const messages of [enMessages, deMessages]) {
             expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('4.5.1');
             expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('VirusTotal');
+            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('0.0.0.0/0');
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_CONTENT).toContain('4.5.1');
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_CONTENT).toContain('VirusTotal');
+            expect(messages.MESSAGE_PATCH_RELEASE_NOTES_CONTENT).toContain('0.0.0.0/0');
             expect(messages.MESSAGE_RELEASE_NOTES_URL).toBe(releaseUrl);
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
         }

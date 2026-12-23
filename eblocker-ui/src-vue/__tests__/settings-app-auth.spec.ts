@@ -214,10 +214,10 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(window.location.hash).toBe('#!/');
         expect(wrapper!.find('.settings-toolbar-title').text()).toBe('eBlockerOS Release 4.5.1');
         expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.5.1');
-        expect(wrapper!.text()).toContain('eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield download protection, securely stored and effective without restart');
+        expect(wrapper!.text()).toContain('eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield download protection and IPv6 HTTPS filtering on Windows PCs fixed');
         const highlights = wrapper!.findAll('.settings-highlight-list li');
         expect(highlights).toHaveLength(3);
-        expect(highlights.map((item) => item.find('strong').text())).toEqual(['VirusTotal API key in HTTPS Shield:', 'QUIC/HTTP3-MITM for UDP/443:', 'IPv6 and Windows PC fix with Squid macssl port 3132:']);
+        expect(highlights.map((item) => item.find('strong').text())).toEqual(['VirusTotal API key in HTTPS Shield:', 'QUIC/HTTP3-MITM for UDP/443:', 'IPv6 and Windows PC HTTPS filtering fixed with Squid macssl port 3132:']);
         const highlightText = highlights.map((item) => item.text()).join('\n');
         expect(highlightText).toContain('HTTPS Shield > Download Protection');
         expect(highlightText).toContain('never shown again or logged');
@@ -229,6 +229,10 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(highlightText).toContain('close the temporary privacy-address gap');
         expect(highlightText).toContain('name=macssl');
         expect(highlightText).toContain('ACLs/splices and INPUT protection');
+        expect(highlightText).toContain('0.0.0.0/0');
+        expect(highlightText).toContain('ipv4 keyword');
+        expect(highlightText).toContain('default ssl_bump bump');
+        expect(highlightText).toContain('direct IPv4 connections on 3132 remain excluded from bumping');
         expect(wrapper!.find('.settings-highlight-list').text()).not.toContain('<strong>');
         expect(highlights.every((item) => item.html().includes('<strong>'))).toBe(true);
         expect(wrapper!.find('.settings-wizard-panel').text()).toContain('All technical changes can be found in the Release Notes');
@@ -250,10 +254,10 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(window.location.hash).toBe('#!/');
         expect(wrapper!.find('.settings-toolbar-title').text()).toBe('Neues eBlockerOS Release 4.5.1');
         expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.5.1');
-        expect(wrapper!.text()).toContain('eBlockerOS 4.5.1: VirusTotal-API-Key direkt im HTTPS-Shield-Download-Schutz konfigurierbar, sicher gespeichert und ohne Neustart wirksam');
+        expect(wrapper!.text()).toContain('eBlockerOS 4.5.1: VirusTotal-API-Key direkt im HTTPS-Shield-Download-Schutz konfigurierbar und IPv6-HTTPS-Filterung bei Windows-PCs behoben');
         const highlights = wrapper!.findAll('.settings-highlight-list li');
         expect(highlights).toHaveLength(3);
-        expect(highlights.map((item) => item.find('strong').text())).toEqual(['VirusTotal-API-Key im HTTPS-Shield:', 'QUIC/HTTP3-MITM für UDP/443:', 'IPv6- und Windows-PC-Fix mit Squid-macssl-Port 3132:']);
+        expect(highlights.map((item) => item.find('strong').text())).toEqual(['VirusTotal-API-Key im HTTPS-Shield:', 'QUIC/HTTP3-MITM für UDP/443:', 'IPv6- und Windows-PC-HTTPS-Filterung mit Squid-macssl-Port 3132 behoben:']);
         const highlightText = highlights.map((item) => item.text()).join('\n');
         expect(highlightText).toContain('HTTPS-Shield-Einstellungen > Download-Schutz');
         expect(highlightText).toContain('weder angezeigt noch protokolliert');
@@ -265,6 +269,10 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(highlightText).toContain('Lücke bei temporären Privacy-Adressen');
         expect(highlightText).toContain('name=macssl');
         expect(highlightText).toContain('ACLs/Splices und INPUT-Schutz');
+        expect(highlightText).toContain('0.0.0.0/0');
+        expect(highlightText).toContain('Schlüsselwort ipv4');
+        expect(highlightText).toContain('Standard-ssl_bump-bump');
+        expect(highlightText).toContain('direkte IPv4-Verbindungen auf 3132 bleiben vom Bump ausgeschlossen');
         expect(wrapper!.find('.settings-highlight-list').text()).not.toContain('<strong>');
         expect(highlights.every((item) => item.html().includes('<strong>'))).toBe(true);
         const link = wrapper!.get('.settings-orange-link');

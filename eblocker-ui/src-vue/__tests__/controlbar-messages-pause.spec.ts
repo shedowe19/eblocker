@@ -279,7 +279,7 @@ describe('Controlbar messages', () => {
 
         expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.5.1');
         expect(rows[1].text()).toContain('New in eBlockerOS 4.5.1');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield > Download Protection – stored securely, effective without restart and never displayed or logged; QUIC/HTTP3-MITM, IPv6/MAC firewall fix, ZIP inspection and Twitch compatibility remain included');
+        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield > Download Protection – stored securely, effective without restart and never displayed or logged; Windows PC IPv6 HTTPS filtering on Squid macssl port 3132 fixed (ACL now uses ipv4 instead of 0.0.0.0/0, so IPv6 is bumped and filtered); QUIC/HTTP3-MITM, ZIP inspection and Twitch compatibility remain included');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
         expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
@@ -409,7 +409,7 @@ describe('Controlbar messages', () => {
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
         expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.5.1');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.5.1: VirusTotal-API-Key direkt in den HTTPS-Shield-Einstellungen > Download-Schutz konfigurierbar – sicher gespeichert, ohne Neustart wirksam und nie angezeigt oder protokolliert; QUIC/HTTP3-MITM, IPv6-/MAC-Firewall-Fix, ZIP-Archivprüfung und Twitch-Kompatibilität bleiben enthalten');
+        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.5.1: VirusTotal-API-Key direkt in den HTTPS-Shield-Einstellungen > Download-Schutz konfigurierbar – sicher gespeichert, ohne Neustart wirksam und nie angezeigt oder protokolliert; IPv6-HTTPS-Filterung von Windows-PCs auf dem Squid-macssl-Port 3132 behoben (ACL nutzt jetzt ipv4 statt 0.0.0.0/0, daher wird IPv6 gebumpt und gefiltert); QUIC/HTTP3-MITM, ZIP-Archivprüfung und Twitch-Kompatibilität bleiben enthalten');
         expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
@@ -434,7 +434,7 @@ describe('Controlbar messages', () => {
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
         expect(row.text()).toContain('New update installed: eBlockerOS v4.5.1');
-        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield > Download Protection – stored securely, effective without restart and never displayed or logged; QUIC/HTTP3-MITM, IPv6/MAC firewall fix, ZIP inspection and Twitch compatibility remain included');
+        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield > Download Protection – stored securely, effective without restart and never displayed or logged; Windows PC IPv6 HTTPS filtering on Squid macssl port 3132 fixed (ACL now uses ipv4 instead of 0.0.0.0/0, so IPv6 is bumped and filtered); QUIC/HTTP3-MITM, ZIP inspection and Twitch compatibility remain included');
         expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
         expect(row.find('a button').text()).toBe('More...');
     });

@@ -268,7 +268,11 @@ are not processed/injected. **[verified]**
 ## 8. Certificate validator egress
 
 `certificate-validator` validates upstream TLS certificates for Squid when
-HTTPS bumping. `CrlCache.downloadCrl` and `OcspCache` perform HTTP(S)
+HTTPS bumping. On the IPv6 MAC-redirect port 3132, `squid.ssl.template` uses
+`acl ipv4clients src ipv4` (only direct IPv4 connections are spliced), so IPv6
+clients reach the default `ssl_bump bump`, pass ICAP and are validated here
+(legacy `0.0.0.0/0` was treated by Squid as all incl. IPv6 and bypassed TLS
+inspection; fixed in 4.5.1). `CrlCache.downloadCrl` and `OcspCache` perform HTTP(S)
 requests (`HttpURLConnection`) to CRL distribution points and OCSP
 responders referenced by the certificates being validated. Target hardening
 (`UrlSecurityPolicy`, `DefaultHttpUrlConnectionBuilder`): only `http(s)` URLs

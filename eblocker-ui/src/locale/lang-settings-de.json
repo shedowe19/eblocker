@@ -2772,13 +2772,13 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.5.1: VirusTotal-API-Key direkt im HTTPS-Shield-Download-Schutz konfigurierbar, sicher gespeichert und ohne Neustart wirksam",
+                "INTRO": "eBlockerOS 4.5.1: VirusTotal-API-Key direkt im HTTPS-Shield-Download-Schutz konfigurierbar und IPv6-HTTPS-Filterung bei Windows-PCs behoben",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
                     "LI_1": "<strong>VirusTotal-API-Key im HTTPS-Shield:</strong> Der Key lässt sich direkt in den HTTPS-Shield-Einstellungen > Download-Schutz statt in Konfigurationsdateien hinterlegen; er wird sicher in der eBlocker-Konfiguration gespeichert, danach weder angezeigt noch protokolliert und die optionale SHA-256-Hash-Abfrage nutzt ihn sofort ohne Neustart von icapd. Konfigurations-Backups enthalten den Key verschlüsselt.",
                     "LI_2": "<strong>QUIC/HTTP3-MITM für UDP/443:</strong> HTTPS-geschützte Geräte werden per NAT auf den lokalen HTTP/3-Proxy auf UDP-Port 3140 umgeleitet statt verworfen; er erzeugt dynamische eBlocker-CA-Zertifikate, filtert über ICAP und fällt bei Fehlern auf das Upstream zurück.",
-                    "LI_3": "<strong>IPv6- und Windows-PC-Fix mit Squid-macssl-Port 3132:</strong> IPv6-Firewallregeln greifen jetzt auch über die Geräte-MAC und schließen die Lücke bei temporären Privacy-Adressen; IPv6-HTTPS-Bump nutzt den eigenen Squid-Port 3132 (name=macssl) mit ACLs/Splices und INPUT-Schutz, IPv4/IP-Fallback bleibt auf 3130."
+                    "LI_3": "<strong>IPv6- und Windows-PC-HTTPS-Filterung mit Squid-macssl-Port 3132 behoben:</strong> IPv6-Firewallregeln greifen jetzt auch über die Geräte-MAC und schließen die Lücke bei temporären Privacy-Adressen; IPv6-HTTPS-Bump nutzt den eigenen Squid-Port 3132 (name=macssl) mit ACLs/Splices und INPUT-Schutz, IPv4/IP-Fallback bleibt auf 3130. IPv6-Clients auf Port 3132 werden jetzt zuverlässig gebumpt und gefiltert statt ungeprüft gesplict: Die ACL wurde von 0.0.0.0/0 (Squid interpretiert das als „all“ inklusive IPv6) auf das Schlüsselwort ipv4 korrigiert, sodass IPv6 den Standard-ssl_bump-bump erreicht; direkte IPv4-Verbindungen auf 3132 bleiben vom Bump ausgeschlossen."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",

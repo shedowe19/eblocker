@@ -57,13 +57,39 @@ No unreleased changes.
   - **Splash/Release-Notes/Message-Center:** DE/EN splash title, intro,
     highlights and release-notes link now target eBlockerOS 4.5.1 and GitHub
     release `v4.5.1`; the new VirusTotal key highlight is shown alongside the
-    retained 4.5.0 QUIC/HTTP3-MITM and IPv6/MAC Squid `macssl` highlights.
-    Message-Center release-notes content (including the patch-release path
-    used for 4.5.0 → 4.5.1 upgrades) and both release-notes URLs are updated
-    to 4.5.1. UI tests/fixtures were updated, including a new patch-message
-    rendering test; no tests were removed or weakened.
-- **Version, docs and release preparation (commits `ae2a5456` and this
-  release commit):** POMs (root/parent/baseconfig/certificate-validator/
+    retained 4.5.0 QUIC/HTTP3-MITM and the updated IPv6/MAC Squid `macssl`
+    highlight describing the 4.5.1 IPv6 HTTPS filtering fix. Message-Center
+    release-notes content (including the patch-release path used for
+    4.5.0 → 4.5.1 upgrades) and both release-notes URLs are updated to 4.5.1.
+    UI tests/fixtures were updated, including a new patch-message rendering
+    test and assertions for the IPv6 ACL fix; no tests were removed or
+    weakened.
+- **Windows-PC IPv6 HTTPS filtering on the Squid MAC-bump port 3132 fixed
+  (fix commit `6ec212ef`, cherry-picked as `2a88a6b2`):** IPv6
+  temporary-address traffic from SSL-enabled devices is MAC-redirected to
+  Squid port 3132 (`name=macssl`), but the template contained
+  `acl ipv4clients src 0.0.0.0/0`. Squid interprets the legacy form
+  `0.0.0.0/0` as `all` including IPv6 (journal warning: `'0.0.0.0/0' needs to
+  be replaced by the term 'all'`), so `ssl_bump splice macsslport
+  ipv4clients` spliced every IPv6 connection on 3132 uninspected instead of
+  bumping it. HTTPS content/media/download filtering was therefore bypassed
+  for Windows PCs with IPv6 enabled, while IPv4 on port 3130 worked. The fix
+  changes the ACL to `acl ipv4clients src ipv4`: only direct IPv4 connections
+  on 3132 are spliced; IPv6 clients reach the default `ssl_bump bump` and are
+  filtered through ICAP/HTTPS Shield. New regression test
+  `SquidStaticConfigTest.macSslPortSplicesOnlyIpv4Clients` requires
+  `src ipv4`, forbids `0.0.0.0/0` and checks the
+  `ssl_bump splice macsslport ipv4clients` rule. Live evidence (Pi read-only
+  diagnosis and VM106 before/after reproduction: raw origin/splice before,
+  eBlocker certificate + ICAP/bump after) is in
+  `/var/lib/eblocker-vm/evidence/windows-youtube/REPORT.md`. Architecture/port
+  and data-flow notes in `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md` and
+  `eblocker-icapserver/readme.md` were updated. **Limits/notes:** direct IPv4
+  connections on 3132 remain intentionally spliced; unrelated
+  certificate-validator CRL retrieval failures and DoH endpoints are separate
+  issues documented in the evidence report.
+- **Version, docs and release preparation (commits `ae2a5456`, `54c0cefc`
+  and this release commit):** POMs (root/parent/baseconfig/certificate-validator/
   icapserver/ui), `eblocker-ui/package.json` + `package-lock.json`,
   `subprojects/eblocker-lists` dependency `eblocker-icapserver:4.5.1`, current
   version references in docs/scripts/CI/release examples, and
@@ -71,33 +97,25 @@ No unreleased changes.
   network-tools `2.4.5`, CoreDNS `0.9-7` and Squid `7.2-2` are unchanged.
   Historical 4.5.0/4.4.1/4.4.0/4.3.x release records, image/package hashes,
   `artifacts/` and all `[4.5.0]`/older CHANGELOG sections are preserved.
-  `docs/DATA_FLOW.md` and `eblocker-icapserver/readme.md` document the admin-UI
-  key storage, precedence, dynamic reload, API status-only contract and
-  encrypted backup behaviour. No push, tag, GitHub release or publication was
-  performed for this preparation.
+  `docs/DATA_FLOW.md`, `docs/ARCHITECTURE.md` and `eblocker-icapserver/readme.md`
+  document the admin-UI key storage, precedence, dynamic reload, API
+  status-only contract, encrypted backup behaviour and the IPv6 MAC-SSL-port
+  bump/filter path. No push, tag, GitHub release or publication was performed
+  for this preparation.
 - **Local verification (4.5.1):** on branch `release/4.5.1`
   (`mvn -B -ntp -pl eblocker-icapserver,eblocker-certificate-validator -am
-  test`, VirusTotal env vars unset): **2959 Java tests, 0 failures, 0 errors,
-  7 skipped** — 2878 tests in `eblocker-icapserver` (468 classes; 7 pre-existing
+  test`, VirusTotal env vars unset): **2960 Java tests, 0 failures, 0 errors,
+  7 skipped** — 2879 tests in `eblocker-icapserver` (468 classes; 7 pre-existing
   skipped incl. the opt-in live VirusTotal test, no live API calls) and 81 tests
-  in `eblocker-certificate-validator` (18 classes); `npm run test:vue`: **39
-  files, 520 tests passed**; `npm run typecheck:vue` exit 0;
-  `npm run build:vue:settings` exit 0; CI helper tests: `python3 -m unittest
-  discover -s tests/ci -v` 8 tests OK, `bash tests/ci/test-release-assets.sh`
-  5/5 passed, `python3 tests/ci/test_summarize_test_reports.py` 8 tests OK;
-  `git diff --check` clean. Local pre-release package build from commit
-  `54c0cefc` (not published): `workflows/eblocker/build-eblocker-packages.sh`
-  exit 0 (Go tests for `eblocker-tls-forwarder` and `eblocker-quic-proxy`
-  passed) produced `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver` and `eblocker-ui` **`4.5.1.20261223030123`**;
-  `workflows/lists/build-eblocker-lists-deb.sh` produced `eblocker-lists
-  3.1.0~daily+20261223030145`; unchanged external packages (`network-tools
-  2.4.5`, `coredns 0.9-7`, `squid`/`squid-common 7.2-2`) were verified from
-  the 4.5.0 release (source diff empty and `SHA256SUMS` OK) and added; the
-  12-package set (225,685,560 bytes) plus `SHA256SUMS` passed `sha256sum -c`
-  (12/12 OK) and package content checks (UI 4.5.1 texts/link, no old 4.5.0
-  splash/link; icapserver `Implementation-Version: 4.5.1` and new
-  resolver/scanner classes).
+  in `eblocker-certificate-validator` (18 classes); focused
+  `SquidStaticConfigTest`: 3/3 passed incl.
+  `macSslPortSplicesOnlyIpv4Clients`; `npm run test:vue`: **39 files, 520 tests
+  passed**; `npm run typecheck:vue` exit 0; `npm run build:vue:settings` exit 0;
+  CI helper tests: `python3 -m unittest discover -s tests/ci -v` 8 tests OK,
+  `bash tests/ci/test-release-assets.sh` 5/5 passed, `python3
+  tests/ci/test_summarize_test_reports.py` 8 tests OK; `git diff --check`
+  clean. The local pre-release package build from the final
+  release-preparation commit is recorded in the follow-up verification commit.
 
 ## [4.5.0] - 2026-12-22
 

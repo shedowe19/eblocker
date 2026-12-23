@@ -56,7 +56,11 @@ SSL inspection remain unchanged and no HTTP/3-specific FORWARD reject is
 generated. On IPv6, SSL-enabled LAN devices are additionally matched by MAC:
 TCP/443 goes to the dedicated Squid HTTPS MAC-bump port `3132`
 (`proxyHTTPSMacPort`, `name=macssl`), while the IP/mobile fallback remains on
-`3130`. The package `postinst` enables and restarts both services on every
+`3130`. The template's splice ACL uses `acl ipv4clients src ipv4` so only
+direct IPv4 connections are spliced on 3132; IPv6 clients fall through to the
+default `ssl_bump bump` and are filtered (the legacy `0.0.0.0/0` form is
+treated by Squid as `all` including IPv6 and would bypass TLS inspection; fixed
+in 4.5.1). The package `postinst` enables and restarts both services on every
 configure/upgrade, so existing devices activate them through the normal package
 upgrade; `prerm`/`postrm` stop and disable them on removal.
 
@@ -90,7 +94,7 @@ upgrade; `prerm`/`postrm` stop and disable them on removal.
 | 3443 | HTTPS: REST + UI (when SSL is enabled; `httpsPort`). |
 | 1344 | ICAP `reqmod_precache` / `respmod_precache` used by Squid (`icapPort`). |
 | 3129 | Local uTLS/HTTP2 upstream TLS forwarder (`127.0.0.1` only; `tls.forwarder.url`). |
-| 3132 | Squid HTTPS MAC-bump port (`name=macssl`; `proxyHTTPSMacPort`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv4 direct connections are spliced via `macsslport ipv4clients`. |
+| 3132 | Squid HTTPS MAC-bump port (`name=macssl`; `proxyHTTPSMacPort`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 is bumped/filtered via default `ssl_bump bump`, only direct IPv4 connections are spliced via `macsslport ipv4clients` (`acl ipv4clients src ipv4`). |
 | 3140 | Local QUIC/HTTP3 MITM proxy (UDP, dual-stack `:3140`; `quic.proxy.port`), firewall NAT target for UDP/443 from SSL-enabled devices (IP and IPv6 MAC); ICAP backend `127.0.0.1:1344`. |
 | 7777 | Domain blocking service (TCP+UDP, `127.0.0.1`; line protocol for Squid external ACL/CoreDNS). |
 | 3001, 3002 | SSL test endpoints for current/renewal CA cert. |
