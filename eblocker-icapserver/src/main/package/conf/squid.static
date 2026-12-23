@@ -11,7 +11,6 @@ acl SSL_test_ports port 3001     # eblocker test current certificate
 acl SSL_test_ports port 3002     # eblocker test renewal certificate
 
 acl Safe_ports port 80      # http
-acl Safe_ports port 21      # ftp
 acl Safe_ports port 443     # https
 acl Safe_ports port 70      # gopher
 acl Safe_ports port 210     # wais
@@ -21,6 +20,8 @@ acl Safe_ports port 488     # gss-http
 acl Safe_ports port 591     # filemaker
 acl Safe_ports port 777     # multiling http
 acl CONNECT method CONNECT
+# CVE-2026-47729: do not use Squid as an FTP gateway (FTP is unsupported by eBlocker)
+acl ftp_proto proto FTP
 
 # blacklist active
 acl parentalcontrolfilter src "/etc/squid/parentalcontrolfilter"
@@ -50,6 +51,7 @@ acl localnetDst dst fe80::/10      # RFC 4291 link-local (directly plugged) mach
 
 http_access allow manager localhost
 http_access deny manager
+http_access deny ftp_proto
 http_access deny !Safe_ports
 http_access deny CONNECT !SSL_ports !SSL_test_ports
 http_access deny parentalcontrolfilter domainblacklist !disabledClients
