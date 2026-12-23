@@ -6,6 +6,13 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
+**4.6.0 preparation (not yet built):** the build script defaults to
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1` and includes the exact
+arm64/all Debian Bookworm backport packages (Unbound 1.26.3, Tor 0.4.9.18,
+OpenSSH 10.6p2 only in root-SSH mode) in its temporary local repository and
+final verification. No 4.6.0 image or version bump exists yet; the local
+arm64 Squid 7.8 package is still an open blocker.
+
 Status: **final image built and verified (2026-12-23)** for release `v4.5.1`,
 final app build `4.5.1.20261223032248` (Root-SSH mode, includes the 4.5.1
 changes — VirusTotal API key configuration in the admin UI and the Squid IPv6
@@ -192,7 +199,7 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-ui`
 * `eblocker-certificate-validator`
 * `eblocker-lists` (version pattern `3.1.0~daily+<14 digits>`)
-* `eblocker-squid-common` (`7.2-2` by default)
+* `eblocker-squid-common` (`7.8-1+eblocker1` by default)
 
 The four application packages must share one coherent build-qualified version
 (`4.5.2.<14-digit timestamp>` for new builds; the current final published image
@@ -214,17 +221,36 @@ pin an exact release (for example the current published
 | --- | --- |
 | `eblocker-coredns` | `0.9-7` |
 | `eblocker-network-tools` | `2.4.5` |
-| `eblocker-squid` | `7.2-2` |
+| `eblocker-squid` | `7.8-1+eblocker1` |
 
 Expected versions can be overridden with `EBLOCKER_EXPECTED_COREDNS_VERSION`,
 `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION`, `EBLOCKER_EXPECTED_SQUID_VERSION`
 and `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION`.
 
+**Debian security backports** are selected from
+`EBLOCKER_RPI_BACKPORTS_DEB_DIR` (default
+`$ARM64_DEB_DIR:$ALL_DEB_DIRS`, i.e. `$EBLOCKER_RPI_ARM64_DEB_DIR` and
+`$EBLOCKER_RPI_ALL_DEB_DIR`):
+
+| Package | Default expected version | Architecture |
+| --- | --- | --- |
+| `unbound`, `unbound-anchor`, `libunbound8` | `1.26.3-0+deb12u0.eblocker1` | `arm64` |
+| `tor` | `0.4.9.18-1+deb12u0.eblocker1` | `arm64` |
+| `tor-geoipdb` | `0.4.9.18-1+deb12u0.eblocker1` | `all` |
+| `openssh-client`, `openssh-common`, `openssh-server`, `openssh-sftp-server` | `1:10.6p2-1+deb12u0.eblocker1` | `arm64` (root-SSH mode only) |
+
+They can be overridden with `EBLOCKER_EXPECTED_UNBOUND_VERSION`,
+`EBLOCKER_EXPECTED_TOR_VERSION` and `EBLOCKER_EXPECTED_OPENSSH_VERSION`. All
+selected backport packages are copied into the temporary local build repository
+and installed with exact version pins (OpenSSH only when
+`EBLOCKER_RPI_ROOT_PASSWORD` enables root-SSH mode); their versions and
+architectures are verified before and after finalization.
+
 `eblocker-coredns` 0.9-7 declares runtime dependencies on `unbound`,
-`unbound-anchor` and `dns-root-data`. The image builder installs them from the
-Debian/Raspberry Pi OS repositories even with `--no-install-recommends`,
-verifies the packages and `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`,
-and enables `unbound.service` in the finalized image.
+`unbound-anchor` and `dns-root-data`. With the backport local repository,
+the exact backport packages above are installed even with
+`--no-install-recommends`; `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
+is verified and `unbound.service` is enabled in the finalized image.
 
 Only `Architecture: arm64` files are accepted from the arm64 directory; amd64
 packages are never substituted. If an arm64-native package is missing, the
@@ -305,16 +331,20 @@ reference.
 | `EBLOCKER_IMAGE_OUTPUT_DIR` | `/var/lib/eblocker-vm/images/rpi` | Output directory for `.img.xz` and `SHA256SUMS` |
 | `EBLOCKER_RPI_ARM64_DEB_DIR` | `/var/lib/eblocker-vm/rpi-build/debs` | arm64-native package directory |
 | `EBLOCKER_RPI_ALL_DEB_DIR` | `/var/lib/eblocker-vm/debs` | `Architecture: all` package directory or colon-separated list |
+| `EBLOCKER_RPI_BACKPORTS_DEB_DIR` | `$ARM64_DEB_DIR:$ALL_DEB_DIRS` | Backport `.deb` directory or colon-separated list (Unbound, Tor, OpenSSH) |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
 | `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-7` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
-| `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.2-2` | Expected arm64 Squid version |
-| `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.2-2` | Expected `eblocker-squid-common` version |
+| `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker1` | Expected arm64 Squid version |
+| `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker1` | Expected `eblocker-squid-common` version |
+| `EBLOCKER_EXPECTED_UNBOUND_VERSION` | `1.26.3-0+deb12u0.eblocker1` | Expected Unbound backport version |
+| `EBLOCKER_EXPECTED_TOR_VERSION` | `0.4.9.18-1+deb12u0.eblocker1` | Expected Tor backport version |
+| `EBLOCKER_EXPECTED_OPENSSH_VERSION` | `1:10.6p2-1+deb12u0.eblocker1` | Expected OpenSSH backport version (root-SSH mode) |
 | `EBLOCKER_FINAL_APT_URL` | `https://10.0.17.138/eblocker` | Final eBlocker APT URL written to the image |
 | `EBLOCKER_APT_LAN_CA` | auto: `<script dir>/eblocker-apt-lan-ca.crt` or `<script dir>/../vm/eblocker-apt-lan-ca.crt` (`tools/vm/eblocker-apt-lan-ca.crt` in the repo) | Local APT LAN CA certificate trusted inside the image |
 | `EBLOCKER_APT_KEYRING` | empty | Optional local public keyring instead of downloading `<EBLOCKER_FINAL_APT_URL>/eblocker-apt.gpg` |
-| `EBLOCKER_RPI_APT_UPGRADE` | `none` | `none`, `upgrade` or `dist-upgrade` for Debian/RPi base packages; eBlocker packages are held during the upgrade |
+| `EBLOCKER_RPI_APT_UPGRADE` | `none` | `none`, `upgrade` or `dist-upgrade` for Debian/RPi base packages; eBlocker and selected backport packages are held during the upgrade |
 | `EBLOCKER_RPI_VERIFY_FINAL_APT` | `1` | `1` = final `apt-get update` against the HTTPS repository (requires arm64 index); `0` = skip only that verification |
 | `EBLOCKER_RPI_ROOT_PASSWORD` | empty/unset | If non-empty, keep `openssh-server`, enable root SSH password login (`PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`, port 22), set the root password via `chpasswd` stdin after factory reset, remove build SSH host keys and generate fresh keys on first boot. Never logged/written; empty keeps root locked and SSH removed |
 | `EBLOCKER_RPI_XZ_OPTIONS` | `-T0 -6` | xz options for final compression |
@@ -375,16 +405,18 @@ inside the finalized image).
    `/etc/tmpfiles.d/eblocker-sshd.conf` for `/run/sshd` (`0755 root root`),
    ensure root home `/root`/shell `/bin/bash`, enable `ssh.service` (disable
    `ssh.socket`; the masked RPi hooks do not interfere), and do not lock root.
-5. **eBlocker packages.** Build a temporary local `file:` APT repository in the
-   work directory with the nine selected packages (`pool/` + `Packages` with
+5. **eBlocker and backport packages.** Build a temporary local `file:` APT
+   repository in the work directory with the nine selected eBlocker packages
+   plus the selected backport packages (`pool/` + `Packages` with
    MD5/SHA1/SHA256/SHA512 fields), bind-mount it at
    `/mnt/eblocker-local-repo`, start a temporary Redis inside the chroot for
    the `eblocker-lists` postinst (`--ignore-warnings ARM64-COW-BUG` is needed
-   only under qemu-user), install all eBlocker packages with APT, and verify
-   the package postinst effects (keystore secrets and registration truststore
-   were generated, Tor instance symlink and groups exist, Redis `lists-version`
-   matches the package timestamp, list data is present). The temporary local
-   source is removed and Redis is stopped after installation.
+   only under qemu-user), install the exact backport versions and all eBlocker
+   packages with APT, and verify the package postinst effects (keystore
+   secrets and registration truststore were generated, Tor instance symlink
+   and groups exist, Redis `lists-version` matches the package timestamp, list
+   data is present). The temporary local source is removed and Redis is
+   stopped after installation.
 6. **Appliance configuration.** Install the verified APT public keyring and the
    final `/etc/apt/sources.list.d/eblocker-apt.list` pointing at
    `EBLOCKER_FINAL_APT_URL` (default `https://10.0.17.138/eblocker`), configure
@@ -400,7 +432,9 @@ inside the finalized image).
    root SSH mode enable `ssh.service` and `eblocker-firstboot-sshkeys.service`
    and disable `ssh.socket`; verify installed package versions and
    architectures (`eblocker-coredns`, `eblocker-network-tools`, `eblocker-squid`
-   arm64; application/all packages `all`; no amd64 eBlocker package). When
+   arm64; application/all packages `all`; selected backport versions and
+   architectures, including OpenSSH only in root-SSH mode; no amd64 eBlocker
+   package). When
    `EBLOCKER_RPI_VERIFY_FINAL_APT=1`, run `apt-get update` against the final
    repositories, show `apt-cache policy eblocker-ui`, optionally upgrade base
    packages (`EBLOCKER_RPI_APT_UPGRADE=none` by default; `upgrade` or

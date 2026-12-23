@@ -72,9 +72,45 @@ Checks performed when the packages are present:
   (`PR_SET_SECCOMP: Invalid argument`); that environment limitation is reported
   in the log and the login path must be checked on real arm64 hardware.
 
-## Rollout to the APT repository (manual, not part of this workflow)
+## Release, APT and image integration (prepared for 4.6.0)
 
-The workflow intentionally does not publish anything. To roll out later:
+The scripts above still never push, tag, create a release or publish to the APT
+repository themselves. The 4.6.0 integration wires them into the release
+workflow and image builds without performing a publication:
+
+* **Release assets:** `.github/workflows/release.yml` has a `backports` job
+  that runs `build-bookworm-backports.sh --arch all --package all` and
+  `verify-bookworm-backports.sh --arch all` on the GitHub-hosted runner, then
+  uploads the 29 `.deb` files to the temporary staging draft. The `publish` job
+  verifies the complete **41-package** asset set (12 eBlocker packages
+  including `eblocker-squid 7.8-1+eblocker1` for amd64/arm64 plus the 29
+  backport packages) with `workflows/ci/verify-release-assets.sh`, creates one
+  `SHA256SUMS`, and publishes/updates the target release only when a tag is
+  supplied. The APT sync and release validation strip the Debian epoch from
+  filenames (`openssh-*` carry `1:` in control metadata only).
+* **APT repository:** `tools/apt-server/sync-github-releases.sh` downloads all
+  41 `.deb` assets from the release and merges them by `(package,
+  architecture)` into `/var/lib/eblocker-vm/debs`; `publish.sh` rebuilds the
+  signed multiarch repository. Backport versions sort above the Bookworm
+  packages, so APT selects them as candidates once the repository is synced.
+  No sync/publish/deployment is performed by the current 4.6.0 integration
+  branch.
+* **VM image:** `tools/vm/build-vm-image.sh` installs from the signed local APT
+  repository and verifies exact versions of `unbound`/`unbound-anchor`/
+  `libunbound8` (`1.26.3-0+deb12u0.eblocker1`), `tor`/`tor-geoipdb`
+  (`0.4.9.18-1+deb12u0.eblocker1`) and `eblocker-squid`/`-common`
+  (`7.8-1+eblocker1`). OpenSSH is purged from the finalized VM image and is not
+  installed there; the backport remains available in the repository for other
+  clients.
+* **Raspberry Pi image:** `tools/rpi/build-rpi-image.sh` searches
+  `EBLOCKER_RPI_BACKPORTS_DEB_DIR` (default
+  `$ARM64_DEB_DIR:$ALL_DEB_DIRS`) for the exact arm64/all backport versions,
+  copies them into the temporary local build repository, installs them with
+  exact version pins, and verifies them in the chroot and finalized image.
+  OpenSSH backport packages are included only in root-SSH mode. Squid 7.8
+  defaults are `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1`.
+
+### Manual rollout still possible (not executed)
 
 1. Review `backports-manifest.tsv` / `SHA256SUMS` and the verification logs.
 2. Stage the `.deb` files together with all other packages intended for the
@@ -85,8 +121,14 @@ The workflow intentionally does not publish anything. To roll out later:
    the existing packages are intentionally retained with
    `EBLOCKER_APT_KEEP_OLD=1`.
 3. Verify on a disposable client (`apt-get update`, `apt-cache policy`) before
-   installing/upgrading on VM106 or the Raspberry Pi. The backport versions sort
-   above the Bookworm packages, so APT selects them once the repository contains
-   them; use holds or staging on images for a controlled rollout. New OpenSSH
-   packages require rechecking host keys and the actual SSH login path (the RPi
+   installing/upgrading on VM106 or the Raspberry Pi. New OpenSSH packages
+   require rechecking host keys and the actual SSH login path (the RPi
    root-SSH mode is security-sensitive; key-only login is preferable).
+
+### Open blocker before a 4.6.0 release
+
+The local arm64 build of `eblocker-squid 7.8-1+eblocker1` and the arm64 native
+verification are still open. The release workflow's `native` arm64 matrix leg
+(`ubuntu-24.04-arm`, Debian 12 container) is configured to build it, but no
+4.6.0 tag/release or image build may happen until that package exists and has
+passed verification (and no 4.6.0 version bump has been made).

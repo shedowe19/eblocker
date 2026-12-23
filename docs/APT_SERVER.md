@@ -192,7 +192,10 @@ both variants (`eblocker-coredns` cross-built on the host, amd64
 `eblocker-network-tools`/`eblocker-squid` in a Debian 12 container, arm64
 `eblocker-network-tools`/`eblocker-squid` in a temporary Debian 12 arm64
 `qemu-user` chroot via `workflows/eblocker/build-external-arm64.sh`) and
-publishes 12 `.deb` assets plus `SHA256SUMS` (see `docs/GITHUB_ACTIONS.md`).
+publishes 12 eBlocker `.deb` assets plus `SHA256SUMS` in the documented
+4.5.x snapshot (see `docs/GITHUB_ACTIONS.md`). The 4.6.0 integration adds the
+29 Debian security backport packages to the release set and APT workflow
+(41 `.deb` assets total; see "Security backports" below).
 
 ## Scripts
 
@@ -264,9 +267,10 @@ Behavior:
   previous behavior.
 - Validates that every staged `.deb` has filename format
   `<package>_<version>_<architecture>.deb` and that `dpkg-deb -f` reports the same
-  `Package`, `Version` and `Architecture`; metadata mismatches and pool package
-  architectures not covered by `EBLOCKER_APT_ARCH` abort publication instead of
-  being rewritten.
+  `Package`, `Version` and `Architecture` (a Debian epoch such as OpenSSH's `1:`
+  may be omitted from the filename as usual, while `Version` retains it);
+  metadata mismatches and pool package architectures not covered by
+  `EBLOCKER_APT_ARCH` abort publication instead of being rewritten.
 - Generates `Packages` and deterministic `Packages.gz` for every configured
   architecture (`main/binary-<arch>/Packages` via `dpkg-scanpackages --arch
   <arch>`), including `Architecture: all` packages in each index, and validates
@@ -323,20 +327,40 @@ sudo apt-get update
 The script only manages `/etc/apt/keyrings/eblocker-apt.gpg` and
 `/etc/apt/sources.list.d/eblocker-apt.list`; it does not install or upgrade packages.
 
-### Security backports (Unbound, Tor, OpenSSH)
+### Security backports (Unbound, Tor, OpenSSH) and Squid 7.8 (4.6.0 integration)
 
-`workflows/backports/` provides local Debian 12 (bookworm) backports for
-amd64/arm64 built and verified in disposable containers (see
-`workflows/backports/README.md`): Unbound `1.26.3-0+deb12u0.eblocker1`, Tor
-`0.4.9.18-1+deb12u0.eblocker1` and OpenSSH `1:10.6p2-1+deb12u0.eblocker1`.
-They are **not** release assets and are not published automatically. To publish
-them later, stage the generated `.deb` files together with all packages of the
-intended snapshot in a source directory, update its `SHA256SUMS`, and run
-`tools/apt-server/publish.sh <source-dir>` (or retain existing pool packages
-with `EBLOCKER_APT_KEEP_OLD=1`). Because the backport versions sort above the
-Bookworm packages, check `apt-cache policy` and use staging/holds for a
-controlled rollout; the OpenSSH backport changes sysusers/tmpfiles and wtmp
-handling and needs an SSH login check before mass deployment.
+`workflows/backports/` provides Debian 12 (bookworm) backports for amd64/arm64
+built and verified in disposable containers (see
+`workflows/backports/README.md`): Unbound
+`1.26.3-0+deb12u0.eblocker1`, Tor `0.4.9.18-1+deb12u0.eblocker1` and OpenSSH
+`1:10.6p2-1+deb12u0.eblocker1` (29 `.deb` packages). For 4.6.0 they are wired
+into the release workflow: the `backports` job builds/verifies and uploads them
+to the temporary staging draft, and the `publish` job verifies the complete
+**41-package** release set (12 eBlocker packages including
+`eblocker-squid`/`-common 7.8-1+eblocker1` for amd64/arm64, plus the 29
+backports) and writes one `SHA256SUMS`. This branch has not published or
+deployed anything; no 4.6.0 tag/release exists and the local arm64 Squid build
+is still an open blocker.
+
+`tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
+release and merges them by `(package, architecture)` into
+`/var/lib/eblocker-vm/debs`; `publish.sh` then rebuilds the signed multiarch
+repository. Debian filenames omit the epoch while the control `Version` keeps
+it (for example `openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb` with
+`Version: 1:10.6p2-1+deb12u0.eblocker1`); release validation, sync state and
+`publish.sh` accept that convention while still enforcing package/architecture
+consistency. Backport versions sort above Bookworm packages, so APT selects
+them as candidates once synced.
+
+The VM image installs from the signed local APT repository and verifies exact
+Unbound/Tor/Squid versions; the finalized VM image removes OpenSSH. The RPi
+image script includes the exact arm64/all backport packages in its temporary
+local repository, installs them with version pins (OpenSSH only in root-SSH
+mode), and verifies them in the finalized image. To roll back or stage
+manually, keep `tools/apt-server/publish.sh <source-dir>` and
+`EBLOCKER_APT_KEEP_OLD=1` in mind, check `apt-cache policy`, and recheck SSH
+login behavior (Bookworm sysusers/tmpfiles and wtmp handling differ for the
+OpenSSH backport).
 
 ## Publishing New Builds
 

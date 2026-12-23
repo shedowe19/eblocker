@@ -6,6 +6,8 @@ name: Release packages
 #     app job cross-builds both eblocker-tls-forwarder and eblocker-quic-proxy
 #     Go binaries and embeds them in eblocker-icapserver
 #   * eblocker-coredns is cross-built for amd64 and arm64 with Go on the host
+#   * Debian 12 security backports (Unbound, Tor, OpenSSH) are built for
+#     amd64 and arm64 in disposable Docker containers (arm64 via qemu-user)
 #   * native network-tools/squid are built in Debian 12 containers (matrix):
 #     amd64 on ubuntu-latest, arm64 natively on ubuntu-24.04-arm (no qemu-user)
 #     with actions/cache@v6 restore/save of the compiled .deb results
@@ -145,7 +147,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          # Pin the patched Go toolchain explicitly; both Go modules require 1.27.5.
+          # Pin the patched Go toolchain explicitly; eblocker-tls-forwarder/go.mod
+          # and eblocker-quic-proxy/go.mod require 1.27.5.
           go-version: '1.27.5'
           cache-dependency-path: |
             eblocker-tls-forwarder/go.sum
@@ -260,6 +263,73 @@ jobs:
             [[ -f "$deb" ]] || { echo "::error::not a regular file: ${deb}"; exit 1; }
           done
           ls -l "${debs[@]}"
+          gh release upload "${STAGING_TAG}" "${debs[@]}"
+
+  backports:
+    name: Build Debian 12 security backports (amd64 + arm64)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install host packaging tools and QEMU binfmt for arm64
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binfmt-support ca-certificates curl dpkg-dev patch qemu-user-static
+          sudo update-binfmts --enable qemu-aarch64 || true
+
+      - name: Verify arm64 Docker emulation
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --platform linux/arm64 debian:bookworm uname -m | grep -qx aarch64
+
+      - name: Build Debian bookworm security backports
+        env:
+          EBLOCKER_BACKPORTS_OUTPUT_DIR: release-assets
+          EBLOCKER_BACKPORTS_WORK_DIR: backports-work
+        run: workflows/backports/build-bookworm-backports.sh --arch all --package all --output-dir release-assets --work-dir backports-work
+
+      - name: Verify backport packages in disposable containers
+        run: workflows/backports/verify-bookworm-backports.sh --arch all --deb-dir release-assets --log-dir backports-verify-logs
+
+      - name: Verify backport package set
+        shell: bash
+        run: |
+          set -euo pipefail
+          count="$(find release-assets -maxdepth 1 -type f -name '*.deb' | wc -l)"
+          if [[ "${count}" -ne 29 ]]; then
+            echo "::error::expected 29 backport .deb files, found ${count}" >&2
+            ls -l release-assets >&2 || true
+            exit 1
+          fi
+          ls -l release-assets/*.deb
+
+      - name: Upload backport packages to staging release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
+        run: |
+          set -euo pipefail
+          [[ -n "${STAGING_TAG}" ]] || { echo "::error::missing staging tag"; exit 1; }
+          shopt -s nullglob
+          debs=(release-assets/*.deb)
+          shopt -u nullglob
+          ((${#debs[@]} > 0)) || { echo "::error::no backport .deb files to upload"; exit 1; }
+          for deb in "${debs[@]}"; do
+            [[ -f "$deb" ]] || { echo "::error::not a regular file: ${deb}"; exit 1; }
+          done
           gh release upload "${STAGING_TAG}" "${debs[@]}"
 
   native:
@@ -420,6 +490,7 @@ jobs:
       - prepare
       - app
       - coredns
+      - backports
       - native
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -527,7 +598,7 @@ jobs:
             if [[ "${VERIFY_OUTCOME}" != "success" ]]; then
               echo "Package verification did not succeed (outcome: \`${VERIFY_OUTCOME}\`). See the job log for details."
             else
-              echo "- Assets: 12 \`.deb\` packages + \`SHA256SUMS\` verified"
+              echo "- Assets: 41 \`.deb\` packages + \`SHA256SUMS\` verified"
               echo "- Staging draft: \`${STAGING_TAG}\` (temporary, removed by cleanup)"
               if [[ -n "${TARGET_TAG}" ]]; then
                 if [[ "${PUBLISH_OUTCOME}" == "success" ]]; then
@@ -568,6 +639,7 @@ jobs:
       - prepare
       - app
       - coredns
+      - backports
       - native
       - publish
     runs-on: ubuntu-latest

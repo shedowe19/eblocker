@@ -177,6 +177,18 @@ shared `/var/lib/eblocker-vm/debs` pool contains 12 `.deb` files including the
 arm64 variants; including `eblocker-lists`), and the local APT LAN CA
 certificate.
 
+**4.6.0 package integration (prepared, not built):** with the 4.6.0 release/APT
+integration the repository additionally carries the Debian Bookworm backports
+(Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2) and Squid 7.8. The VM image
+script installs from that repository and asserts the exact versions
+`unbound`/`unbound-anchor`/`libunbound8 1.26.3-0+deb12u0.eblocker1`,
+`tor`/`tor-geoipdb 0.4.9.18-1+deb12u0.eblocker1` and
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1`
+(`EBLOCKER_EXPECTED_UNBOUND_VERSION`, `EBLOCKER_EXPECTED_TOR_VERSION`,
+`EBLOCKER_EXPECTED_SQUID_VERSION` override them). OpenSSH is purged from the
+finalized VM image and is not installed there. No 4.6.0 VM image has been built
+yet; the arm64 Squid 7.8 package is still an open blocker.
+
 ```sh
 cd <eblocker-monorepo>
 EBLOCKER_EXPECTED_VERSION=4.5.1.20261223032248 \

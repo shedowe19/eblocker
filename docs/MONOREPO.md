@@ -34,7 +34,7 @@ subprojects/               former sibling repositories (source snapshots):
   eblocker-coredns/        Go DNS server
   eblocker-dns/            Ruby DNS component
   async-dns/               Ruby async DNS library
-  eblocker-squid/          maintained Squid fork (Debian packaging 7.2-2)
+  eblocker-squid/          maintained Squid fork (Debian packaging 7.8-1+eblocker1)
   squid/                   older Squid fork/upstream mirror (4.6)
   eblocker-led/            Ruby LED component
   async-io/                Ruby async I/O library
@@ -50,7 +50,8 @@ workflows/                 operational workflow scripts/docs:
                            build-eblocker-packages.sh (4 app debs),
                            build-external-packages.sh (coredns/network-tools/squid)
   backports/               Debian 12 backports build/verify (Unbound/Tor/OpenSSH,
-                           disposable containers; local only, no publish)
+                           disposable containers; wired into 4.6.0 release
+                           workflow/APT/image integration, no auto-deploy)
   lists/                   build-eblocker-lists-deb.sh + notes
   vm-image/                VM image workflow notes (scripts in tools/vm/)
 tools/apt-server/          signed APT server + publish.sh +

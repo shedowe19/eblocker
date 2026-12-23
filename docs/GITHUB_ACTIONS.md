@@ -65,7 +65,7 @@ Notes:
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | pins Go 1.27.5 via `actions/setup-go` (explicit `go-version`, matching the `go 1.27.5` directive in all three Go modules), runs the C DHCP parser tests, `go test ./...` for `eblocker-tls-forwarder` and `eblocker-quic-proxy` and `go test ./... -count=1` for `eblocker-coredns`, builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder and QUIC proxy binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, and writes a compact test summary to the job summary (no workflow artifacts are uploaded) |
-| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), and `eblocker-network-tools`/`eblocker-squid` for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`), both in a Debian 12 container, with cached native `.deb` results keyed by the source hash; transfers the `.deb` files through a temporary draft GitHub release (`staging-<run-id>-<attempt>`) instead of Actions artifacts, verifies 12 `.deb` assets, creates `SHA256SUMS`, writes a release summary, creates/updates the target GitHub release when a tag is set (otherwise dry run), and deletes the staging draft/tag in a cleanup job |
+| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`/`eblocker-squid` (`7.8-1+eblocker1`) for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`) in a Debian 12 container with cached native `.deb` results, plus the 29 Debian Bookworm security backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2, amd64+arm64) built/verified in disposable containers; transfers the `.deb` files through a temporary draft GitHub release (`staging-<run-id>-<attempt>`) instead of Actions artifacts, verifies 41 `.deb` assets, creates `SHA256SUMS`, writes a release summary, creates/updates the target GitHub release when a tag is set (otherwise dry run), and deletes the staging draft/tag in a cleanup job |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
 
 The former `deployPackage.yml` (which expected a manually published release
@@ -92,20 +92,30 @@ programmatic API).
 
 ### Release assets
 
-`release.yml` publishes these 12 packages together with `SHA256SUMS`:
+`release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
+eBlocker packages and 29 Debian Bookworm security backport packages (the
+4.6.0 integration; no 4.6.0 tag/release has been created yet, and the local
+arm64 Squid build is still an open blocker):
 
-* `eblocker-baseconfig_4.5.2.<timestamp>_all.deb`
-* `eblocker-certificate-validator_4.5.2.<timestamp>_all.deb`
-* `eblocker-icapserver_4.5.2.<timestamp>_all.deb`
-* `eblocker-ui_4.5.2.<timestamp>_all.deb`
+* `eblocker-baseconfig_<version>_all.deb`
+* `eblocker-certificate-validator_<version>_all.deb`
+* `eblocker-icapserver_<version>_all.deb`
+* `eblocker-ui_<version>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
-* `eblocker-squid-common_7.2-2_all.deb`
-* `eblocker-coredns_0.9-7_amd64.deb`
-* `eblocker-coredns_0.9-7_arm64.deb`
-* `eblocker-network-tools_2.4.5_amd64.deb`
-* `eblocker-network-tools_2.4.5_arm64.deb`
-* `eblocker-squid_7.2-2_amd64.deb`
-* `eblocker-squid_7.2-2_arm64.deb`
+* `eblocker-squid-common_7.8-1+eblocker1_all.deb`
+* `eblocker-coredns_0.9-7_amd64.deb` / `_arm64.deb`
+* `eblocker-network-tools_2.4.5_amd64.deb` / `_arm64.deb`
+* `eblocker-squid_7.8-1+eblocker1_amd64.deb` / `_arm64.deb`
+* Backports (Unbound `1.26.3-0+deb12u0.eblocker1`): `unbound`,
+  `unbound-anchor`, `unbound-host`, `libunbound8`, `libunbound-dev`,
+  `python3-unbound` for amd64 and arm64
+* Backports (Tor `0.4.9.18-1+deb12u0.eblocker1`, OpenSSH
+  `1:10.6p2-1+deb12u0.eblocker1`): `tor` and the seven OpenSSH packages
+  (`openssh-client`, `openssh-common`, `openssh-server`,
+  `openssh-sftp-server`, `openssh-tests`, `ssh`, `ssh-askpass-gnome`) for
+  amd64 and arm64, plus `tor-geoipdb` (`all`). Debian filenames omit the
+  OpenSSH epoch (`openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb`)
+  while control metadata retains `1:`.
 
 After `prepare` creates the staging draft, the jobs build the assets in
 parallel:
@@ -123,6 +133,12 @@ parallel:
 * `coredns` pins Go 1.27.5 via `actions/setup-go` and builds
   `eblocker-coredns` (CoreDNS 1.15.0) for `amd64` and `arm64` on the host
   (`ARCH=amd64` and `ARCH=arm64`, with `make clean` between runs).
+* `backports` installs QEMU binfmt support for arm64 Docker emulation,
+  builds all 29 Debian Bookworm backport packages with
+  `workflows/backports/build-bookworm-backports.sh --arch all --package all`,
+  verifies them in disposable `debian:bookworm` containers with
+  `workflows/backports/verify-bookworm-backports.sh --arch all`, and uploads
+  only the `.deb` files to the staging draft.
 * `native` is a matrix job that builds `eblocker-network-tools`,
   `eblocker-squid` and the single `Architecture: all` `eblocker-squid-common`
   in a Debian 12 (`debian:bookworm`) container: `amd64` on `ubuntu-latest`
@@ -165,28 +181,36 @@ parallel:
   GitHub release at `GITHUB_SHA` with `--draft --latest=false`. The draft is
   created for both real releases and dry runs. Job outputs are `target_tag`
   (empty for a dry run), `staging_tag` and `publish` (`true`/`false`).
-* `app`, `coredns` and both `native` matrix jobs `needs: prepare` and have
-  `contents: write`. After their existing build/verification steps they upload
-  only their `*.deb` files with `gh release upload "$STAGING_TAG" ...` to the
-  staging draft. Build jobs never upload `SHA256SUMS` or non-`.deb` files.
-* `publish` (`needs: prepare, app, coredns, native`, `contents: write`)
-  downloads the staging `.deb` assets with
+* `app`, `coredns`, `backports` and both `native` matrix jobs `needs: prepare`
+  and have `contents: write`. After their existing build/verification steps
+  they upload only their `*.deb` files with
+  `gh release upload "$STAGING_TAG" ...` to the staging draft. Build jobs
+  never upload `SHA256SUMS` or non-`.deb` files.
+* `publish` (`needs: prepare, app, coredns, backports, native`,
+  `contents: write`) downloads the staging `.deb` assets with
   `gh release download "$STAGING_TAG" --pattern '*.deb' --dir release-assets`,
   rejects non-`.deb` staging assets, and runs
   `workflows/ci/verify-release-assets.sh`. This preserves the strict
-  validation: exactly 12 `.deb` files, exactly one asset for each of the six
-  `_all.deb` packages and for both `_amd64.deb` and `_arm64.deb` variants of
-  `eblocker-coredns`, `eblocker-network-tools` and `eblocker-squid`, no
-  duplicate package/architecture pairs, canonical filename/control match and
-  no unexpected files. GitHub normalizes `~` to `.` in release asset names, so
-  the script restores the canonical `eblocker-lists_3.1.0~daily+..._all.deb`
-  filename before applying the canonical check (the same alias mapping used
-  by the APT sync). It then writes a fresh `SHA256SUMS` and prints it to the
-  job log. The publish job writes the asset/version/SHA-256 table and the
-  target/dry-run status to `GITHUB_STEP_SUMMARY`.
+  validation: exactly **41** `.deb` files: one asset for each of the seven
+  `_all.deb` packages (`eblocker-baseconfig`, `eblocker-certificate-validator`,
+  `eblocker-icapserver`, `eblocker-ui`, `eblocker-lists`,
+  `eblocker-squid-common`, `tor-geoipdb`) and both `_amd64.deb` and
+  `_arm64.deb` variants of the three eBlocker native packages and all 14
+  backport pair packages (`unbound`, `unbound-anchor`, `unbound-host`,
+  `libunbound8`, `libunbound-dev`, `python3-unbound`, `tor`, `openssh-client`,
+  `openssh-common`, `openssh-server`, `openssh-sftp-server`, `openssh-tests`,
+  `ssh`, `ssh-askpass-gnome`), no duplicate package/architecture pairs,
+  canonical filename/control match (epoch omitted from filename, retained in
+  control) and no unexpected files. GitHub normalizes `~` to `.` in release
+  asset names, so the script restores the canonical
+  `eblocker-lists_3.1.0~daily+..._all.deb` filename before applying the
+  canonical check (the same alias mapping used by the APT sync). It then
+  writes a fresh `SHA256SUMS` and prints it to the job log. The publish job
+  writes the asset/version/SHA-256 table and the target/dry-run status to
+  `GITHUB_STEP_SUMMARY`.
 * If `target_tag` is set, `publish` creates or updates that release as before:
   existing `*.deb`/`SHA256SUMS` assets are removed on update, the complete
-  12-package bundle plus `SHA256SUMS` is uploaded, and `--latest` is set
+  41-package bundle plus `SHA256SUMS` is uploaded, and `--latest` is set
   (on update via `gh release edit --latest`, on create via `--latest`). If
   `target_tag` is empty (manual dispatch with empty `release_tag`), it skips
   publication: the dry run still builds all packages, transfers and strictly
@@ -203,7 +227,7 @@ parallel:
   cleanup job fails.
 * GitHub Release assets are stored separately from GitHub Actions artifacts,
   so the exhausted Actions artifact quota (Free plan: 500 MB) no longer
-  affects Verify or Release. The 12 packages (~200 MB) fit comfortably within
+  affects Verify or Release. The 41 packages (~235 MB) fit comfortably within
   the release asset limits, and the temporary staging release is deleted by
   the cleanup job.
 * A rerun attempts a new `GITHUB_RUN_ATTEMPT` and therefore a new staging
@@ -484,7 +508,7 @@ staging releases/tags behind. It does not create or update a target release.
 Release packages use the Maven build timestamp (`4.5.2.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
 an existing release tag it deletes the old `*.deb`/`SHA256SUMS` assets from that
-release and uploads the complete new 12-package release set for both
+release and uploads the complete new 41-package release set for both
 architectures together with `SHA256SUMS`. Each job builds each
 `(package, architecture)` pair once; `eblocker-squid-common` (`all`) is built
 only by the amd64 native job and is not duplicated by the arm64 job. GitHub

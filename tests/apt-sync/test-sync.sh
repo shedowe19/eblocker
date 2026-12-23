@@ -671,37 +671,54 @@ COREDNS_ARM64_FILE="eblocker-coredns_${COREDNS_VERSION}_arm64.deb"
 cp "$COREDNS_SRC" "$MOCK_ROOT/assets/$COREDNS_NAME"
 make_synthetic_deb "eblocker-coredns" "$COREDNS_VERSION" "arm64" "$MOCK_ROOT/assets/$COREDNS_ARM64_FILE"
 COREDNS_ARM64_SHA="$(sha256sum "$MOCK_ROOT/assets/$COREDNS_ARM64_FILE" | awk '{print $1}')"
+OPENSSH_VERSION="1:10.6p2-1+deb12u0.eblocker1"
+OPENSSH_FILEVER="${OPENSSH_VERSION#*:}"
+OPENSSH_AMD64_FILE="openssh-client_${OPENSSH_FILEVER}_amd64.deb"
+OPENSSH_ARM64_FILE="openssh-client_${OPENSSH_FILEVER}_arm64.deb"
+make_synthetic_deb "openssh-client" "$OPENSSH_VERSION" "amd64" "$MOCK_ROOT/assets/$OPENSSH_AMD64_FILE"
+make_synthetic_deb "openssh-client" "$OPENSSH_VERSION" "arm64" "$MOCK_ROOT/assets/$OPENSSH_ARM64_FILE"
+OPENSSH_AMD64_SHA="$(sha256sum "$MOCK_ROOT/assets/$OPENSSH_AMD64_FILE" | awk '{print $1}')"
+OPENSSH_ARM64_SHA="$(sha256sum "$MOCK_ROOT/assets/$OPENSSH_ARM64_FILE" | awk '{print $1}')"
 (
     cd "$MOCK_ROOT/assets"
-    LC_ALL=C sha256sum -- "$UI_NAME" "$LISTS_NAME" "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "eblocker-test-vm.qcow2" > SHA256SUMS
+    LC_ALL=C sha256sum -- "$UI_NAME" "$LISTS_NAME" "$COREDNS_NAME" "$COREDNS_ARM64_FILE" \
+        "$OPENSSH_AMD64_FILE" "$OPENSSH_ARM64_FILE" "eblocker-test-vm.qcow2" > SHA256SUMS
 )
 mkdir -p "$MOCK_ROOT/releases"
 write_mock_release_assets_to "$MOCK_ROOT/releases/v1.1.0.json" "v1.1.0" "0" \
-    "4201:SHA256SUMS" "4202:$UI_NAME" "4203:$LISTS_NAME" "4204:$COREDNS_NAME" "4205:$COREDNS_ARM64_FILE"
+    "4201:SHA256SUMS" "4202:$UI_NAME" "4203:$LISTS_NAME" "4204:$COREDNS_NAME" "4205:$COREDNS_ARM64_FILE" \
+    "4206:$OPENSSH_AMD64_FILE" "4207:$OPENSSH_ARM64_FILE"
 LOG_E="$LOG_DIR/multiarch-mixed.log"
 rc=0
 run_sync "$LOG_E" EBLOCKER_GITHUB_RELEASE=v1.1.0 || rc=$?
 show_log "$LOG_E"
 [[ $rc -eq 0 ]] || fail "(e) mixed multiarch sync failed with exit code $rc"
 assert_contains "$LOG_E" "verified package $COREDNS_ARM64_FILE"
+assert_contains "$LOG_E" "verified package $OPENSSH_AMD64_FILE -> $OPENSSH_AMD64_FILE"
 assert_contains "$LOG_E" "add package eblocker-coredns (arm64)"
 assert_contains "$LOG_E" "replace package eblocker-coredns (amd64)"
+assert_contains "$LOG_E" "add package openssh-client (amd64)"
+assert_contains "$LOG_E" "add package openssh-client (arm64)"
 assert_contains "$LOG_E" "sync complete"
-expected_source_files="$(printf '%s\n' "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "$UI_NAME" "$LISTS_NAME" "SHA256SUMS" | LC_ALL=C sort)"
+expected_source_files="$(printf '%s\n' "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "$UI_NAME" "$LISTS_NAME" "$OPENSSH_AMD64_FILE" "$OPENSSH_ARM64_FILE" "SHA256SUMS" | LC_ALL=C sort)"
 actual_source_files="$(find "$APT_SOURCE" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)"
 [[ "$actual_source_files" == "$expected_source_files" ]] || fail "(e) unexpected SOURCE_DIR contents: $actual_source_files"
 [[ "$(sha256sum "$APT_SOURCE/$COREDNS_NAME" | awk '{print $1}')" == "$COREDNS_SHA" ]] || fail "(e) amd64 coredns content mismatch"
 [[ "$(sha256sum "$APT_SOURCE/$COREDNS_ARM64_FILE" | awk '{print $1}')" == "$COREDNS_ARM64_SHA" ]] || fail "(e) arm64 coredns content mismatch"
+[[ "$(sha256sum "$APT_SOURCE/$OPENSSH_AMD64_FILE" | awk '{print $1}')" == "$OPENSSH_AMD64_SHA" ]] || fail "(e) amd64 openssh content mismatch"
+[[ "$(sha256sum "$APT_SOURCE/$OPENSSH_ARM64_FILE" | awk '{print $1}')" == "$OPENSSH_ARM64_SHA" ]] || fail "(e) arm64 openssh content mismatch"
 (
     cd "$APT_SOURCE"
     sha256sum -c SHA256SUMS >/dev/null
 ) || fail "(e) SOURCE_DIR SHA256SUMS does not verify"
 
-if ! python3 - "$APT_STATE/last-sync.json" "$UI_NAME" "$LISTS_NAME" "$COREDNS_NAME" "$COREDNS_ARM64_FILE" <<'PY'
+if ! python3 - "$APT_STATE/last-sync.json" "$UI_NAME" "$LISTS_NAME" "$COREDNS_NAME" "$COREDNS_ARM64_FILE" \
+    "$OPENSSH_AMD64_FILE" "$OPENSSH_ARM64_FILE" "$OPENSSH_VERSION" <<'PY'
 import json
 import sys
 
-state_path, ui_name, lists_name, coredns_amd64, coredns_arm64 = sys.argv[1:6]
+(state_path, ui_name, lists_name, coredns_amd64, coredns_arm64,
+ openssh_amd64, openssh_arm64, openssh_version) = sys.argv[1:9]
 with open(state_path, encoding="utf-8") as fh:
     state = json.load(fh)
 if state.get("tag") != "v1.1.0":
@@ -709,23 +726,33 @@ if state.get("tag") != "v1.1.0":
 if state.get("schema_version") != 2:
     raise SystemExit(f"unexpected schema_version: {state.get('schema_version')!r}")
 assets = state.get("assets", {})
-expected_assets = {"SHA256SUMS", ui_name, lists_name, coredns_amd64, coredns_arm64}
+expected_assets = {"SHA256SUMS", ui_name, lists_name, coredns_amd64, coredns_arm64,
+                   openssh_amd64, openssh_arm64}
 if set(assets) != expected_assets:
     raise SystemExit(f"unexpected state assets: {sorted(assets)}")
 packages = state.get("packages", {})
-if len(packages) != 4:
+if len(packages) != 6:
     raise SystemExit(f"unexpected package count in state: {len(packages)}")
 arch_by_pkg = {}
 for canonical, entry in packages.items():
     arch_by_pkg[(entry.get("package"), entry.get("architecture"))] = (canonical, entry)
 for key in [("eblocker-ui", "all"), ("eblocker-lists", "all"),
-            ("eblocker-coredns", "amd64"), ("eblocker-coredns", "arm64")]:
+            ("eblocker-coredns", "amd64"), ("eblocker-coredns", "arm64"),
+            ("openssh-client", "amd64"), ("openssh-client", "arm64")]:
     if key not in arch_by_pkg:
         raise SystemExit(f"missing package/arch in state: {key}")
 if arch_by_pkg[("eblocker-coredns", "amd64")][0] != coredns_amd64:
     raise SystemExit("amd64 coredns canonical filename mismatch")
 if arch_by_pkg[("eblocker-coredns", "arm64")][0] != coredns_arm64:
     raise SystemExit("arm64 coredns canonical filename mismatch")
+if arch_by_pkg[("openssh-client", "amd64")][0] != openssh_amd64:
+    raise SystemExit("amd64 openssh canonical filename mismatch")
+if arch_by_pkg[("openssh-client", "arm64")][0] != openssh_arm64:
+    raise SystemExit("arm64 openssh canonical filename mismatch")
+for arch in ("amd64", "arm64"):
+    entry = arch_by_pkg[("openssh-client", arch)][1]
+    if entry.get("version") != openssh_version:
+        raise SystemExit(f"{arch} openssh state version lost epoch: {entry.get('version')!r}")
 print("multiarch sync state OK")
 PY
 then
@@ -737,15 +764,23 @@ assert_multiarch_indexes "$APT_REPO"
 assert_repo_index "$APT_REPO" amd64 \
     "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
     "eblocker-lists|$LISTS_VERSION|all|$LISTS_NAME" \
-    "eblocker-coredns|$COREDNS_VERSION|amd64|$COREDNS_NAME"
+    "eblocker-coredns|$COREDNS_VERSION|amd64|$COREDNS_NAME" \
+    "openssh-client|$OPENSSH_VERSION|amd64|$OPENSSH_AMD64_FILE"
 assert_repo_index "$APT_REPO" arm64 \
     "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
     "eblocker-lists|$LISTS_VERSION|all|$LISTS_NAME" \
-    "eblocker-coredns|$COREDNS_VERSION|arm64|$COREDNS_ARM64_FILE"
+    "eblocker-coredns|$COREDNS_VERSION|arm64|$COREDNS_ARM64_FILE" \
+    "openssh-client|$OPENSSH_VERSION|arm64|$OPENSSH_ARM64_FILE"
 pool_files="$(find "$APT_REPO/pool/main" -maxdepth 1 -type f -name '*.deb' -printf '%f\n' | LC_ALL=C sort | tr '\n' ' ')"
-[[ "$pool_files" == "eblocker-coredns_${COREDNS_VERSION}_amd64.deb eblocker-coredns_${COREDNS_VERSION}_arm64.deb eblocker-lists_${LISTS_VERSION}_all.deb eblocker-ui_${UI_VERSION}_all.deb " ]] \
-    || fail "(e) unexpected pool contents: $pool_files"
-pass "(e) mixed release publishes amd64 and arm64 packages of the same name side by side"
+expected_pool="$(
+    printf '%s\n' "eblocker-coredns_${COREDNS_VERSION}_amd64.deb" \
+        "eblocker-coredns_${COREDNS_VERSION}_arm64.deb" \
+        "eblocker-lists_${LISTS_VERSION}_all.deb" \
+        "eblocker-ui_${UI_VERSION}_all.deb" \
+        "$OPENSSH_AMD64_FILE" "$OPENSSH_ARM64_FILE" | LC_ALL=C sort | tr '\n' ' '
+)"
+[[ "$pool_files" == "$expected_pool" ]] || fail "(e) unexpected pool contents: $pool_files"
+pass "(e) mixed release publishes multiarch and epoch packages side by side"
 
 # ---------------------------------------------------------------------------
 # (f) Daily lists-only release replaces only eblocker-lists_all and keeps both
@@ -773,7 +808,9 @@ assert_contains "$LOG_F" "replace package eblocker-lists (all)"
 assert_contains "$LOG_F" "verified package $NEW_LISTS_ASSET -> $NEW_LISTS_CANONICAL"
 assert_contains "$LOG_F" "keep $COREDNS_NAME"
 assert_contains "$LOG_F" "keep $COREDNS_ARM64_FILE"
-expected_source_files="$(printf '%s\n' "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "$UI_NAME" "$NEW_LISTS_CANONICAL" "SHA256SUMS" | LC_ALL=C sort)"
+assert_contains "$LOG_F" "keep $OPENSSH_AMD64_FILE"
+assert_contains "$LOG_F" "keep $OPENSSH_ARM64_FILE"
+expected_source_files="$(printf '%s\n' "$COREDNS_NAME" "$COREDNS_ARM64_FILE" "$UI_NAME" "$NEW_LISTS_CANONICAL" "$OPENSSH_AMD64_FILE" "$OPENSSH_ARM64_FILE" "SHA256SUMS" | LC_ALL=C sort)"
 actual_source_files="$(find "$APT_SOURCE" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)"
 [[ "$actual_source_files" == "$expected_source_files" ]] || fail "(f) unexpected SOURCE_DIR contents: $actual_source_files"
 [[ ! -e "$APT_SOURCE/$LISTS_NAME" ]] || fail "(f) old eblocker-lists package was not replaced"
@@ -787,11 +824,13 @@ assert_multiarch_indexes "$APT_REPO"
 assert_repo_index "$APT_REPO" amd64 \
     "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
     "eblocker-lists|$NEW_LISTS_VERSION|all|$NEW_LISTS_CANONICAL" \
-    "eblocker-coredns|$COREDNS_VERSION|amd64|$COREDNS_NAME"
+    "eblocker-coredns|$COREDNS_VERSION|amd64|$COREDNS_NAME" \
+    "openssh-client|$OPENSSH_VERSION|amd64|$OPENSSH_AMD64_FILE"
 assert_repo_index "$APT_REPO" arm64 \
     "eblocker-ui|$UI_VERSION|all|$UI_NAME" \
     "eblocker-lists|$NEW_LISTS_VERSION|all|$NEW_LISTS_CANONICAL" \
-    "eblocker-coredns|$COREDNS_VERSION|arm64|$COREDNS_ARM64_FILE"
+    "eblocker-coredns|$COREDNS_VERSION|arm64|$COREDNS_ARM64_FILE" \
+    "openssh-client|$OPENSSH_VERSION|arm64|$OPENSSH_ARM64_FILE"
 REPO_SNAPSHOT_F="$(tree_snapshot "$APT_REPO")"
 SOURCE_SNAPSHOT_F="$(tree_snapshot "$APT_SOURCE")"
 STATE_SNAPSHOT_F="$(tree_snapshot "$APT_STATE")"

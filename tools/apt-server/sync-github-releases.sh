@@ -543,7 +543,9 @@ for canonical, pkg_entry in packages.items():
             or not isinstance(version, str) or not version
             or arch not in ("all", "amd64", "arm64")):
         result(False, f"invalid package metadata for {canonical}")
-    expected_canonical = f"{pkg}_{version}_{arch}.deb"
+    # Debian filenames omit an epoch while control Version keeps it; accept
+    # both representations when revalidating existing sync state.
+    expected_canonical = f"{pkg}_{version.split(':', 1)[1] if ':' in version else version}_{arch}.deb"
     if canonical != expected_canonical:
         result(False, f"canonical package name differs from state metadata: {canonical}")
     if not isinstance(asset_name, str) or asset_name not in expected_by_asset:
@@ -656,11 +658,12 @@ while IFS=$'\t' read -r asset_id name _rest; do
         all|amd64|arm64) ;;
         *) die "unsupported architecture '$ctl_arch' in $name (expected all, amd64 or arm64)" ;;
     esac
-    # The canonical Debian filename uses the control metadata. GitHub release
-    # asset uploads replace '~' in filenames with '.', so accept the asset name
-    # when it equals the canonical name or the '~' -> '.' alias (eblocker-lists
-    # uses 3.1.0~daily+<timestamp>).
-    canonical="${ctl_pkg}_${ctl_ver}_${ctl_arch}.deb"
+    # The canonical Debian filename uses the control metadata without an epoch
+    # (OpenSSH backports use Version 1:10.6p2-... but filename 10.6p2-...).
+    # GitHub release asset uploads replace '~' in filenames with '.', so accept
+    # the asset name when it equals the canonical name or the '~' -> '.' alias
+    # (eblocker-lists uses 3.1.0~daily+<timestamp>).
+    canonical="${ctl_pkg}_${ctl_ver#*:}_${ctl_arch}.deb"
     alias="$(printf '%s' "$canonical" | tr '~' '.')"
     if [[ "$name" != "$canonical" && "$name" != "$alias" ]]; then
         die "package filename/control mismatch for release asset $name: control=$ctl_pkg $ctl_ver $ctl_arch (expected $canonical)"

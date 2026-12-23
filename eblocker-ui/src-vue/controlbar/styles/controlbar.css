@@ -1461,10 +1461,10 @@ body {
     height: 100%;
     overflow: auto;
     padding: 12px;
-    border: 2px solid #e9540d;
+    border: 2px solid var(--eb-accent);
     border-radius: 8px;
-    background: #fff;
-    color: #222;
+    background: var(--eb-bg-surface);
+    color: var(--eb-text-primary);
     font: 14px Arial, sans-serif;
 }
 
@@ -1486,13 +1486,13 @@ body {
 
 .picker-save-security-note {
     margin: 0 0 8px;
-    color: #8a4b00;
+    color: var(--eb-warning-text);
     font-size: 12px;
 }
 
 .picker-save-reported-coverage {
     margin-bottom: 4px;
-    color: #666;
+    color: var(--eb-text-secondary);
     font-size: 12px;
 }
 
@@ -1506,6 +1506,10 @@ body {
     width: 100%;
     margin-top: 3px;
     padding: 4px;
+    border: 1px solid var(--eb-border-strong);
+    border-radius: 4px;
+    background: var(--eb-bg-input);
+    color: var(--eb-text-primary);
 }
 
 .picker-save-status {
@@ -1513,7 +1517,7 @@ body {
 }
 
 .picker-save-status.is-error {
-    color: #b00020;
+    color: var(--eb-error-text);
 }
 
 .picker-save-confirm {

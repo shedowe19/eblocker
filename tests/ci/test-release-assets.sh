@@ -61,7 +61,8 @@ Maintainer: CI test <ci-test@example.invalid>
 Description: synthetic package for release asset validation tests
 EOF
     mkdir -p "$out_dir"
-    dpkg-deb --root-owner-group --build "$workdir" "$out_dir/${pkg}_${version}_${arch}.deb" >/dev/null
+    # Like Debian, omit the epoch from the filename while keeping it in control.
+    dpkg-deb --root-owner-group --build "$workdir" "$out_dir/${pkg}_${version#*:}_${arch}.deb" >/dev/null
     rm -rf "$workdir"
 }
 
@@ -69,17 +70,29 @@ make_release_set() {
     local out_dir="$1"
     local app_version="4.5.2.20261223000000"
     local lists_version="3.1.0~daily+20261222000000"
+    local squid_version="7.8-1+eblocker1"
+    local unbound_version="1.26.3-0+deb12u0.eblocker1"
+    local tor_version="0.4.9.18-1+deb12u0.eblocker1"
+    local openssh_version="1:10.6p2-1+deb12u0.eblocker1"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     for pkg in eblocker-baseconfig eblocker-certificate-validator eblocker-icapserver eblocker-ui; do
         make_deb "$pkg" "$app_version" all "$out_dir"
     done
     make_deb eblocker-lists "$lists_version" all "$out_dir"
-    make_deb eblocker-squid-common 7.2-2 all "$out_dir"
+    make_deb eblocker-squid-common "$squid_version" all "$out_dir"
+    make_deb tor-geoipdb "$tor_version" all "$out_dir"
     for arch in amd64 arm64; do
         make_deb eblocker-coredns 0.9-7 "$arch" "$out_dir"
         make_deb eblocker-network-tools 2.4.5 "$arch" "$out_dir"
-        make_deb eblocker-squid 7.2-2 "$arch" "$out_dir"
+        make_deb eblocker-squid "$squid_version" "$arch" "$out_dir"
+        for pkg in unbound unbound-anchor unbound-host libunbound8 libunbound-dev python3-unbound; do
+            make_deb "$pkg" "$unbound_version" "$arch" "$out_dir"
+        done
+        make_deb tor "$tor_version" "$arch" "$out_dir"
+        for pkg in openssh-client openssh-common openssh-server openssh-sftp-server openssh-tests ssh ssh-askpass-gnome; do
+            make_deb "$pkg" "$openssh_version" "$arch" "$out_dir"
+        done
     done
 
     # Simulate GitHub release asset name normalization: '~' becomes '.' when a
@@ -93,16 +106,18 @@ VALID_DIR="$TMP_ROOT/valid"
 LOG="$TMP_ROOT/verify.log"
 
 make_release_set "$VALID_DIR"
-"$VERIFY_SCRIPT" "$VALID_DIR" >"$LOG" 2>&1 || { cat "$LOG" >&2; fail "valid 12-package set was rejected"; }
+"$VERIFY_SCRIPT" "$VALID_DIR" >"$LOG" 2>&1 || { cat "$LOG" >&2; fail "valid 41-package set was rejected"; }
 [[ -f "$VALID_DIR/eblocker-lists_3.1.0~daily+20261222000000_all.deb" ]] || fail "tilde alias was not restored to canonical filename"
 [[ ! -e "$VALID_DIR/eblocker-lists_3.1.0.daily+20261222000000_all.deb" ]] || fail "normalized alias filename still present"
-[[ "$(wc -l < "$VALID_DIR/SHA256SUMS")" -eq 12 ]] || fail "SHA256SUMS does not contain 12 entries"
+[[ -f "$VALID_DIR/openssh-server_10.6p2-1+deb12u0.eblocker1_amd64.deb" ]] || fail "epoch OpenSSH package filename was not preserved"
+[[ "$(wc -l < "$VALID_DIR/SHA256SUMS")" -eq 41 ]] || fail "SHA256SUMS does not contain 41 entries"
 assert_contains "$VALID_DIR/SHA256SUMS" "eblocker-lists_3.1.0~daily+20261222000000_all.deb"
+assert_contains "$VALID_DIR/SHA256SUMS" "openssh-server_10.6p2-1+deb12u0.eblocker1_arm64.deb"
 (
     cd "$VALID_DIR"
     sha256sum -c SHA256SUMS >/dev/null
-) || fail "SHA256SUMS does not verify the 12 packages"
-pass "valid set (including GitHub tilde alias) is accepted and checksummed"
+) || fail "SHA256SUMS does not verify the 41 packages"
+pass "valid 41-package set (including tilde alias and OpenSSH epoch) is accepted and checksummed"
 
 BAD_DIR="$TMP_ROOT/unexpected"
 cp -a "$VALID_DIR" "$BAD_DIR"
