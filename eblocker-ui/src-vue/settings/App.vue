@@ -74,6 +74,7 @@ import Toolbar from './components/Toolbar.vue';
 import MainView from './components/MainView.vue';
 import ViewChain from './components/ViewChain.vue';
 import DialogHost from './components/DialogHost.vue';
+import HelpCenter from './components/HelpCenter.vue';
 import NotificationHost from './components/NotificationHost.vue';
 import TabContainer from './components/TabContainer.vue';
 import AuthView from './components/pages/AuthView.vue';
@@ -148,7 +149,7 @@ const api = new AdminApiClient(() => security?.getToken());
 security = new AdminSecurityService(api, logger);
 const activeSecurity: AdminSecurityService = security;
 const settings = new SettingsService(api, i18n, logger);
-const consoleService = new ConsoleService(api, i18n, logger);
+const consoleService = new ConsoleService(api, logger);
 const dialogController = new DialogController();
 const dialogService = new DialogService(dialogController);
 const registration = new RegistrationService(api, notifications, logger);
@@ -287,6 +288,7 @@ const pageComponents: Record<string, Component> = {
 };
 
 const navOpen = ref(false);
+const helpOpen = ref(false);
 const idleDialogVisible = ref(false);
 const idleCountdown = ref(IDLE_TIMES.TIMEOUT);
 let idleCountdownTimer: ReturnType<typeof setInterval> | undefined;
@@ -382,6 +384,10 @@ function stopIdle(): void {
     hideIdleDialog();
 }
 
+function openHelp(): void {
+    helpOpen.value = true;
+}
+
 const ctx: SettingsContext = {
     api,
     security: activeSecurity,
@@ -446,6 +452,7 @@ const ctx: SettingsContext = {
     dismissIdleDialog,
     startIdle,
     stopIdle,
+    openHelp,
     goToState(name: string, params?: Record<string, unknown> | unknown): void {
         router.goToState(name, params);
     }
@@ -663,6 +670,7 @@ onBeforeUnmount(() => {
         </template>
 
         <DialogHost />
+        <HelpCenter v-if="helpOpen" :i18n="i18n" @close="helpOpen = false" />
 
         <div v-if="idleDialogVisible" class="settings-dialog-backdrop">
             <div class="settings-dialog settings-idle-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-idle-title">

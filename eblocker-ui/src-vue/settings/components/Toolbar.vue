@@ -17,10 +17,14 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../context';
+import { BRANDING } from '../branding';
 import ThemeSwitcher from '../../shared/components/ThemeSwitcher.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
+const branding = BRANDING;
+const logoAlt = computed(() => `${i18n.t('ADMINCONSOLE.TOOLBAR.EBLOCKER_TEXT_ONLY')} – ${branding.edition}`);
+const editionTitle = computed(() => i18n.t('ADMINCONSOLE.BRANDING.EDITION_TITLE', { edition: branding.edition }));
 const menuOpen = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);
 
@@ -55,7 +59,7 @@ function openDashboard(): void {
 
 function openHelp(): void {
     menuOpen.value = false;
-    ctx.console.goToStaticHelp();
+    ctx.openHelp?.();
 }
 
 function logout(): void {
@@ -79,7 +83,7 @@ onBeforeUnmount(() => {
         <div class="settings-toolbar-inner">
             <div class="settings-toolbar-logo-area">
                 <template v-if="isLargeScreen">
-                    <img class="settings-logo-large" src="/img/eBlocker_4_white.svg" :alt="i18n.t('ADMINCONSOLE.TOOLBAR.EBLOCKER_TEXT_ONLY')">
+                    <img class="settings-logo-large" src="/img/eBlocker_4_white.svg" :alt="logoAlt">
                 </template>
                 <template v-else>
                     <button
@@ -96,15 +100,20 @@ onBeforeUnmount(() => {
                         v-if="isLoggedIn"
                         class="settings-logo-compact settings-logo-mobile"
                         src="/img/eBlocker_icon_white.svg"
-                        :alt="i18n.t('ADMINCONSOLE.TOOLBAR.EBLOCKER_TEXT_ONLY')"
+                        :alt="logoAlt"
                     >
                     <img
                         v-if="!isLoggedIn"
                         class="settings-logo-compact"
                         src="/img/eBlocker_icon_white.svg"
-                        :alt="i18n.t('ADMINCONSOLE.TOOLBAR.EBLOCKER_TEXT_ONLY')"
+                        :alt="logoAlt"
                     >
                 </template>
+                <span
+                    class="settings-edition-badge toolbar-edition-badge"
+                    :title="editionTitle"
+                    :aria-label="editionTitle"
+                >{{ branding.edition }}</span>
             </div>
 
             <div class="settings-toolbar-heading">
