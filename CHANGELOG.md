@@ -88,8 +88,8 @@ No unreleased changes.
   connections on 3132 remain intentionally spliced; unrelated
   certificate-validator CRL retrieval failures and DoH endpoints are separate
   issues documented in the evidence report.
-- **Version, docs and release preparation (commits `ae2a5456`, `54c0cefc`
-  and this release commit):** POMs (root/parent/baseconfig/certificate-validator/
+- **Version, docs and release preparation (commits `ae2a5456`, `54c0cefc`,
+  `545885e0` and this verification commit):** POMs (root/parent/baseconfig/certificate-validator/
   icapserver/ui), `eblocker-ui/package.json` + `package-lock.json`,
   `subprojects/eblocker-lists` dependency `eblocker-icapserver:4.5.1`, current
   version references in docs/scripts/CI/release examples, and
@@ -114,8 +114,21 @@ No unreleased changes.
   CI helper tests: `python3 -m unittest discover -s tests/ci -v` 8 tests OK,
   `bash tests/ci/test-release-assets.sh` 5/5 passed, `python3
   tests/ci/test_summarize_test_reports.py` 8 tests OK; `git diff --check`
-  clean. The local pre-release package build from the final
-  release-preparation commit is recorded in the follow-up verification commit.
+  clean. Local pre-release package build from commit `545885e0` (not
+  published): `workflows/eblocker/build-eblocker-packages.sh` exit 0 (Go tests
+  for `eblocker-tls-forwarder` and `eblocker-quic-proxy` passed) produced
+  `eblocker-baseconfig`, `eblocker-certificate-validator`,
+  `eblocker-icapserver` and `eblocker-ui` **`4.5.1.20261223031703`**;
+  `workflows/lists/build-eblocker-lists-deb.sh` produced `eblocker-lists
+  3.1.0~daily+20261223031728`; unchanged external packages (`network-tools
+  2.4.5`, `coredns 0.9-7`, `squid`/`squid-common 7.2-2`) were verified from
+  the 4.5.0 release (source diff empty and `SHA256SUMS` OK) and added; the
+  12-package set (225,686,868 bytes) plus `SHA256SUMS` passed `sha256sum -c`
+  (12/12 OK) and package content checks (UI 4.5.1 texts/link and IPv6 HTTPS
+  filtering highlight, no old 4.5.0 splash/link; icapserver
+  `Implementation-Version: 4.5.1`, new resolver/scanner classes, and
+  packaged `squid.ssl.template` with active ACL `acl ipv4clients src ipv4`,
+  no active `0.0.0.0/0` ACL rule).
 
 ## [4.5.0] - 2026-12-22
 
