@@ -30,8 +30,10 @@ import org.eblocker.server.icap.transaction.Transaction;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -76,6 +78,23 @@ final class HttpsShieldSupport {
             "^/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
                     + "/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
                     + "/(p\\.js|ips\\.js|mfc|fp|tl)$");
+
+    /**
+     * Page domain to operator-owned first-party asset hosts. Some sites serve their own
+     * scripts from a separate registrable domain (for example github.com loads its modules
+     * from github.githubassets.com). Browsers correctly classify such requests as
+     * {@code Sec-Fetch-Site: cross-site} because the registrable domains differ, so the
+     * generic third-party script blocker would otherwise break the site with a 307 block
+     * response (which also lacks CORS headers and surfaces as a CORS error for modules).
+     * <p>
+     * Keys are page domains and also match their subdomains (for example gist.github.com).
+     * Values are exact asset host names, never suffixes. To support another site's own asset
+     * CDN, add one narrow page-domain to exact-asset-host entry here and cover it with tests;
+     * do not add shared third-party CDNs, trackers or wildcard hosts.
+     */
+    private static final Map<String, Set<String>> FIRST_PARTY_ASSET_HOSTS = Map.of(
+            "github.com", Set.of("github.githubassets.com")
+    );
 
     private HttpsShieldSupport() {
     }
@@ -301,6 +320,93 @@ final class HttpsShieldSupport {
             }
         }
         return true;
+    }
+
+    /**
+     * Narrow exemption for scripts that a page loads from its own first-party asset host
+     * listed in {@link #FIRST_PARTY_ASSET_HOSTS}. Only script requests to an exact HTTPS
+     * asset host are exempt, and the page context must prove the allowed page domain:
+     * a Referer and/or Origin header must be present, every present value must be a valid
+     * HTTPS URL on the mapped page domain (or one of its subdomains), and if both are
+     * present both must match. Missing, malformed, {@code null} or conflicting context
+     * fails closed. The exception only skips the third-party script block; fingerprint
+     * header removal and the HTTPS shield STRICT cookie rule still apply as usual.
+     */
+    static boolean isFirstPartyAssetScriptRequest(TransactionContext context) {
+        if (context == null) {
+            return false;
+        }
+        if (classifyRequest(context) != RequestKind.SCRIPT) {
+            return false;
+        }
+        URI target = parseHttpsUri(safe(context::getUrl));
+        if (target == null) {
+            return false;
+        }
+        Set<String> allowedPageDomains = allowedPageDomainsForAssetHost(lowerHost(target));
+        if (allowedPageDomains.isEmpty()) {
+            return false;
+        }
+        String referrer = trimToNull(safe(context::getReferrer));
+        if (referrer != null && !isMatchingHttpsReferrer(referrer, allowedPageDomains)) {
+            return false;
+        }
+        String origin = trimToNull(safe(context::getOrigin));
+        if (origin != null && !isMatchingHttpsOrigin(origin, allowedPageDomains)) {
+            return false;
+        }
+        return referrer != null || origin != null;
+    }
+
+    private static Set<String> allowedPageDomainsForAssetHost(String assetHost) {
+        Set<String> allowedPageDomains = new HashSet<>();
+        if (assetHost == null) {
+            return allowedPageDomains;
+        }
+        for (Map.Entry<String, Set<String>> entry : FIRST_PARTY_ASSET_HOSTS.entrySet()) {
+            if (entry.getValue().contains(assetHost)) {
+                allowedPageDomains.add(entry.getKey());
+            }
+        }
+        return allowedPageDomains;
+    }
+
+    private static boolean isMatchingHttpsReferrer(String referrer, Set<String> allowedPageDomains) {
+        if ("null".equalsIgnoreCase(referrer)) {
+            return false;
+        }
+        URI referrerUri = parseHttpsUri(referrer);
+        if (referrerUri == null || referrerUri.getRawFragment() != null) {
+            return false;
+        }
+        return isHostOnAllowedPageDomain(lowerHost(referrerUri), allowedPageDomains);
+    }
+
+    private static boolean isMatchingHttpsOrigin(String origin, Set<String> allowedPageDomains) {
+        if ("null".equalsIgnoreCase(origin)) {
+            return false;
+        }
+        URI originUri = parseHttpsUri(origin);
+        if (originUri == null || originUri.getRawQuery() != null || originUri.getRawFragment() != null) {
+            return false;
+        }
+        String path = originUri.getRawPath();
+        if (path != null && !path.isEmpty() && !"/".equals(path)) {
+            return false;
+        }
+        return isHostOnAllowedPageDomain(lowerHost(originUri), allowedPageDomains);
+    }
+
+    private static boolean isHostOnAllowedPageDomain(String host, Set<String> allowedPageDomains) {
+        if (host == null) {
+            return false;
+        }
+        for (String pageDomain : allowedPageDomains) {
+            if (host.equals(pageDomain) || host.endsWith("." + pageDomain)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isTwitchKpsdkRequestKind(RequestKind kind) {

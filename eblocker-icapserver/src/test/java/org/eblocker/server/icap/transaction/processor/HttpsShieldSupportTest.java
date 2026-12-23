@@ -279,6 +279,134 @@ public class HttpsShieldSupportTest {
     }
 
     @Test
+    public void allowsFirstPartyAssetScriptsForGitHubPages() {
+        String asset = "https://github.githubassets.com/assets/foo.js";
+
+        // Real browser request from github.com with full referrer and Origin.
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://github.com/owner/repo", null,
+                        "script", "cross-site", "https://github.com", "*/*")));
+        // Chromium's default cross-origin referrer is origin-only; Origin alone also suffices.
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://github.com/", null,
+                        "script", "cross-site", null, "*/*")));
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, null, null,
+                        "script", "cross-site", "https://github.com", "*/*")));
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://github.com/", null,
+                        "script", "cross-site", "https://github.com", "*/*")));
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://github.com/search?q=js", null,
+                        "script", "cross-site", null, "*/*")));
+        // Subdomains of the allowed page domain are accepted.
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://gist.github.com/user/1", null,
+                        "script", "cross-site", "https://gist.github.com", "*/*")));
+        // Script classification can also come from the .js fallback without Sec-Fetch-Dest.
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://github.com/", null,
+                        null, "cross-site", "https://github.com", "*/*")));
+        // Case and explicit default HTTPS port are normalized like the Twitch exception.
+        assertTrue(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context("https://GITHUB.GITHUBASSETS.COM/assets/foo.js",
+                        "HTTPS://GIST.GITHUB.COM/user/1", null,
+                        "script", "cross-site", "https://github.com:443", "*/*")));
+    }
+
+    @Test
+    public void firstPartyAssetScriptRequestRejectsWrongHostKindAndContext() {
+        String asset = "https://github.githubassets.com/assets/foo.js";
+        String githubReferrer = "https://github.com/";
+        String githubOrigin = "https://github.com";
+
+        // Only script requests qualify.
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, githubReferrer, null, "empty", "cross-site", githubOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, githubReferrer, null, "iframe", "cross-site", githubOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, githubReferrer, null, "document", "cross-site", githubOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context("https://github.githubassets.com/assets/data", githubReferrer, null,
+                        null, "cross-site", githubOrigin, "application/json")));
+
+        // Target host must be exactly github.githubassets.com over HTTPS.
+        for (String target : new String[]{
+                "https://github.githubassets.com.evil.example/assets/foo.js",
+                "https://evil-githubassets.com/assets/foo.js",
+                "https://evilgithubassets.com/assets/foo.js",
+                "https://sub.github.githubassets.com/assets/foo.js",
+                "https://githubassets.com/assets/foo.js",
+                "https://github.githubassets.com:8443/assets/foo.js",
+                "https://github.githubassets.com@evil.example/assets/foo.js",
+                "https://evil.example@github.githubassets.com/assets/foo.js",
+                "http://github.githubassets.com/assets/foo.js",
+                "https://github.githubassets.com./assets/foo.js",
+                "not-a-url"}) {
+            assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                    context(target, githubReferrer, null, "script", "cross-site", githubOrigin, "*/*")),
+                    "should reject target " + target);
+        }
+
+        // Missing or malformed context fails closed.
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(null));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, null, null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "null", null, "script", "cross-site", null, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, null, null, "script", "cross-site", "null", "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "null", null, "script", "cross-site", "null", "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "not-a-url", null, "script", "cross-site", githubOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, githubReferrer, null, "script", "cross-site", "not-a-url", "*/*")));
+
+        // Foreign or spoofed source contexts must match github.com or a subdomain, over HTTPS.
+        for (String source : new String[]{
+                "https://evil.example/",
+                "https://github.com.evil.example/",
+                "https://evilgithub.com/",
+                "https://notgithub.com/",
+                "https://github.com@evil.example/",
+                "https://evil.example@github.com/",
+                "https://github.com:8443/",
+                "http://github.com/",
+                "https://github.com/?x=1#fragment"}) {
+            assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                    context(asset, source, null, "script", "cross-site", null, "*/*")),
+                    "should reject referrer " + source);
+            assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                    context(asset, null, null, "script", "cross-site", source, "*/*")),
+                    "should reject origin " + source);
+        }
+
+        // Origin must be a bare HTTPS origin, no path/query/fragment.
+        for (String origin : new String[]{
+                "https://github.com/other",
+                "https://github.com/?x=1",
+                "https://github.com/#fragment",
+                "https://github.com.evil.example",
+                "https://evil.example"}) {
+            assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                    context(asset, githubReferrer, null, "script", "cross-site", origin, "*/*")),
+                    "should reject origin " + origin);
+        }
+
+        // If both headers are present, both must match the allowed page domain.
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, githubReferrer, null, "script", "cross-site", "https://evil.example", "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://evil.example/", null, "script", "cross-site", githubOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, "https://github.com.evil.example/", null, "script", "cross-site", githubOrigin, "*/*")));
+        assertFalse(HttpsShieldSupport.isFirstPartyAssetScriptRequest(
+                context(asset, githubReferrer, null, "script", "cross-site", "https://evilgithub.com", "*/*")));
+    }
+
+    @Test
     public void recognizesFingerprintHeadersCaseInsensitively() {
         assertTrue(HttpsShieldSupport.isFingerprintHeader("Sec-CH-UA"));
         assertTrue(HttpsShieldSupport.isFingerprintHeader("sec-ch-ua-mobile"));

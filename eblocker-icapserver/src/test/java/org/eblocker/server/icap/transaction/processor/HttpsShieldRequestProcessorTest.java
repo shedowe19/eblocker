@@ -519,6 +519,144 @@ public class HttpsShieldRequestProcessorTest {
     }
 
     @Test
+    public void standardAndStrictAllowGitHubFirstPartyAssetScripts() {
+        String url = "https://github.githubassets.com/assets/foo.js";
+        for (HttpsShieldMode mode : new HttpsShieldMode[]{ HttpsShieldMode.STANDARD, HttpsShieldMode.STRICT }) {
+            when(featureService.getHttpsShieldMode()).thenReturn(mode);
+
+            // Real browser request: cross-site module script with Referer and Origin.
+            Transaction fullContext = transaction(request(url), url, "script", "cross-site",
+                    "https://github.com/owner/repo", "https://github.com", "*/*", null);
+            assertTrue(processor.process(fullContext), "should allow GitHub asset in " + mode);
+            verify(fullContext, never()).block();
+
+            // Origin-only referrer (Chromium default for cross-origin requests).
+            Transaction originOnlyReferrer = transaction(request(url), url, "script", "cross-site",
+                    "https://github.com/", null, "*/*", null);
+            assertTrue(processor.process(originOnlyReferrer), "should allow origin-only referrer in " + mode);
+            verify(originOnlyReferrer, never()).block();
+
+            // Origin header without Referer.
+            Transaction originOnly = transaction(request(url), url, "script", "cross-site",
+                    null, "https://github.com", "*/*", null);
+            assertTrue(processor.process(originOnly), "should allow Origin-only context in " + mode);
+            verify(originOnly, never()).block();
+
+            // GitHub subdomains such as gist.github.com are allowed page domains.
+            Transaction subdomain = transaction(request(url), url, "script", "cross-site",
+                    "https://gist.github.com/user/repo", "https://gist.github.com", "*/*", null);
+            assertTrue(processor.process(subdomain), "should allow gist.github.com in " + mode);
+            verify(subdomain, never()).block();
+        }
+    }
+
+    @Test
+    public void allowedGitHubAssetScriptDoesNotProduceBlockResponse() {
+        when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STANDARD);
+        String url = "https://github.githubassets.com/assets/foo.js";
+        FullHttpRequest request = request(url);
+        request.headers().set("Sec-Fetch-Dest", "script");
+        request.headers().set("Sec-Fetch-Site", "cross-site");
+        request.headers().set("Referer", "https://github.com/owner/repo");
+        request.headers().set("Origin", "https://github.com");
+        StubTransaction tx = new StubTransaction(request, null);
+
+        assertTrue(processor.process(tx));
+        assertFalse(tx.isResponse());
+        assertNull(tx.getResponse());
+    }
+
+    @Test
+    public void strictAllowsGitHubAssetScriptButStillRemovesCookiesAndFingerprintHeaders() {
+        when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
+        String url = "https://github.githubassets.com/assets/foo.js";
+        FullHttpRequest request = request(url);
+        request.headers().set("Cookie", "session=1");
+        request.headers().set("Sec-CH-UA", "v1");
+        Transaction tx = transaction(request, url, "script", "cross-site",
+                "https://github.com/owner/repo", "https://github.com", "*/*", null);
+
+        assertTrue(processor.process(tx));
+
+        verify(tx, never()).block();
+        assertNull(request.headers().get("Cookie"));
+        assertNull(request.headers().get("Sec-CH-UA"));
+        verify(tx).setHeadersChanged(true);
+    }
+
+    @Test
+    public void githubAssetScriptExceptionIsNarrow() {
+        when(featureService.getHttpsShieldMode()).thenReturn(HttpsShieldMode.STRICT);
+        String url = "https://github.githubassets.com/assets/foo.js";
+        String githubReferrer = "https://github.com/owner/repo";
+        String githubOrigin = "https://github.com";
+
+        // Real third-party scripts remain blocked even inside the GitHub page context.
+        String trackerUrl = "https://tracker.net/lib.js";
+        Transaction otherScript = transaction(request(trackerUrl), trackerUrl, "script", "cross-site",
+                githubReferrer, githubOrigin, "*/*", null);
+        assertFalse(processor.process(otherScript));
+        verify(otherScript).block();
+
+        // Target host spoofing, suffix tricks, userinfo/ports and plain HTTP remain blocked.
+        for (String target : new String[]{
+                "https://github.githubassets.com.evil.example/assets/foo.js",
+                "https://evil-githubassets.com/assets/foo.js",
+                "https://sub.github.githubassets.com/assets/foo.js",
+                "https://github.githubassets.com@evil.example/assets/foo.js",
+                "https://evil.example@github.githubassets.com/assets/foo.js",
+                "https://github.githubassets.com:8443/assets/foo.js",
+                "http://github.githubassets.com/assets/foo.js"}) {
+            Transaction tx = transaction(request(target), target, "script", "cross-site",
+                    githubReferrer, githubOrigin, "*/*", null);
+            assertFalse(processor.process(tx), "should block target " + target);
+            verify(tx).block();
+        }
+
+        // Source spoofing and foreign/mismatched Referer/Origin remain blocked.
+        for (String source : new String[]{
+                "https://evil.example/",
+                "https://github.com.evil.example/",
+                "https://evilgithub.com/",
+                "http://github.com/",
+                "null"}) {
+            Transaction badReferrer = transaction(request(url), url, "script", "cross-site",
+                    source, githubOrigin, "*/*", null);
+            assertFalse(processor.process(badReferrer), "should block referrer " + source);
+            verify(badReferrer).block();
+
+            Transaction badOrigin = transaction(request(url), url, "script", "cross-site",
+                    githubReferrer, source, "*/*", null);
+            assertFalse(processor.process(badOrigin), "should block origin " + source);
+            verify(badOrigin).block();
+        }
+
+        // Missing or 'null' context cannot unlock the exception.
+        Transaction missingContext = transaction(request(url), url, "script", "cross-site",
+                null, null, "*/*", null);
+        assertFalse(processor.process(missingContext));
+        verify(missingContext).block();
+
+        Transaction nullOrigin = transaction(request(url), url, "script", "cross-site",
+                githubReferrer, "null", "*/*", null);
+        assertFalse(processor.process(nullOrigin));
+        verify(nullOrigin).block();
+
+        Transaction mismatched = transaction(request(url), url, "script", "cross-site",
+                githubReferrer, "https://evil.example", "*/*", null);
+        assertFalse(processor.process(mismatched));
+        verify(mismatched).block();
+
+        // Non-script destinations on the GitHub asset host stay blocked in STRICT.
+        for (String dest : new String[]{ "empty", "iframe", "frame" }) {
+            Transaction tx = transaction(request(url), url, dest, "cross-site",
+                    githubReferrer, githubOrigin, "*/*", null);
+            assertFalse(processor.process(tx), "should block dest " + dest);
+            verify(tx).block();
+        }
+    }
+
+    @Test
     public void responseTransactionsAreIgnored() {
         FullHttpRequest request = request("https://tracker.net/lib.js");
         Transaction tx = transaction(request, "https://tracker.net/lib.js", "script", "cross-site", null, null, null, null);
