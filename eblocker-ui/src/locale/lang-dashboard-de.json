@@ -178,6 +178,11 @@
                 "REFRESH": "Aktualisieren",
                 "RESET": "Zurücksetzen"
             },
+            "ARIA": {
+                "CLEAR_SEARCH": "Suche löschen",
+                "SELECT_ACTION": "Aktion auswählen",
+                "SELECT_DOMAIN": "{{domain}} auswählen"
+            },
             "LEGEND": {
                 "BLOCK": "Alle Anfragen wurden blockiert.",
                 "FILTER": "Einige Anfragen wurden vom Pattern Blocker blockiert.",
@@ -192,6 +197,17 @@
             "RECORDING": {
                 "DISABLED": "Nicht aufzeichnen",
                 "ENABLED": "Aufzeichnen (letzte 24 Std.)"
+            },
+            "SELECTION": {
+                "COUNT": "{{numberOfDomains}} Domain(s) ausgewählt"
+            },
+            "STATUS_FILTER": {
+                "ALL": "Alle",
+                "ALLOWED": "Erlaubt",
+                "BLOCKED": "Blockiert",
+                "EMPTY": "Keine Domains für diesen Filter",
+                "LABEL": "Status",
+                "PARTIAL": "Teilweise blockiert"
             },
             "TITLE": "Personal Device Firewall",
             "TOOLTIP": "Von diesem Gerät aufgerufene Domains prüfen und ggf. blockieren/freigeben"

@@ -27,6 +27,9 @@ const props = defineProps<{ cardId: string }>();
 const ctx = inject(dashboardContextKey)!;
 const t = ctx.i18n.t;
 
+type StatusFilter = 'all' | 'allowed' | 'partial' | 'blocked';
+type DomainStatus = Exclude<StatusFilter, 'all'>;
+
 const recordedDomains = ref<RecordedDomainEntry[]>([]);
 const device = ref<DashboardDevice>({});
 const patternFiltered = ref<Record<string, boolean>>({});
@@ -35,13 +38,80 @@ const customDomainFilter = ref<CustomDomainFilter>(ctx.customDomainFilter.emptyF
 const selectedAction = ref('block');
 const searchProps = ['domain'];
 const searchTerm = ref('');
+const statusFilter = ref<StatusFilter>('all');
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 let unsubSelected: (() => void) | undefined;
 let unsubUpdated: (() => void) | undefined;
 let unsubCustomFilter: (() => void) | undefined;
 
-const recordedDomainsFiltered = computed(() => ebFilter(recordedDomains.value, searchTerm.value, searchProps));
-const anyDomainSelected = computed(() => recordedDomains.value.some((entry) => entry.selected === true));
+function getDomainStatus(entry: RecordedDomainEntry): DomainStatus {
+    if (entry.blocked) {
+        return 'blocked';
+    }
+    if (entry.patternFiltered) {
+        return 'partial';
+    }
+    return 'allowed';
+}
+
+function getStatusLabel(entry: RecordedDomainEntry): string {
+    const status = getDomainStatus(entry);
+    if (status === 'blocked') {
+        return t('DEVICE_FIREWALL.CARD.LEGEND.BLOCK');
+    }
+    if (status === 'partial') {
+        return t('DEVICE_FIREWALL.CARD.LEGEND.FILTER');
+    }
+    return t('DEVICE_FIREWALL.CARD.LEGEND.PASS');
+}
+
+const statusCounts = computed(() => {
+    const counts: Record<DomainStatus, number> = { allowed: 0, partial: 0, blocked: 0 };
+    recordedDomains.value.forEach((entry) => {
+        counts[getDomainStatus(entry)]++;
+    });
+    return counts;
+});
+
+const statusFilterOptions = computed(() => [
+    {
+        value: 'all' as StatusFilter,
+        label: t('DEVICE_FIREWALL.CARD.STATUS_FILTER.ALL'),
+        icon: '/img/icons/ic_list_black.svg',
+        iconClass: 'firewall-status-icon-all',
+        count: recordedDomains.value.length
+    },
+    {
+        value: 'allowed' as StatusFilter,
+        label: t('DEVICE_FIREWALL.CARD.STATUS_FILTER.ALLOWED'),
+        icon: '/img/icons/ic_check_black.svg',
+        iconClass: 'content-ok',
+        count: statusCounts.value.allowed
+    },
+    {
+        value: 'partial' as StatusFilter,
+        label: t('DEVICE_FIREWALL.CARD.STATUS_FILTER.PARTIAL'),
+        icon: '/img/icons/icons8-filter.svg',
+        iconClass: 'orange',
+        count: statusCounts.value.partial
+    },
+    {
+        value: 'blocked' as StatusFilter,
+        label: t('DEVICE_FIREWALL.CARD.STATUS_FILTER.BLOCKED'),
+        icon: '/img/icons/ic_block_black.svg',
+        iconClass: 'content-error',
+        count: statusCounts.value.blocked
+    }
+]);
+
+const recordedDomainsFiltered = computed(() => {
+    const searchFiltered = ebFilter(recordedDomains.value, searchTerm.value, searchProps);
+    if (statusFilter.value === 'all') {
+        return searchFiltered;
+    }
+    return searchFiltered.filter((entry) => getDomainStatus(entry) === statusFilter.value);
+});
+const selectedDomainCount = computed(() => recordedDomains.value.filter((entry) => entry.selected === true).length);
 
 function processRecordedDomains(): void {
     recordedDomains.value = recordedDomains.value.map((entry) => {
@@ -65,6 +135,7 @@ function processRecordedDomains(): void {
     recordedDomains.value = sorted;
     patternFiltered.value = {};
     searchTerm.value = '';
+    statusFilter.value = 'all';
 }
 
 async function loadCustomDomainFilter(): Promise<CustomDomainFilter | undefined> {
@@ -168,8 +239,11 @@ function appendDomains(list: string[], domains: string[]): string[] {
 }
 
 async function applyChanges(): Promise<void> {
-    const selectedDomains = recordedDomainsFiltered.value.filter((entry) => entry.selected === true);
+    const selectedDomains = recordedDomains.value.filter((entry) => entry.selected === true);
     const domains = selectedDomains.map((entry) => entry.domain);
+    if (domains.length === 0) {
+        return;
+    }
     let toastKey = 'DEVICE_FIREWALL.CARD.MESSAGE.';
     if (selectedAction.value === 'block') {
         const list = (customDomainFilter.value.blacklistedDomains || []).slice();
@@ -271,18 +345,40 @@ onBeforeUnmount(() => {
                 </div>
 
                 <template v-if="recordedDomains.length > 0">
+                    <fieldset class="firewall-status-filter">
+                        <legend class="firewall-status-filter-label">{{ t('DEVICE_FIREWALL.CARD.STATUS_FILTER.LABEL') }}</legend>
+                        <div class="firewall-status-options">
+                            <label
+                                v-for="option in statusFilterOptions"
+                                :key="option.value"
+                                class="firewall-status-option"
+                                :class="{ active: statusFilter === option.value }"
+                            >
+                                <input
+                                    v-model="statusFilter"
+                                    class="visually-hidden"
+                                    type="radio"
+                                    name="firewall-status-filter"
+                                    :value="option.value"
+                                >
+                                <img :class="option.iconClass" :src="option.icon" alt="" aria-hidden="true">
+                                <span class="firewall-status-option-label">{{ option.label }}&nbsp;<span class="firewall-status-option-count">({{ option.count }})</span></span>
+                            </label>
+                        </div>
+                    </fieldset>
                     <FilterInput
                         v-model="searchTerm"
                         :placeholder="t('SHARED.FILTER.LABEL')"
                         icon-path="/img/icons/ic_search_black.svg"
                         :aria-label="t('SHARED.FILTER.LABEL')"
+                        :clear-aria-label="t('DEVICE_FIREWALL.CARD.ARIA.CLEAR_SEARCH')"
                     />
                     <div class="recorded-domain-list">
                         <div v-for="entry in recordedDomainsFiltered" :key="entry.domain" class="recorded-domain-row">
                             <input
                                 v-model="entry.selected"
                                 type="checkbox"
-                                aria-label="Select entry"
+                                :aria-label="t('DEVICE_FIREWALL.CARD.ARIA.SELECT_DOMAIN', { domain: entry.domain })"
                             >
                             <span
                                 class="truncate domain-name"
@@ -294,36 +390,50 @@ onBeforeUnmount(() => {
                                 v-if="!entry.blocked && !entry.patternFiltered"
                                 class="content-ok"
                                 src="/img/icons/ic_check_black.svg"
-                                alt=""
-                                aria-hidden="true"
+                                :alt="getStatusLabel(entry)"
+                                :title="getStatusLabel(entry)"
                             >
                             <img
                                 v-else-if="!entry.blocked && entry.patternFiltered"
                                 class="orange"
                                 src="/img/icons/icons8-filter.svg"
-                                alt=""
-                                aria-hidden="true"
+                                :alt="getStatusLabel(entry)"
+                                :title="getStatusLabel(entry)"
                             >
                             <img
                                 v-else
                                 class="content-error"
                                 src="/img/icons/ic_block_black.svg"
-                                alt=""
-                                aria-hidden="true"
+                                :alt="getStatusLabel(entry)"
+                                :title="getStatusLabel(entry)"
                             >
                         </div>
+                        <div
+                            v-if="recordedDomainsFiltered.length === 0"
+                            class="recorded-domain-empty"
+                            role="status"
+                        >{{ t('DEVICE_FIREWALL.CARD.STATUS_FILTER.EMPTY') }}</div>
                     </div>
                     <div class="firewall-actions">
-                        <select v-model="selectedAction" class="dashboard-select" aria-label="Select action">
+                        <select
+                            v-model="selectedAction"
+                            class="dashboard-select"
+                            :aria-label="t('DEVICE_FIREWALL.CARD.ARIA.SELECT_ACTION')"
+                        >
                             <option value="allow">{{ t('DEVICE_FIREWALL.CARD.ACTION.ALLOW') }}</option>
                             <option value="block">{{ t('DEVICE_FIREWALL.CARD.ACTION.BLOCK') }}</option>
                         </select>
                         <button
                             type="button"
                             class="eb-button eb-button-flat"
-                            :disabled="!anyDomainSelected"
+                            :disabled="selectedDomainCount === 0"
                             @click="applyChanges"
                         >{{ t('DEVICE_FIREWALL.CARD.ACTION.APPLY') }}</button>
+                        <span
+                            v-if="selectedDomainCount > 0"
+                            class="firewall-selection-summary"
+                            aria-live="polite"
+                        >{{ t('DEVICE_FIREWALL.CARD.SELECTION.COUNT', { numberOfDomains: selectedDomainCount }) }}</span>
                     </div>
                 </template>
 

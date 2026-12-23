@@ -178,6 +178,11 @@
                 "REFRESH" : "Refresh",
                 "RESET" : "Reset"
             },
+            "ARIA" : {
+                "CLEAR_SEARCH" : "Clear search",
+                "SELECT_ACTION" : "Select action",
+                "SELECT_DOMAIN" : "Select {{domain}}"
+            },
             "LEGEND" : {
                 "BLOCK" : "All requests were blocked.",
                 "FILTER" : "Some requests were blocked by the pattern blocker.",
@@ -192,6 +197,17 @@
             "RECORDING" : {
                 "DISABLED" : "Not recording",
                 "ENABLED" : "Recording (last 24h)"
+            },
+            "SELECTION" : {
+                "COUNT" : "{{numberOfDomains}} domain(s) selected"
+            },
+            "STATUS_FILTER" : {
+                "ALL" : "All",
+                "ALLOWED" : "Allowed",
+                "BLOCKED" : "Blocked",
+                "EMPTY" : "No domains for this filter",
+                "LABEL" : "Status",
+                "PARTIAL" : "Partially blocked"
             },
             "TITLE" : "Personal Device Firewall",
             "TOOLTIP" : "Check, block or allow domains requested by this device"
