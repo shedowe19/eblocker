@@ -19,6 +19,7 @@ package org.eblocker.server.icap.transaction.processor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Singleton;
+import org.eblocker.server.common.service.HttpsShieldVirusTotalKeyResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,9 +29,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -41,7 +39,9 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Optional VirusTotal API v3 hash lookup for download protection.
@@ -53,24 +53,25 @@ import java.util.function.Function;
  * timeout and parsing failures fail open as UNAVAILABLE so downloads are not
  * blocked when VirusTotal cannot be reached.
  * <p>
- * API key resolution order: system property
- * {@code eblocker.httpsShield.virustotal.apiKey}, environment variable
- * {@code EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_API_KEY}, then the key file from
- * property {@code eblocker.httpsShield.virustotal.keyFile}, environment
- * variable {@code EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_KEY_FILE} or the default
- * {@code /opt/eblocker-icap/keys/virustotal.key} (trimmed; missing or empty
- * disables the scanner). The key is never logged.
+ * API key resolution order: the key stored through the admin UI (resolved
+ * dynamically, so changes apply without restarting icapd), then system
+ * property {@code eblocker.httpsShield.virustotal.apiKey}, environment
+ * variable {@code EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_API_KEY}, then the key
+ * file from property {@code eblocker.httpsShield.virustotal.keyFile},
+ * environment variable {@code EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_KEY_FILE} or
+ * the default {@code /opt/eblocker-icap/keys/virustotal.key} (trimmed;
+ * missing or empty disables the scanner). The key is never logged.
  */
 @Singleton
 public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
 
     private static final Logger log = LoggerFactory.getLogger(HttpsShieldVirusTotalScanner.class);
 
-    static final String API_KEY_PROPERTY = "eblocker.httpsShield.virustotal.apiKey";
-    static final String API_KEY_ENV = "EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_API_KEY";
-    static final String KEY_FILE_PROPERTY = "eblocker.httpsShield.virustotal.keyFile";
-    static final String KEY_FILE_ENV = "EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_KEY_FILE";
-    static final String DEFAULT_KEY_FILE = "/opt/eblocker-icap/keys/virustotal.key";
+    static final String API_KEY_PROPERTY = HttpsShieldVirusTotalKeyResolver.API_KEY_PROPERTY;
+    static final String API_KEY_ENV = HttpsShieldVirusTotalKeyResolver.API_KEY_ENV;
+    static final String KEY_FILE_PROPERTY = HttpsShieldVirusTotalKeyResolver.KEY_FILE_PROPERTY;
+    static final String KEY_FILE_ENV = HttpsShieldVirusTotalKeyResolver.KEY_FILE_ENV;
+    static final String DEFAULT_KEY_FILE = HttpsShieldVirusTotalKeyResolver.DEFAULT_KEY_FILE;
     static final String ENDPOINT_PROPERTY = "eblocker.httpsShield.virustotal.endpoint";
     static final String ENDPOINT_ENV = "EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_ENDPOINT";
     static final String DEFAULT_ENDPOINT = "https://www.virustotal.com/api/v3/files/";
@@ -88,7 +89,8 @@ public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
     private static final long RATE_LIMIT_WINDOW_MS = Duration.ofMinutes(1).toMillis();
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private final String apiKey;
+    private final Supplier<String> uiApiKeySupplier;
+    private final String fallbackApiKey;
     private final String endpoint;
     private final Duration timeout;
     private final int maxRequestsPerMinute;
@@ -96,9 +98,19 @@ public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
     private final HttpTransport transport;
     private final Map<String, CacheEntry> cache = new LinkedHashMap<>(64, 0.75f, true);
     private final ArrayDeque<Long> requestTimes = new ArrayDeque<>();
+    private String lastUsedApiKey;
 
     public HttpsShieldVirusTotalScanner() {
-        this(resolveApiKey(System::getProperty, System::getenv),
+        this(() -> null);
+    }
+
+    /**
+     * Creates a scanner that resolves the UI key dynamically through the supplied supplier and
+     * falls back to the property/environment/key-file chain resolved at construction time.
+     */
+    public HttpsShieldVirusTotalScanner(Supplier<String> uiApiKeySupplier) {
+        this(uiApiKeySupplier,
+                HttpsShieldVirusTotalKeyResolver.system(),
                 resolveEndpoint(System::getProperty, System::getenv),
                 Duration.ofMillis(resolveTimeoutMs(System::getProperty, System::getenv)),
                 resolveMaxRequestsPerMinute(System::getProperty, System::getenv),
@@ -106,9 +118,15 @@ public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
                 null);
     }
 
-    HttpsShieldVirusTotalScanner(String apiKey, String endpoint, Duration timeout,
+    HttpsShieldVirusTotalScanner(Supplier<String> uiApiKeySupplier,
+                                 HttpsShieldVirusTotalKeyResolver keyResolver,
+                                 String endpoint, Duration timeout,
                                  int maxRequestsPerMinute, Clock clock, HttpTransport transport) {
-        this.apiKey = trimToNull(apiKey);
+        this.uiApiKeySupplier = uiApiKeySupplier;
+        HttpsShieldVirusTotalKeyResolver resolver = keyResolver != null
+                ? keyResolver
+                : HttpsShieldVirusTotalKeyResolver.system();
+        this.fallbackApiKey = resolver.resolve(null).getApiKey();
         this.endpoint = normalizeEndpoint(endpoint);
         this.timeout = timeout != null && !timeout.isZero() && !timeout.isNegative()
                 ? timeout
@@ -117,7 +135,24 @@ public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
         this.clock = clock != null ? clock : Clock.systemUTC();
         this.transport = transport != null
                 ? transport
-                : (this.apiKey != null ? new JavaHttpTransport(this.timeout) : null);
+                : (uiApiKeySupplier != null || this.fallbackApiKey != null
+                        ? new JavaHttpTransport(this.timeout)
+                        : null);
+    }
+
+    HttpsShieldVirusTotalScanner(String apiKey, String endpoint, Duration timeout,
+                                 int maxRequestsPerMinute, Clock clock, HttpTransport transport) {
+        this.uiApiKeySupplier = null;
+        this.fallbackApiKey = trimToNull(apiKey);
+        this.endpoint = normalizeEndpoint(endpoint);
+        this.timeout = timeout != null && !timeout.isZero() && !timeout.isNegative()
+                ? timeout
+                : Duration.ofMillis(DEFAULT_TIMEOUT_MS);
+        this.maxRequestsPerMinute = Math.max(0, maxRequestsPerMinute);
+        this.clock = clock != null ? clock : Clock.systemUTC();
+        this.transport = transport != null
+                ? transport
+                : (this.fallbackApiKey != null ? new JavaHttpTransport(this.timeout) : null);
     }
 
     static HttpsShieldVirusTotalScanner disabled() {
@@ -128,17 +163,25 @@ public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
 
     @Override
     public ScanResult scan(byte[] content) {
-        if (content == null || apiKey == null || transport == null) {
+        if (content == null) {
+            return ScanResult.UNAVAILABLE;
+        }
+        String apiKey = currentApiKey();
+        if (apiKey == null || transport == null) {
             return ScanResult.UNAVAILABLE;
         }
         try {
-            return lookupHash(sha256Hex(content));
+            return lookupHash(sha256Hex(content), apiKey);
         } catch (RuntimeException e) {
             return ScanResult.UNAVAILABLE;
         }
     }
 
     ScanResult lookupHash(String sha256) {
+        return lookupHash(sha256, currentApiKey());
+    }
+
+    private ScanResult lookupHash(String sha256, String apiKey) {
         if (apiKey == null || transport == null || sha256 == null) {
             return ScanResult.UNAVAILABLE;
         }
@@ -187,6 +230,27 @@ public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
         }
         log.debug("VirusTotal lookup unavailable (HTTP {})", response.status());
         return ScanResult.UNAVAILABLE;
+    }
+
+    private String currentApiKey() {
+        String uiApiKey = null;
+        if (uiApiKeySupplier != null) {
+            try {
+                uiApiKey = trimToNull(uiApiKeySupplier.get());
+            } catch (RuntimeException e) {
+                log.debug("VirusTotal UI API key lookup failed ({})", e.getClass().getSimpleName());
+            }
+        }
+        String apiKey = uiApiKey != null ? uiApiKey : fallbackApiKey;
+        synchronized (this) {
+            if (!Objects.equals(lastUsedApiKey, apiKey)) {
+                // Results are key-independent, but invalidating on a key change gives the new key
+                // a clean cache and makes rotations/deletions immediately observable.
+                cache.clear();
+                lastUsedApiKey = apiKey;
+            }
+        }
+        return apiKey;
     }
 
     private synchronized ScanResult cacheGet(String hash, long now) {
@@ -258,29 +322,9 @@ public class HttpsShieldVirusTotalScanner implements HttpsShieldMalwareScanner {
 
     static String resolveApiKey(Function<String, String> propertyLookup,
                                 Function<String, String> envLookup) {
-        String direct = trimToNull(propertyLookup.apply(API_KEY_PROPERTY));
-        if (direct == null) {
-            direct = trimToNull(envLookup.apply(API_KEY_ENV));
-        }
-        if (direct != null) {
-            return direct;
-        }
-        String keyFile = trimToNull(propertyLookup.apply(KEY_FILE_PROPERTY));
-        if (keyFile == null) {
-            keyFile = trimToNull(envLookup.apply(KEY_FILE_ENV));
-        }
-        if (keyFile == null) {
-            keyFile = DEFAULT_KEY_FILE;
-        }
-        try {
-            Path path = Paths.get(keyFile);
-            if (!Files.isRegularFile(path)) {
-                return null;
-            }
-            return trimToNull(Files.readString(path, StandardCharsets.UTF_8));
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
+        return new HttpsShieldVirusTotalKeyResolver(propertyLookup, envLookup)
+                .resolve(null)
+                .getApiKey();
     }
 
     static String resolveEndpoint(Function<String, String> propertyLookup,

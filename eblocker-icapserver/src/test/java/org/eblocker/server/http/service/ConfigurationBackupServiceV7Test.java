@@ -174,7 +174,7 @@ class ConfigurationBackupServiceV7Test {
             }
 
             @Override
-            public BlockersBackupProvider createBlockersBackupProvider() {
+            public BlockersBackupProvider createBlockersBackupProvider(CryptoService cryptoService) {
                 return Mockito.mock(BlockersBackupProvider.class);
             }
 

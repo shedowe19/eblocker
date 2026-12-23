@@ -23,16 +23,24 @@ import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Timeout;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -46,6 +54,9 @@ public class FeatureServiceTest {
 
     @Mock
     private DataSource dataSource;
+
+    @TempDir
+    Path tempDir;
 
     @Test
     @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
@@ -209,6 +220,69 @@ public class FeatureServiceTest {
         verify(dataSource).setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode.STRICT);
         assertEquals(HttpsShieldDownloadProtectionMode.STRICT, featureServiceSubscriber.getHttpsShieldDownloadProtectionMode());
         assertEquals(HttpsShieldDownloadProtectionMode.STRICT, featureServicePublisher.getHttpsShieldDownloadProtectionMode());
+    }
+
+    @Test
+    @Timeout(value = 5000, unit = TimeUnit.MILLISECONDS)
+    public void test_httpsShieldVirusTotalApiKeyReloadsOnSaveAndDelete() throws InterruptedException {
+        AtomicReference<String> storedKey = new AtomicReference<>();
+        when(dataSource.getHttpsShieldVirusTotalApiKey()).thenAnswer(invocation -> storedKey.get());
+        doAnswer(invocation -> {
+            storedKey.set(invocation.getArgument(0));
+            return null;
+        }).when(dataSource).setHttpsShieldVirusTotalApiKey(anyString());
+        doAnswer(invocation -> {
+            storedKey.set(null);
+            return null;
+        }).when(dataSource).deleteHttpsShieldVirusTotalApiKey();
+
+        FeatureServiceSubscriber featureServiceSubscriber = new FeatureServiceSubscriber(dataSource, pubSubService, executorService);
+        FeatureServicePublisher featureServicePublisher = new FeatureServicePublisher(dataSource, pubSubService);
+        Thread.sleep(100);
+        assertNull(featureServiceSubscriber.getHttpsShieldVirusTotalApiKey());
+
+        featureServicePublisher.setHttpsShieldVirusTotalApiKey("  synthetic-ui-vt-key-123456  ");
+        Thread.sleep(100);
+
+        verify(dataSource).setHttpsShieldVirusTotalApiKey("synthetic-ui-vt-key-123456");
+        assertEquals("synthetic-ui-vt-key-123456", featureServicePublisher.getHttpsShieldVirusTotalApiKey());
+        assertEquals("synthetic-ui-vt-key-123456", featureServiceSubscriber.getHttpsShieldVirusTotalApiKey());
+
+        featureServicePublisher.deleteHttpsShieldVirusTotalApiKey();
+        Thread.sleep(100);
+
+        verify(dataSource).deleteHttpsShieldVirusTotalApiKey();
+        assertNull(featureServicePublisher.getHttpsShieldVirusTotalApiKey());
+        assertNull(featureServiceSubscriber.getHttpsShieldVirusTotalApiKey());
+    }
+
+    @Test
+    public void test_httpsShieldVirusTotalKeyStatusReportsSourceWithoutExposingKey() {
+        AtomicReference<String> storedKey = new AtomicReference<>();
+        when(dataSource.getHttpsShieldVirusTotalApiKey()).thenAnswer(invocation -> storedKey.get());
+        HttpsShieldVirusTotalKeyResolver propertyResolver = new HttpsShieldVirusTotalKeyResolver(
+                key -> HttpsShieldVirusTotalKeyResolver.API_KEY_PROPERTY.equals(key)
+                        ? "synthetic-property-key-123456" : null,
+                key -> "synthetic-env-key-123456");
+        FeatureServicePublisher publisher = new FeatureServicePublisher(dataSource, pubSubService, propertyResolver);
+
+        Map<String, Object> fallbackStatus = publisher.getHttpsShieldVirusTotalKeyStatus();
+        assertEquals(Map.of("configured", true, "source", "SYSTEM_PROPERTY"), fallbackStatus);
+        assertFalse(fallbackStatus.toString().contains("synthetic-property-key-123456"));
+
+        storedKey.set("synthetic-ui-key-123456");
+        Map<String, Object> uiStatus = publisher.getHttpsShieldVirusTotalKeyStatus();
+        assertEquals(Map.of("configured", true, "source", "UI"), uiStatus);
+        assertFalse(uiStatus.toString().contains("synthetic-ui-key-123456"));
+
+        storedKey.set("   ");
+        HttpsShieldVirusTotalKeyResolver noneResolver = new HttpsShieldVirusTotalKeyResolver(
+                key -> HttpsShieldVirusTotalKeyResolver.KEY_FILE_PROPERTY.equals(key)
+                        ? tempDir.resolve("missing.key").toString() : null,
+                key -> null);
+        FeatureServicePublisher nonePublisher = new FeatureServicePublisher(dataSource, pubSubService, noneResolver);
+        Map<String, Object> noneStatus = nonePublisher.getHttpsShieldVirusTotalKeyStatus();
+        assertEquals(Map.of("configured", false, "source", "NONE"), noneStatus);
     }
 
 }

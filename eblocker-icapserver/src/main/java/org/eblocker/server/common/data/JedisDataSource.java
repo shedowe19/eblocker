@@ -87,6 +87,7 @@ public class JedisDataSource implements DataSource {
     static final String KEY_HTTPS_SHIELD_MODE = "https_shield_mode";
     static final String KEY_HTTPS_SHIELD_MEDIA_ADBLOCK_ENABLED = "https_shield_media_adblock_enabled";
     static final String KEY_HTTPS_SHIELD_DOWNLOAD_PROTECTION_MODE = "https_shield_download_protection_mode";
+    static final String KEY_HTTPS_SHIELD_VIRUSTOTAL_API_KEY = "https_shield_virustotal_api_key";
     private static final String VALUE_FALSE = "false";
     private static final String VALUE_TRUE = "true";
     private static final String KEY_MESSAGE_SHOW_INFO = "messageShowInfo";
@@ -1254,6 +1255,36 @@ public class JedisDataSource implements DataSource {
         try (Jedis jedis = pool.getResource()) {
             jedis.set(KEY_HTTPS_SHIELD_DOWNLOAD_PROTECTION_MODE,
                     (mode != null ? mode : HttpsShieldDownloadProtectionMode.OFF).name());
+        }
+    }
+
+    @Override
+    public String getHttpsShieldVirusTotalApiKey() {
+        try (Jedis jedis = pool.getResource()) {
+            String apiKey = jedis.get(KEY_HTTPS_SHIELD_VIRUSTOTAL_API_KEY);
+            if (apiKey == null) {
+                return null;
+            }
+            String trimmed = apiKey.trim();
+            return trimmed.isEmpty() ? null : trimmed;
+        }
+    }
+
+    @Override
+    public void setHttpsShieldVirusTotalApiKey(String apiKey) {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            deleteHttpsShieldVirusTotalApiKey();
+            return;
+        }
+        try (Jedis jedis = pool.getResource()) {
+            jedis.set(KEY_HTTPS_SHIELD_VIRUSTOTAL_API_KEY, apiKey.trim());
+        }
+    }
+
+    @Override
+    public void deleteHttpsShieldVirusTotalApiKey() {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.del(KEY_HTTPS_SHIELD_VIRUSTOTAL_API_KEY);
         }
     }
 

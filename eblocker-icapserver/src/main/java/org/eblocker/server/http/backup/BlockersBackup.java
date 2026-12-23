@@ -16,12 +16,15 @@
  */
 package org.eblocker.server.http.backup;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import org.eblocker.crypto.json.JsonEncrypt;
 import org.eblocker.server.common.blocker.Blocker;
 import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.CompressionMode;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +40,7 @@ public class BlockersBackup {
     private HttpsShieldMode httpsShieldMode;
     private Boolean httpsShieldMediaAdblockEnabled;
     private HttpsShieldDownloadProtectionMode httpsShieldDownloadProtectionMode;
+    private String httpsShieldVirusTotalApiKey;
 
     public List<Blocker> getBlockers() {
         return blockers;
@@ -116,5 +120,16 @@ public class BlockersBackup {
 
     public void setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode httpsShieldDownloadProtectionMode) {
         this.httpsShieldDownloadProtectionMode = httpsShieldDownloadProtectionMode;
+    }
+
+    @Nullable
+    @JsonProperty
+    @JsonEncrypt
+    public String getHttpsShieldVirusTotalApiKey() {
+        return httpsShieldVirusTotalApiKey;
+    }
+
+    public void setHttpsShieldVirusTotalApiKey(@Nullable String httpsShieldVirusTotalApiKey) {
+        this.httpsShieldVirusTotalApiKey = httpsShieldVirusTotalApiKey;
     }
 }

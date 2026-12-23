@@ -165,7 +165,7 @@ public class ConfigurationBackupService {
                         providerFactory.createHttpsKeysBackupProvider(cryptoService),
                         providerFactory.createAppModulesBackupProvider(),
                         providerFactory.createUsersBackupProvider(),
-                        providerFactory.createBlockersBackupProvider(),
+                        providerFactory.createBlockersBackupProvider(cryptoService),
                         providerFactory.createTorConfigBackupProvider(),
                         providerFactory.createOpenVpnServerBackupProvider(cryptoService),
                         providerFactory.createOpenVpnClientBackupProvider(cryptoService),

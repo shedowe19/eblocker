@@ -1777,3 +1777,38 @@ pre.settings-eula-text {
         transition: none;
     }
 }
+
+/* HTTPS shield: VirusTotal API key */
+.settings-https-shield-virustotal-key {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--settings-border);
+}
+
+.settings-https-shield-virustotal-key h5 {
+    margin: 0 0 8px;
+    font-size: 1rem;
+}
+
+.settings-https-shield-virustotal-key-status {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 12px;
+    color: var(--eblocker-font-dark);
+    font-weight: 500;
+}
+
+.settings-https-shield-virustotal-key-form {
+    max-width: 560px;
+}
+
+.settings-https-shield-virustotal-key-help {
+    margin: -6px 0 10px;
+    font-size: 0.86rem;
+}
+
+.settings-https-shield-virustotal-key .settings-inline-actions {
+    margin-top: 10px;
+}

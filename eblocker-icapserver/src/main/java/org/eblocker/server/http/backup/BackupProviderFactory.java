@@ -31,7 +31,7 @@ public interface BackupProviderFactory {
     OpenVpnClientBackupProvider createOpenVpnClientBackupProvider(CryptoService cryptoService);
     RegistrationBackupProvider createRegistrationBackupProvider(CryptoService cryptoService);
     UsersBackupProvider createUsersBackupProvider();
-    BlockersBackupProvider createBlockersBackupProvider();
+    BlockersBackupProvider createBlockersBackupProvider(CryptoService cryptoService);
     DnsBackupProvider createDnsBackupProvider();
     NetworkBackupProvider createNetworkBackupProvider();
 }

@@ -25,6 +25,8 @@ import org.eblocker.server.common.data.HttpsShieldMode;
 import org.eblocker.server.common.pubsub.Channels;
 import org.eblocker.server.common.pubsub.PubSubService;
 
+import java.util.Map;
+
 /**
  * Service class to manage some simple eBlocker feature settings.
  */
@@ -35,10 +37,20 @@ public class FeatureServicePublisher implements FeatureService {
 
     private final PubSubService pubSubService;
 
+    private final HttpsShieldVirusTotalKeyResolver virusTotalKeyResolver;
+
     @Inject
     public FeatureServicePublisher(DataSource dataSource, PubSubService pubSubService) {
+        this(dataSource, pubSubService, HttpsShieldVirusTotalKeyResolver.system());
+    }
+
+    FeatureServicePublisher(DataSource dataSource, PubSubService pubSubService,
+                            HttpsShieldVirusTotalKeyResolver virusTotalKeyResolver) {
         this.dataSource = dataSource;
         this.pubSubService = pubSubService;
+        this.virusTotalKeyResolver = virusTotalKeyResolver != null
+                ? virusTotalKeyResolver
+                : HttpsShieldVirusTotalKeyResolver.system();
     }
 
     @Override
@@ -112,6 +124,37 @@ public class FeatureServicePublisher implements FeatureService {
         dataSource.setHttpsShieldDownloadProtectionMode(
                 mode != null ? mode : HttpsShieldDownloadProtectionMode.OFF);
         triggerReload();
+    }
+
+    @Override
+    public String getHttpsShieldVirusTotalApiKey() {
+        return HttpsShieldVirusTotalKeyResolver.trimToNull(dataSource.getHttpsShieldVirusTotalApiKey());
+    }
+
+    public void setHttpsShieldVirusTotalApiKey(String apiKey) {
+        String normalized = HttpsShieldVirusTotalKeyResolver.trimToNull(apiKey);
+        if (normalized == null) {
+            deleteHttpsShieldVirusTotalApiKey();
+            return;
+        }
+        dataSource.setHttpsShieldVirusTotalApiKey(normalized);
+        triggerReload();
+    }
+
+    public void deleteHttpsShieldVirusTotalApiKey() {
+        dataSource.deleteHttpsShieldVirusTotalApiKey();
+        triggerReload();
+    }
+
+    /**
+     * Returns only the effective configuration status, never the API key itself.
+     */
+    public Map<String, Object> getHttpsShieldVirusTotalKeyStatus() {
+        HttpsShieldVirusTotalKeyResolver.Resolution resolution =
+                virusTotalKeyResolver.resolve(getHttpsShieldVirusTotalApiKey());
+        return Map.of(
+                "configured", resolution.isConfigured(),
+                "source", resolution.getSource().name());
     }
 
     private void triggerReload() {

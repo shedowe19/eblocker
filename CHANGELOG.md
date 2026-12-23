@@ -10,7 +10,26 @@ project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-No unreleased changes.
+- **VirusTotal API key configurable in the eBlocker admin UI:** HTTPS Shield
+  > Download Protection now lets administrators store and remove a VirusTotal
+  API v3 key. The trimmed, validated key (16–128 characters, letters, digits,
+  `.`, `_`, `-`) is persisted in the Redis `DataSource`
+  (`https_shield_virustotal_api_key`) and survives reboots. New admin-console
+  endpoints `GET`/`PUT`/`DELETE /api/adminconsole/https-shield/virustotal-key`
+  return only `{configured, source}` and never the key or key fragments;
+  invalid input yields helpful HTTP 400 responses without echoing the value.
+  `HttpsShieldVirusTotalScanner` resolves the UI key dynamically through the
+  existing `FeatureService` pub/sub reload (no `icapd` restart) with precedence
+  UI > system property > environment variable > key file; deleting the UI key
+  falls back to the existing chain. SHA-256-only lookups, no uploads, fail-open
+  behaviour, rate limiting and the LRU cache remain unchanged (the cache is
+  invalidated when the effective key changes). Configuration backups include the
+  UI key encrypted via the existing v7 `CryptoService`/`@JsonEncrypt` convention
+  and skip it with a warning when no decryption password/`includeKeys` is
+  available. The HTTPS Shield page adds an unpopulated password field, effective
+  status/source display, load/retry and save/remove feedback with confirmation,
+  EN/DE texts and accessible labels; the key is never shown after saving or
+  reloading.
 
 ## [4.5.0] - 2026-12-22
 

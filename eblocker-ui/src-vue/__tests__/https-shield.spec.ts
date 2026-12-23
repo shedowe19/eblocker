@@ -22,10 +22,12 @@ import {
     HTTPS_SHIELD_CONTENT_BLOCKER_PATH,
     HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH,
     HTTPS_SHIELD_MEDIA_ADBLOCK_PATH,
+    HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH,
     HttpsShieldService,
-    normalizeHttpsShieldMode
+    normalizeHttpsShieldMode,
+    normalizeVirusTotalKeyStatus
 } from '../settings/services/httpsShield';
-import { createMockFetch, setLocation, setWindowWidth } from './helpers';
+import { createMockFetch, setLocation, setWindowWidth, type MockRequest } from './helpers';
 import { makeSettingsMock, makeSettingsRoutes, settleSettings, type SettingsRouteOptions } from './settings-helpers';
 
 function makeLogger() {
@@ -194,6 +196,8 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(text).toContain('EICAR-Testmuster');
         expect(text).toContain('domänenfremde HTML-Passwortformulare');
         expect(text).toContain('HTTPS-Unterstützung und eBlocker-Zertifikat');
+        expect(text).toContain('VirusTotal-API-Key');
+        expect(text).toContain('Nicht konfiguriert');
         expect(wrapper!.findAll('.settings-tab').map((tab) => tab.text())).toContain('HTTPS-Schutz');
     });
 
@@ -324,10 +328,206 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(checkedDownloadRadioValue()).toBe('OFF');
     });
 
+    it('shows VirusTotal key status and source without prefilling or displaying any key', async () => {
+        const mock = await start({}, {
+            'GET /api/adminconsole/https-shield/virustotal-key': {
+                body: { configured: true, source: 'KEY_FILE', apiKey: 'backend-must-not-leak-123456' }
+            }
+        });
+
+        const card = wrapper!.find('.settings-https-shield-virustotal-key');
+        expect(card.exists()).toBe(true);
+        expect(card.find('input').attributes('type')).toBe('password');
+        expect((card.find('input').element as HTMLInputElement).value).toBe('');
+        expect(card.find('input').attributes('placeholder')).toBe('Enter API key (never shown)');
+        expect(card.text()).toContain('VirusTotal API key');
+        expect(card.text()).toContain('Configured (source: Key file)');
+        expect(card.text()).toContain('Only hashes are sent; files are never uploaded');
+        expect(card.find('button[type="button"]').exists()).toBe(false);
+        expect(card.html()).not.toContain('backend-must-not-leak-123456');
+        expect(card.text()).not.toContain('backend-must-not-leak-123456');
+        expect(mock.count('GET', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)).toBe(1);
+    });
+
+    it('shows a VirusTotal key load error and retries successfully', async () => {
+        const base = makeSettingsRoutes();
+        let calls = 0;
+        const mock = createMockFetch({
+            ...base,
+            'GET /api/adminconsole/https-shield/virustotal-key': () => {
+                calls += 1;
+                return calls === 1
+                    ? { status: 500, body: 'failed' }
+                    : { body: { configured: true, source: 'UI' } };
+            }
+        }, (request) => {
+            if (request.url.endsWith(HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)) {
+                return { body: { configured: false, source: 'NONE' } };
+            }
+            return { body: {} };
+        });
+        vi.stubGlobal('fetch', mock.fetchFn);
+        setLocation('/settings/#!/https/shield');
+        wrapper = mount(SettingsApp);
+        await settleSettings();
+
+        const card = wrapper!.find('.settings-https-shield-virustotal-key');
+        expect(card.text()).toContain('Could not load VirusTotal API key status.');
+        const retryButton = card.find('button[type="button"]');
+        expect(retryButton.exists()).toBe(true);
+        expect(retryButton.text()).toBe('Try again');
+        expect(calls).toBe(1);
+
+        await retryButton.trigger('click');
+        await settleSettings();
+
+        expect(calls).toBe(2);
+        expect(card.text()).toContain('Configured (source: Admin console)');
+        expect(card.text()).toContain('Remove saved key');
+    });
+
+    it('validates the VirusTotal key on the client before sending it', async () => {
+        const mock = await start();
+        const card = wrapper!.find('.settings-https-shield-virustotal-key');
+        const input = card.find('input');
+        const form = card.find('form');
+
+        await form.trigger('submit');
+        await settleSettings();
+        expect(card.text()).toContain('Please enter a VirusTotal API key.');
+        expect(input.attributes('aria-invalid')).toBe('true');
+        expect(input.attributes('aria-describedby')).toContain('https-shield-virustotal-api-key-error');
+
+        await input.setValue('short-key');
+        await form.trigger('submit');
+        await settleSettings();
+        expect(card.text()).toContain('too short (minimum 16 characters)');
+
+        await input.setValue('synthetic key with spaces 123');
+        await form.trigger('submit');
+        await settleSettings();
+        expect(card.text()).toContain('contains invalid characters');
+
+        await input.setValue('a'.repeat(129));
+        await form.trigger('submit');
+        await settleSettings();
+        expect(card.text()).toContain('too long (maximum 128 characters)');
+        expect(mock.count('PUT', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)).toBe(0);
+    });
+
+    it('saves the trimmed VirusTotal key, clears the password field and hides the key after reload', async () => {
+        const storedKey = 'synthetic-ui-vt-key-123456';
+        const mock = await start({}, {
+            'GET /api/adminconsole/https-shield/virustotal-key': { body: { configured: false, source: 'NONE' } },
+            'PUT /api/adminconsole/https-shield/virustotal-key': (request: MockRequest) => ({
+                body: {
+                    configured: true,
+                    source: 'UI',
+                    apiKey: (request.body as Record<string, unknown>).apiKey
+                }
+            })
+        });
+        const card = wrapper!.find('.settings-https-shield-virustotal-key');
+        const input = card.find('input');
+
+        await input.setValue('  ' + storedKey + '  ');
+        await card.find('form').trigger('submit');
+        await settleSettings();
+
+        const puts = mock.find('PUT', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH);
+        expect(puts).toHaveLength(1);
+        expect(puts[0].body).toEqual({ apiKey: storedKey });
+        expect((input.element as HTMLInputElement).value).toBe('');
+        expect(card.text()).toContain('Configured (source: Admin console)');
+        expect(card.text()).toContain('VirusTotal API key saved.');
+        expect(card.text()).toContain('Remove saved key');
+        expect(card.html()).not.toContain(storedKey);
+        expect(card.text()).not.toContain(storedKey);
+        expect(wrapper!.html()).not.toContain(storedKey);
+
+        wrapper!.unmount();
+        wrapper = undefined;
+        await start({}, {
+            'GET /api/adminconsole/https-shield/virustotal-key': { body: { configured: true, source: 'UI' } }
+        });
+
+        const reloaded = wrapper!.find('.settings-https-shield-virustotal-key');
+        expect((reloaded.find('input').element as HTMLInputElement).value).toBe('');
+        expect(reloaded.text()).toContain('Configured (source: Admin console)');
+        expect(reloaded.html()).not.toContain(storedKey);
+    });
+
+    it('asks for confirmation and removes the saved UI key, showing the fallback source afterwards', async () => {
+        const mock = await start({}, {
+            'GET /api/adminconsole/https-shield/virustotal-key': { body: { configured: true, source: 'UI' } },
+            'DELETE /api/adminconsole/https-shield/virustotal-key': {
+                body: { configured: true, source: 'SYSTEM_PROPERTY' }
+            }
+        });
+        const card = wrapper!.find('.settings-https-shield-virustotal-key');
+        const removeButton = card.find('button[type="button"]');
+        expect(removeButton.exists()).toBe(true);
+
+        await removeButton.trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('.settings-confirm-dialog').exists()).toBe(true);
+        expect(wrapper!.find('.settings-confirm-dialog').text()).toContain('Remove VirusTotal API key?');
+        expect(wrapper!.find('.settings-confirm-dialog').text()).toContain('fallback key');
+
+        await wrapper!.find('.settings-confirm-dialog .eb-button-secondary').trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)).toBe(0);
+        expect(card.text()).toContain('Configured (source: Admin console)');
+
+        await card.find('button[type="button"]').trigger('click');
+        await settleSettings();
+        await wrapper!.find('.settings-confirm-dialog form').trigger('submit');
+        await settleSettings();
+
+        expect(mock.count('DELETE', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)).toBe(1);
+        expect(card.text()).toContain('Configured (source: System property)');
+        expect(card.text()).toContain('VirusTotal API key removed.');
+        expect(card.find('button[type="button"]').exists()).toBe(false);
+    });
+
+    it('shows save and remove errors without leaving inconsistent UI state', async () => {
+        const storedKey = 'synthetic-failing-vt-key-123456';
+        const mock = await start({}, {
+            'GET /api/adminconsole/https-shield/virustotal-key': { body: { configured: true, source: 'UI' } },
+            'PUT /api/adminconsole/https-shield/virustotal-key': { status: 400, body: 'invalid' },
+            'DELETE /api/adminconsole/https-shield/virustotal-key': { status: 500, body: 'failed' }
+        });
+        const card = wrapper!.find('.settings-https-shield-virustotal-key');
+        await card.find('input').setValue(storedKey);
+        await card.find('form').trigger('submit');
+        await settleSettings();
+
+        expect(mock.count('PUT', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)).toBe(1);
+        expect(card.text()).toContain('Could not save the VirusTotal API key.');
+        expect(card.text()).toContain('Configured (source: Admin console)');
+
+        await card.find('button[type="button"]').trigger('click');
+        await settleSettings();
+        await wrapper!.find('.settings-confirm-dialog form').trigger('submit');
+        await settleSettings();
+
+        expect(mock.count('DELETE', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)).toBe(1);
+        expect(card.text()).toContain('Could not remove the VirusTotal API key.');
+        expect(card.text()).toContain('Configured (source: Admin console)');
+        expect(card.find('button[type="button"]').exists()).toBe(true);
+    });
+
     it('normalizes service responses and sends the mode in the documented shape', async () => {
         expect(normalizeHttpsShieldMode('standard')).toBe('STANDARD');
         expect(normalizeHttpsShieldMode('invalid')).toBe('OFF');
         expect(normalizeHttpsShieldMode(undefined)).toBe('OFF');
+        expect(normalizeVirusTotalKeyStatus({ configured: true, source: 'key_file', apiKey: 'ignored-secret' }))
+            .toEqual({ configured: true, source: 'KEY_FILE' });
+        expect(normalizeVirusTotalKeyStatus({ configured: true, source: 'unknown' }))
+            .toEqual({ configured: true, source: 'NONE' });
+        expect(normalizeVirusTotalKeyStatus({ configured: false, source: 'UI' }))
+            .toEqual({ configured: false, source: 'NONE' });
+        expect(normalizeVirusTotalKeyStatus(undefined)).toEqual({ configured: false, source: 'NONE' });
 
         const logger = makeLogger();
         const mock = createMockFetch({
@@ -336,7 +536,16 @@ describe('Settings Vue app - HTTPS shield page', () => {
             'GET /api/adminconsole/https-shield/media-adblock': { body: { enabled: true } },
             'PUT /api/adminconsole/https-shield/media-adblock': (request) => ({ body: request.body }),
             'GET /api/adminconsole/https-shield/download-protection': { body: { mode: 'STRICT' } },
-            'PUT /api/adminconsole/https-shield/download-protection': (request) => ({ body: request.body })
+            'PUT /api/adminconsole/https-shield/download-protection': (request) => ({ body: request.body }),
+            'GET /api/adminconsole/https-shield/virustotal-key': {
+                body: { configured: true, source: 'UI', apiKey: 'must-not-be-returned' }
+            },
+            'PUT /api/adminconsole/https-shield/virustotal-key': (request) => ({
+                body: { configured: true, source: 'UI', apiKey: (request.body as Record<string, unknown>).apiKey }
+            }),
+            'DELETE /api/adminconsole/https-shield/virustotal-key': {
+                body: { configured: false, source: 'NONE' }
+            }
         });
         const api = new AdminApiClient(() => 'jwt', mock.fetchFn);
         const service = new HttpsShieldService(api, logger);
@@ -351,6 +560,18 @@ describe('Settings Vue app - HTTPS shield page', () => {
         expect(await service.setDownloadProtectionMode('STANDARD')).toBe('STANDARD');
         expect(mock.find('PUT', HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH)[0].body).toEqual({ mode: 'STANDARD' });
 
+        const keyStatus = await service.getVirusTotalKeyStatus();
+        expect(keyStatus).toEqual({ configured: true, source: 'UI' });
+        expect(Object.keys(keyStatus)).toEqual(['configured', 'source']);
+        expect(JSON.stringify(keyStatus)).not.toContain('must-not-be-returned');
+        const savedStatus = await service.setVirusTotalKey('synthetic-service-vt-key-123456');
+        expect(savedStatus).toEqual({ configured: true, source: 'UI' });
+        expect(JSON.stringify(savedStatus)).not.toContain('synthetic-service-vt-key-123456');
+        expect(mock.find('PUT', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)[0].body)
+            .toEqual({ apiKey: 'synthetic-service-vt-key-123456' });
+        expect(await service.deleteVirusTotalKey()).toEqual({ configured: false, source: 'NONE' });
+        expect(mock.count('DELETE', HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)).toBe(1);
+
         const failingMock = createMockFetch({}, { status: 500, body: 'failed' });
         const failingService = new HttpsShieldService(new AdminApiClient(() => 'jwt', failingMock.fetchFn), logger);
         await expect(failingService.getContentBlockerMode()).rejects.toBeInstanceOf(Error);
@@ -359,6 +580,9 @@ describe('Settings Vue app - HTTPS shield page', () => {
         await expect(failingService.setMediaAdblockEnabled(true)).rejects.toBeInstanceOf(Error);
         await expect(failingService.getDownloadProtectionMode()).rejects.toBeInstanceOf(Error);
         await expect(failingService.setDownloadProtectionMode('OFF')).rejects.toBeInstanceOf(Error);
+        await expect(failingService.getVirusTotalKeyStatus()).rejects.toBeInstanceOf(Error);
+        await expect(failingService.setVirusTotalKey('synthetic-failing-key-123456')).rejects.toBeInstanceOf(Error);
+        await expect(failingService.deleteVirusTotalKey()).rejects.toBeInstanceOf(Error);
         expect(logger.error).toHaveBeenCalled();
     });
 });

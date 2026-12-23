@@ -24,6 +24,21 @@ export type HttpsShieldMode = (typeof HTTPS_SHIELD_MODES)[number];
 export const HTTPS_SHIELD_CONTENT_BLOCKER_PATH = '/api/adminconsole/https-shield/content-blocker';
 export const HTTPS_SHIELD_MEDIA_ADBLOCK_PATH = '/api/adminconsole/https-shield/media-adblock';
 export const HTTPS_SHIELD_DOWNLOAD_PROTECTION_PATH = '/api/adminconsole/https-shield/download-protection';
+export const HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH = '/api/adminconsole/https-shield/virustotal-key';
+
+export const HTTPS_SHIELD_VIRUSTOTAL_KEY_SOURCES = [
+    'UI',
+    'SYSTEM_PROPERTY',
+    'ENVIRONMENT',
+    'KEY_FILE',
+    'NONE'
+] as const;
+export type HttpsShieldVirusTotalKeySource = (typeof HTTPS_SHIELD_VIRUSTOTAL_KEY_SOURCES)[number];
+
+export interface HttpsShieldVirusTotalKeyStatus {
+    configured: boolean;
+    source: HttpsShieldVirusTotalKeySource;
+}
 
 export function normalizeHttpsShieldMode(value: unknown): HttpsShieldMode {
     if (typeof value === 'string') {
@@ -33,6 +48,25 @@ export function normalizeHttpsShieldMode(value: unknown): HttpsShieldMode {
         }
     }
     return 'OFF';
+}
+
+export function normalizeVirusTotalKeySource(value: unknown): HttpsShieldVirusTotalKeySource {
+    if (typeof value === 'string') {
+        const upper = value.trim().toUpperCase();
+        if ((HTTPS_SHIELD_VIRUSTOTAL_KEY_SOURCES as readonly string[]).includes(upper)) {
+            return upper as HttpsShieldVirusTotalKeySource;
+        }
+    }
+    return 'NONE';
+}
+
+export function normalizeVirusTotalKeyStatus(value: unknown): HttpsShieldVirusTotalKeyStatus {
+    const data = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
+    const configured = data.configured === true;
+    return {
+        configured,
+        source: configured ? normalizeVirusTotalKeySource(data.source) : 'NONE'
+    };
 }
 
 export class HttpsShieldService {
@@ -105,6 +139,33 @@ export class HttpsShieldService {
             })
             .catch((error) => {
                 this.logger.error('Error saving HTTPS shield download protection mode', error);
+                throw error;
+            });
+    }
+
+    getVirusTotalKeyStatus(): Promise<HttpsShieldVirusTotalKeyStatus> {
+        return this.api.get<Record<string, unknown>>(HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)
+            .then((response) => normalizeVirusTotalKeyStatus(response.data))
+            .catch((error) => {
+                this.logger.error('Error loading HTTPS shield VirusTotal API key status', error);
+                throw error;
+            });
+    }
+
+    setVirusTotalKey(apiKey: string): Promise<HttpsShieldVirusTotalKeyStatus> {
+        return this.api.put<Record<string, unknown>>(HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH, { apiKey })
+            .then((response) => normalizeVirusTotalKeyStatus(response.data))
+            .catch((error) => {
+                this.logger.error('Error saving HTTPS shield VirusTotal API key', error);
+                throw error;
+            });
+    }
+
+    deleteVirusTotalKey(): Promise<HttpsShieldVirusTotalKeyStatus> {
+        return this.api.delete<Record<string, unknown>>(HTTPS_SHIELD_VIRUSTOTAL_KEY_PATH)
+            .then((response) => normalizeVirusTotalKeyStatus(response.data))
+            .catch((error) => {
+                this.logger.error('Error removing HTTPS shield VirusTotal API key', error);
                 throw error;
             });
     }

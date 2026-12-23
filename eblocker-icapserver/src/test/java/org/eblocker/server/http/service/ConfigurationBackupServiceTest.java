@@ -161,7 +161,8 @@ public class ConfigurationBackupServiceTest {
             }
 
             @Override
-            public BlockersBackupProvider createBlockersBackupProvider() {
+            public BlockersBackupProvider createBlockersBackupProvider(CryptoService cryptoService) {
+                providerCryptoCalls.add(cryptoService);
                 return blockersBP;
             }
 

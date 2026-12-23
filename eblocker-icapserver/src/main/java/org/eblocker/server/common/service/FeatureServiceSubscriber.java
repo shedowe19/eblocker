@@ -55,6 +55,7 @@ public class FeatureServiceSubscriber implements FeatureService {
     private HttpsShieldMode httpsShieldMode = HttpsShieldMode.OFF;
     private boolean httpsShieldMediaAdblockEnabled;
     private HttpsShieldDownloadProtectionMode httpsShieldDownloadProtectionMode = HttpsShieldDownloadProtectionMode.OFF;
+    private volatile String httpsShieldVirusTotalApiKey;
 
     private class FeatureServiceSubscriberRunner implements Runnable {
         @Override
@@ -114,6 +115,8 @@ public class FeatureServiceSubscriber implements FeatureService {
         httpsShieldDownloadProtectionMode = loadedDownloadMode != null
                 ? loadedDownloadMode
                 : HttpsShieldDownloadProtectionMode.OFF;
+        httpsShieldVirusTotalApiKey = HttpsShieldVirusTotalKeyResolver.trimToNull(
+                dataSource.getHttpsShieldVirusTotalApiKey());
 
         // notify listeners
         listeners.forEach(FeatureServiceListener::onReload);
@@ -157,6 +160,11 @@ public class FeatureServiceSubscriber implements FeatureService {
     @Override
     public HttpsShieldDownloadProtectionMode getHttpsShieldDownloadProtectionMode() {
         return httpsShieldDownloadProtectionMode;
+    }
+
+    @Override
+    public String getHttpsShieldVirusTotalApiKey() {
+        return httpsShieldVirusTotalApiKey;
     }
 
     /**

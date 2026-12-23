@@ -33,6 +33,10 @@ import java.util.Map;
 @Singleton
 public class FeatureControllerImpl implements FeatureController {
 
+    static final int VIRUSTOTAL_API_KEY_MIN_LENGTH = 16;
+    static final int VIRUSTOTAL_API_KEY_MAX_LENGTH = 128;
+    private static final String VIRUSTOTAL_API_KEY_CHARACTERS = "letters, digits, '.', '_' and '-'";
+
     private final FeatureServicePublisher featureService;
 
     @Inject
@@ -132,5 +136,66 @@ public class FeatureControllerImpl implements FeatureController {
         }
         featureService.setHttpsShieldDownloadProtectionMode(mode);
         return Map.of("mode", mode.name());
+    }
+
+    @Override
+    public Map<String, Object> getHttpsShieldVirusTotalKey(Request request, Response response) {
+        return featureService.getHttpsShieldVirusTotalKeyStatus();
+    }
+
+    @Override
+    public Map<String, Object> setHttpsShieldVirusTotalKey(Request request, Response response) {
+        Map<?, ?> body;
+        try {
+            body = request.getBodyAs(Map.class);
+        } catch (RuntimeException e) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException(
+                    "request body must be a JSON object with an 'apiKey' field");
+        }
+        if (body == null) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException(
+                    "request body must be a JSON object with an 'apiKey' field");
+        }
+        String apiKey = validateVirusTotalApiKey(body.get("apiKey"));
+        featureService.setHttpsShieldVirusTotalApiKey(apiKey);
+        return featureService.getHttpsShieldVirusTotalKeyStatus();
+    }
+
+    @Override
+    public Map<String, Object> deleteHttpsShieldVirusTotalKey(Request request, Response response) {
+        featureService.deleteHttpsShieldVirusTotalApiKey();
+        return featureService.getHttpsShieldVirusTotalKeyStatus();
+    }
+
+    private static String validateVirusTotalApiKey(Object rawApiKey) {
+        if (!(rawApiKey instanceof String)) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException(
+                    "VirusTotal API key must be provided as string field 'apiKey'");
+        }
+        String apiKey = ((String) rawApiKey).trim();
+        if (apiKey.isEmpty()) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException(
+                    "VirusTotal API key must not be empty");
+        }
+        if (apiKey.length() < VIRUSTOTAL_API_KEY_MIN_LENGTH) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException(
+                    "VirusTotal API key is too short (minimum " + VIRUSTOTAL_API_KEY_MIN_LENGTH + " characters)");
+        }
+        if (apiKey.length() > VIRUSTOTAL_API_KEY_MAX_LENGTH) {
+            throw new org.eblocker.server.http.web.exception.BadRequestException(
+                    "VirusTotal API key is too long (maximum " + VIRUSTOTAL_API_KEY_MAX_LENGTH + " characters)");
+        }
+        for (int i = 0; i < apiKey.length(); i++) {
+            char c = apiKey.charAt(i);
+            boolean allowed = (c >= 'a' && c <= 'z')
+                    || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9')
+                    || c == '.' || c == '_' || c == '-';
+            if (!allowed) {
+                throw new org.eblocker.server.http.web.exception.BadRequestException(
+                        "VirusTotal API key contains invalid characters; allowed are " + VIRUSTOTAL_API_KEY_CHARACTERS);
+            }
+        }
+        return apiKey;
     }
 }

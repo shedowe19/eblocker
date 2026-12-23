@@ -1435,6 +1435,18 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/https-shield/download-protection", featureController)
                 .action("setHttpsShieldDownloadProtection", HttpMethod.PUT)
                 .name("adminconsole.httpsshield.downloadprotection.set.route");
+        server
+                .uri("/api/adminconsole/https-shield/virustotal-key", featureController)
+                .action("getHttpsShieldVirusTotalKey", HttpMethod.GET)
+                .name("adminconsole.httpsshield.virustotal.key.get.route");
+        server
+                .uri("/api/adminconsole/https-shield/virustotal-key", featureController)
+                .action("setHttpsShieldVirusTotalKey", HttpMethod.PUT)
+                .name("adminconsole.httpsshield.virustotal.key.set.route");
+        server
+                .uri("/api/adminconsole/https-shield/virustotal-key", featureController)
+                .action("deleteHttpsShieldVirusTotalKey", HttpMethod.DELETE)
+                .name("adminconsole.httpsshield.virustotal.key.delete.route");
 
         // ** New Adminconsole: System Timezone
         server

@@ -361,6 +361,21 @@ public interface DataSource {
      */
     void setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode mode);
 
+    /**
+     * Returns the VirusTotal API key stored through the admin UI, or null when none is stored.
+     */
+    String getHttpsShieldVirusTotalApiKey();
+
+    /**
+     * Stores the VirusTotal API key set through the admin UI. Blank values remove the stored key.
+     */
+    void setHttpsShieldVirusTotalApiKey(String apiKey);
+
+    /**
+     * Removes the VirusTotal API key stored through the admin UI.
+     */
+    void deleteHttpsShieldVirusTotalApiKey();
+
     boolean getSslRecordErrors();
 
     void setSslRecordErrors(boolean recordSslErrors);

@@ -411,6 +411,7 @@
                 "NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED": "Die OpenVPN-Schlüssel für eBlocker Mobile können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "Die OpenVPN-Schlüssel für Anonymisierung können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "Die Lizenz-Schlüssel können nicht wiederhergestellt werden.",
+                "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "Der VirusTotal-API-Key kann nicht wiederhergestellt werden.",
                 "UPNP_PORT_FORWARDING_FAILURE": "Das Einrichten der Port-Weiterleitung für eBlocker Mobile ist fehlgeschlagen.",
                 "ITEM_NOT_EXPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' konnte nicht gesichert werden.",
                 "ITEM_NOT_IMPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' konnte nicht wiederhergestellt werden."
@@ -2079,11 +2080,54 @@
                         "LABEL": "Strikt",
                         "DESCRIPTION": "Blockiert zusätzlich riskante ausführbare/Installer-/Skript-Downloads und domänenfremde Passwortformulare."
                     }
+                },
+                "VIRUSTOTAL_KEY": {
+                    "TITLE": "VirusTotal-API-Key",
+                    "DESCRIPTION": "Hinterlegt einen VirusTotal-API-v3-Key für die optionale SHA-256-Hash-Abfrage im Download-Schutz. Der Key wird in der eBlocker-Konfiguration gespeichert und danach nie wieder angezeigt. Es werden nur Hashes gesendet; Dateien werden nicht hochgeladen.",
+                    "LABEL": "VirusTotal-API-Key",
+                    "PLACEHOLDER": "API-Key eingeben (wird nie angezeigt)",
+                    "HELP": "16–128 Zeichen: Buchstaben, Ziffern, '.', '_' und '-'. Leerzeichen am Anfang und Ende werden ignoriert.",
+                    "SAVE": "Key speichern",
+                    "SAVING": "Wird gespeichert…",
+                    "REMOVE": "Gespeicherten Key entfernen",
+                    "REMOVING": "Wird entfernt…",
+                    "STATUS": {
+                        "LOADING": "Status des VirusTotal-API-Keys wird geladen…",
+                        "LOAD_ERROR": "Status des VirusTotal-API-Keys konnte nicht geladen werden.",
+                        "RETRY": "Erneut versuchen",
+                        "CONFIGURED_WITH_SOURCE": "Konfiguriert (Quelle: {{source}})",
+                        "NOT_CONFIGURED": "Nicht konfiguriert"
+                    },
+                    "SOURCE": {
+                        "UI": "Admin-Oberfläche",
+                        "SYSTEM_PROPERTY": "Systemeigenschaft",
+                        "ENVIRONMENT": "Umgebungsvariable",
+                        "KEY_FILE": "Schlüsseldatei",
+                        "NONE": "Unbekannt"
+                    },
+                    "CONFIRM": {
+                        "TITLE": "VirusTotal-API-Key entfernen?",
+                        "TEXT": "Der in der Admin-Oberfläche gespeicherte Key wird entfernt. Falls ein Fallback-Key per Systemeigenschaft, Umgebungsvariable oder Schlüsseldatei konfiguriert ist, wird dieser wieder verwendet.",
+                        "OK": "Key entfernen",
+                        "CANCEL": "Abbrechen"
+                    },
+                    "ERROR": {
+                        "REQUIRED": "Bitte einen VirusTotal-API-Key eingeben.",
+                        "TOO_SHORT": "Der VirusTotal-API-Key ist zu kurz (mindestens 16 Zeichen).",
+                        "TOO_LONG": "Der VirusTotal-API-Key ist zu lang (höchstens 128 Zeichen).",
+                        "INVALID_CHARS": "Der VirusTotal-API-Key enthält ungültige Zeichen. Erlaubt sind nur Buchstaben, Ziffern, '.', '_' und '-'.",
+                        "SAVE_FAILED": "Der VirusTotal-API-Key konnte nicht gespeichert werden.",
+                        "REMOVE_FAILED": "Der VirusTotal-API-Key konnte nicht entfernt werden."
+                    }
                 }
             },
             "NOTIFICATION": {
                 "SAVED": "Einstellung für HTTPS-Schutz gespeichert.",
-                "ERROR_SAVE": "Einstellung für HTTPS-Schutz konnte nicht gespeichert werden."
+                "ERROR_SAVE": "Einstellung für HTTPS-Schutz konnte nicht gespeichert werden.",
+                "VIRUSTOTAL_KEY_SAVED": "VirusTotal-API-Key gespeichert.",
+                "VIRUSTOTAL_KEY_REMOVED": "VirusTotal-API-Key entfernt.",
+                "VIRUSTOTAL_KEY_ERROR_SAVE": "Der VirusTotal-API-Key konnte nicht gespeichert werden.",
+                "VIRUSTOTAL_KEY_ERROR_REMOVE": "Der VirusTotal-API-Key konnte nicht entfernt werden."
             }
         },
         "IP_ANON": {

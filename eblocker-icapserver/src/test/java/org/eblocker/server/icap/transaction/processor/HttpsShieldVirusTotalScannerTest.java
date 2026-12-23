@@ -25,6 +25,7 @@ import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.config.Property;
 import org.apache.logging.log4j.core.layout.PatternLayout;
+import org.eblocker.server.common.service.HttpsShieldVirusTotalKeyResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,10 +42,12 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -352,6 +355,129 @@ public class HttpsShieldVirusTotalScannerTest {
         assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN,
                 scanner.scan("three".getBytes(StandardCharsets.UTF_8)));
         assertEquals(3, calls.get());
+    }
+
+    @Test
+    public void uiKeyTakesPrecedenceAndChangesApplyDynamicallyWithoutRestart() throws Exception {
+        Path keyFile = tempDir.resolve("virustotal.key");
+        Files.writeString(keyFile, "file-fallback-key-123456", StandardCharsets.UTF_8);
+        HttpsShieldVirusTotalKeyResolver resolver = new HttpsShieldVirusTotalKeyResolver(
+                mapLookup(Map.of(
+                        HttpsShieldVirusTotalKeyResolver.API_KEY_PROPERTY, "property-fallback-key-123456",
+                        HttpsShieldVirusTotalKeyResolver.KEY_FILE_PROPERTY, keyFile.toString())),
+                mapLookup(Map.of(HttpsShieldVirusTotalKeyResolver.API_KEY_ENV, "env-fallback-key-123456")));
+        AtomicReference<String> uiKey = new AtomicReference<>();
+        List<String> keysUsed = Collections.synchronizedList(new ArrayList<>());
+        HttpsShieldVirusTotalScanner.HttpTransport transport = (uri, key, timeout) -> {
+            keysUsed.add(key);
+            return new HttpsShieldVirusTotalScanner.HttpResult(200,
+                    "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":0}}}}");
+        };
+        HttpsShieldVirusTotalScanner scanner = new HttpsShieldVirusTotalScanner(
+                uiKey::get, resolver, ENDPOINT, TIMEOUT, 10, new MutableClock(0), transport);
+        byte[] content = "dynamic ui key content".getBytes(StandardCharsets.UTF_8);
+
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, scanner.scan(content));
+        assertEquals(List.of("property-fallback-key-123456"), keysUsed);
+
+        uiKey.set("  ui-key-first-1234567890  ");
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, scanner.scan(content));
+        assertEquals(List.of("property-fallback-key-123456", "ui-key-first-1234567890"), keysUsed);
+
+        uiKey.set("ui-key-second-123456789");
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, scanner.scan(content));
+        assertEquals(List.of("property-fallback-key-123456", "ui-key-first-1234567890",
+                "ui-key-second-123456789"), keysUsed);
+
+        uiKey.set("   ");
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, scanner.scan(content));
+        assertEquals(List.of("property-fallback-key-123456", "ui-key-first-1234567890",
+                "ui-key-second-123456789", "property-fallback-key-123456"), keysUsed);
+    }
+
+    @Test
+    public void uiKeyDeletionFallsBackToEnvThenFileAndNoKeyDisablesScanner() throws Exception {
+        Path keyFile = tempDir.resolve("virustotal.key");
+        Files.writeString(keyFile, "file-fallback-key-123456", StandardCharsets.UTF_8);
+        byte[] content = "fallback content".getBytes(StandardCharsets.UTF_8);
+
+        // UI key -> environment key -> fallback when UI key is removed.
+        AtomicReference<String> envUiKey = new AtomicReference<>("ui-env-key-1234567890");
+        List<String> envKeys = new ArrayList<>();
+        HttpsShieldVirusTotalKeyResolver envResolver = new HttpsShieldVirusTotalKeyResolver(
+                mapLookup(Map.of(HttpsShieldVirusTotalKeyResolver.KEY_FILE_PROPERTY, keyFile.toString())),
+                mapLookup(Map.of(HttpsShieldVirusTotalKeyResolver.API_KEY_ENV, "env-fallback-key-123456")));
+        HttpsShieldVirusTotalScanner envScanner = new HttpsShieldVirusTotalScanner(
+                envUiKey::get, envResolver, ENDPOINT, TIMEOUT, 10, new MutableClock(0),
+                (uri, key, timeout) -> {
+                    envKeys.add(key);
+                    return new HttpsShieldVirusTotalScanner.HttpResult(200,
+                            "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":0}}}}");
+                });
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, envScanner.scan(content));
+        envUiKey.set(null);
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, envScanner.scan(content));
+        assertEquals(List.of("ui-env-key-1234567890", "env-fallback-key-123456"), envKeys);
+
+        // No UI key and no env key -> configured key file is used.
+        List<String> fileKeys = new ArrayList<>();
+        HttpsShieldVirusTotalKeyResolver fileResolver = new HttpsShieldVirusTotalKeyResolver(
+                mapLookup(Map.of(HttpsShieldVirusTotalKeyResolver.KEY_FILE_PROPERTY, keyFile.toString())),
+                key -> null);
+        HttpsShieldVirusTotalScanner fileScanner = new HttpsShieldVirusTotalScanner(
+                () -> null, fileResolver, ENDPOINT, TIMEOUT, 10, new MutableClock(0),
+                (uri, key, timeout) -> {
+                    fileKeys.add(key);
+                    return new HttpsShieldVirusTotalScanner.HttpResult(200,
+                            "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":0}}}}");
+                });
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, fileScanner.scan(content));
+        assertEquals(List.of("file-fallback-key-123456"), fileKeys);
+
+        // Missing fallback: scanner is enabled only while a UI key exists and disables again on delete.
+        AtomicReference<String> optionalUiKey = new AtomicReference<>();
+        List<String> optionalKeys = new ArrayList<>();
+        HttpsShieldVirusTotalKeyResolver noFallbackResolver = new HttpsShieldVirusTotalKeyResolver(
+                mapLookup(Map.of(HttpsShieldVirusTotalKeyResolver.KEY_FILE_PROPERTY,
+                        tempDir.resolve("missing.key").toString())),
+                key -> null);
+        HttpsShieldVirusTotalScanner optionalScanner = new HttpsShieldVirusTotalScanner(
+                optionalUiKey::get, noFallbackResolver, ENDPOINT, TIMEOUT, 10, new MutableClock(0),
+                (uri, key, timeout) -> {
+                    optionalKeys.add(key);
+                    return new HttpsShieldVirusTotalScanner.HttpResult(200,
+                            "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":0}}}}");
+                });
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.UNAVAILABLE, optionalScanner.scan(content));
+        optionalUiKey.set("ui-only-key-1234567890");
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN, optionalScanner.scan(content));
+        optionalUiKey.set(null);
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.UNAVAILABLE, optionalScanner.scan(content));
+        assertEquals(List.of("ui-only-key-1234567890"), optionalKeys);
+    }
+
+    @Test
+    public void uiKeySupplierFailureFailsOpenToFallback() throws Exception {
+        Path keyFile = tempDir.resolve("virustotal.key");
+        Files.writeString(keyFile, "file-fallback-key-123456", StandardCharsets.UTF_8);
+        HttpsShieldVirusTotalKeyResolver resolver = new HttpsShieldVirusTotalKeyResolver(
+                mapLookup(Map.of(HttpsShieldVirusTotalKeyResolver.KEY_FILE_PROPERTY, keyFile.toString())),
+                key -> null);
+        List<String> keysUsed = new ArrayList<>();
+        HttpsShieldVirusTotalScanner scanner = new HttpsShieldVirusTotalScanner(
+                () -> {
+                    throw new IllegalStateException("simulated lookup failure");
+                },
+                resolver, ENDPOINT, TIMEOUT, 10, new MutableClock(0),
+                (uri, key, timeout) -> {
+                    keysUsed.add(key);
+                    return new HttpsShieldVirusTotalScanner.HttpResult(200,
+                            "{\"data\":{\"attributes\":{\"last_analysis_stats\":{\"malicious\":0}}}}");
+                });
+
+        assertEquals(HttpsShieldMalwareScanner.ScanResult.CLEAN,
+                scanner.scan("content".getBytes(StandardCharsets.UTF_8)));
+        assertEquals(List.of("file-fallback-key-123456"), keysUsed);
     }
 
     @Test

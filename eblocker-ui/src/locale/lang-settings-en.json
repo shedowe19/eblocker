@@ -411,6 +411,7 @@
                 "NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED": "OpenVPN keys for eBlocker Mobile cannot be restored.",
                 "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "OpenVPN keys for anonymization cannot be restored.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "License keys cannot be restored.",
+                "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "The VirusTotal API key cannot be restored.",
                 "UPNP_PORT_FORWARDING_FAILURE": "Establishing the port forwarding for eBlocker Mobile failed.",
                 "ITEM_NOT_EXPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' could not be saved.",
                 "ITEM_NOT_IMPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' could not be restored."
@@ -2079,11 +2080,54 @@
                         "LABEL" : "Strict",
                         "DESCRIPTION" : "Additionally blocks risky executable/installer/script downloads and cross-domain password forms."
                     }
+                },
+                "VIRUSTOTAL_KEY": {
+                    "TITLE": "VirusTotal API key",
+                    "DESCRIPTION": "Store a VirusTotal API v3 key for the optional SHA-256 hash lookup in download protection. The key is stored in the eBlocker configuration and is never shown again. Only hashes are sent; files are never uploaded.",
+                    "LABEL": "VirusTotal API key",
+                    "PLACEHOLDER": "Enter API key (never shown)",
+                    "HELP": "16–128 characters: letters, digits, '.', '_' and '-'. Leading/trailing whitespace is ignored.",
+                    "SAVE": "Save key",
+                    "SAVING": "Saving…",
+                    "REMOVE": "Remove saved key",
+                    "REMOVING": "Removing…",
+                    "STATUS": {
+                        "LOADING": "Loading VirusTotal API key status…",
+                        "LOAD_ERROR": "Could not load VirusTotal API key status.",
+                        "RETRY": "Try again",
+                        "CONFIGURED_WITH_SOURCE": "Configured (source: {{source}})",
+                        "NOT_CONFIGURED": "Not configured"
+                    },
+                    "SOURCE": {
+                        "UI": "Admin console",
+                        "SYSTEM_PROPERTY": "System property",
+                        "ENVIRONMENT": "Environment variable",
+                        "KEY_FILE": "Key file",
+                        "NONE": "Unknown"
+                    },
+                    "CONFIRM": {
+                        "TITLE": "Remove VirusTotal API key?",
+                        "TEXT": "The key stored in the admin console will be removed. If a fallback key is configured via system property, environment variable or key file, it will be used again.",
+                        "OK": "Remove key",
+                        "CANCEL": "Cancel"
+                    },
+                    "ERROR": {
+                        "REQUIRED": "Please enter a VirusTotal API key.",
+                        "TOO_SHORT": "The VirusTotal API key is too short (minimum 16 characters).",
+                        "TOO_LONG": "The VirusTotal API key is too long (maximum 128 characters).",
+                        "INVALID_CHARS": "The VirusTotal API key contains invalid characters. Use only letters, digits, '.', '_' and '-'.",
+                        "SAVE_FAILED": "Could not save the VirusTotal API key.",
+                        "REMOVE_FAILED": "Could not remove the VirusTotal API key."
+                    }
                 }
             },
             "NOTIFICATION" : {
                 "SAVED" : "HTTPS shield setting saved.",
-                "ERROR_SAVE" : "Could not save HTTPS shield setting."
+                "ERROR_SAVE" : "Could not save HTTPS shield setting.",
+                "VIRUSTOTAL_KEY_SAVED": "VirusTotal API key saved.",
+                "VIRUSTOTAL_KEY_REMOVED": "VirusTotal API key removed.",
+                "VIRUSTOTAL_KEY_ERROR_SAVE": "Could not save the VirusTotal API key.",
+                "VIRUSTOTAL_KEY_ERROR_REMOVE": "Could not remove the VirusTotal API key."
             }
         },
         "IP_ANON" : {

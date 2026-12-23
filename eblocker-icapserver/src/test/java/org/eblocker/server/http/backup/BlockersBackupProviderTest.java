@@ -9,13 +9,14 @@
  *   https://joinup.ec.europa.eu/page/eupl-text-11-12
  *
  * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" basis,
+ * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
  * implied. See the License for the specific language governing
  * permissions and limitations under the License.
  */
 package org.eblocker.server.http.backup;
 
+import org.eblocker.crypto.CryptoService;
 import org.eblocker.server.common.blocker.Blocker;
 import org.eblocker.server.common.blocker.BlockerIdTypeIdCache;
 import org.eblocker.server.common.blocker.BlockerService;
@@ -25,31 +26,47 @@ import org.eblocker.server.common.blocker.Category;
 import org.eblocker.server.common.blocker.TypeId;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.HttpsShieldMode;
+import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.server.common.service.FeatureServicePublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.jar.JarInputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class BlockersBackupProviderTest extends BackupProviderTestBase {
-    private BlockersBackupProvider exportProvider, importProvider;
+    private static final String VIRUSTOTAL_KEY = "synthetic-backup-vt-key-123456";
+
+    private BlockersBackupProvider exportProvider, importProvider, exportProviderNoPassword, importProviderNoPassword;
     private BlockerService exportBlockerService, importBlockerService;
     private FeatureServicePublisher exportFeatureService, importFeatureService;
     private Blocker builtinBlocker, userDefinedBlocker, otherBlocker;
+    private CryptoService cryptoService;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws IOException {
         exportBlockerService = Mockito.mock(BlockerService.class);
         importBlockerService = Mockito.mock(BlockerService.class);
         exportFeatureService = Mockito.mock(FeatureServicePublisher.class);
         importFeatureService = Mockito.mock(FeatureServicePublisher.class);
         BlockerIdTypeIdCache exportIdCache = new BlockerIdTypeIdCache();
         BlockerIdTypeIdCache importIdCache = new BlockerIdTypeIdCache();
-        exportProvider = new BlockersBackupProvider(exportBlockerService, exportIdCache, exportFeatureService);
-        importProvider = new BlockersBackupProvider(importBlockerService, importIdCache, importFeatureService);
+        cryptoService = createCryptoService("top secret!!!");
+        exportProvider = new BlockersBackupProvider(exportBlockerService, exportIdCache, exportFeatureService, cryptoService);
+        importProvider = new BlockersBackupProvider(importBlockerService, importIdCache, importFeatureService, cryptoService);
+        exportProviderNoPassword = new BlockersBackupProvider(
+                exportBlockerService, exportIdCache, exportFeatureService, null);
+        importProviderNoPassword = new BlockersBackupProvider(
+                importBlockerService, importIdCache, importFeatureService, null);
 
         builtinBlocker = new Blocker(0, Map.of("en", "Builtin blocker"), null, BlockerType.DOMAIN, Category.ADS, null, true, null, null, null, null, null, null, true, null);
         userDefinedBlocker = new Blocker(1000, Map.of("en", "User-defined blocker"), null, BlockerType.DOMAIN, Category.ADS, null, false, null, "ads.com", null, null, null, null, true, null);
@@ -88,6 +105,61 @@ public class BlockersBackupProviderTest extends BackupProviderTestBase {
         Mockito.verify(importFeatureService).setHttpsShieldMode(HttpsShieldMode.STRICT);
         Mockito.verify(importFeatureService).setHttpsShieldMediaAdblockEnabled(true);
         Mockito.verify(importFeatureService).setHttpsShieldDownloadProtectionMode(HttpsShieldDownloadProtectionMode.STRICT);
+        Mockito.verify(importFeatureService, Mockito.never()).setHttpsShieldVirusTotalApiKey(Mockito.any());
+    }
+
+    @Test
+    public void virusTotalApiKeyIsEncryptedInBackupAndRestoredWithPassword() throws IOException {
+        Mockito.when(exportFeatureService.getHttpsShieldVirusTotalApiKey()).thenReturn(VIRUSTOTAL_KEY);
+
+        byte[] backup = exportBackup(exportProvider);
+        String entryJson = readEntry(backup, BlockersBackupProvider.BLOCKERS_ENTRY);
+        assertFalse(entryJson.contains(VIRUSTOTAL_KEY), "backup must not contain plaintext API key");
+        assertTrue(entryJson.contains("\"httpsShieldVirusTotalApiKey\""), "backup must include encrypted key field");
+
+        importBackup(backup, importProvider);
+
+        Mockito.verify(importFeatureService).setHttpsShieldVirusTotalApiKey(VIRUSTOTAL_KEY);
+        assertEquals(0, importProvider.getWarnings().size());
+    }
+
+    @Test
+    public void virusTotalApiKeyIsNotRestoredWithoutPasswordAndProducesWarning() throws IOException {
+        Mockito.when(exportFeatureService.getHttpsShieldVirusTotalApiKey()).thenReturn(VIRUSTOTAL_KEY);
+        byte[] backup = exportBackup(exportProvider);
+
+        verifyBackup(backup, importProviderNoPassword);
+        assertEquals(List.of(new BackupWarning(BackupWarning.Id.NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED)),
+                importProviderNoPassword.getWarnings());
+        Mockito.verify(importFeatureService, Mockito.never()).setHttpsShieldVirusTotalApiKey(Mockito.any());
+
+        BlockersBackupProvider freshImportProviderNoPassword = new BlockersBackupProvider(
+                importBlockerService, new BlockerIdTypeIdCache(), importFeatureService, null);
+        importBackup(backup, freshImportProviderNoPassword);
+        assertEquals(List.of(new BackupWarning(BackupWarning.Id.NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED)),
+                freshImportProviderNoPassword.getWarnings());
+        Mockito.verify(importFeatureService, Mockito.never()).setHttpsShieldVirusTotalApiKey(Mockito.any());
+        Mockito.verify(importFeatureService).setHttpsShieldMode(HttpsShieldMode.STRICT);
+    }
+
+    @Test
+    public void backupWithoutVirusTotalKeyDoesNotWritePlaintextOrOverwriteTargetKey() throws IOException {
+        Mockito.when(exportFeatureService.getHttpsShieldVirusTotalApiKey()).thenReturn(VIRUSTOTAL_KEY);
+        byte[] backupWithoutCrypto = exportBackup(exportProviderNoPassword);
+        String entryJson = readEntry(backupWithoutCrypto, BlockersBackupProvider.BLOCKERS_ENTRY);
+        assertFalse(entryJson.contains(VIRUSTOTAL_KEY));
+        assertTrue(entryJson.contains("\"httpsShieldVirusTotalApiKey\":null"));
+
+        importBackup(backupWithoutCrypto, importProvider);
+        Mockito.verify(importFeatureService, Mockito.never()).setHttpsShieldVirusTotalApiKey(Mockito.any());
+        assertEquals(0, importProvider.getWarnings().size());
+    }
+
+    private String readEntry(byte[] backup, String name) throws IOException {
+        try (JarInputStream jarStream = new JarInputStream(new ByteArrayInputStream(backup))) {
+            assertEquals(name, jarStream.getNextJarEntry().getName());
+            return new String(jarStream.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private Blocker blockerWithNameOf(Blocker blocker) {

@@ -144,7 +144,8 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
     @Inject
     public HttpsShieldDownloadProtectionResponseProcessor(FeatureServiceSubscriber featureService, BaseURLs baseURLs) {
         this(featureService, baseURLs, new HttpsShieldClamAvScanner(),
-                new HttpsShieldVirusTotalScanner(), DEFAULT_MAX_SCAN_BYTES);
+                new HttpsShieldVirusTotalScanner(featureService::getHttpsShieldVirusTotalApiKey),
+                DEFAULT_MAX_SCAN_BYTES);
     }
 
     HttpsShieldDownloadProtectionResponseProcessor(FeatureServiceSubscriber featureService,

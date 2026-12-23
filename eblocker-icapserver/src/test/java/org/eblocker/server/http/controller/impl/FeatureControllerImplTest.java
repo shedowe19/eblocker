@@ -25,12 +25,16 @@ import org.eblocker.server.http.web.Response;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -186,5 +190,100 @@ public class FeatureControllerImplTest {
             assertThrows(BadRequestException.class, () -> controller.setHttpsShieldDownloadProtection(request, response));
         }
         verify(featureService, never()).setHttpsShieldDownloadProtectionMode(Mockito.any());
+    }
+
+    @Test
+    public void getHttpsShieldVirusTotalKeyReturnsOnlyStatus() {
+        when(featureService.getHttpsShieldVirusTotalKeyStatus())
+                .thenReturn(Map.of("configured", true, "source", "UI"));
+
+        Map<String, Object> result = controller.getHttpsShieldVirusTotalKey(Mockito.mock(Request.class), response);
+
+        assertEquals(Set.of("configured", "source"), result.keySet());
+        assertEquals(true, result.get("configured"));
+        assertEquals("UI", result.get("source"));
+        verify(featureService, never()).getHttpsShieldVirusTotalApiKey();
+    }
+
+    @Test
+    public void setHttpsShieldVirusTotalKeyTrimsValidKeyAndReturnsOnlyStatus() {
+        String submitted = "  synthetic-ui-vt-key-123456  ";
+        String stored = submitted.trim();
+        when(featureService.getHttpsShieldVirusTotalKeyStatus())
+                .thenReturn(Map.of("configured", true, "source", "UI"));
+        Request request = ControllerTestUtils.createRequest(
+                "{\"apiKey\":\"" + submitted + "\"}", HttpMethod.PUT,
+                "/api/adminconsole/https-shield/virustotal-key");
+
+        Map<String, Object> result = controller.setHttpsShieldVirusTotalKey(request, response);
+
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(featureService).setHttpsShieldVirusTotalApiKey(captor.capture());
+        assertEquals(stored, captor.getValue());
+        assertEquals(Set.of("configured", "source"), result.keySet());
+        assertEquals(true, result.get("configured"));
+        assertEquals("UI", result.get("source"));
+        assertFalse(result.toString().contains(stored));
+        assertFalse(result.values().stream().anyMatch(value -> String.valueOf(value).contains(stored)));
+    }
+
+    @Test
+    public void setHttpsShieldVirusTotalKeyRejectsInvalidValuesWithHelpfulBadRequest() {
+        String tooLong = "a".repeat(FeatureControllerImpl.VIRUSTOTAL_API_KEY_MAX_LENGTH + 1);
+        String secretWithSpace = "synthetic-secret-key with-space";
+        String secretWithNewline = "synthetic-secret-key\nX-Injected: 1";
+        String secretWithUnicode = "synthetic-secret-key-\u00e4\u00f6\u00fc";
+        Map<String, String> bodiesAndExpectedMessages = Map.of(
+                "{}", "apiKey",
+                "{\"apiKey\":null}", "string",
+                "{\"apiKey\":1}", "string",
+                "{\"apiKey\":\"   \"}", "must not be empty",
+                "{\"apiKey\":\"short-key\"}", "too short",
+                "{\"apiKey\":\"" + tooLong + "\"}", "too long",
+                "{\"apiKey\":\"" + secretWithSpace + "\"}", "invalid characters",
+                "{\"apiKey\":\"" + secretWithNewline.replace("\n", "\\n") + "\"}", "invalid characters",
+                "{\"apiKey\":\"" + secretWithUnicode + "\"}", "invalid characters",
+                "{\"apiKey\":\"synthetic-secret-without-closing-brace", "JSON object"
+        );
+
+        for (Map.Entry<String, String> testCase : bodiesAndExpectedMessages.entrySet()) {
+            Request request = ControllerTestUtils.createRequest(
+                    testCase.getKey(), HttpMethod.PUT,
+                    "/api/adminconsole/https-shield/virustotal-key");
+            BadRequestException error = assertThrows(BadRequestException.class,
+                    () -> controller.setHttpsShieldVirusTotalKey(request, response));
+            assertEquals(400, error.getHttpStatus().code());
+            assertTrue(error.getMessage().contains(testCase.getValue()),
+                    "unexpected message: " + error.getMessage());
+            assertFalse(error.getMessage().contains("synthetic-secret"));
+            assertFalse(error.getMessage().contains("short-key"));
+        }
+
+        verify(featureService, never()).setHttpsShieldVirusTotalApiKey(Mockito.any());
+    }
+
+    @Test
+    public void setHttpsShieldVirusTotalKeyAcceptsAllowedPunctuationAndBoundaryLengths() {
+        String minKey = "Abc123._-Abc1234";
+        String maxKey = "a".repeat(FeatureControllerImpl.VIRUSTOTAL_API_KEY_MAX_LENGTH);
+        for (String key : new String[]{ minKey, maxKey }) {
+            Request request = ControllerTestUtils.createRequest(
+                    "{\"apiKey\":\"" + key + "\"}", HttpMethod.PUT,
+                    "/api/adminconsole/https-shield/virustotal-key");
+            controller.setHttpsShieldVirusTotalKey(request, response);
+            verify(featureService).setHttpsShieldVirusTotalApiKey(key);
+        }
+    }
+
+    @Test
+    public void deleteHttpsShieldVirusTotalKeyRemovesKeyAndReturnsStatus() {
+        when(featureService.getHttpsShieldVirusTotalKeyStatus())
+                .thenReturn(Map.of("configured", true, "source", "KEY_FILE"));
+
+        Map<String, Object> result = controller.deleteHttpsShieldVirusTotalKey(
+                Mockito.mock(Request.class), response);
+
+        verify(featureService).deleteHttpsShieldVirusTotalApiKey();
+        assertEquals(Map.of("configured", true, "source", "KEY_FILE"), result);
     }
 }

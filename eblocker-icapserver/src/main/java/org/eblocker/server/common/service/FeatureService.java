@@ -40,4 +40,9 @@ public interface FeatureService {
     boolean getHttpsShieldMediaAdblockEnabled();
 
     HttpsShieldDownloadProtectionMode getHttpsShieldDownloadProtectionMode();
+
+    /**
+     * Returns the VirusTotal API key stored through the admin UI, or null when none is stored.
+     */
+    String getHttpsShieldVirusTotalApiKey();
 }

@@ -278,4 +278,49 @@ public class JedisDataSourceTest {
         Mockito.when(jedis.get(JedisDataSource.KEY_HTTPS_SHIELD_DOWNLOAD_PROTECTION_MODE)).thenReturn("UNKNOWN");
         assertEquals(HttpsShieldDownloadProtectionMode.OFF, dataSource.getHttpsShieldDownloadProtectionMode());
     }
+
+    @Test
+    public void testHttpsShieldVirusTotalApiKeyPersistsAcrossDataSourceInstancesAndIsTrimmed() {
+        String redisKey = JedisDataSource.KEY_HTTPS_SHIELD_VIRUSTOTAL_API_KEY;
+        Map<String, String> store = new HashMap<>();
+        Mockito.when(jedis.set(Mockito.eq(redisKey), Mockito.anyString())).thenAnswer(invocation -> {
+            store.put(invocation.getArgument(0), invocation.getArgument(1));
+            return "OK";
+        });
+        Mockito.when(jedis.get(redisKey)).thenAnswer(invocation -> store.get(redisKey));
+        Mockito.when(jedis.del(redisKey)).thenAnswer(invocation -> store.remove(redisKey) != null ? 1L : 0L);
+
+        dataSource.setHttpsShieldVirusTotalApiKey("  synthetic-persisted-vt-key-123456  ");
+
+        assertEquals("synthetic-persisted-vt-key-123456", store.get(redisKey));
+        assertEquals("synthetic-persisted-vt-key-123456", dataSource.getHttpsShieldVirusTotalApiKey());
+
+        JedisDataSource restartedDataSource = new JedisDataSource(jedisPool, objectMapper);
+        assertEquals("synthetic-persisted-vt-key-123456", restartedDataSource.getHttpsShieldVirusTotalApiKey());
+    }
+
+    @Test
+    public void testHttpsShieldVirusTotalApiKeyDeleteAndBlankValuesRemoveStoredKey() {
+        String redisKey = JedisDataSource.KEY_HTTPS_SHIELD_VIRUSTOTAL_API_KEY;
+        Map<String, String> store = new HashMap<>();
+        store.put(redisKey, "synthetic-existing-vt-key-123456");
+        Mockito.when(jedis.set(Mockito.eq(redisKey), Mockito.anyString())).thenAnswer(invocation -> {
+            store.put(invocation.getArgument(0), invocation.getArgument(1));
+            return "OK";
+        });
+        Mockito.when(jedis.get(redisKey)).thenAnswer(invocation -> store.get(redisKey));
+        Mockito.when(jedis.del(redisKey)).thenAnswer(invocation -> store.remove(redisKey) != null ? 1L : 0L);
+
+        dataSource.deleteHttpsShieldVirusTotalApiKey();
+        assertNull(dataSource.getHttpsShieldVirusTotalApiKey());
+        assertFalse(store.containsKey(redisKey));
+
+        dataSource.setHttpsShieldVirusTotalApiKey("synthetic-existing-vt-key-123456");
+        dataSource.setHttpsShieldVirusTotalApiKey("   ");
+        assertNull(dataSource.getHttpsShieldVirusTotalApiKey());
+        assertFalse(store.containsKey(redisKey));
+
+        store.put(redisKey, "   ");
+        assertNull(dataSource.getHttpsShieldVirusTotalApiKey());
+    }
 }

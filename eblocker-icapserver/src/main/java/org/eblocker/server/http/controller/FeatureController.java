@@ -38,4 +38,10 @@ public interface FeatureController {
     Map<String, String> getHttpsShieldDownloadProtection(Request request, Response response);
 
     Map<String, String> setHttpsShieldDownloadProtection(Request request, Response response);
+
+    Map<String, Object> getHttpsShieldVirusTotalKey(Request request, Response response);
+
+    Map<String, Object> setHttpsShieldVirusTotalKey(Request request, Response response);
+
+    Map<String, Object> deleteHttpsShieldVirusTotalKey(Request request, Response response);
 }

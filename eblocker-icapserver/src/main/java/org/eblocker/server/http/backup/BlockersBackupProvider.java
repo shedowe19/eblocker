@@ -16,16 +16,20 @@
  */
 package org.eblocker.server.http.backup;
 
-import com.google.inject.Inject;
+import com.google.inject.assistedinject.Assisted;
+import com.google.inject.assistedinject.AssistedInject;
+import org.eblocker.crypto.CryptoService;
 import org.eblocker.server.common.blocker.Blocker;
 import org.eblocker.server.common.blocker.BlockerIdTypeIdCache;
 import org.eblocker.server.common.blocker.BlockerService;
 import org.eblocker.server.common.blocker.Category;
 import org.eblocker.server.common.blocker.TypeId;
+import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.server.common.service.FeatureServicePublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -45,11 +49,13 @@ public class BlockersBackupProvider extends BackupProvider {
     private final BlockerService blockerService;
     private final FeatureServicePublisher featureService;
 
-    @Inject
+    @AssistedInject
     public BlockersBackupProvider(BlockerService blockerService,
                                   BlockerIdTypeIdCache idCache,
-                                  FeatureServicePublisher featureService
+                                  FeatureServicePublisher featureService,
+                                  @Assisted @Nullable CryptoService cryptoService
     ) {
+        super(cryptoService);
         this.blockerService = blockerService;
         this.idCache = idCache;
         this.featureService = featureService;
@@ -84,6 +90,10 @@ public class BlockersBackupProvider extends BackupProvider {
         backup.setHttpsShieldMode(featureService.getHttpsShieldMode());
         backup.setHttpsShieldMediaAdblockEnabled(featureService.getHttpsShieldMediaAdblockEnabled());
         backup.setHttpsShieldDownloadProtectionMode(featureService.getHttpsShieldDownloadProtectionMode());
+        if (canEncrypt()) {
+            // Never write the API key in plaintext if no CryptoService was provided.
+            backup.setHttpsShieldVirusTotalApiKey(featureService.getHttpsShieldVirusTotalApiKey());
+        }
 
         return backup;
     }
@@ -114,6 +124,10 @@ public class BlockersBackupProvider extends BackupProvider {
             throw new CorruptedBackupException("Deserialized backup object is null");
         }
 
+        if (!canDecrypt() && backup.getHttpsShieldVirusTotalApiKey() != null) {
+            addWarning(new BackupWarning(BackupWarning.Id.NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED));
+        }
+
         if (!dryRun) {
             restoreBackup(backup);
         }
@@ -137,6 +151,9 @@ public class BlockersBackupProvider extends BackupProvider {
         }
         if (backup.getHttpsShieldDownloadProtectionMode() != null) {
             featureService.setHttpsShieldDownloadProtectionMode(backup.getHttpsShieldDownloadProtectionMode());
+        }
+        if (canDecrypt() && backup.getHttpsShieldVirusTotalApiKey() != null) {
+            featureService.setHttpsShieldVirusTotalApiKey(backup.getHttpsShieldVirusTotalApiKey());
         }
     }
 

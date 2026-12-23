@@ -324,6 +324,9 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
         'PUT /api/adminconsole/https-shield/media-adblock': (request) => ({ body: request.body }),
         'GET /api/adminconsole/https-shield/download-protection': { body: { mode: 'OFF' } },
         'PUT /api/adminconsole/https-shield/download-protection': (request) => ({ body: request.body }),
+        'GET /api/adminconsole/https-shield/virustotal-key': { body: { configured: false, source: 'NONE' } },
+        'PUT /api/adminconsole/https-shield/virustotal-key': { body: { configured: true, source: 'UI' } },
+        'DELETE /api/adminconsole/https-shield/virustotal-key': { body: { configured: false, source: 'NONE' } },
         'GET /api/blockers/': { body: [] },
         'GET /api/adminconsole/filterlists': { body: [] },
         'GET /api/adminconsole/filterlists/meta': { body: {} },
@@ -542,6 +545,9 @@ export function settingsFallback(request: { method: string; url: string }): Mock
     }
     if (path === '/api/adminconsole/https-shield/download-protection') {
         return { body: { mode: 'OFF' } };
+    }
+    if (path === '/api/adminconsole/https-shield/virustotal-key') {
+        return { body: { configured: false, source: 'NONE' } };
     }
     if (path === '/api/configbackup/mountedPartition') {
         return { body: null };

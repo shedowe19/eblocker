@@ -3,9 +3,13 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
-import type { HttpsShieldMode } from '../../services/httpsShield';
+import type {
+    HttpsShieldMode,
+    HttpsShieldVirusTotalKeySource,
+    HttpsShieldVirusTotalKeyStatus
+} from '../../services/httpsShield';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -52,6 +56,18 @@ const DOWNLOAD_PROTECTION_MODES: ModeOption[] = [
     }
 ];
 
+const VIRUSTOTAL_KEY_MIN_LENGTH = 16;
+const VIRUSTOTAL_KEY_MAX_LENGTH = 128;
+const VIRUSTOTAL_KEY_PATTERN = /^[A-Za-z0-9._-]+$/;
+
+const VIRUSTOTAL_SOURCE_KEYS: Record<HttpsShieldVirusTotalKeySource, string> = {
+    UI: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.SOURCE.UI',
+    SYSTEM_PROPERTY: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.SOURCE.SYSTEM_PROPERTY',
+    ENVIRONMENT: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.SOURCE.ENVIRONMENT',
+    KEY_FILE: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.SOURCE.KEY_FILE',
+    NONE: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.SOURCE.NONE'
+};
+
 const mode = ref<HttpsShieldMode>('OFF');
 const mediaAdblockEnabled = ref(false);
 const downloadProtectionMode = ref<HttpsShieldMode>('OFF');
@@ -60,9 +76,42 @@ const loading = ref(true);
 const saving = ref(false);
 const savingMediaAdblock = ref(false);
 const savingDownloadProtection = ref(false);
+const virusTotalKeyStatus = ref<HttpsShieldVirusTotalKeyStatus>({ configured: false, source: 'NONE' });
+const virusTotalKeyLoading = ref(true);
+const virusTotalKeyLoadError = ref(false);
+const virusTotalApiKeyInput = ref('');
+const virusTotalKeySaving = ref(false);
+const virusTotalKeyDeleting = ref(false);
+const virusTotalKeyError = ref<string | null>(null);
+const virusTotalKeyNotice = ref<string | null>(null);
 let lastSavedMode: HttpsShieldMode = 'OFF';
 let lastSavedMediaAdblockEnabled = false;
 let lastSavedDownloadProtectionMode: HttpsShieldMode = 'OFF';
+
+const virusTotalKeyBusy = computed(() =>
+    virusTotalKeyLoading.value || virusTotalKeySaving.value || virusTotalKeyDeleting.value);
+const showRemoveVirusTotalKey = computed(() =>
+    !virusTotalKeyLoading.value
+    && !virusTotalKeyLoadError.value
+    && virusTotalKeyStatus.value.configured
+    && virusTotalKeyStatus.value.source === 'UI');
+const virusTotalKeyStatusText = computed(() => {
+    if (virusTotalKeyLoading.value) {
+        return i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.STATUS.LOADING');
+    }
+    if (virusTotalKeyLoadError.value) {
+        return i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.STATUS.LOAD_ERROR');
+    }
+    if (!virusTotalKeyStatus.value.configured) {
+        return i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.STATUS.NOT_CONFIGURED');
+    }
+    return i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.STATUS.CONFIGURED_WITH_SOURCE', {
+        source: i18n.t(VIRUSTOTAL_SOURCE_KEYS[virusTotalKeyStatus.value.source])
+    });
+});
+const virusTotalKeyDescribedBy = computed(() => virusTotalKeyError.value
+    ? 'https-shield-virustotal-api-key-help https-shield-virustotal-api-key-error'
+    : 'https-shield-virustotal-api-key-help');
 
 function saveDownloadProtectionMode(): void {
     const requestedMode = downloadProtectionMode.value;
@@ -112,8 +161,92 @@ function saveMode(): void {
     });
 }
 
+async function loadVirusTotalKeyStatus(): Promise<void> {
+    virusTotalKeyLoading.value = true;
+    virusTotalKeyLoadError.value = false;
+    try {
+        virusTotalKeyStatus.value = await ctx.httpsShield.getVirusTotalKeyStatus();
+    } catch {
+        virusTotalKeyLoadError.value = true;
+    } finally {
+        virusTotalKeyLoading.value = false;
+    }
+}
+
+function virusTotalKeyValidationError(value: string): string | null {
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+        return 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.ERROR.REQUIRED';
+    }
+    if (trimmed.length < VIRUSTOTAL_KEY_MIN_LENGTH) {
+        return 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.ERROR.TOO_SHORT';
+    }
+    if (trimmed.length > VIRUSTOTAL_KEY_MAX_LENGTH) {
+        return 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.ERROR.TOO_LONG';
+    }
+    if (!VIRUSTOTAL_KEY_PATTERN.test(trimmed)) {
+        return 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.ERROR.INVALID_CHARS';
+    }
+    return null;
+}
+
+async function saveVirusTotalApiKey(): Promise<void> {
+    if (virusTotalKeySaving.value || virusTotalKeyDeleting.value) {
+        return;
+    }
+    virusTotalKeyNotice.value = null;
+    const trimmed = virusTotalApiKeyInput.value.trim();
+    const validationError = virusTotalKeyValidationError(trimmed);
+    if (validationError !== null) {
+        virusTotalKeyError.value = validationError;
+        return;
+    }
+    virusTotalKeyError.value = null;
+    virusTotalKeySaving.value = true;
+    try {
+        virusTotalKeyStatus.value = await ctx.httpsShield.setVirusTotalKey(trimmed);
+        virusTotalApiKeyInput.value = '';
+        virusTotalKeyNotice.value = 'ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.VIRUSTOTAL_KEY_SAVED';
+        ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.VIRUSTOTAL_KEY_SAVED');
+    } catch (error) {
+        virusTotalKeyError.value = 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.ERROR.SAVE_FAILED';
+        ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.VIRUSTOTAL_KEY_ERROR_SAVE', error);
+    } finally {
+        virusTotalKeySaving.value = false;
+    }
+}
+
+function removeVirusTotalApiKey(): void {
+    if (virusTotalKeySaving.value || virusTotalKeyDeleting.value) {
+        return;
+    }
+    virusTotalKeyNotice.value = null;
+    ctx.dialogService.confirm({
+        titleKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.CONFIRM.TITLE',
+        textKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.CONFIRM.TEXT',
+        okKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.CONFIRM.OK',
+        cancelKey: 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.CONFIRM.CANCEL',
+        danger: true
+    }).then(async () => {
+        virusTotalKeyError.value = null;
+        virusTotalKeyDeleting.value = true;
+        try {
+            virusTotalKeyStatus.value = await ctx.httpsShield.deleteVirusTotalKey();
+            virusTotalApiKeyInput.value = '';
+            virusTotalKeyNotice.value = 'ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.VIRUSTOTAL_KEY_REMOVED';
+            ctx.notifications.info('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.VIRUSTOTAL_KEY_REMOVED');
+        } catch (error) {
+            virusTotalKeyError.value = 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.ERROR.REMOVE_FAILED';
+            ctx.notifications.error('ADMINCONSOLE.HTTPS_SHIELD.NOTIFICATION.VIRUSTOTAL_KEY_ERROR_REMOVE', error);
+        } finally {
+            virusTotalKeyDeleting.value = false;
+        }
+    }).catch(() => undefined);
+}
+
 onMounted(async () => {
     loading.value = true;
+    const keyStatusPromise = loadVirusTotalKeyStatus();
     try {
         const [loadedMode, loadedMediaAdblock, loadedDownloadMode, sslStatusResponse] = await Promise.all([
             ctx.httpsShield.getContentBlockerMode().catch(() => 'OFF' as HttpsShieldMode),
@@ -133,6 +266,7 @@ onMounted(async () => {
     } finally {
         loading.value = false;
     }
+    await keyStatusPromise;
 });
 </script>
 
@@ -201,6 +335,85 @@ onMounted(async () => {
                 </span>
             </label>
             <p class="settings-warning-text">{{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.WARNING') }}</p>
+            <section
+                class="settings-https-shield-virustotal-key"
+                aria-labelledby="https-shield-virustotal-key-title"
+            >
+                <h5 id="https-shield-virustotal-key-title">
+                    {{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.TITLE') }}
+                </h5>
+                <p class="settings-muted">
+                    {{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.DESCRIPTION') }}
+                </p>
+                <p class="settings-https-shield-virustotal-key-status" role="status" aria-live="polite">
+                    <span v-if="virusTotalKeyLoading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                    <span>{{ virusTotalKeyStatusText }}</span>
+                    <button
+                        v-if="virusTotalKeyLoadError"
+                        type="button"
+                        class="eb-button eb-button-secondary"
+                        @click="loadVirusTotalKeyStatus"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.STATUS.RETRY') }}
+                    </button>
+                </p>
+                <form class="settings-https-shield-virustotal-key-form" novalidate @submit.prevent="saveVirusTotalApiKey">
+                    <label class="settings-field" for="https-shield-virustotal-api-key">
+                        <span class="settings-field-label">
+                            {{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.LABEL') }}
+                        </span>
+                        <input
+                            id="https-shield-virustotal-api-key"
+                            v-model="virusTotalApiKeyInput"
+                            class="settings-input"
+                            type="password"
+                            name="virusTotalApiKey"
+                            autocomplete="new-password"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            :placeholder="i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.PLACEHOLDER')"
+                            :disabled="virusTotalKeyBusy"
+                            :aria-invalid="virusTotalKeyError ? 'true' : undefined"
+                            :aria-describedby="virusTotalKeyDescribedBy"
+                            @input="virusTotalKeyError = null; virusTotalKeyNotice = null"
+                        >
+                    </label>
+                    <p id="https-shield-virustotal-api-key-help" class="settings-muted settings-https-shield-virustotal-key-help">
+                        {{ i18n.t('ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.HELP') }}
+                    </p>
+                    <p
+                        v-if="virusTotalKeyError"
+                        id="https-shield-virustotal-api-key-error"
+                        class="settings-field-error"
+                        role="alert"
+                    >
+                        {{ i18n.t(virusTotalKeyError) }}
+                    </p>
+                    <p v-if="virusTotalKeyNotice" class="settings-success-text" role="status">
+                        {{ i18n.t(virusTotalKeyNotice) }}
+                    </p>
+                    <div class="settings-inline-actions">
+                        <button type="submit" class="eb-button eb-button-primary" :disabled="virusTotalKeyBusy">
+                            <span v-if="virusTotalKeySaving" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                            {{ i18n.t(virusTotalKeySaving
+                                ? 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.SAVING'
+                                : 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.SAVE') }}
+                        </button>
+                        <button
+                            v-if="showRemoveVirusTotalKey"
+                            type="button"
+                            class="eb-button eb-button-danger-outline"
+                            :disabled="virusTotalKeyBusy"
+                            @click="removeVirusTotalApiKey"
+                        >
+                            <span v-if="virusTotalKeyDeleting" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                            {{ i18n.t(virusTotalKeyDeleting
+                                ? 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.REMOVING'
+                                : 'ADMINCONSOLE.HTTPS_SHIELD.DOWNLOAD_PROTECTION.VIRUSTOTAL_KEY.REMOVE') }}
+                        </button>
+                    </div>
+                </form>
+            </section>
         </div>
     </div>
 </template>
