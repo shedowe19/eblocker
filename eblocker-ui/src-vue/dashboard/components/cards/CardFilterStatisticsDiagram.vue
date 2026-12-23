@@ -32,10 +32,12 @@ const ctx = inject(dashboardContextKey)!;
 const t = ctx.i18n.t;
 
 const reasons = ['TRACKERS', 'ADS', 'CUSTOM'];
+// Series colors are chosen to keep at least 3:1 contrast against both the
+// light card surface (#ffffff) and the dark card surface (#1b2027).
 const colorsByReason: Record<string, string> = {
-    ADS: '#803690',
-    CUSTOM: '#46BFBD',
-    TRACKERS: '#00ADF9'
+    ADS: '#9b59b6',
+    CUSTOM: '#1e9b92',
+    TRACKERS: '#1f8fd0'
 };
 
 const retrievedStatistics = ref<StatisticsResponse>({

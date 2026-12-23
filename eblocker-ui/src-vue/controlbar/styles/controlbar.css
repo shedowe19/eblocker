@@ -446,7 +446,7 @@ body {
     border: 0;
     border-radius: 2px;
     background: transparent;
-    color: #ea5a09;
+    color: var(--eb-accent-text, #b54300);
     font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
     font-size: 14px;
     font-weight: 500;
@@ -457,11 +457,11 @@ body {
 }
 
 .controlbar-text-button:hover {
-    background-color: #feefe6;
+    background-color: var(--eb-accent-soft, #fff1e7);
 }
 
 .controlbar-text-button:focus-visible {
-    outline: 3px solid rgba(234, 90, 9, 0.55);
+    outline: 3px solid var(--eb-focus-ring, #b54300);
     outline-offset: 2px;
 }
 
@@ -1043,7 +1043,7 @@ body {
 }
 
 .controlbar-input-error {
-    color: #dd2c00;
+    color: var(--eb-error-text, #b3261e);
     font-size: 12px;
     line-height: 16px;
     margin-top: 4px;
@@ -1152,7 +1152,7 @@ body {
     align-items: center;
     justify-content: space-between;
     padding: 16px 24px;
-    background-color: #ea5a09;
+    background-color: var(--eb-accent, #c94a00);
 }
 
 .messages-toolbar-title {
@@ -1162,8 +1162,8 @@ body {
     font-weight: 400 !important;
     line-height: 24px !important;
     letter-spacing: 0.1px;
-    color: white;
-    opacity: 0.87;
+    color: #ffffff;
+    opacity: 1;
 }
 
 .message-toolbar-close {
@@ -1380,4 +1380,77 @@ body {
     .entry-directive .controlbar-tooltip {
         transition: none;
     }
+}
+
+/* Dark mode */
+:root[data-theme="dark"] .eblocker-controlbar {
+    color: var(--eb-text-primary);
+}
+
+:root[data-theme="dark"] .controlbar-dropdown-menu {
+    background-color: var(--eb-bg-surface);
+    color: var(--eb-text-primary);
+    border: 1px solid var(--eb-border);
+    box-shadow: var(--eb-shadow-lg);
+}
+
+:root[data-theme="dark"] .controlbar-dropdown-option:hover {
+    background-color: var(--eb-bg-hover);
+}
+
+:root[data-theme="dark"] .controlbar-divider {
+    border-top-color: var(--eb-border);
+}
+
+:root[data-theme="dark"] .controlbar-checkbox-label {
+    color: var(--eb-text-primary);
+}
+
+:root[data-theme="dark"] .controlbar-checkbox-label input[type="checkbox"]:focus-visible {
+    outline-color: var(--eb-focus-ring);
+}
+
+:root[data-theme="dark"] .controlbar-text-button {
+    color: var(--eb-accent-text);
+}
+
+:root[data-theme="dark"] .controlbar-text-button:hover {
+    background-color: var(--eb-accent-soft);
+}
+
+:root[data-theme="dark"] .controlbar-dialog {
+    background-color: var(--eb-bg-surface);
+    color: var(--eb-text-primary);
+    border: 1px solid var(--eb-border);
+    box-shadow: var(--eb-shadow-lg);
+}
+
+:root[data-theme="dark"] .controlbar-input-container label {
+    color: var(--eb-text-secondary);
+}
+
+:root[data-theme="dark"] .controlbar-input-container input,
+:root[data-theme="dark"] .controlbar-input-container select {
+    border-bottom-color: var(--eb-border-strong);
+    color: var(--eb-text-primary);
+}
+
+:root[data-theme="dark"] .controlbar-input-container input:focus,
+:root[data-theme="dark"] .controlbar-input-container select:focus {
+    border-bottom-color: var(--eb-accent-text);
+    box-shadow: 0 1px 0 0 var(--eb-accent-text);
+}
+
+:root[data-theme="dark"] .controlbar-input-error {
+    color: var(--eb-error-text);
+}
+
+:root[data-theme="dark"] .vpn-connection-log {
+    background-color: var(--eb-bg-code);
+    color: var(--eb-text-primary);
+    border: 1px solid var(--eb-border);
+}
+
+:root[data-theme="dark"] .message-meta {
+    color: var(--eb-text-secondary);
 }

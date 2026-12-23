@@ -475,3 +475,31 @@ body {
         flex: 0 0 44px;
     }
 }
+
+/* Dark mode */
+:root[data-theme="dark"] .eblocker-advice {
+    color: var(--eb-text-primary);
+}
+
+:root[data-theme="dark"] .advice-frame,
+:root[data-theme="dark"] .reminder-frame,
+:root[data-theme="dark"] .advice-modal {
+    background-color: var(--eb-bg-surface);
+    color: var(--eb-text-primary);
+    border-color: var(--eb-border);
+    box-shadow: var(--eb-shadow-lg);
+}
+
+:root[data-theme="dark"] .advice-logo {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+:root[data-theme="dark"] .advice-divider,
+:root[data-theme="dark"] .reminder-divider {
+    border-top-color: var(--eb-border);
+}
+
+:root[data-theme="dark"] .remind-select {
+    color: var(--eb-text-primary);
+    border-bottom-color: var(--eb-border-strong);
+}

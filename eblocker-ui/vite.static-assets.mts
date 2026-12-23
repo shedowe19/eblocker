@@ -14,14 +14,16 @@
  * implied. See the License for the specific language governing
  * permissions and limitations under the License.
  */
-import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 /*
- * Copy the shared static images to build/img after every Vite build. The
- * images are referenced with root-relative URLs (/img/...) by all SPAs and
- * are not processed by Vite itself.
+ * Copy the shared static images to build/img and the early theme bootstrap
+ * script to build/theme-init.js after every Vite build. Both are referenced
+ * with root-relative URLs (/img/..., /theme-init.js) by all SPAs and are not
+ * processed by Vite itself. theme-init.js must stay a classic same-origin
+ * script because the CSP only allows script-src 'self' (no inline scripts).
  */
 export function copySharedImages(projectRoot: string): Plugin {
     return {
@@ -34,6 +36,10 @@ export function copySharedImages(projectRoot: string): Plugin {
             mkdirSync(buildRoot, { recursive: true });
             rmSync(target, { recursive: true, force: true });
             cpSync(source, target, { recursive: true });
+            copyFileSync(
+                resolve(projectRoot, 'src-vue/shared/theme-init.js'),
+                resolve(buildRoot, 'theme-init.js')
+            );
         }
     };
 }

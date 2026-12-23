@@ -200,5 +200,19 @@
             "MESSAGE_DONATE_LABEL": "eBlocker unterstützen",
             "MESSAGE_DONATE_URL": "https://eblocker.org/de/jetzt-spenden"
         }
+    },
+    "THEME": {
+        "LABEL": "Farbschema",
+        "TRIGGER": "Farbschema: {{theme}}",
+        "OPTIONS": {
+            "LIGHT": "Hell",
+            "DARK": "Dunkel",
+            "SYSTEM": "System"
+        },
+        "DESCRIPTIONS": {
+            "LIGHT": "Immer helles Design",
+            "DARK": "Immer dunkles Design",
+            "SYSTEM": "Automatisch wie das Gerät"
+        }
     }
 }

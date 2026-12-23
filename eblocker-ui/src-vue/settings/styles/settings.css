@@ -6,10 +6,11 @@
 :root {
     --settings-toolbar-height: 64px;
     --settings-nav-width: 250px;
-    --settings-orange: var(--eblocker-orange, #ea5a09);
-    --settings-border: rgba(0, 0, 0, 0.12);
-    --settings-surface: #ffffff;
-    --settings-sidebar: #f2f4f8;
+    --settings-orange: var(--eb-accent-text, #b54300);
+    --settings-accent: var(--eb-accent, #c94a00);
+    --settings-border: var(--eb-border, rgba(31, 35, 40, 0.15));
+    --settings-surface: var(--eb-bg-surface, #ffffff);
+    --settings-sidebar: var(--eb-bg-subtle, #f2f4f8);
 }
 
 html,
@@ -19,14 +20,16 @@ body,
 }
 
 body.eblocker-adminconsole {
-    background-color: #f7f8fa;
+    background-color: var(--eb-bg-page, #f2f4f7);
+    color: var(--eb-text-primary, #1f2328);
 }
 
 .settings-app-frame {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
-    background-color: #f7f8fa;
+    background-color: var(--eb-bg-page, #f2f4f7);
+    color: var(--eb-text-primary, #1f2328);
 }
 
 .settings-toolbar {
@@ -34,8 +37,8 @@ body.eblocker-adminconsole {
     top: 0;
     z-index: 40;
     height: var(--settings-toolbar-height);
-    color: #ffffff;
-    background: var(--settings-orange);
+    color: var(--eb-text-on-accent, #ffffff);
+    background: var(--settings-accent);
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
@@ -136,10 +139,11 @@ body.eblocker-adminconsole {
     right: 0;
     min-width: 200px;
     padding: 6px 0;
+    border: 1px solid var(--settings-border);
     border-radius: 4px;
-    background: #ffffff;
-    color: var(--eblocker-font-dark);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+    background: var(--settings-surface);
+    color: var(--eb-text-primary, #1f2328);
+    box-shadow: var(--eb-shadow-lg, 0 4px 16px rgba(0, 0, 0, 0.24));
     z-index: 60;
 }
 
@@ -159,7 +163,7 @@ body.eblocker-adminconsole {
 
 .toolbar-menu-item:hover,
 .toolbar-menu-item:focus-visible {
-    background-color: #f2f4f8;
+    background-color: var(--eb-bg-hover, #e8edf3);
 }
 
 .toolbar-menu-item img {
@@ -216,7 +220,7 @@ body.eblocker-adminconsole {
     padding: 12px 16px;
     border: 0;
     background: transparent;
-    color: var(--eblocker-font-dark);
+    color: var(--eb-text-primary, #1f2328);
     font-size: 0.95rem;
     text-align: left;
     cursor: pointer;
@@ -224,17 +228,17 @@ body.eblocker-adminconsole {
 
 .settings-nav-entry:hover,
 .settings-nav-entry:focus-visible {
-    background-color: rgba(0, 0, 0, 0.06);
+    background-color: var(--eb-bg-hover, #e8edf3);
 }
 
 .settings-nav-entry:focus-visible {
-    outline: 2px solid var(--settings-orange);
+    outline: 2px solid var(--eb-focus-ring, #b54300);
     outline-offset: -2px;
 }
 
 .settings-nav-entry.state-is-active {
     color: var(--settings-orange);
-    background-color: rgba(234, 90, 9, 0.1);
+    background-color: var(--eb-accent-soft, #fff1e7);
     font-weight: 600;
 }
 
@@ -320,7 +324,7 @@ body.eblocker-adminconsole {
     border: 0;
     border-bottom: 3px solid transparent;
     background: transparent;
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-secondary, #57606a);
     font-size: 0.9rem;
     font-weight: 500;
     text-transform: uppercase;
@@ -329,8 +333,8 @@ body.eblocker-adminconsole {
 }
 
 .settings-tab:hover:not(:disabled) {
-    color: var(--eblocker-font-dark);
-    background-color: rgba(0, 0, 0, 0.04);
+    color: var(--eb-text-primary, #1f2328);
+    background-color: var(--eb-bg-hover, #e8edf3);
 }
 
 .settings-tab.is-active {
@@ -366,7 +370,8 @@ body.eblocker-adminconsole {
     padding: 18px 20px;
     border-radius: 4px;
     background: var(--settings-surface);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    color: var(--eb-text-primary, #1f2328);
+    box-shadow: var(--eb-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.12));
 }
 
 .config-frame h3,
@@ -417,7 +422,7 @@ body.eblocker-adminconsole {
 
 .settings-field-label,
 .settings-label {
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-secondary, #57606a);
     font-size: 0.85rem;
 }
 
@@ -426,18 +431,18 @@ body.eblocker-adminconsole {
     width: 100%;
     min-height: 38px;
     padding: 8px 10px;
-    border: 1px solid rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--eb-border-strong, rgba(31, 35, 40, 0.34));
     border-radius: 3px;
-    background: #ffffff;
-    color: var(--eblocker-font-dark);
+    background: var(--eb-bg-input, #ffffff);
+    color: var(--eb-text-primary, #1f2328);
     font-size: 0.95rem;
 }
 
 .settings-input:focus,
 .settings-select:focus {
-    outline: 2px solid rgba(234, 90, 9, 0.35);
+    outline: 2px solid var(--eb-accent-ring, rgba(201, 74, 0, 0.45));
     outline-offset: 1px;
-    border-color: var(--settings-orange);
+    border-color: var(--eb-accent-text, #b54300);
 }
 
 .settings-input-small {
@@ -467,7 +472,7 @@ textarea.settings-input {
 }
 
 .settings-field-error {
-    color: var(--eblocker-color-error, #f44336);
+    color: var(--eb-error-text, #b3261e);
     font-size: 0.88rem;
 }
 
@@ -494,7 +499,8 @@ textarea.settings-input {
     overflow-x: auto;
     border-radius: 4px;
     background: var(--settings-surface);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    color: var(--eb-text-primary, #1f2328);
+    box-shadow: var(--eb-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.12));
 }
 
 .settings-table {
@@ -512,12 +518,12 @@ textarea.settings-input {
 }
 
 .settings-table th {
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-secondary, #57606a);
     font-size: 0.78rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.03em;
-    background: #fafafa;
+    background: var(--eb-bg-subtle, #f2f4f8);
 }
 
 .settings-table tbody tr:last-child td {
@@ -525,7 +531,7 @@ textarea.settings-input {
 }
 
 .settings-table tbody tr:hover {
-    background-color: rgba(0, 0, 0, 0.025);
+    background-color: var(--eb-bg-hover, #e8edf3);
 }
 
 .settings-clickable-row {
@@ -539,7 +545,7 @@ textarea.settings-input {
 
 .settings-empty {
     padding: 24px !important;
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-secondary, #57606a);
     text-align: center !important;
 }
 
@@ -572,25 +578,25 @@ textarea.settings-input {
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background-color: #9e9e9e;
+    background-color: var(--eb-status-off, #7d8794);
     vertical-align: middle;
 }
 
 .settings-status-dot.active,
 .online-dot.online {
-    background-color: var(--eblocker-color-ok, #00b800);
+    background-color: var(--eb-status-ok, #2e9e44);
 }
 
 .settings-status-dot.warning {
-    background-color: #c58a00;
+    background-color: var(--eb-status-warn, #b77900);
 }
 
 .online-dot.offline {
-    background-color: #d32f2f;
+    background-color: var(--eb-status-error, #d32f2f);
 }
 
 .online-dot.unavailable {
-    background-color: #bdbdbd;
+    background-color: var(--eb-status-off, #7d8794);
 }
 
 .settings-sort-button {
@@ -644,7 +650,7 @@ textarea.settings-input {
 }
 
 .settings-link-button:disabled {
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-disabled, #8a939e);
     cursor: default;
     text-decoration: none;
 }
@@ -691,7 +697,7 @@ a:focus-visible {
 .settings-radio-text {
     display: block;
     flex: 1 0 100%;
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-secondary, #57606a);
     font-size: 0.88rem;
 }
 
@@ -728,11 +734,11 @@ a:focus-visible {
 }
 
 .settings-info-text {
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-secondary, #57606a);
 }
 
 .settings-muted {
-    color: var(--eblocker-font-medium);
+    color: var(--eb-text-secondary, #57606a);
 }
 
 .settings-italic {
@@ -744,11 +750,11 @@ a:focus-visible {
 }
 
 .settings-success-text {
-    color: #1b7f1b;
+    color: var(--eb-success-text, #146c2e);
 }
 
 .settings-warning-text {
-    color: #8a4b00;
+    color: var(--eb-warning-text, #7a4300);
 }
 
 .settings-warning-banner {
@@ -756,9 +762,9 @@ a:focus-visible {
     align-items: flex-start;
     gap: 10px;
     padding: 10px 12px;
-    color: #8a4b00;
-    background-color: #fff6e5;
-    border-left: 4px solid #f0a000;
+    color: var(--eb-warning-text, #7a4300);
+    background-color: var(--eb-bg-warning, #fff6e5);
+    border-left: 4px solid var(--eb-warning-border, #d98e00);
     border-radius: 3px;
 }
 
@@ -794,9 +800,10 @@ a:focus-visible {
 .settings-status-card,
 .settings-wizard-card,
 .settings-dialog {
-    background: #ffffff;
+    background: var(--settings-surface);
+    color: var(--eb-text-primary, #1f2328);
     border-radius: 4px;
-    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--eb-shadow-md, 0 3px 12px rgba(0, 0, 0, 0.2));
     overflow: hidden;
 }
 
@@ -805,8 +812,8 @@ a:focus-visible {
 .settings-dialog-title {
     margin: 0;
     padding: 16px 20px;
-    background: var(--settings-orange);
-    color: #ffffff;
+    background: var(--settings-accent);
+    color: var(--eb-text-on-accent, #ffffff);
     font-size: 1.35rem;
     font-weight: 500;
     line-height: 1.3;
@@ -902,7 +909,7 @@ header.settings-dialog-title {
     justify-content: center;
     padding: 40px 16px;
     overflow-y: auto;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--eb-overlay-backdrop, rgba(0, 0, 0, 0.55));
 }
 
 .settings-dialog {
@@ -948,6 +955,7 @@ header.settings-dialog-title {
     border: 0;
     border-bottom: 3px solid transparent;
     background: transparent;
+    color: var(--eb-text-secondary, #57606a);
     font: inherit;
     cursor: pointer;
 }
@@ -1053,7 +1061,8 @@ header.settings-dialog-title {
     padding: 10px 14px;
     border: 1px solid var(--settings-border);
     border-radius: 4px;
-    background: #ffffff;
+    background: var(--eb-bg-input, #ffffff);
+    color: var(--eb-text-primary, #1f2328);
     font: inherit;
     cursor: pointer;
 }
@@ -1114,7 +1123,8 @@ header.settings-dialog-title {
     align-items: center;
     padding: 2px 8px;
     border-radius: 12px;
-    background: #eceff3;
+    background: var(--eb-bg-tag, #e9edf2);
+    color: var(--eb-text-primary, #1f2328);
     font-size: 0.8rem;
 }
 
@@ -1126,7 +1136,7 @@ header.settings-dialog-title {
 .settings-progress {
     height: 8px;
     border-radius: 4px;
-    background: #e0e0e0;
+    background: var(--eb-bg-progress, #dce2e9);
     overflow: hidden;
 }
 
@@ -1150,7 +1160,8 @@ header.settings-dialog-title {
     margin: 2px 4px 2px 0;
     padding: 3px 8px;
     border-radius: 12px;
-    background: #eceff3;
+    background: var(--eb-bg-tag, #e9edf2);
+    color: var(--eb-text-primary, #1f2328);
     font-size: 0.82rem;
     cursor: pointer;
 }
@@ -1163,8 +1174,10 @@ header.settings-dialog-title {
 
 .settings-code-block {
     padding: 12px;
+    border: 1px solid var(--settings-border);
     border-radius: 4px;
-    background: #f2f4f8;
+    background: var(--eb-bg-code, #f2f4f8);
+    color: var(--eb-text-primary, #1f2328);
     overflow-x: auto;
     font-size: 0.85rem;
 }
@@ -1186,7 +1199,7 @@ header.settings-dialog-title {
 }
 
 .settings-error-list {
-    color: var(--eblocker-color-error, #f44336);
+    color: var(--eb-error-text, #b3261e);
     padding-left: 20px;
 }
 
@@ -1234,7 +1247,7 @@ header.settings-dialog-title {
 }
 
 .settings-highlight-list li > span {
-    color: var(--eblocker-font-dark);
+    color: var(--eb-text-primary, #1f2328);
 }
 
 .setup-eula-container {
@@ -1242,9 +1255,10 @@ header.settings-dialog-title {
     max-height: 230px;
     overflow: auto;
     padding: 12px 16px;
-    border: 1px solid #9e9e9e;
+    border: 1px solid var(--eb-border-strong, rgba(31, 35, 40, 0.34));
     border-radius: 5px;
-    background-color: #ececec;
+    background-color: var(--eb-bg-subtle, #f2f4f8);
+    color: var(--eb-text-primary, #1f2328);
 }
 
 .settings-eula-text {
@@ -1259,7 +1273,8 @@ pre.settings-eula-text {
     padding: 12px;
     border: 1px solid var(--settings-border);
     border-radius: 5px;
-    background-color: #f5f5f5;
+    background-color: var(--eb-bg-code, #f2f4f8);
+    color: var(--eb-text-primary, #1f2328);
     font-family: inherit;
     font-size: 0.86rem;
 }
@@ -1384,7 +1399,8 @@ pre.settings-eula-text {
     padding: 6px 10px;
     border: 1px solid var(--settings-border);
     border-radius: 4px;
-    background: #fafafa;
+    background: var(--eb-bg-surface-alt, #f7f8fa);
+    color: var(--eb-text-primary, #1f2328);
 }
 
 .settings-tor-country-list .settings-checkbox {
@@ -1413,7 +1429,7 @@ pre.settings-eula-text {
     width: 120px;
     height: 8px;
     border-radius: 4px;
-    background-color: #e0e0e0;
+    background-color: var(--eb-bg-progress, #dce2e9);
 }
 
 .password-quality-bar.score-1,
@@ -1617,12 +1633,12 @@ pre.settings-eula-text {
 }
 
 .settings-rule-allow {
-    color: #1b7f1b;
+    color: var(--eb-success-text, #146c2e);
     font-weight: 600;
 }
 
 .settings-rule-filter {
-    color: #b3261e;
+    color: var(--eb-error-text, #b3261e);
     font-weight: 600;
 }
 
@@ -1672,7 +1688,7 @@ pre.settings-eula-text {
         position: fixed;
         inset: var(--settings-toolbar-height) 0 0 0;
         z-index: 30;
-        background: rgba(0, 0, 0, 0.4);
+        background: var(--eb-overlay-backdrop, rgba(0, 0, 0, 0.55));
     }
 
     .settings-main-content,
@@ -1724,8 +1740,9 @@ pre.settings-eula-text {
     }
 
     .settings-toolbar-title {
-        font-size: 1.1rem;
-        line-height: 1.15;
+        font-size: clamp(0.9rem, 4.45vw, 1.1rem);
+        line-height: 1.18;
+        letter-spacing: -0.01em;
         white-space: normal;
         overflow: visible;
         text-overflow: clip;
@@ -1811,4 +1828,21 @@ pre.settings-eula-text {
 
 .settings-https-shield-virustotal-key .settings-inline-actions {
     margin-top: 10px;
+}
+
+/* Dark mode refinements that cannot be expressed through the shared tokens. */
+:root[data-theme="dark"] .settings-nav-entry.state-is-active .settings-nav-icon,
+:root[data-theme="dark"] .settings-icon-orange,
+:root[data-theme="dark"] .settings-auto-update-edit img,
+:root[data-theme="dark"] .settings-filter-status-image.settings-icon-orange {
+    filter: brightness(0) invert(70%) sepia(64%) saturate(1013%) hue-rotate(337deg) brightness(102%) contrast(101%);
+}
+
+:root[data-theme="dark"] .settings-status-off {
+    opacity: 0.58;
+}
+
+:root[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator,
+:root[data-theme="dark"] input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.86);
 }

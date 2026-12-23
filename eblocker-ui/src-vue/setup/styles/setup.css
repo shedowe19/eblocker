@@ -443,3 +443,33 @@ img.content-warn {
         gap: 12px;
     }
 }
+
+/* Dark mode */
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .eblocker-setup {
+    background-color: var(--eb-bg-page);
+    color: var(--eb-text-primary);
+}
+
+:root[data-theme="dark"] .setup-toolbar-lang {
+    color: var(--eb-text-primary);
+}
+
+:root[data-theme="dark"] .setup-toolbar-lang:hover {
+    background-color: var(--eb-bg-hover);
+}
+
+:root[data-theme="dark"] .setup-main-divider,
+:root[data-theme="dark"] .setup-xs-divider {
+    border-top-color: var(--eb-border);
+}
+
+:root[data-theme="dark"] .setup-logo {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+:root[data-theme="dark"] .setup-expired-card {
+    background-color: var(--eb-bg-surface);
+    color: var(--eb-text-primary);
+    border: 1px solid var(--eb-border);
+}

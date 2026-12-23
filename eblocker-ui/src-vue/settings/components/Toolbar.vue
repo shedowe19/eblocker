@@ -17,6 +17,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../context';
+import ThemeSwitcher from '../../shared/components/ThemeSwitcher.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -111,6 +112,7 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="settings-toolbar-actions">
+                <ThemeSwitcher :i18n="i18n" />
                 <button
                     type="button"
                     class="toolbar-icon-button"
