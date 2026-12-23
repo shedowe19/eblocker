@@ -1,4 +1,8 @@
 GO ?= go
+# go.mod pins the minimum toolchain (go 1.27.5); let Go select/download it.
+GOTOOLCHAIN ?= auto
+export GOTOOLCHAIN
+
 OUT_DIR ?= build
 
 # Remove debug information and absolute build paths; CGO is disabled for a

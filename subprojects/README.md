@@ -62,7 +62,7 @@ imported under `subprojects/`.
   `install` with `workflows/lists/build-eblocker-lists-deb.sh` (CI/daily
   release) or `tools/apt-server/refresh-eblocker-lists.sh` (local APT publish).
 * Native external packages are built with
-  `workflows/eblocker/build-external-packages.sh` (coredns needs Go >= 1.25.0;
+  `workflows/eblocker/build-external-packages.sh` (coredns needs Go >= 1.27.5;
   network-tools and squid must be built on Debian 12/bookworm).
 * Maven settings are optional (`EBLOCKER_MAVEN_SETTINGS`, gitignored local
   `settings.xml`, or none); the old `.mvn/maven.config` files referencing

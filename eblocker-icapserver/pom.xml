@@ -692,6 +692,7 @@
                             <arguments>
                                 <argument>all</argument>
                                 <argument>OUT_DIR=${project.build.directory}/tls-forwarder</argument>
+                                <argument>GOTOOLCHAIN=auto</argument>
                             </arguments>
                         </configuration>
                     </execution>
@@ -707,6 +708,7 @@
                             <arguments>
                                 <argument>all</argument>
                                 <argument>OUT_DIR=${project.build.directory}/quic-proxy</argument>
+                                <argument>GOTOOLCHAIN=auto</argument>
                             </arguments>
                         </configuration>
                     </execution>
