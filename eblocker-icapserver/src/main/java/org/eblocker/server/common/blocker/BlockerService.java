@@ -158,6 +158,10 @@ public class BlockerService {
 
         List<Blocker> blockers = new ArrayList<>();
         blockers.addAll(getPendingFilters(definitions, includeContent));
+        definitions.stream()
+                .filter(definition -> definition.getType() == Type.CONTENT && definition.getReferenceId() != null)
+                .map(definition -> BlockerUtils.mapDefinition(definition, null, definition.isEnabled(), includeContent))
+                .forEach(blockers::add);
         blockers.addAll(domainBlockerService.getDomainFilters(definitionByTypeId, includeContent));
         blockers.addAll(patternBlockerService.getPatternFilters(definitionByTypeId));
         blockers.add(patternBlockerService.getMalwareUrlFilter());
@@ -215,7 +219,7 @@ public class BlockerService {
                 BlockerUtils.firstValue(blocker.getName()),
                 BlockerUtils.firstValue(blocker.getDescription()),
                 blocker.getCategory(),
-                BlockerUtils.mapBlockerType(blocker.getType()),
+                blocker.getCategory() == Category.CONTENT ? Type.CONTENT : BlockerUtils.mapBlockerType(blocker.getType()),
                 null,
                 blocker.getFormat(),
                 blockerUrl,
@@ -266,7 +270,8 @@ public class BlockerService {
             }
         }
 
-        if (BlockerUtils.mapBlockerType(blocker.getType()) != definition.getType()) {
+        Type expectedType = blocker.getCategory() == Category.CONTENT ? Type.CONTENT : BlockerUtils.mapBlockerType(blocker.getType());
+        if (expectedType != definition.getType()) {
             throw new UnsupportedOperationException("can not change blocker type");
         }
 
@@ -314,6 +319,10 @@ public class BlockerService {
         if (definition.getType() == Type.DOMAIN) {
             return domainBlockerService.enableDomainFilter(definition.getReferenceId(), definition, definition.isEnabled());
         }
+        if (definition.getType() == Type.CONTENT) {
+            if (!needsUpdate) patternBlockerService.refreshContentFilter();
+            return BlockerUtils.mapDefinition(definition, null, definition.isEnabled());
+        }
 
         return patternBlockerService.enablePatternFilter(definition.getReferenceId(), definition, definition.isEnabled());
     }
@@ -357,12 +366,13 @@ public class BlockerService {
         if (definition.getReferenceId() != null) {
             if (definition.getType() == Type.DOMAIN) {
                 domainBlockerService.deleteFilter(definition.getReferenceId());
-            } else {
+            } else if (definition.getType() != Type.CONTENT) {
                 patternBlockerService.deleteFilter(definition.getReferenceId());
             }
         }
 
         dataSource.delete(ExternalDefinition.class, id);
+        if (definition.getType() == Type.CONTENT) patternBlockerService.refreshContentFilter();
         try {
             Files.deleteIfExists(Paths.get(definition.getFile()));
         } catch (IOException e) {

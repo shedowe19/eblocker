@@ -27,6 +27,8 @@ import org.eblocker.server.icap.filter.content.ContentFilterService;
 import org.eblocker.server.icap.transaction.Transaction;
 import org.eblocker.server.icap.transaction.TransactionProcessor;
 
+import java.util.UUID;
+
 @RequireFeature(ProductFeature.PRO)
 @Singleton
 public class ContentFilterProcessor implements TransactionProcessor {
@@ -65,19 +67,29 @@ public class ContentFilterProcessor implements TransactionProcessor {
             String cspNonce = transaction.getCspNonce();
             boolean hasCsp = transaction.getResponse() != null
                     && transaction.getResponse().headers().contains("Content-Security-Policy");
+            String html;
+            String earlyHtml;
             if (hasCsp && (cspNonce == null || cspNonce.isEmpty())) {
                 // Only allocate a nonce if we actually have content to inject
                 String preview = contentFilterService.getHtmlToInject(hostname, ancestorHostname, null);
-                if (!preview.isEmpty()) {
-                    cspNonce = java.util.UUID.randomUUID().toString().replace("-", "");
+                String previewEarly = contentFilterService.getEarlyHtmlToInject(hostname, ancestorHostname, null);
+                if (!preview.isEmpty() || !previewEarly.isEmpty()) {
+                    cspNonce = UUID.randomUUID().toString().replace("-", "");
                     transaction.setCspNonce(cspNonce);
                 }
+                html = contentFilterService.getHtmlToInject(hostname, ancestorHostname, cspNonce);
+                earlyHtml = contentFilterService.getEarlyHtmlToInject(hostname, ancestorHostname, cspNonce);
+            } else {
+                html = contentFilterService.getHtmlToInject(hostname, ancestorHostname, cspNonce);
+                earlyHtml = contentFilterService.getEarlyHtmlToInject(hostname, ancestorHostname, cspNonce);
             }
-            String html = contentFilterService.getHtmlToInject(hostname, ancestorHostname, cspNonce);
             if (!html.isEmpty()) {
                 transaction.getInjections().injectHead(html);
             }
-            if (!html.isEmpty() || strippedScripts > 0) {
+            if (!earlyHtml.isEmpty()) {
+                transaction.getInjections().injectEarly(earlyHtml);
+            }
+            if (!html.isEmpty() || !earlyHtml.isEmpty() || strippedScripts > 0) {
                 filterStatisticsService.countBlocked("pattern", transaction.getOriginalClientIP(), "CONTENT");
             }
         }

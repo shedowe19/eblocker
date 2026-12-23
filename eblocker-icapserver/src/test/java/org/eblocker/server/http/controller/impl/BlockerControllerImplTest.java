@@ -21,6 +21,7 @@ import org.eblocker.server.common.blocker.BlockerService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.icap.filter.content.ContentFilterManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -44,7 +45,7 @@ class BlockerControllerImplTest {
     @BeforeEach
     void setUp() {
         blockerService = Mockito.mock(BlockerService.class);
-        controller = new BlockerControllerImpl(blockerService);
+        controller = new BlockerControllerImpl(blockerService, Mockito.mock(ContentFilterManager.class));
         request = Mockito.mock(Request.class);
         response = new Response();
     }
