@@ -284,8 +284,69 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            binfmt-support ca-certificates curl dpkg-dev patch qemu-user-static
-          sudo update-binfmts --enable qemu-aarch64 || true
+            binfmt-support ca-certificates curl dpkg-dev patch
+
+          # Ubuntu 26.04+ no longer ships a real qemu-user-static package; it is
+          # a virtual package provided by qemu-user-binfmt/qemu-user-binfmt-hwe.
+          # Older distros still have qemu-user-static, so prefer it and fall back
+          # to the explicit provider packages.
+          qemu_package=""
+          for candidate in qemu-user-static qemu-user-binfmt qemu-user-binfmt-hwe; do
+            policy="$(LC_ALL=C apt-cache policy "$candidate" 2>/dev/null || true)"
+            candidate_version="$(printf '%s\n' "$policy" | awk '/^[[:space:]]+Candidate:/ {print $2; exit}')"
+            if [[ -z "$candidate_version" || "$candidate_version" == "(none)" ]]; then
+              echo "QEMU user package ${candidate} has no installation candidate; trying next candidate"
+              continue
+            fi
+            echo "Installing QEMU user emulation package: ${candidate} (${candidate_version})"
+            if sudo apt-get install -y --no-install-recommends "$candidate"; then
+              qemu_package="$candidate"
+              break
+            fi
+            echo "::warning::Installing ${candidate} failed; trying next QEMU user package" >&2
+          done
+          if [[ -z "$qemu_package" ]]; then
+            echo "::error::Unable to install QEMU user emulation (tried qemu-user-static, qemu-user-binfmt, qemu-user-binfmt-hwe)" >&2
+            exit 1
+          fi
+          echo "Installed QEMU user emulation via ${qemu_package}"
+
+          if ! command -v qemu-aarch64-static >/dev/null 2>&1 && ! command -v qemu-aarch64 >/dev/null 2>&1; then
+            echo "::error::No qemu-aarch64/qemu-aarch64-static interpreter found after installing ${qemu_package}" >&2
+            exit 1
+          fi
+
+          # Make sure the arm64 binfmt handler is active before Docker runs.
+          sudo modprobe binfmt_misc 2>/dev/null || true
+          if ! mountpoint -q /proc/sys/fs/binfmt_misc 2>/dev/null; then
+            sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
+          fi
+          if command -v update-binfmts >/dev/null 2>&1; then
+            sudo update-binfmts --enable qemu-aarch64 2>/dev/null || true
+          fi
+          sudo systemctl restart systemd-binfmt 2>/dev/null || true
+          handler=/proc/sys/fs/binfmt_misc/qemu-aarch64
+          if [[ ! -r "$handler" || "$(head -n 1 "$handler" 2>/dev/null || true)" != "enabled" ]]; then
+            for conf in /usr/lib/binfmt.d/qemu-aarch64.conf /usr/share/qemu/binfmt.d/qemu-aarch64.conf; do
+              [[ -r "$conf" ]] || continue
+              while IFS= read -r line; do
+                [[ -n "$line" && "$line" != \#* ]] || continue
+                printf '%s\n' "$line" | sudo tee /proc/sys/fs/binfmt_misc/register >/dev/null 2>&1 || true
+              done < "$conf"
+              if [[ -r "$handler" && "$(head -n 1 "$handler" 2>/dev/null || true)" == "enabled" ]]; then
+                break
+              fi
+            done
+          fi
+          if [[ ! -r "$handler" ]] || ! grep -qx 'enabled' "$handler"; then
+            echo "::error::qemu-aarch64 binfmt handler is not enabled after installing ${qemu_package}" >&2
+            exit 1
+          fi
+          interpreter="$(awk '/^interpreter / {print $2; exit}' "$handler")"
+          if [[ -z "$interpreter" || ! -x "$interpreter" ]]; then
+            echo "::error::qemu-aarch64 binfmt interpreter is missing or not executable: ${interpreter:-<none>}" >&2
+            exit 1
+          fi
 
       - name: Verify arm64 Docker emulation
         shell: bash
