@@ -368,7 +368,7 @@ systemctl is-active eblocker-tls-forwarder
 systemctl is-active eblocker-quic-proxy
 EOS
 
-log "verifying 4.6.1 system/backport package versions from the local APT repository"
+log "verifying 4.6.2 system/backport package versions from the local APT repository"
 vm_ssh "sudo -n env EXPECTED_UNBOUND_VERSION='$EXPECTED_UNBOUND_VERSION' EXPECTED_TOR_VERSION='$EXPECTED_TOR_VERSION' EXPECTED_SQUID_VERSION='$EXPECTED_SQUID_VERSION' bash -s" <<'EOS'
 set -euo pipefail
 check_version() {

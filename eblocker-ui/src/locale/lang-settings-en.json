@@ -2829,24 +2829,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.6.1: fixes the Squid boot race with a certvalidator readiness wait on port 7443 and automatic restart, and bumps the eblocker-coredns package version to 0.9-8 so APT reliably installs the CoreDNS 1.15.0/Go 1.27.5 binaries; all 4.6.0 features remain included",
+                "INTRO" : "eBlockerOS 4.6.2 – Shedowe Edition: an independent fork with clear branding and independence disclaimer, a newly written About eBlocker page and Legal notices without donation links (sidebar donation button removed), and integrated offline help with 4 categories and 15 topics directly in the UI; all 4.6.1 fixes and earlier features remain included",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Squid boot race fixed:</strong> The eblocker-squid 7.8-1+eblocker2 unit requires and starts after certvalidator.service, waits in ExecStartPre for 127.0.0.1:7443 via wait-for-certvalidator and uses Restart=on-failure with RestartSec=5s, so Squid starts reliably after reboot.",
-                    "LI_2": "<strong>CoreDNS package upgrade:</strong> eblocker-coredns 0.9-8 ships the CoreDNS 1.15.0/Go 1.27.5 binaries under a bumped package version, so APT upgrades existing 0.9-7 installations instead of treating them as a same-version reinstall.",
-                    "LI_3": "<strong>4.6.0 features remain included:</strong> Security updates (Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP deny, Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2), PR #492 content lists, element picker and Scriptlets 2.0 as well as the 4.5.2 status filter, dark mode and GitHub CORS fix."
+                    "LI_1": "<strong>Shedowe Edition:</strong> the eBlockerOS fork now carries the edition name Shedowe Edition with an edition badge in the toolbar and a clear independence disclaimer: not affiliated with, operated, supported or endorsed by eBlocker Open Source GmbH; the existing trademarks are used only to describe the origin of this fork.",
+                    "LI_2": "<strong>New About eBlocker page and Legal notices:</strong> the About page and Legal notices were rewritten in German and English without donation links or donation appeals; the donation button in the sidebar was removed. The legal notices also contain the EUPL 1.2 modification notice dated 23 December 2026.",
+                    "LI_3": "<strong>Integrated offline help:</strong> the Help button in the toolbar opens a built-in help center directly in the UI with 4 categories, 15 topics, search and related topics in German and English – no external documentation links required and no internet connection needed."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "Release Notes",
-                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.1",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.2",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.6.1"
+                "TITLE" : "eBlockerOS Release 4.6.2"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.6.1",
+            "MENU_LABEL" : "New in eBlockerOS 4.6.2",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.6.1"
+                "TITLE" : "eBlockerOS Release 4.6.2"
             }
         },
         "SSL" : {

@@ -60,93 +60,78 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(dashboardDeKeys).toEqual(dashboardEnKeys);
     });
 
-    it('publishes matching 4.6.1 splash and message-center release-notes metadata', () => {
-        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.6.1';
+    it('publishes matching 4.6.2 splash and message-center release-notes metadata', () => {
+        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.6.2';
         const enSplash = (enSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         const deSplash = (deSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         for (const splash of [enSplash, deSplash]) {
-            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.6.1');
+            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.6.2');
+            expect(splash.CARD.INTRO).toContain('4.6.2');
+            expect(splash.CARD.INTRO).toContain('Shedowe Edition');
             expect(splash.CARD.INTRO).toContain('4.6.1');
-            expect(splash.CARD.INTRO).toContain('0.9-8');
-            expect(splash.CARD.INTRO).toContain('7443');
-            expect(splash.CARD.INTRO).toContain('4.6.0');
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
             for (const key of ['LI_1', 'LI_2', 'LI_3']) {
                 expect(splash.CARD.HIGHLIGHTS[key]).toContain('<strong>');
             }
         }
-        expect(enSplash.CARD.INTRO).toContain('Squid boot race');
-        expect(enSplash.CARD.INTRO).toContain('certvalidator');
-        expect(enSplash.CARD.INTRO).toContain('eblocker-coredns');
-        expect(enSplash.CARD.INTRO).toContain('CoreDNS 1.15.0/Go 1.27.5');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('7.8-1+eblocker2');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('certvalidator.service');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('ExecStartPre');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('wait-for-certvalidator');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('127.0.0.1:7443');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Restart=on-failure');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('RestartSec=5s');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('0.9-8');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('CoreDNS 1.15.0');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('0.9-7');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('same-version');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('4.6.0 features remain included');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Go 1.27.5');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('PR #492');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Scriptlets 2.0');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('status filter');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('dark mode');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('GitHub CORS fix');
-        expect(deSplash.CARD.INTRO).toContain('Squid-Boot-Race');
-        expect(deSplash.CARD.INTRO).toContain('Certvalidator');
-        expect(deSplash.CARD.INTRO).toContain('eblocker-coredns');
-        expect(deSplash.CARD.INTRO).toContain('CoreDNS-1.15.0/Go-1.27.5');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('7.8-1+eblocker2');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('certvalidator.service');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('wait-for-certvalidator');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('127.0.0.1:7443');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Restart=on-failure');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('RestartSec=5s');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('0.9-8');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('0.9-7');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Same-Version-Reinstall');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('4.6.0-Funktionen bleiben enthalten');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('PR #492');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Statusfilter');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Dark Mode');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('GitHub-CORS-Fix');
-        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.6.1');
-        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.6.1');
-        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.6.1');
-        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.6.1');
+        expect(enSplash.CARD.INTRO).toContain('independent fork');
+        expect(enSplash.CARD.INTRO).toContain('About eBlocker page');
+        expect(enSplash.CARD.INTRO).toContain('Legal notices without donation links');
+        expect(enSplash.CARD.INTRO).toContain('4 categories and 15 topics');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Shedowe Edition');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('independence disclaimer');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('not affiliated');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('eBlocker Open Source GmbH');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('About page and Legal notices');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('without donation links');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('donation button in the sidebar');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('EUPL 1.2');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('23 December 2026');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('offline help');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('directly in the UI');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('4 categories, 15 topics');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('no external documentation links');
+        expect(deSplash.CARD.INTRO).toContain('unabhängiger Fork');
+        expect(deSplash.CARD.INTRO).toContain('Über-eBlocker-Seite');
+        expect(deSplash.CARD.INTRO).toContain('rechtlichen Hinweisen ohne Spendenlinks');
+        expect(deSplash.CARD.INTRO).toContain('4 Kategorien und 15 Themen');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Shedowe Edition');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Unabhängigkeitshinweis');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('nicht mit der eBlocker Open Source GmbH verbunden');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Über-eBlocker-Seite und Rechtliche Hinweise');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('ohne Spendenlinks');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Spenden-Button in der Sidebar');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('EUPL-1.2-Änderungshinweis');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('23.12.2026');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Offline-Hilfe');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('direkt in der UI');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('4 Kategorien, 15 Themen');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('ohne externe Dokumentationslinks');
+        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.6.2');
+        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.6.2');
+        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.6.2');
+        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.6.2');
         const enMessages = (sharedEn as any).SHARED.MESSAGES;
         const deMessages = (sharedDe as any).SHARED.MESSAGES;
         for (const messages of [enMessages, deMessages]) {
             for (const key of ['MESSAGE_RELEASE_NOTES_CONTENT', 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT']) {
+                expect(messages[key]).toContain('4.6.2');
+                expect(messages[key]).toContain('Shedowe Edition');
                 expect(messages[key]).toContain('4.6.1');
-                expect(messages[key]).toContain('Squid');
-                expect(messages[key]).toContain('7443');
-                expect(messages[key]).toContain('wait-for-certvalidator');
-                expect(messages[key]).toContain('Restart=on-failure');
-                expect(messages[key]).toContain('RestartSec=5s');
-                expect(messages[key]).toContain('7.8-1+eblocker2');
-                expect(messages[key]).toContain('eblocker-coredns');
-                expect(messages[key]).toContain('0.9-8');
-                expect(messages[key]).toContain('4.6.0');
             }
             expect(messages.MESSAGE_RELEASE_NOTES_URL).toBe(releaseUrl);
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
         }
         for (const key of ['MESSAGE_RELEASE_NOTES_CONTENT', 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT']) {
-            expect(enMessages[key]).toContain('Squid boot race');
-            expect(enMessages[key]).toContain('certvalidator');
-            expect(enMessages[key]).toContain('CoreDNS 1.15.0/Go 1.27.5');
-            expect(enMessages[key]).toContain('4.6.0 features remain included');
-            expect(deMessages[key]).toContain('Squid-Boot-Race');
-            expect(deMessages[key]).toContain('Certvalidator');
-            expect(deMessages[key]).toContain('CoreDNS-1.15.0/Go-1.27.5');
-            expect(deMessages[key]).toContain('4.6.0-Funktionen bleiben enthalten');
+            expect(enMessages[key]).toContain('independent fork branding');
+            expect(enMessages[key]).toContain('About eBlocker page');
+            expect(enMessages[key]).toContain('Legal notices without donation links');
+            expect(enMessages[key]).toContain('offline help with 4 categories and 15 topics');
+            expect(deMessages[key]).toContain('unabhängiger Fork');
+            expect(deMessages[key]).toContain('Über-eBlocker-Seite');
+            expect(deMessages[key]).toContain('Spendenlinks');
+            expect(deMessages[key]).toContain('Offline-Hilfe mit 4 Kategorien und 15 Themen');
         }
     });
 
