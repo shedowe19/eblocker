@@ -2772,24 +2772,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.5.0: QUIC/HTTP3-MITM, IPv6-/MAC-Firewall-Fix mit Squid macssl und erweiterter Download-Schutz",
+                "INTRO": "eBlockerOS 4.5.1: VirusTotal-API-Key direkt im HTTPS-Shield-Download-Schutz konfigurierbar, sicher gespeichert und ohne Neustart wirksam",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>QUIC/HTTP3-MITM für UDP/443:</strong> HTTPS-geschützte Geräte werden per NAT auf den lokalen HTTP/3-Proxy auf UDP-Port 3140 umgeleitet statt verworfen; er erzeugt dynamische eBlocker-CA-Zertifikate, filtert über ICAP und fällt bei Fehlern auf das Upstream zurück.",
-                    "LI_2": "<strong>IPv6- und Windows-PC-Fix mit Squid-macssl-Port 3132:</strong> IPv6-Firewallregeln greifen jetzt auch über die Geräte-MAC und schließen die Lücke bei temporären Privacy-Adressen; IPv6-HTTPS-Bump nutzt den eigenen Squid-Port 3132 (name=macssl) mit ACLs/Splices und INPUT-Schutz, IPv4/IP-Fallback bleibt auf 3130.",
-                    "LI_3": "<strong>ZIP-Archivprüfung, optionales VirusTotal und Twitch-Fix:</strong> Downloads werden rekursiv in ZIP-Archiven mit Speicher-Limits geprüft; optional lassen sich SHA-256-Hashes von Download-Kandidaten über die VirusTotal-API v3 prüfen, ohne Dateien hochzuladen; native/legacy blockierte Anfragen erhalten eine 200-Dummy-Antwort statt 307 about:blank und verhindern den Twitch-Stream-Absturz."
+                    "LI_1": "<strong>VirusTotal-API-Key im HTTPS-Shield:</strong> Der Key lässt sich direkt in den HTTPS-Shield-Einstellungen > Download-Schutz statt in Konfigurationsdateien hinterlegen; er wird sicher in der eBlocker-Konfiguration gespeichert, danach weder angezeigt noch protokolliert und die optionale SHA-256-Hash-Abfrage nutzt ihn sofort ohne Neustart von icapd. Konfigurations-Backups enthalten den Key verschlüsselt.",
+                    "LI_2": "<strong>QUIC/HTTP3-MITM für UDP/443:</strong> HTTPS-geschützte Geräte werden per NAT auf den lokalen HTTP/3-Proxy auf UDP-Port 3140 umgeleitet statt verworfen; er erzeugt dynamische eBlocker-CA-Zertifikate, filtert über ICAP und fällt bei Fehlern auf das Upstream zurück.",
+                    "LI_3": "<strong>IPv6- und Windows-PC-Fix mit Squid-macssl-Port 3132:</strong> IPv6-Firewallregeln greifen jetzt auch über die Geräte-MAC und schließen die Lücke bei temporären Privacy-Adressen; IPv6-HTTPS-Bump nutzt den eigenen Squid-Port 3132 (name=macssl) mit ACLs/Splices und INPUT-Schutz, IPv4/IP-Fallback bleibt auf 3130."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.5.0",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.5.1",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.5.0"
+                "TITLE": "eBlockerOS Release 4.5.1"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.5.0",
+            "MENU_LABEL": "Neu in eBlockerOS 4.5.1",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.5.0"
+                "TITLE": "Neues eBlockerOS Release 4.5.1"
             }
         },
         "SSL": {

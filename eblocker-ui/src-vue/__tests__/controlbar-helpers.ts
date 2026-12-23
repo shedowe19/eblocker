@@ -91,7 +91,7 @@ export function defaultMessages(): ControlbarMessage[] {
             actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
             titles: {},
             contents: {},
-            context: { versionMajorMinor: '4-5', version: '4.5.0' },
+            context: { versionMajorMinor: '4-5', version: '4.5.1' },
             date: '2026-12-11T09:39:51.667Z',
             showDoNotShowAgain: true,
             messageSeverity: 'INFO'

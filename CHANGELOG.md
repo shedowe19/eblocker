@@ -4,32 +4,100 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.5.0`; the historical `4.4.1`, `4.4.0`, `4.3.2`,
-`4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are retained below). The
-project is licensed under EUPL-1.2 (see `LICENSE.md`).
+version (current release `4.5.1`; the historical `4.5.0`, `4.4.1`, `4.4.0`,
+`4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
+The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **VirusTotal API key configurable in the eBlocker admin UI:** HTTPS Shield
-  > Download Protection now lets administrators store and remove a VirusTotal
-  API v3 key. The trimmed, validated key (16–128 characters, letters, digits,
-  `.`, `_`, `-`) is persisted in the Redis `DataSource`
-  (`https_shield_virustotal_api_key`) and survives reboots. New admin-console
-  endpoints `GET`/`PUT`/`DELETE /api/adminconsole/https-shield/virustotal-key`
-  return only `{configured, source}` and never the key or key fragments;
-  invalid input yields helpful HTTP 400 responses without echoing the value.
-  `HttpsShieldVirusTotalScanner` resolves the UI key dynamically through the
-  existing `FeatureService` pub/sub reload (no `icapd` restart) with precedence
-  UI > system property > environment variable > key file; deleting the UI key
-  falls back to the existing chain. SHA-256-only lookups, no uploads, fail-open
-  behaviour, rate limiting and the LRU cache remain unchanged (the cache is
-  invalidated when the effective key changes). Configuration backups include the
-  UI key encrypted via the existing v7 `CryptoService`/`@JsonEncrypt` convention
-  and skip it with a warning when no decryption password/`includeKeys` is
-  available. The HTTPS Shield page adds an unpopulated password field, effective
-  status/source display, load/retry and save/remove feedback with confirmation,
-  EN/DE texts and accessible labels; the key is never shown after saving or
-  reloading.
+No unreleased changes.
+
+## [4.5.1] - 2026-12-23
+
+- **VirusTotal API key configurable in the eBlocker admin UI (feature commit
+  `f0f3980c`):** HTTPS Shield > Download Protection now lets administrators
+  store and remove a VirusTotal API v3 key without editing configuration files
+  or restarting `icapd`.
+  - **API and validation:** admin-console endpoints
+    `GET`/`PUT`/`DELETE /api/adminconsole/https-shield/virustotal-key`; `PUT`
+    accepts a JSON object `{"apiKey":"..."}`, trims input, requires 16–128
+    characters from letters, digits, `.`, `_` and `-`, and rejects invalid
+    input with helpful HTTP 400 responses that never echo the submitted value.
+    All responses return only `{"configured": <boolean>, "source": <enum>}`
+    (`UI`, `SYSTEM_PROPERTY`, `ENVIRONMENT`, `KEY_FILE`, `NONE`); the key and
+    key fragments are never returned by the API.
+  - **Storage and precedence:** the validated key is stored in the Redis
+    `DataSource` under `https_shield_virustotal_api_key` and survives reboots.
+    The resolver orders **UI > system property
+    (`eblocker.httpsShield.virustotal.apiKey`) > environment variable
+    (`EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_API_KEY`) > key file**
+    (`eblocker.httpsShield.virustotal.keyFile` /
+    `EBLOCKER_HTTPS_SHIELD_VIRUSTOTAL_KEY_FILE`, default
+    `/opt/eblocker-icap/keys/virustotal.key`); deleting the UI key falls back
+    to the existing chain. The resolver/result `toString()` never contains the
+    key.
+  - **Dynamic reload and scanner:** `FeatureServicePublisher` publishes the
+    existing `FeatureService` reload on save/delete, `FeatureServiceSubscriber`
+    refreshes the cached value, and `HttpsShieldVirusTotalScanner` reads the
+    effective key dynamically via `HttpsShieldDownloadProtectionResponseProcessor`
+    with no restart. SHA-256-only lookups, no file uploads, fail-open
+    `UNAVAILABLE` behaviour, the 4/min rate budget and the in-memory LRU cache
+    remain unchanged; the cache is cleared when the effective key changes. The
+    key is never logged.
+  - **Backup/restore:** `BlockersBackup` carries the UI key encrypted via the
+    existing v7 `CryptoService`/`@JsonEncrypt` convention. Export omits the key
+    instead of writing plaintext when no `CryptoService` is available; restore
+    without a decryption password/`includeKeys` skips it with the new
+    `NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED` warning.
+  - **UI and i18n:** `HttpsShieldPage` adds an unpopulated password field
+    (`autocomplete="new-password"`, accessible label/help/error/status), shows
+    configured state and source with load/retry, and provides save/remove
+    feedback with a remove confirmation. The key is never shown after saving
+    or reloading. EN/DE texts are complete (locale key parity preserved).
+  - **Splash/Release-Notes/Message-Center:** DE/EN splash title, intro,
+    highlights and release-notes link now target eBlockerOS 4.5.1 and GitHub
+    release `v4.5.1`; the new VirusTotal key highlight is shown alongside the
+    retained 4.5.0 QUIC/HTTP3-MITM and IPv6/MAC Squid `macssl` highlights.
+    Message-Center release-notes content (including the patch-release path
+    used for 4.5.0 → 4.5.1 upgrades) and both release-notes URLs are updated
+    to 4.5.1. UI tests/fixtures were updated, including a new patch-message
+    rendering test; no tests were removed or weakened.
+- **Version, docs and release preparation (commits `ae2a5456` and this
+  release commit):** POMs (root/parent/baseconfig/certificate-validator/
+  icapserver/ui), `eblocker-ui/package.json` + `package-lock.json`,
+  `subprojects/eblocker-lists` dependency `eblocker-icapserver:4.5.1`, current
+  version references in docs/scripts/CI/release examples, and
+  `tests/ci/test-release-assets.sh` are updated to 4.5.1. External versions
+  network-tools `2.4.5`, CoreDNS `0.9-7` and Squid `7.2-2` are unchanged.
+  Historical 4.5.0/4.4.1/4.4.0/4.3.x release records, image/package hashes,
+  `artifacts/` and all `[4.5.0]`/older CHANGELOG sections are preserved.
+  `docs/DATA_FLOW.md` and `eblocker-icapserver/readme.md` document the admin-UI
+  key storage, precedence, dynamic reload, API status-only contract and
+  encrypted backup behaviour. No push, tag, GitHub release or publication was
+  performed for this preparation.
+- **Local verification (4.5.1):** on branch `release/4.5.1`
+  (`mvn -B -ntp -pl eblocker-icapserver,eblocker-certificate-validator -am
+  test`, VirusTotal env vars unset): **2959 Java tests, 0 failures, 0 errors,
+  7 skipped** — 2878 tests in `eblocker-icapserver` (468 classes; 7 pre-existing
+  skipped incl. the opt-in live VirusTotal test, no live API calls) and 81 tests
+  in `eblocker-certificate-validator` (18 classes); `npm run test:vue`: **39
+  files, 520 tests passed**; `npm run typecheck:vue` exit 0;
+  `npm run build:vue:settings` exit 0; CI helper tests: `python3 -m unittest
+  discover -s tests/ci -v` 8 tests OK, `bash tests/ci/test-release-assets.sh`
+  5/5 passed, `python3 tests/ci/test_summarize_test_reports.py` 8 tests OK;
+  `git diff --check` clean. Local pre-release package build (not published):
+  `workflows/eblocker/build-eblocker-packages.sh` exit 0 (Go tests for
+  `eblocker-tls-forwarder` and `eblocker-quic-proxy` passed) produced
+  `eblocker-baseconfig`, `eblocker-certificate-validator`,
+  `eblocker-icapserver` and `eblocker-ui` **`4.5.1.20261223025706`**;
+  `workflows/lists/build-eblocker-lists-deb.sh` with a fresh HTTP cache
+  produced `eblocker-lists 3.1.0~daily+20261223025733`; unchanged external
+  packages (`network-tools 2.4.5`, `coredns 0.9-7`, `squid`/`squid-common
+  7.2-2`) were verified from the 4.5.0 release (source diff empty and
+  `SHA256SUMS` OK) and added; the 12-package set plus `SHA256SUMS` passed
+  `sha256sum -c` (12/12 OK) and package content checks (UI 4.5.1 texts/link,
+  no old 4.5.0 splash/link; icapserver `Implementation-Version: 4.5.1` and new
+  resolver/scanner classes).
 
 ## [4.5.0] - 2026-12-22
 

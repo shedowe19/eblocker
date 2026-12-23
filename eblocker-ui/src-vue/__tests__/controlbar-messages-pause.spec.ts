@@ -277,11 +277,11 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.5.0');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.5.0');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.5.0: QUIC/HTTP3 MITM proxy for UDP/443, MAC-based IPv6 firewall and Squid macssl port 3132, ZIP archive inspection, optional VirusTotal hash lookup and Twitch stream compatibility');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.5.1');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.5.1');
+        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield > Download Protection – stored securely, effective without restart and never displayed or logged; QUIC/HTTP3-MITM, IPv6/MAC firewall fix, ZIP inspection and Twitch compatibility remain included');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.0');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -335,7 +335,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.5.0' },
+                    context: { version: '4.5.1' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -388,7 +388,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.5.0 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.5.1 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -398,7 +398,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-5', version: '4.5.0' },
+                    context: { versionMajorMinor: '4-5', version: '4.5.1' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -408,10 +408,35 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.5.0');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.5.0: QUIC/HTTP3-MITM-Proxy für UDP/443, MAC-basierte IPv6-Firewall und Squid-macssl-Port 3132, ZIP-Archivprüfung, optionaler VirusTotal-Hash-Lookup und Twitch-Stream-Kompatibilität');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.0');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.5.1');
+        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.5.1: VirusTotal-API-Key direkt in den HTTPS-Shield-Einstellungen > Download-Schutz konfigurierbar – sicher gespeichert, ohne Neustart wirksam und nie angezeigt oder protokolliert; QUIC/HTTP3-MITM, IPv6-/MAC-Firewall-Fix, ZIP-Archivprüfung und Twitch-Kompatibilität bleiben enthalten');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
         expect(row.find('a button').text()).toBe('Mehr...');
+    });
+
+    it('renders the English 4.5.1 patch release-notes message with GitHub release link', async () => {
+        await start({
+            messages: [
+                {
+                    id: 10,
+                    titleKey: 'MESSAGE_PATCH_RELEASE_NOTES_TITLE',
+                    contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
+                    actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
+                    actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
+                    context: { versionMajorMinor: '4-5', version: '4.5.1' },
+                    date: '2026-12-23T00:00:00.000Z',
+                    showDoNotShowAgain: true,
+                    messageSeverity: 'INFO'
+                }
+            ]
+        });
+        await messagesEntry().find('.controlbar-entry-button').trigger('click');
+        await flush();
+        const row = wrapper!.get('.message-dialog .message-row');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.5.1');
+        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield > Download Protection – stored securely, effective without restart and never displayed or logged; QUIC/HTTP3-MITM, IPv6/MAC firewall fix, ZIP inspection and Twitch compatibility remain included');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
+        expect(row.find('a button').text()).toBe('More...');
     });
 
     it('hides the messages entry when there are no messages', async () => {

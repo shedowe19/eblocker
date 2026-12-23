@@ -212,28 +212,29 @@ describe('Settings Vue app - boot, authentication and idle', () => {
     it('shows the splash screen once after login when enabled and registered', async () => {
         await start({ splash: true });
         expect(window.location.hash).toBe('#!/');
-        expect(wrapper!.find('.settings-toolbar-title').text()).toBe('eBlockerOS Release 4.5.0');
-        expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.5.0');
-        expect(wrapper!.text()).toContain('eBlockerOS 4.5.0: QUIC/HTTP3-MITM, IPv6/MAC firewall fix with Squid macssl and expanded download protection');
+        expect(wrapper!.find('.settings-toolbar-title').text()).toBe('eBlockerOS Release 4.5.1');
+        expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.5.1');
+        expect(wrapper!.text()).toContain('eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield download protection, securely stored and effective without restart');
         const highlights = wrapper!.findAll('.settings-highlight-list li');
         expect(highlights).toHaveLength(3);
-        expect(highlights.map((item) => item.find('strong').text())).toEqual(['QUIC/HTTP3-MITM for UDP/443:', 'IPv6 and Windows PC fix with Squid macssl port 3132:', 'ZIP inspection, optional VirusTotal and Twitch fix:']);
+        expect(highlights.map((item) => item.find('strong').text())).toEqual(['VirusTotal API key in HTTPS Shield:', 'QUIC/HTTP3-MITM for UDP/443:', 'IPv6 and Windows PC fix with Squid macssl port 3132:']);
         const highlightText = highlights.map((item) => item.text()).join('\n');
+        expect(highlightText).toContain('HTTPS Shield > Download Protection');
+        expect(highlightText).toContain('never shown again or logged');
+        expect(highlightText).toContain('without restarting icapd');
+        expect(highlightText).toContain('Configuration backups keep the key encrypted');
         expect(highlightText).toContain('UDP port 3140');
         expect(highlightText).toContain('dynamic eBlocker CA leaf certificates');
         expect(highlightText).toContain('falls back to the upstream on errors');
         expect(highlightText).toContain('close the temporary privacy-address gap');
         expect(highlightText).toContain('name=macssl');
         expect(highlightText).toContain('ACLs/splices and INPUT protection');
-        expect(highlightText).toContain('recursively inside ZIP archives with in-memory limits');
-        expect(highlightText).toContain('VirusTotal API v3 without uploading files');
-        expect(highlightText).toContain('200 dummy response instead of 307 about:blank');
         expect(wrapper!.find('.settings-highlight-list').text()).not.toContain('<strong>');
         expect(highlights.every((item) => item.html().includes('<strong>'))).toBe(true);
         expect(wrapper!.find('.settings-wizard-panel').text()).toContain('All technical changes can be found in the Release Notes');
         const link = wrapper!.get('.settings-orange-link');
         expect(link.text()).toBe('Release Notes');
-        expect(link.attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.0');
+        expect(link.attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
         expect(link.attributes('target')).toBe('_blank');
         expect(link.attributes('rel')).toBe('noopener noreferrer');
         const okButton = findButton(wrapper!, 'OK');
@@ -241,37 +242,38 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         await settleSettings();
         expect(window.location.hash).toBe('#!/devices/list');
         expect(wrapper!.text()).toContain('Devices');
-        expect(wrapper!.text()).toContain('New in eBlockerOS 4.5.0');
+        expect(wrapper!.text()).toContain('New in eBlockerOS 4.5.1');
     });
 
-    it('shows the German 4.5.0 splash screen content and GitHub release link', async () => {
+    it('shows the German 4.5.1 splash screen content and GitHub release link', async () => {
         await start({ splash: true, localeLanguage: 'de' });
         expect(window.location.hash).toBe('#!/');
-        expect(wrapper!.find('.settings-toolbar-title').text()).toBe('Neues eBlockerOS Release 4.5.0');
-        expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.5.0');
-        expect(wrapper!.text()).toContain('eBlockerOS 4.5.0: QUIC/HTTP3-MITM, IPv6-/MAC-Firewall-Fix mit Squid macssl und erweiterter Download-Schutz');
+        expect(wrapper!.find('.settings-toolbar-title').text()).toBe('Neues eBlockerOS Release 4.5.1');
+        expect(wrapper!.find('.settings-wizard-title').text()).toBe('eBlockerOS Release 4.5.1');
+        expect(wrapper!.text()).toContain('eBlockerOS 4.5.1: VirusTotal-API-Key direkt im HTTPS-Shield-Download-Schutz konfigurierbar, sicher gespeichert und ohne Neustart wirksam');
         const highlights = wrapper!.findAll('.settings-highlight-list li');
         expect(highlights).toHaveLength(3);
-        expect(highlights.map((item) => item.find('strong').text())).toEqual(['QUIC/HTTP3-MITM für UDP/443:', 'IPv6- und Windows-PC-Fix mit Squid-macssl-Port 3132:', 'ZIP-Archivprüfung, optionales VirusTotal und Twitch-Fix:']);
+        expect(highlights.map((item) => item.find('strong').text())).toEqual(['VirusTotal-API-Key im HTTPS-Shield:', 'QUIC/HTTP3-MITM für UDP/443:', 'IPv6- und Windows-PC-Fix mit Squid-macssl-Port 3132:']);
         const highlightText = highlights.map((item) => item.text()).join('\n');
+        expect(highlightText).toContain('HTTPS-Shield-Einstellungen > Download-Schutz');
+        expect(highlightText).toContain('weder angezeigt noch protokolliert');
+        expect(highlightText).toContain('ohne Neustart von icapd');
+        expect(highlightText).toContain('Konfigurations-Backups enthalten den Key verschlüsselt');
         expect(highlightText).toContain('UDP-Port 3140');
         expect(highlightText).toContain('dynamische eBlocker-CA-Zertifikate');
         expect(highlightText).toContain('auf das Upstream zurück');
         expect(highlightText).toContain('Lücke bei temporären Privacy-Adressen');
         expect(highlightText).toContain('name=macssl');
         expect(highlightText).toContain('ACLs/Splices und INPUT-Schutz');
-        expect(highlightText).toContain('rekursiv in ZIP-Archiven mit Speicher-Limits');
-        expect(highlightText).toContain('VirusTotal-API v3 prüfen, ohne Dateien hochzuladen');
-        expect(highlightText).toContain('200-Dummy-Antwort statt 307 about:blank');
         expect(wrapper!.find('.settings-highlight-list').text()).not.toContain('<strong>');
         expect(highlights.every((item) => item.html().includes('<strong>'))).toBe(true);
         const link = wrapper!.get('.settings-orange-link');
         expect(link.text()).toBe('Release Notes');
-        expect(link.attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.0');
+        expect(link.attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.5.1');
         await findButton(wrapper!, 'OK').trigger('click');
         await settleSettings();
         expect(wrapper!.text()).toContain('Geräte');
-        expect(wrapper!.text()).toContain('Neu in eBlockerOS 4.5.0');
+        expect(wrapper!.text()).toContain('Neu in eBlockerOS 4.5.1');
     });
 
     it('shows the standby view when the server is not running and returns to auth once it is ready', async () => {
