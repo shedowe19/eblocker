@@ -27,10 +27,18 @@ umask 022
 
 ASSETS_DIR="${1:-release-assets}"
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+COREDNS_CHANGELOG="${EBLOCKER_COREDNS_CHANGELOG:-$REPO_ROOT/subprojects/eblocker-coredns/debian/changelog}"
+
 die() {
     echo "::error::$*" >&2
     exit 1
 }
+
+[[ -f "$COREDNS_CHANGELOG" ]] || die "missing eblocker-coredns changelog: $COREDNS_CHANGELOG"
+COREDNS_CHANGELOG_VERSION="$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "$COREDNS_CHANGELOG")"
+[[ -n "$COREDNS_CHANGELOG_VERSION" ]] || die "cannot determine eblocker-coredns version from $COREDNS_CHANGELOG"
 
 [[ -d "$ASSETS_DIR" ]] || die "missing release-assets directory: $ASSETS_DIR"
 
@@ -119,6 +127,9 @@ for deb in "${debs[@]}"; do
     arch="$(dpkg-deb -f "$ASSETS_DIR/${deb}" Architecture)"
     if [[ "${deb}" != "${pkg}_${version#*:}_${arch}.deb" ]]; then
         die "filename/control mismatch: ${deb} (Package=${pkg} Version=${version} Architecture=${arch})"
+    fi
+    if [[ "$pkg" == "eblocker-coredns" && "$version" != "$COREDNS_CHANGELOG_VERSION" ]]; then
+        die "eblocker-coredns version ${version} does not match Debian changelog version ${COREDNS_CHANGELOG_VERSION}; bump subprojects/eblocker-coredns/debian/changelog for rebuilt binaries"
     fi
     key="${pkg}/${arch}"
     if [[ -n "${seen_packages["$key"]:-}" ]]; then
