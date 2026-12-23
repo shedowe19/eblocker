@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 1996-2025 The Squid Software Foundation and contributors
+ * Copyright (C) 1996-2026 The Squid Software Foundation and contributors
  *
  * Squid software is distributed under GPLv2+ license and includes
  * contributions from numerous individuals and organizations.
@@ -501,10 +501,6 @@ Ssl::ConfigurePeerVerification(Security::ContextPointer &ctx, const Security::Pa
     if (flags & SSL_FLAG_DONT_VERIFY_PEER) {
         debugs(83, DBG_IMPORTANT, "SECURITY WARNING: Peer certificates are not verified for validity!");
         debugs(83, DBG_IMPORTANT, "WARNING: UPGRADE: The DONT_VERIFY_PEER flag is deprecated. Remove the clientca= option to disable client certificates.");
-        mode = SSL_VERIFY_NONE;
-    }
-    else if (flags & SSL_FLAG_DELAYED_AUTH) {
-        debugs(83, DBG_PARSE_NOTE(3), "not requesting client certificates until ACL processing requires one");
         mode = SSL_VERIFY_NONE;
     }
     else if (flags & SSL_FLAG_CONDITIONAL_AUTH) {

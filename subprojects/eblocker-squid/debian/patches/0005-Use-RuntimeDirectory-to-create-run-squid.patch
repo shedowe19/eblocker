@@ -9,11 +9,11 @@ when the service is started.
  tools/systemd/squid.service | 5 ++++-
  1 file changed, 4 insertions(+), 1 deletion(-)
 
-diff --git a/tools/systemd/squid.service b/tools/systemd/squid.service
-index 4094f0c..b1b0526 100644
---- a/tools/systemd/squid.service
-+++ b/tools/systemd/squid.service
-@@ -12,7 +12,10 @@ After=network.target network-online.target nss-lookup.target
+Index: pkg-squid/tools/systemd/squid.service
+===================================================================
+--- pkg-squid.orig/tools/systemd/squid.service
++++ pkg-squid/tools/systemd/squid.service
+@@ -12,7 +12,10 @@ After=local-fs.target network.target net
  
  [Service]
  Type=notify

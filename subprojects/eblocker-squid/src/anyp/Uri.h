@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 1996-2025 The Squid Software Foundation and contributors
+ * Copyright (C) 1996-2026 The Squid Software Foundation and contributors
  *
  * Squid software is distributed under GPLv2+ license and includes
  * contributions from numerous individuals and organizations.
@@ -118,8 +118,16 @@ public:
     /// the provided set of expected characters.
     static SBuf Encode(const SBuf &, const CharacterSet &expected);
 
-    /// %-decode the given buffer
-    static SBuf Decode(const SBuf &);
+    /// %-decode the given buffer using RFC 3986 Percent-Encoding rules while
+    /// treating `%00` triplet presence as a decoding failure
+    /// \retval std::nullopt on decoding failures
+    /// \sa DecodeOrDupe()
+    static std::optional<SBuf> Decode(const SBuf &);
+
+    /// %-decode the given buffer; uses Decode() for input validation
+    /// \retval decoded input if Decode() successfully decodes input
+    /// \retval an input copy if Decode() fails to decode input
+    static SBuf DecodeOrDupe(const SBuf &input);
 
     /**
      * The authority-form URI for currently stored values.

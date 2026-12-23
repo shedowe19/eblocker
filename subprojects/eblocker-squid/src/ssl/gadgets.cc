@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 1996-2025 The Squid Software Foundation and contributors
+ * Copyright (C) 1996-2026 The Squid Software Foundation and contributors
  *
  * Squid software is distributed under GPLv2+ license and includes
  * contributions from numerous individuals and organizations.
@@ -646,7 +646,6 @@ static bool buildCertificate(Security::CertPointer & cert, Ssl::CertificatePrope
         aTime = X509_getm_notAfter(properties.mimicCert.get());
     if (!aTime && properties.setValidAfter && properties.signWithX509.get())
         aTime = X509_getm_notAfter(properties.signWithX509.get());
-
     if (aTime) {
         if (!X509_set1_notAfter(cert.get(), aTime))
             return false;
