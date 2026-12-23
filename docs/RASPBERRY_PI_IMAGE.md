@@ -194,6 +194,12 @@ removes SSH and locks the root account. If `EBLOCKER_RPI_ROOT_PASSWORD` is set
 generated on each Pi's first boot (see section 5). The image also maps a USB
 Ethernet adapter to `eth0` at boot.
 
+New images built from this branch also install and enable the first-boot root
+auto-expand script/unit described in
+[Root partition auto-expand on first boot](#root-partition-auto-expand-on-first-boot-new-images).
+The existing `4.6.2` product image was built before that change and does not
+contain it yet.
+
 ## 2. ARM64 package prerequisites
 
 The build needs nine eBlocker packages, split by architecture:
@@ -433,8 +439,11 @@ inside the finalized image).
    `/etc/resolv.conf` (`nameserver 127.0.0.1`), the first-boot keystore
    service, the lists-version sync service/script,
    `/usr/lib/eblocker/eblocker-usb-ethernet` with its enabled
-   `eblocker-usb-ethernet.service`, and in root SSH mode
-   `eblocker-firstboot-sshkeys.service`; enable the eBlocker/USB units,
+   `eblocker-usb-ethernet.service`, the first-boot root auto-expand script
+   `/usr/lib/eblocker/eblocker-expand-root` with its enabled
+   `eblocker-expand-root.service` (marker
+   `/var/lib/eblocker/expand-root.done` intentionally absent), and in root SSH
+   mode `eblocker-firstboot-sshkeys.service`; enable the eBlocker/USB units,
    disable/mask the RPi SSH hooks, user config, Wi-Fi and DHCP-server units; in
    root SSH mode enable `ssh.service` and `eblocker-firstboot-sshkeys.service`
    and disable `ssh.socket`; verify installed package versions and
@@ -469,7 +478,9 @@ inside the finalized image).
    `/etc/initramfs-tools/conf.d` and no wrapper residue,
    ifupdown/network/eth0/PARTUUID/`cmdline.txt`/firmware files,
    `firmware-realtek` and USB Ethernet kernel modules without blacklists,
-   USB Ethernet helper/unit, mode-specific SSH state, enabled/masked units,
+   USB Ethernet helper/unit, root auto-expand helper/unit (sources match,
+   enabled, marker absent, `sfdisk`/`partx`/`resize2fs`/`blkid`/`findmnt`
+   present), mode-specific SSH state, enabled/masked units,
    cloud-init/`pi` absent, no secrets/SSL/Mobile/registration/filter/network/
    Redis state, no logs/leases/APT caches/tmp). Default mode verifies no SSH
    server / locked root / masked SSH units; root SSH mode verifies
@@ -558,6 +569,11 @@ final 4.5.2 release, the manifest contains three retained entries (4.5.2,
   stable main`. `EBLOCKER_FINAL_APT_URL` and `EBLOCKER_APT_LAN_CA` can be
   changed for another LAN APT endpoint/CA; `EBLOCKER_APT_KEYRING` allows a
   local public keyring instead of a download.
+* **First boot / root auto-expand:** new images grow the root partition p2 and
+  its ext4 filesystem to the end of the SD card on first boot; see
+  [Root partition auto-expand on first boot](#root-partition-auto-expand-on-first-boot-new-images).
+  Already flashed images (including the current `4.6.2` product image) do not
+  contain this mechanism.
 * **First boot / keystore:** no per-install secrets are baked into the image.
   `/opt/eblocker-icap/keys/keystore-secrets.properties`,
   `jwt-signing.key`, `keys/ssl/*`, `keys/mobile/*` and registration data are
@@ -748,6 +764,175 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   `/var/lib/eblocker-vm/evidence/4.3.2/rpi-final/` and
   `/var/lib/eblocker-vm/evidence/4.3.2/rpi-image-final/`, and 4.3.1 evidence
   in `/var/lib/eblocker-vm/evidence/4.3.1/rpi-final/`.
+
+## Root partition auto-expand on first boot (new images)
+
+**Scope:** this applies to images built with
+`tools/rpi/build-rpi-image.sh` on branch `feat/rpi-auto-expand`. The currently
+published `4.6.2` image (`eblocker-rpi-4.6.2.20261223222240-arm64.img.xz`) was
+built before this change and does **not** contain the auto-expand unit/script;
+the same is true for all older images.
+
+### Mechanism and files
+
+* `tools/rpi/eblocker-expand-root` → installed as
+  `/usr/lib/eblocker/eblocker-expand-root` (mode 0755).
+* `tools/rpi/eblocker-expand-root.service` → installed as
+  `/etc/systemd/system/eblocker-expand-root.service` (mode 0644) and enabled
+  via `systemctl enable eblocker-expand-root.service` (symlink in
+  `/etc/systemd/system/multi-user.target.wants/`).
+* `tools/rpi/build-rpi-image.sh` installs both files, enables the unit during
+  appliance configuration and finalization, verifies the installed files/unit
+  and prerequisite tools (`sfdisk`, `partx`, `resize2fs`, `blkid`, `findmnt`),
+  and fails the build if the marker
+  `/var/lib/eblocker/expand-root.done` is present in the image.
+* `tests/rpi/test-expand-root.sh` — synthetic loop-image test harness.
+* No `init=` kernel command line hook, no initramfs change, no kernel change,
+  no dist-upgrade and no `init_resize.sh`/whiptail/reboot path is used. The
+  Raspberry Pi `init_resize.sh` from `raspi-config` remains in the rootfs but
+  is not activated because `cmdline.txt` deliberately has no `init=` hook.
+  `cmdline.txt` and p1 (FAT32 boot partition) are never modified at runtime.
+
+### First-boot behavior
+
+The unit runs once at boot (oneshot, `RemainAfterExit=yes`,
+`TimeoutStartSec=120`) after
+`local-fs.target systemd-remount-fs.service systemd-udevd.service` and before
+`eblocker-firstboot-keystore.service`, `eblocker-usb-ethernet.service`,
+`networking.service`, `icapserver.service`, `eblocker-coredns.service`,
+`squid.service`, `certvalidator.service` and `multi-user.target`. The script:
+
+1. Skips immediately if `/var/lib/eblocker/expand-root.done` exists (also
+   guarded by `ConditionPathExists=!/var/lib/eblocker/expand-root.done` in the
+   unit, so later boots do not even execute the script).
+2. Resolves `/` (`findmnt -n -o SOURCE --target /`; handles
+   `/dev/mmcblk0p2`, `/dev/sda2`, `/dev/nvme0n1p2`, ...) and refuses to touch
+   anything that is not an ext4 partition on a block disk with an MBR/DOS
+   table, exactly two partitions and root as partition 2 (p2). GPT, additional
+   partitions, p2 not last, non-ext4, unusual partition numbering and disks
+   beyond the MBR 32-bit limit are refused before any write.
+3. Computes the new end from the parent disk size (`/sys/class/block/.../size`,
+   512-byte sectors) and grows only the p2 entry to the last sector using
+   `sfdisk --force --no-reread --no-tell-kernel -N 2` (`size=+`). It then
+   verifies that the MBR disk identifier, boot code and p1 entry/size are
+   unchanged, p2 start/type are unchanged and p2 size equals the computed
+   target.
+4. Refreshes the in-kernel partition size with `partx -u <disk>` and verifies
+   the kernel sysfs partition size equals the new size (if the kernel already
+   reports the full size, e.g. after a previous partial boot, `partx -u` is
+   skipped).
+5. Grows the ext4 filesystem online with `resize2fs <root-partition>` (if the
+   partition already reaches the end of the disk, `resize2fs` is still called
+   and is a safe no-op with "Nothing to do!").
+6. Writes the marker atomically
+   (`version=1`, root partition, sectors, disk) to
+   `/var/lib/eblocker/expand-root.done`.
+
+**Logging and errors:** log lines are prefixed `[eblocker-expand-root]` and go
+to stdout/stderr (captured by the systemd journal). Any error is logged with
+the prefix, exits non-zero and does not write the marker, so the next boot
+retries; no unit `Requires` this service, so a failure never blocks the boot
+(only its ordered `Before=` units wait for it to finish/timeout). If the partition
+is already full and the filesystem already full, the script exits 0 and writes
+the marker. All IDs/paths are derived at runtime; p1/boot is never modified.
+
+### Verification and evidence
+
+`tests/rpi/test-expand-root.sh` (root, loop devices, `qemu-aarch64` binfmt, about
+12 GiB free in `WORK`) decompresses the read-only `4.6.2` `.img.xz` into a
+disposable copy, extends the file by 4 GiB, attaches it via a loop device,
+injects the repository script/unit, enables the unit offline in the arm64 chroot
+(`systemctl enable`/`disable`/`is-enabled` roundtrip), and runs the installed
+script against the mounted root partition. Run:
+
+```bash
+sudo EVIDENCE=/var/lib/eblocker-vm/evidence/rpi-auto-expand \
+  WORK=/var/lib/eblocker-vm/tmp/rpi-auto-expand/test-work \
+  bash tests/rpi/test-expand-root.sh
+```
+
+Result on 2026-12-24 (details/logs in
+`/var/lib/eblocker-vm/evidence/rpi-auto-expand/REPORT.md` and the log files
+next to it):
+
+* Test disk: 11,349,786,624 bytes / 22,167,552 sectors (4.6.2 copy + 4 GiB
+  sparse extension).
+* Run 1: p2 `12,713,984 → 21,102,592` sectors (6.06 → 10.06 GiB, exactly
+  `total − start`); kernel p2 size updated to `21,102,592`; ext4 block count
+  `1,589,248 → 2,637,824` (4 KiB blocks, UUID unchanged); `df -B1` size
+  `6,337,941,504 → 10,566,959,104` bytes; marker written.
+* p1: partition entry, 512-byte p1 content hash, MBR boot code/disk ID/head,
+  MBR disk identifier `d9c86127` and p1 type/start/size unchanged; sentinel
+  files in the rootfs intact; offline `e2fsck -f -n` and `fsck.vfat -vn` clean.
+* Run 2 (marker present): exit 0, logs marker skip, marker hash / partition
+  table / `df` unchanged.
+* Run 3 (marker removed, partition already full): exit 0, logs "already
+  extends to the end" and `resize2fs ... Nothing to do!`, partition table
+  unchanged, marker re-created.
+* Safety refusal test: a synthetic 3-partition table is refused before any
+  write (exit 1, table unchanged, marker absent); see
+  `error-layout-refusal.log`.
+* Build script dry-run (`--check`) succeeds with the new files; a build-style
+  chroot inspection verifies installed script/unit (cmp), unit lines, absence
+  of the marker, prerequisite tools and offline `systemctl enable`/enabled
+  symlink (`chroot-inspection.log`, `build-dry-run.log`).
+
+**Test limitation:** the arm64 `partx -u` ioctl (`BLKPG_RESIZE_PARTITION`) is
+not translated by qemu-user on this build host (`partx: error updating
+partitions 1-2`), so the final functional run executed the installed script
+from the mounted rootfs with host bash/util-linux/e2fsprogs against the loop
+partition; the arm64 chroot was used for `systemctl enable/disable`,
+`systemd-analyze verify`, unit/script inspection and tool checks. A hardware
+boot of a rebuilt image was not performed by this task (no Pi changes).
+
+### Existing images, updates and rebuilding
+
+* **Existing flashed images / APT updates:** `eblocker-rpi-4.6.2.*` and all
+  older images do not include the unit/script, and eBlocker APT updates only
+  update installed packages — they do **not** add or enable this mechanism.
+  Flashing such an image on a larger SD card still leaves p2 at the image size
+  until it is expanded manually (for example `sfdisk`/`parted` + `partx -u` +
+  `resize2fs`, or `raspi-config` expand) or a newly built image is flashed.
+  To retrofit an existing image offline, copy
+  `tools/rpi/eblocker-expand-root` to
+  `/usr/lib/eblocker/eblocker-expand-root` (0755),
+  `tools/rpi/eblocker-expand-root.service` to
+  `/etc/systemd/system/eblocker-expand-root.service` (0644), ensure
+  `/var/lib/eblocker/expand-root.done` is absent, and run
+  `systemctl enable eblocker-expand-root.service` in the image; on next boot
+  (on a larger card) it expands once.
+* **Building a future image:** use the normal build script from this branch
+  (no new environment variable). The build installs and enables the unit; the
+  verification log contains `root auto-expand: first-boot service enabled,
+  script/unit verified, marker absent` and `build-summary.txt` contains
+  `root auto-expand: enabled (first boot, p2 + ext4 to end of disk)`.
+* **Rebuilding the 4.6.2 RPi image with auto-expand:** use an own work/output
+  directory so the running product images/build directories are not touched,
+  for example (packages from the canonical 4.6.2 release directory, standard
+  kernel kept with `EBLOCKER_RPI_APT_UPGRADE=none`):
+
+  ```bash
+  cd /path/to/worktree
+  sudo env EBLOCKER_EXPECTED_VERSION=4.6.2.20261223222240 \
+    EBLOCKER_RPI_ARM64_DEB_DIR=/var/lib/eblocker-vm/final-release-4.6.2 \
+    EBLOCKER_RPI_ALL_DEB_DIR=/var/lib/eblocker-vm/final-release-4.6.2 \
+    EBLOCKER_RPI_BACKPORTS_DEB_DIR=/var/lib/eblocker-vm/final-release-4.6.2 \
+    EBLOCKER_RPI_WORK_DIR=/var/lib/eblocker-vm/tmp/rpi-auto-expand/build-work \
+    EBLOCKER_IMAGE_OUTPUT_DIR=/var/lib/eblocker-vm/tmp/rpi-auto-expand/build-out \
+    EBLOCKER_RPI_ROOT_EXTRA_MB=4096 \
+    EBLOCKER_RPI_APT_UPGRADE=none \
+    EBLOCKER_RPI_VERIFY_FINAL_APT=1 \
+    tools/rpi/build-rpi-image.sh
+  ```
+
+  For root-SSH mode additionally pass `EBLOCKER_RPI_ROOT_PASSWORD` via the
+  environment as described in section 3; note that the known OpenSSH 10.6p2
+  `sshd -T` Mixed-Case build-script issue documented in the 4.6.2 evidence
+  report (`/var/lib/eblocker-vm/evidence/4.6.2/rpi-image-final/REPORT.md`,
+  open point 2; four `grep -qx` → `grep -qix` checks) still applies to
+  `main`-based build script copies and must be handled as in that report
+  unless fixed separately. This feature branch did not rebuild or overwrite
+  any product image.
 
 ## Hardware verification: Raspberry Pi 4 (2026-12-21/23)
 

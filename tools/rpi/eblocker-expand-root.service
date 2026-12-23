@@ -1,0 +1,15 @@
+[Unit]
+Description=eBlocker first-boot root partition expansion
+ConditionPathExists=!/var/lib/eblocker/expand-root.done
+After=local-fs.target systemd-remount-fs.service systemd-udevd.service
+Wants=systemd-udevd.service
+Before=eblocker-firstboot-keystore.service eblocker-usb-ethernet.service networking.service icapserver.service eblocker-coredns.service squid.service certvalidator.service multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/eblocker/eblocker-expand-root
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

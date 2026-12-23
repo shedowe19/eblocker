@@ -13,6 +13,12 @@ convenience:
   checks) and `test-squid-boot-race.sh`
   (installed Squid unit ordering/restart/wait-helper behavior and config port
   coupling).
+* `rpi/` — `test-expand-root.sh` synthetic loop-image test for the first-boot
+  root auto-expand mechanism in `tools/rpi/eblocker-expand-root` (needs root,
+  loop devices, `qemu-aarch64` binfmt, the 4.6.2 RPi `.img.xz` and ~12 GiB
+  free in `WORK`; temporarily stops/restarts `udisks2`; detailed steps and
+  evidence in `docs/RASPBERRY_PI_IMAGE.md` and
+  `/var/lib/eblocker-vm/evidence/rpi-auto-expand/`).
 * `updater/` — `test-install-eblocker-updates.sh` static regression test for
   the non-interactive updater `dist-upgrade` conffile options and the
   `eblocker-icapserver`/`eblocker-ui` removal guard.
