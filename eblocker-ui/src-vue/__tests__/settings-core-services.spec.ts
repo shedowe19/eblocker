@@ -387,7 +387,7 @@ describe('Settings core services', () => {
             const i18n = createI18n(settingsMessages, 'en');
             const logger = makeLogger();
             const api = new AdminApiClient(() => 'jwt', mock.fetchFn);
-            const consoleService = new ConsoleService(api, i18n, logger);
+            const consoleService = new ConsoleService(api, logger);
             expect(consoleService.isInitialized()).toBe(false);
             expect(consoleService.showDashboardButton()).toBe(false);
             const url = await consoleService.init();
@@ -408,8 +408,7 @@ describe('Settings core services', () => {
                 expect(openSpy).toHaveBeenCalledWith('https://192.168.3.10:3443/setup/', 'eblocker.setup');
                 consoleService.goToDashboardMobileWizard(false);
                 expect(openSpy).toHaveBeenCalledWith('https://192.168.3.10:3443/dashboard/#!/wizard/eblockerMobile', 'eblocker.dashboard');
-                consoleService.goToStaticHelp();
-                expect(openSpy).toHaveBeenCalledWith('https://eBlocker.org/docs', 'eblocker.staticHelp');
+                expect((consoleService as unknown as { goToStaticHelp?: unknown }).goToStaticHelp).toBeUndefined();
                 consoleService.goToConsoleAnon(false);
                 expect(openSpy).toHaveBeenCalledWith('https://192.168.3.10:3443/#/anonymization', 'eblocker.console.anon');
                 consoleService.goToPausedDashboard(false, { getToken: () => 'pause-jwt' });
@@ -439,7 +438,7 @@ describe('Settings core services', () => {
             const i18n = createI18n(settingsMessages, 'en');
             const logger = makeLogger();
             const api = new AdminApiClient(() => 'jwt', mock.fetchFn);
-            const consoleService = new ConsoleService(api, i18n, logger);
+            const consoleService = new ConsoleService(api, logger);
             const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
             expect(await consoleService.init()).toBeUndefined();
             expect(consoleService.isInitialized()).toBe(false);

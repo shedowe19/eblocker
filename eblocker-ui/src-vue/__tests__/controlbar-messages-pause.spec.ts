@@ -277,11 +277,11 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.1');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.1');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.1: fixes the Squid boot race (certvalidator readiness wait on port 7443 via wait-for-certvalidator plus Restart=on-failure/RestartSec=5s in eblocker-squid 7.8-1+eblocker2) and bumps eblocker-coredns to 0.9-8 so APT installs the CoreDNS 1.15.0/Go 1.27.5 binaries; all 4.6.0 features remain included');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.2');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.2');
+        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.2 – Shedowe Edition: independent fork branding with clear disclaimer, newly written About eBlocker page and Legal notices without donation links (sidebar donation button removed), and integrated offline help with 4 categories and 15 topics directly in the UI; all 4.6.1 fixes and earlier features remain included');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.1');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.2');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -335,7 +335,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.1' },
+                    context: { version: '4.6.2' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -388,7 +388,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.1 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.2 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -398,7 +398,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.1' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.2' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -408,13 +408,13 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.1');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.1: behebt den Squid-Boot-Race (Certvalidator-Readiness-Wait auf Port 7443 über wait-for-certvalidator sowie Restart=on-failure/RestartSec=5s in eblocker-squid 7.8-1+eblocker2) und hebt eblocker-coredns auf 0.9-8 an, damit APT die CoreDNS-1.15.0/Go-1.27.5-Binaries installiert; alle 4.6.0-Funktionen bleiben enthalten');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.1');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.2');
+        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.2 – Shedowe Edition: Branding als unabhängiger Fork mit klarem Unabhängigkeitshinweis, neu geschriebene Über-eBlocker-Seite und rechtliche Hinweise ohne Spendenlinks (Spenden-Button in der Sidebar entfernt) sowie integrierte Offline-Hilfe mit 4 Kategorien und 15 Themen direkt in der UI; alle 4.6.1-Fixes und früheren Funktionen bleiben enthalten');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.2');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.1 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.2 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -423,7 +423,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.1' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.2' },
                     date: '2026-12-23T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -433,9 +433,9 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.1');
-        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.1: fixes the Squid boot race (certvalidator readiness wait on port 7443 via wait-for-certvalidator plus Restart=on-failure/RestartSec=5s in eblocker-squid 7.8-1+eblocker2) and bumps eblocker-coredns to 0.9-8 so APT installs the CoreDNS 1.15.0/Go 1.27.5 binaries; all 4.6.0 features remain included');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.1');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.2');
+        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.2 – Shedowe Edition: independent fork branding with clear disclaimer, newly written About eBlocker page and Legal notices without donation links (sidebar donation button removed), and integrated offline help with 4 categories and 15 topics directly in the UI; all 4.6.1 fixes and earlier features remain included');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.2');
         expect(row.find('a button').text()).toBe('More...');
     });
 

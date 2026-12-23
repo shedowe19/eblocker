@@ -61,11 +61,6 @@ function goToVpnReminder(): void {
     });
 }
 
-function goToDonations(): void {
-    const href = i18n.t('ADMINCONSOLE.DONATIONS.URL');
-    window.open(href, '_blank', 'noopener,noreferrer');
-}
-
 function goToSplashScreen(): void {
     closeSidenav();
     ctx.router.goToState('splashscreen');
@@ -149,11 +144,6 @@ onMounted(() => {
                     </button>
                 </template>
 
-                <hr class="settings-nav-divider">
-                <button type="button" class="settings-nav-entry feature-is-licensed" @click="goToDonations">
-                    <img class="settings-nav-icon" src="/img/icons/volunteer_activism_black_24dp.svg" alt="" aria-hidden="true">
-                    <span class="settings-nav-label">{{ i18n.t('ADMINCONSOLE.DONATIONS.MENU_LABEL') }}</span>
-                </button>
                 <hr class="settings-nav-divider">
                 <button type="button" class="settings-nav-entry feature-is-licensed" @click="goToSplashScreen">
                     <img class="settings-nav-icon" src="/img/icons/ic_star_rate_black.svg" alt="" aria-hidden="true">

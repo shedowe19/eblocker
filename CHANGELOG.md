@@ -4,14 +4,83 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.1`; the historical `4.6.0`, `4.5.2`, `4.5.1`,
-`4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2`
-releases are retained below).
+version (current release `4.6.2`; the historical `4.6.1`, `4.6.0`, `4.5.2`,
+`4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and
+`4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.6.2] - 2026-12-23
+
+- **Shedowe Edition branding and independence disclaimer:** `feat/branding-help`
+  (`096d4187`) is merged into the release. The central `BRANDING.edition`
+  constant (`Shedowe Edition`) identifies the fork with an edition badge in
+  the settings toolbar and in the About/Legal pages, a clear disclaimer that
+  this is an independent fork not affiliated with, operated, supported or
+  endorsed by eBlocker Open Source GmbH, and the preserved trademark notice
+  (existing eBlocker names/logos are used only to describe the fork's origin).
+  The Legal page carries the EUPL 1.2 modification notice dated 23 December
+  2026 and keeps the original copyright notices. The DPMA/EUIPO trademark
+  register check and legal assessment of the fork's trademark/branding usage
+  remain open operator items.
+- **About eBlocker and Legal pages rewritten without donation links:** both
+  pages are new end-user-oriented DE/EN screens covering eBlockerOS and its
+  actual core features, deployment options, open-source/licence/trademark
+  information and help entries. Donation buttons, donation appeals and
+  donation locale keys were removed from About/Legal, and the sidebar
+  donation CTA (`eBlocker unterstützen`/`Support eBlocker`) was removed.
+  Other help entries outside the settings app were not changed.
+- **Integrated offline help:** the toolbar Help button opens an inline help
+  center directly in the UI (4 categories, 15 topics, token search, category/
+  topic navigation, related topics, DE/EN) without external documentation
+  links, popups or iframes; `ConsoleService.goToStaticHelp` and the external
+  help URL locale key were removed. Existing `HelpIcon`/`HelpInline` dialogs
+  continue to work.
+- **Version, release notes, splash and message center:** the application
+  POMs (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency and current-version docs/scripts/CI fixtures are bumped to
+  `4.6.2`. DE/EN splash screen, release-notes link/menu label and controlbar
+  message-center release/patch messages target eBlockerOS `4.6.2` (link
+  `v4.6.2`) and describe Shedowe Edition, the rewritten About/Legal pages
+  without donation links and the integrated offline help while noting that
+  all 4.6.1 fixes and earlier features remain included. All 4.6.1/4.6.0/4.5.x
+  history and CHANGELOG entries are preserved.
+- **Tests after bump (JDK 21, Node 24.24.0, npm 11.21.3, Maven, Go 1.27.5):**
+  `npm ci` (127 packages, 0 vulnerabilities), `npm run test:vue`
+  (**45/45 files, 574/574 tests**), `npm run typecheck:vue` and
+  `npm run build:vue` (all five SPAs) pass. Full Maven reactor test
+  (`mvnw -B -ntp -pl eblocker-icapserver,eblocker-certificate-validator -am
+  test`, VirusTotal env unset): **2997 tests, 0 failures/errors** (2916 in
+  `eblocker-icapserver` incl. 7 skipped, 81 in
+  `eblocker-certificate-validator`; `BUILD SUCCESS`). CI helpers
+  (`test-release-assets.sh` **6/6**, `test-coredns-version.sh` **5/5**,
+  `test-squid-boot-race.sh` **5/5**, summarize **8/8**, unittest **8/8**),
+  APT multiarch publish (**5/5**) and APT sync (**10/10**), shellcheck,
+  `bash -n`, YAML and `git diff --check` pass.
+- **Local canonical 4.6.2 package build (not published):** 41 `.deb` files
+  plus `SHA256SUMS` (4,684 B, SHA-256
+  `59e4b9e086c5714e3e4a9606bd604055d2df11a122cdd24d3d4f1a0664d20288`,
+  `sha256sum -c` 41/41 OK; 7 `all`, 17 `amd64`, 17 `arm64`;
+  **244,491,906 B** `.deb` total) in
+  `/var/lib/eblocker-vm/final-release-4.6.2/`: the four app packages built
+  locally as `4.6.2.20261223222240` (JDK 21/Node 24, with 4.6.2 splash/
+  message/link/Shedowe markers and no old 4.6.1 title); `eblocker-lists
+  3.1.0~daily+20261223165157` reused unchanged from the verified 4.6.1 set
+  (originally verified in the 4.6.0 set); `eblocker-coredns 0.9-8`
+  amd64/arm64 reused unchanged from the corrected 4.6.1 packages (Go 1.27.5,
+  CoreDNS 1.15.0, unit guard); `eblocker-squid`/`eblocker-squid-common
+  7.8-1+eblocker2` reused unchanged from the verified 4.6.1 set;
+  `eblocker-network-tools 2.4.5` and the 29 Unbound/Tor/OpenSSH backports
+  reused unchanged (37 reused packages hash-identical to 4.6.1).
+  `workflows/ci/verify-release-assets.sh` passed on the 41-package directory
+  (41/41) and `sha256sum -c` passed 41/41;
+  `/var/lib/eblocker-vm/final-release-4.6.1/` is unchanged. Evidence/logs:
+  `/var/lib/eblocker-vm/evidence/4.6.2/prep/REPORT.md`. No push, tag, GitHub
+  release, APT sync/publication, image build or VM106/Pi change.
 
 ## [4.6.1] - 2026-12-23
 

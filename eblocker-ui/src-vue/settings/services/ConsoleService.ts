@@ -16,7 +16,6 @@
  */
 import { ref } from 'vue';
 import { writePauseHandoff } from '../../shared/utils/pause-handoff';
-import type { I18n } from '../../shared/i18n';
 import type { AdminApiClient } from './AdminApi';
 import type { Logger } from '../logger';
 
@@ -37,7 +36,6 @@ export class ConsoleService {
 
     constructor(
         private readonly api: AdminApiClient,
-        private readonly i18n: I18n,
         private readonly logger: Logger
     ) {}
 
@@ -111,11 +109,6 @@ export class ConsoleService {
         } else {
             window.open(goToUrl, 'eblocker.dashboard');
         }
-    }
-
-    goToStaticHelp(): void {
-        const goToUrl = this.i18n.t('ADMINCONSOLE.TOOLBAR.CONTENT.HELP.URL');
-        window.open(goToUrl, 'eblocker.staticHelp');
     }
 
     showDashboardButton(): boolean {

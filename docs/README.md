@@ -16,10 +16,14 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.1 release
-  entry (Squid boot-race fix via certvalidator wait-for-certvalidator/restart
-  and eblocker-squid 7.8-1+eblocker2, eblocker-coredns package bump to 0.9-8
-  for the CoreDNS 1.15.0/Go 1.27.5 binaries), the 4.6.0 release entry
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.2 release
+  entry (Shedowe Edition branding with independence/trademark disclaimer,
+  rewritten About eBlocker and Legal pages without donation links, sidebar
+  donation CTA removed, integrated offline help with 4 categories and 15
+  topics in DE/EN), the 4.6.1 release entry (Squid boot-race fix via
+  certvalidator wait-for-certvalidator/restart and eblocker-squid
+  7.8-1+eblocker2, eblocker-coredns package bump to 0.9-8 for the CoreDNS
+  1.15.0/Go 1.27.5 binaries), the 4.6.0 release entry
   (security updates for Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP deny,
   Unbound 1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2; PR #492 content lists,
   element picker and Scriptlets 2.0; retained 4.5.2 status filter, dark mode
