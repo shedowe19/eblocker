@@ -60,67 +60,53 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(dashboardDeKeys).toEqual(dashboardEnKeys);
     });
 
-    it('publishes matching 4.5.1 splash and message-center release-notes metadata', () => {
-        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.5.1';
+    it('publishes matching 4.5.2 splash and message-center release-notes metadata', () => {
+        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.5.2';
         const enSplash = (enSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         const deSplash = (deSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         for (const splash of [enSplash, deSplash]) {
-            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.5.1');
-            expect(splash.CARD.INTRO).toContain('4.5.1');
+            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.5.2');
+            expect(splash.CARD.INTRO).toContain('4.5.2');
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('VirusTotal');
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('SHA-256');
-            expect(splash.CARD.HIGHLIGHTS.LI_1).toContain('icapd');
-            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('QUIC/HTTP3-MITM');
-            expect(splash.CARD.HIGHLIGHTS.LI_2).toContain('3140');
-            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('<strong>');
-            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('macssl');
-            expect(splash.CARD.HIGHLIGHTS.LI_3).toContain('3132');
+            for (const key of ['LI_1', 'LI_2', 'LI_3']) {
+                expect(splash.CARD.HIGHLIGHTS[key]).toContain('<strong>');
+            }
         }
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('HTTPS Shield > Download Protection');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('securely stored');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('never shown again or logged');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('without restarting icapd');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Configuration backups keep the key encrypted');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('UDP/443');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('dynamic eBlocker CA leaf certificates');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('falls back to the upstream');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('temporary privacy-address gap');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('ACLs/splices and INPUT protection');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('0.0.0.0/0');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('ipv4 keyword');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('default ssl_bump bump');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('direct IPv4 connections on 3132 remain excluded from bumping');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('HTTPS-Shield-Einstellungen > Download-Schutz');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('sicher in der eBlocker-Konfiguration gespeichert');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('weder angezeigt noch protokolliert');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('ohne Neustart von icapd');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Konfigurations-Backups enthalten den Key verschlüsselt');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('UDP-Port 3140');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('dynamische eBlocker-CA-Zertifikate');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Upstream zurück');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('temporären Privacy-Adressen');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('ACLs/Splices und INPUT-Schutz');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('0.0.0.0/0');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Schlüsselwort ipv4');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Standard-ssl_bump-bump');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('direkte IPv4-Verbindungen auf 3132 bleiben vom Bump ausgeschlossen');
-        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.5.1');
-        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.5.1');
-        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.5.1');
-        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.5.1');
+        expect(enSplash.CARD.INTRO).toContain('status filter for the Personal Device Firewall');
+        expect(enSplash.CARD.INTRO).toContain('light/dark color scheme');
+        expect(enSplash.CARD.INTRO).toContain('GitHub CORS fix');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('All, Allowed, Partially blocked and Blocked');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('selection/bulk actions');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('Light, Dark or System');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('applied before first paint');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('Setup, Advice and Controlbar');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('github.githubassets.com');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Referer/Origin');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('third-party scripts remain blocked');
+        expect(deSplash.CARD.INTRO).toContain('Statusfilter für die Personal Device Firewall');
+        expect(deSplash.CARD.INTRO).toContain('helles/dunkles Farbschema');
+        expect(deSplash.CARD.INTRO).toContain('GitHub-CORS-Fix');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Alle, Erlaubt, Teilweise blockiert und Blockiert');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Auswahl-/Bulk-Aktionen');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Hell, Dunkel oder System');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('vor dem ersten Rendern');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Setup, Advice und Controlbar');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('github.githubassets.com');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Referer/Origin');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Third-Party-Skripte bleiben blockiert');
+        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.5.2');
+        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.5.2');
+        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.5.2');
+        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.5.2');
         const enMessages = (sharedEn as any).SHARED.MESSAGES;
         const deMessages = (sharedDe as any).SHARED.MESSAGES;
         for (const messages of [enMessages, deMessages]) {
-            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('4.5.1');
-            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('VirusTotal');
-            expect(messages.MESSAGE_RELEASE_NOTES_CONTENT).toContain('0.0.0.0/0');
-            expect(messages.MESSAGE_PATCH_RELEASE_NOTES_CONTENT).toContain('4.5.1');
-            expect(messages.MESSAGE_PATCH_RELEASE_NOTES_CONTENT).toContain('VirusTotal');
-            expect(messages.MESSAGE_PATCH_RELEASE_NOTES_CONTENT).toContain('0.0.0.0/0');
+            for (const key of ['MESSAGE_RELEASE_NOTES_CONTENT', 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT']) {
+                expect(messages[key]).toContain('4.5.2');
+                expect(messages[key]).toContain('github.githubassets.com');
+                expect(messages[key]).toContain('4.5.1');
+            }
             expect(messages.MESSAGE_RELEASE_NOTES_URL).toBe(releaseUrl);
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
         }

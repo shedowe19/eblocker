@@ -2772,24 +2772,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.5.1: VirusTotal API key configurable directly in HTTPS Shield download protection and IPv6 HTTPS filtering on Windows PCs fixed",
+                "INTRO" : "eBlockerOS 4.5.2: status filter for the Personal Device Firewall, light/dark color scheme across all Vue interfaces and GitHub CORS fix in HTTPS Shield",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>VirusTotal API key in HTTPS Shield:</strong> Store the key directly in HTTPS Shield > Download Protection instead of configuration files; it is securely stored in the eBlocker configuration, never shown again or logged, and the optional SHA-256 hash lookup uses it immediately without restarting icapd. Configuration backups keep the key encrypted.",
-                    "LI_2": "<strong>QUIC/HTTP3-MITM for UDP/443:</strong> HTTPS-enabled devices are redirected via NAT to the local HTTP/3 proxy on UDP port 3140 instead of being rejected; it issues dynamic eBlocker CA leaf certificates, filters through ICAP and falls back to the upstream on errors.",
-                    "LI_3": "<strong>IPv6 and Windows PC HTTPS filtering fixed with Squid macssl port 3132:</strong> IPv6 firewall rules now match device MACs and close the temporary privacy-address gap; IPv6 HTTPS bumping uses the dedicated Squid port 3132 (name=macssl) with ACLs/splices and INPUT protection, while IPv4/IP fallback stays on port 3130. IPv6 clients on port 3132 are now reliably bumped and filtered instead of spliced uninspected: the ACL was corrected from 0.0.0.0/0 (treated by Squid as “all”, including IPv6) to the ipv4 keyword, so IPv6 reaches the default ssl_bump bump; direct IPv4 connections on 3132 remain excluded from bumping."
+                    "LI_1": "<strong>Status filter for the Personal Device Firewall:</strong> Recorded domains can be filtered by All, Allowed, Partially blocked and Blocked; counters, combination with search, empty state and selection/bulk actions remain transparent even for hidden rows.",
+                    "LI_2": "<strong>Dark mode across all five Vue interfaces:</strong> Choose Light, Dark or System in Settings and Dashboard; the preference is stored host-wide and applied before first paint without flashing, while Setup, Advice and Controlbar follow it automatically.",
+                    "LI_3": "<strong>GitHub assets allowed in HTTPS Shield:</strong> First-party scripts from github.githubassets.com are permitted on github.com pages only with a matching script request and Referer/Origin; unrelated third-party scripts remain blocked and the CORS error is gone."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "Release Notes",
-                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.5.1",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.5.2",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.5.1"
+                "TITLE" : "eBlockerOS Release 4.5.2"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.5.1",
+            "MENU_LABEL" : "New in eBlockerOS 4.5.2",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.5.1"
+                "TITLE" : "eBlockerOS Release 4.5.2"
             }
         },
         "SSL" : {

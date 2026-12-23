@@ -67,7 +67,7 @@ EOF
 
 make_release_set() {
     local out_dir="$1"
-    local app_version="4.5.1.20261222000000"
+    local app_version="4.5.2.20261223000000"
     local lists_version="3.1.0~daily+20261222000000"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"

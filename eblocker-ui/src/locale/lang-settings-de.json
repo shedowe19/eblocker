@@ -2772,24 +2772,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.5.1: VirusTotal-API-Key direkt im HTTPS-Shield-Download-Schutz konfigurierbar und IPv6-HTTPS-Filterung bei Windows-PCs behoben",
+                "INTRO": "eBlockerOS 4.5.2: Statusfilter für die Personal Device Firewall, helles/dunkles Farbschema in allen Vue-Oberflächen und GitHub-CORS-Fix im HTTPS-Shield",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>VirusTotal-API-Key im HTTPS-Shield:</strong> Der Key lässt sich direkt in den HTTPS-Shield-Einstellungen > Download-Schutz statt in Konfigurationsdateien hinterlegen; er wird sicher in der eBlocker-Konfiguration gespeichert, danach weder angezeigt noch protokolliert und die optionale SHA-256-Hash-Abfrage nutzt ihn sofort ohne Neustart von icapd. Konfigurations-Backups enthalten den Key verschlüsselt.",
-                    "LI_2": "<strong>QUIC/HTTP3-MITM für UDP/443:</strong> HTTPS-geschützte Geräte werden per NAT auf den lokalen HTTP/3-Proxy auf UDP-Port 3140 umgeleitet statt verworfen; er erzeugt dynamische eBlocker-CA-Zertifikate, filtert über ICAP und fällt bei Fehlern auf das Upstream zurück.",
-                    "LI_3": "<strong>IPv6- und Windows-PC-HTTPS-Filterung mit Squid-macssl-Port 3132 behoben:</strong> IPv6-Firewallregeln greifen jetzt auch über die Geräte-MAC und schließen die Lücke bei temporären Privacy-Adressen; IPv6-HTTPS-Bump nutzt den eigenen Squid-Port 3132 (name=macssl) mit ACLs/Splices und INPUT-Schutz, IPv4/IP-Fallback bleibt auf 3130. IPv6-Clients auf Port 3132 werden jetzt zuverlässig gebumpt und gefiltert statt ungeprüft gesplict: Die ACL wurde von 0.0.0.0/0 (Squid interpretiert das als „all“ inklusive IPv6) auf das Schlüsselwort ipv4 korrigiert, sodass IPv6 den Standard-ssl_bump-bump erreicht; direkte IPv4-Verbindungen auf 3132 bleiben vom Bump ausgeschlossen."
+                    "LI_1": "<strong>Statusfilter für die Personal Device Firewall:</strong> Aufgezeichnete Domains lassen sich nach Alle, Erlaubt, Teilweise blockiert und Blockiert filtern; Zähler, Kombination mit der Suche, leerer Zustand und Auswahl-/Bulk-Aktionen bleiben auch bei ausgeblendeten Zeilen nachvollziehbar.",
+                    "LI_2": "<strong>Dark Mode in allen fünf Vue-Oberflächen:</strong> Hell, Dunkel oder System lässt sich in Einstellungen und Dashboard wählen, wird hostweit gespeichert und ohne Aufblitzen schon vor dem ersten Rendern angewendet; Setup, Advice und Controlbar übernehmen die Präferenz automatisch.",
+                    "LI_3": "<strong>GitHub-Assets im HTTPS-Shield freigegeben:</strong> Die First-Party-Skripte von github.githubassets.com werden auf github.com-Seiten nur bei passendem Script-Request und Referer/Origin zugelassen; fremde Third-Party-Skripte bleiben blockiert und der CORS-Fehler verschwindet."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.5.1",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.5.2",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.5.1"
+                "TITLE": "eBlockerOS Release 4.5.2"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.5.1",
+            "MENU_LABEL": "Neu in eBlockerOS 4.5.2",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.5.1"
+                "TITLE": "Neues eBlockerOS Release 4.5.2"
             }
         },
         "SSL": {

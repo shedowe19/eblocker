@@ -4,13 +4,91 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.5.1`; the historical `4.5.0`, `4.4.1`, `4.4.0`,
-`4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
+version (current release `4.5.2`; the historical `4.5.1`, `4.5.0`, `4.4.1`,
+`4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are retained
+below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.5.2] - 2026-12-23
+
+- **Personal Device Firewall status filter (feature commit `4a87a17b`,
+  merged in `0181ed7d`):** the recorded-domain card can now filter by
+  **All**, **Allowed**, **Partially blocked** and **Blocked**, using the same
+  status derivation as the existing icons and legend. Facet counters are
+  computed over all recorded domains; the status filter combines with the
+  text search (AND), resets with Refresh/Reset, and shows a localized empty
+  state when no domains match. Selection survives filter/search changes and
+  a visible selection summary (`aria-live`) keeps bulk apply actions
+  transparent even when selected rows are hidden; `applyChanges()` now acts
+  on all selected recorded domains and the search input syncs external
+  clears. Native radio/fieldset semantics, keyboard focus styling,
+  localized labels/titles and mobile wrapping are covered by 12 new Vitest
+  cases.
+- **Persistent light/dark/system theme across all five Vue SPAs (feature
+  commit `10ada35f`, merged in `3e89bac6`):** Settings and Dashboard provide
+  a shared accessible `ThemeSwitcher` (Light, Dark, System; default System),
+  and the chosen preference is persisted host-wide via the
+  `eblocker-theme` cookie with a `localStorage` fallback and cross-port/focus
+  synchronization. A CSP-compatible same-origin `/theme-init.js` applies
+  `data-theme`, `data-theme-preference` and `color-scheme` before first paint
+  in Setup, Advice, Controlbar, Dashboard and Settings; shared semantic
+  tokens and per-SPA overrides cover cards, forms, tables, dialogs, charts,
+  status colors, icons and scrollbars. A follow-up integration commit
+  `d93ba19e` moves the new device-firewall filter and selection styles onto
+  the shared surface/border/text/focus tokens so they remain legible in both
+  themes. Covered by 23 new theme/theme-UI tests and browser evidence under
+  `/var/lib/eblocker-vm/evidence/dark-mode/`.
+- **GitHub first-party asset CORS fix in HTTPS Shield (fix commit
+  `6bf28321`, merged in `c398b305`):** `HttpsShieldSupport` adds a narrow
+  `FIRST_PARTY_ASSET_HOSTS` mapping (`github.com` including `*.github.com`
+  subdomains to exact host `github.githubassets.com`) and
+  `HttpsShieldRequestProcessor` allows a blocked third-party script only when
+  it is an HTTPS `SCRIPT` request to that exact asset host with a valid HTTPS
+  `Referer` and/or `Origin` from the allowed GitHub page domain; missing,
+  mismatched, invalid or spoofed values fail closed. Other third-party
+  scripts remain blocked, and STRICT cookie/fingerprint handling and the
+  Twitch exception are unchanged. Focused `HttpsShieldRequestProcessorTest`/
+  `HttpsShieldSupportTest` plus the full `HttpsShield*Test` suite
+  (129 tests, 1 skipped live test) pass.
+- **Version, release notes, splash and message center:** POMs (root, parent,
+  baseconfig, certificate-validator, icapserver, ui), `eblocker-ui/package.json`
+  and `package-lock.json`, the `eblocker-lists` dependency, current-version
+  references in docs/scripts/CI fixtures and the CI release-assets test are
+  bumped to `4.5.2`. DE/EN splash screen, release-notes link/menu label,
+  controlbar message-center release and patch messages, and UI tests now
+  target eBlockerOS `4.5.2` and describe the three features above. All 4.5.1
+  release notes, CHANGELOG history and existing 4.5.1 feature texts remain
+  preserved. External packages remain network-tools `2.4.5`, CoreDNS `0.9-7`,
+  Squid/Squid-common `7.2-2`.
+- **Combined verification:** on the merged tree with JDK 21, `npm ci`,
+  `npm run test:vue` (**42/42 files, 555/555 tests**, including the 12 device
+  filter and 23 theme tests) and `git diff --check` pass both before and after
+  the version bump; `npm run typecheck:vue` and `npm run build:vue` (all five
+  SPAs) pass. Full Maven reactor test
+  (`mvn -B -ntp -pl eblocker-icapserver,eblocker-certificate-validator -am
+  test`, VirusTotal live env unset): **2966 tests, 0 failures, 0 errors, 7
+  skipped** (2885 in `eblocker-icapserver`, 468 classes; 81 in
+  `eblocker-certificate-validator`, 18 classes); focused `HttpsShield*Test`
+  after the version bump: **129 tests, 0 failures, 0 errors, 1 skipped**;
+  CI helper checks pass (8 Python + 5 release-asset shell + 8 report tests).
+- **Local pre-release package build (not published):** app/baseconfig/
+  certificate-validator/icapserver/UI packages built as
+  `4.5.2.20261223150925`; fresh `eblocker-lists` built as
+  `3.1.0~daily+20261223151748`; the seven unchanged external `.deb` files
+  (`eblocker-network-tools 2.4.5`, `eblocker-coredns 0.9-7`,
+  `eblocker-squid`/`eblocker-squid-common 7.2-2`) are byte-identical to
+  4.5.1. The canonical 12-package set in
+  `/var/lib/eblocker-vm/final-release-4.5.2/` plus `SHA256SUMS` (1,283 B,
+  SHA-256 `db797f4b375748b92b4f129c5d414f5573fcb32375109bd67482e595faef392b`,
+  `sha256sum -c` 12/12 OK) totals 225,758,124 bytes; packaged UI/icapserver
+  content checks confirm 4.5.2 splash/message/link markers, `theme-init.js`,
+  GitHub markers and `Implementation-Version: 4.5.2`. Evidence/logs:
+  `/var/lib/eblocker-vm/evidence/4.5.2/prep/REPORT.md`. No push, tag, GitHub
+  release or APT publication was performed; no Pi or VM106 changes.
 
 ## [4.5.1] - 2026-12-23
 

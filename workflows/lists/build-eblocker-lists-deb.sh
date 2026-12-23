@@ -4,7 +4,7 @@
 # (eblocker-lists_<version>_all.deb, e.g. 3.1.0~daily+20261219162958).
 #
 # This is the CI/release build helper. It expects the root reactor
-# (eblocker-icapserver 4.5.1) to be installed in the local Maven repository
+# (eblocker-icapserver 4.5.2) to be installed in the local Maven repository
 # first (for example via `mvn -DskipTests clean install` in the repository
 # root, or workflows/eblocker/build-eblocker-packages.sh).
 #
