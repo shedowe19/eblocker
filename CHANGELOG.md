@@ -85,18 +85,18 @@ No unreleased changes.
   `npm run build:vue:settings` exit 0; CI helper tests: `python3 -m unittest
   discover -s tests/ci -v` 8 tests OK, `bash tests/ci/test-release-assets.sh`
   5/5 passed, `python3 tests/ci/test_summarize_test_reports.py` 8 tests OK;
-  `git diff --check` clean. Local pre-release package build (not published):
-  `workflows/eblocker/build-eblocker-packages.sh` exit 0 (Go tests for
-  `eblocker-tls-forwarder` and `eblocker-quic-proxy` passed) produced
-  `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver` and `eblocker-ui` **`4.5.1.20261223025706`**;
-  `workflows/lists/build-eblocker-lists-deb.sh` with a fresh HTTP cache
-  produced `eblocker-lists 3.1.0~daily+20261223025733`; unchanged external
-  packages (`network-tools 2.4.5`, `coredns 0.9-7`, `squid`/`squid-common
-  7.2-2`) were verified from the 4.5.0 release (source diff empty and
-  `SHA256SUMS` OK) and added; the 12-package set plus `SHA256SUMS` passed
-  `sha256sum -c` (12/12 OK) and package content checks (UI 4.5.1 texts/link,
-  no old 4.5.0 splash/link; icapserver `Implementation-Version: 4.5.1` and new
+  `git diff --check` clean. Local pre-release package build from commit
+  `54c0cefc` (not published): `workflows/eblocker/build-eblocker-packages.sh`
+  exit 0 (Go tests for `eblocker-tls-forwarder` and `eblocker-quic-proxy`
+  passed) produced `eblocker-baseconfig`, `eblocker-certificate-validator`,
+  `eblocker-icapserver` and `eblocker-ui` **`4.5.1.20261223030123`**;
+  `workflows/lists/build-eblocker-lists-deb.sh` produced `eblocker-lists
+  3.1.0~daily+20261223030145`; unchanged external packages (`network-tools
+  2.4.5`, `coredns 0.9-7`, `squid`/`squid-common 7.2-2`) were verified from
+  the 4.5.0 release (source diff empty and `SHA256SUMS` OK) and added; the
+  12-package set (225,685,560 bytes) plus `SHA256SUMS` passed `sha256sum -c`
+  (12/12 OK) and package content checks (UI 4.5.1 texts/link, no old 4.5.0
+  splash/link; icapserver `Implementation-Version: 4.5.1` and new
   resolver/scanner classes).
 
 ## [4.5.0] - 2026-12-22
