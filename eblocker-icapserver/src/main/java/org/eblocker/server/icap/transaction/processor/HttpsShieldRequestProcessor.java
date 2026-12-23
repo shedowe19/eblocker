@@ -79,6 +79,8 @@ public class HttpsShieldRequestProcessor implements TransactionProcessor {
         if (thirdParty && isBlockedByMode(mode, requestKind)) {
             if (HttpsShieldSupport.isTwitchAuthKpsdkRequest(transaction)) {
                 log.debug("HTTPS shield allowing Twitch auth KPSDK request for {}", transaction.getUrl());
+            } else if (HttpsShieldSupport.isFirstPartyAssetScriptRequest(transaction)) {
+                log.debug("HTTPS shield allowing first-party asset script for {}", transaction.getUrl());
             } else {
                 log.debug("HTTPS shield blocking third-party {} for {}", requestKind, transaction.getUrl());
                 transaction.block();
