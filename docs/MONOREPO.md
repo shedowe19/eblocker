@@ -151,6 +151,10 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `/var/lib/eblocker-vm/final-release-4.6.0/`; evidence:
   `/var/lib/eblocker-vm/evidence/4.6.0/final-prep/REPORT.md`. No 4.6.0
   push/tag/release/APT publication or VM106/Pi change was performed.
+  For 4.6.1 the `eblocker-coredns` package version is bumped to `0.9-8`
+  (CoreDNS 1.15.0/Go 1.27.5 unchanged) so APT replaces 4.6.0 installations,
+  and Squid's installed systemd unit waits for certvalidator port 7443 and
+  restarts on failure to close the boot race.
 * **Packages (final build `4.5.2.20261223155000`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.5.2.20261223155000` (`all`;

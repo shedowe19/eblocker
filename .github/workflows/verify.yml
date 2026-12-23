@@ -105,6 +105,14 @@ jobs:
           printf '%s\n' "$status" > /tmp/ci-reports/go-eblocker-coredns.exit
           exit "$status"
 
+      - name: Test CI helpers and package boot guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/ci/test-release-assets.sh
+          bash tests/ci/test-coredns-version.sh
+          bash tests/ci/test-squid-boot-race.sh
+
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
       # local Maven repository. No GitHub Packages credentials are needed.

@@ -210,7 +210,7 @@ pin an exact release (for example the current published
 
 | Package | Default expected version |
 | --- | --- |
-| `eblocker-coredns` | `0.9-7` |
+| `eblocker-coredns` | `0.9-8` |
 | `eblocker-network-tools` | `2.4.5` |
 | `eblocker-squid` | `7.8-1+eblocker1` |
 
@@ -237,7 +237,7 @@ and installed with exact version pins (OpenSSH only when
 `EBLOCKER_RPI_ROOT_PASSWORD` enables root-SSH mode); their versions and
 architectures are verified before and after finalization.
 
-`eblocker-coredns` 0.9-7 declares runtime dependencies on `unbound`,
+`eblocker-coredns` 0.9-8 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. With the backport local repository,
 the exact backport packages above are installed even with
 `--no-install-recommends`; `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
@@ -325,7 +325,7 @@ reference.
 | `EBLOCKER_RPI_BACKPORTS_DEB_DIR` | `$ARM64_DEB_DIR:$ALL_DEB_DIRS` | Backport `.deb` directory or colon-separated list (Unbound, Tor, OpenSSH) |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
-| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-7` | Expected arm64 CoreDNS version |
+| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-8` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker1` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker1` | Expected `eblocker-squid-common` version |

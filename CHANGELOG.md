@@ -11,7 +11,22 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-No unreleased changes.
+- **4.6.1 Squid boot-race fix:** `eblocker-squid`'s installed
+  `squid.service` now has `Requires=`/`After=certvalidator.service`, runs a
+  packaged `/usr/lib/eblocker-squid/wait-for-certvalidator` probe in
+  `ExecStartPre` until `127.0.0.1:7443` accepts connections (up to 60 s), and
+  uses `Restart=on-failure` with `RestartSec=5s`. This prevents Squid's
+  `ssl_crt_validator` `nc` helpers from exiting in a rapid crash loop while
+  the `Type=simple` certvalidator JVM is still loading caches and binding port
+  7443 during boot. Regression tests cover the packaged unit/config coupling
+  and the wait helper timeout/readiness behavior.
+- **4.6.1 CoreDNS package version bump:** `eblocker-coredns` is bumped from
+  `0.9-7` to `0.9-8` (same CoreDNS 1.15.0 / Go 1.27.5 binaries) so normal APT
+  upgrades replace 4.6.0 installations instead of silently treating the rebuilt
+  package as a same-version reinstall. Release-asset validation now rejects an
+  `eblocker-coredns` package whose version differs from the top Debian
+  changelog entry; tests, the RPi build default and current docs expect
+  `0.9-8`.
 
 ## [4.6.0] - 2026-12-23
 
