@@ -1,22 +1,26 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-22 (updated). Latest build: **`4.5.0.20261222192856`** (final
-release `v4.5.0` app build; backend, certificate validator, baseconfig, UI)
-with `eblocker-lists 3.1.0~daily+20261222193309`,
+Date: 2026-12-23 (updated). Latest build: **`4.5.1.20261223032248`** (final
+release `v4.5.1` app build; backend, certificate validator, baseconfig, UI)
+with `eblocker-lists 3.1.0~daily+20261223032737`,
 `eblocker-coredns 0.9-7` (rebuilt by the release workflow),
 `unbound`/`unbound-anchor 1.17.1-2+deb12u4`,
 `dns-root-data 2024071801~deb12u1`, `eblocker-squid`/`-common 7.2-2` and
 `eblocker-network-tools 2.4.5` (amd64/arm64 packages as appropriate) from the
-signed multiarch APT repository. The image adds the 4.5.0 features —
-QUIC/HTTP3-MITM via the new Go daemon `eblocker-quic-proxy` (UDP/443 NAT
-redirect to `:3140` for SSL-enabled devices, dynamic eBlocker-CA leaves,
-ICAP filtering/media adblock/content blocker, upstream fallback), MAC-based
-IPv6 firewall rules and Squid `macssl` port `3132` (Windows PC / IPv6
-temporary-address bypass fix), recursive ZIP archive inspection, optional
-VirusTotal SHA-256 lookup (API v3, key via property/environment/key file,
+signed multiarch APT repository. The image adds the 4.5.1 changes —
+VirusTotal API key configuration in the admin UI (status-only API, Redis
+storage, precedence, dynamic reload without `icapd` restart, encrypted
+backup) and the Windows-PC IPv6 HTTPS filtering fix on Squid `macssl` port
+3132 (`acl ipv4clients src ipv4` instead of legacy `0.0.0.0/0`) — on top of
+the 4.5.0 features — QUIC/HTTP3-MITM via the Go daemon
+`eblocker-quic-proxy` (UDP/443 NAT redirect to `:3140` for SSL-enabled
+devices, dynamic eBlocker-CA leaves, ICAP filtering/media adblock/content
+blocker, upstream fallback), MAC-based IPv6 firewall rules and Squid
+`macssl` port `3132`, recursive ZIP archive inspection, optional VirusTotal
+SHA-256 lookup (API v3, key via property/environment/key file or admin UI,
 default `/opt/eblocker-icap/keys/virustotal.key`, cache/rate-limit/fail-open,
 no upload), Twitch native/legacy stream crash fix (200 1-pixel-SVG dummy
-instead of 307 `about:blank`), UI/Splash/Message-Center 4.5.0, and the
+instead of 307 `about:blank`), UI/Splash/Message-Center 4.5.1, and the
 dynamic VM build version guard — on top of the 4.4.1 fixes — Twitch-auth
 KPSDK exemption in the HTTPS content blocker (including origin-only auth
 Referer and STRICT `mfc`/`fp` kinds), repeated TLS-reset evidence in
@@ -49,53 +53,53 @@ writes `RESOLVCONF=false`; the VM build finalization also disables it and
 verifies offline); see
 [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md).
 Fresh-overlay verification **PASS** on a 4 GB overlay (21/21 first boot,
-20/20 post-reboot, guest-state invariants 99/99 pre/pre-reboot/post and 100/100
-final, **0 failed units**, 0 OOM, `unbound-resolvconf` masked/inactive;
+20/20 post-reboot, guest-state invariants 123/123 pre/pre-reboot and 127/127
+post/final, **0 failed units**, 0 OOM, `unbound-resolvconf` masked/inactive;
 services incl. Unbound/TLS-forwarder/**eblocker-quic-proxy**/arpread/arpwrite;
-lists `20261222193309`; Squid `macssl` 3132 and QUIC UDP `:3140`; CoreDNS
-0.9-7 canary/provider NXDOMAIN and port-853 rules; hostname DoT/DoH with
-bootstrap and live DNSSEC/DoT/DoH; Secure DNS 14/14 incl. 12/12 invalid
-configs HTTP 400; 4.5.0 feature checks pre/post: QUIC/HTTP3-MITM 14/14, ZIP
-9/9, Twitch 9/9, VirusTotal disabled/no-key 2/2, MAC/Squid 7/7;
-Splash/Message-Center 4.5.0 EN/DE with 3 highlights and `v4.5.0` link; HTTPS
-Shield settings page, API defaults `OFF/false/OFF` and 14/14 invalid requests
-HTTP 400; **48/48** live HTTPS Shield and **48/48** 4.4.1-fix regression
-checks pre and post via real Squid/ICAP/TLS-forwarder including Twitch KPSDK
-exemption, rendered-HTML EICAR/attachment checks, ForwardDecision PASS flow
-and AutoTrustApp repeated-reset guards; ERR_ICAP_FAILURE template; ICAP
-OPTIONS 300/300 pre/post with 32 transactor threads; TLS-forwarder 15/15 and
-live 200/400; filter smoke 15/15 pre/post; Backup v7 12/12; UI/API smoke
-42/42 routes + 6/6 functional pre/post; E2E 20 pass/1 skip/0 fail; real
-reboot and persistence; evidence
-`/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/REPORT.md`) was
-performed for final build `4.5.0.20261222192856`. Release tag `v4.5.0` is on
-`4ada9145` (annotated tag; `main` at `4ada9145`); the release was built and
-published by the artifact-free `Release packages` workflow through a
-temporary staging draft release (run `51148696374` completed/success
-including Publish and Cleanup; Verify run `51148694216` completed/success;
-0 Actions artifacts in both; see `artifacts/README.md`). Release-build
-verification: 2940 Java tests (2859 icapserver incl. 1 opt-in skipped live
-VirusTotal test + 81 certificate-validator; 0 failures, 0 errors, 7 skipped
-total), Go QUIC proxy 47 test functions / 100 events (static amd64/arm64
-binaries), UI 513/39 files, typecheck, C 12/12, CI helper 8+5 (+8
-summarize-test). The superseded VM build `4.4.1.20261222173649`
-(`qcow2`/`vdi`/`vmdk`) was removed after the final 4.5.0 build was verified;
-pre-cleanup listing in
-`/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/build/pre-images-SHA256SUMS.txt`.
-Earlier 4.4.0/4.3.x VM builds had been removed previously. The previous
+lists `20261223032737`; Squid `macssl` 3132 with active `acl ipv4clients src
+ipv4` (no active `0.0.0.0/0` rule) and QUIC UDP `:3140`; CoreDNS 0.9-7
+canary/provider NXDOMAIN and port-853 rules; hostname DoT/DoH with bootstrap
+and live DNSSEC/DoT/DoH; Secure DNS 7/7 incl. invalid configs HTTP 400; 4.5.1
+feature checks pre/post: QUIC/HTTP3-MITM 14/14, ZIP 9/9, Twitch 4/4, HTTPS
+Shield 4/4 (89 requests) and 4.4.1 fixes 5/5 (36 requests), VirusTotal key
+API 12/12 + UI PASS (persisted over reboot, then removed), defaults
+OFF/false/OFF; Splash/Message-Center 4.5.1 EN/DE with VirusTotal key/QUIC/
+IPv6 highlights and `v4.5.1` link; HTTPS Shield settings page and invalid
+requests HTTP 400; ERR_ICAP_FAILURE template; ICAP OPTIONS 300/300 pre/post
+with 32 transactor threads; TLS-forwarder 15/15 and live 200/400; filter
+smoke 15/15 pre/post; Backup v7 13/13; UI/API smoke 42/42 routes + 6/6
+functional pre/post; E2E 20 pass/1 skip/0 fail; real reboot and persistence;
+evidence `/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/REPORT.md`) was
+performed for final build `4.5.1.20261223032248`. Release tag `v4.5.1` is on
+`913b6dde` (annotated tag object `adb971c9f0cb56834ef8ac792d9c55f9bc2c5518`
+dereferencing to `913b6ddea00c937d27e84cbf295a32079e0ae5a7`; `main` at
+`913b6dde`); the release was built and published by the artifact-free
+`Release packages` workflow through a temporary staging draft release (run
+`51236568317` completed/success including Publish and Cleanup; Verify run
+`51236565812` completed/success; 0 Actions artifacts in both; see
+`artifacts/README.md`). Local verification: 2960 Java tests (2879
+`eblocker-icapserver` incl. 7 pre-existing skipped tests + 81
+`eblocker-certificate-validator`; 0 failures, 0 errors), focused
+`SquidStaticConfigTest` 3/3, UI 520 tests in 39 files, typecheck, settings
+build, CI helper tests 8+5+8. The superseded VM build
+`4.5.0.20261222192856` (`qcow2`/`vdi`/`vmdk`) was removed after the final
+4.5.1 build was verified; pre-cleanup listing in
+`/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/build/pre-images-SHA256SUMS.txt`.
+Earlier 4.4.1/4.4.0/4.3.x VM builds had been removed previously. The previous
 `4.2.0.20261221103325` VM images and context qcow2 copy are retained in
 `/var/lib/eblocker-vm/images/` (not deleted). The context folder now holds
-the 4.5.0 VM qcow2, the retained 4.2.0 VM qcow2, the 4.5.0 RPi image and the
+the 4.5.1 VM qcow2, the retained 4.2.0 VM qcow2, the 4.5.1 RPi image and the
 retained 4.2.0 RPi image with a matching 4-line `SHA256SUMS`; the superseded
-context copies of the 4.4.1 VM qcow2 and RPi 4.4.1 image were removed (the
-RPi 4.4.1 image remains only under `/var/lib/eblocker-vm/images/rpi/`). RPi
+context copies of the 4.5.0 VM qcow2 and RPi 4.5.0 image were removed (the
+RPi 4.5.0 image remains only under `/var/lib/eblocker-vm/images/rpi/`). RPi
 images are documented separately in
 [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md); product RPi retention is
-4.5.0 + 4.4.1 + 4.2.0 (4.4.0 removed), and no RPi image was built or
-modified in the VM-image build/verification task. Earlier
-`4.2.0.20261221091835` and `4.1.2` images (`20261221033032`,
-`20261220045224`, `20261220014119`, `20261219185039`, `20261219154847`,
-`20261218170058`) remain superseded/removed.
+4.5.1 + 4.5.0 + 4.2.0 (4.4.1 removed), and no RPi image was built or
+modified in the VM-image build/verification task. Earlier 4.4.1/4.4.0/4.3.x
+VM/RPi builds were removed previously; `4.2.0.20261221091835` and earlier
+`4.1.2` images (`20261221033032`, `20261220045224`, `20261220014119`,
+`20261219185039`, `20261219154847`, `20261218170058`) remain
+superseded/removed.
 This document describes the reproducible build of the distributable eBlocker
 appliance VM image from the Debian 12 `genericcloud` base image and the local
 signed multiarch APT repository, the resulting first-boot state, and the
@@ -116,52 +120,51 @@ file) with a 9 GiB virtual disk (`9663676416` bytes):
 
 | File | Format | File size | SHA-256 |
 | --- | --- | --- | --- |
-| `eblocker-vm-4.5.0.20261222192856-amd64.qcow2` | qcow2, compressed (`-c`) | 1,356,201,984 B (1.26 GiB) | `deb83781abf7289e0ca6d8b22541d77544231211d21eb9f4df06ac9aa9a4b7b6` |
-| `eblocker-vm-4.5.0.20261222192856-amd64.vdi` | VDI (converted from qcow2) | 3,169,882,624 B (2.95 GiB) | `8d446af1e0f9ec8edadf0651bd92490cc610fbdb88eed152f25654f70bda7277` |
-| `eblocker-vm-4.5.0.20261222192856-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,322,249,216 B (1.23 GiB) | `8ca94b149c6652d3ec140bd1b3e0e1c2d0dc229f9c9d7a5147b9ad23ea897ebb` |
+| `eblocker-vm-4.5.1.20261223032248-amd64.qcow2` | qcow2, compressed (`-c`) | 1,279,127,552 B (1.19 GiB) | `d48d4a39d9f0bdfe9c655447ebe52c3facd48b6b042922f945e9c49c87a633a7` |
+| `eblocker-vm-4.5.1.20261223032248-amd64.vdi` | VDI (converted from qcow2) | 2,967,507,456 B (2.76 GiB) | `3541390a5ca83b26767b187a9e61afd659099e729a13d4d14e500df272ddfa6b` |
+| `eblocker-vm-4.5.1.20261223032248-amd64.vmdk` | VMDK `streamOptimized`, compressed | 1,245,116,928 B (1.16 GiB) | `0493aaa230c3d36d641a2e5b49e2b02475710af0d846a79369020d913c0ace82` |
 
 `/var/lib/eblocker-vm/images/SHA256SUMS` lists the three files;
 `sha256sum -c SHA256SUMS` and `qemu-img check` pass for all formats. The qcow2
-file is compressed (`1.26 GiB` file size); VDI/VMDK are converted from the
+file is compressed (`1.19 GiB` file size); VDI/VMDK are converted from the
 verified compressed qcow2. The fresh 4 GB overlay verification (**PASS**:
-21/21 first boot, 20/20 post-reboot, guest-state invariants 99/99
-pre/pre-reboot/post and 100/100 final; 0 failed units, 0 OOM,
+21/21 first boot, 20/20 post-reboot, guest-state invariants 123/123
+pre/pre-reboot and 127/127 post/final; 0 failed units, 0 OOM,
 `unbound-resolvconf` masked/inactive; services icapserver, squid,
 certvalidator, eblocker-coredns, unbound, eblocker-tls-forwarder,
 eblocker-quic-proxy, redis-server, arpread, arpwrite; lists
-`20261222193309`; Squid `macssl` 3132 and QUIC UDP `:3140`; CoreDNS 0.9-7
-canary/provider NXDOMAIN + port-853 rules; hostname DoT/DoH with bootstrap
-resolver and live DNSSEC/DoT/DoH; Secure DNS 14/14 incl. 12/12 invalid
-configs HTTP 400; 4.5.0 features pre/post QUIC 14/14, ZIP 9/9, Twitch 9/9,
-VirusTotal disabled/no-key 2/2, MAC/Squid 7/7; UI/API smoke 42/42 routes +
-6/6 functional pre/post; Splash/Message-Center 4.5.0 EN/DE with 3 highlights
-and `v4.5.0` link; HTTPS Shield settings page, API defaults `OFF/false/OFF`
-and 14/14 invalid requests HTTP 400; 48/48 live HTTPS Shield and 48/48
-4.4.1-fix regression checks pre/post including Twitch KPSDK exemption,
-rendered-HTML EICAR/attachment, ForwardDecision PASS and AutoTrustApp
-repeated-reset guards; dashboard DNS diagnosis + DNS status hint; UI style
-fixes and `ERR_ICAP_FAILURE` template; ICAP OPTIONS 300/300 pre/post;
-TLS-forwarder 15/15 and live 200/400; filter smoke 15/15 pre/post; Backup
-v7 12/12; E2E 20 pass/1 skip/0 fail; real reboot and persistence; evidence
-`/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/REPORT.md`) was
-performed on final build `4.5.0.20261222192856`. The superseded
-`4.4.1.20261222173649` VM artifacts (`qcow2`/`vdi`/`vmdk`) were removed
+`20261223032737`; Squid listeners 3128/3130/3132 `macssl` with active
+`acl ipv4clients src ipv4` (no active `0.0.0.0/0` rule) and QUIC UDP `:3140`;
+CoreDNS 0.9-7 canary/provider NXDOMAIN + port-853 rules; hostname DoT/DoH
+with bootstrap resolver and live DNSSEC/DoT/DoH; Secure DNS 7/7 incl.
+invalid configs HTTP 400; 4.5.1 features pre/post QUIC 14/14, ZIP 9/9,
+Twitch 4/4, HTTPS Shield 4/4 (89 requests), 4.4.1 fixes 5/5 (36 requests),
+VirusTotal key API 12/12 + UI PASS, MAC/Squid firewall; UI/API smoke 42/42
+routes + 6/6 functional pre/post; Splash/Message-Center 4.5.1 EN/DE with
+VirusTotal key/QUIC/IPv6 highlights and `v4.5.1` link; HTTPS Shield
+settings page, API defaults `OFF/false/OFF` and invalid requests HTTP 400;
+`ERR_ICAP_FAILURE` template; ICAP OPTIONS 300/300 pre/post; TLS-forwarder
+15/15 and live 200/400; filter smoke 15/15 pre/post; Backup v7 13/13; E2E
+20 pass/1 skip/0 fail; real reboot and persistence; evidence
+`/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/REPORT.md`) was
+performed on final build `4.5.1.20261223032248`. The superseded
+`4.5.0.20261222192856` VM artifacts (`qcow2`/`vdi`/`vmdk`) were removed
 (pre-cleanup listing in
-`/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/build/pre-images-SHA256SUMS.txt`);
+`/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/build/pre-images-SHA256SUMS.txt`);
 the previous `4.2.0.20261221103325` VM artifacts (`qcow2`/`vdi`/`vmdk`) and
 context qcow2 copy are retained (not deleted; hashes in `artifacts/README.md`).
-The context folder holds the 4.5.0 VM qcow2, the retained 4.2.0 VM qcow2,
-the 4.5.0 RPi image, the retained 4.2.0 RPi image and a matching 4-line
-`SHA256SUMS`; superseded context copies 4.4.1 qcow2 and RPi 4.4.1 were
-removed (the RPi 4.4.1 image remains only under
+The context folder holds the 4.5.1 VM qcow2, the retained 4.2.0 VM qcow2,
+the 4.5.1 RPi image, the retained 4.2.0 RPi image and a matching 4-line
+`SHA256SUMS`; superseded context copies 4.5.0 qcow2 and RPi 4.5.0 were
+removed (the RPi 4.5.0 image remains only under
 `/var/lib/eblocker-vm/images/rpi/`). Raspberry Pi artifacts are maintained
 separately (see [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)); the product
-directory keeps the 4.5.0, 4.4.1 and 4.2.0 RPi images, the 4.4.0 image was
+directory keeps the 4.5.1, 4.5.0 and 4.2.0 RPi images, the 4.4.1 image was
 removed, and no RPi image was built or modified in the VM-image
-build/verification task. Earlier `4.4.0.20261222054000` VM/RPi images,
-`4.3.2.20261222033311`, `4.3.1.20261221225203`, `4.3.0.20261221195124`,
-`4.3.0` intermediate and `4.2.0.20261221091835` / `4.1.2` images were
-removed previously.
+build/verification task. Earlier `4.4.1.20261222173649`,
+`4.4.0.20261222054000` VM/RPi images, `4.3.2.20261222033311`,
+`4.3.1.20261221225203`, `4.3.0.20261221195124`, `4.3.0` intermediate and
+`4.2.0.20261221091835` / `4.1.2` images were removed previously.
 
 ## 2. Build inputs and invocation
 
@@ -176,7 +179,7 @@ certificate.
 
 ```sh
 cd <eblocker-monorepo>
-EBLOCKER_EXPECTED_VERSION=4.5.0.20261222192856 \
+EBLOCKER_EXPECTED_VERSION=4.5.1.20261223032248 \
 TMPDIR=/var/lib/eblocker-vm/tmp \
 EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh > /var/lib/eblocker-vm/evidence/vm-image-build.log 2>&1
@@ -185,18 +188,16 @@ EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.l
 Note: the 4.4.1 release (`3082f6fd`) still had the stale `^4\.4\.0\.` guard
 and was built with a temporary copy updated to `^4\.4\.1\.`. This is fixed in
 4.5.0: `tools/vm/build-vm-image.sh` derives the accepted version pattern
-from the project version in `eblocker-parent/pom.xml` (`^4\.5\.0\.[0-9]{14}$`)
-and reports the expected pattern on mismatch. The final 4.5.0 image build
-still used a temporary external copy of the script (repo unchanged) with
-harness-only fixes for two observed races: SSH `vm_ssh` calls without a
-wall-clock timeout hung during boot/cloud-init restart, and the new
-verification expected `eblocker-quic-proxy` active with UDP `:3140` before
-finalization while the SSL CA/key files are created only after first-boot
-SSL initialization. The temporary copy added cloud-init wait/SSH timeouts
-and dropped the impossible pre-finalization QUIC listener check (binaries/
-unit/enable symlink remained checked on the final disk; live listener
-verification ran after SSL enable in the guest). Patch:
-`/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/build/vm-build-script-4.5.0-temp.patch`;
+from the project version in `eblocker-parent/pom.xml` (`^4\.5\.1\.[0-9]{14}$`)
+and reports the expected pattern on mismatch. Because the known build-harness
+races remained, the final 4.5.1 image build also used a temporary external
+copy of the script (repo unchanged, first attempt succeeded) with
+harness-only fixes: cloud-init `status: done` wait, SSH `timeout` probes/
+`ServerAlive` options, and no impossible pre-finalization QUIC listener/
+active check before the SSL CA/key files exist. Binaries/unit/enable symlink
+remained checked on the final disk; live listener verification ran after SSL
+enable in the guest. Patch:
+`/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/build/vm-build-script-4.5.1-temp.patch`;
 see §6 for the recommended follow-ups.
 
 Inputs and environment (see `--help`):
@@ -207,7 +208,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.5.1.<timestamp>`, latest verified build: `4.5.0.20261222192856`) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.5.1.<timestamp>`, latest verified build: `4.5.1.20261223032248`) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -325,7 +326,7 @@ secrets:
   secrets file exists; a user factory reset preserves both files
   (`clear-ssl-keystores` keeps `registration-truststore.jks`).
 * **Lists and automatic updates.** The image contains `eblocker-lists`
-  `3.1.0~daily+20261222193309` with current public lists: EasyList
+  `3.1.0~daily+20261223032737` with current public lists: EasyList
   (`easylist.txt`, `easylistgermany.txt`), EasyPrivacy, EasyList Cookie,
   DuckDuckGo Tracker Radar (`ddgtr.txt`), uBlock Origin filters
   (`ubofilters.txt`), eBlocker CSV rules (`eblocker-filter.txt`,
@@ -342,8 +343,8 @@ secrets:
   Threat-Intel) replace them.
   `eblocker-lists-version.service` writes the package timestamp to Redis
   `lists-version` on every boot (needed because factory reset clears Redis;
-  on first boot this yields `20261222193309`), so the UI shows e.g.
-  `Blocker Lists Version 2026-12-22-19-33-09` and the outdated warning works.
+  on first boot this yields `20261223032737`), so the UI shows e.g.
+  `Blocker Lists Version 2026-12-23-03-27-37` and the outdated warning works.
   Automatic updates: `eblocker-updater` runs the appliance `apt-get update &&
   dist-upgrade` in the configured daily window (default 02:30-04:30) and
   installs a newer `eblocker-lists` package from
@@ -379,9 +380,10 @@ secrets:
   contains `quic.proxy.port = 3140` and `proxyHTTPSMacPort = 3132`. The
   packaged Squid template and generated `squid.conf` contain
   `https_port 3130` and `https_port 3132 … name=macssl` with `acl macsslport
-  myportname macssl`, `ssl_bump splice macsslport ipv4clients` and
-  `ssl_bump splice !sslclients !macsslport`; Squid listens on
-  3128/3130/3132 and `squid -k parse` exits 0.
+  myportname macssl`, active `acl ipv4clients src ipv4` (no active
+  `acl ipv4clients src 0.0.0.0/0` rule), `ssl_bump splice macsslport
+  ipv4clients` and `ssl_bump splice !sslclients !macsslport`; Squid listens
+  on 3128/3130/3132 and `squid -k parse` exits 0.
 * **Automatic device names from DHCP host names (4.3.2).** `arp_read`
   (`eblocker-network-tools 2.4.5`) parses DHCP option 12 client host names
   (with option-overload handling and bounds checks) and publishes them
@@ -416,9 +418,10 @@ secrets:
   (8 MiB content-scan limit, only HTTP 200; ClamAV optional/unavailable by
   default). UI `#!/https/shield` shows three feature cards. Requires HTTPS
   support and the eBlocker certificate; shipped defaults are
-  `OFF/false/OFF`. Splash/Message-Center 4.5.0 (DE/EN) with the 4.5.0
-  highlights (QUIC/HTTP3-MITM, IPv6/MAC/Squid `macssl`, ZIP/VirusTotal/
-  Twitch) and the `v4.5.0` release link supersede the 4.4.1/4.4.0 texts.
+  `OFF/false/OFF`. Splash/Message-Center 4.5.1 (DE/EN) with the 4.5.1
+  highlights (VirusTotal API key in the UI, QUIC/HTTP3-MITM, IPv6/Windows
+  Squid `macssl` ACL fix) and the `v4.5.1` release link supersede the
+  4.5.0/4.4.1/4.4.0 texts.
 * **4.4.1 content-blocker, AutoTrustApp and download-protection fixes.**
   `HttpsShieldRequestProcessor`/`HttpsShieldSupport` allow only exact
   `k.twitchcdn.net` `/<uuid>/<uuid>/(p.js|ips.js|mfc|fp|tl)` auth requests
@@ -458,6 +461,22 @@ secrets:
   responses. On a fresh image without SSL/CA the QUIC proxy retries (10
   restarts, 0 failed units) until SSL is enabled/restarted; after reboot with
   persisted CA it starts without restarts (`NRestarts=0`, UDP `:3140`).
+* **4.5.1 VirusTotal key UI and Squid IPv6 ACL fix.** The admin console
+  section `#!/https/shield` exposes a password-only VirusTotal API key field
+  with save/remove confirmation; `GET`/`PUT`/`DELETE
+  /api/adminconsole/https-shield/virustotal-key` returns only
+  `{configured, source}` and stores the validated key in Redis
+  `https_shield_virustotal_api_key` (precedence UI > system property >
+  environment > key file `/opt/eblocker-icap/keys/virustotal.key`), reloads
+  the scanner dynamically without `icapd` restart and keeps the key
+  encrypted in backup v7. The image ships without a key (defaults disabled).
+  The Squid template and generated `squid.conf` use the active IPv4 ACL
+  `acl ipv4clients src ipv4` instead of legacy `0.0.0.0/0`: direct IPv4
+  connections on 3132 remain spliced, while IPv6 clients reach the default
+  `ssl_bump bump` and are filtered through ICAP/HTTPS Shield. After an
+  in-place update from 4.5.0, Squid can briefly start with the old generated
+  config until `icapserver` regenerates/reloads it; after the next boot
+  (verified with an explicit reboot) the journal has 0 `0.0.0.0/0` warnings.
 * **DoH/DoT bypass protection, port 853 and hostname servers (4.3.1).**
   `eblocker-coredns 0.9-7` emits client-facing `template ANY ANY` NXDOMAIN
   blocks for `use-application-dns.net` and 26 curated DoH/DoT provider
@@ -516,7 +535,7 @@ secrets:
 * **Network and console.** `/etc/network/interfaces` uses ifupdown DHCP on
   `eth0` (factory reset adds `eth0:0` `169.254.94.109/16` and `eth0:1`
   `169.254.7.53/16` link-local aliases). `/etc/hosts` has no APT hostname
-  override; `/etc/issue` shows `eBlocker OS 4.5.0.20261222192856`, the
+  override; `/etc/issue` shows `eBlocker OS 4.5.1.20261223032248`, the
   HTTP/HTTPS hints and `Console login is locked; SSH is disabled. Use the Web
   UI.` GRUB uses `net.ifnames=0 biosdevname=0 console=tty0
   console=ttyS0,115200 ...`. `qemu-guest-agent` is installed and active
@@ -529,30 +548,36 @@ secrets:
   user does not exist; `root` shadow entry is `root:!*` (locked); cloud-init
   is not installed or in the serial boot log.
 * **Package versions.** `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver`, `eblocker-ui` `4.5.0.20261222192856`; `eblocker-lists`
-  `3.1.0~daily+20261222193309`; `eblocker-squid` and
+  `eblocker-icapserver`, `eblocker-ui` `4.5.1.20261223032248`; `eblocker-lists`
+  `3.1.0~daily+20261223032737`; `eblocker-squid` and
   `eblocker-squid-common` `7.2-2`; `eblocker-coredns` `0.9-7` (`amd64` in the
-  VM image; `arm64` variant in the multiarch APT pool; rebuilt by the 4.5.0
+  VM image; `arm64` variant in the multiarch APT pool; rebuilt by the 4.5.1
   release workflow with new hashes at the same version);
   `eblocker-network-tools` `2.4.5`; `unbound` `1.17.1-2+deb12u4`,
   `unbound-anchor` `1.17.1-2+deb12u4`, `dns-root-data` `2024071801~deb12u1`;
-  `qemu-guest-agent` installed (407 packages total). The `eblocker-crypto`
+  `qemu-guest-agent` installed (411 packages total). The `eblocker-crypto`
   dependency is **2.9.8** (local fork): `JSONCryptoHandler` raises Jackson's
   `StreamReadConstraints.maxStringLength` for >20 MB encrypted filter caches
   and `PKI.getSubjectDN` caps the subject CN at the RFC 5280 64-character
   limit while SAN keeps the full hostname (long-CN fix, commit `0c852d6f`).
-  Only `eblocker-crypto-2.9.8.jar` is packaged (4.5.0 build SHA-256
-  `607cf604ef4d419afc98c6ddb27862c3023dad33689328938423b85c83204952`,
-  71,674 B, matching the canonical 4.5.0 app package deb/VM/RPi image; 4.4.1
-  was `d4e31f30c5f75817e7daf2d068d8142f526f75ff9cb09d09c45bc9bb76c5a3aa`,
+  Only `eblocker-crypto-2.9.8.jar` is packaged (4.5.1 rebuild SHA-256
+  `cdb446e84776ad331ab21482a62c6e4bfd127314966ec36505f28e98c9ebbdc9`,
+  71,674 B, content identical to the 4.5.0 jar
+  `607cf604ef4d419afc98c6ddb27862c3023dad33689328938423b85c83204952`
+  except ZIP timestamp; 4.4.1 was
+  `d4e31f30c5f75817e7daf2d068d8142f526f75ff9cb09d09c45bc9bb76c5a3aa`,
   4.4.0 was
   `ece4dd197f7c5521dbba9ff6a441e3f8e15d776f2560b039bb233d413867f816`,
   4.3.2 was `9bb9867f…9ef6`); the
   updater conffile fix (`--force-confdef`/`--force-confold`, commit
-  `4a39bf9b`) is present and the 4.5.0 UI package contains the updated
-  Splash-/Release-Notes strings (eBlockerOS 4.5.0, DE/EN, QUIC/HTTP3-MITM,
-  IPv6/MAC/Squid macssl, ZIP/VirusTotal/Twitch, link to GitHub release
-  `v4.5.0`, commit `4ada9145`).
+  `4a39bf9b`) is present and the 4.5.1 UI package contains the updated
+  Splash-/Release-Notes strings (eBlockerOS 4.5.1, DE/EN, VirusTotal key UI,
+  QUIC/HTTP3-MITM, IPv6/Windows-PC Squid `macssl` ACL fix, link to GitHub
+  release `v4.5.1`, commits `54c0cefc`/`545885e0`); the icapserver JAR
+  (`2,864,659` B, SHA-256
+  `93790adb6af60849971c1309b9b5ddccb2ed5a479c3e3c9c78ec63de40603ef3`)
+  carries `Implementation-Version: 4.5.1` and the VirusTotal resolver/
+  scanner classes.
 * **APT source.** `/etc/apt/sources.list.d/eblocker-apt.list` contains
   `deb [signed-by=/etc/apt/keyrings/eblocker-apt.gpg] https://10.0.17.138/eblocker stable main`.
   The local CA `/usr/local/share/ca-certificates/eblocker-apt-lan-ca.crt`
@@ -562,8 +587,39 @@ secrets:
   with `SAN IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`. No public DNS or
   OPNsense hairpin is involved.
 
-## 5. Verification (current build `4.5.0.20261222192856`; historical 4.4.1, 4.4.0, 4.3.2, 4.3.1 and 4.1.2 reference tables below)
+## 5. Verification (current build `4.5.1.20261223032248`; historical 4.5.0, 4.4.1, 4.4.0, 4.3.2, 4.3.1 and 4.1.2 reference tables below)
 
+The final 4.5.1 VM image was built with a temporary external copy of
+`tools/vm/build-vm-image.sh` (repo unchanged; harness-only fixes for the
+known SSH timeout, cloud-init wait and pre-finalization QUIC listener check
+before CA creation; see §2/§6) in the first attempt and verified on a fresh
+disposable 4 GB overlay (`vm451fin-20261223`, 2 vCPU, 4096 MiB RAM, QEMU
+user-mode networking, base port 26400, MAC `52:54:00:eb:d9:01`, test device
+`10.0.2.50` / `52:55:0a:00:02:32`, base image read-only); the overlay and VM
+were stopped/purged, the base image sha256 remained unchanged
+(`bb108e06add4bcab69b0a4d2129d5cdb9024c51a996d9b8c0ff83993e07db3cb`), and no
+other VM, container or test device was rebooted/updated by this image task.
+Evidence: `/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/REPORT.md`.
+
+| Area | Result (final build `4.5.1.20261223032248`) |
+| --- | --- |
+| Artifact checks | qcow2/VDI/VMDK standalone 9 GiB virtual disk; `sha256sum -c SHA256SUMS` OK; `qemu-img check` exit 0 for all formats; 4.2.0 images retained and hashes unchanged; superseded 4.5.0.20261222192856 VM files removed; context `SHA256SUMS` 4 lines OK (VM 4.5.1 qcow2, VM 4.2.0 qcow2, RPi 4.5.1, RPi 4.2.0), superseded context copies 4.5.0 qcow2 and RPi 4.5.0 removed; RPi 4.4.1 removed from product directory, 4.5.0/4.2.0 retained |
+| First boot / packages | **21/21** first-boot checks pre-reboot (boot ID `19a25885-a234-4945-945b-657ecd6a2793`), **20/20** post-reboot (`--allow-ssl-enabled`, boot ID `d6089dca-2113-4fb1-9066-35277fb81542`); guest-state invariants **123/123** pre/pre-reboot and **127/127** post/final; systemd `running`, **0 failed units**; **411** packages; app `4.5.1.20261223032248`, lists `3.1.0~daily+20261223032737`, CoreDNS `0.9-7`, Unbound/Unbound-Anchor `1.17.1-2+deb12u4`, dns-root-data `2024071801~deb12u1`, Squid `7.2-2`, network-tools `2.4.5`; `unbound-resolvconf` **masked/inactive** (`RESOLVCONF=false`), first-boot keystore active pre / inactive post; only `eblocker-crypto-2.9.8.jar` (`cdb446e8…bdc9`, 71,674 B matching the canonical 4.5.1 app package deb/VM/RPi image; content identical to 4.5.0 jar `607cf604…4952`, only ZIP timestamp differs); `/etc/issue` `eBlocker OS 4.5.1.20261223032248`; `ERR_ICAP_FAILURE` template 7,712 B SHA-256 `bee969c3…54b8` = repo source; `arp_read` 18,792 B SHA-256 `eb305432…6866`; QUIC proxy dispatcher + static amd64/arm64 binaries + unit enabled; Squid template/config `https_port 3132 … name=macssl` with active `acl ipv4clients src ipv4` (no active `0.0.0.0/0` ACL rule, 0 Squid `0.0.0.0/0` warnings); VirusTotal key absent/defaults disabled; fresh-image note: before SSL/CA creation `eblocker-quic-proxy` had 32 Missing-CA start attempts (0 failed units, no UDP listener), after `ssl-enable` + restart `active/running` `NRestarts=0` UDP `:3140`; after reboot with persisted CA 0 Missing-CA attempts and no restarts |
+| Services / listeners | icapserver, squid, certvalidator, redis-server, eblocker-coredns, unbound, eblocker-tls-forwarder, **eblocker-quic-proxy**, eblocker-lists-version, qemu-guest-agent, networking, arpread, arpwrite, tor@eblocker active; listeners 3000/3443, 8080/3128/3130/3132, 5300, 127.0.0.1:5354 (Unbound tcp/udp), 127.0.0.1:3129 (TLS forwarder), UDP `*:3140` (QUIC proxy), 127.0.0.1:7443 (certvalidator), 6379; `NRestarts=0`/`ExecMainStatus=0` for icapserver, Squid, Certvalidator, CoreDNS, Unbound, TLS forwarder and QUIC proxy; 0 kernel/icapserver OOM; Java `-Xmx2000m`/FORK/ExitOnOutOfMemoryError; Redis lists `20261223032737`, pub/sub `arp:in/ip6:in/features:in/dhcp:in` = 1/1/1/1; `ipset malware` 22,748; `unbound-checkconf` OK; TLS-forwarder `127.0.0.1:3129` only, `-fingerprint chrome`, `GOMEMLIMIT=128MiB`, `Before=squid.service`; QUIC unit `After=icapserver.service`, `User/Group=icapd`, `GOMEMLIMIT=128MiB`, MemoryHigh/Max 192/256 MiB, `ProtectSystem=strict`; `configuration.properties` `quic.proxy.port=3140`, `proxyHTTPSMacPort=3132`, `proxyHTTPSPort=3130`, `Implementation-Version=4.5.1`; Squid `squid -k parse` RC 0 |
+| Lists / APT | Redis `lists-version=20261223032737` = package timestamp; UI shows app `4.5.1`, lists version `2026-12-23-03-27-37`, `No updates available`; `apt-get update` exit 0 pre/post, all checked packages `Installed == Candidate` (12 policies; app 4.5.1.20261223032248, CoreDNS 0.9-7, lists 20261223032737, Unbound/Squid/network-tools), `dist-upgrade` simulation empty (209 non-eBlocker candidates, 0 eBlocker), `squid -k parse` exit 0; host APT repo `gpgv` OK, binary-amd64/arm64 9 packages each, 12 local/pool files byte-identical, local CA + ZeroSSL endpoints HTTP 200 `verify=0` |
+| 4.5.1 features (pre/post) | Squid ACL fix active in template and generated config (`acl ipv4clients src ipv4`, 0 active `0.0.0.0/0`, `ssl_bump splice macsslport ipv4clients`, `squid -k parse` RC 0, 0 `0.0.0.0/0` journal warnings; IPv4 TCP/443→3130, UDP/443→3140, IPv6 MAC TCP/443→3132, UDP/443→3140, INPUT-3132 MAC accept/default reject); VirusTotal key API **12/12** each and UI **PASS** each (status-only GET/PUT/DELETE, 8 invalid PUTs HTTP 400, synthetic key only never in evidence, no `icapd` restart/leak, Redis set then deleted, key persisted over reboot then removed, final key absent); VirusTotal defaults/no key **2/2** each (key file absent, no VT requests/uploads, harmless PDF 200, `/etc/hosts` restored); QUIC/HTTP3-MITM **14/14** each (11 requests, 9 successful HTTP/3 connections, 2 expected handshake rejections, 6 distinct leaves verified, filter/content blocks, media adblock, no-SNI/ECH rejected, 421 mismatch, `X-Client-IP=10.0.2.50`, googleads counter +1); ZIP archive scan **9/9** each (9 requests; stored/nested/deflated/nested-deflated EICAR blocked, harmless ZIP exact bytes, rendered HTML EICAR allowed, binary/HTML attachment blocked, PDF allowed); Twitch native/legacy **4/4** each (9 requests; no fetch metadata → 200 1-pixel-SVG dummy, fetch metadata keeps 307 `about:blank`, media adblock, EICAR document blocked) |
+| HTTPS Shield API / UI and 4.5.1 UI | **PASS** pre/post: defaults `OFF/false/OFF`; invalid API probes HTTP 400 without state change; `STRICT/true/STRICT` persisted across reboot, reset to `OFF/false/OFF` final in API, Redis and guest state; UI `#!/https/shield` with 3 feature cards EN/DE plus VirusTotal key section (password field, save/remove confirmation, status/source), activation/reload/reset; Splash/Message-Center 4.5.1 EN/DE with three 4.5.1 highlights (VirusTotal key UI, QUIC/HTTP3-MITM, IPv6/Windows Squid macssl ACL fix) and `v4.5.1` link (no old 4.5.0/4.4.x texts); navigation **42/42** pre/post; functional UI **6/6** pre/post; API smoke **14/14** pre/pre-reboot/post/final (`projectVersion=4.5.1`, `listsPacketVersion=20261223032737`, 14 filterlists, 19 blockers, 5 devices incl. test device in overlay only, amd64/2 cores); E2E **20 pass/1 skip/0 fail** pre/post; no console/HTTP errors |
+| HTTPS Shield / 4.4.1 fix live checks | **4/4 groups PASS (89 requests) pre and post** HTTPS Shield live checks plus **5/5 groups PASS (36 requests) pre and post** 4.4.1-fix checks via real Squid/ICAP/TLS-forwarder: content/header/media-adblock/download-protection modes, Twitch KPSDK exemption, rendered HTML EICAR/attachment, ForwardDecision PASS flow without loop, AutoTrustApp repeated-reset evidence/guard, Origin counters process-scoped; temporary test origin/TLS/CA/hosts/loopback alias removed, `/etc/hosts` and CA bundle byte-identical to clean state, guest cleanup PASS |
+| Regression (pre/post) | API smoke **14/14**; CoreDNS 0.9-7 NXDOMAIN **6/6**; port-853 IPv4/IPv6 rules **5/5**; Secure DNS **7/7**; TLS-forwarder **15/15** and live 200/400; `ERR_ICAP_FAILURE` template unchanged (`bee969c3…54b8`, 7,712 B); filter smoke **15/15** pre/post (OpenPhish M1 fixture updated to current listed `tara-facebook.blogspot.com`, assertion unchanged); ICAP OPTIONS **7/7 checks, 300/300** pre/post (3×100; 32 dedicated `icap-transaction-*` threads, 0 event-loop TLS stacks, 0 rejected executions; p95 < 500 ms, max < 2000 ms); Backup v7 **13/13** pre/post (format 7/schema 48, 12 entries, verify/negative password handling, VT key encrypted); real reboot and persistence |
+| Real reboot / persistence | boot ID `19a25885-a234-4945-945b-657ecd6a2793` -> `d6089dca-2113-4fb1-9066-35277fb81542`; HTTP `/settings/` 200, HTTPS `eblocker.box` `/settings/` 200, systemd `running`, 0 failed units, post-reboot firstboot **20/20**; SSL key hashes/modes identical pre/post (9 files, `allEqual=true`); packages, lists, services/listeners (3128/3130/3132/3140), Corefile templates, DNS baseline `custom` `[1.1.1.1, 9.9.9.9]`, HTTPS Shield `STRICT/true/STRICT` and VirusTotal UI key persisted (then reset OFF/DELETE → NONE); 0 failed units/OOM/NRestarts; final guest state **127/127**, final cleanup removed aliases/temp files, `/etc/hosts`/CA bundle byte-identical, 0 lab leaks; overlay/VM/work dirs purged, base image hash unchanged; QGA timing helper went stale after reboot, so no exact reboot timings were recorded (new boot ID and HTTP/HTTPS 200 verified) |
+
+### Historical 4.5.0 verification (build `4.5.0.20261222192856`)
+
+Historical record of the 4.5.0 release; superseded by the 4.5.1 verification
+above. The 4.5.0 VM artifacts were removed after the final 4.5.1 build passed
+verification (pre-cleanup listing under
+`/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/build/`); 4.2.0 VM
+artifacts and the 4.5.0/4.2.0 RPi images remain retained as described above.
 The final 4.5.0 VM image was built with a temporary external copy of
 `tools/vm/build-vm-image.sh` (repo unchanged; harness-only fixes for SSH
 timeout and the pre-finalization QUIC listener check before CA creation; see
@@ -590,11 +646,11 @@ image task. Evidence:
 
 ### Historical 4.4.1 verification (build `4.4.1.20261222173649`)
 
-Historical record of the 4.4.1 release; superseded by the 4.5.0 verification
-above. The 4.4.1 VM artifacts were removed after the final 4.5.0 build passed
-verification (pre-cleanup listing under
-`/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/build/`); 4.2.0 VM
-artifacts and the 4.2.0/4.4.1 RPi images remain retained as described above.
+Historical record of the 4.4.1 release; superseded by the 4.5.1 verification
+and the historical 4.5.0 verification above. The 4.4.1 VM artifacts were
+removed after the final 4.5.0 build passed verification (pre-cleanup listing
+under `/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/build/`); 4.2.0 VM
+artifacts and the 4.2.0/4.5.0 RPi images remain retained as described above.
 The final 4.4.1 VM image was built with a byte-identical temporary copy of
 `tools/vm/build-vm-image.sh` (version guard updated from `^4.4.0.` to
 `^4.4.1.`, outside the repo; see §2/§6) and verified on a fresh disposable
@@ -619,8 +675,8 @@ image task. Evidence:
 
 ### Historical 4.4.0 verification (build `4.4.0.20261222054000`)
 
-Historical record at the time of the 4.4.0 release; superseded by the 4.5.0
-verification and the historical 4.4.1 verification above. The 4.4.0 VM
+Historical record at the time of the 4.4.0 release; superseded by the 4.5.1
+verification and the historical 4.5.0/4.4.1 verifications above. The 4.4.0 VM
 artifacts were removed after the 4.4.1 build passed verification (listing
 preserved under `/var/lib/eblocker-vm/evidence/4.4.1/vm-image-final/build/`);
 the 4.2.0 VM/RPi artifacts and the 4.4.0 RPi image were retained at that time
@@ -647,9 +703,9 @@ image task. Evidence:
 
 ### Historical 4.3.2 verification (build `4.3.2.20261222033311`)
 
-Historical record of the 4.3.2 release (state at that time; the current 4.5.0
-artifacts and context folder are described above, 4.4.1 and 4.4.0 are in the
-previous historical subsections). The final 4.3.2 VM image
+Historical record of the 4.3.2 release (state at that time; the current 4.5.1
+artifacts and context folder are described above, 4.5.0, 4.4.1 and 4.4.0 are
+in the previous historical subsections). The final 4.3.2 VM image
 was built with `tools/vm/build-vm-image.sh` and
 verified on a fresh disposable 4 GB overlay (`vm432fin-20261222`, 2 vCPU,
 4096 MiB RAM, QEMU user-mode networking, base port 26400, base image
@@ -781,7 +837,7 @@ update-flow tests on Proxmox VM 106 are documented in
   user, no authorized keys and no cloud-init; console login is locked. Use the
   Web UI (or attach a cloud-init-free console for debugging if you modify the
   image yourself). `qemu-guest-agent` is active for host management.
-* **Build script version guard and 4.5.0 build race workaround:** at 4.4.1
+* **Build script version guard and 4.5.1 build race workaround:** at 4.4.1
   HEAD `3082f6fd`, `tools/vm/build-vm-image.sh` documented
   `^4.4.1.<timestamp>` in `--help` while its guard still checked
   `^4\.4\.0\.[0-9]{14}$`; the final 4.4.1 image used a byte-identical
@@ -791,78 +847,120 @@ update-flow tests on Proxmox VM 106 are documented in
   4.5.0 build used `^4\.5\.0\.[0-9]{14}$`), so no
   hard-coded old version remains; `tools/rpi/build-rpi-image.sh` already
   uses the generic `^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]{14}$` pattern. The final
-  4.5.0 image build still used a temporary external copy (repo unchanged)
-  because of two races: SSH `vm_ssh` calls without wall-clock timeout hung
-  during boot/cloud-init restart, and the new verification expected
+  4.5.1 image build still used a temporary external copy (repo unchanged,
+  first attempt succeeded) because of the known races: SSH `vm_ssh` calls
+  without wall-clock timeout hung during boot/cloud-init restart,
+  cloud-init `status: done` was not awaited, and the verification expected
   `eblocker-quic-proxy` active with UDP `:3140` before finalization while
   the SSL CA/key files do not exist until SSL/CA initialization (created on
   first boot/API, then deliberately deleted by finalization). The temporary
-  copy added cloud-init wait/SSH timeouts/ServerAlive options and dropped
-  that impossible pre-finalization QUIC listener check; binaries, unit and
-  enable symlink remained checked on the final disk and the live listener
-  check ran after SSL enable in the guest. Patch:
-  `/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/build/vm-build-script-4.5.0-temp.patch`
-  (removed afterwards). Recommended follow-up in the repository: move the
-  QUIC check to the final image/first boot or add a CA/start condition.
+  copy added the cloud-init wait/SSH timeouts/ServerAlive options (3323 B
+  patch) and dropped that impossible pre-finalization QUIC listener check;
+  binaries, unit and enable symlink remained checked on the final disk and
+  the live listener check ran after SSL enable in the guest. Patch:
+  `/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/build/vm-build-script-4.5.1-temp.patch`
+  (temporary copy removed afterwards). Recommended follow-up in the
+  repository: move the QUIC check to the final image/first boot or add a
+  CA/start condition.
 * **QUIC proxy on fresh image without SSL/CA:** before SSL activation the
-  final image has no `eblocker.cert`/`eblocker.key`; `eblocker-quic-proxy`
-  started on first boot in an expected restart loop (10 automatic restarts,
-  no UDP listener, 0 failed units). After `ssl-enable` and a clean restart
-  it was `active/running` (`NRestarts=0`, UDP `:3140`); after a real reboot
-  with the persisted CA it started without restarts. Follow-up:
-  `ConditionPathExists`/start condition or CA creation before unit start.
-* **4.5.0 feature limits / image scope:** QUIC/HTTP3 is SNI-only (no-SNI and
-  ECH rejected), no WebTransport (QUIC datagrams disabled), no
+  final 4.5.1 image has no `eblocker.cert`/`eblocker.key`;
+  `eblocker-quic-proxy` had 32 Missing-CA start attempts on first boot
+  (0 failed units, no UDP listener; 4.5.0 had 10). After `ssl-enable` and a
+  clean restart it was `active/running` (`NRestarts=0`, UDP `:3140`); after
+  a real reboot with the persisted CA it started without Missing-CA
+  attempts or restarts. Follow-up: `ConditionPathExists`/start condition or
+  CA creation before unit start.
+* **Squid first-boot window after in-place update and boot race:** after the
+  VM106 4.5.0 → 4.5.1 update, Squid started once with the old generated
+  `/etc/squid/squid.conf` (0.0.0.0/0 ACL, 28 journal lines) until
+  `icapserver` regenerated and reloaded the config (~12 s); the active
+  config was then `ipv4` and the reload had no such warning. After the
+  explicit reboot the boot journal had 0 `0.0.0.0/0` warnings. The Pi showed
+  the analogous historical warning block from before its last reload
+  (56 journal/196 cache.log lines), with 0 old warnings after the last
+  reload; the fixed config is persistent. Both VM106 reboots logged 15
+  `ssl_crt_validator helpers are crashing too rapidly` lines and the Pi had
+  a transient boot race (Squid failed once, recovered automatically); final
+  state was 0 failed units, `NRestarts=0`/`ExecMainStatus=0`, `squid -k
+  parse` 0. Possible hardening: generate `/etc/squid/squid.conf` from the
+  new template in postinst/before first Squid start.
+* **4.5.0/4.5.1 feature limits / image scope:** QUIC/HTTP3 is SNI-only
+  (no-SNI and ECH rejected), no WebTransport (QUIC datagrams disabled), no
   WebSocket/CONNECT/Upgrade over HTTP/3 and no 0-RTT (`Allow0RTT=false`);
   ICAP-204 fallback is intentionally unfiltered and request bodies are
   capped at 16 MiB (`-max-icap-body`, 413 above); ICAP session/device
   mapping stays IP-based, so the first request from a brand-new IPv6
   temporary address can race NDP learning before the MAC firewall rules
-  apply (the MAC rules protect the firewall path only). IPv6/QEMU slirp has
-  only link-local addressing, so IPv6 MAC rules/INPUT-3132 were verified via
-  live `iptables-save`/`ip6tables-save` plus unit/fixtures, not end-to-end
-  IPv6 internet traffic. ZIP archive inspection is recursive for ZIP only
+  apply (the MAC rules protect the firewall path only). The 4.5.1 Squid ACL
+  fix filters IPv6 clients on 3132 through bump/ICAP; direct IPv4
+  connections on 3132 remain intentionally spliced. IPv6 live scope: VM106
+  MAC-DNAT to 3132 and eBlocker-CA bump certificate were proven in a probe
+  (dummy IPv6 origin answered 503; full before/after reproduction in
+  `/var/lib/eblocker-vm/evidence/windows-youtube/REPORT.md`), and Pi
+  read-only observation showed Ugreen-PC IPv6 connections to 3132 with
+  rising counters (`access_log none`, so no explicit Bump log line); the
+  real Windows-PC IPv6 live test remains pending with the user and no
+  packet captures were taken. QEMU slirp has only link-local IPv6, so IPv6
+  MAC rules/INPUT-3132 were verified via live
+  `iptables-save`/`ip6tables-save` plus unit/fixtures, not end-to-end IPv6
+  internet traffic. ZIP archive inspection is recursive for ZIP only
   (RAR/7z/TAR/GZIP remain raw/name/ClamAV checks; 512 entries, depth 3,
   8 MiB total/entry, 100:1 ratio, ClamAV entry cap 32; STANDARD fail-open
   for corrupt/encrypted/oversized archives; STRICT anomalies and ClamAV
   paths are covered by unit/release evidence, not live; OOXML/ODF/EPUB and
   rendered HTML are deliberately not archive-inspected). VirusTotal is
   opt-in and disabled by default in the image
-  (`/opt/eblocker-icap/keys/virustotal.key` absent; no env/systemd/config key); only SHA-256 hashes
-  are sent, files are never uploaded, unknown hashes stay `UNAVAILABLE`,
-  only `malicious > 0` blocks, cache/rate budget are per process, and when
-  enabled VirusTotal sees eBlocker's IP, timing and hash. The Twitch fix was
-  verified with native/legacy response checks (no real Twitch app on a
-  device; HLS stitched-ad rewriter unchanged). The new RPi image file was
-  verified offline/chroot (237/237), not booted on Pi hardware; Pi live
-  checks were performed after the in-place update (131/131). Expected log
-  messages on the fresh VM include 4 harmless `squid_reconfigure` startup
-  lines, quic-go's `failed to sufficiently increase receive buffer size`
-  warning, the pre-SSL Missing-CA start attempts, and intentional negative
-  test errors; categories `failedToLoad`/`missingFilterResource`/
-  `failedUpdateMalware`/`updatesFailed`/`failedBackupRedis`/`rejectedExecution`/
-  `oom` remain 0 and there are 0 failed units/0 OOM.
-* **Old images:** the superseded VM build `4.4.1.20261222173649`
+  (`/opt/eblocker-icap/keys/virustotal.key` absent; no env/systemd/config
+  key); on VM106 only a synthetic key was used (HTTP 401
+  `WrongCredentialsError`, fail-open `UNAVAILABLE`, clean download stayed
+  HTTP 200), never logged/evidenced; on the Pi the existing real key file
+  remained unchanged (`0600 icapd:icapd`, 64 B, SHA-256 `2aaca7ba…7b10`)
+  and the UI lifecycle restored `KEY_FILE`, but no clean-download live test
+  was run on the Pi; no real API key test or malware upload was performed.
+  Only SHA-256 hashes are sent, files are never uploaded, unknown hashes
+  stay `UNAVAILABLE`, only `malicious > 0` blocks, cache/rate budget are
+  per process, and when enabled VirusTotal sees eBlocker's IP, timing and
+  hash. The Twitch fix was verified with native/legacy response checks (no
+  real Twitch app on a device; HLS stitched-ad rewriter unchanged). The new
+  4.5.1 RPi image file was verified offline/chroot (258/258, 0 failures),
+  not booted on Pi hardware; Pi live checks were performed after the
+  in-place update (101/101). OpenPhish daily list drift required updating
+  the M1 fixture to `tara-facebook.blogspot.com` (block + phishing label
+  assertion unchanged); AutoTrust baseline retained pre-existing
+  `origin.test` entries (11/28). Expected log messages on the fresh VM
+  include 4 harmless `squid_reconfigure` startup lines, quic-go's `failed
+  to sufficiently increase receive buffer size` warning, the 32 pre-SSL
+  Missing-CA start attempts, and intentional negative test errors (raw
+  `logErrorCount` 1981, including 1852 `SessionStore` "Could not find a
+  device with IP 127.0.0.1" lines from the initial local proxy probe and
+  intended HTTP 400/404/405/500 validation tests); categories
+  `failedToLoad`/`missingFilterResource`/`failedUpdateMalware`/
+  `updatesFailed`/`failedBackupRedis`/`rejectedExecution`/`oom` remain 0
+  and there are 0 failed units/0 OOM. Pre-existing unrelated
+  certificate-validator CRL retrieval failures and DoH endpoint issues
+  remain separate/documented limits.
+* **Old images:** the superseded VM build `4.5.0.20261222192856`
   (`qcow2`/`vdi`/`vmdk`) was removed after the final
-  `4.5.0.20261222192856` build passed verification (pre-cleanup listing in
-  `/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/build/pre-images-SHA256SUMS.txt`;
+  `4.5.1.20261223032248` build passed verification (pre-cleanup listing in
+  `/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/build/pre-images-SHA256SUMS.txt`;
   its context qcow2 copy was removed during final release/context cleanup).
-  Earlier 4.4.0/4.3.2/4.3.1/4.3.0 VM builds had been removed previously.
-  The previous `4.2.0.20261221103325` VM artifacts (`qcow2`/`vdi`/`vmdk`)
-  and its qcow2 context copy are retained in `/var/lib/eblocker-vm/images/` /
-  context folder (not deleted). The current release build is
-  `eblocker-vm-4.5.0.20261222192856-amd64.{qcow2,vdi,vmdk}` plus
-  `SHA256SUMS`. The context folder also contains the 4.5.0 RPi image and the
-  retained RPi 4.2.0 image (with a matching 4-line `SHA256SUMS`); the
-  superseded context copies of the 4.4.1 VM qcow2 and RPi 4.4.1 image were
-  removed. The product directory retains RPi 4.5.0, 4.4.1 and 4.2.0 and
-  removed 4.4.0 (the RPi 4.4.1 image is only under
+  Earlier 4.4.1/4.4.0/4.3.2/4.3.1/4.3.0 VM builds had been removed
+  previously. The previous `4.2.0.20261221103325` VM artifacts
+  (`qcow2`/`vdi`/`vmdk`) and its qcow2 context copy are retained in
+  `/var/lib/eblocker-vm/images/` / context folder (not deleted). The current
+  release build is
+  `eblocker-vm-4.5.1.20261223032248-amd64.{qcow2,vdi,vmdk}` plus
+  `SHA256SUMS`. The context folder also contains the 4.5.1 RPi image and
+  the retained RPi 4.2.0 image (with a matching 4-line `SHA256SUMS`); the
+  superseded context copies of the 4.5.0 VM qcow2 and RPi 4.5.0 image were
+  removed. The product directory retains RPi 4.5.1, 4.5.0 and 4.2.0 and
+  removed 4.4.1 (the RPi 4.5.0 image is only under
   `/var/lib/eblocker-vm/images/rpi/`). The base image
   (`debian-12-genericcloud-amd64.qcow2`, plus `seed.iso`) and the `rpi/`
   subdirectory (managed separately; see
   [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)) are kept in
-  `/var/lib/eblocker-vm/images/`. Earlier `4.2.0.20261221091835` and `4.1.2`
-  artifacts remain superseded/removed.
+  `/var/lib/eblocker-vm/images/`. Earlier 4.4.1/4.4.0/4.3.x builds,
+  `4.2.0.20261221091835` and `4.1.2` artifacts remain superseded/removed.
 
 ## 7. Rebuilding and re-verifying
 
@@ -881,13 +979,13 @@ update-flow tests on Proxmox VM 106 are documented in
 ```sh
 cd /var/lib/eblocker-vm/images
 sha256sum -c SHA256SUMS
-for f in eblocker-vm-4.5.0.20261222192856-amd64.{qcow2,vdi,vmdk}; do
+for f in eblocker-vm-4.5.1.20261223032248-amd64.{qcow2,vdi,vmdk}; do
   qemu-img info "$f" | grep -E 'file format:|virtual size:|disk size:|backing file'
   qemu-img check "$f"
 done
 
 qemu-img create -f qcow2 \
-  -b /var/lib/eblocker-vm/images/eblocker-vm-4.5.0.20261222192856-amd64.qcow2 \
+  -b /var/lib/eblocker-vm/images/eblocker-vm-4.5.1.20261223032248-amd64.qcow2 \
   -F qcow2 /tmp/eblocker-image-test.qcow2
 qemu-system-x86_64 -name eblocker-image-test -enable-kvm -cpu host -smp 2 -m 4096 \
   -drive file=/tmp/eblocker-image-test.qcow2,if=virtio,format=qcow2,cache=writeback \
@@ -907,30 +1005,29 @@ off and reboot the same overlay to verify cache loading (no `failed to load`
 entries). Remove the disposable overlay, pidfile, serial log and QGA socket
 afterwards.
 
-The 4.5.0 fresh-overlay verification of `4.5.0.20261222192856` exercised the
+The 4.5.1 fresh-overlay verification of `4.5.1.20261223032248` exercised the
 release image end-to-end: first boot 21/21 and post-reboot 20/20, guest-state
-invariants 99/99 pre/pre-reboot/post and 100/100 final, HTTPS Shield API
-defaults/14/14 invalid-request validation and 48/48 live HTTPS Shield + 48/48
-4.4.1-fix checks pre and post via real Squid/ICAP/TLS-forwarder (Twitch KPSDK
-exemption, rendered-HTML EICAR/attachment, ForwardDecision PASS and
-AutoTrustApp repeated-reset guards), 4.5.0 features pre/post (QUIC/HTTP3-MITM
-14/14, ZIP 9/9, Twitch 9/9, VirusTotal disabled/no-key 2/2, MAC/Squid
-firewall 7/7), persistence of `STRICT/true/STRICT` across a real reboot (then
-reset OFF), CoreDNS 0.9-7 canary/provider NXDOMAIN and port-853 rules,
-hostname DoT/DoH configs with bootstrap Corefile and live DNSSEC/DoT/DoH,
-Secure DNS 14/14, Splash/Message-Center 4.5.0 EN/DE with three highlights
-and `v4.5.0` link, HTTPS Shield settings page, dashboard DNS diagnosis + DNS
-status hint, `ERR_ICAP_FAILURE` template, UI/API smoke (42/42 navigation
-routes and 6/6 functional checks pre/post), ICAP OPTIONS 300/300 pre/post
-with 32 dedicated transactor threads, TLS-forwarder 15/15 and live 200/400,
-filter smoke 15/15 pre/post, Backup v7 12/12, E2E 20 pass/1 skip/0 fail and
-a real reboot with persistence; evidence:
-`/var/lib/eblocker-vm/evidence/4.5.0/vm-image-final/REPORT.md`. Release
-`v4.5.0` was built/published by the artifact-free Release workflow run
-`51148696374` via temporary staging draft and cleanup; Verify run
-`51148694216` was green; both used no Actions artifacts. VM 106 / Pi 4 / RPi
-image and CI evidence are in `/var/lib/eblocker-vm/evidence/4.5.0/`;
-historical 4.4.1 verification remains in
+invariants 123/123 pre/pre-reboot and 127/127 post/final, Squid IPv6 ACL fix
+active/no `0.0.0.0/0` warnings, VirusTotal key API 12/12 + UI PASS/persisted
+over reboot then removed, defaults OFF/false/OFF and invalid requests HTTP 400,
+4.5.1 features pre/post (QUIC/HTTP3-MITM 14/14, ZIP 9/9, Twitch 4/4, HTTPS
+Shield 4/4 (89 requests), 4.4.1 fixes 5/5 (36 requests), MAC/Squid firewall),
+persistence of `STRICT/true/STRICT` across a real reboot (then reset OFF),
+CoreDNS 0.9-7 canary/provider NXDOMAIN and port-853 rules, hostname DoT/DoH
+configs with bootstrap Corefile and live DNSSEC/DoT/DoH, Secure DNS 7/7,
+Splash/Message-Center 4.5.1 EN/DE with three highlights and `v4.5.1` link,
+HTTPS Shield settings page, `ERR_ICAP_FAILURE` template, UI/API smoke (42/42
+navigation routes and 6/6 functional checks pre/post), ICAP OPTIONS 300/300
+pre/post with 32 dedicated transactor threads, TLS-forwarder 15/15 and live
+200/400, filter smoke 15/15 pre/post, Backup v7 13/13, E2E 20 pass/1 skip/0
+fail and a real reboot with persistence; evidence:
+`/var/lib/eblocker-vm/evidence/4.5.1/vm-image-final/REPORT.md`. Release
+`v4.5.1` was built/published by the artifact-free Release workflow run
+`51236568317` via temporary staging draft and cleanup; Verify run
+`51236565812` was green; both used no Actions artifacts. VM 106 / Pi 4 / RPi
+image and APT evidence are in `/var/lib/eblocker-vm/evidence/4.5.1/`;
+historical 4.5.0 verification remains in
+`/var/lib/eblocker-vm/evidence/4.5.0/`, 4.4.1 in
 `/var/lib/eblocker-vm/evidence/4.4.1/`, 4.4.0 in
 `/var/lib/eblocker-vm/evidence/4.4.0/`, 4.3.2 in
 `/var/lib/eblocker-vm/evidence/4.3.2/`, 4.3.1 in

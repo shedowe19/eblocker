@@ -1,6 +1,6 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-22. The eBlocker monorepo is hosted as a private GitHub
+Date: 2026-12-23. The eBlocker monorepo is hosted as a private GitHub
 repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
@@ -209,7 +209,67 @@ parallel:
 * A rerun attempts a new `GITHUB_RUN_ATTEMPT` and therefore a new staging
   tag; the cleanup job always targets its own run's staging tag.
 
-#### Validated artifact-free runs (4.5.0)
+#### Validated artifact-free runs (4.5.1)
+
+The artifact-free workflows were validated end-to-end for release 4.5.1
+(annotated tag object `adb971c9f0cb56834ef8ac792d9c55f9bc2c5518` on commit
+`913b6ddea00c937d27e84cbf295a32079e0ae5a7`; `main` at `913b6dde`; published
+2026-12-23T03:38:51Z as latest, not a draft/prerelease):
+
+* Verify run `51236565812` (`Verify`, `Build and verify` job on `main` @
+  `913b6dde`: https://github.com/shedowe19/eblocker/actions/runs/51236565812/job/158262498629)
+  is `completed/success`: all steps and post-steps green, including
+  `Test eblocker-tls-forwarder (Go)`, `Test eblocker-quic-proxy (Go)`,
+  `Build and verify with Maven` and `Verify eblocker-icapserver package
+  contains TLS forwarder and QUIC proxy`. Local verification (commit
+  `913b6dde`) records **2960** Java tests (2879 `eblocker-icapserver` incl. 7
+  pre-existing skipped tests + 81 `eblocker-certificate-validator`; 0
+  failures, 0 errors), `SquidStaticConfigTest` **3/3**, UI **520** tests in
+  **39** files, clean typecheck, settings build and CI helper tests **8+5+8**
+  (`python3 -m unittest discover -s tests/ci`, `bash
+  tests/ci/test-release-assets.sh`, `python3
+  tests/ci/test_summarize_test_reports.py`). The compact report is available
+  in the job summary/logs (optional `EBLOCKER_CI_REPORT_DIR`); no Actions
+  artifacts are uploaded or downloaded.
+* Release run `51236568317` (`Release packages`, tag `v4.5.1`, head
+  `913b6dde`) is `completed/success` through all 7 jobs: Prepare staging
+  release, Build amd64 network-tools and squid (Debian 12), Build arm64
+  network-tools and squid (Debian 12), Build app and lists packages, Build
+  eblocker-coredns (amd64 + arm64), Publish release assets and Clean up
+  staging release. The 13 release assets are 12 `.deb` files + `SHA256SUMS`
+  (app/UI/baseconfig/certificate-validator `4.5.1.20261223032248`, lists
+  `3.1.0~daily+20261223032737`, network-tools `2.4.5` amd64/arm64, CoreDNS
+  `0.9-7` amd64/arm64 rebuilt by the workflow, Squid `7.2-2` amd64/arm64 and
+  Squid-common `7.2-2` all). They were transferred through the temporary
+  staging draft release `staging-51236568317-1`, strictly verified, published
+  with `SHA256SUMS` (1,283 bytes, SHA-256
+  `ea82ba0b38cddbaa4b4698d3c54545cc5ec0e3c2a754c4c16973bd8a435fdbd4`), and
+  the staging draft/tag was deleted by Cleanup (post-run checks: `release
+  not found` and no staging tag refs; the cleanup step warning was the
+  expected already-deleted draft retry with `PUBLISH_RESULT=success`). Both
+  runs report `total_count=0` Actions artifacts; no Actions artifacts were
+  used/needed.
+* The helper validation covers `python3 -m unittest discover -s tests/ci`
+  (8 tests), `bash tests/ci/test-release-assets.sh` (5 tests) and
+  `python3 tests/ci/test_summarize_test_reports.py` (8 tests); GitHub
+  run/release and artifact checks are under
+  `/var/lib/eblocker-vm/evidence/4.5.1/apt-sync/`
+  (`run-release-51236568317.json`, `run-verify-51236565812.json`,
+  `runs-summary.txt`, `actions-artifacts-check.txt`,
+  `staging-cleanup-check.txt`, `release-v4.5.1.json`). The earlier 4.5.0
+  runs remain documented below as historical records; 4.4.1 runs follow
+  below and 4.4.0 mock dry-run/publish/cleanup checks remain under
+  `/var/lib/eblocker-vm/evidence/4.4.0/ci-reports/`.
+* GitHub Release assets are stored in a separate storage pool from GitHub
+  Actions artifacts, so the former Actions artifact quota does not affect
+  Verify or Release; the temporary staging release is deleted by Cleanup and
+  the published 13 assets remain on the release. The release assets were
+  synced into the signed multiarch APT repository (9 packages per
+  architecture, 12 pool `.deb` files, `gpgv` key
+  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL verified; see
+  `docs/APT_SERVER.md`).
+
+#### Validated artifact-free runs (4.5.0, historical)
 
 The artifact-free workflows were validated end-to-end for release 4.5.0
 (annotated tag `v4.5.0` on `main` @ `4ada91457a7b2a6b026cb571a531d82cf6c50ceb`,
@@ -359,9 +419,10 @@ takes only the download/verify/upload steps (under a minute). For comparison,
 the same Squid build took about 57 minutes on a 16-core host under
 `qemu-user`. The native-matrix + cache workflow change was validated by the
 4.4.0 release run `50982553719`, again by the 4.4.1 release run
-`51124538413`, and again by the 4.5.0 release run `51148696374`
-(all jobs green including Publish and Cleanup); earlier local
-verification covered the ARM64 packages and the QEMU fallback script.
+`51124538413`, again by the 4.5.0 release run `51148696374`, and again by
+the 4.5.1 release run `51236568317` (all jobs green including Publish and
+Cleanup); earlier local verification covered the ARM64 packages and the QEMU
+fallback script.
 
 `lists-release.yml` publishes only `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 plus `SHA256SUMS`.
