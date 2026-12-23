@@ -323,6 +323,21 @@ sudo apt-get update
 The script only manages `/etc/apt/keyrings/eblocker-apt.gpg` and
 `/etc/apt/sources.list.d/eblocker-apt.list`; it does not install or upgrade packages.
 
+### Security backports (Unbound, Tor, OpenSSH)
+
+`workflows/backports/` provides local Debian 12 (bookworm) backports for
+amd64/arm64 built and verified in disposable containers (see
+`workflows/backports/README.md`): Unbound `1.26.3-0+deb12u0.eblocker1`, Tor
+`0.4.9.18-1+deb12u0.eblocker1` and OpenSSH `1:10.6p2-1+deb12u0.eblocker1`.
+They are **not** release assets and are not published automatically. To publish
+them later, stage the generated `.deb` files together with all packages of the
+intended snapshot in a source directory, update its `SHA256SUMS`, and run
+`tools/apt-server/publish.sh <source-dir>` (or retain existing pool packages
+with `EBLOCKER_APT_KEEP_OLD=1`). Because the backport versions sort above the
+Bookworm packages, check `apt-cache policy` and use staging/holds for a
+controlled rollout; the OpenSSH backport changes sysusers/tmpfiles and wtmp
+handling and needs an SSH login check before mass deployment.
+
 ## Publishing New Builds
 
 After building new application packages and copying them (together with an updated

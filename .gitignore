@@ -43,3 +43,6 @@ subprojects/*/node_modules/
 !evidence/**
 !evidence/**/*.log
 !evidence/**/*.log.*
+
+# local build output of workflows/backports/build-bookworm-backports.sh
+/backports-output/
