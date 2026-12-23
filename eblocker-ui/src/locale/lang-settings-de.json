@@ -1,16 +1,33 @@
 {
     "ADMINCONSOLE": {
         "ABOUT": {
-            "LABEL": "Über eBlocker",
-            "TEAM": "Wir haben viele Jahre eBlockerOS konzipiert, entwickelt, getestet und verbessert. Heute sind wir stolz, dass unsere Idee immer mehr Anhänger findet. eBlockerOS ist Open Source, frei von Hintertüren, völlig kostenlos und wird gemeinsam mit der Community weiterentwickelt.",
-            "THANK_YOU": "Wir freuen uns sehr, dass du eBlockerOS einsetzt. Du hast damit eine sehr gute Entscheidung für den Schutz deiner Privatsphäre und deiner gesamten Familie getroffen.",
-            "NON_PROFIT": "eBlocker ist ein <b>Non-Profit-Projekt</b>, das über Spenden finanziert und von einer Community aus Ehrenamtlichen getragen wird. Dahinter steht <b>kein großes Unternehmen</b>, sondern das Engagement eines interdisziplinären Teams aus Privatsphäre-Spezialisten, Datenschützern und IT-Sicherheitsexperten rund um die Initiatoren Christian Bennefeld und Boris Prinz.",
-            "DONATE": "<b>Damit eBlockerOS langfristig sicher ist, regelmäßig Updates bekommt und neue Funktionen erhält, benötigen wir deine Hilfe. Unterstütze uns bitte mit deinem Engagement in der Community oder einer Spende:</b>",
-            "DONATE_MORE": "Jetzt spenden oder engagieren",
-            "DONATE_THANKS": "Als Dank erhältst du einen Lizenzschlüssel, mit dem du automatisch tägliche Updates bekommst. Gleichzeitig sind wir damit in der Lage, unsere Idee von einem freien Internet ohne Massenüberwachung langfristig in die Realität umzusetzen. Vielen herzlichen Dank dafür!",
-            "COMMUNITY": "Bei Fragen, neuen Ideen oder wenn du Fehler gefunden hast, nutze bitte ausschließlich unser Forum unter",
-            "COMMUNITY_URL": "https://eblocker.org/community/",
-            "YOURS_EBLOCKER": "Dein eBlocker Open Source Team"
+            "LABEL": "Über eBlockerOS",
+            "HEADLINE": "eBlockerOS – Schutz für dein gesamtes Heimnetz",
+            "INTRO": "eBlockerOS ist ein Open-Source-System für Privatsphäre und Netzwerkschutz. Es läuft zentral auf einem Raspberry Pi, in einer virtuellen Maschine oder auf einer fertigen Appliance und schützt die Geräte in deinem Heimnetz, ohne dass auf jedem Gerät eine eigene Schutz-App nötig ist.",
+            "DISCLAIMER_TITLE": "Unabhängiges Projekt: {edition}",
+            "DISCLAIMER": "{edition} ist ein unabhängiger Fork von eBlockerOS. Das Projekt steht in keiner Verbindung zur eBlocker Open Source GmbH und wird von dieser weder betrieben noch unterstützt oder genehmigt. eBlocker, eBlockerOS und das eBlocker-Logo werden von der eBlocker Open Source GmbH als Marken beansprucht und hier nur zur Beschreibung der Herkunft dieses Forks verwendet.",
+            "FEATURES_TITLE": "Was eBlockerOS kann",
+            "FEATURES_INTRO": "Welche Module verfügbar sind, hängt von den lizenzierten Funktionen und den von dir aktivierten Schutzfunktionen ab:",
+            "FEATURE_BLOCKER_TITLE": "Werbe-, Tracker- & Malware-Filter",
+            "FEATURE_BLOCKER_TEXT": "Blockiert unerwünschte Werbung, Tracking-Dienste sowie bekannte Malware- und Phishing-Domains. Filterlisten und eigene Regeln lassen sich kombinieren und auswerten.",
+            "FEATURE_DNS_TITLE": "DNS-Firewall",
+            "FEATURE_DNS_TEXT": "Löst Domain-Abfragen zentral für dein Netz auf, unterstützt eigene DNS-Server inklusive DNS-over-TLS und DNS-over-HTTPS und erlaubt lokale DNS-Einträge sowie gesperrte Domains.",
+            "FEATURE_PARENTAL_TITLE": "Jugendschutz",
+            "FEATURE_PARENTAL_TEXT": "Ordnet Familienmitglieder Nutzerprofilen zu, filtert Websites über Blacklists und Whitelists und begrenzt die Online-Zeit über Zugangskontingente.",
+            "FEATURE_HTTPS_TITLE": "HTTPS-Schutz",
+            "FEATURE_HTTPS_TEXT": "Wenn das eBlocker-Stammzertifikat auf den Geräten als vertrauenswürdig eingestuft ist, können verschlüsselte Verbindungen für URL-genaue Filter, Header-Schutz und den HTTPS-Shield geprüft werden.",
+            "FEATURE_ANON_TITLE": "Tor, VPN & eBlocker Mobile",
+            "FEATURE_ANON_TEXT": "Leitet Verbindungen über Tor oder ein VPN, um deine öffentliche IP-Adresse zu verbergen, und ermöglicht unterwegs einen sicheren Zugriff auf dein Heimnetz.",
+            "FEATURE_SYSTEM_TITLE": "Backup, Updates & Diagnose",
+            "FEATURE_SYSTEM_TEXT": "Sichert Einstellungen mit verschlüsselten Backups, hält eBlockerOS und Filterlisten aktuell und hilft mit Ereignissen, Diagnose, Doctor und einem optionalen Admin-Passwort bei der Wartung.",
+            "DEPLOY_TITLE": "Wo eBlockerOS läuft",
+            "DEPLOY_TEXT": "eBlockerOS läuft auf einem Raspberry Pi, in einer virtuellen Maschine oder auf einer fertigen Appliance. Es sitzt zentral im Heimnetz, sodass der Schutz an einer Stelle verwaltet wird und nicht auf jedem einzelnen Gerät. Welchen Weg die Geräte über eBlocker nehmen, hängt vom gewählten Netzwerkmodus und der Einrichtung ab.",
+            "OPEN_SOURCE_TITLE": "Open Source & Edition",
+            "OPEN_SOURCE_TEXT": "eBlockerOS ist ein Open-Source-Projekt unter der European Union Public Licence (EUPL) 1.2. {edition} ist ein veränderter Fork von eBlockerOS; die ursprünglichen Copyright- und Lizenzhinweise bleiben unverändert. Die Lizenz gewährt keine Rechte an den eBlocker-Marken.",
+            "HELP_TITLE": "Hilfe & Unterstützung",
+            "HELP_TEXT": "Der Eintrag „Hilfe“ in der Symbolleiste öffnet die integrierte Hilfe mit durchsuchbaren Artikeln – ganz ohne Internetverbindung. Viele Einstellungsseiten haben zusätzlich eigene Hilfe-Buttons, die die jeweiligen Optionen erklären. Wenn etwas nicht funktioniert, helfen dir Diagnose und Doctor bei der Ursachensuche.",
+            "HELP_BUTTON": "Hilfe öffnen",
+            "LEGAL_BUTTON": "Rechtliche Hinweise"
         },
         "ACTIVATION": {
             "ACTION": {
@@ -331,6 +348,9 @@
             "TOOLBAR": {
                 "TITLE": "eBlocker Bootvorgang"
             }
+        },
+        "BRANDING" : {
+            "EDITION_TITLE": "Unabhängiger Fork von eBlockerOS"
         },
         "CONFIG_BACKUP": {
             "ACTION": {
@@ -2038,6 +2058,21 @@
                 }
             }
         },
+        "HELP_CENTER" : {
+            "TITLE": "Hilfe",
+            "SUBTITLE": "Integrierte Hilfe für {edition}",
+            "CLOSE": "Schließen",
+            "SEARCH_LABEL": "Hilfe durchsuchen",
+            "SEARCH_PLACEHOLDER": "Themen durchsuchen ...",
+            "SEARCH_CLEAR": "Suche löschen",
+            "TOPIC_NAV_LABEL": "Hilfethemen",
+            "SEARCH_RESULTS": "Suchergebnisse",
+            "SEARCH_COUNT": "{count, select, 1{1 passendes Thema} other{{count} passende Themen}}",
+            "NO_RESULTS_TITLE": "Kein passendes Thema gefunden",
+            "NO_RESULTS_HINT": "Versuche einen anderen Suchbegriff oder wähle ein Thema aus der Liste.",
+            "RELATED_TITLE": "Verwandte Themen",
+            "OFFLINE_HINT": "Alle Artikel sind lokal in der eBlocker-Oberfläche gespeichert und funktionieren ohne Internetverbindung."
+        },
         "HOME": {
             "LABEL": "Lizenz & Aktualisierung"
         },
@@ -2155,16 +2190,25 @@
             "ADDRESS_COUNTRY": "Deutschland",
             "ADDRESS_NAME": "eBlocker Open Source GmbH",
             "ADDRESS_STREET": "Hudtwalckertwiete 10",
-            "AGB_LABEL": "eBlocker.org",
+            "AGB_LABEL": "eBlocker.org – Website des Upstream-Projekts",
             "AGB_LINK": "https://eblocker.org/",
             "COPYRIGHT_GMBH": "Copyright (c) 2015-2019 eBlocker GmbH",
             "COPYRIGHT": "Copyright (c) 2020-2026 eBlocker Open Source GmbH",
-            "EULA_LABEL": "Lizensiert unter der EUPL",
+            "EULA_LABEL": "EUPL-1.2-Lizenztext (offiziell)",
             "EULA_LINK": "https://joinup.ec.europa.eu/collection/eupl/eupl-text-11-12",
             "LABEL": "Rechtliche Hinweise",
+            "INTRO": "Lizenz-, Copyright- und Markenhinweise für diesen unabhängigen Fork.",
+            "FORK_TITLE": "Unabhängiger Fork",
+            "FORK_NOTICE": "{edition} ist ein unabhängiger Fork von eBlockerOS. Dieses Projekt steht in keiner Verbindung zur eBlocker Open Source GmbH und wird von dieser weder betrieben noch unterstützt oder genehmigt.",
+            "EUPL_TITLE": "Lizenz & Änderungshinweis",
+            "EUPL_TEXT": "eBlockerOS steht unter der European Union Public Licence (EUPL) 1.2. Der Lizenztext liegt im Quellcode-Repository als LICENSE.md bei und ist außerdem auf der offiziellen EUPL-Website verfügbar.",
+            "MODIFICATION_NOTICE": "Hinweis gemäß EUPL 1.2, Artikel 5: Diese Distribution ist eine veränderte Version von eBlockerOS. Die Änderungen für {edition} wurden am {date} vorgenommen; die ursprünglichen Copyright-, Lizenz- und Markenhinweise bleiben unverändert.",
+            "UPSTREAM_COPYRIGHT_TITLE": "Copyright-Hinweise des Ursprungs",
+            "UPSTREAM_ADDRESS_LABEL": "Im Impressum genannte ursprüngliche Rechteinhaberin (nicht Betreiberin dieser Edition)",
             "OSS_LABEL": "Verwendete Open-Source-Lizenzen",
             "TRADEMARK_LABEL": "Markenrechte",
-            "TRADEMARK": "Der Markenname „eBlocker“ sowie das eBlocker Icon sind lizenzierte Schutzmarken der eBlocker Open Source GmbH. Dritten ist die Nutzung und Verwendung ohne schriftliche Genehmigung untersagt."
+            "TRADEMARK": "Der Markenname „eBlocker“ sowie das eBlocker Icon sind lizenzierte Schutzmarken der eBlocker Open Source GmbH. Dritten ist die Nutzung und Verwendung ohne schriftliche Genehmigung untersagt.",
+            "TRADEMARK_NOTE": "Die EUPL 1.2 gewährt keine Nutzungsrechte an Handelsnamen, Marken oder Logos. Die vorhandenen Bezeichnungen und Logos werden ausschließlich zur Beschreibung der Herkunft dieses Forks und zur Wiedergabe der Copyright- und Markenhinweise verwendet. {edition} ist kein offizielles Produkt der eBlocker Open Source GmbH."
         },
         "LICENSE": {
             "ACTION": {
@@ -3091,8 +3135,7 @@
         "TOOLBAR": {
             "CONTENT": {
                 "HELP": {
-                    "LABEL": "Hilfe",
-                    "URL": "https://eBlocker.org/docs"
+                    "LABEL": "Hilfe"
                 },
                 "NAVBAR": {
                     "LABEL": "Navigation"

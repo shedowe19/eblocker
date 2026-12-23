@@ -57,22 +57,40 @@ describe('Settings HTML-bearing translations render safely', () => {
         vi.restoreAllMocks();
     });
 
-    it('AboutPage renders formatting tags in non-profit and donate texts', () => {
+    it('AboutPage explains eBlockerOS for end users, shows the edition and has no donation links', async () => {
+        const openHelp = vi.fn();
+        const goToState = vi.fn();
+        const ctx = makeContext({
+            openHelp,
+            router: { current: ref({ params: {} }), goToState }
+        });
         const wrapper = mount(AboutPage, {
-            global: { provide: { [settingsContextKey]: makeContext() } }
+            global: { provide: { [settingsContextKey]: ctx } }
         });
         const view = wrapper.get('.settings-about-view');
-        expect(view.text()).toContain('non-profit project');
-        expect(view.text()).toContain('not a large company');
-        expect(view.text()).toContain('To ensure eBlockerOS is secure in the long term');
-        expectNoRawTags(view.text());
-        const boldTexts = view.findAll('b').map((node) => node.text());
-        expect(boldTexts).toContain('non-profit project');
-        expect(boldTexts).toContain('not a large company');
-        expect(boldTexts.some((text) => text.startsWith('To ensure eBlockerOS is secure'))).toBe(true);
-        const donateLink = view.get('a.eb-button');
-        expect(donateLink.attributes('href')).toBe('https://eblocker.org/en/donate-now');
-        expect(donateLink.attributes('target')).toBe('_blank');
+        const text = view.text();
+        expect(text).toContain('Shedowe Edition');
+        expect(text).toContain('protection for your entire home network');
+        expect(text).toContain('Independent project: Shedowe Edition');
+        expect(text).toContain('not affiliated with, operated by, or endorsed by eBlocker Open Source GmbH');
+        expect(text).toContain('Ad, tracker & malware filtering');
+        expect(text).toContain('DNS firewall');
+        expect(text).toContain('Parental controls');
+        expect(text).toContain('HTTPS protection');
+        expect(text).toContain('Tor, VPN & eBlocker Mobile');
+        expect(text).toContain('Backup, updates & diagnostics');
+        expect(text).toContain('Open source & edition');
+        expect(text).toContain('Help & support');
+        expect(text).not.toMatch(/donat|spend/i);
+        expect(view.findAll('a').some((link) => /donat|spend/i.test(link.attributes('href') || ''))).toBe(false);
+        expect(view.find('img[src="/img/about-1.png"]').exists()).toBe(false);
+        expectNoRawTags(text);
+
+        const buttons = view.findAll('.settings-about-actions button');
+        await buttons[0].trigger('click');
+        expect(openHelp).toHaveBeenCalledTimes(1);
+        await buttons[1].trigger('click');
+        expect(goToState).toHaveBeenCalledWith('legal');
         wrapper.unmount();
     });
 
