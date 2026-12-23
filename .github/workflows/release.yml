@@ -145,10 +145,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          # Both eblocker-tls-forwarder/go.mod and eblocker-quic-proxy/go.mod
-          # require Go 1.26.0; setup-go reads one go-version-file and caches
-          # both modules' go.sum files.
-          go-version-file: eblocker-tls-forwarder/go.mod
+          # Pin the patched Go toolchain explicitly; both Go modules require 1.27.5.
+          go-version: '1.27.5'
           cache-dependency-path: |
             eblocker-tls-forwarder/go.sum
             eblocker-quic-proxy/go.sum
@@ -218,7 +216,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: subprojects/eblocker-coredns/go.mod
+          # Pin the patched Go toolchain explicitly; coredns requires 1.27.5.
+          go-version: '1.27.5'
           cache-dependency-path: subprojects/eblocker-coredns/go.sum
 
       - name: Install packaging tools

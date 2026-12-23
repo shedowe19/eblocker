@@ -44,7 +44,7 @@ Notes:
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` 0.9-7 is a static Go binary (Go >= 1.25.0,
+  compatibility; `eblocker-coredns` 0.9-7 is a static Go binary (Go >= 1.27.5,
   runtime dependencies `unbound`, `unbound-anchor` and `dns-root-data`) and is
   cross-built for `amd64` and `arm64` on the host. The release workflow builds
   amd64 network-tools/squid natively on `ubuntu-latest` and arm64
@@ -64,7 +64,7 @@ Notes:
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | sets up Go from `eblocker-tls-forwarder/go.mod` (Go 1.26.0, same requirement as `eblocker-quic-proxy/go.mod` and sufficient for CoreDNS Go 1.25.0), runs the C DHCP parser tests, `go test ./...` for `eblocker-tls-forwarder` and `eblocker-quic-proxy` and `go test ./... -count=1` for `eblocker-coredns`, builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder and QUIC proxy binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, and writes a compact test summary to the job summary (no workflow artifacts are uploaded) |
+| `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | pins Go 1.27.5 via `actions/setup-go` (explicit `go-version`, matching the `go 1.27.5` directive in all three Go modules), runs the C DHCP parser tests, `go test ./...` for `eblocker-tls-forwarder` and `eblocker-quic-proxy` and `go test ./... -count=1` for `eblocker-coredns`, builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder and QUIC proxy binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, and writes a compact test summary to the job summary (no workflow artifacts are uploaded) |
 | `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), and `eblocker-network-tools`/`eblocker-squid` for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`), both in a Debian 12 container, with cached native `.deb` results keyed by the source hash; transfers the `.deb` files through a temporary draft GitHub release (`staging-<run-id>-<attempt>`) instead of Actions artifacts, verifies 12 `.deb` assets, creates `SHA256SUMS`, writes a release summary, creates/updates the target GitHub release when a tag is set (otherwise dry run), and deletes the staging draft/tag in a cleanup job |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
 
@@ -110,7 +110,7 @@ programmatic API).
 After `prepare` creates the staging draft, the jobs build the assets in
 parallel:
 
-* `app` sets up Go from `eblocker-tls-forwarder/go.mod` (caching both
+* `app` pins Go 1.27.5 via `actions/setup-go` (caching the
   forwarder modules' `go.sum` files), runs the `eblocker-tls-forwarder` and
   `eblocker-quic-proxy` Go tests through
   `workflows/eblocker/build-eblocker-packages.sh`, builds the four
@@ -118,11 +118,11 @@ parallel:
   verifies that `eblocker-icapserver` contains the static `amd64`/`arm64`
   TLS forwarder and QUIC proxy binaries, dispatchers and systemd units.
   Maven cross-builds both binaries from `eblocker-tls-forwarder/` and
-  `eblocker-quic-proxy/` during `prepare-package` (Go >= 1.26.0,
+  `eblocker-quic-proxy/` during `prepare-package` (Go >= 1.27.5,
   `CGO_ENABLED=0`).
-* `coredns` sets up Go from `subprojects/eblocker-coredns/go.mod` and builds
-  `eblocker-coredns` for `amd64` and `arm64` on the host (`ARCH=amd64` and
-  `ARCH=arm64`, with `make clean` between runs).
+* `coredns` pins Go 1.27.5 via `actions/setup-go` and builds
+  `eblocker-coredns` (CoreDNS 1.15.0) for `amd64` and `arm64` on the host
+  (`ARCH=amd64` and `ARCH=arm64`, with `make clean` between runs).
 * `native` is a matrix job that builds `eblocker-network-tools`,
   `eblocker-squid` and the single `Architecture: all` `eblocker-squid-common`
   in a Debian 12 (`debian:bookworm`) container: `amd64` on `ubuntu-latest`
