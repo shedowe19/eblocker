@@ -2785,24 +2785,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.6.0: Sicherheitsupdates für Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 mit FTP-Sperre, Unbound 1.26.3, Tor 0.4.9.18 und OpenSSH 10.6p2 sowie PR #492 mit Content-Listen, Element-Picker und Scriptlets 2.0; die 4.5.2-Funktionen Statusfilter, Dark Mode und GitHub-CORS-Fix bleiben enthalten",
+                "INTRO": "eBlockerOS 4.6.1: behebt den Squid-Boot-Race mit einem Certvalidator-Readiness-Wait auf Port 7443 und automatischem Restart und hebt die eblocker-coredns Paketversion auf 0.9-8 an, damit APT die CoreDNS-1.15.0/Go-1.27.5-Binaries zuverlässig installiert; alle 4.6.0-Funktionen bleiben enthalten",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Sicherheitsupdates:</strong> Go 1.27.5 und CoreDNS 1.15.0 für die Go-Dienste und DNS-Auflösung, Squid 7.8 inklusive FTP-Deny (FTP-Gateway gesperrt), Unbound 1.26.3, Tor 0.4.9.18 und OpenSSH 10.6p2 als gehärtete Bookworm-Backports.",
-                    "LI_2": "<strong>PR #492: Content-Listen, Element-Picker und Scriptlets 2.0:</strong> Eigene Content-Listen per Eingabe oder Download-URL verwalten, verdächtige Seitenelemente direkt über die ControlBar auswählen und als eigene Element-Hiding-Regel speichern sowie eine gepinnte Auswahl von uBlock-Scriptlets (Scriptlets 2.0) ohne Browser-Erweiterung nutzen.",
-                    "LI_3": "<strong>4.5.2-Funktionen bleiben enthalten:</strong> Statusfilter für die Personal Device Firewall (Alle/Erlaubt/Teilweise blockiert/Blockiert), Dark Mode (Hell/Dunkel/System) in allen fünf Vue-Oberflächen und GitHub-CORS-Fix im HTTPS-Shield für First-Party-Assets von github.githubassets.com."
+                    "LI_1": "<strong>Squid-Boot-Race behoben:</strong> Die eblocker-squid 7.8-1+eblocker2 Unit benötigt und startet nach certvalidator.service, wartet in ExecStartPre über wait-for-certvalidator auf 127.0.0.1:7443 und nutzt Restart=on-failure mit RestartSec=5s, sodass Squid nach einem Reboot zuverlässig startet.",
+                    "LI_2": "<strong>CoreDNS-Paket-Upgrade:</strong> eblocker-coredns 0.9-8 enthält die CoreDNS-1.15.0/Go-1.27.5-Binaries unter einer erhöhten Paketversion, sodass APT bestehende 0.9-7-Installationen aktualisiert statt sie als Same-Version-Reinstall zu behandeln.",
+                    "LI_3": "<strong>4.6.0-Funktionen bleiben enthalten:</strong> Sicherheitsupdates (Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 mit FTP-Deny, Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2), PR #492 Content-Listen, Element-Picker und Scriptlets 2.0 sowie der 4.5.2-Statusfilter, Dark Mode und GitHub-CORS-Fix."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.6.0",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.6.1",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.6.0"
+                "TITLE": "eBlockerOS Release 4.6.1"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.6.0",
+            "MENU_LABEL": "Neu in eBlockerOS 4.6.1",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.6.0"
+                "TITLE": "Neues eBlockerOS Release 4.6.1"
             }
         },
         "SSL": {

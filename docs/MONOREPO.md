@@ -34,7 +34,7 @@ subprojects/               former sibling repositories (source snapshots):
   eblocker-coredns/        Go DNS server
   eblocker-dns/            Ruby DNS component
   async-dns/               Ruby async DNS library
-  eblocker-squid/          maintained Squid fork (Debian packaging 7.8-1+eblocker1)
+  eblocker-squid/          maintained Squid fork (Debian packaging 7.8-1+eblocker2)
   squid/                   older Squid fork/upstream mirror (4.6)
   eblocker-led/            Ruby LED component
   async-io/                Ruby async I/O library
@@ -90,9 +90,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.6.0` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.6.1` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.6.0` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.6.1` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -142,19 +142,25 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Release `v4.5.1` (tag on `913b6dde`, 2960 Java tests, release run
   `51236568317`) and older releases are superseded historical records in
   `CHANGELOG.md` and the dedicated docs/evidence.
-* **Project version:** `4.6.0` (application POMs, `eblocker-ui/package.json`/
+* **Project version:** `4.6.1` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
-  `eblocker-icapserver:4.6.0`); latest published release is `4.5.2`. The
-  4.6.0 release prep assembles a local canonical 41-package set (12 eBlocker
-  packages including Squid 7.8 amd64/arm64 and CoreDNS 1.15.0/Go 1.27.5 plus
-  29 Debian Bookworm backports) under
+  `eblocker-icapserver:4.6.1`); the latest published release is `4.6.0`.
+  The 4.6.0 release prep assembled a local canonical 41-package set
+  (12 eBlocker packages including Squid 7.8 amd64/arm64 and CoreDNS
+  1.15.0/Go 1.27.5 plus 29 Debian Bookworm backports) under
   `/var/lib/eblocker-vm/final-release-4.6.0/`; evidence:
   `/var/lib/eblocker-vm/evidence/4.6.0/final-prep/REPORT.md`. No 4.6.0
-  push/tag/release/APT publication or VM106/Pi change was performed.
-  For 4.6.1 the `eblocker-coredns` package version is bumped to `0.9-8`
-  (CoreDNS 1.15.0/Go 1.27.5 unchanged) so APT replaces 4.6.0 installations,
-  and Squid's installed systemd unit waits for certvalidator port 7443 and
-  restarts on failure to close the boot race.
+  push/tag/release/APT publication or VM106/Pi change was performed by that
+  prep step.
+  The 4.6.1 release prep bumps the app version to `4.6.1`, sets
+  `eblocker-coredns` to `0.9-8` (CoreDNS 1.15.0/Go 1.27.5 unchanged) so APT
+  replaces 4.6.0 installations, bumps `eblocker-squid`/
+  `eblocker-squid-common` to `7.8-1+eblocker2` (installed `squid.service`
+  requires/orders `certvalidator.service`, waits for port 7443 via
+  `wait-for-certvalidator` and restarts on failure) and assembles the local
+  canonical 41-package set under `/var/lib/eblocker-vm/final-release-4.6.1/`;
+  evidence: `/var/lib/eblocker-vm/evidence/4.6.1/prep/REPORT.md`. No 4.6.1
+  push/tag/release/APT publication or VM106/Pi change is performed.
 * **Packages (final build `4.5.2.20261223155000`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.5.2.20261223155000` (`all`;
@@ -269,7 +275,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.6.0; publishes to local APT by default)
+#    including eblocker-icapserver 4.6.1; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)

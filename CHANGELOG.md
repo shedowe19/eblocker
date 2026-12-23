@@ -4,29 +4,81 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.0`; the historical `4.5.2`, `4.5.1`, `4.5.0`,
-`4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2` releases are
-retained below).
+version (current release `4.6.1`; the historical `4.6.0`, `4.5.2`, `4.5.1`,
+`4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and `4.1.2`
+releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **4.6.1 Squid boot-race fix:** `eblocker-squid`'s installed
+No unreleased changes.
+
+## [4.6.1] - 2026-12-23
+
+- **Squid boot-race fix and package bump `7.8-1+eblocker2`:** the installed
   `squid.service` now has `Requires=`/`After=certvalidator.service`, runs a
   packaged `/usr/lib/eblocker-squid/wait-for-certvalidator` probe in
-  `ExecStartPre` until `127.0.0.1:7443` accepts connections (up to 60 s), and
-  uses `Restart=on-failure` with `RestartSec=5s`. This prevents Squid's
-  `ssl_crt_validator` `nc` helpers from exiting in a rapid crash loop while
-  the `Type=simple` certvalidator JVM is still loading caches and binding port
-  7443 during boot. Regression tests cover the packaged unit/config coupling
-  and the wait helper timeout/readiness behavior.
-- **4.6.1 CoreDNS package version bump:** `eblocker-coredns` is bumped from
+  `ExecStartPre` until `127.0.0.1:7443` accepts connections (up to 60 s),
+  uses `Restart=on-failure` with `RestartSec=5s` and `KillMode=control-group`.
+  This prevents Squid's `ssl_crt_validator` `nc` helpers from exiting in a
+  rapid crash loop while the `Type=simple` certvalidator JVM is still loading
+  caches and binding port 7443 during boot. `subprojects/eblocker-squid/debian`
+  gets the `7.8-1+eblocker2` changelog entry, installs the helper via
+  `debian/rules`/`eblocker-squid.install`, keeps `debian/eblocker-squid.service`
+  in sync with `tools/systemd/squid.service`, and bumps all current
+  version/default references (docs, RPi/VM build defaults, release/APT test
+  fixtures). Regression tests cover packaging wiring, unit ordering and
+  restart policy, config port coupling and the wait helper readiness/timeout
+  behavior.
+- **CoreDNS package version bump `0.9-8`:** `eblocker-coredns` is bumped from
   `0.9-7` to `0.9-8` (same CoreDNS 1.15.0 / Go 1.27.5 binaries) so normal APT
   upgrades replace 4.6.0 installations instead of silently treating the rebuilt
-  package as a same-version reinstall. Release-asset validation now rejects an
-  `eblocker-coredns` package whose version differs from the top Debian
-  changelog entry; tests, the RPi build default and current docs expect
+  package as a same-version reinstall. `workflows/ci/verify-release-assets.sh`
+  rejects an `eblocker-coredns` package whose version differs from the top
+  Debian changelog entry; tests, the RPi build default and current docs expect
   `0.9-8`.
+- **Version, release notes, splash and message center:** the application
+  POMs (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the
+  `eblocker-lists` dependency and current-version docs/scripts/CI fixtures are
+  bumped to `4.6.1`. DE/EN splash screen, release-notes link/menu label and
+  controlbar message-center release/patch messages target eBlockerOS `4.6.1`
+  (link `v4.6.1`) and describe the Squid boot-race fix and CoreDNS `0.9-8`
+  package bump while noting that the 4.6.0 features remain included. All
+  4.6.0/4.5.x history, release notes and CHANGELOG entries are preserved.
+- **Tests after bump (JDK 21, Node 24.24.0, npm 11.21.3, Maven 3.10.3, Go
+  1.27.5):** `npm ci` (127 packages, 0 vulnerabilities), `npm run test:vue`
+  (**44/44 files, 568/568 tests**), `npm run typecheck:vue` and
+  `npm run build:vue` (all five SPAs) pass. Full Maven reactor test
+  (`mvn -B -ntp -pl eblocker-icapserver,eblocker-certificate-validator -am
+  test`, VirusTotal env unset): **2997 tests, 0 failures, 0 errors, 7
+  skipped** (2916 in `eblocker-icapserver`, 81 in
+  `eblocker-certificate-validator`; `BUILD SUCCESS`). CI helpers
+  (`test-release-assets.sh` **6/6**, `test-coredns-version.sh` **5/5**,
+  `test-squid-boot-race.sh` **5/5**, summarize **8/8**), APT multiarch publish
+  (**5/5**) and APT sync (**10/10**) pass; `git diff --check` passes.
+- **Local canonical 4.6.1 package build (not published):** 41 `.deb` files
+  plus `SHA256SUMS` (4,684 B, SHA-256
+  `c2306b6338dd61a0b4a7a9e2a47a54d00fb7b3d4f3bb4c7e413005a21aa6e381`,
+  `sha256sum -c` 41/41 OK) in
+  `/var/lib/eblocker-vm/final-release-4.6.1/`, totaling **244,490,372 B**
+  (7 `all`, 17 `amd64`, 17 `arm64`): four application packages built locally
+  as `4.6.1.20261223204350` (with 4.6.1 splash/message/link markers and no
+  old 4.6.0 title); `eblocker-lists 3.1.0~daily+20261223165157` reused
+  unchanged from the verified 4.6.0 set; `eblocker-coredns 0.9-8`
+  amd64/arm64 (Go 1.27.5, CoreDNS 1.15.0); `eblocker-squid 7.8-1+eblocker2`
+  amd64 and `eblocker-squid-common 7.8-1+eblocker2` built locally in Debian
+  12 Docker with the new unit/wait helper; `eblocker-squid` arm64 repackaged
+  from the verified `7.8-1+eblocker1` arm64 package with new unit/helper,
+  control/changelog/md5sums and all 38 binary hashes identical to
+  `eblocker1`; `eblocker-network-tools 2.4.5` and the 29
+  Unbound/Tor/OpenSSH backports reused unchanged from the verified 4.6.0
+  set. `workflows/ci/verify-release-assets.sh` passed on the actual directory
+  (41/41) and `sha256sum -c` passed 41/41; `qemu-user` arm64
+  `squid -v`/`-k parse` RC 0 and FTP-deny smoke passed.
+  Evidence/logs: `/var/lib/eblocker-vm/evidence/4.6.1/prep/REPORT.md`.
+  No push, tag, GitHub release, APT sync/publication, image build or
+  Pi/VM106 change was performed; no secrets were processed.
 
 ## [4.6.0] - 2026-12-23
 

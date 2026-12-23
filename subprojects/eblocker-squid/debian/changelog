@@ -1,3 +1,16 @@
+squid (7.8-1+eblocker2) unstable; urgency=high
+
+  * Install the eBlocker systemd hardening in squid.service: Requires= and
+    After=certvalidator.service, an ExecStartPre wait-for-certvalidator
+    helper waiting for TCP 127.0.0.1:7443, Restart=on-failure with
+    RestartSec=5s and KillMode=control-group. This closes the boot race where
+    Squid's sslcrtvalidator_program nc helpers crashed before
+    certvalidator.service (Type=simple) had bound port 7443.
+  * Package the helper as /usr/lib/eblocker-squid/wait-for-certvalidator and
+    keep debian/eblocker-squid.service in sync with the installed unit.
+
+ -- eBlocker Open Source <dev@eblocker.org>  Wed, 23 Dec 2026 21:36:00 +0100
+
 squid (7.8-1+eblocker1) unstable; urgency=high
 
   * New upstream release 7.8 (fixes CVE-2026-47729, CVE-2026-61642,

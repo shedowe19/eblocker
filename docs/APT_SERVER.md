@@ -346,6 +346,13 @@ tests each), and a canonical local 4.6.0 package set is assembled under
 pushed, tagged, released or deployed; no 4.6.0 tag/release or APT publication
 exists.
 
+For the 4.6.1 release preparation the local canonical 41-package set under
+`/var/lib/eblocker-vm/final-release-4.6.1/` carries app `4.6.1.<timestamp>`,
+`eblocker-coredns 0.9-8`, `eblocker-squid`/`eblocker-squid-common
+7.8-1+eblocker2`, unchanged `eblocker-network-tools 2.4.5` and the same 29
+Unbound/Tor/OpenSSH backports; no sync, APT publication or 4.6.1 tag/release
+was performed (evidence: `/var/lib/eblocker-vm/evidence/4.6.1/prep/REPORT.md`).
+
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
 release and merges them by `(package, architecture)` into
 `/var/lib/eblocker-vm/debs`; `publish.sh` then rebuilds the signed multiarch

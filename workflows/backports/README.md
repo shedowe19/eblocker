@@ -117,7 +117,8 @@ workflow and image builds without performing a publication:
   copies them into the temporary local build repository, installs them with
   exact version pins, and verifies them in the chroot and finalized image.
   OpenSSH backport packages are included only in root-SSH mode. Squid 7.8
-  defaults are `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1`.
+  defaults are `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker2`
+  (4.6.1 package bump; the 4.6.0 verified build used `7.8-1+eblocker1`).
 
 ### Manual rollout still possible (not executed)
 

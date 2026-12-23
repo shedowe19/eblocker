@@ -94,7 +94,14 @@ grep -Fq 'debian/eblocker-wait-certvalidator' "$SQUID_DEBIAN/rules" || \
 grep -Eq '^usr/lib/eblocker-squid$' "$SQUID_DEBIAN/eblocker-squid.install" || \
     fail "eblocker-squid.install does not package /usr/lib/eblocker-squid"
 [[ -x "$WAIT_SCRIPT" ]] || fail "missing executable wait helper $WAIT_SCRIPT"
-pass "Squid unit and wait helper are wired into the eblocker-squid package"
+changelog_version="$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "$SQUID_DEBIAN/changelog")"
+[[ "$changelog_version" == "7.8-1+eblocker2" ]] || \
+    fail "unexpected eblocker-squid changelog top version: $changelog_version"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker2' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
+    fail "RPi build default does not expect eblocker-squid 7.8-1+eblocker2"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker2' "$REPO_ROOT/tools/vm/build-vm-image.sh" || \
+    fail "VM build default does not expect eblocker-squid 7.8-1+eblocker2"
+pass "Squid unit, wait helper and 7.8-1+eblocker2 package version are wired into packaging/defaults"
 
 unit_has "$UNIT" Unit 'Requires=certvalidator.service' || \
     fail "squid.service does not require certvalidator.service"

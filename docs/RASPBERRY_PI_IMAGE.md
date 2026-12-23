@@ -6,14 +6,22 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.0 preparation (project version bumped, image not yet built):** the build
-script defaults to `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1` and
-includes the exact arm64/all Debian Bookworm backport packages (Unbound 1.26.3,
-Tor 0.4.9.18, OpenSSH 10.6p2 only in root-SSH mode) in its temporary local
-repository and final verification. The former local arm64 Squid 7.8 blocker is
-resolved (amd64 and arm64 packages built and verified, 122/122 tests each), and
-the project version is 4.6.0. No 4.6.0 image has been built yet; no 4.6.0
-tag/release or Pi/VM106 change was performed.
+**4.6.1 preparation (project version bumped, image not yet built):** the build
+script defaults to `eblocker-coredns 0.9-8` and
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker2` and includes the
+exact arm64/all Debian Bookworm backport packages (Unbound 1.26.3, Tor
+0.4.9.18, OpenSSH 10.6p2 only in root-SSH mode) in its temporary local
+repository and final verification. The project version is 4.6.1; no 4.6.1
+image has been built yet and no 4.6.1 push/tag/release or Pi/VM106 change was
+performed.
+
+**4.6.0 preparation (historical, image not built):** the build script
+defaulted to `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker1` and
+included the exact arm64/all Debian Bookworm backport packages. The former
+local arm64 Squid 7.8 blocker was resolved (amd64 and arm64 packages built
+and verified, 122/122 tests each), and the project version was 4.6.0. No
+4.6.0 image was built; no 4.6.0 tag/release or Pi/VM106 change was performed
+by that prep step.
 
 Status: **final image built and verified (2026-12-23)** for release `v4.5.2`,
 final app build `4.5.2.20261223155000` (Root-SSH mode, includes the 4.5.2
@@ -190,10 +198,10 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-ui`
 * `eblocker-certificate-validator`
 * `eblocker-lists` (version pattern `3.1.0~daily+<14 digits>`)
-* `eblocker-squid-common` (`7.8-1+eblocker1` by default)
+* `eblocker-squid-common` (`7.8-1+eblocker2` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.6.0.<14-digit timestamp>` for new builds; the current final published image
+(`4.6.1.<14-digit timestamp>` for new builds; the current final published image
 is `4.5.2.20261223155000`, previous 4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0
 builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 `4.4.1.20261222173649`, `4.4.0.20261222054000`, `4.3.2.20261222033311`,
@@ -212,7 +220,7 @@ pin an exact release (for example the current published
 | --- | --- |
 | `eblocker-coredns` | `0.9-8` |
 | `eblocker-network-tools` | `2.4.5` |
-| `eblocker-squid` | `7.8-1+eblocker1` |
+| `eblocker-squid` | `7.8-1+eblocker2` |
 
 Expected versions can be overridden with `EBLOCKER_EXPECTED_COREDNS_VERSION`,
 `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION`, `EBLOCKER_EXPECTED_SQUID_VERSION`
@@ -327,8 +335,8 @@ reference.
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
 | `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-8` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
-| `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker1` | Expected arm64 Squid version |
-| `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker1` | Expected `eblocker-squid-common` version |
+| `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker2` | Expected arm64 Squid version |
+| `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker2` | Expected `eblocker-squid-common` version |
 | `EBLOCKER_EXPECTED_UNBOUND_VERSION` | `1.26.3-0+deb12u0.eblocker1` | Expected Unbound backport version |
 | `EBLOCKER_EXPECTED_TOR_VERSION` | `0.4.9.18-1+deb12u0.eblocker1` | Expected Tor backport version |
 | `EBLOCKER_EXPECTED_OPENSSH_VERSION` | `1:10.6p2-1+deb12u0.eblocker1` | Expected OpenSSH backport version (root-SSH mode) |
