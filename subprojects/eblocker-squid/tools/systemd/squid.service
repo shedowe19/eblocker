@@ -8,7 +8,8 @@
 [Unit]
 Description=Squid Web Proxy Server
 Documentation=man:squid(8)
-After=local-fs.target network.target network-online.target nss-lookup.target
+After=local-fs.target network.target network-online.target nss-lookup.target certvalidator.service
+Requires=certvalidator.service
 
 [Service]
 Type=notify
@@ -16,10 +17,16 @@ PIDFile=/run/squid.pid
 Group=proxy
 RuntimeDirectory=squid
 RuntimeDirectoryMode=0775
+# certvalidator.service is Type=simple and reports active before port 7443
+# is bound. Wait for the TCP port so the sslcrtvalidator_program nc helpers
+# do not exit in a rapid crash loop and abort Squid startup.
+ExecStartPre=/usr/lib/eblocker-squid/wait-for-certvalidator
 ExecStartPre=/usr/sbin/squid --foreground -z
 ExecStart=/usr/sbin/squid --foreground -sYC
 ExecReload=/bin/kill -HUP $MAINPID
-KillMode=mixed
+KillMode=control-group
+Restart=on-failure
+RestartSec=5s
 NotifyAccess=all
 
 [Install]

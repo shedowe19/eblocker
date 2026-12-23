@@ -110,6 +110,10 @@ execute_after_dh_auto_install:
 	# ufw Support
 	install -m 755 -g root -d $(INSTALLDIR)/etc/ufw/applications.d
 	install -m 644 -g root debian/squid.ufw.profile $(INSTALLDIR)/etc/ufw/applications.d/squid
+	#
+	# Boot-time certvalidator readiness probe referenced by squid.service
+	install -m 755 -g root -d $(INSTALLDIR)/usr/lib/eblocker-squid
+	install -m 755 -g root debian/eblocker-wait-certvalidator $(INSTALLDIR)/usr/lib/eblocker-squid/wait-for-certvalidator
 
 override_dh_install:
 	dh_install -peblocker-squid -peblocker-squid-common \

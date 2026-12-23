@@ -1,4 +1,4 @@
-## Copyright (C) 1996-2022 The Squid Software Foundation and contributors
+## Copyright (C) 1996-2026 The Squid Software Foundation and contributors
 ##
 ## Squid software is distributed under GPLv2+ license and includes
 ## contributions from numerous individuals and organizations.
@@ -8,7 +8,7 @@
 [Unit]
 Description=Squid Web Proxy Server
 Documentation=man:squid(8)
-After=network.target network-online.target nss-lookup.target
+After=local-fs.target network.target network-online.target nss-lookup.target certvalidator.service
 Requires=certvalidator.service
 
 [Service]
@@ -17,6 +17,10 @@ PIDFile=/run/squid.pid
 Group=proxy
 RuntimeDirectory=squid
 RuntimeDirectoryMode=0775
+# certvalidator.service is Type=simple and reports active before port 7443
+# is bound. Wait for the TCP port so the sslcrtvalidator_program nc helpers
+# do not exit in a rapid crash loop and abort Squid startup.
+ExecStartPre=/usr/lib/eblocker-squid/wait-for-certvalidator
 ExecStartPre=/usr/sbin/squid --foreground -z
 ExecStart=/usr/sbin/squid --foreground -sYC
 ExecReload=/bin/kill -HUP $MAINPID

@@ -5,6 +5,7 @@ etc/logrotate.d
 etc/resolvconf
 etc/ufw
 usr/lib/squid
+usr/lib/eblocker-squid
 usr/sbin/squid
 usr/share/man/man8/basic_db_auth.8
 usr/share/man/man8/basic_getpwnam_auth.8

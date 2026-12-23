@@ -1,0 +1,42 @@
+#!/bin/bash
+#
+# Wait until the eBlocker certificate validator accepts TCP connections.
+#
+# Squid's sslcrtvalidator_program helper (nc -q0 127.0.0.1 7443) exits
+# immediately while certvalidator is still loading its keystore and caches.
+# Squid treats rapid helper exits as fatal, so the systemd unit runs this
+# readiness probe before starting Squid. certvalidator.service is Type=simple
+# and becomes "active" before port 7443 is bound, so ordering alone is not
+# enough.
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+set -u
+
+host="${EBLOCKER_CERTVALIDATOR_HOST:-127.0.0.1}"
+port="${EBLOCKER_CERTVALIDATOR_PORT:-7443}"
+timeout="${EBLOCKER_CERTVALIDATOR_TIMEOUT:-60}"
+interval="${EBLOCKER_CERTVALIDATOR_INTERVAL:-1}"
+
+case "$timeout" in
+    ''|*[!0-9]*)
+        echo "wait-for-certvalidator: invalid timeout '$timeout'" >&2
+        exit 2
+        ;;
+esac
+if ! [[ "$interval" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    echo "wait-for-certvalidator: invalid interval '$interval'" >&2
+    exit 2
+fi
+
+deadline_ns=$(( $(date +%s%N) + timeout * 1000000000 ))
+while :; do
+    if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
+        exit 0
+    fi
+    if (( $(date +%s%N) >= deadline_ns )); then
+        echo "wait-for-certvalidator: ${host}:${port} not ready after ${timeout}s" >&2
+        exit 1
+    fi
+    sleep "$interval"
+done
