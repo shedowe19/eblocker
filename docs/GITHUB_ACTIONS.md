@@ -65,7 +65,7 @@ Notes:
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | pins Go 1.27.5 via `actions/setup-go` (explicit `go-version`, matching the `go 1.27.5` directive in all three Go modules), runs the C DHCP parser tests, `go test ./...` for `eblocker-tls-forwarder` and `eblocker-quic-proxy` and `go test ./... -count=1` for `eblocker-coredns`, builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder and QUIC proxy binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, and writes a compact test summary to the job summary (no workflow artifacts are uploaded) |
-| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`/`eblocker-squid` (`7.8-1+eblocker1`) for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`) in a Debian 12 container with cached native `.deb` results, plus the 29 Debian Bookworm security backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2, amd64+arm64) built/verified in disposable containers; transfers the `.deb` files through a temporary draft GitHub release (`staging-<run-id>-<attempt>`) instead of Actions artifacts, verifies 41 `.deb` assets, creates `SHA256SUMS`, writes a release summary, creates/updates the target GitHub release when a tag is set (otherwise dry run), and deletes the staging draft/tag in a cleanup job |
+| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`/`eblocker-squid` (`7.8-1+eblocker1`) for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`) in a Debian 12 container with cached native `.deb` results, plus the 29 Debian Bookworm security backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2, amd64+arm64) built/verified in disposable containers on native runners (`amd64` on `ubuntu-latest`, `arm64` on `ubuntu-24.04-arm`, no QEMU); transfers the `.deb` files through a temporary draft GitHub release (`staging-<run-id>-<attempt>`) instead of Actions artifacts, verifies 41 `.deb` assets, creates `SHA256SUMS`, writes a release summary, creates/updates the target GitHub release when a tag is set (otherwise dry run), and deletes the staging draft/tag in a cleanup job |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
 
 The former `deployPackage.yml` (which expected a manually published release
@@ -134,12 +134,17 @@ parallel:
 * `coredns` pins Go 1.27.5 via `actions/setup-go` and builds
   `eblocker-coredns` (CoreDNS 1.15.0) for `amd64` and `arm64` on the host
   (`ARCH=amd64` and `ARCH=arm64`, with `make clean` between runs).
-* `backports` installs QEMU binfmt support for arm64 Docker emulation,
-  builds all 29 Debian Bookworm backport packages with
-  `workflows/backports/build-bookworm-backports.sh --arch all --package all`,
-  verifies them in disposable `debian:bookworm` containers with
-  `workflows/backports/verify-bookworm-backports.sh --arch all`, and uploads
-  only the `.deb` files to the staging draft.
+* `backports` is a matrix job (`fail-fast: false`) with `amd64` on
+  `ubuntu-latest` and `arm64` natively on `ubuntu-24.04-arm` (no QEMU). It
+  installs only the host packaging tools (`ca-certificates`, `curl`,
+  `dpkg-dev`, `patch`), builds the Debian Bookworm backport packages per leg
+  with `workflows/backports/build-bookworm-backports.sh --arch <arch>
+  --package all` (15 `.deb` files each: 14 arch-specific plus `tor-geoipdb`
+  as `Architecture: all`), and verifies them in disposable `debian:bookworm`
+  containers with `workflows/backports/verify-bookworm-backports.sh --arch
+  <arch>`. The `amd64` leg uploads all 15 `.deb` files; the `arm64` leg uploads
+  only its 14 arch-specific packages (excluding `Architecture: all`) to avoid
+  duplicate staging asset names, contributing 29 backport assets in total.
 * `native` is a matrix job that builds `eblocker-network-tools`,
   `eblocker-squid` and the single `Architecture: all` `eblocker-squid-common`
   in a Debian 12 (`debian:bookworm`) container: `amd64` on `ubuntu-latest`
@@ -185,8 +190,9 @@ parallel:
 * `app`, `coredns`, `backports` and both `native` matrix jobs `needs: prepare`
   and have `contents: write`. After their existing build/verification steps
   they upload only their `*.deb` files with
-  `gh release upload "$STAGING_TAG" ...` to the staging draft. Build jobs
-  never upload `SHA256SUMS` or non-`.deb` files.
+  `gh release upload "$STAGING_TAG" ...` to the staging draft; the `backports`
+  `arm64` leg filters out `Architecture: all` packages (owned by `amd64`).
+  Build jobs never upload `SHA256SUMS` or non-`.deb` files.
 * `publish` (`needs: prepare, app, coredns, backports, native`,
   `contents: write`) downloads the staging `.deb` assets with
   `gh release download "$STAGING_TAG" --pattern '*.deb' --dir release-assets`,
@@ -218,7 +224,7 @@ parallel:
   verifies them via the staging draft, writes the summary and prints the
   checksums in the job log.
 * `cleanup` runs with `if: always()` and `needs: prepare, app, coredns,
-  native, publish` (permissions `contents: write`). It only accepts a
+  backports, native, publish` (permissions `contents: write`). It only accepts a
   `staging-<digits>-<digits>` tag, verifies that the release is actually a
   draft (so real release tags are never touched), and deletes it with
   `gh release delete "$STAGING_TAG" --yes --cleanup-tag` if present, retrying

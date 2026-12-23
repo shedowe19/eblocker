@@ -16,13 +16,14 @@ kept as reviewable patches in `patches/`.
 
 ## Build
 
-Requirements on the host: `docker` (with `binfmt_misc`/qemu-user for arm64),
-`curl`, `dpkg-dev`, `dpkg-deb`, `patch` and `sha256sum`. Builds run in
-disposable `debian:bookworm` containers (set `EBLOCKER_BACKPORTS_IMAGE` to
-override the image); no host packages are installed.
+Requirements on the host: `docker`, `curl`, `dpkg-dev`, `dpkg-deb`, `patch`
+and `sha256sum`. Builds run in disposable `debian:bookworm` containers (set
+`EBLOCKER_BACKPORTS_IMAGE` to override the image). Arm64 builds run natively on
+an arm64 host (as in CI); on an amd64-only host, `binfmt_misc`/qemu-user can
+be used as a local fallback.
 
 ```bash
-# all three packages for amd64 and arm64 (arm64 runs under Docker/qemu-user)
+# all three packages for amd64 and arm64 (arm64 natively on arm64; local qemu-user fallback possible)
 workflows/backports/build-bookworm-backports.sh \
   --arch all --package all \
   --output-dir /tmp/eblocker-backports/packages \
@@ -37,8 +38,9 @@ The script writes the regular binary `.deb` packages (debug-symbol packages are
 skipped), `SHA256SUMS` and `backports-manifest.tsv` into the output directory;
 build logs stay under `<work-dir>/logs/`. It never pushes, tags, creates a
 release or publishes to the APT repository. Arm64 builds use `nocheck` to keep
-the qemu-user build time reasonable; amd64 builds run the package test suites
-where the Debian packaging invokes them (for example Unbound's test suite).
+the build time reasonable (especially under local qemu-user emulation); amd64
+builds run the package test suites where the Debian packaging invokes them
+(for example Unbound's test suite).
 
 ## Disposable installation and configuration test
 
@@ -67,10 +69,11 @@ Checks performed when the packages are present:
   eBlocker-Raspberry-Pi root-SSH directives (`PermitRootLogin yes`,
   `PasswordAuthentication yes`, `UsePAM yes`,
   `KbdInteractiveAuthentication no`, `Include`, `Subsystem sftp`), plus a local
-  public-key login test against a temporary `sshd` listener. On arm64 the login
-  test runs under qemu-user, which cannot apply OpenSSH's preauth seccomp filter
-  (`PR_SET_SECCOMP: Invalid argument`); that environment limitation is reported
-  in the log and the login path must be checked on real arm64 hardware.
+  public-key login test against a temporary `sshd` listener. In CI this runs
+  natively on both architectures. Only local arm64 qemu-user emulation cannot
+  apply OpenSSH's preauth seccomp filter (`PR_SET_SECCOMP: Invalid argument`);
+  that environment limitation is reported in the log and the login path must be
+  checked on real arm64 hardware.
 
 ## Release, APT and image integration (prepared for 4.6.0)
 
@@ -78,10 +81,16 @@ The scripts above still never push, tag, create a release or publish to the APT
 repository themselves. The 4.6.0 integration wires them into the release
 workflow and image builds without performing a publication:
 
-* **Release assets:** `.github/workflows/release.yml` has a `backports` job
-  that runs `build-bookworm-backports.sh --arch all --package all` and
-  `verify-bookworm-backports.sh --arch all` on the GitHub-hosted runner, then
-  uploads the 29 `.deb` files to the temporary staging draft. The `publish` job
+* **Release assets:** `.github/workflows/release.yml` has a `backports` matrix
+  job (`fail-fast: false`): `amd64` on `ubuntu-latest` and `arm64` natively on
+  `ubuntu-24.04-arm` (no QEMU). Each leg runs
+  `build-bookworm-backports.sh --arch <arch> --package all` and
+  `verify-bookworm-backports.sh --arch <arch>`, producing 15 `.deb` files per
+  architecture (14 arch-specific plus `tor-geoipdb` as `Architecture: all`).
+  The `amd64` leg uploads all 15; the `arm64` leg uploads only its 14
+  arch-specific packages so the shared `tor-geoipdb` asset is not duplicated.
+  Together they contribute the 29 backport `.deb` files to the temporary
+  staging draft. The `publish` job
   verifies the complete **41-package** asset set (12 eBlocker packages
   including `eblocker-squid 7.8-1+eblocker1` for amd64/arm64 plus the 29
   backport packages) with `workflows/ci/verify-release-assets.sh`, creates one

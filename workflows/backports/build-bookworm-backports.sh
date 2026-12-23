@@ -7,13 +7,14 @@
 #   openssh  1:10.6p2-1 (sid)                  -> 1:10.6p2-1+deb12u0.eblocker1
 #
 # Each architecture is built in a disposable Debian bookworm Docker container.
-# arm64 uses Docker's binfmt/qemu-user support. Packaging adjustments are in
+# arm64 builds require an arm64 host (native, as in CI) or Docker
+# binfmt/qemu-user emulation as a local fallback. Packaging adjustments are in
 # workflows/backports/patches/<package>-bookworm.patch. The script only builds
 # local .deb files plus SHA256SUMS/manifest; it never pushes, tags, releases
 # or publishes to the APT repository.
 #
-# Host requirements: bash, docker (arm64 binfmt for --arch arm64), curl,
-# dpkg-dev (dpkg-source), dpkg-deb, patch, sha256sum.
+# Host requirements: bash, docker (arm64: native arm64 host or binfmt/qemu-user),
+# curl, dpkg-dev (dpkg-source), dpkg-deb, patch, sha256sum.
 #
 # Environment:
 #   EBLOCKER_BACKPORTS_OUTPUT_DIR  output directory (default: <repo>/backports-output)

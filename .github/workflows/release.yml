@@ -6,8 +6,9 @@ name: Release packages
 #     app job cross-builds both eblocker-tls-forwarder and eblocker-quic-proxy
 #     Go binaries and embeds them in eblocker-icapserver
 #   * eblocker-coredns is cross-built for amd64 and arm64 with Go on the host
-#   * Debian 12 security backports (Unbound, Tor, OpenSSH) are built for
-#     amd64 and arm64 in disposable Docker containers (arm64 via qemu-user)
+#   * Debian 12 security backports (Unbound, Tor, OpenSSH) are built in
+#     disposable Docker containers in a matrix: amd64 on ubuntu-latest, arm64
+#     natively on ubuntu-24.04-arm (no qemu-user)
 #   * native network-tools/squid are built in Debian 12 containers (matrix):
 #     amd64 on ubuntu-latest, arm64 natively on ubuntu-24.04-arm (no qemu-user)
 #     with actions/cache@v6 restore/save of the compiled .deb results
@@ -266,113 +267,75 @@ jobs:
           gh release upload "${STAGING_TAG}" "${debs[@]}"
 
   backports:
-    name: Build Debian 12 security backports (amd64 + arm64)
+    name: Build Debian 12 security backports (${{ matrix.arch }})
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Install host packaging tools and QEMU binfmt for arm64
+      - name: Install host packaging tools
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            binfmt-support ca-certificates curl dpkg-dev patch
+            ca-certificates curl dpkg-dev patch
 
-          # Ubuntu 26.04+ no longer ships a real qemu-user-static package; it is
-          # a virtual package provided by qemu-user-binfmt/qemu-user-binfmt-hwe.
-          # Older distros still have qemu-user-static, so prefer it and fall back
-          # to the explicit provider packages.
-          qemu_package=""
-          for candidate in qemu-user-static qemu-user-binfmt qemu-user-binfmt-hwe; do
-            policy="$(LC_ALL=C apt-cache policy "$candidate" 2>/dev/null || true)"
-            candidate_version="$(printf '%s\n' "$policy" | awk '/^[[:space:]]+Candidate:/ {print $2; exit}')"
-            if [[ -z "$candidate_version" || "$candidate_version" == "(none)" ]]; then
-              echo "QEMU user package ${candidate} has no installation candidate; trying next candidate"
-              continue
-            fi
-            echo "Installing QEMU user emulation package: ${candidate} (${candidate_version})"
-            if sudo apt-get install -y --no-install-recommends "$candidate"; then
-              qemu_package="$candidate"
-              break
-            fi
-            echo "::warning::Installing ${candidate} failed; trying next QEMU user package" >&2
-          done
-          if [[ -z "$qemu_package" ]]; then
-            echo "::error::Unable to install QEMU user emulation (tried qemu-user-static, qemu-user-binfmt, qemu-user-binfmt-hwe)" >&2
-            exit 1
-          fi
-          echo "Installed QEMU user emulation via ${qemu_package}"
-
-          if ! command -v qemu-aarch64-static >/dev/null 2>&1 && ! command -v qemu-aarch64 >/dev/null 2>&1; then
-            echo "::error::No qemu-aarch64/qemu-aarch64-static interpreter found after installing ${qemu_package}" >&2
-            exit 1
-          fi
-
-          # Make sure the arm64 binfmt handler is active before Docker runs.
-          sudo modprobe binfmt_misc 2>/dev/null || true
-          if ! mountpoint -q /proc/sys/fs/binfmt_misc 2>/dev/null; then
-            sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
-          fi
-          if command -v update-binfmts >/dev/null 2>&1; then
-            sudo update-binfmts --enable qemu-aarch64 2>/dev/null || true
-          fi
-          sudo systemctl restart systemd-binfmt 2>/dev/null || true
-          handler=/proc/sys/fs/binfmt_misc/qemu-aarch64
-          if [[ ! -r "$handler" || "$(head -n 1 "$handler" 2>/dev/null || true)" != "enabled" ]]; then
-            for conf in /usr/lib/binfmt.d/qemu-aarch64.conf /usr/share/qemu/binfmt.d/qemu-aarch64.conf; do
-              [[ -r "$conf" ]] || continue
-              while IFS= read -r line; do
-                [[ -n "$line" && "$line" != \#* ]] || continue
-                printf '%s\n' "$line" | sudo tee /proc/sys/fs/binfmt_misc/register >/dev/null 2>&1 || true
-              done < "$conf"
-              if [[ -r "$handler" && "$(head -n 1 "$handler" 2>/dev/null || true)" == "enabled" ]]; then
-                break
-              fi
-            done
-          fi
-          if [[ ! -r "$handler" ]] || ! grep -qx 'enabled' "$handler"; then
-            echo "::error::qemu-aarch64 binfmt handler is not enabled after installing ${qemu_package}" >&2
-            exit 1
-          fi
-          interpreter="$(awk '/^interpreter / {print $2; exit}' "$handler")"
-          if [[ -z "$interpreter" || ! -x "$interpreter" ]]; then
-            echo "::error::qemu-aarch64 binfmt interpreter is missing or not executable: ${interpreter:-<none>}" >&2
-            exit 1
-          fi
-
-      - name: Verify arm64 Docker emulation
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker run --rm --platform linux/arm64 debian:bookworm uname -m | grep -qx aarch64
-
-      - name: Build Debian bookworm security backports
+      - name: Build Debian bookworm security backports (${{ matrix.arch }})
         env:
           EBLOCKER_BACKPORTS_OUTPUT_DIR: release-assets
           EBLOCKER_BACKPORTS_WORK_DIR: backports-work
-        run: workflows/backports/build-bookworm-backports.sh --arch all --package all --output-dir release-assets --work-dir backports-work
+        run: workflows/backports/build-bookworm-backports.sh --arch ${{ matrix.arch }} --package all --output-dir release-assets --work-dir backports-work
 
-      - name: Verify backport packages in disposable containers
-        run: workflows/backports/verify-bookworm-backports.sh --arch all --deb-dir release-assets --log-dir backports-verify-logs
+      - name: Verify backport packages in disposable containers (${{ matrix.arch }})
+        run: workflows/backports/verify-bookworm-backports.sh --arch ${{ matrix.arch }} --deb-dir release-assets --log-dir backports-verify-logs
 
-      - name: Verify backport package set
+      - name: Verify backport package set (${{ matrix.arch }})
         shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          count="$(find release-assets -maxdepth 1 -type f -name '*.deb' | wc -l)"
-          if [[ "${count}" -ne 29 ]]; then
-            echo "::error::expected 29 backport .deb files, found ${count}" >&2
+          shopt -s nullglob
+          debs=(release-assets/*.deb)
+          arch_debs=(release-assets/*_"${ARCH}".deb)
+          all_debs=(release-assets/*_all.deb)
+          shopt -u nullglob
+          if ((${#debs[@]} != 15)); then
+            echo "::error::expected 15 backport .deb files for ${ARCH}, found ${#debs[@]}" >&2
             ls -l release-assets >&2 || true
             exit 1
           fi
+          if ((${#arch_debs[@]} != 14 || ${#all_debs[@]} != 1)); then
+            echo "::error::expected 14 ${ARCH} and 1 all backport .deb for ${ARCH}, found ${#arch_debs[@]}/${#all_debs[@]}" >&2
+            ls -l release-assets >&2 || true
+            exit 1
+          fi
+          if [[ "$(basename "${all_debs[0]}")" != tor-geoipdb_*_all.deb ]]; then
+            echo "::error::unexpected Architecture: all backport package: ${all_debs[0]}" >&2
+            exit 1
+          fi
+          for deb in "${debs[@]}"; do
+            deb_arch="$(dpkg-deb -f "$deb" Architecture)"
+            if [[ "${deb_arch}" != "${ARCH}" && "${deb_arch}" != "all" ]]; then
+              echo "::error::unexpected architecture ${deb_arch} in ${deb}" >&2
+              exit 1
+            fi
+          done
           ls -l release-assets/*.deb
 
       - name: Upload backport packages to staging release
@@ -381,16 +344,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           [[ -n "${STAGING_TAG}" ]] || { echo "::error::missing staging tag"; exit 1; }
           shopt -s nullglob
-          debs=(release-assets/*.deb)
+          candidates=(release-assets/*.deb)
           shopt -u nullglob
-          ((${#debs[@]} > 0)) || { echo "::error::no backport .deb files to upload"; exit 1; }
-          for deb in "${debs[@]}"; do
+          ((${#candidates[@]} > 0)) || { echo "::error::no backport .deb files to upload"; exit 1; }
+          debs=()
+          for deb in "${candidates[@]}"; do
             [[ -f "$deb" ]] || { echo "::error::not a regular file: ${deb}"; exit 1; }
+            deb_arch="$(dpkg-deb -f "$deb" Architecture)"
+            if [[ "${ARCH}" == "arm64" && "${deb_arch}" == "all" ]]; then
+              # Architecture: all packages (tor-geoipdb) are owned by the amd64
+              # leg to avoid duplicate staging asset names.
+              continue
+            fi
+            if [[ "${deb_arch}" != "${ARCH}" && "${deb_arch}" != "all" ]]; then
+              echo "::error::unexpected architecture ${deb_arch} in ${deb}" >&2
+              exit 1
+            fi
+            debs+=("$deb")
           done
+          expected=15
+          if [[ "${ARCH}" == "arm64" ]]; then
+            expected=14
+          fi
+          if ((${#debs[@]} != expected)); then
+            echo "::error::expected ${expected} backport .deb files to upload for ${ARCH}, found ${#debs[@]}" >&2
+            exit 1
+          fi
+          ls -l "${debs[@]}"
           gh release upload "${STAGING_TAG}" "${debs[@]}"
 
   native:
