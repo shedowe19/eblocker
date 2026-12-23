@@ -64,8 +64,35 @@ build_coredns() {
     )
     local deb
     deb="$(ls -t "$ROOT_DIR/subprojects"/eblocker-coredns_*_"$ARCH".deb | head -1)"
+    # Guard against incomplete packages (for example when the systemd unit
+    # source was accidentally missing/stale in the build tree): the package
+    # must ship the unit and DNSSEC config matching the source tree.
+    local unit_source="$dir/debian/eblocker-coredns.service"
+    local unit_rel="usr/lib/systemd/system/eblocker-coredns.service"
+    local dnssec_rel="etc/unbound/unbound.conf.d/eblocker-dnssec.conf"
+    [[ -f "$unit_source" ]] || { echo "missing CoreDNS unit source: $unit_source" >&2; exit 1; }
+    local verify_tmp
+    verify_tmp="$(mktemp -d)"
+    if ! dpkg-deb -x "$deb" "$verify_tmp"; then
+        rm -rf "$verify_tmp"
+        exit 1
+    fi
+    if [[ ! -f "$verify_tmp/$unit_rel" ]] || ! cmp -s "$verify_tmp/$unit_rel" "$unit_source"; then
+        echo "built CoreDNS package $deb is missing /$unit_rel or differs from source" >&2
+        rm -rf "$verify_tmp"
+        exit 1
+    fi
+    if [[ ! -f "$verify_tmp/$dnssec_rel" ]] || ! cmp -s "$verify_tmp/$dnssec_rel" "$dir/debian/eblocker-dnssec.conf"; then
+        echo "built CoreDNS package $deb is missing /$dnssec_rel or differs from source" >&2
+        rm -rf "$verify_tmp"
+        exit 1
+    fi
+    rm -rf "$verify_tmp"
     copy_deb "$deb" eblocker-coredns
     cleanup_dpkg_artifacts "$ROOT_DIR/subprojects" "$(basename "$deb" .deb)"
+    # Remove debhelper state/build output so consecutive amd64/arm64 builds
+    # start clean without ad-hoc recursive removals in debian/.
+    (cd "$dir" && fakeroot debian/rules clean >/dev/null 2>&1 || true)
 }
 
 build_network_tools() {

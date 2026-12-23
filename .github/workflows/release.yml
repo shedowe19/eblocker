@@ -247,6 +247,12 @@ jobs:
           EBLOCKER_DEB_OUTPUT_DIR: release-assets
         run: workflows/eblocker/build-external-packages.sh
 
+      - name: Verify eblocker-coredns packages
+        shell: bash
+        env:
+          EBLOCKER_COREDNS_DEB_DIR: release-assets
+        run: bash tests/ci/test-coredns-version.sh
+
       - name: Upload eblocker-coredns packages to staging release
         shell: bash
         env:
