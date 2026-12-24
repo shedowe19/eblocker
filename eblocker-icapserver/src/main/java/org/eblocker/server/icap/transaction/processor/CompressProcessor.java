@@ -23,6 +23,8 @@ import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.ByteBufOutputStream;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpHeaders;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.server.common.data.CompressionMode;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.service.FeatureService;
@@ -62,6 +64,19 @@ public class CompressProcessor implements TransactionProcessor {
         }
 
         if (transaction.getContent() != null) {
+            FullHttpResponse response = transaction.getResponse();
+            if (response != null
+                    && transaction.getContent().length() == 0
+                    && response.content().readableBytes() == 0
+                    && isUpgradeHandshakeResponse(transaction, response)) {
+                // Empty upgrade/CONNECT handshakes (for example WebSocket 101
+                // mapped to HTTP/3 200 or WebTransport 2xx) carry no content to
+                // re-encode. Do not replace the response here: setResponse()
+                // marks the transaction modified unconditionally, which would
+                // turn an unchanged RESPMOD into ICAP 200 with Content-Length: 0
+                // instead of 204 No Content and terminate the tunnel.
+                return true;
+            }
             try {
                 ContentEncoding encoding = selectResponseEncoding(transaction);
                 ByteBuf encodedContent = encode(encoding, transaction.getContent());
@@ -72,6 +87,12 @@ public class CompressProcessor implements TransactionProcessor {
         }
 
         return true;
+    }
+
+    private boolean isUpgradeHandshakeResponse(Transaction transaction, FullHttpResponse response) {
+        return response.getStatus().equals(HttpResponseStatus.OK)
+                && transaction.getRequest() != null
+                && HttpMethod.CONNECT.equals(transaction.getRequest().method());
     }
 
     private void setHttpResponseContent(Transaction transaction, ContentEncoding encoding, ByteBuf buffer) {
