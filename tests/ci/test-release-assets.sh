@@ -68,7 +68,7 @@ EOF
 make_release_set() {
     local out_dir="$1"
     local coredns_version="${2:-0.9-9}"
-    local app_version="4.6.5.20261225000000"
+    local app_version="4.6.6.20261225000000"
     local lists_version="3.1.0~daily+20261222000000"
     local squid_version="7.8-1+eblocker4"
     local unbound_version="1.26.3-0+deb12u0.eblocker1"

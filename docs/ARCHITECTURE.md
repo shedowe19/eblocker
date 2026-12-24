@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.5` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.6` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -78,7 +78,7 @@ certificate validator properties unless noted.
 | 3443 | TCP HTTPS | `eblocker-icapserver` | REST/UI over TLS (`httpsPort=3443`); available only when SSL service/CA is enabled; baseconfig redirects 443 to 3443. **[verified]** |
 | 1344 | TCP ICAP | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`); binds `0.0.0.0`; used by Squid as `icap://127.0.0.1:1344/request` and `/response`. **[verified]** |
 | 3129 | TCP HTTP loopback | `eblocker-tls-forwarder` | Local upstream TLS/HTTP2 forwarder used by `UpstreamTlsForwarderProcessor` inside ICAP REQMOD (`tls.forwarder.url=http://127.0.0.1:3129/`); `systemd` pins `-listen 127.0.0.1:3129`. **[verified by unit/test; on-device smoke to verify]** |
-| 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels through ICAP `127.0.0.1:1344` (REQMOD/RESPMOD), rejects 0-RTT early data with `425`, supports ECH `retry_configs`, rejects generic CONNECT/MASQUE with `405`. **[verified by unit/E2E tests and 4.6.5 build checks]** |
+| 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels through ICAP `127.0.0.1:1344` (REQMOD/RESPMOD), rejects 0-RTT early data with `425`, supports ECH `retry_configs`, rejects generic CONNECT/MASQUE with `405`. **[verified by unit/E2E tests, 4.6.5 build checks and 4.6.6 live ICAP handshake checks]** |
 | 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static`. **[verified]** |
 | 3130 | TCP HTTPS ssl-bump intercept | Squid | `https_port 3130 ssl-bump intercept ...` in `squid.ssl.template` (SSL enabled; IP/mobile fallback). **[verified]** |
 | 3132 | TCP HTTPS MAC-bump intercept | Squid | `https_port 3132 ssl-bump intercept ... name=macssl` (`proxyHTTPSMacPort=3132`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 clients fall through to the default `ssl_bump bump` and are filtered (Squid ACL `ipv4clients src ipv4`, not legacy `0.0.0.0/0` which Squid treats as all including IPv6); only direct IPv4 connections on 3132 are spliced via `macsslport ipv4clients`. **[verified by unit/static-config test `SquidStaticConfigTest.macSslPortSplicesOnlyIpv4Clients`]** |
@@ -300,9 +300,13 @@ cookies, tokens or bodies.
   filtered via ICAP REQMOD, then bridged upstream via a TLS/HTTP1.1 upgrade
   (fresh `Sec-WebSocket-Key`, validated `101`/`Upgrade`/`Connection`/
   `Sec-WebSocket-Accept`). The handshake response (mapped to HTTP/3 `200`)
-  passes through ICAP RESPMOD; policy responses replace the tunnel start,
-  errors return `502`, and the allowed tunnel is streamed bidirectionally
-  with idle deadlines.
+  passes through ICAP RESPMOD; unchanged empty CONNECT/HTTP-200 upgrade
+  handshakes return ICAP `204 No Content`, an ICAP `200` is treated as
+  unchanged only when status, body and all end-to-end headers exactly match
+  the submitted handshake (any deviation remains a fail-closed policy
+  replacement with no tunnel start), errors return `502`, and the allowed
+  tunnel is streamed bidirectionally with idle deadlines (normal closes and
+  deadlines are not logged as errors).
 * **WebTransport (RFC 9221/9297):** `:protocol webtransport-h3` (and legacy
   `webtransport`) is filtered via ICAP REQMOD; the upstream session uses
   `github.com/quic-go/webtransport-go v0.12.0` (matching quic-go v0.61.0)

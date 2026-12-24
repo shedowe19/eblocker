@@ -16,14 +16,22 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.5
-  release-preparation entry (Squid first-boot timeout hardening with
-  wait-for-certvalidator 240 s/`TimeoutStartSec=300s` and Squid 7.8-1+eblocker4,
-  IPv6 NDP/ICAP session race fix and certvalidator CRL/OCSP address fallback,
-  QUIC/HTTP3 WebSocket/WebTransport/0-RTT/ECH expansion, deep archive/document
-  inspection for ZIP/RAR4/5/7z/TAR/GZIP/BZIP2/XZ and OOXML/ODF/EPUB with
-  Squid MIME forwarding, Vite 8.4.5/vue-tsc 3.4.4/maven-source-plugin 3.5.0
-  updates) and the historical 4.6.4 release entry: tag `v4.6.4`/GitHub
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.6
+  release-preparation entry (PR #46: WebSocket/WebTransport handshake through
+  the real eBlocker ICAP fixed in `eblocker-icapserver` and
+  `eblocker-quic-proxy`; unchanged empty CONNECT/HTTP-200 handshakes return
+  204 No Content instead of 200 + `Content-Length: 0`; equivalent ICAP 200
+  accepted as unchanged while every deviation stays a fail-closed policy
+  replacement; normal tunnel closes/deadlines no longer logged as errors;
+  JUnit 5/Go/VM106 live verification; no further changes), the historical
+  4.6.5 release entry (tag `v4.6.5`/GitHub Release `496638353`, 42 assets,
+  app `4.6.5.20261224213254`, lists `3.1.0~daily+20261224213613`, Squid
+  `7.8-1+eblocker4`, CoreDNS `0.9-9`, APT sync/verification, VM/RPi live
+  verification; Squid first-boot timeout hardening, IPv6 NDP/ICAP session
+  race and certvalidator CRL/OCSP fallback, QUIC/HTTP3 WebSocket/WebTransport/
+  0-RTT/ECH expansion, deep archive/document inspection with Squid MIME
+  forwarding, Vite 8.4.5/vue-tsc 3.4.4/maven-source-plugin 3.5.0 updates) and
+  the historical 4.6.4 release entry: tag `v4.6.4`/GitHub
   Release `496343035` (42 assets), APT sync/verification, VM 106 **43/43**,
   Pi 4 **258/258** + E2E 20/1/0, final VM/RPi images and retention/context
   records, plus the release contents (PR #38 build-script hardening and

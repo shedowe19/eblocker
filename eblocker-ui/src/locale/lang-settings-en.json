@@ -2829,24 +2829,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.6.5: hardens the Squid first boot (wait-for-certvalidator 240s, TimeoutStartSec=300s, eblocker-squid/-common 7.8-1+eblocker4) and fixes IPv6 issues (NDP/ICAP session race resolved via the kernel neighbor table, certvalidator CRL/OCSP address fallback preferring IPv4, start after eblocker-coredns), expands QUIC/HTTP3 MITM with filtered WebSocket/WebTransport tunnels, 0-RTT rejection and ECH retry, and deep-scans archives and documents (RAR4/5, 7z, TAR, GZIP/BZIP2/XZ, nested depth 3, OOXML/ODF/EPUB, STANDARD fail-open vs STRICT) with Squid MIME forwarding; dependency updates (Vite 8.4.5, vue-tsc 3.4.4, maven-source-plugin 3.5.0) and all 4.6.4/4.6.3/4.6.2/4.6.1 contents remain included",
+                "INTRO" : "eBlockerOS 4.6.6: fixes WebSocket and WebTransport handshakes through the eBlocker ICAP so allowed tunnels now work live instead of closing right after the handshake. The fix covers eblocker-icapserver (unchanged empty CONNECT/HTTP-200 upgrade handshake responses again return ICAP 204 No Content instead of 200 with Content-Length: 0) and eblocker-quic-proxy (an equivalent ICAP 200 response with identical status, body and end-to-end headers is accepted as unchanged, while any deviation remains a policy replacement; normal tunnel closes and deadlines are no longer logged as errors). No further changes are included; all 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included.",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Squid first-boot timeout and IPv6 fixes:</strong> wait-for-certvalidator now waits up to 240 s and squid.service sets TimeoutStartSec=300s (eblocker-squid/-common 7.8-1+eblocker4), so slow certvalidator cold starts no longer cause a restart; ICAP sessions resolve fresh IPv6 privacy addresses synchronously via the kernel neighbor table (ip -6 neigh, DeviceIpUpdater/SessionStore), and certvalidator falls back across all validated CRL/OCSP addresses (IPv4 first, Host/SNI verified, TLS errors fail fast) and starts after eblocker-coredns.",
-                    "LI_2": "<strong>QUIC/HTTP3 MITM expansion:</strong> WebSocket and WebTransport Extended CONNECT tunnels are filtered through ICAP REQMOD/RESPMOD; 0-RTT early data is rejected with 425 Too Early; ECH is terminated after an RFC 9849 rejection with retry_configs; tunnel limits, fail-closed ICAP handling and log hygiene were hardened; the ICAP TLS forwarder skips CONNECT; webtransport-go v0.12.0 added and static amd64/arm64 binaries rebuilt.",
-                    "LI_3": "<strong>Archive protection and dependency updates:</strong> HttpsShieldArchiveScanner inspects ZIP, RAR4/RAR5 (junrar 8.1.2), 7z (Commons Compress 1.28.0), TAR, GZIP, BZIP2 and XZ (xz 1.12), nested up to depth 3 and OOXML/ODF/EPUB documents, with 512-entry/8 MiB/100:1/5 s limits and STANDARD fail-open vs STRICT blocking; Squid forwards download/document MIME types to ICAP; Vite 8.4.5, vue-tsc 3.4.4 and maven-source-plugin 3.5.0 were updated; all 4.6.4/4.6.3/4.6.2/4.6.1 contents remain included."
+                    "LI_1": "<strong>WebSocket/WebTransport handshake through eBlocker ICAP fixed:</strong> allowed WebSocket and WebTransport tunnels now work live; previously the tunnel closed immediately after the accepted handshake because the real eBlocker ICAP answered the empty CONNECT/HTTP-200 upgrade handshake RESPMOD with 200 + Content-Length: 0 instead of 204 No Content.",
+                    "LI_2": "<strong>Fixes in eblocker-icapserver and eblocker-quic-proxy:</strong> unchanged empty CONNECT/200 upgrade handshakes again return 204 No Content, while non-empty responses keep their 200 replacement path; the QUIC proxy accepts an ICAP 200 as unchanged only when status, body and all end-to-end headers exactly match the submitted handshake (any deviation remains a fail-closed policy replacement), and normal client/peer tunnel closes or deadlines are no longer logged as errors.",
+                    "LI_3": "<strong>No further changes:</strong> Squid/-common stays 7.8-1+eblocker4, CoreDNS 0.9-9, network-tools 2.4.5 and the 29 backports are unchanged; JUnit 5 UpgradeHandshakeRespmodTest, Go TestEquivalentTunnelResponse/TestIsBenignTunnelClose and the VM106 live WebSocket echo through real ICAP verify the fix; all 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "Release Notes",
-                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.5",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.6",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.6.5"
+                "TITLE" : "eBlockerOS Release 4.6.6"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.6.5",
+            "MENU_LABEL" : "New in eBlockerOS 4.6.6",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.6.5"
+                "TITLE" : "eBlockerOS Release 4.6.6"
             }
         },
         "SSL" : {

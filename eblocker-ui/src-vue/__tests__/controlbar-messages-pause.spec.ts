@@ -277,12 +277,12 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.5');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.5');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.5: hardens the Squid first boot (wait-for-certvalidator 240s, TimeoutStartSec=300s, eblocker-squid/-common 7.8-1+eblocker4) and fixes IPv6 issues (NDP/ICAP session race resolved via the kernel neighbor table, certvalidator CRL/OCSP address fallback preferring IPv4, start after eblocker-coredns), expands QUIC/HTTP3 MITM with filtered WebSocket/WebTransport tunnels, 0-RTT rejection and ECH retry, and deep-scans archives and documents (RAR4/5, 7z, TAR, GZIP/BZIP2/XZ, nested depth 3, OOXML/ODF/EPUB, STANDARD fail-open vs STRICT) with Squid MIME forwarding; dependency updates (Vite 8.4.5, vue-tsc 3.4.4, maven-source-plugin 3.5.0) and all 4.6.4 features (build hardening/start races, CoreDNS 0.9-9/Squid 7.8-1+eblocker3, legacy cleanup), 4.6.3 contents (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 contents (Shedowe Edition, About/Legal pages, offline help) and 4.6.1 fixes remain included');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.6');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.6');
+        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.6: fixes WebSocket and WebTransport handshakes through the eBlocker ICAP so allowed tunnels now work live instead of closing right after the handshake. The fix covers eblocker-icapserver (unchanged empty CONNECT/HTTP-200 upgrade handshake responses again return ICAP 204 No Content instead of 200 with Content-Length: 0) and eblocker-quic-proxy (an equivalent ICAP 200 response with identical status, body and end-to-end headers is accepted as unchanged, while any deviation remains a policy replacement; normal tunnel closes and deadlines are no longer logged as errors). No further changes are included; all 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.5');
-        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.4');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.6');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.5');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -336,7 +336,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.5' },
+                    context: { version: '4.6.6' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -389,7 +389,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.5 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.6 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -399,7 +399,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.5' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.6' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -409,14 +409,14 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.5');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.5: härten den Squid-Erstboot (wait-for-certvalidator 240s, TimeoutStartSec=300s, eblocker-squid/-common 7.8-1+eblocker4) und beheben IPv6-Probleme (NDP/ICAP-Session-Race über die Kernel-Neighbor-Tabelle gelöst, Certvalidator-CRL/OCSP-Adress-Fallback mit IPv4 zuerst, Start nach eblocker-coredns), bauen QUIC/HTTP3-MITM mit gefilterten WebSocket-/WebTransport-Tunneln, 0-RTT-Ablehnung und ECH-Retry aus und scannen Archive und Dokumente tief (RAR4/5, 7z, TAR, GZIP/BZIP2/XZ, verschachtelt bis Tiefe 3, OOXML/ODF/EPUB, STANDARD fail-open vs. STRICT) samt Squid-MIME-Forwarding; Dependency-Updates (Vite 8.4.5, vue-tsc 3.4.4, maven-source-plugin 3.5.0) und alle 4.6.4-Inhalte (Build-Härtung/Start-Races, CoreDNS 0.9-9/Squid 7.8-1+eblocker3, Legacy-Aufräumen), 4.6.3-Inhalte (Toolbar-Badge-Kontrast 6,34:1, Raspberry-Pi-Root-Auto-Expand), 4.6.2-Inhalte (Shedowe Edition, Über-eBlocker/Rechtliches, Offline-Hilfe) und 4.6.1-Fixes bleiben enthalten');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.5');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.4');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.6');
+        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.6: behebt den WebSocket- und WebTransport-Handshake über das eBlocker-ICAP, sodass erlaubte Tunnel jetzt live funktionieren, statt direkt nach dem Handshake zu schließen. Der Fix umfasst eblocker-icapserver (unveränderte leere CONNECT-/HTTP-200-Upgrade-Handshake-Antworten liefern wieder ICAP 204 No Content statt 200 mit Content-Length: 0) und eblocker-quic-proxy (eine äquivalente ICAP-200-Antwort mit identischem Status, Body und allen End-to-End-Headern wird als unverändert akzeptiert, jede Abweichung bleibt eine Policy-Ersatzantwort; normale Tunnel-Schließungen und Deadlines werden nicht mehr als Fehler geloggt). Weitere Änderungen gibt es nicht; alle 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.6');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.5');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.5 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.6 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -425,7 +425,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.5' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.6' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -435,10 +435,10 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.5');
-        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.5: hardens the Squid first boot (wait-for-certvalidator 240s, TimeoutStartSec=300s, eblocker-squid/-common 7.8-1+eblocker4) and fixes IPv6 issues (NDP/ICAP session race resolved via the kernel neighbor table, certvalidator CRL/OCSP address fallback preferring IPv4, start after eblocker-coredns), expands QUIC/HTTP3 MITM with filtered WebSocket/WebTransport tunnels, 0-RTT rejection and ECH retry, and deep-scans archives and documents (RAR4/5, 7z, TAR, GZIP/BZIP2/XZ, nested depth 3, OOXML/ODF/EPUB, STANDARD fail-open vs STRICT) with Squid MIME forwarding; dependency updates (Vite 8.4.5, vue-tsc 3.4.4, maven-source-plugin 3.5.0) and all 4.6.4 features (build hardening/start races, CoreDNS 0.9-9/Squid 7.8-1+eblocker3, legacy cleanup), 4.6.3 contents (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 contents (Shedowe Edition, About/Legal pages, offline help) and 4.6.1 fixes remain included');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.5');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.4');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.6');
+        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.6: fixes WebSocket and WebTransport handshakes through the eBlocker ICAP so allowed tunnels now work live instead of closing right after the handshake. The fix covers eblocker-icapserver (unchanged empty CONNECT/HTTP-200 upgrade handshake responses again return ICAP 204 No Content instead of 200 with Content-Length: 0) and eblocker-quic-proxy (an equivalent ICAP 200 response with identical status, body and end-to-end headers is accepted as unchanged, while any deviation remains a policy replacement; normal tunnel closes and deadlines are no longer logged as errors). No further changes are included; all 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.6');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.5');
         expect(row.find('a button').text()).toBe('More...');
     });
 
