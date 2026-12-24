@@ -117,6 +117,14 @@ acl allowed_reqmod_method method GET POST HEAD PUT DELETE PATCH OPTIONS
 acl allowed_method  method GET POST
 acl allowed_response_status http_status 200
 acl html_response rep_mime_type "/etc/squid/mimetypes"
+# Download gating (activated dynamically by SquidConfigController only while
+# HTTPS Shield download protection is STANDARD/STRICT): responses that can be
+# downloads must reach ICAP RESPMOD even when Content-Type is missing, the type
+# is not in /etc/squid/mimetypes, or the response is an attachment/dangerous file.
+acl missing_content_type rep_mime_type "^$"
+acl content_disposition_attachment rep_header Content-Disposition -i ^[[:space:]]*attachment
+acl download_extension urlpath_regex -i \.(exe|msi|msp|com|scr|cpl|lnk|bat|cmd|ps1|psm1|vbs|vbe|jse|wsf|wsh|hta|reg|jar|apk|appimage|dll|sh|zip|rar|7z|tar|gz|tgz|bz2|xz|pdf|doc|docx|docm|xls|xlsx|xlsm|ppt|pptx|pptm|odt|ods|odp|odg|odb|odf|epub)([?/]|$)
+acl download_response any-of missing_content_type content_disposition_attachment download_extension
 
 
 icap_enable on

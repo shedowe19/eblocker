@@ -114,6 +114,22 @@ public class HttpsShieldDownloadProtectionResponseProcessorTest {
     }
 
     @Test
+    public void standardBlocksEicarForMissingOrUnlistedContentTypes() {
+        when(featureService.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        List<Transaction> transactions = List.of(
+                transaction("https://secure.eicar.org/eicar.com", null, null, EICAR, 200, null),
+                transaction("https://example.com/download?id=1", "application/x-unknown", null, EICAR, 200, null),
+                transaction("https://example.com/download", "application/x-unknown",
+                        "attachment; filename=\"eicar.com\"", EICAR, 200, null),
+                transaction("https://example.com/eicar.com", "application/x-unknown", null, EICAR, 200, null));
+        for (Transaction tx : transactions) {
+            assertFalse(processor.process(tx));
+            verify(tx).block();
+        }
+    }
+
+    @Test
     public void standardAllowsRenderedHtmlPageMentioningEicarTestName() {
         when(featureService.getHttpsShieldDownloadProtectionMode())
                 .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);

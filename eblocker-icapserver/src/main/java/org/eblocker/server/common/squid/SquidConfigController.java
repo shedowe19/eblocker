@@ -118,7 +118,12 @@ public class SquidConfigController {
     // Download and document-container types the HTTPS Shield download protection must see. Keep in
     // sync with HttpsShieldDownloadProtectionResponseProcessor (archive/document/dangerous types).
     private final List<String> downloadProtectionMimeTypes = List.of(
+            "text/plain",
             "application/octet-stream",
+            "binary/octet-stream",
+            "application/x-download",
+            "application/force-download",
+            "application/download",
             "application/pdf",
             "application/zip", "application/x-zip-compressed", "application/zip-compressed",
             "application/x-rar-compressed", "application/x-rar", "application/vnd.rar",
@@ -394,7 +399,7 @@ public class SquidConfigController {
             enableJavascriptFiltering = javascriptEnabled;
             enableDownloadProtectionMimeTypes = downloadProtectionEnabled;
             writeMimeTypesAcl();
-            reloadingService.tellSquidToReloadConfig();
+            updateSquidConfig();
         }
     }
 
@@ -506,8 +511,18 @@ public class SquidConfigController {
         sb.append(createWorkersOption());
         sb.append(createIp6Options());
         sb.append(createVpnOptions(vpnClients));
+        sb.append(createDownloadProtectionOptions());
 
         return sb.toString();
+    }
+
+    private String createDownloadProtectionOptions() {
+        if (!enableDownloadProtectionMimeTypes) {
+            return "";
+        }
+        // Only active while download protection is enabled. The ACL itself is
+        // defined in squid.static, so OFF mode keeps the historical RESPMOD gate.
+        return "adaptation_access eblocker_respmod allow download_response\n";
     }
 
     private String createLogOptions() {

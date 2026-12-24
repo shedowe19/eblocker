@@ -242,12 +242,24 @@ containers entirely in memory (no extraction to disk):
   OLE compound embedded objects are scanned as opaque binary parts, not
   parsed into OLE streams.
 * **Squid forwarding:** while download protection is `STANDARD` or `STRICT`,
-  `SquidConfigController` adds the download/document MIME types
+  `SquidConfigController` adds `text/plain`, the download/content-type aliases
+  (`binary/octet-stream`, `application/x-download`, `application/force-download`,
+  `application/download`) and the download/document MIME types
   (`application/octet-stream`, PDF, ZIP/RAR/7z/TAR/gzip/bzip2/xz, OOXML/ODF/
   EPUB, legacy Office and dangerous executable/installer types) to
   `/etc/squid/mimetypes`, which backs the `rep_mime_type` ACL for ICAP
-  RESPMOD, and triggers a Squid reload. With mode `OFF` the file remains at
-  the default `text/html`/`text/xhtml`, so normal browsing is unchanged.
+  RESPMOD. `squid.static` additionally defines `missing_content_type`
+  (empty `Content-Type` via `rep_mime_type "^$"`),
+  `content_disposition_attachment` (`rep_header Content-Disposition`),
+  `download_extension` (`urlpath_regex` for dangerous/archive/document URL
+  suffixes such as `.com`, `.exe`, `.zip`) and the combined
+  `download_response` `any-of` ACL. Only while download protection is active
+  does the dynamic config section append
+  `adaptation_access eblocker_respmod allow download_response`; enabling or
+  disabling the mode rewrites `/etc/squid/mimetypes` and `squid.conf` and
+  triggers a Squid reload. With mode `OFF` the MIME file remains at the default
+  `text/html`/`text/xhtml` and the extra rule is absent, so normal browsing is
+  unchanged and media streams are not routed through RESPMOD.
 * **Entry checks:** path traversal/absolute paths, duplicate or overlapping
   entries (including ZIP central-directory/local-header overlap), dangerous
   double/hidden extensions (blocked in STANDARD and STRICT) and dangerous
@@ -291,10 +303,15 @@ Host/SNI/port-443 consistency (`421`/`400` on mismatch). Requests are
 forwarded as ICAP REQMOD (`icap://127.0.0.1:1344/request`); if ICAP returns
 `204 No Modification` (streaming/large responses or upstream forwarding
 handled locally), the proxy fetches the response over upstream
-HTTPS/HTTP2/1.1 and streams it to the client, while bufferable HTML and
-tunnel handshake responses pass through ICAP RESPMOD (`/response`). ICAP
-errors fail closed with `502`; logs contain no URLs, queries, headers,
-cookies, tokens or bodies.
+HTTPS/HTTP2/1.1 and streams it to the client, while bufferable HTML,
+download/document candidates (missing/empty Content-Type, `text/plain`,
+download/archive/document/dangerous MIME types, `Content-Disposition:
+attachment`, dangerous/archive/document URL suffixes), tunnel handshake
+responses pass through ICAP RESPMOD (`/response`). Large known responses
+above `-max-icap-body` and non-download media streams bypass buffering; unknown
+length candidates are read up to the limit and the buffered prefix is
+preserved when falling back to streaming. ICAP errors fail closed with `502`;
+logs contain no URLs, queries, headers, cookies, tokens or bodies.
 
 * **WebSocket (RFC 9220/8441):** `CONNECT` with `:protocol websocket` is
   filtered via ICAP REQMOD, then bridged upstream via a TLS/HTTP1.1 upgrade
