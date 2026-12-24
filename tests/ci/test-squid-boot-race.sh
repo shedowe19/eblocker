@@ -72,8 +72,7 @@ PY
 }
 
 command -v python3 >/dev/null 2>&1 || { echo "python3 is required" >&2; exit 1; }
-mkdir -p /tmp/opencode
-TMP_ROOT="$(mktemp -d /tmp/opencode/squid-boot-race-test.XXXXXX)"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/squid-boot-race-test.XXXXXX")"
 chmod 0700 "$TMP_ROOT"
 trap cleanup EXIT
 trap 'exit 130' INT

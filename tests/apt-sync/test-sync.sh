@@ -98,8 +98,7 @@ cleanup() {
 
 PROD_SNAPSHOT_BEFORE="$(meta_snapshot "$PROD_APT_BASE/repo" "$PROD_KEYS" "$PROD_DEBS")"
 
-mkdir -p /tmp/opencode
-TMP_ROOT="$(mktemp -d /tmp/opencode/apt-sync-test.XXXXXX)"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/apt-sync-test.XXXXXX")"
 chmod 0700 "$TMP_ROOT"
 trap cleanup EXIT
 trap 'exit 130' INT
