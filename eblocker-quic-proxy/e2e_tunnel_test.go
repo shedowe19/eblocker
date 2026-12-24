@@ -291,6 +291,51 @@ func TestE2E_WebSocketTunnelFiltersAndEchoes(t *testing.T) {
 	}
 }
 
+func TestE2E_WebSocketUnchangedICAP200HandshakeStillTunnels(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "WS ICAP200 CA")
+	upstream := startWebSocketUpstream(t, ca, nil)
+	// Reproduce the real eBlocker 4.6.5 ICAP RESPMOD behavior for an unchanged
+	// empty upgrade handshake: ICAP/1.0 200 OK with the identical HTTP response
+	// headers plus Content-Length: 0 and null-body (instead of 204 No Content).
+	icap := newFakeICAP(t, func(c capturedICAP) []byte {
+		if c.Method == "REQMOD" {
+			return icap204Response()
+		}
+		return makeICAPResResponseHeaders(c.ResponseStatus, c.ResponseHeader.Clone(), nil)
+	})
+	_, proxyAddr := startProxy(t, ca, icap.addr, upstream.addr, nil)
+
+	stream, resp, cleanup := openH3TunnelRequest(t, ca, proxyAddr, webSocketConnectRequest("/ws-icap200", "token=icap200"))
+	defer cleanup()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(stream)
+		t.Fatalf("status = %d body=%q, want 200", resp.StatusCode, body)
+	}
+	if resp.Header.Get("Sec-WebSocket-Protocol") != "chat" || resp.Header.Get("X-Upstream-Handshake") != "accepted" {
+		t.Fatalf("handshake headers = %v", resp.Header)
+	}
+	if resp.Header.Get("Content-Length") != "" {
+		t.Fatalf("normalized ICAP Content-Length leaked into tunnel response: %v", resp.Header)
+	}
+	if _, err := stream.Write([]byte("echo-me")); err != nil {
+		t.Fatalf("write tunnel payload: %v", err)
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatalf("close client send side: %v", err)
+	}
+	reply, err := io.ReadAll(stream)
+	if err != nil || string(reply) != "echo-me" {
+		t.Fatalf("tunnel echo = %q err=%v", reply, err)
+	}
+	if icap.hits() != 2 {
+		t.Fatalf("ICAP hits = %d, want REQMOD+RESPMOD", icap.hits())
+	}
+	caps, errs := icap.snapshot()
+	if len(errs) != 0 || len(caps) != 2 || caps[1].Method != "RESPMOD" || caps[1].ResponseStatus != http.StatusOK {
+		t.Fatalf("ICAP capture = %+v errors=%v", caps, errs)
+	}
+}
+
 func TestE2E_WebSocketICAPBlockModifiedRequestAndHostGuard(t *testing.T) {
 	t.Run("blocked by REQMOD", func(t *testing.T) {
 		ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "WS Block CA")

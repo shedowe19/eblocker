@@ -122,7 +122,13 @@ und `github.com/dunglas/httpsfv v1.1.0` für Structured-Field-Header.
   `204` liefert die gepufferte Originalantwort, `200 res-hdr` die gefilterte
   Antwort, Fehler `502`. Ist die Antwort größer/unklar größer als das Limit oder
   kein HTML, wird sie direkt gestreamt (kein Buffern großer Videos). Mit
-  `-resmod=false` entfällt dieser zusätzliche ICAP-Aufruf.
+  `-resmod=false` entfällt dieser zusätzliche ICAP-Aufruf. Für Tunnel-Handshakes
+  gilt eine ICAP-`200`-Antwort nur dann als unverändert, wenn Status, Body und
+  alle End-to-End-Header (ohne das bei leerem Body normalisierte
+  `Content-Length`) exakt der gesendeten Handshake-Antwort entsprechen; damit
+  funktionieren auch ICAP-Server, die eine unveränderte leere Handshake-Antwort
+  als `200` mit `Content-Length: 0` zurückschreiben. Jede Abweichung bleibt eine
+  Policy-Ersatzantwort und verhindert den Tunnelstart (fail closed).
 - **Extended CONNECT – WebSocket (RFC 9220/8441):** `CONNECT` mit
   `:protocol websocket` wird nach Host/SNI-Prüfung durch ICAP REQMOD geschickt.
   Bei `204` oder erlaubtem modifiziertem Request baut der Proxy upstream eine

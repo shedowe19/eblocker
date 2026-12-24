@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -144,10 +145,47 @@ func (p *Proxy) filterTunnelHandshakeResponse(ctx context.Context, req *HTTPRequ
 		if err != nil {
 			return nil, false, fmt.Errorf("invalid modified handshake response: %w", err)
 		}
+		// Some ICAP servers (including eBlocker 4.6.5) rewrite an unchanged
+		// empty handshake response while normalizing Content-Length and return
+		// ICAP 200 instead of 204. An identical representation is semantically
+		// "not modified"; proceed with the original handshake headers (not the
+		// ICAP Content-Length) so the tunnel can start. Any policy change
+		// (status, body, added/removed/changed header) remains a replacement.
+		if equivalentTunnelResponse(status, headers, body, decision.Response) {
+			return nil, true, nil
+		}
 		return prepared, false, nil
 	default:
 		return nil, false, fmt.Errorf("unexpected ICAP RESPMOD decision")
 	}
+}
+
+func equivalentTunnelResponse(status int, headers http.Header, body []byte, resp *HTTPResponseMessage) bool {
+	if resp == nil || resp.StatusCode != status {
+		return false
+	}
+	if !bytes.Equal(body, resp.Body) {
+		return false
+	}
+	return equalTunnelHeaders(headers, sanitizeHeader(resp.Header, "content-length"))
+}
+
+func equalTunnelHeaders(a, b http.Header) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for name, av := range a {
+		bv, ok := b[name]
+		if !ok || len(av) != len(bv) {
+			return false
+		}
+		for i := range av {
+			if av[i] != bv[i] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func tunnelHeaderCopy(src http.Header, extraDrop ...string) http.Header {

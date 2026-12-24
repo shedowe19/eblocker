@@ -412,6 +412,41 @@ func TestServeConnectAcceptsLegacyWebTransportProtocolName(t *testing.T) {
 	}
 }
 
+func TestE2E_WebTransportUnchangedICAP200HandshakeStillBridges(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "WT ICAP200 CA")
+	upstream := startWebTransportUpstream(t, ca, []string{"test-proto"}, minimalEchoWTSession)
+	icap := newFakeICAP(t, func(c capturedICAP) []byte {
+		if c.Method == "REQMOD" {
+			return icap204Response()
+		}
+		// Mirror the real eBlocker 4.6.5 ICAP RESPMOD rewrite of an unchanged
+		// empty handshake response: ICAP 200 + null-body + Content-Length: 0.
+		return makeICAPResResponseHeaders(c.ResponseStatus, c.ResponseHeader.Clone(), nil)
+	})
+	var dialHits atomic.Int32
+	_, proxyAddr := startProxyWithWTUpstream(t, ca, icap.addr, upstream.addr, &dialHits, nil)
+	tr := newWTClientForProxy(t, ca, proxyAddr, []string{"test-proto"}, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	rsp, sess, err := tr.Dial(ctx, "https://www.example.test/wt-icap200", nil)
+	if err != nil {
+		t.Fatalf("WebTransport Dial through ICAP 200 equivalent handshake: %v", err)
+	}
+	defer func() { _ = sess.CloseWithError(0, "") }()
+	if rsp.StatusCode != http.StatusOK || sess.SessionState().ApplicationProtocol != "test-proto" {
+		t.Fatalf("unexpected session response status=%d protocol=%q", rsp.StatusCode, sess.SessionState().ApplicationProtocol)
+	}
+	if err := sess.SendDatagram([]byte("wt-icap200")); err != nil {
+		t.Fatalf("send datagram: %v", err)
+	}
+	if got := string(recvDatagram(t, sess, 2*time.Second)); got != "wt-icap200" {
+		t.Fatalf("datagram echo = %q", got)
+	}
+	if icap.hits() != 2 || dialHits.Load() != 1 || upstream.sessions.Load() != 1 {
+		t.Fatalf("hits icap=%d dial=%d sessions=%d", icap.hits(), dialHits.Load(), upstream.sessions.Load())
+	}
+}
+
 func TestE2E_WebTransportICAPPolicyAndFailClosed(t *testing.T) {
 	t.Run("blocked by REQMOD", func(t *testing.T) {
 		ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "WT Block CA")
