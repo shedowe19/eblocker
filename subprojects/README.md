@@ -21,16 +21,16 @@ because its generated EasyList files are the repository's tracked content.
 | `eblocker-docs/` | https://github.com/eblocker/eblocker-docs.git | master | `c8548903a7` | Upstream developer documentation. The in-tree `docs/` at the root is the modernized/new documentation set. |
 | `help/` | https://github.com/eblocker/help.git | master | `2756d3f163` | Help/FAQ content sources. |
 | `netty-icap/` | https://github.com/eblocker/netty-icap.git | master | `1dcfc33699` | ICAP protocol Netty fork. `settings.xml` excluded. |
-| `RestExpress/` | https://github.com/eblocker/RestExpress.git | eblocker | `3f3ca4b3d9` | Legacy HTTP framework fork (no longer used after ADR-0009). `settings.xml` excluded. |
+| `RestExpress/` | https://github.com/eblocker/RestExpress.git | eblocker | `3f3ca4b3d9` | Archived legacy HTTP framework fork (no longer used after ADR-0009; see `docs/LEGACY.md`). `settings.xml` excluded. |
 | `eblocker-coredns/` | https://github.com/eblocker/eblocker-coredns.git | develop | `5d5fc03db7` | Go DNS server. |
 | `eblocker-squid/` | https://github.com/eblocker/eblocker-squid.git | eblocker/develop | `4e6eed57df` | Maintained Squid fork with Debian packaging (7.8-1+eblocker2, based on Squid 7.8). |
 | `squid/` | https://github.com/eblocker/squid.git | eblocker/develop | `699f7aef2e` | Older Squid fork/upstream mirror (4.6). |
-| `eblocker-dns/` | https://github.com/eblocker/eblocker-dns.git | develop | `fa0e85399e` | Ruby DNS component. |
-| `eblocker-led/` | https://github.com/eblocker/eblocker-led.git | develop | `75863e8238` | Ruby LED component. |
-| `async-dns/` | https://github.com/eblocker/async-dns.git | eblocker | `b6fc6d2c04` | Ruby async DNS library. |
-| `async-io/` | https://github.com/eblocker/async-io.git | eblocker | `f0944e4def` | Ruby async I/O library. |
-| `eblocker-async-redis/` | https://github.com/eblocker/eblocker-async-redis.git | develop | `28b3ce3588` | Ruby async Redis library. |
-| `process-daemon/` | https://github.com/eblocker/process-daemon.git | eblocker | `2e7d13db4b` | Ruby process daemon/library. |
+| `eblocker-dns/` | https://github.com/eblocker/eblocker-dns.git | develop | `fa0e85399e` | Archived legacy Ruby DNS component (see `docs/LEGACY.md`). |
+| `eblocker-led/` | https://github.com/eblocker/eblocker-led.git | develop | `75863e8238` | Archived legacy Ruby LED component (see `docs/LEGACY.md`). |
+| `async-dns/` | https://github.com/eblocker/async-dns.git | eblocker | `b6fc6d2c04` | Archived legacy Ruby async DNS library (see `docs/LEGACY.md`). |
+| `async-io/` | https://github.com/eblocker/async-io.git | eblocker | `f0944e4def` | Archived legacy Ruby async I/O library (see `docs/LEGACY.md`). |
+| `eblocker-async-redis/` | https://github.com/eblocker/eblocker-async-redis.git | develop | `28b3ce3588` | Archived legacy Ruby async Redis library (see `docs/LEGACY.md`). |
+| `process-daemon/` | https://github.com/eblocker/process-daemon.git | eblocker | `2e7d13db4b` | Archived legacy Ruby process daemon/library (see `docs/LEGACY.md`). |
 | `eblocker.github.io/` | https://github.com/eblocker/eblocker.github.io.git | master | `3778cb332e` | eBlocker website. |
 | `ddg-tr-as-easylist/` | https://github.com/eblocker/ddg-tr-as-easylist.git | master | `cdafc57755` | Generated DuckDuckGo Tracker Radar EasyList data (~197 MB), imported in full. |
 

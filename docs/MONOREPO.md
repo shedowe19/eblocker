@@ -30,16 +30,16 @@ subprojects/               former sibling repositories (source snapshots):
   eblocker-docs/
   help/
   netty-icap/
-  RestExpress/
+  RestExpress/             legacy (archived, see docs/LEGACY.md; ADR-0009)
   eblocker-coredns/        Go DNS server
-  eblocker-dns/            Ruby DNS component
-  async-dns/               Ruby async DNS library
+  eblocker-dns/            legacy Ruby DNS component (see docs/LEGACY.md)
+  async-dns/               legacy Ruby async DNS library (see docs/LEGACY.md)
   eblocker-squid/          maintained Squid fork (Debian packaging 7.8-1+eblocker2)
   squid/                   older Squid fork/upstream mirror (4.6)
-  eblocker-led/            Ruby LED component
-  async-io/                Ruby async I/O library
-  eblocker-async-redis/    Ruby async Redis library
-  process-daemon/          Ruby process daemon/library
+  eblocker-led/            legacy Ruby LED component (see docs/LEGACY.md)
+  async-io/                legacy Ruby async I/O library (see docs/LEGACY.md)
+  eblocker-async-redis/    legacy Ruby async Redis library (see docs/LEGACY.md)
+  process-daemon/          legacy Ruby process daemon/library (see docs/LEGACY.md)
   eblocker.github.io/      website
   ddg-tr-as-easylist/      generated DuckDuckGo Tracker Radar EasyList
                            data (~197 MB, imported in full)
@@ -111,6 +111,14 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `docs/PROXMOX_VM_106_REPORT.md`, `docs/VM_IMAGE.md`,
   `docs/RASPBERRY_PI_IMAGE.md`, `docs/APT_SERVER.md`,
   `docs/GITHUB_ACTIONS.md`.
+* Legacy source snapshots are archived in place and documented in
+  `docs/LEGACY.md`: RestExpress (replaced per ADR-0009), the Ruby components
+  (including their gemspecs) and other unbuilt reference subprojects are not
+  part of build/release and receive no dependency fixes. Dependabot
+  version-update scans exclude their paths. The stale unused `cling-core`,
+  `cling-support` and `commons-lang` 2.x dependency-management entries were
+  removed from `eblocker-parent` and `eblocker-top`; the RestExpress
+  Dependabot PRs #29–#31 were closed as legacy.
 
 ## Current release state
 
@@ -308,8 +316,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   evidence under `.../4.6.3/rpi-image-final/REPORT.md`.
 * **Open follow-ups:** next release must bump `eblocker-coredns` package
   version `0.9-8` → `0.9-9` (changelog, CI fixtures, RPi build default,
-  docs); RestExpress Dependabot PRs #29–#31 remain open (legacy, not part
-  of build/release; standard build lacks `DateAdapterJ:1.1.5-SNAPSHOT`);
+  docs);
   optional `ant-launcher` 1.8.2 → 1.10.11 alignment in `netty-icap`;
   RPi kernel/base-OS update and hardware boot of a 4.6.3 RPi image; RPi
   build-script OpenSSH 10.6 `sshd -T` case fix; trademark/legal review
