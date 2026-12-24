@@ -1,3 +1,18 @@
+squid (7.8-1+eblocker4) unstable; urgency=high
+
+  * Make the Squid first-boot start robust against slow certvalidator cold
+    starts: raise the wait-for-certvalidator default timeout from 60s to 240s
+    and set TimeoutStartSec=300s in squid.service so systemd's Type=notify
+    start timeout covers the full bounded wait plus squid -z and Squid
+    startup (the 90s default would otherwise kill the unit before the helper
+    timeout). A cold-boot Java certvalidator observed at ~68s to bind port
+    7443 (70-120s on slower hosts) therefore no longer times out ExecStartPre
+    and triggers a needless first-boot Squid restart. The wait remains
+    bounded with a diagnostic exit, Restart=on-failure/RestartSec=5s remain
+    as recovery fallback, and the 4.6.4 fresh-install start guard is retained.
+
+ -- eBlocker Open Source <dev@eblocker.org>  Thu, 24 Dec 2026 20:20:00 +0100
+
 squid (7.8-1+eblocker3) unstable; urgency=high
 
   * Fix the fresh-install deadlock and harden the Squid start sequence:

@@ -97,15 +97,15 @@ grep -Eq '^usr/lib/eblocker-squid$' "$SQUID_DEBIAN/eblocker-squid.install" || \
     fail "eblocker-squid.install does not package /usr/lib/eblocker-squid"
 [[ -x "$WAIT_SCRIPT" ]] || fail "missing executable wait helper $WAIT_SCRIPT"
 changelog_version="$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "$SQUID_DEBIAN/changelog")"
-[[ "$changelog_version" == "7.8-1+eblocker3" ]] || \
+[[ "$changelog_version" == "7.8-1+eblocker4" ]] || \
     fail "unexpected eblocker-squid changelog top version: $changelog_version"
-grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker3' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
-    fail "RPi build default does not expect eblocker-squid 7.8-1+eblocker3"
-grep -Fq 'EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.8-1+eblocker3' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
-    fail "RPi build default does not expect eblocker-squid-common 7.8-1+eblocker3"
-grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker3' "$REPO_ROOT/tools/vm/build-vm-image.sh" || \
-    fail "VM build default does not expect eblocker-squid 7.8-1+eblocker3"
-pass "Squid unit, wait helper and 7.8-1+eblocker3 package version are wired into packaging/defaults"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker4' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
+    fail "RPi build default does not expect eblocker-squid 7.8-1+eblocker4"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.8-1+eblocker4' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
+    fail "RPi build default does not expect eblocker-squid-common 7.8-1+eblocker4"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker4' "$REPO_ROOT/tools/vm/build-vm-image.sh" || \
+    fail "VM build default does not expect eblocker-squid 7.8-1+eblocker4"
+pass "Squid unit, wait helper and 7.8-1+eblocker4 package version are wired into packaging/defaults"
 
 # --- Fresh-install start guard and placeholder config -----------------------
 [[ -f "$POSTINST" ]] || fail "missing eblocker-squid postinst: $POSTINST"
@@ -144,6 +144,25 @@ grep -Fxq '/usr/lib/eblocker-squid/wait-for-certvalidator' <<<"$exec_pre" || \
 grep -Fxq '/usr/sbin/squid --foreground -z' <<<"$exec_pre" || \
     fail "squid.service lost the squid -z ExecStartPre step"
 pass "Squid unit requires/orders certvalidator, waits for port readiness and restarts on failure"
+
+# Slow cold starts of the Java certvalidator (observed ~68 s to bind 7443,
+# 70-120 s on slower hosts/VMs, plus test/overhead margin) must not make the
+# first Squid start attempt fail. The helper's bounded default timeout
+# therefore needs generous headroom, and the unit's start timeout must cover
+# the whole ExecStartPre wait plus Squid's own startup (Type=notify otherwise
+# defaults to 90 s and would kill the unit before the helper finishes waiting).
+helper_timeout="$(grep -E '^timeout="\$\{EBLOCKER_CERTVALIDATOR_TIMEOUT:-[0-9]+\}"$' "$WAIT_SCRIPT" | sed -E 's/.*:-([0-9]+)\}"$/\1/')"
+[[ "$helper_timeout" =~ ^[0-9]+$ ]] || \
+    fail "wait helper does not define a numeric default EBLOCKER_CERTVALIDATOR_TIMEOUT"
+(( helper_timeout >= 240 )) || \
+    fail "wait helper default timeout ${helper_timeout}s is too short for slow certvalidator cold starts (need >=240s)"
+unit_timeout_raw="$(unit_section "$UNIT" Service TimeoutStartSec)"
+[[ "$unit_timeout_raw" =~ ^([0-9]+)s?$ ]] || \
+    fail "squid.service does not define a numeric TimeoutStartSec (got '$unit_timeout_raw')"
+unit_timeout="${BASH_REMATCH[1]}"
+(( unit_timeout >= helper_timeout + 30 )) || \
+    fail "squid.service TimeoutStartSec=${unit_timeout}s leaves no margin above wait helper timeout ${helper_timeout}s"
+pass "wait helper allows ${helper_timeout}s for cold certvalidator start and squid.service TimeoutStartSec=${unit_timeout}s covers it with margin"
 
 # --- Validator port coupling and helper behavior ---------------------------
 validator_line="$(grep -E '^[[:space:]]*sslcrtvalidator_program[[:space:]]' "$TEMPLATE" | head -1)"
