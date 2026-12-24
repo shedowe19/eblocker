@@ -10,9 +10,11 @@ convenience:
   including GitHub's `~` -> `.` release-asset filename normalization and the
   CoreDNS changelog version check), `test-coredns-version.sh` (bumps/defaults
   and optional built `.deb` metadata, systemd-unit, DNSSEC-config and md5sums
-  checks) and `test-squid-boot-race.sh`
-  (installed Squid unit ordering/restart/wait-helper behavior and config port
-  coupling).
+  checks), `test-squid-boot-race.sh`
+  (installed Squid unit ordering/restart/wait-helper behavior, config port
+  coupling and fresh-install start guard) and `test-quic-proxy-unit.sh`
+  (QUIC proxy CA `ConditionPathExists` guard, CA path unit and packaging/build
+  wiring).
 * `rpi/` — `test-expand-root.sh` synthetic loop-image test for the first-boot
   root auto-expand mechanism in `tools/rpi/eblocker-expand-root` (needs root,
   loop devices, `qemu-aarch64` binfmt, the 4.6.2 RPi `.img.xz` and ~12 GiB

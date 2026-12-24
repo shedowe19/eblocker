@@ -82,6 +82,8 @@ if [ "$1" = configure ]; then
     systemctl restart eblocker-tls-forwarder || true
     systemctl enable eblocker-quic-proxy
     systemctl restart eblocker-quic-proxy || true
+    systemctl enable eblocker-quic-proxy.path
+    systemctl restart eblocker-quic-proxy.path || true
 
     # Install network configuration import service
     systemctl enable eblocker-network-config-import

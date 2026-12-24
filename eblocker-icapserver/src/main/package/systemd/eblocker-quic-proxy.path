@@ -1,0 +1,17 @@
+[Unit]
+Description=Start eBlocker QUIC/HTTP3 MITM Proxy when the CA certificate/key are written
+Documentation=https://github.com/eblocker/eblocker
+
+[Path]
+# The service is condition-gated on both CA files. PathChanged (not
+# PathExists) activates the service when ssl-enable creates/writes the CA files
+# without re-triggering while a file already exists (no trigger loop when only
+# one file is present yet and the condition skips the start). At boot with a
+# persisted CA the enabled service starts directly; this path unit stays armed
+# for later CA creation/replacement (the proxy reloads changed CA files itself).
+PathChanged=/opt/eblocker-icap/keys/ssl/eblocker.cert
+PathChanged=/opt/eblocker-icap/keys/ssl/eblocker.key
+Unit=eblocker-quic-proxy.service
+
+[Install]
+WantedBy=multi-user.target

@@ -120,7 +120,7 @@ override_dh_install:
 		--sourcedir=$(INSTALLDIR)
 
 override_dh_installsystemd:
-	dh_installsystemd -peblocker-squid --name=squid
+	dh_installsystemd -peblocker-squid --name=squid --no-start
 
 override_dh_auto_clean:
 	$(RM) -r debian/build* debian/build-openssl debian/tmp*

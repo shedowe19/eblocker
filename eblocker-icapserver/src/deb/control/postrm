@@ -21,6 +21,7 @@ if [ "$1" = remove ]; then
     systemctl disable icapserver || true
     systemctl disable eblocker-tls-forwarder || true
     systemctl disable eblocker-quic-proxy || true
+    systemctl disable eblocker-quic-proxy.path || true
     systemctl daemon-reload || true
 fi
 

@@ -58,6 +58,10 @@ public class QuicProxyPackagingTest {
         assertTrue(unit.contains("\nAfter=icapserver.service\n"),
                 "service must start after icapserver.service");
         assertTrue(unit.contains("\nWants=network-online.target\n"));
+        assertTrue(unit.contains("\nConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.cert\n"),
+                "service must be skipped until the eBlocker CA certificate exists");
+        assertTrue(unit.contains("\nConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.key\n"),
+                "service must be skipped until the eBlocker CA key exists");
         assertTrue(unit.contains("\nExecStart=/opt/eblocker-icap/bin/eblocker-quic-proxy -listen :3140 -icap 127.0.0.1:1344 -ca-cert /opt/eblocker-icap/keys/ssl/eblocker.cert -ca-key /opt/eblocker-icap/keys/ssl/eblocker.key\n"),
                 "service must use the exact QUIC proxy command line");
         assertTrue(unit.contains("\nEnvironment=GOMEMLIMIT=128MiB\n"));
@@ -79,6 +83,21 @@ public class QuicProxyPackagingTest {
         assertFalse(unit.contains("User=root"), "service must not run as root");
         assertFalse(unit.contains("CapabilityBoundingSet=CAP_"), "service must not retain capabilities");
         assertFalse(unit.contains("AmbientCapabilities=CAP_"), "service must not gain capabilities");
+    }
+
+    @Test
+    public void pathUnitStartsProxyWhenCaFilesExist() throws IOException {
+        String pathUnit = readProjectFile("eblocker-icapserver/src/main/package/systemd/eblocker-quic-proxy.path");
+
+        assertTrue(pathUnit.contains("\n[Path]\n"), "path unit must have a [Path] section");
+        assertTrue(pathUnit.contains("\nPathChanged=/opt/eblocker-icap/keys/ssl/eblocker.cert\n"),
+                "path unit must watch the eBlocker CA certificate");
+        assertTrue(pathUnit.contains("\nPathChanged=/opt/eblocker-icap/keys/ssl/eblocker.key\n"),
+                "path unit must watch the eBlocker CA key");
+        assertTrue(pathUnit.contains("\nUnit=eblocker-quic-proxy.service\n"),
+                "path unit must activate eblocker-quic-proxy.service");
+        assertTrue(pathUnit.contains("\n[Install]\nWantedBy=multi-user.target\n"),
+                "path unit must be enabled at boot");
     }
 
     @Test
@@ -118,10 +137,18 @@ public class QuicProxyPackagingTest {
                 "package configure must enable the service for installs and upgrades");
         assertTrue(postinst.contains("systemctl restart eblocker-quic-proxy || true\n"),
                 "package configure must restart the service to pick up the new binary");
+        assertTrue(postinst.contains("systemctl enable eblocker-quic-proxy.path\n"),
+                "package configure must enable the CA path unit for installs and upgrades");
+        assertTrue(postinst.contains("systemctl restart eblocker-quic-proxy.path || true\n"),
+                "package configure must activate the CA path watcher");
         assertTrue(postinst.indexOf("systemctl enable eblocker-quic-proxy\n") > configureBlock,
                 "service enable must run on the configure/upgrade path");
         assertTrue(postinst.indexOf("systemctl restart eblocker-quic-proxy || true\n") > configureBlock,
                 "service restart must run on the configure/upgrade path");
+        assertTrue(postinst.indexOf("systemctl enable eblocker-quic-proxy.path\n") > configureBlock,
+                "path unit enable must run on the configure/upgrade path");
+        assertTrue(postinst.indexOf("systemctl restart eblocker-quic-proxy.path || true\n") > configureBlock,
+                "path unit restart must run on the configure/upgrade path");
         assertTrue(postinst.indexOf("systemctl enable icapserver\n")
                         < postinst.indexOf("systemctl enable eblocker-quic-proxy\n"),
                 "icapserver must be enabled before the QUIC proxy");
@@ -132,6 +159,11 @@ public class QuicProxyPackagingTest {
         String prerm = readProjectFile("eblocker-icapserver/src/deb/control/prerm");
         assertTrue(prerm.contains("systemctl stop eblocker-quic-proxy || true\n"),
                 "package removal must stop the service");
+        assertTrue(prerm.contains("systemctl stop eblocker-quic-proxy.path || true\n"),
+                "package removal must stop the CA path watcher");
+        assertTrue(prerm.indexOf("systemctl stop eblocker-quic-proxy.path || true\n")
+                        < prerm.indexOf("systemctl stop eblocker-quic-proxy || true\n"),
+                "path watcher must be stopped before the QUIC proxy service");
         assertTrue(prerm.indexOf("systemctl stop eblocker-quic-proxy || true\n")
                         < prerm.indexOf("systemctl stop icapserver || true\n"),
                 "dependent QUIC proxy must be stopped before icapserver");
@@ -139,6 +171,8 @@ public class QuicProxyPackagingTest {
         String postrm = readProjectFile("eblocker-icapserver/src/deb/control/postrm");
         assertTrue(postrm.contains("systemctl disable eblocker-quic-proxy || true\n"),
                 "package removal must disable the service");
+        assertTrue(postrm.contains("systemctl disable eblocker-quic-proxy.path || true\n"),
+                "package removal must disable the CA path watcher");
     }
 
     @Test
@@ -163,7 +197,8 @@ public class QuicProxyPackagingTest {
                 "opt/eblocker-icap/bin/eblocker-quic-proxy",
                 "opt/eblocker-icap/bin/eblocker-quic-proxy-amd64",
                 "opt/eblocker-icap/bin/eblocker-quic-proxy-arm64",
-                "lib/systemd/system/eblocker-quic-proxy.service");
+                "lib/systemd/system/eblocker-quic-proxy.service",
+                "lib/systemd/system/eblocker-quic-proxy.path");
         for (String packagedPath : packagedPaths) {
             assertTrue(verify.contains(packagedPath), "verify workflow must check " + packagedPath);
             assertTrue(release.contains(packagedPath), "release workflow must check " + packagedPath);
