@@ -8,6 +8,16 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # Legacy source snapshots (docs/LEGACY.md) are not part of the build or
+    # release; do not open version-update PRs for their manifests.
+    exclude-paths:
+      - "subprojects/RestExpress/**"
+      - "subprojects/process-daemon/**"
+      - "subprojects/eblocker-led/**"
+      - "subprojects/eblocker-dns/**"
+      - "subprojects/eblocker-async-redis/**"
+      - "subprojects/async-io/**"
+      - "subprojects/async-dns/**"
     ignore:
       - dependency-name: '*'
         update-types:
