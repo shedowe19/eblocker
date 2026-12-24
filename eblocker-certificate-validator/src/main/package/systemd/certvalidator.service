@@ -3,7 +3,9 @@ Description=eBlocker certificate validator
 Before=multi-user.target
 Before=graphical.target
 After=network-online.target
+After=eblocker-coredns.service
 Wants=network-online.target
+Wants=eblocker-coredns.service
 
 [Service]
 Type=simple
