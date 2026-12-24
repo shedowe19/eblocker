@@ -17,9 +17,14 @@
 package org.eblocker.server.common.session;
 
 import org.eblocker.server.common.TestClock;
+import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.TestDeviceFactory;
 import org.eblocker.server.common.exceptions.EblockerException;
+import org.eblocker.server.common.network.DeviceIpUpdater;
+import org.eblocker.server.common.network.NeighborDeviceResolver;
+import org.eblocker.server.common.network.NeighborTable;
+import org.eblocker.server.common.service.FeatureToggleRouter;
 import org.eblocker.server.common.transaction.TransactionIdentifier;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.UserAgentService;
@@ -28,6 +33,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,6 +44,8 @@ class SessionStoreTest {
     private SessionStore sessionStore;
     private DeviceService deviceService;
     private UserAgentService userAgentService;
+    private NeighborTable neighborTable;
+    private DeviceIpUpdater deviceIpUpdater;
     private TransactionIdentifier transactionIdentifier;
     private TestDeviceFactory tdf;
     private TestClock clock;
@@ -47,8 +58,13 @@ class SessionStoreTest {
 
         deviceService = Mockito.mock(DeviceService.class);
         userAgentService = Mockito.mock(UserAgentService.class);
+        neighborTable = Mockito.mock(NeighborTable.class);
+        deviceIpUpdater = Mockito.mock(DeviceIpUpdater.class);
+        FeatureToggleRouter featureToggleRouter = Mockito.mock(FeatureToggleRouter.class);
+        Mockito.when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        NeighborDeviceResolver neighborDeviceResolver = new NeighborDeviceResolver(deviceService, deviceIpUpdater, neighborTable, featureToggleRouter);
         clock = new TestClock(LocalDateTime.now());
-        sessionStore = new SessionStore(deviceService, userAgentService, clock);
+        sessionStore = new SessionStore(userAgentService, clock, neighborDeviceResolver);
 
         tdf = new TestDeviceFactory(deviceService);
         tdf.addDevice("123456abcdef", clientIp.toString(), true);
@@ -107,6 +123,55 @@ class SessionStoreTest {
     @Test
     void nullTransactionIsNotDisabled() {
         assertFalse(sessionStore.isDeviceDisabled(null));
+    }
+
+    @Test
+    void learnsUnknownIpv6PrivacyAddressFromNeighborTable() {
+        IpAddress privacyIp = IpAddress.parse("2a0d:3344:1500:81a0:fc7a:dcee:d8d2:5d0");
+        Device device = deviceService.getDeviceById("device:123456abcdef");
+        AtomicBoolean learned = new AtomicBoolean();
+        Mockito.when(transactionIdentifier.getOriginalClientIP()).thenReturn(privacyIp);
+        Mockito.when(deviceService.getDeviceByIp(privacyIp)).thenAnswer(invocation -> learned.get() ? device : null);
+        Mockito.when(neighborTable.findHardwareAddress(privacyIp)).thenReturn(Optional.of("12:34:56:ab:cd:ef"));
+        Mockito.doAnswer(invocation -> {
+            learned.set(true);
+            device.setIpAddresses(List.of(clientIp, privacyIp));
+            return null;
+        }).when(deviceIpUpdater).refresh("device:123456abcdef", privacyIp);
+
+        Session session = sessionStore.getSession(transactionIdentifier);
+
+        assertNotNull(session);
+        assertEquals("device:123456abcdef", session.getDeviceId());
+        Mockito.verify(deviceIpUpdater).refresh("device:123456abcdef", privacyIp);
+    }
+
+    @Test
+    void doesNotLearnUnknownIpv6AddressOfUnknownDevice() {
+        IpAddress privacyIp = IpAddress.parse("2a0d:3344:1500:81a0:fc7a:dcee:d8d2:5d0");
+        Mockito.when(transactionIdentifier.getOriginalClientIP()).thenReturn(privacyIp);
+        Mockito.when(neighborTable.findHardwareAddress(privacyIp)).thenReturn(Optional.of("aa:bb:cc:dd:ee:ff"));
+
+        assertThrows(EblockerException.class, () -> sessionStore.getSession(transactionIdentifier));
+        Mockito.verify(deviceIpUpdater, Mockito.never()).refresh(Mockito.anyString(), Mockito.any());
+    }
+
+    @Test
+    void disabledDeviceWithUnknownIpv6PrivacyAddressIsDetected() {
+        IpAddress privacyIp = IpAddress.parse("2a0d:3344:1500:81a0:fc7a:dcee:d8d2:5d0");
+        Device device = tdf.addDevice("123456abcdef", null, false);
+        device.setIpAddresses(new ArrayList<>(List.of(clientIp)));
+        AtomicBoolean learned = new AtomicBoolean();
+        Mockito.when(transactionIdentifier.getOriginalClientIP()).thenReturn(privacyIp);
+        Mockito.when(deviceService.getDeviceByIp(privacyIp)).thenAnswer(invocation -> learned.get() ? device : null);
+        Mockito.when(neighborTable.findHardwareAddress(privacyIp)).thenReturn(Optional.of("12:34:56:ab:cd:ef"));
+        Mockito.doAnswer(invocation -> {
+            learned.set(true);
+            return null;
+        }).when(deviceIpUpdater).refresh("device:123456abcdef", privacyIp);
+
+        assertTrue(sessionStore.isDeviceDisabled(transactionIdentifier));
+        Mockito.verify(deviceIpUpdater).refresh("device:123456abcdef", privacyIp);
     }
 
     @Test

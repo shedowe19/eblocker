@@ -52,6 +52,8 @@ import org.eblocker.server.common.malware.MalwareFilterService;
 import org.eblocker.server.common.network.DhcpBindListener;
 import org.eblocker.server.common.network.DhcpServer;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
+import org.eblocker.server.common.network.LinuxNeighborTable;
+import org.eblocker.server.common.network.NeighborTable;
 import org.eblocker.server.common.network.NetworkInterfaceWatchdog;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.NetworkServices;
@@ -243,6 +245,7 @@ public class EblockerModule extends BaseModule {
         bind(EventLogger.class).to(DataSourceEventLogger.class);
         bind(FilterStatisticsDataSource.class).to(JedisFilterStatisticsDataSource.class);
         bind(NetworkServices.class).to(NetworkServicesUnix.class);
+        bind(NeighborTable.class).to(LinuxNeighborTable.class);
         bind(PubSubService.class).to(JedisPubSubService.class);
         bind(ScriptRunner.class).to(ScriptRunnerUnix.class);
         bind(SystemUpdater.class).to(DebianUpdater.class);
