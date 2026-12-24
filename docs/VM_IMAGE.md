@@ -1,8 +1,37 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-24 (updated: 4.6.4 final release and image verification).
+Date: 2026-12-24 (updated: 4.6.5 release preparation; 4.6.4 final release and image verification historical).
 
-**Final 4.6.4 release (current):** **`4.6.4.20261224160745`** (backend,
+**4.6.5 preparation (current, no package/image built by prep):** project
+version `4.6.5`; `eblocker-squid`/`-common` default `7.8-1+eblocker4`
+(first-boot timeout hardening: `wait-for-certvalidator` default 240 s,
+`TimeoutStartSec=300s`); `eblocker-coredns` stays `0.9-9` (go-redis 9.6.3;
+CoreDNS 1.15.0 / Go 1.27.5); `eblocker-network-tools 2.4.5`; the 29
+Unbound/Tor/OpenSSH backports are unchanged. The repository includes PR #42
+(Squid first-boot timeout), PR #43 (IPv6 NDP/ICAP session race via kernel
+neighbor table + DeviceIpUpdater/SessionStore, certvalidator CRL/OCSP
+address fallback IPv4-first with Host/SNI preservation, start after
+eblocker-coredns), PR #44 (QUIC/HTTP3 WebSocket/WebTransport Extended
+CONNECT via ICAP REQMOD/RESPMOD, 0-RTT rejected with 425, ECH
+`retry_configs` + termination after retry, webtransport-go v0.12.0, rebuilt
+static amd64/arm64 binaries), PR #45 (HttpsShieldArchiveScanner for ZIP,
+RAR4/RAR5 via junrar 8.1.2, 7z via commons-compress 1.28.0, TAR,
+GZIP/BZIP2/XZ via xz 1.12, nested depth 3, OOXML/ODF/EPUB deep scan, limits
+512 entries/8 MiB/100:1/5 s, STANDARD fail-open vs STRICT, Squid MIME
+forwarding), PR #39/#40 (Vite 8.4.5, vue-tsc 3.4.4, maven-source-plugin
+3.5.0) and the retained 4.6.4 PR #37/#38 changes. DE/EN 4.6.5 release
+notes/splash/message center link `v4.6.5`; all 4.6.4/4.6.3/4.6.2/4.6.1
+contents remain included. This prep step did not build packages or an image,
+did not change VM106/Pi and did not push, tag, release or sync APT; evidence
+`/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`. Open follow-ups: RPi
+kernel/base-OS updates remain manual; real global IPv6 E2E and Windows PC
+privacy-address testing remain external/manual; Dependabot rescan of alert
+#71 is pending (`main` already pins go-redis 9.7.3; Dependabot PRs #39/#40
+are merged for 4.6.5); Squid template expansion stays in
+`icapserver`/`squid_reconfigure`; hardware boot of a 4.6.5 RPi image is
+deferred (B8).
+
+**Final 4.6.4 release (historical, latest built image):** **`4.6.4.20261224160745`** (backend,
 certificate validator, baseconfig, UI) with `eblocker-lists
 3.1.0~daily+20261224161043`, `eblocker-coredns 0.9-9` (rebuilt by the
 release workflow; CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3), Unbound
@@ -150,6 +179,17 @@ repository (24 stanzas per architecture index = 7 `all` + 17 arch-specific,
 41 unique pool `.deb` files including `eblocker-lists` and the 29 security
 backports), and the local APT LAN CA certificate.
 
+**4.6.5 preparation (current, no package/image built by prep):** app
+version `4.6.5`; `eblocker-coredns 0.9-9` (unchanged; go-redis 9.6.3;
+CoreDNS 1.15.0 / Go 1.27.5), `eblocker-squid`/`eblocker-squid-common
+7.8-1+eblocker4` (first-boot timeout hardening; 4.6.4 wait-for-certvalidator
+preserved), network-tools `2.4.5` and the 29 backports; DE/EN 4.6.5 release
+notes/splash/message center link `v4.6.5`; 4.6.4/4.6.3/4.6.2/4.6.1 contents
+remain included. No package build, 41-package set, image, APT sync/tag/
+release or VM106/Pi change by this prep step; the release build runs via
+GitHub Actions and images are built after the release. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`.
+
 **4.6.4 preparation (historical; final release above):** app
 version `4.6.4`; `eblocker-coredns 0.9-9` (rebuilt with go-redis 9.6.3;
 CoreDNS 1.15.0 / Go 1.27.5), `eblocker-squid`/`eblocker-squid-common
@@ -219,8 +259,8 @@ EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.l
 Note: the 4.4.1 release (`3082f6fd`) still had the stale `^4\.4\.0\.` guard
 and was built with a temporary copy updated to `^4\.4\.1\.`. This is fixed in
 4.5.0: `tools/vm/build-vm-image.sh` derives the accepted version pattern
-from the project version in `eblocker-parent/pom.xml` (`^4\.6\.4\.[0-9]{14}$`
-for 4.6.4; 4.6.3 used `^4\.6\.3\.[0-9]{14}$`; 4.5.2 used
+from the project version in `eblocker-parent/pom.xml` (`^4\.6\.5\.[0-9]{14}$`
+for 4.6.5; 4.6.4 used `^4\.6\.4\.[0-9]{14}$`; 4.6.3 used `^4\.6\.3\.[0-9]{14}$`; 4.5.2 used
 `^4\.5\.2\.[0-9]{14}$`) and reports the expected pattern on mismatch. The
 final 4.6.3 image build (historical) used a temporary external copy of the
 script (repo unchanged; attempts 1 and 2 failed in the test harness —
@@ -264,7 +304,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.4.<timestamp>`, latest verified build: `4.6.4.20261224160745`) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.5.<timestamp>`, latest verified build: `4.6.4.20261224160745`, 4.6.5 prep builds no image) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -588,6 +628,29 @@ secrets:
   limitation of 4.5.2 was fixed in 4.6.0 (see the 4.6.0 bullet above; 42
   top-level + 14 dynamic chunks load with 0 CORS errors on VM 106 4.6.4
   and Pi 4).
+* **4.6.5 Squid timeout, IPv6, QUIC, archive protection and dependencies
+  (PR #42–#45/#39/#40).** `eblocker-squid`/`-common` `7.8-1+eblocker4` raises
+  the `wait-for-certvalidator` default to 240 s and sets
+  `TimeoutStartSec=300s` (cold-boot test with 90 s certvalidator delay:
+  Squid started in 113 s, `NRestarts=0`); `certvalidator.service` starts
+  `After=`/`Wants=eblocker-coredns.service` and falls back IPv4-first across
+  all validated CRL/OCSP addresses with Host/SNI preserved; ICAP
+  `SessionStore` resolves unknown IPv6 addresses synchronously from
+  `ip -6 neigh` via `NeighborDeviceResolver`/`DeviceIpUpdater`, closing the
+  NDP/ICAP session race (fresh HTTP/HTTPS requests blocked instead of
+  fail-open). `eblocker-quic-proxy` filters WebSocket/WebTransport Extended
+  CONNECT tunnels via ICAP REQMOD/RESPMOD, rejects 0-RTT early data with
+  `425 Too Early`, terminates ECH after an RFC 9849 `retry_configs`
+  rejection, rejects generic CONNECT/MASQUE with `405`, adds
+  `-tunnel-idle-timeout`/`-max-tunnel-streams`/`-max-tunnel-datagram-size`
+  limits and uses `webtransport-go v0.12.0`; static binaries rebuilt.
+  `HttpsShieldArchiveScanner` deep-scans ZIP/RAR4-5/7z/TAR/GZIP/BZIP2/XZ
+  and OOXML/ODF/EPUB (nested depth 3, limits 512 entries/8 MiB/100:1/5 s,
+  STANDARD fail-open vs STRICT) and Squid forwards download/document MIME
+  types to ICAP when download protection is active; new dependencies
+  `commons-compress` 1.28.0, `xz` 1.12, `junrar` 8.1.2. Vite 8.4.5,
+  vue-tsc 3.4.4 and maven-source-plugin 3.5.0 updated. No 4.6.5 image was
+  built by prep; 4.6.4 images remain the latest built and verified images.
 * **4.6.4 build hardening, start races, package bumps and legacy cleanup
   (PR #38/#37).** The VM build script includes SSH keepalive/`timeout 15`
   probes, cloud-init `status: done` wait, `apt-get -y dist-upgrade` for
@@ -1430,6 +1493,14 @@ update-flow tests on Proxmox VM 106 are documented in
   before the Path-Unit fix. Pre-existing unrelated certificate-validator CRL
   retrieval failures and DoH endpoint issues remain separate/documented
   limits.
+* **4.6.5 preparation scope:** version `4.6.5`, CoreDNS `0.9-9` (unchanged),
+  Squid `7.8-1+eblocker4`, PR #42/#43/#44/#45 plus PR #39/#40; all prep tests
+  pass (see `/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`), but no
+  VM/RPi image and no package set were built by the prep step. Runtime
+  verification of the new Squid timeout/IPv6/QUIC/archive behavior on a
+  freshly built 4.6.5 image remains for the release agent; RPi hardware boot
+  is deferred (B8). The latest built images remain the 4.6.4 VM/RPi images
+  above.
 * **4.6.4 final scope:** version `4.6.4`, CoreDNS `0.9-9`, Squid
   `7.8-1+eblocker3`, PR #37/#38 and dependency updates since 4.6.3; all prep
   tests pass (`evidence/4.6.4/prep/REPORT.md`), release built and published

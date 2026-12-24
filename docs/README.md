@@ -16,38 +16,44 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the finalized 4.6.4
-  release entry: tag `v4.6.4`/GitHub Release `496343035` (42 assets), APT
-  sync/verification, VM 106 **43/43**, Pi 4 **258/258** + E2E 20/1/0, final
-  VM/RPi images and retention/context records, plus the release contents
-  (PR #38 build-script hardening and QUIC/Squid first-start races, PR #37
-  legacy cleanup, CoreDNS 0.9-9, Squid 7.8-1+eblocker3, dependency updates
-  since 4.6.3 and Dependabot state), the 4.6.3 release
-  entry (toolbar edition badge contrast fix to WCAG AA/6.34:1, Raspberry Pi
-  first-boot root-partition auto-expand with unchanged standard kernel), the
-  4.6.2 release entry (Shedowe Edition branding with independence/trademark
-  disclaimer, rewritten About eBlocker and Legal pages without donation links,
-  sidebar donation CTA removed, integrated offline help with 4 categories and
-  15 topics in DE/EN), the 4.6.1 release entry (Squid boot-race fix via
-  certvalidator wait-for-certvalidator/restart and eblocker-squid
-  7.8-1+eblocker2, eblocker-coredns package bump to 0.9-8 for the CoreDNS
-  1.15.0/Go 1.27.5 binaries), the 4.6.0 release entry
-  (security updates for Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP deny,
-  Unbound 1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2; PR #492 content lists,
-  element picker and Scriptlets 2.0; retained 4.5.2 status filter, dark mode
-  and GitHub CORS fix), the 4.5.2 release entry (Personal Device
-  Firewall status filter, persistent dark mode across all five Vue SPAs and
-  the first-party GitHub asset exception in HTTPS Shield), the 4.5.1 release
-  entry (VirusTotal API key configurable in the HTTPS Shield admin UI with
-  Redis storage, dynamic reload and encrypted backup), the 4.5.0 release
-  entries (QUIC/HTTP3-MITM proxy, MAC-based IPv6 firewall rules and Squid
-  `macssl` port 3132, recursive ZIP archive inspection, optional VirusTotal
-  hash lookup and the Twitch stream crash fix), the 4.4.1 release entries
-  (Twitch KPSDK auth exemption in the HTTPS content blocker, AutoTrustApp
-  repeated TLS reset evidence, tracking-link-loop/EICAR fixes), the 4.4.0
-  release entries (HTTPS Shield content/header blocker, experimental
-  YouTube/Twitch ad blocking, HTTPS download/content protection) and the
-  historical 4.3.2/4.3.1/4.3.0/4.2.0/4.1.2 release notes.
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.5
+  release-preparation entry (Squid first-boot timeout hardening with
+  wait-for-certvalidator 240 s/`TimeoutStartSec=300s` and Squid 7.8-1+eblocker4,
+  IPv6 NDP/ICAP session race fix and certvalidator CRL/OCSP address fallback,
+  QUIC/HTTP3 WebSocket/WebTransport/0-RTT/ECH expansion, deep archive/document
+  inspection for ZIP/RAR4/5/7z/TAR/GZIP/BZIP2/XZ and OOXML/ODF/EPUB with
+  Squid MIME forwarding, Vite 8.4.5/vue-tsc 3.4.4/maven-source-plugin 3.5.0
+  updates) and the historical 4.6.4 release entry: tag `v4.6.4`/GitHub
+  Release `496343035` (42 assets), APT sync/verification, VM 106 **43/43**,
+  Pi 4 **258/258** + E2E 20/1/0, final VM/RPi images and retention/context
+  records, plus the release contents (PR #38 build-script hardening and
+  QUIC/Squid first-start races, PR #37 legacy cleanup, CoreDNS 0.9-9, Squid
+  7.8-1+eblocker3, dependency updates since 4.6.3 and Dependabot state), the
+  4.6.3 release entry (toolbar edition badge contrast fix to WCAG AA/6.34:1,
+  Raspberry Pi first-boot root-partition auto-expand with unchanged standard
+  kernel), the 4.6.2 release entry (Shedowe Edition branding with
+  independence/trademark disclaimer, rewritten About eBlocker and Legal pages
+  without donation links, sidebar donation CTA removed, integrated offline
+  help with 4 categories and 15 topics in DE/EN), the 4.6.1 release entry
+  (Squid boot-race fix via certvalidator wait-for-certvalidator/restart and
+  eblocker-squid 7.8-1+eblocker2, eblocker-coredns package bump to 0.9-8 for
+  the CoreDNS 1.15.0/Go 1.27.5 binaries), the 4.6.0 release entry (security
+  updates for Go 1.27.5/CoreDNS 1.15.0, Squid 7.8 with FTP deny, Unbound
+  1.26.3, Tor 0.4.9.18 and OpenSSH 10.6p2; PR #492 content lists, element
+  picker and Scriptlets 2.0; retained 4.5.2 status filter, dark mode and GitHub
+  CORS fix), the 4.5.2 release entry (Personal Device Firewall status filter,
+  persistent dark mode across all five Vue SPAs and the first-party GitHub
+  asset exception in HTTPS Shield), the 4.5.1 release entry (VirusTotal API
+  key configurable in the HTTPS Shield admin UI with Redis storage, dynamic
+  reload and encrypted backup), the 4.5.0 release entries (QUIC/HTTP3-MITM
+  proxy, MAC-based IPv6 firewall rules and Squid `macssl` port 3132, recursive
+  ZIP archive inspection, optional VirusTotal hash lookup and the Twitch
+  stream crash fix), the 4.4.1 release entries (Twitch KPSDK auth exemption
+  in the HTTPS content blocker, AutoTrustApp repeated TLS reset evidence,
+  tracking-link-loop/EICAR fixes), the 4.4.0 release entries (HTTPS Shield
+  content/header blocker, experimental YouTube/Twitch ad blocking, HTTPS
+  download/content protection) and the historical
+  4.3.2/4.3.1/4.3.0/4.2.0/4.1.2 release notes.
 * [eblocker-icapserver/readme.md](../eblocker-icapserver/readme.md) —
   backend module map, runtime, build/run notes.
 

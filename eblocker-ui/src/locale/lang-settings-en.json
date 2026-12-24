@@ -2829,24 +2829,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.6.4: hardens the VM and Raspberry Pi build scripts and fixes first-start races for the QUIC proxy and Squid (CA-gated QUIC start with path watcher, Squid fresh-install start guard), bumps eblocker-coredns to 0.9-9 and eblocker-squid to 7.8-1+eblocker3 with dependency updates, and cleans up legacy components; all 4.6.3 features (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 contents and 4.6.1 fixes remain included",
+                "INTRO" : "eBlockerOS 4.6.5: hardens the Squid first boot (wait-for-certvalidator 240s, TimeoutStartSec=300s, eblocker-squid/-common 7.8-1+eblocker4) and fixes IPv6 issues (NDP/ICAP session race resolved via the kernel neighbor table, certvalidator CRL/OCSP address fallback preferring IPv4, start after eblocker-coredns), expands QUIC/HTTP3 MITM with filtered WebSocket/WebTransport tunnels, 0-RTT rejection and ECH retry, and deep-scans archives and documents (RAR4/5, 7z, TAR, GZIP/BZIP2/XZ, nested depth 3, OOXML/ODF/EPUB, STANDARD fail-open vs STRICT) with Squid MIME forwarding; dependency updates (Vite 8.4.5, vue-tsc 3.4.4, maven-source-plugin 3.5.0) and all 4.6.4/4.6.3/4.6.2/4.6.1 contents remain included",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Build hardening and start races fixed:</strong> the VM and Raspberry Pi image build scripts handle SSH/cloud-init timeouts, TMPDIR and OpenSSH 10.6 more robustly; eblocker-quic-proxy starts only when the CA files exist (ConditionPathExists plus PathChanged watcher, no Missing-CA restart loop) and starts automatically after ssl-enable; eblocker-squid no longer deadlocks on fresh installs (no-start postinst, keystore guard, minimal http_port 3128 placeholder).",
-                    "LI_2": "<strong>CoreDNS 0.9-9, Squid 7.8-1+eblocker3 and dependency updates:</strong> eblocker-coredns 0.9-9 (CoreDNS 1.15.0 / Go 1.27.5, go-redis 9.6.3) and eblocker-squid/-common 7.8-1+eblocker3 (fresh-install start guard) replace 0.9-8/7.8-1+eblocker2 via APT; since 4.6.3, CoreDNS in eblocker-dyndns (1.14.7), gRPC 1.83.2, x/net, go-redis 9.6.3, Ant 1.10.11, JUnit 4.13.1, Jackson 2.22.3, Guava 33.7.2-jre, klauspost/compress 1.21.0 and all four Netty modules in netty-icap (4.1.137.Final) were updated.",
-                    "LI_3": "<strong>Legacy cleanup (#37) and retained 4.6.3/4.6.2/4.6.1 contents:</strong> RestExpress and Ruby components are archived as legacy (docs/LEGACY.md), RestExpress PRs closed and legacy alerts dismissed, with Guava 33.8.0-jre in eblocker-lists and go-redis 9.7.3 in the environment simulator; 4.6.3 (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 (Shedowe Edition with independence disclaimer, About eBlocker and Legal notices without donation links, offline help with 4 categories and 15 topics) and 4.6.1 fixes remain included."
+                    "LI_1": "<strong>Squid first-boot timeout and IPv6 fixes:</strong> wait-for-certvalidator now waits up to 240 s and squid.service sets TimeoutStartSec=300s (eblocker-squid/-common 7.8-1+eblocker4), so slow certvalidator cold starts no longer cause a restart; ICAP sessions resolve fresh IPv6 privacy addresses synchronously via the kernel neighbor table (ip -6 neigh, DeviceIpUpdater/SessionStore), and certvalidator falls back across all validated CRL/OCSP addresses (IPv4 first, Host/SNI verified, TLS errors fail fast) and starts after eblocker-coredns.",
+                    "LI_2": "<strong>QUIC/HTTP3 MITM expansion:</strong> WebSocket and WebTransport Extended CONNECT tunnels are filtered through ICAP REQMOD/RESPMOD; 0-RTT early data is rejected with 425 Too Early; ECH is terminated after an RFC 9849 rejection with retry_configs; tunnel limits, fail-closed ICAP handling and log hygiene were hardened; the ICAP TLS forwarder skips CONNECT; webtransport-go v0.12.0 added and static amd64/arm64 binaries rebuilt.",
+                    "LI_3": "<strong>Archive protection and dependency updates:</strong> HttpsShieldArchiveScanner inspects ZIP, RAR4/RAR5 (junrar 8.1.2), 7z (Commons Compress 1.28.0), TAR, GZIP, BZIP2 and XZ (xz 1.12), nested up to depth 3 and OOXML/ODF/EPUB documents, with 512-entry/8 MiB/100:1/5 s limits and STANDARD fail-open vs STRICT blocking; Squid forwards download/document MIME types to ICAP; Vite 8.4.5, vue-tsc 3.4.4 and maven-source-plugin 3.5.0 were updated; all 4.6.4/4.6.3/4.6.2/4.6.1 contents remain included."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "Release Notes",
-                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.4",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.5",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.6.4"
+                "TITLE" : "eBlockerOS Release 4.6.5"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.6.4",
+            "MENU_LABEL" : "New in eBlockerOS 4.6.5",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.6.4"
+                "TITLE" : "eBlockerOS Release 4.6.5"
             }
         },
         "SSL" : {
