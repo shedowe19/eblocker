@@ -136,13 +136,13 @@ security backports/Squid 7.8, and earlier 4.5.x/4.4.x/4.3.x protections).
   51/51, `4.3.0` 62/62, `4.2.0.20261221103325` 23/23,
   `4.2.0.20261221091835` 20/20 incl. long-CN, initial
   `4.1.2.20261221033032` boot 47/47.
-* **Build-script note (OpenSSH 10.6):** the unchanged repo script's final
-  `sshd -T` check compares lowercase keywords while OpenSSH 10.6p2 emits
-  Mixed Case; the final 4.6.3 RPi image was built with a temporary external
-  script copy outside the repo with only four `grep -qx`→`grep -qix` lines
-  changed (repo clean; patch
+* **Build-script note (OpenSSH 10.6):** the final 4.6.3 RPi image was built
+  with a temporary external script copy whose four `sshd -T` checks used
+  `grep -qix` instead of `grep -qx` (OpenSSH 10.6p2 emits Mixed Case; patch
   `/var/lib/eblocker-vm/evidence/4.6.3/rpi-image-final/logs/build-script-openssh-10.6-case.patch`).
-  A future repo fix is needed for unpatched Root-SSH builds.
+  The repository `tools/rpi/build-rpi-image.sh` now includes the four
+  case-insensitive `grep -qix` checks, so no temporary script copy is needed
+  for subsequent Root-SSH builds.
 * **Evidence:** Release `v4.6.3` (annotated tag object `52c7404f…b740` on
   commit `1631feed`, GitHub Release ID `495652027`, 42 assets) was
   built/published by `Release packages` run `51513654821`
@@ -505,7 +505,9 @@ inside the finalized image).
    `firmware-realtek` and USB Ethernet kernel modules without blacklists,
    USB Ethernet helper/unit, root auto-expand helper/unit (sources match,
    enabled, marker absent, `sfdisk`/`partx`/`resize2fs`/`blkid`/`findmnt`
-   present), mode-specific SSH state, enabled/masked units,
+   present), QUIC proxy service/path units (CA `ConditionPathExists`/
+   `PathChanged` lines and both units enabled), mode-specific SSH state,
+   enabled/masked units,
    cloud-init/`pi` absent, no secrets/SSL/Mobile/registration/filter/network/
    Redis state, no logs/leases/APT caches/tmp). Default mode verifies no SSH
    server / locked root / masked SSH units; root SSH mode verifies
@@ -611,7 +613,17 @@ final 4.6.3 release, the manifest contains five retained entries (4.6.3,
   installed `eblocker-lists` package on every boot; `/opt/eblocker-lists/news/daily-news.json`
   is created as an empty `[]` placeholder. In root SSH mode, the enabled
   `eblocker-firstboot-sshkeys.service` additionally generates fresh SSH host
-  keys before `ssh.service`/`ssh.socket`.
+  keys before `ssh.service`/`ssh.socket`. `eblocker-quic-proxy.service` is
+  condition-gated on `/opt/eblocker-icap/keys/ssl/eblocker.cert` and
+  `eblocker.key` and the enabled `eblocker-quic-proxy.path` activates it once
+  SSL/CA setup writes those files (fresh images without CA skip the service
+  cleanly and start it automatically after `ssl-enable`, with the same
+  behavior on reboot when the CA is persisted). `eblocker-squid.postinst`
+  does not start Squid during fresh package installation before keystore
+  secrets exist and seeds `/etc/squid/squid.conf` with the minimal
+  `http_port 3128` placeholder; icapserver generates and applies the full
+  configuration through `squid_reconfigure` (the 4.6.1
+  `wait-for-certvalidator` unit fix is retained).
 * **Factory reset offline:** `factory_reset` is executed inside the chroot
   during the build (not on first boot), with the poweroff wrapper intercepting
   its final shutdown. The resulting filesystem is already factory-reset and
@@ -749,14 +761,15 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   3.8:1) which triggered the 4.6.3 fix; historical shared-locale donation
   strings on other surfaces remain outside 4.6.3 scope (About/Legal/Sidebar/
   HelpCenter are donation-free).
-* **Build-script OpenSSH 10.6 note:** the unchanged repo `tools/rpi/build-rpi-image.sh`
-  at `main @ 1631feed` compares `sshd -T` case-sensitively; OpenSSH 10.6p2
-  emits Mixed Case, so the final 4.6.3 Root-SSH image used a temporary
-  external script copy with only four `grep -qx`→`grep -qix` lines changed
-  (repo clean; patch
+* **Build-script OpenSSH 10.6 note (fixed in repo):** at `main @ 1631feed`
+  `tools/rpi/build-rpi-image.sh` compared `sshd -T` case-sensitively while
+  OpenSSH 10.6p2 emits Mixed Case, so the final 4.6.3 Root-SSH image used a
+  temporary external script copy with four `grep -qx`→`grep -qix` lines
+  changed (patch
   `/var/lib/eblocker-vm/evidence/4.6.3/rpi-image-final/logs/build-script-openssh-10.6-case.patch`,
-  also historical 4.6.0/4.6.2 patches). A repo fix is recommended before the
-  next Root-SSH build.
+  also historical 4.6.0/4.6.2 patches). The repository script now uses
+  `grep -qix` for all four effective `sshd -T` checks, so the next Root-SSH
+  build works without an external copy.
 * The build host needs `qemu-aarch64-static`/binfmt support and root; no
   secrets or private signing keys are copied into the output image or logs.
   The final `4.6.3.20261224050112` image build/verification evidence
@@ -949,12 +962,12 @@ boot of a rebuilt image was not performed by this task (no Pi changes).
   ```
 
   For root-SSH mode additionally pass `EBLOCKER_RPI_ROOT_PASSWORD` via the
-  environment as described in section 3; note that the known OpenSSH 10.6p2
-  `sshd -T` Mixed-Case build-script issue documented in the 4.6.3 evidence
-  report (`/var/lib/eblocker-vm/evidence/4.6.3/rpi-image-final/REPORT.md`,
-  open point 4; four `grep -qx` → `grep -qix` checks) still applies to
-  `main`-based build script copies and must be handled as in that report
-  unless fixed separately.
+  environment as described in section 3. The 4.6.3 image needed an external
+  script copy for the OpenSSH 10.6p2 `sshd -T` Mixed-Case checks documented
+  in the 4.6.3 evidence report
+  (`/var/lib/eblocker-vm/evidence/4.6.3/rpi-image-final/REPORT.md`,
+  open point 4); the repository `tools/rpi/build-rpi-image.sh` now includes
+  the four case-insensitive `grep -qix` checks.
 
 ## Hardware verification: Raspberry Pi 4 (2026-12-21/24)
 

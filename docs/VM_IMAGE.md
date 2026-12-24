@@ -59,9 +59,11 @@ untouched). RPi images are documented separately in
 [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md); product RPi retention is
 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0 (`rpi/SHA256SUMS` 5 lines, 5/5 OK).
 Open points: RPi kernel `dist-upgrade` remains disabled (`6.12.25` kept,
-open follow-up), RPi build-script OpenSSH 10.6 `sshd -T` Mixed-Case fix,
-trademark/legal review (operator point), and the historical Splash-Outro
-donation link; post-release dependency merges on `main` (PRs #15–#23, #25,
+open follow-up), trademark/legal review (operator point), and the historical
+Splash-Outro donation link; the RPi build-script OpenSSH 10.6 `sshd -T`
+Mixed-Case check and the VM build-harness/QUIC/Squid start races are fixed
+in the repository build/package scripts after 4.6.3 (see §2 and §6).
+Post-release dependency merges on `main` (PRs #15–#23, #25,
 #27, #28, #34, #35; final `main` `5d2ff80d`) are not part of 4.6.3 (see
 [MONOREPO.md](MONOREPO.md)). This document describes the reproducible build
 of the distributable eBlocker appliance VM image from the Debian 12
@@ -200,7 +202,19 @@ listener verification ran after SSL enable in the guest. Patch:
 `/var/lib/eblocker-vm/evidence/4.6.3/vm-image-final/build/vm-build-script-4.6.3-temp.patch`;
 historical 4.5.2 patch:
 `/var/lib/eblocker-vm/evidence/4.5.2/vm-image-final/build/vm-build-script-4.5.2-temp.patch`;
-see §6 for the recommended follow-ups.
+see §6 for the follow-up status.
+
+The repository script now includes the harness fixes directly, so no
+temporary external copy is needed for the next build: cloud-init
+`status: done` wait, SSH `ServerAliveInterval=5`/`ServerAliveCountMax=6`
+with `timeout 15` probes (wall-clock bounded SSH boot/eth0 checks),
+`apt-get -y dist-upgrade` for the OpenSSH backports, build-only
+`policy-rc.d` returning `101` only for `squid.service` during dpkg install
+(defense in depth on top of the package postinst deferring the fresh-install
+Squid start), and no impossible pre-SSL QUIC listener/active check.
+`eblocker-quic-proxy.service`/`.path` CA conditions and the Squid postinst
+fresh-install guard are verified in the build and on the finalized disk (see
+§3, §4 and §6).
 
 Inputs and environment (see `--help`):
 
@@ -214,19 +228,26 @@ Inputs and environment (see `--help`):
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
+| Temp directory (`TMPDIR`) | `/tmp` | Host staging directory for the NoCloud seed, SSH key and converted qcow2/VDI/VMDK files; needs about 6 GiB free during conversion (the script logs it and warns below that threshold) |
 
 The script creates a temporary disposable qcow2 overlay, temporary NoCloud
 seed and temporary SSH key under a `mktemp` directory. The conversion
 temporary directory uses `${TMPDIR:-/tmp}` and needs about 6 GB free (qcow2 +
 VDI + VMDK); if `/tmp` is a small tmpfs, point `TMPDIR` to a directory on the
-image disk (for example `TMPDIR=/var/lib/eblocker-vm/tmp`). The trap removes
-the lab directory, overlay, seed and key on exit; no seed or SSH key exists in
-the final image.
+image disk (for example `TMPDIR=/var/lib/eblocker-vm/tmp`). The script logs
+the staging directory and prints a warning when the filesystem has less than
+~6 GiB free, so a full host `/tmp` is flagged at startup rather than failing
+during VDI conversion. The trap removes the lab directory, overlay, seed and key on exit;
+no seed or SSH key exists in the final image.
 
 ## 3. Build flow
 
 1. **Base preparation and early reboot.** The temporary cloud-init seed boots
-   the overlay; `growpart`/`resize2fs` grow the root filesystem. The build
+   the overlay; the script waits for SSH with 15 s wall-clock probes
+   (`ServerAliveInterval=5`/`ServerAliveCountMax=6` for long-lived sessions),
+   then waits until `cloud-init status` reports `status: done` (cloud-init
+   restarts sshd while applying its modules) before opening the preparation
+   session. `growpart`/`resize2fs` grow the root filesystem. The build
    installs `ifupdown`, `ca-certificates`, `curl`, `gnupg`,
    `qemu-guest-agent`, `cron` and `logrotate`, writes GRUB
    `net.ifnames=0 biosdevname=0 console=tty0 console=ttyS0,115200 ...` and
@@ -244,7 +265,14 @@ the final image.
    `eblocker-ui`, `eblocker-certificate-validator`, `eblocker-squid`,
    `eblocker-squid-common`, `eblocker-coredns`, `eblocker-network-tools`,
    `eblocker-lists`; the shared APT pool also serves the arm64 native variants)
-   plus `qemu-guest-agent`. The
+   plus `qemu-guest-agent`. During `apt-get install` a build-only
+   `/usr/sbin/policy-rc.d` returns `101` only for `squid.service` (defense in
+   depth; `eblocker-squid.postinst` itself now defers the fresh-install start),
+   is removed right after installation, then `systemctl daemon-reload` and
+   `systemctl start squid` are run. The build verifies the TLS-forwarder
+   listener/active state and the QUIC proxy binaries, service/path units,
+   CA-condition lines and enable symlinks; pre-SSL `eblocker-quic-proxy`
+   remains cleanly skipped instead of restart-looping. The
    `eblocker-lists` postinst copies `lists-source/*.txt_src` to
    `/opt/eblocker-icap/conf/easylist/*.txt` and sets Redis `lists-version`
    (verified as 14-digit timestamp); the build script additionally verifies
@@ -264,17 +292,21 @@ the final image.
    `/etc/hosts`, `/etc/network`, `/etc/issue`. It runs `apt-get update`
    against `https://10.0.17.138/eblocker` inside the build VM (TLS verified
    with the local CA), calls `apt-cache policy eblocker-ui`, applies pending
-   Debian base/security upgrades (`libexpat1 2.5.0-1+deb12u6`), verifies no
-   package remains pending, and purges cloud-init/netplan again.
+   Debian base/security upgrades with `apt-get -y dist-upgrade` (so the
+   OpenSSH backports are not held back; `libexpat1 2.5.0-1+deb12u6`), verifies
+   no package remains pending, and purges cloud-init/netplan again.
 4. **Finalization, factory reset and poweroff.** A guest script first stops
-   `icapserver`, `certvalidator`, `eblocker-tls-forwarder` and
-   `eblocker-quic-proxy` and waits for them to become inactive (prevents a
-   still-starting `icapserver` from recreating `jwt-signing.key` after
-   cleanup and the QUIC proxy from recreating state), then removes
+   the `eblocker-quic-proxy.path` CA watcher and then `icapserver`,
+   `certvalidator`, `eblocker-tls-forwarder` and `eblocker-quic-proxy`, and
+   waits for them to become inactive (prevents a still-starting `icapserver`
+   from recreating `jwt-signing.key` after cleanup, the QUIC proxy from
+   recreating state, and the path watcher from reporting an active trigger),
+   then removes
    `keystore-secrets.properties`,
    `jwt-signing.key`, `ssl/*`, `mobile/*`,
-   creates and enables `eblocker-firstboot-keystore.service` (see §4), creates
-   and enables `eblocker-lists-version.service` + helper
+   creates and enables `eblocker-firstboot-keystore.service` (see §4),
+   re-enables `eblocker-quic-proxy.service` and `eblocker-quic-proxy.path`,
+   creates and enables `eblocker-lists-version.service` + helper
    `/opt/eblocker-icap/scripts/sync-lists-version` (restores Redis
    `lists-version` from the installed `eblocker-lists` package on every boot),
    disables `isc-dhcp-server`, writes `/etc/default/unbound` with
@@ -298,14 +330,15 @@ the final image.
    keystore secrets are absent, `/etc/machine-id` is 0 bytes, list data
    (`easylist.txt`, `parentalcontrol-filter.json`, `malware-urls.json`,
    `news/daily-news.json`), the TLS-forwarder and QUIC-proxy
-   dispatchers/binaries/units with the QUIC unit enabled, the Unbound DNSSEC
-   config/enabled service and `/etc/default/unbound` with `RESOLVCONF=false`
-   (and no `unbound-resolvconf.service` enablement) and the local APT CA are
-   present.
+   dispatchers/binaries/units (service and path unit, CA `ConditionPathExists`
+   lines, both enable symlinks), the Unbound DNSSEC config/enabled service and
+   `/etc/default/unbound` with `RESOLVCONF=false` (and no
+   `unbound-resolvconf.service` enablement) and the local APT CA are present.
 6. **Conversion and checksums.** Converts the finalized disk to compressed
-   qcow2, VDI and `streamOptimized` VMDK, runs `qemu-img info`/`qemu-img check`
-   on each (qcow2/VDI/VMDK check exit 0), atomically moves them to the output
-   directory and writes `SHA256SUMS`.
+   qcow2, VDI and `streamOptimized` VMDK under the `TMPDIR` staging directory
+   (about 6 GiB free; script logs it and warns below the threshold), runs
+   `qemu-img info`/`qemu-img check` on each (qcow2/VDI/VMDK check exit 0),
+   atomically moves them to the output directory and writes `SHA256SUMS`.
 
 ## 4. First-boot and runtime state
 
@@ -327,6 +360,38 @@ secrets:
   `registration.properties`. Subsequent boots skip the unit because the
   secrets file exists; a user factory reset preserves both files
   (`clear-ssl-keystores` keeps `registration-truststore.jks`).
+* **QUIC proxy CA start condition.** On a fresh image without SSL/CA the
+  enabled `eblocker-quic-proxy.service` has
+  `ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.cert` and
+  `.../eblocker.key`, so it is skipped cleanly (inactive/condition, no restart
+  loop, no `Missing-CA` journal flood, no UDP `:3140` listener) instead of
+  crashing repeatedly. The enabled `eblocker-quic-proxy.path` watches both
+  files with `PathChanged=` and activates the service when SSL/CA setup
+  creates/writes them (for example `ssl-enable`), so no manual restart is
+  needed; the proxy also reloads changed CA files itself. After a reboot with
+  the persisted CA the service starts directly via its enable symlink, and
+  stopping the service manually is not overridden while the CA files are
+  unchanged.
+* **Squid first start and config.** `eblocker-squid.postinst` is built with
+  `dh_installsystemd --no-start`: during `configure` it only runs
+  `deb-systemd-invoke restart squid.service` if
+  `/opt/eblocker-icap/keys/keystore-secrets.properties` already exists (so
+  upgrades behave as before). On fresh installs it seeds `/etc/squid/squid.conf`
+  with the minimal `http_port 3128` placeholder (same as `factory_reset`)
+  and leaves the start to `icapserver`, which is configured afterwards,
+  creates the keystore secrets, restarts `certvalidator`, generates the full
+  `/opt/eblocker-icap/network/squid-eblocker.conf` plus ACL files and applies
+  them via `squid_reconfigure`; this removes the dpkg fresh-install deadlock
+  (`wait-for-certvalidator` vs. keystore secrets) while keeping the 4.6.1
+  `Requires=`/`After=certvalidator`, `wait-for-certvalidator` readiness probe
+  and `Restart=on-failure` intact. Expanding the full eBlocker Squid template
+  in `eblocker-squid.postinst` is not safe: `squid.static`,
+  `squid.ssl.template`, `squid.no_ssl.exclusive`, `squid.ssl.exclusive` and
+  the dynamic ACL/SSL state are owned by `eblocker-icapserver`, which is
+  installed/configured after `eblocker-squid` on fresh installs, so the
+  template expansion remains in `icapserver`/`squid_reconfigure`; the
+  postinst only provides the minimal valid placeholder before any first start.
+  On the shipped image `factory_reset` writes the same placeholder.
 * **Lists and automatic updates.** The image contains `eblocker-lists`
   `3.1.0~daily+20261224050524` with current public lists: EasyList
   (`easylist.txt`, `easylistgermany.txt`), EasyPrivacy, EasyList Cookie,
@@ -1058,11 +1123,17 @@ update-flow tests on Proxmox VM 106 are documented in
   (temporary copy removed; historical 4.6.2 patch
   `.../4.6.2/vm-image-final/build/vm-build-script-4.6.2-temp.patch`,
   4.5.2 patch `.../4.5.2/vm-image-final/build/vm-build-script-4.5.2-temp.patch`).
-  Recommended repository follow-ups: move the QUIC check to the final
-  image/first boot or add a CA/start condition; avoid starting Squid in
-  `postinst` during fresh install; add SSH/cloud-init waits and
-  `dist-upgrade` for the backports to the repository script; fix the RPi
-  build script's OpenSSH 10.6 `sshd -T` Mixed-Case check.
+  Repository hardening follow-ups are now implemented for the next build:
+  the QUIC check accepts the CA-conditioned inactive state and the finalized
+  disk verifies service/path units + enable symlinks; SSH/cloud-init waits,
+  `timeout 15` probes, `ServerAlive*` options and `dist-upgrade` are in
+  `tools/vm/build-vm-image.sh`; `TMPDIR` is documented/logged and a <6 GiB
+  free-space warning is printed; build-only `policy-rc.d` for `squid.service`
+  is kept as defense in depth; `eblocker-squid.postinst` defers the
+  fresh-install start until keystore secrets exist and writes a minimal
+  placeholder config; `eblocker-quic-proxy.service`/`.path` gate/start on the
+  CA PEM files; the RPi build script uses case-insensitive `grep -qix` for
+  `sshd -T` (all covered by Maven/CI helper tests).
 * **QUIC proxy on fresh image without SSL/CA:** before SSL activation the
   final 4.6.3 image has no `eblocker.cert`/`eblocker.key`;
   `eblocker-quic-proxy` had **62** restarts / **63** Missing-CA journal
@@ -1070,8 +1141,20 @@ update-flow tests on Proxmox VM 106 are documented in
   4.5.1 32, 4.5.0 10). After `ssl-enable` and a clean restart it was
   `active/running` (`NRestarts=0`, UDP `:3140`); after a real reboot with
   the persisted CA it started without Missing-CA attempts or restarts.
-  Follow-up: `ConditionPathExists`/start condition or CA creation before
-  unit start.
+  For the next build, `eblocker-quic-proxy.service` is condition-gated on
+  both CA files and the enabled `eblocker-quic-proxy.path` watches them with
+  `PathChanged=`; a fresh pre-SSL boot now leaves the proxy cleanly inactive
+  (0 restarts, `missingCa=0`, no UDP listener) and `ssl-enable` creates the
+  CA files, which activates the path unit and starts the proxy automatically
+  without a manual `systemctl restart`; a reboot with the persisted CA starts
+  the enabled service directly. Verified without a VM by
+  `QuicProxyPackagingTest` and `tests/ci/test-quic-proxy-unit.sh` (unit
+  contract, packaging/workflow/build-script wiring and a transient systemd
+  runtime check when run as root with systemd; `PathChanged` avoids the
+  trigger loop that `PathExists=` would cause while only one CA file exists).
+  Note for fresh-overlay baselines of future images: pre-SSL expect
+  `eblocker-quic-proxy` inactive/condition-skipped and `missingCa=0`, not the
+  historical restart loop.
 * **Squid boot race:** the 4.6.1 fixes (`Requires`/`After=certvalidator`,
   `wait-for-certvalidator`, `Restart=on-failure`) removed the boot race for
   4.6.3: fresh VM image post-reboot/final `squid_boot_race=0`, 0 ACL
@@ -1081,7 +1164,24 @@ update-flow tests on Proxmox VM 106 are documented in
   automatically). Historical 4.5.2 VM image had 15 post-reboot / 42
   cumulative lines and Pi had a transient boot failure; the historical
   in-place 4.5.0 → 4.5.1 window (old generated config until icapserver
-  reload) is fixed persistently in template/config.
+  reload) is fixed persistently in template/config. The 4.6.1 fixes are
+  retained, and the additional fresh-install deadlock (Squid started by
+  `eblocker-squid.postinst` during dpkg configure while `certvalidator` waits
+  for keystore secrets generated by the later `eblocker-icapserver.postinst`)
+  is fixed in `eblocker-squid` packaging: `dh_installsystemd --no-start`, the
+  postinst restarts Squid only when `keystore-secrets.properties` already
+  exists, and it seeds `/etc/squid/squid.conf` with the minimal `http_port
+  3128` placeholder (same as `factory_reset`) instead of Debian's generic
+  `default.conf`. Expanding the full eBlocker Squid template in
+  `eblocker-squid.postinst` was evaluated and rejected as unsafe: the
+  template fragments and dynamic ACL/SSL state are owned by
+  `eblocker-icapserver`, which is installed/configured after `eblocker-squid`
+  on fresh installs, and the generated config requires ACL files/SSL state
+  that only icapserver creates; the full config stays in
+  `icapserver`/`squid_reconfigure`, which also starts/reloads Squid. The
+  build script's squid-only `policy-rc.d` guard remains as defense in depth.
+  `tests/ci/test-squid-boot-race.sh` covers unit ordering, wait helper,
+  packaging wiring and the fresh-install start guard.
 * **4.6.3 feature scope and limits:** toolbar badge contrast is fixed to
   **6.34:1** (light/dark); GitHub-CORS dynamic `import()` chunks are fixed
   in 4.6.0 (`isAllowedAssetInitiatorHost`, fail-closed otherwise) and
