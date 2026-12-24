@@ -33,13 +33,19 @@ public class UrlSecurityPolicy {
     public static final String ALLOW_PRIVATE_PROPERTY = "certificate.validator.ocsp.allowPrivate";
 
     private final boolean allowPrivate;
+    private final HostResolver hostResolver;
 
     public UrlSecurityPolicy() {
         this(Boolean.parseBoolean(System.getProperty(ALLOW_PRIVATE_PROPERTY, "false")));
     }
 
     public UrlSecurityPolicy(boolean allowPrivate) {
+        this(allowPrivate, InetAddress::getAllByName);
+    }
+
+    UrlSecurityPolicy(boolean allowPrivate, HostResolver hostResolver) {
         this.allowPrivate = allowPrivate;
+        this.hostResolver = hostResolver;
     }
 
     public URL validate(String urlString) throws MalformedURLException {
@@ -47,6 +53,11 @@ public class UrlSecurityPolicy {
     }
 
     public URL validate(URL url) throws MalformedURLException {
+        resolveAllowed(url);
+        return url;
+    }
+
+    public InetAddress[] resolveAllowed(URL url) throws MalformedURLException {
         String protocol = url.getProtocol();
         if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
             throw new MalformedURLException("unsupported URL protocol: " + protocol);
@@ -60,8 +71,11 @@ public class UrlSecurityPolicy {
         }
         InetAddress[] addresses;
         try {
-            addresses = InetAddress.getAllByName(host);
+            addresses = hostResolver.resolve(host);
         } catch (UnknownHostException e) {
+            throw new MalformedURLException("cannot resolve host " + host + " of URL " + url);
+        }
+        if (addresses == null || addresses.length == 0) {
             throw new MalformedURLException("cannot resolve host " + host + " of URL " + url);
         }
         if (!allowPrivate) {
@@ -71,7 +85,7 @@ public class UrlSecurityPolicy {
                 }
             }
         }
-        return url;
+        return addresses;
     }
 
     public static boolean isDisallowedAddress(InetAddress address) {
