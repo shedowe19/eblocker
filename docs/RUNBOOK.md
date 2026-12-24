@@ -20,14 +20,15 @@ systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalid
 | --- | --- | --- |
 | `icapserver.service` | this repo (Debian package) | Java backend, user `icapd`, `Restart=on-failure`, `UMask=0027`; starts after `redis-server`, `arpread`, `arpwrite`. |
 | `eblocker-tls-forwarder.service` | this repo (Debian package) | Static Go uTLS/HTTP2 upstream forwarder, user `icapd`, loopback `127.0.0.1:3129`, ordered before `squid.service`; enabled/restarted by package `postinst` on install/upgrade; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
-| `eblocker-quic-proxy.service` | this repo (Debian package) | Static Go QUIC/HTTP3 MITM proxy, user `icapd`, dual-stack UDP `:3140`, ICAP backend `127.0.0.1:1344`, ordered after `network-online.target` and `icapserver.service`; enabled/restarted by package `postinst` on install/upgrade; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
-| `certvalidator.service` | this repo | User `certvalidatord`, `UMask=0077`; reads `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`; port 7443. |
+| `eblocker-quic-proxy.service` | this repo (Debian package) | Static Go QUIC/HTTP3 MITM proxy, user `icapd`, dual-stack UDP `:3140`, ICAP backend `127.0.0.1:1344`, ordered after `network-online.target` and `icapserver.service`; filters HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels via ICAP REQMOD/RESPMOD, rejects 0-RTT early data with `425 Too Early`, handles ECH with `retry_configs`, and rejects generic CONNECT/MASQUE with `405`; condition-gated on `keys/ssl/eblocker.cert`/`eblocker.key` and started by `eblocker-quic-proxy.path` after `ssl-enable`; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
+| `eblocker-quic-proxy.path` | this repo (Debian package) | Watches both CA files with `PathChanged=` and activates `eblocker-quic-proxy.service`; enabled by package `postinst`, stopped/disabled by `prerm`/`postrm`. |
+| `certvalidator.service` | this repo | User `certvalidatord`, `UMask=0077`; reads `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`; port 7443; `After=`/`Wants=eblocker-coredns.service`; CRL/OCSP address fallback tries all validated addresses IPv4-first while preserving Host/SNI and failing fast on TLS errors. |
 | `eblocker-updater.service` | this repo | Root; runs `apt-get update` + `dist-upgrade`; `OnSuccess=eblocker-reboot.service`. |
 | `eblocker-reboot.service` | this repo | Reboots when `/run/reboot-required` exists. |
 | `eblocker-reset.service` | this repo | Oneshot USB reset/recovery/status handler (`eblocker-reset.sh`). |
 | `eblocker-network-config-import.service` | this repo | Network config import from USB backup before network starts. |
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
-| `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure`. |
+| `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure`; `wait-for-certvalidator` waits up to 240 s and `TimeoutStartSec=300s` covers slow certvalidator cold starts (package `7.8-1+eblocker4`). |
 | `eblocker-coredns` | eblocker-coredns package | DNS on 5300 (see `docs/ARCHITECTURE.md`). |
 | `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-9) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
@@ -481,10 +482,15 @@ trusted support channels.
 
 * Boot ordering: `squid.service` has `Requires=` and `After=certvalidator.service`,
   runs `/usr/lib/eblocker-squid/wait-for-certvalidator` in `ExecStartPre` (waits
-  up to 60 s for `127.0.0.1:7443`) and uses `Restart=on-failure`/`RestartSec=5s`.
-  This prevents the `ssl_crt_validator helpers are crashing too rapidly` boot
-  race, because `certvalidator.service` is `Type=simple` and starts listening
-  several seconds after systemd reports it active.
+  up to **240 s** for `127.0.0.1:7443`), sets `TimeoutStartSec=300s` and uses
+  `Restart=on-failure`/`RestartSec=5s`. This prevents the
+  `ssl_crt_validator helpers are crashing too rapidly` boot race, because
+  `certvalidator.service` is `Type=simple` and starts listening several seconds
+  after systemd reports it active; slow Java cold starts (70–120 s and the
+  observed 113 s cold-boot test) now start Squid on the first attempt with
+  `NRestarts=0` instead of timing out at the old 60 s helper default/90 s
+  systemd default. Package version `eblocker-squid`/`eblocker-squid-common`
+  `7.8-1+eblocker4` retains the 4.6.4 fresh-install start guard.
 * `systemctl status squid`; inspect `/var/log/squid/cache.log`.
 * Generated config: `/opt/eblocker-icap/network/squid-eblocker.conf` copied
   to `/etc/squid/squid.conf` with ACL files from
@@ -513,6 +519,16 @@ trusted support channels.
   `/var/log/certvalidator/certificate-validator.log`.
 * Port 7443 (`nc -z 127.0.0.1 7443`); Squid connects via
   `sslcrtvalidator_program ... nc -q0 127.0.0.1 7443`.
+* Startup ordering: `certvalidator.service` has `After=eblocker-coredns.service`
+  and `Wants=eblocker-coredns.service` so it resolves CRL/OCSP hosts only after
+  the local CoreDNS resolver is started.
+* CRL/OCSP address fallback: `DefaultHttpUrlConnectionBuilder` resolves and
+  validates all addresses once, prefers IPv4, then falls back across the
+  remaining validated addresses (IPv6/IPv4) with the URL rewritten to the IP
+  literal while preserving the original `Host` header and HTTPS SNI/endpoint
+  identification; certificate/hostname errors (`SSLException`) fail fast. So
+  a transient `Network is unreachable` on one address family no longer fails
+  the fetch if another validated address works.
 * Properties:
   `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`.
   It loads system CAs from `/etc/ssl/certs/ca-certificates.crt`, pinned

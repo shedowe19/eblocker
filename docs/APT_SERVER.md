@@ -398,6 +398,22 @@ change VM106/Pi; the final release build, APT sync and verification are
 documented in the current 4.6.4 section above. Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`.
 
+For the 4.6.5 release preparation the project version is bumped to `4.6.5`,
+`eblocker-squid`/`eblocker-squid-common` to `7.8-1+eblocker4` (first-boot
+timeout hardening: `wait-for-certvalidator` default 240 s,
+`TimeoutStartSec=300s`), while `eblocker-coredns` remains `0.9-9` (no CoreDNS
+change), `eblocker-network-tools` remains `2.4.5` and the 29 Debian Bookworm
+security backports are unchanged. The release includes PR #42 (Squid
+first-boot timeout), PR #43 (IPv6 NDP/ICAP session race and certvalidator
+CRL/OCSP address fallback), PR #44 (QUIC/HTTP3 WebSocket/WebTransport, 0-RTT,
+ECH), PR #45 (deep archive/document inspection and Squid MIME forwarding),
+PR #39/#40 (Vite 8.4.5/vue-tsc 3.4.4, maven-source-plugin 3.5.0) and DE/EN
+release notes/splash/message center linking `v4.6.5`, while 4.6.4/4.6.3/
+4.6.2/4.6.1 contents remain included. No package build, package set, APT
+sync/publication, tag/release or VM106/Pi change was performed by this prep
+step; the current 4.6.4 snapshot above stays unchanged. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`.
+
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
 release and merges them by `(package, architecture)` into
 `/var/lib/eblocker-vm/debs`; `publish.sh` then rebuilds the signed multiarch
@@ -1124,7 +1140,7 @@ Security properties:
   index with all 9 eBlocker packages installed == candidate (evidence:
   `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`).
 
-## Release v4.6.4 final / GitHub release sync — build 4.6.4.20261224160745 (2026-12-24, current)
+## Release v4.6.4 final / GitHub release sync — build 4.6.4.20261224160745 (2026-12-24, current published snapshot; 4.6.5 preparation pending)
 
 - **GitHub release `v4.6.4`:** annotated tag object
   `c1badf71a7c58129cc1c4e9b16db003fd16e8d04` dereferences to commit

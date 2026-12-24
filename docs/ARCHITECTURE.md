@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.4` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.5` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -78,7 +78,7 @@ certificate validator properties unless noted.
 | 3443 | TCP HTTPS | `eblocker-icapserver` | REST/UI over TLS (`httpsPort=3443`); available only when SSL service/CA is enabled; baseconfig redirects 443 to 3443. **[verified]** |
 | 1344 | TCP ICAP | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`); binds `0.0.0.0`; used by Squid as `icap://127.0.0.1:1344/request` and `/response`. **[verified]** |
 | 3129 | TCP HTTP loopback | `eblocker-tls-forwarder` | Local upstream TLS/HTTP2 forwarder used by `UpstreamTlsForwarderProcessor` inside ICAP REQMOD (`tls.forwarder.url=http://127.0.0.1:3129/`); `systemd` pins `-listen 127.0.0.1:3129`. **[verified by unit/test; on-device smoke to verify]** |
-| 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards to ICAP `127.0.0.1:1344`. **[verified by unit/test; on-device smoke to verify]** |
+| 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels through ICAP `127.0.0.1:1344` (REQMOD/RESPMOD), rejects 0-RTT early data with `425`, supports ECH `retry_configs`, rejects generic CONNECT/MASQUE with `405`. **[verified by unit/E2E tests and 4.6.5 build checks]** |
 | 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static`. **[verified]** |
 | 3130 | TCP HTTPS ssl-bump intercept | Squid | `https_port 3130 ssl-bump intercept ...` in `squid.ssl.template` (SSL enabled; IP/mobile fallback). **[verified]** |
 | 3132 | TCP HTTPS MAC-bump intercept | Squid | `https_port 3132 ssl-bump intercept ... name=macssl` (`proxyHTTPSMacPort=3132`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 clients fall through to the default `ssl_bump bump` and are filtered (Squid ACL `ipv4clients src ipv4`, not legacy `0.0.0.0/0` which Squid treats as all including IPv6); only direct IPv4 connections on 3132 are spliced via `macsslport ipv4clients`. **[verified by unit/static-config test `SquidStaticConfigTest.macSslPortSplicesOnlyIpv4Clients`]** |
@@ -105,7 +105,8 @@ Units shipped by this repository **[verified]** (under
 | --- | --- | --- |
 | `icapserver.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-icapserver.sh` (Java, `ExitOnOutOfMemoryError`, JVM heap sized dynamically from system RAM and the total pattern-list size: `max(512 MB, 400 MB + 80 MB per MB of *.txt lists)`, capped at 60% of RAM with a warning, e.g. 2000 MB for the ~20 MB full public list set on a 4 GB system); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
 | `eblocker-tls-forwarder.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-tls-forwarder -listen 127.0.0.1:3129 -fingerprint chrome` (static Go uTLS/HTTP2 daemon, `Before=squid.service`); memory is capped with `GOMEMLIMIT=128MiB`, `MemoryHigh=192M`, `MemoryMax=256M` to stay compatible with the dynamic JVM heap. Package `postinst` enables/restarts it on configure so upgrades activate it; `prerm`/`postrm` stop/disable it on removal. |
-| `eblocker-quic-proxy.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-quic-proxy -listen :3140 -icap 127.0.0.1:1344 -ca-cert /opt/eblocker-icap/keys/ssl/eblocker.cert -ca-key /opt/eblocker-icap/keys/ssl/eblocker.key` (static Go QUIC/HTTP3 MITM daemon, `After=network-online.target icapserver.service`); same Go memory/hardening limits as the TLS forwarder. Package `postinst` enables/restarts it on configure; `prerm`/`postrm` stop/disable it on removal. |
+| `eblocker-quic-proxy.service` | `icapd` | Runs `/opt/eblocker-icap/bin/eblocker-quic-proxy -listen :3140 -icap 127.0.0.1:1344 -ca-cert /opt/eblocker-icap/keys/ssl/eblocker.cert -ca-key /opt/eblocker-icap/keys/ssl/eblocker.key` (static Go QUIC/HTTP3 MITM daemon, `After=network-online.target icapserver.service`, `ConditionPathExists` on both CA files); same Go memory/hardening limits as the TLS forwarder. Package `postinst` enables/restarts it on configure; `prerm`/`postrm` stop/disable it on removal. |
+| `eblocker-quic-proxy.path` | systemd | Watches both CA files with `PathChanged=` and starts `eblocker-quic-proxy.service` when they appear (`Unit=eblocker-quic-proxy.service`, `WantedBy=multi-user.target`); enabled/activated by `icapserver` `postinst`, stopped/disabled by `prerm`/`postrm`/`factory_reset`, so a fresh image without SSL/CA skips the proxy cleanly and `ssl-enable` starts it automatically. |
 | `certvalidator.service` | `certvalidatord` | Runs `/opt/eblocker-network/certificate-validator/bin/certificate-validator.sh` (`-Xmx250m`); target hardening sets `UMask=0027`, `TimeoutStartSec=5min`, `TimeoutStopSec=30s`. |
 | `eblocker-reset.service` | root | Oneshot: USB recovery/factory-reset/status logic via `eblocker-reset.sh`. |
 | `eblocker-updater.service` | root | Runs Debian update install script; `OnSuccess=eblocker-reboot.service`. |
@@ -278,6 +279,55 @@ containers entirely in memory (no extraction to disk):
   (anomaly) rather than reported as traversal; only the first 32 entry
   contents per archive are passed to ClamAV (built-in signatures remain
   active for every entry within the byte/entry limits).
+
+#### QUIC/HTTP3 MITM and tunnel filtering (`eblocker-quic-proxy`)
+
+The static Go `eblocker-quic-proxy` daemon listens dual-stack on UDP `:3140`
+(firewall NAT redirects client UDP/443; condition-gated on the eBlocker CA
+files `keys/ssl/eblocker.cert`/`eblocker.key` and activated by
+`eblocker-quic-proxy.path` after `ssl-enable`). It terminates QUIC/TLS 1.3
+with per-SNI ECDSA leaf certificates from the eBlocker CA and enforces
+Host/SNI/port-443 consistency (`421`/`400` on mismatch). Requests are
+forwarded as ICAP REQMOD (`icap://127.0.0.1:1344/request`); if ICAP returns
+`204 No Modification` (streaming/large responses or upstream forwarding
+handled locally), the proxy fetches the response over upstream
+HTTPS/HTTP2/1.1 and streams it to the client, while bufferable HTML and
+tunnel handshake responses pass through ICAP RESPMOD (`/response`). ICAP
+errors fail closed with `502`; logs contain no URLs, queries, headers,
+cookies, tokens or bodies.
+
+* **WebSocket (RFC 9220/8441):** `CONNECT` with `:protocol websocket` is
+  filtered via ICAP REQMOD, then bridged upstream via a TLS/HTTP1.1 upgrade
+  (fresh `Sec-WebSocket-Key`, validated `101`/`Upgrade`/`Connection`/
+  `Sec-WebSocket-Accept`). The handshake response (mapped to HTTP/3 `200`)
+  passes through ICAP RESPMOD; policy responses replace the tunnel start,
+  errors return `502`, and the allowed tunnel is streamed bidirectionally
+  with idle deadlines.
+* **WebTransport (RFC 9221/9297):** `:protocol webtransport-h3` (and legacy
+  `webtransport`) is filtered via ICAP REQMOD; the upstream session uses
+  `github.com/quic-go/webtransport-go v0.12.0` (matching quic-go v0.61.0)
+  with datagrams and bidi/uni streams bridged in both directions. Limits:
+  `-max-tunnel-streams` (default 64), `-max-tunnel-datagram-size` (1200),
+  `-tunnel-idle-timeout` (2m), plus WebTransport flow-control/session and
+  QUIC stream limits; the session response passes through ICAP RESPMOD.
+* **Generic CONNECT / MASQUE:** plain `CONNECT` and unknown Extended
+  CONNECT protocols (`connect-udp`, `connect-ip`, ...) are rejected with
+  `405 Method Not Allowed` before ICAP/upstream — no unfiltered TCP/MASQUE
+  tunnel is offered.
+* **0-RTT:** the listener enables `Allow0RTT=true`; requests arriving
+  before handshake completion (`!r.TLS.HandshakeComplete`) are rejected
+  with `425 Too Early` without ICAP/upstream contact, and the connection
+  works normally after the handshake.
+* **ECH / SNI-less ClientHello:** Go 1.27.5 server-side ECH keys (cached
+  per outer SNI, LRU 256/TTL 1 h) produce an RFC 9849 ECH rejection with
+  `retry_configs` for unknown origin configurations; following the retry
+  decrypts the inner ClientHello and terminates with the inner SNI.
+  Legacy ECH (`0xff50`) and SNI-less/invalid ClientHello stay rejected
+  with rate-limited category-only logging (no fail-open).
+* **TLS forwarder interaction:** `UpstreamTlsForwarderProcessor` skips
+  `CONNECT` (including Extended CONNECT) because the bounded HTTP/TLS
+  forwarder must not process tunnels (avoids self-dialing); the remaining
+  ICAP request processors (URL/header/block/redirect) stay active.
 
 ### 4.2 DNS filtering (CoreDNS)
 

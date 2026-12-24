@@ -8,7 +8,7 @@
 > `eblocker-bootstrap`, `eblocker-build`, `eblocker-environment-simulator`,
 > `eblocker-apps`, `eblocker-docs`, `help`, `netty-icap`, `RestExpress`).
 > Operational workflows live in [`workflows/`](workflows/README.md) and
-> [`tools/`](tools/README.md), verification scripts in [`tests/`](tests/README.md),
+> [`tools/`](tools/), verification scripts in [`tests/`](tests/README.md),
 > evidence in [`evidence/`](evidence/), patches in [`patches/`](patches/README.md).
 > See [docs/MONOREPO.md](docs/MONOREPO.md) for layout, build steps, current
 > release state and security notes. No remote/push is configured yet.

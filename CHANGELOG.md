@@ -4,30 +4,245 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.4`; the historical `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.5`; the historical `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **HTTPS Shield archive/document-container inspection deepened (4.6.5):**
-  `HttpsShieldArchiveScanner` replaces the ZIP-only scanner and inspects ZIP,
-  RAR4/RAR5 (junrar 8.1.2), 7z (Apache Commons Compress 1.28.0, encrypted
-  headers/content detected), TAR (PAX/GNU long names, plain and
-  gzip/bzip2/xz-compressed) and GZIP (multi-member/original name), including
-  nested archives up to depth 3, with path-traversal, duplicate/overlapping
-  entry, compression-ratio/entry-count/byte/time/memory limits and a 5 s
-  scan budget. OOXML/ODF/EPUB containers are deep-scanned as documents
-  (macro binaries, embedded objects, scripts, nested archives) without
-  misclassifying normal documents as archives. While download protection is
-  active, Squid's ICAP RESPMOD MIME ACL (`/etc/squid/mimetypes`) additionally
-  forwards archive/document/download MIME types so non-HTML downloads reach
-  the processor; mode OFF keeps the HTML-only default. STANDARD keeps
-  fail-open for archive anomalies (encrypted/corrupt/traversal/duplicate/
-  overlap/limits); STRICT blocks them. New dependencies: `commons-compress` 1.28.0,
-  `org.tukaani:xz` 1.12 and `junrar` 8.1.2 (UnRAR license, read-only use).
-  Details and limits: `docs/ARCHITECTURE.md` §4.1.
+No unreleased changes.
+
+## [4.6.5] - 2026-12-25
+
+- **Squid first-boot timeout hardened (PR #42, `0c60ea5d`):**
+  `subprojects/eblocker-squid/debian/eblocker-wait-certvalidator` raises the
+  default `EBLOCKER_CERTVALIDATOR_TIMEOUT` from 60 s to **240 s** (still
+  bounded, deadline-based, exit 1 with diagnostics on timeout, exit 2 on
+  invalid configuration), and `squid.service` (both the packaged unit and
+  `tools/systemd/squid.service`, byte-identical) sets
+  **`TimeoutStartSec=300s`** so systemd's `Type=notify` start timeout covers
+  the full helper wait plus `squid -z` and Squid startup (the 90 s default
+  would otherwise kill the unit before the helper timeout). Slow Java
+  certvalidator cold starts (observed ~68 s to bind port 7443, 70–120 s on
+  slower hosts) therefore start Squid on the first attempt without a
+  needless `Restart=on-failure` cycle; the 4.6.4 fresh-install start guard
+  and 4.6.1 `Requires`/`After=certvalidator` ordering remain. Package bump:
+  `eblocker-squid`/`eblocker-squid-common` **`7.8-1+eblocker4`** (Debian
+  changelog above `7.8-1+eblocker3`); VM/RPi build defaults, CI/APT
+  fixtures and docs updated. Verification: `tests/ci/test-squid-boot-race.sh`
+  **7/7 PASS** (helper default >= 240 s, `TimeoutStartSec` >= helper + 30 s),
+  Squid testsuite **122/122 PASS**, package content check (unit/helper
+  byte-identical, `squid -v` 7.8, `squid -k parse` RC 0), and a real KVM
+  cold-boot test with a test-only 90 s certvalidator delay: Squid
+  `Starting` → `Started` in 113 s, **1 start attempt, `NRestarts=0`**, 0
+  failed units, listeners 3128/3130/3132/7443; normal cold boot after
+  removing the delay started in 21 s with `NRestarts=0`. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.5/squid-firstboot-timeout/REPORT.md`.
+- **IPv6 fixes (PR #43, `cd600e67`):**
+  - **NDP/ICAP session race:** new `NeighborTable`/`LinuxNeighborTable`
+    (`ip -6 -o neigh show to <ip> dev eth0`, 1.5 s process timeout, no
+    shell, IPv6 only, INCOMPLETE/FAILED rejected, MAC normalised) and
+    `NeighborDeviceResolver` (kernel neighbor entry → MAC → existing device
+    `device:<12hex>`, no auto-create, gateway/eBlocker MAC excluded,
+    `DeviceIpUpdater.refresh()` for the existing learning/firewall/ACL
+    path, 64 striped locks). `SessionStore.getSession()` and
+    `isDeviceDisabled()` use the resolver, so the first HTTP/HTTPS request
+    from a fresh IPv6 privacy address is filtered even when the
+    asynchronous `arpread`/Redis/NDP listener has not caught up; unknown
+    non-existing devices keep the existing fail-open behavior (PR #502).
+    Guice binding added in `EblockerModule`. Live VM106 verification with
+    `arpread` stopped: old 4.6.4 code served `ORIGIN_CONTENT_465`
+    fail-open; new code returned the eBlocker block page (HTTP 527 B
+    `image/svg+xml`) for fresh HTTP and HTTPS addresses, learned the
+    device IP, and the origin received no GET.
+  - **Certvalidator CRL/OCSP address fallback:** `UrlSecurityPolicy`
+    gains `resolveAllowed(URL)` (resolve + full validation, rejecting any
+    private/disallowed address); `DefaultHttpUrlConnectionBuilder`
+    resolves/validates once, deduplicates addresses and tries **IPv4
+    first** followed by the remaining validated addresses. Each attempt
+    rewrites the URL to the validated IP literal, preserves the `Host`
+    header (original host + port) and HTTPS SNI plus JSSE endpoint
+    identification on the original hostname; `SSLException` fails fast
+    without trying other addresses; single-address hosts keep the old
+    path. `sun.net.http.allowRestrictedHeaders=true` is set in
+    `CertificateValidatorApp` and the builder, and a Surefire system
+    property covers tests. `certvalidator.service` now has
+    `After=eblocker-coredns.service` and `Wants=eblocker-coredns.service`
+    so the validator does not start before local DNS `127.0.0.1`.
+    Verification: `DefaultHttpUrlConnectionBuilderTest` 10 tests (multi-
+    address fallback, Host header, IPv4-first/dedupe, redirects/timeouts/
+    policy), `UrlSecurityPolicyTest` 8 tests, host TLS lab (SNI `multi.test`
+    and `Host: multi.test:18443`, wrong hostname fails fast), VM106 Java 17
+    fallback (`200 crl-ok`, `Host: crl.test:18096`), package check of the
+    certvalidator unit/JAR. Full reactor: icapserver 2934 tests + 86
+    certvalidator (0 failures/errors, 7 skipped); 22 new JUnit 5 tests (17
+    icapserver, 5 certvalidator). Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.5/ipv6/REPORT.md`.
+- **QUIC/HTTP3 MITM expansion (PR #44, `c2ad5304`):**
+  - **WebSocket (RFC 9220/8441) and WebTransport (RFC 9221/9297)** Extended
+    CONNECT tunnels are accepted, filtered through **ICAP REQMOD** and
+    their handshake response through **ICAP RESPMOD**. WebSocket requests
+    are bridged to an upstream TLS/HTTP1.1 upgrade (fresh
+    `Sec-WebSocket-Key`, `101`/`Upgrade`/`Connection`/
+    `Sec-WebSocket-Accept` validated, mapped to HTTP/3 `200`) and then
+    streamed bidirectionally with idle deadlines. WebTransport uses
+    **webtransport-go v0.12.0** (matching quic-go v0.61.0) for the upstream
+    QUIC/HTTP3 session, bridges client/upstream bidi/uni streams and
+    datagrams, forwards `WT-Available-Protocols`/`WT-Protocol`, and applies
+    stream/datagram/flow-control/idle limits
+    (`-max-tunnel-streams` 64, `-max-tunnel-datagram-size` 1200,
+    `-tunnel-idle-timeout` 2m). Generic CONNECT/MASQUE (`connect-udp`,
+    `connect-ip`, ...) remains rejected with `405 Method Not Allowed`
+    before ICAP/upstream (no unfiltered tunnel). Host/SNI consistency and
+    fail-closed `502` on ICAP errors apply to modified/tunnel requests;
+    logs contain no URLs, queries, headers, cookies, tokens or bodies.
+  - **0-RTT:** QUIC listener uses `Allow0RTT=true`; requests arriving
+    before handshake completion (`!r.TLS.HandshakeComplete`) are rejected
+    with **`425 Too Early`** without ICAP/upstream contact, and the same
+    connection works normally afterwards.
+  - **ECH / SNI-less ClientHello:** ECH keys are generated/cached per
+    outer SNI (LRU 256, TTL 1 h, X25519/HKDF-SHA256/AES-128-GCM);
+    unknown origin ECH configuration triggers an RFC 9849 ECH rejection
+    with **`retry_configs`** (no hard handshake failure); following the
+    retry decrypts the inner ClientHello and terminates with the inner
+    SNI. Legacy ECH (`0xff50`) and SNI-less/invalid ClientHello stay
+    rejected with rate-limited category-only logging (no fail-open).
+  - **Integration/tooling:** `UpstreamTlsForwarderProcessor` skips
+    `CONNECT` (including Extended CONNECT) to avoid self-dialing; static
+    `amd64`/`arm64` QUIC proxy binaries rebuilt (`ldd`: not dynamic),
+    packaging hashes verified; Go tests **64 top-level/131 events PASS**
+    (race/vet PASS, 74.4 % coverage), `tests/ci/test-quic-proxy-unit.sh`
+    **6/6** (new go.mod/README contract check), targeted Java tests
+    17/17, `mvn verify` green (icapserver 2917 + certvalidator 81 at that
+    branch point). Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.5/quic/REPORT.md`.
+- **HTTPS download and archive protection deepened (PR #45, `f89a1b5b`):**
+  `HttpsShieldArchiveScanner` replaces the ZIP-only `HttpsShieldZipScanner`
+  and inspects archive/document containers in memory (no extraction to
+  disk):
+  - **Formats:** ZIP, **RAR4/RAR5** (junrar 8.1.2, encrypted
+    headers/entries detected, dictionary limit 64 MiB), **7z** (Apache
+    Commons Compress 1.28.0 `SevenZFile`, encrypted header/content
+    detected), **TAR** (PAX/GNU long names, plain and gzip/bzip2/xz
+    compressed), **GZIP** (concatenated members and original `FNAME`),
+    **BZIP2** and **XZ** (`org.tukaani:xz` 1.12); nested archives are
+    followed recursively up to **depth 3** across formats.
+  - **Document containers:** OOXML (`docx/docm/xlsx/xlsm/pptx/pptm`,
+    templates), ODF and EPUB remain classified as documents but are
+    deep-scanned as ZIP containers: macro binaries (`vbaProject.bin`),
+    `embeddings/*`, media, ODF Basic macro XML, scripts, embedded
+    binaries, nested archives, traversal, duplicates/overlap and limits;
+    OOXML XML text parts keep the document-text exemption; normal
+    documents pass STANDARD and STRICT.
+  - **Limits/robustness:** 512 entries per archive, 8 MiB decompressed
+    per entry/total (streaming, header sizes not trusted), compression
+    ratio 100:1 (minimum 64 KiB), compressed-stream cap `8 MiB + 4 MiB`,
+    **5 s** wall-clock scan budget, 7z/LZMA/xz memory limit 64 MiB,
+    path traversal/absolute paths/NUL, duplicate names, ZIP
+    central-directory/local-header overlap (ZIP quine), TAR truncation,
+    encrypted/corrupt/unsupported archives. Clearly malicious content
+    (EICAR, PE/ELF/Mach-O magic, PowerShell encoded commands, ClamAV
+    positive, dangerous double/hidden extensions) blocks in both modes;
+    structural anomalies fail open in **STANDARD** and block in
+    **STRICT**; limits always stop the scan; optional ClamAV is capped at
+    32 entry scans.
+  - **Squid MIME forwarding fix:** `SquidConfigController` adds
+    download/archive/document/dangerous MIME types to
+    `/etc/squid/mimetypes` (backing the `rep_mime_type` ACL for ICAP
+    RESPMOD) and reloads Squid when download protection is `STANDARD` or
+    `STRICT`; mode `OFF` keeps the `text/html`/`text/xhtml` default.
+  - **Dependencies/tests:** `commons-compress` 1.28.0, `org.tukaani:xz`
+    1.12 and `com.github.junrar:junrar` 8.1.2 pinned centrally in
+    `eblocker-parent` and added to `eblocker-icapserver`; OSV queries
+    returned no known vulnerabilities. New JUnit 5 tests
+    (`HttpsShieldArchiveScannerTest` 18,
+    `HttpsShieldArchiveDownloadProtectionTest` 5,
+    `SquidConfigControllerTest.downloadProtectionMimeTypesTest`, self-
+    generated RAR/7z fixtures); full `eblocker-icapserver` suite **2958
+    tests, 0 failures/errors, 7 skipped**. VM106 live HTTPS test with real
+    Squid/ICAP: **56/56 checks PASS**, 38 requests (STANDARD vs STRICT
+    semantics, harmless documents pass, MIME ACL proven), baseline fully
+    restored. Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.5/archive/REPORT.md`.
+- **Dependency updates (PR #39 `f383d8f1`, PR #40 `32125660`):**
+  `eblocker-ui` npm minor/patch group bumps Vite **8.4.4 → 8.4.5** and
+  vue-tsc **3.4.3 → 3.4.4** (`package.json`/`package-lock.json`);
+  `eblocker-parent` bumps `maven-source-plugin` **3.4.0 → 3.5.0**. Both
+  Dependabot PRs are merged in `main` before 4.6.5.
+- **Package versions:** `eblocker-squid`/`eblocker-squid-common` are
+  **`7.8-1+eblocker4`** (first-boot timeout hardening; replaces
+  `7.8-1+eblocker3`); `eblocker-coredns` stays **`0.9-9`** (no CoreDNS
+  change in 4.6.5; `verify-release-assets.sh` keeps reading the version
+  from the Debian changelog), `eblocker-network-tools` stays `2.4.5` and
+  the 29 Debian Bookworm security backports are unchanged. VM/RPi build
+  defaults, `tests/ci/test-squid-boot-race.sh`,
+  `test-release-assets.sh`, `tests/apt-sync/test-publish-multiarch.sh`
+  and docs use `7.8-1+eblocker4`.
+- **Version, release notes, splash and message center:** application POMs
+  (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency on `eblocker-icapserver:4.6.5` and current-version
+  docs/scripts/CI fixtures are bumped to **`4.6.5`**
+  (`eblocker-parent` `java-jwt` dependency remains `4.6.2`). DE/EN splash
+  screen, release-notes menu/toolbar and controlbar release/patch
+  messages target eBlockerOS `4.6.5` (link `v4.6.5`) and describe the
+  Squid timeout hardening, IPv6 fixes (NDP/ICAP race, certvalidator
+  CRL/OCSP fallback, coreDNS ordering), QUIC/HTTP3 expansion, archive
+  protection and dependency updates, while all 4.6.4 (build
+  hardening/start races, CoreDNS 0.9-9/Squid 7.8-1+eblocker3, legacy
+  cleanup), 4.6.3 (toolbar badge contrast 6.34:1, RPi root auto-expand),
+  4.6.2 (Shedowe Edition, About/Legal, offline help) and 4.6.1 fixes
+  remain included. UI tests/fixtures (`controlbar-helpers`,
+  `controlbar-messages-pause`, `settings-app-auth`, `settings-i18n`,
+  `ui-style-regressions`) expect `4.6.5`/`v4.6.5` and the new contents;
+  old 4.6.4 titles/links are no longer expected as current.
+- **Documentation:** `docs/VM_IMAGE.md`, `docs/RASPBERRY_PI_IMAGE.md`,
+  `docs/APT_SERVER.md`, `docs/GITHUB_ACTIONS.md`, `docs/MONOREPO.md`,
+  `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`, `docs/ECOSYSTEM.md`,
+  `docs/README.md`, `docs/UI_MIGRATION.md`, `docs/RUNBOOK.md`,
+  `SECURITY.md`, `artifacts/README.md`, `.github/workflows/release.yml`,
+  `.github/ISSUE_TEMPLATE/bug_report.yml`, `subprojects/README.md`,
+  `workflows/README.md`, `workflows/backports/README.md`, workflow build
+  scripts, `eblocker-icapserver/readme.md`, the root README tools link and
+  tool scripts/defaults updated for the 4.6.5 preparation and
+  `7.8-1+eblocker4`; 4.6.4
+  release/image/APT records remain preserved as history. Open follow-ups:
+  RPi kernel/base-OS updates remain manual, real global IPv6 E2E and a
+  Windows PC privacy-address test remain external/manual, Dependabot
+  rescan of alert #71 is pending (main already pins go-redis 9.7.3),
+  Dependabot PRs #39/#40 are now merged, Squid template expansion stays
+  in `icapserver`/`squid_reconfigure`, and hardware boot of a 4.6.5 RPi
+  image is deferred (B8).
+- **Tests/checks after bump (JDK 21.0.13.1, Node v24.24.0, npm 11.21.3,
+  Maven Wrapper, Go 1.27.5):** UI `npm ci` (0 vulnerabilities), `npm run
+  test:vue` **46/46 files, 578/578 tests**, `typecheck:vue` and `build:vue`
+  (all five SPAs: setup, advice, controlbar, dashboard, settings) PASS.
+  Backend full reactor `./mvnw -B -ntp -pl
+  eblocker-icapserver,eblocker-certificate-validator -am test` (VirusTotal
+  env unset): **3044 tests, 0 failures/errors, 7 skipped** (2958
+  `eblocker-icapserver` incl. 7 skipped + 86
+  `eblocker-certificate-validator`), `BUILD SUCCESS`. CI helpers:
+  `test-release-assets.sh` **6/6**, `test-coredns-version.sh` **4/4**
+  (source/default checks; no 0.9-9/4.6.5 `.deb` built so optional deb check
+  skipped), `test-squid-boot-race.sh` **7/7**, `test-quic-proxy-unit.sh`
+  **6/6**, summarize **8/8**, unittest **8/8**. APT multiarch publish **5/5**,
+  APT sync **10/10** (production APT/keys/source unchanged), updater install
+  script test PASS. Go `test ./... -count=1` + `build ./...` with Go 1.27.5
+  for `eblocker-coredns` (4 packages), `eblocker-tls-forwarder` and
+  `eblocker-quic-proxy` (incl. `webtransport-go v0.12.0`) PASS.
+  `tests/rpi/test-expand-root.sh` against the existing 4.6.4 RPi image
+  (read-only source, +4 GiB disposable copy): **ALL CHECKS PASSED**, p2
+  `12,713,984 → 21,102,592` sectors, p1/MBR/disk ID unchanged, run 2/3
+  idempotent, `e2fsck`/`fsck.vfat` clean, source image SHA-256 before==after
+  `b025528d…6617`, workdir removed. `shellcheck` on changed scripts RC 0,
+  `bash -n` (81 tracked `.sh`), YAML parse (6 `.github` YAML files), relative
+  Markdown links (0 missing) and `git diff --check` PASS. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`.
+- **No package/image build for 4.6.5 prep:** no packages, 41-package set
+  or image were built; no push, tag, GitHub release, APT
+  sync/publication, VM106/Pi change or forced push was performed. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`.
 
 ## [4.6.4] - 2026-12-24
 

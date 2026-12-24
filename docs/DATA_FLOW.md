@@ -155,7 +155,7 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.4.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.5.<timestamp>`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -278,8 +278,15 @@ responders referenced by the certificates being validated. Target hardening
 (`UrlSecurityPolicy`, `DefaultHttpUrlConnectionBuilder`): only `http(s)` URLs
 whose host resolves exclusively to public addresses are fetched (private/
 loopback/link-local/unique-local/multicast rejected; automatic redirects
-disabled), CRL responses are capped at 16 MiB and OCSP at 1 MiB
-(`BoundedStreams`). A JVM system property
+disabled). Since 4.6.5 all validated addresses are tried with **IPv4 first**
+(no fallback to unvalidated addresses), each attempt rewrites the URL to the
+validated IP literal while preserving the original `Host` header and HTTPS
+SNI/endpoint identification, and TLS/hostname errors fail fast; this lets a
+transient `Network is unreachable` on one address family succeed via another
+validated address. `certvalidator.service` starts `After=`/`Wants=`
+`eblocker-coredns.service` so local DNS is available at boot. CRL responses
+are capped at 16 MiB and OCSP at 1 MiB (`BoundedStreams`). A JVM system
+property
 `certificate.validator.ocsp.allowPrivate=true` (default `false`) allows
 private addresses for tests/exceptional setups. Successful results are
 cached (`crl.cache`, `ocsp.cache` under `/var/cache/certvalidator`; max ages
@@ -289,6 +296,35 @@ certificate chain. Intermediate CAs are read locally from
 fetch observed in this repo for that file. **[verified code; concrete
 responder domains depend on visited websites; private OCSP/CRL endpoints are
 blocked by default]**
+
+### QUIC/HTTP3 MITM and tunnel egress (`eblocker-quic-proxy`, UDP 3140) **[verified by unit/E2E tests]**
+
+SSL-enabled devices' QUIC traffic to UDP/443 is NAT-redirected to the local
+`eblocker-quic-proxy` (UDP `:3140`), which terminates HTTP/3 and honors the
+same device/session mapping through ICAP REQMOD/RESPMOD against
+`127.0.0.1:1344`. Upstream connections (TCP/443 TLS for normal HTTP/2 or
+HTTP/1.1 requests and WebSocket/HTTP1.1 upgrade bridges; **UDP/443 QUIC with
+`webtransport-go`** for WebTransport sessions) go directly from the appliance
+to the visited origin, exposing the appliance's public IP and the original
+request metadata exactly like Squid-bumped HTTPS.
+
+* **WebSocket/WebTransport Extended CONNECT:** request URL/host/headers pass
+  through ICAP REQMOD and the handshake response through ICAP RESPMOD; allowed
+  tunnels (WebSocket TLS/HTTP1.1 bridge, WebTransport bidi/uni streams and
+  datagrams, bounded by `-max-tunnel-streams` 64, `-max-tunnel-datagram-size`
+  1200 and `-tunnel-idle-timeout` 2m) then carry payload end-to-end without
+  content inspection. Generic `CONNECT`/MASQUE is rejected with `405` before
+  ICAP/upstream.
+* **0-RTT:** `Allow0RTT=true`; requests arriving before handshake completion
+  are rejected with `425 Too Early` without contacting ICAP or the upstream.
+* **ECH:** server-side ECH keys are generated/cached locally per outer SNI
+  (LRU 256, TTL 1 h; never logged); unknown origin ECH configs receive a
+  `retry_configs` rejection and the inner SNI is terminated after retry.
+  Legacy ECH and SNI-less ClientHello are rejected with rate-limited
+  category-only logging; no request data is logged.
+* **Fail-closed:** ICAP errors return `502`, host/SNI mismatches
+  `421`/`400`; `UpstreamTlsForwarderProcessor` skips `CONNECT` so the local
+  TLS forwarder never dials tunnels.
 
 ## 9. External filter lists and Tor/VPN
 
@@ -386,8 +422,19 @@ unless exported via backup/diagnostics.
   stack traces.
 * HTTPS Shield archive/document-container inspection
   (`HttpsShieldArchiveScanner`) runs in memory on the buffered response and
-  writes no extracted archive files to disk; optional ClamAV entry scans
-  still use the existing short-lived temp file per scanned entry.
+  writes no extracted archive files to disk. It inspects ZIP, RAR4/RAR5
+  (`junrar` 8.1.2), 7z (`commons-compress` 1.28.0), TAR (plain/gzip/bzip2/
+  xz), GZIP (multi-member/FNAME), BZIP2 and XZ (`xz` 1.12), nested archives
+  up to depth 3, and OOXML/ODF/EPUB document containers, within limits of 512
+  entries, 8 MiB decompressed per entry/total, 100:1 ratio (minimum 64 KiB)
+  and a 5 s scan budget. Clearly malicious content blocks in `STANDARD` and
+  `STRICT`; structural anomalies (encrypted, corrupt/unsupported, traversal,
+  duplicate/overlap, exceeded limits/time) fail open in `STANDARD` and block
+  in `STRICT`. Squid forwards the download/document MIME types through
+  `/etc/squid/mimetypes` when download protection is active. Optional ClamAV
+  entry scans (at most 32 per archive) still use the existing short-lived
+  temp file per scanned entry. No additional external egress is introduced
+  (VirusTotal remains opt-in as listed above).
 
 ### Configuration backup (`.eblcfg`)
 

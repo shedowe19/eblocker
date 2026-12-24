@@ -310,3 +310,27 @@ testing remains external; trademark/legal review remains an operator point;
 the splash outro still contains a historical upstream donation link
 (About/Legal/Sidebar/HelpCenter are donation-free); GitHub rescan of the
 remaining low Dependabot alert is pending.
+
+### 4.6.5 preparation (not released; no artifacts built)
+
+After the 4.6.4 release, PR #39 (`f383d8f1`, npm minor/patch group: Vite
+8.4.5, vue-tsc 3.4.4) and PR #40 (`32125660`, maven-source-plugin 3.5.0)
+merged, followed by PR #42 (`0c60ea5d`, Squid first-boot timeout hardening:
+wait-for-certvalidator 240 s, `TimeoutStartSec=300s`, package
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`), PR #43
+(`cd600e67`, IPv6 NDP/ICAP session race fix and certvalidator CRL/OCSP
+address fallback IPv4-first plus `eblocker-coredns` ordering), PR #44
+(`c2ad5304`, QUIC/HTTP3 WebSocket/WebTransport Extended CONNECT via ICAP,
+0-RTT rejection 425, ECH retry_configs, webtransport-go v0.12.0, rebuilt
+static amd64/arm64 binaries) and PR #45 (`f89a1b5b`, HttpsShieldArchiveScanner
+for ZIP/RAR4-5/7z/TAR/GZIP/BZIP2/XZ, nested depth 3, OOXML/ODF/EPUB,
+STANDARD/STRICT limits, Squid MIME forwarding, new Java deps
+commons-compress 1.28.0, xz 1.12, junrar 8.1.2), bringing `main` to
+`f89a1b5b`. The 4.6.5 preparation on `release/4.6.5` includes them, bumps
+the application version to `4.6.5`, keeps `eblocker-coredns 0.9-9` and
+`eblocker-network-tools 2.4.5` unchanged (29 backports unchanged) and sets
+Squid/-common to `7.8-1+eblocker4`, with DE/EN 4.6.5 release
+notes/splash/message center (link `v4.6.5`). No 4.6.5 packages, images or
+artifacts were built by the prep step and the 4.6.4 artifact hashes/records
+above remain unchanged; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`.
