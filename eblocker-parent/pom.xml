@@ -66,15 +66,12 @@
         <version.brotli>0.1.2</version.brotli>
         <version.log4j2>2.26.1</version.log4j2>
         <version.commons.cli>1.11.0</version.commons.cli>
-        <version.commons.lang>2.6</version.commons.lang>
         <version.commons.collections>3.2.2</version.commons.collections>
         <version.httpclient>4.5.14</version.httpclient>
         <version.jbrowserdriver>1.1.1</version.jbrowserdriver>
         <version.lukehutch>3.1.15</version.lukehutch>
         <version.mockserver>9.4.1</version.mockserver>
         <version.javax.inject>1</version.javax.inject>
-        <version.cling-core>2.1.2</version.cling-core>
-        <version.cling-support>2.1.2</version.cling-support>
         <version.jakarta.xml.ws>4.0.3</version.jakarta.xml.ws>
 
     </properties>
@@ -495,18 +492,6 @@
             </dependency>
 
             <dependency>
-                <groupId>org.fourthline.cling</groupId>
-                <artifactId>cling-core</artifactId>
-                <version>${version.cling-core}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>org.fourthline.cling</groupId>
-                <artifactId>cling-support</artifactId>
-                <version>${version.cling-support}</version>
-            </dependency>
-
-            <dependency>
                 <groupId>org.apache.logging.log4j</groupId>
                 <artifactId>log4j-api</artifactId>
                 <version>${version.log4j2}</version>
@@ -522,12 +507,6 @@
                 <groupId>org.apache.logging.log4j</groupId>
                 <artifactId>log4j-slf4j-impl</artifactId>
                 <version>${version.log4j2}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>commons-lang</groupId>
-                <artifactId>commons-lang</artifactId>
-                <version>${version.commons.lang}</version>
             </dependency>
 
             <dependency>
