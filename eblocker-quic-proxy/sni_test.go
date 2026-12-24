@@ -161,7 +161,6 @@ func TestValidateClientHelloSNI(t *testing.T) {
 		{name: "bracket ipv6", serverName: "[::1]"},
 		{name: "invalid dns", serverName: "bad_host.example"},
 		{name: "host with port", serverName: "example.com:443"},
-		{name: "ech extension", serverName: "www.example.test", extensions: []uint16{0xfe0d}},
 		{name: "legacy ech extension", serverName: "www.example.test", extensions: []uint16{0xff50}},
 	}
 	for _, tc := range cases {
@@ -170,6 +169,12 @@ func TestValidateClientHelloSNI(t *testing.T) {
 				t.Fatalf("expected rejection, got cfg=%v err=%v", cfg, err)
 			}
 		})
+	}
+	// Modern ECH (0xfe0d) is no longer rejected in the SNI callback: crypto/tls
+	// rejects unknown ECH configs with retry_configs and decrypts retries before
+	// calling this callback with the inner SNI.
+	if cfg, err := srv.getConfigForClient(&tls.ClientHelloInfo{ServerName: "www.example.test", Extensions: []uint16{0xfe0d}}); err != nil || cfg == nil {
+		t.Fatalf("modern ECH extension must reach the ECH/SNI handling, got cfg=%v err=%v", cfg, err)
 	}
 }
 

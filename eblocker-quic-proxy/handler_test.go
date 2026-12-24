@@ -2,7 +2,9 @@ package main
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
+	"time"
 )
 
 func TestPrepareHTTPResponseMapsHeadersAndBody(t *testing.T) {
@@ -216,6 +218,39 @@ func TestResolveICAPRequestURL(t *testing.T) {
 	}
 }
 
+func TestApplyREQMODDecisionNormalRequestHostGuard(t *testing.T) {
+	p := &Proxy{cfg: DefaultConfig()}
+	original := &HTTPRequestMessage{
+		Method: http.MethodGet,
+		URL:    &url.URL{Scheme: "https", Host: "www.example.test", Path: "/original"},
+		Host:   "www.example.test",
+		Header: http.Header{},
+	}
+	modified := &HTTPRequestMessage{
+		Method: http.MethodPost,
+		URL:    &url.URL{Scheme: "https", Host: "www.example.test", Path: "/modified"},
+		Host:   "www.example.test",
+		Header: http.Header{"X-Policy": {"rewritten"}, "Content-Length": {"999"}, "Host": {"www.example.test"}},
+		Body:   []byte("body"),
+	}
+	final, prepared, err := p.applyREQMODDecision(original, &ICAPDecision{Kind: ICAPModifiedRequest, Request: modified}, "www.example.test", "www.example.test", false)
+	if err != nil || prepared != nil || final == nil {
+		t.Fatalf("valid modified request rejected: final=%v prepared=%v err=%v", final, prepared, err)
+	}
+	if final.URL.Path != "/modified" || final.Header.Get("X-Policy") != "rewritten" || final.Header.Get("Host") != "" || final.Header.Get("Content-Length") != "" {
+		t.Fatalf("modified request not normalized: %+v headers=%v", final.URL, final.Header)
+	}
+	evil := *modified
+	evil.URL = &url.URL{Scheme: "https", Host: "evil.example.test", Path: "/x"}
+	evil.Host = "evil.example.test"
+	if _, _, err := p.applyREQMODDecision(original, &ICAPDecision{Kind: ICAPModifiedRequest, Request: &evil}, "www.example.test", "www.example.test", false); err == nil {
+		t.Fatal("modified request switching host was not rejected")
+	}
+	if _, _, err := p.applyREQMODDecision(original, &ICAPDecision{Kind: ICAPModifiedRequest, Request: modified}, "www.example.test", "www.example.test", true); err == nil {
+		t.Fatal("tunnel decision accepted a non-CONNECT modified request")
+	}
+}
+
 func TestDefaultConfigMatchesDocumentedContract(t *testing.T) {
 	cfg := DefaultConfig()
 	if cfg.ListenAddr != ":3140" {
@@ -229,5 +264,8 @@ func TestDefaultConfigMatchesDocumentedContract(t *testing.T) {
 	}
 	if cfg.UpstreamInsecure || !cfg.EnableRESPMOD || cfg.MaxICAPBody != 16<<20 {
 		t.Fatalf("unexpected defaults: %+v", cfg)
+	}
+	if cfg.TunnelIdleTimeout != 2*time.Minute || cfg.MaxTunnelStreams != 64 || cfg.MaxTunnelDatagramSize != 1200 {
+		t.Fatalf("unexpected tunnel defaults: %+v", cfg)
 	}
 }

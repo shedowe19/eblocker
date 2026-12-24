@@ -1141,6 +1141,16 @@ func TestE2E_InvalidSNIMissingCaseAndCONNECTNotReachingICAP(t *testing.T) {
 		_ = conn.CloseWithError(0, "")
 		t.Fatal("QUIC handshake with IP SNI unexpectedly succeeded")
 	}
+	// Missing SNI is rejected at the TLS callback as well (no SNI-based
+	// virtual hosting is possible, and no ICAP/upstream is contacted).
+	tlsCfgNoSNI := &tls.Config{
+		InsecureSkipVerify: true,
+		NextProtos:         []string{"h3"},
+	}
+	if conn, err := quic.DialAddr(ctx, proxyAddr, tlsCfgNoSNI, nil); err == nil {
+		_ = conn.CloseWithError(0, "")
+		t.Fatal("QUIC handshake without SNI unexpectedly succeeded")
+	}
 	if icap.hits() != 0 {
 		t.Fatalf("rejected handshake reached ICAP: %d", icap.hits())
 	}

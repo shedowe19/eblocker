@@ -11,11 +11,13 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
+	"github.com/quic-go/webtransport-go"
 )
 
 // Config contains all runtime settings of the eblocker-quic-proxy daemon.
@@ -32,11 +34,18 @@ type Config struct {
 	UpstreamHeaderTimeout time.Duration
 	CertCacheSize         int
 	EnableRESPMOD         bool
+	TunnelIdleTimeout     time.Duration
+	MaxTunnelStreams      int64
+	MaxTunnelDatagramSize int
 	Logger                *log.Logger
 
 	// UpstreamDialContext is an optional test/deployment hook. When nil, the
 	// standard net.Dialer is used (normal DNS resolution).
 	UpstreamDialContext func(ctx context.Context, network, addr string) (net.Conn, error)
+
+	// UpstreamQUICDial is an optional test/deployment hook for upstream
+	// WebTransport QUIC connections. When nil, quic.DialAddrEarly is used.
+	UpstreamQUICDial func(ctx context.Context, addr string, tlsCfg *tls.Config, quicCfg *quic.Config) (*quic.Conn, error)
 }
 
 func DefaultConfig() Config {
@@ -52,17 +61,24 @@ func DefaultConfig() Config {
 		UpstreamHeaderTimeout: 30 * time.Second,
 		CertCacheSize:         1024,
 		EnableRESPMOD:         true,
+		TunnelIdleTimeout:     2 * time.Minute,
+		MaxTunnelStreams:      64,
+		MaxTunnelDatagramSize: 1200,
 	}
 }
 
 // Proxy is the transparent HTTP/3-to-ICAP proxy.
 type Proxy struct {
-	cfg      Config
-	auth     *CertAuthority
-	icap     *ICAPClient
-	upstream *http.Transport
-	logger   *log.Logger
-	server   *http3.Server
+	cfg       Config
+	auth      *CertAuthority
+	icap      *ICAPClient
+	upstream  *http.Transport
+	logger    *log.Logger
+	server    *http3.Server
+	wtServer  *webtransport.Server
+	echKeys   *echKeyCache
+	rejectLog *rateLimitedLog
+	quicDial  func(ctx context.Context, addr string, tlsCfg *tls.Config, quicCfg *quic.Config) (*quic.Conn, error)
 
 	mu   sync.Mutex
 	conn net.PacketConn
@@ -86,6 +102,15 @@ func NewProxy(cfg Config) (*Proxy, error) {
 	}
 	if cfg.CertCacheSize <= 0 {
 		cfg.CertCacheSize = 1024
+	}
+	if cfg.TunnelIdleTimeout <= 0 {
+		cfg.TunnelIdleTimeout = 2 * time.Minute
+	}
+	if cfg.MaxTunnelStreams <= 0 {
+		cfg.MaxTunnelStreams = 64
+	}
+	if cfg.MaxTunnelDatagramSize <= 0 {
+		cfg.MaxTunnelDatagramSize = 1200
 	}
 	if err := validateICAPAddr(cfg.ICAPAddr); err != nil {
 		return nil, err
@@ -139,48 +164,103 @@ func NewProxy(cfg Config) (*Proxy, error) {
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
 	}
+	quicDial := cfg.UpstreamQUICDial
+	if quicDial == nil {
+		quicDial = func(ctx context.Context, addr string, tlsCfg *tls.Config, quicCfg *quic.Config) (*quic.Conn, error) {
+			return quic.DialAddrEarly(ctx, addr, tlsCfg, quicCfg)
+		}
+	}
 	p := &Proxy{
 		cfg:      cfg,
 		auth:     auth,
 		icap:     NewICAPClient(cfg.ICAPAddr, cfg.ReadTimeout, cfg.MaxICAPBody),
 		upstream: upstream,
 		logger:   logger,
+		echKeys:  newECHKeyCache(256, echDefaultCacheTTL),
+		quicDial: quicDial,
 	}
-	// http3.Server + ConfigureTLSConfig + Serve(net.PacketConn) pattern verified
-	// against quic-go v0.61.0 docs:
+	p.rejectLog = newRateLimitedLog(30*time.Second, p.logf)
+	// http3.Server + ConfigureTLSConfig + webtransport.Server pattern
+	// verified against quic-go v0.61.0 / webtransport-go v0.12.0 docs:
 	// https://github.com/quic-go/docs/blob/master/content/docs/http3/server.md
+	// https://github.com/quic-go/docs/blob/master/content/docs/webtransport/server.md
+	//
+	// Allow0RTT is enabled only at the QUIC layer: early-data HTTP requests
+	// are rejected with 425 Too Early in ServeHTTP before ICAP or upstream
+	// side effects. Datagrams and WebTransport are negotiated via the
+	// webtransport.Server wrapper.
 	p.server = &http3.Server{
 		Handler:         p,
 		MaxHeaderBytes:  64 << 10,
 		IdleTimeout:     60 * time.Second,
-		EnableDatagrams: false,
-		TLSConfig: &tls.Config{
-			MinVersion:         tls.VersionTLS13,
-			GetConfigForClient: p.getConfigForClient,
-		},
+		EnableDatagrams: true,
+		TLSConfig: http3.ConfigureTLSConfig(&tls.Config{
+			MinVersion:                  tls.VersionTLS13,
+			GetConfigForClient:          p.getConfigForClient,
+			GetEncryptedClientHelloKeys: p.getEncryptedClientHelloKeys,
+		}),
 		QUICConfig: &quic.Config{
-			HandshakeIdleTimeout: 5 * time.Second,
-			MaxIdleTimeout:       30 * time.Second,
-			Allow0RTT:            false,
-			EnableDatagrams:      false,
+			HandshakeIdleTimeout:             5 * time.Second,
+			MaxIdleTimeout:                   30 * time.Second,
+			Allow0RTT:                        true,
+			EnableDatagrams:                  true,
+			EnableStreamResetPartialDelivery: true,
+			MaxIncomingStreams:               256,
+			MaxIncomingUniStreams:            256,
 		},
 	}
+	p.wtServer = &webtransport.Server{
+		H3: p.server,
+		Config: &webtransport.Config{
+			MaxIncomingStreams:    cfg.MaxTunnelStreams,
+			MaxIncomingUniStreams: cfg.MaxTunnelStreams,
+			MaxIncomingData:       16 << 20,
+		},
+		// The upstream endpoint decides whether a cross-origin WebTransport
+		// session is acceptable; the proxy must not block legitimate
+		// cross-origin sessions with a same-origin default policy.
+		CheckOrigin: func(*http.Request) bool { return true },
+	}
 	return p, nil
+}
+
+func (p *Proxy) getEncryptedClientHelloKeys(ch *tls.ClientHelloInfo) ([]tls.EncryptedClientHelloKey, error) {
+	if ch == nil {
+		return []tls.EncryptedClientHelloKey{}, nil
+	}
+	keys, err := p.echKeys.keysForServerName(ch.ServerName)
+	if err != nil {
+		// Missing or invalid outer SNI: return no key; a later handshake
+		// rejection rejects the connection without exposing retry configs.
+		return []tls.EncryptedClientHelloKey{}, nil
+	}
+	return keys, nil
 }
 
 func (p *Proxy) getConfigForClient(ch *tls.ClientHelloInfo) (*tls.Config, error) {
 	sni, err := validateClientHelloSNI(ch)
 	if err != nil {
+		detail := err.Error()
+		category := "invalid_sni"
+		switch {
+		case strings.Contains(detail, "missing SNI"):
+			category = "missing_sni"
+		case strings.Contains(detail, "encrypted ClientHello"):
+			category = "legacy_ech"
+		}
+		p.rejectLog.logReject(category, detail)
 		return nil, fmt.Errorf("rejecting QUIC connection: %w", err)
 	}
 	cert, err := p.auth.LeafForSNI(sni)
 	if err != nil {
+		p.rejectLog.logReject("certificate", "cannot issue leaf certificate for requested SNI")
 		return nil, fmt.Errorf("issuing certificate for SNI: %w", err)
 	}
 	return &tls.Config{
-		MinVersion:   tls.VersionTLS13,
-		Certificates: []tls.Certificate{cert},
-		NextProtos:   []string{"h3"},
+		MinVersion:                  tls.VersionTLS13,
+		Certificates:                []tls.Certificate{cert},
+		NextProtos:                  []string{"h3"},
+		GetEncryptedClientHelloKeys: p.getEncryptedClientHelloKeys,
 	}, nil
 }
 
@@ -217,16 +297,16 @@ func (p *Proxy) Serve() error {
 	if conn == nil {
 		return fmt.Errorf("proxy is not listening; call Listen first")
 	}
-	err := p.server.Serve(conn)
-	if errors.Is(err, http.ErrServerClosed) {
+	err := p.wtServer.Serve(conn)
+	if errors.Is(err, http.ErrServerClosed) || errors.Is(err, quic.ErrServerClosed) || errors.Is(err, context.Canceled) {
 		return nil
 	}
 	return err
 }
 
-// Shutdown gracefully stops HTTP/3 connections and closes the UDP socket.
+// Shutdown stops HTTP/3/WebTransport connections and closes the UDP socket.
 func (p *Proxy) Shutdown(ctx context.Context) error {
-	serverErr := p.server.Shutdown(ctx)
+	serverErr := p.wtServer.Close()
 	p.mu.Lock()
 	conn := p.conn
 	p.conn = nil
