@@ -21,8 +21,8 @@ import com.google.inject.Singleton;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.exceptions.EblockerException;
+import org.eblocker.server.common.network.NeighborDeviceResolver;
 import org.eblocker.server.common.transaction.TransactionIdentifier;
-import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.UserAgentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,20 +39,20 @@ public class SessionStore {
     private static final Logger log = LoggerFactory.getLogger(SessionStore.class);
     private final Map<String, SessionImpl> store = new ConcurrentHashMap<>();
     private static final long MILLIS_TO_KEEP = 24 * 3600 * 1000L;
-    private final DeviceService deviceService;
     private final UserAgentService userAgentService;
     private final Clock clock;
+    private final NeighborDeviceResolver neighborDeviceResolver;
 
     @Inject
     public SessionStore(
-            DeviceService deviceService,
             UserAgentService userAgentService,
-            Clock clock
+            Clock clock,
+            NeighborDeviceResolver neighborDeviceResolver
     ) {
         log.info("Creating the session store");
-        this.deviceService = deviceService;
         this.userAgentService = userAgentService;
         this.clock = clock;
+        this.neighborDeviceResolver = neighborDeviceResolver;
     }
 
     /**
@@ -64,7 +64,7 @@ public class SessionStore {
         String userAgent = SessionIdUtil.normalizeUserAgent(transactionId.getUserAgent());
         IpAddress ip = transactionId.getOriginalClientIP();
 
-        Device device = deviceService.getDeviceByIp(ip);
+        Device device = neighborDeviceResolver.findOrLearnDevice(ip);
         if (device == null) {
             log.error("Could not find a device with IP {}. Cannot retrieve session", ip);
             throw new EblockerException("Can not retrieve a session for an unknown device (IP = " + ip + ")");
@@ -88,7 +88,7 @@ public class SessionStore {
         if (ip == null) {
             return false;
         }
-        Device device = deviceService.getDeviceByIp(ip);
+        Device device = neighborDeviceResolver.findOrLearnDevice(ip);
         return device != null && !device.isEnabled();
     }
 
