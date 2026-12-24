@@ -122,67 +122,77 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ## Current release state
 
-* **4.6.4 preparation (local branch `release/4.6.4`, not released):** based
-  on `main` `01ed8610` (merge of PR #38). Bumps the application version to
-  `4.6.4`, `eblocker-coredns` to `0.9-9` (go-redis 9.6.3; CoreDNS 1.15.0 /
-  Go 1.27.5) and `eblocker-squid`/`eblocker-squid-common` to
-  `7.8-1+eblocker3` (fresh-install start guard; 4.6.1 wait-for-certvalidator
-  retained). Includes PR #37 legacy cleanup (`b611b1f7`, `docs/LEGACY.md`),
-  PR #38 build-script hardening and QUIC/Squid first-start races
-  (`9010a32d`/`bb6b0dfe`/`01ed8610`), and the dependency updates since
-  4.6.3 (#15–#23/#25/#27/#28/#34/#35). DE/EN release notes/splash/message
-  center target `v4.6.4`; 4.6.3 contents (toolbar badge contrast 6.34:1,
-  RPi root auto-expand) and 4.6.2/4.6.1 fixes remain included. No package
-  or image build, APT sync/publication, push, tag or VM106/Pi change was
-  performed by the prep step; evidence
-  `/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`.
-* **Release:** `v4.6.3` (latest published release) was published on GitHub as latest, not
+* **Release:** `v4.6.4` (current) was published on GitHub as latest, not
+  draft/prerelease, on 2026-12-24T16:18:40Z: annotated tag object
+  `c1badf71a7c58129cc1c4e9b16db003fd16e8d04` dereferencing to commit
+  `5cbb403aab61b44d3ce02fd26c7995643e10e49e` (`Merge branch 'release/4.6.4'
+  into main`; `main` at `5cbb403a`); GitHub Release ID `496343035`; **42
+  assets** = 41 `.deb` files + `SHA256SUMS` (4,684 B, SHA-256
+  `ce57a8f2cb4e7087c08e0aa45e04b3de7439c78bf60d254c4df5a01b51b7811f`;
+  `sha256sum -c` 41/41 OK; 42 assets total 245,944,280 B). Release notes
+  (`eBlockerOS 4.6.4 – Shedowe Edition`, Full Changelog `v4.6.3...v4.6.4`,
+  link `v4.6.4`) were set on the existing release without changing assets.
+  The `Release packages` workflow run `51621167443` is
+  `completed/success` (2026-12-24T16:06:07Z–16:18:45Z) through all jobs
+  including Publish; it transfers build legs via GitHub Actions artifacts
+  (7-day retention). Final app build `4.6.4.20261224160745` for
+  `eblocker-baseconfig`, `eblocker-certificate-validator`,
+  `eblocker-icapserver`, `eblocker-ui`; `eblocker-lists
+  3.1.0~daily+20261224161043`; `eblocker-coredns 0.9-9` (amd64+arm64 rebuilt
+  by the workflow; CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3);
+  `eblocker-network-tools 2.4.5` (amd64+arm64, byte-identical to 4.6.3 and
+  4.6.2); `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker3`
+  (amd64+arm64/all); 29 Debian Bookworm security backports (Unbound
+  `1.26.3-0+deb12u0.eblocker1`, Tor `0.4.9.18-1+deb12u0.eblocker1`, OpenSSH
+  `1:10.6p2-1+deb12u0.eblocker1`; versions equal to 4.6.3/4.6.2, 29/29
+  byte-identical to 4.6.3 and 24/29 byte-identical to 4.6.2). Canonical
+  41-package set: `/var/lib/eblocker-vm/final-release-4.6.4/` (41 `.deb` +
+  `SHA256SUMS`, 41/41 OK). Prep/local verification: **2998** Java tests
+  (2917 `eblocker-icapserver` incl. 7 skipped + 81
+  `eblocker-certificate-validator`; 0 failures/errors), UI **578** tests in
+  **46** files, typecheck, all five SPAs, CI helpers (release assets 6/6,
+  CoreDNS 4/4/5/5, Squid 6/6, QUIC unit 5/5, summarize 8/8, unittest 8/8),
+  APT tests, Go tests, RPi auto-expand loop test
+  (`/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`). Signed multiarch
+  APT repository synchronized to the 4.6.4 set (`binary-amd64` +
+  `binary-arm64`, 24 stanzas each, 41 pool `.deb` files byte-identical to
+  the release, **553 checks OK**, 0 old 4.6.3 entries, `gpgv` key
+  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL HTTP 200
+  `verify=0`; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.4/release-apt/REPORT.md`). 4.6.4
+  includes PR #37 legacy cleanup (`b611b1f7`, `docs/LEGACY.md`), PR #38
+  build-script hardening and QUIC/Squid first-start races
+  (`9010a32d`/`bb6b0dfe`/`01ed8610`), the dependency updates since 4.6.3
+  (#15–#23/#25/#27/#28/#34/#35), and DE/EN release notes/splash/message
+  center targeting `v4.6.4`; 4.6.3/4.6.2/4.6.1 contents remain included.
+  **Dependabot state:** one open low-severity alert (#71,
+  `github.com/redis/go-redis/v9` in
+  `subprojects/eblocker-environment-simulator/go.mod`; `main` already pins
+  `v9.7.3`, GitHub rescan/auto-close pending, not dismissed), 27 dismissed
+  `not_used` legacy alerts and five of the six PR #37-fixed alerts
+  auto-closed as `fixed`; Dependabot PRs #39 and #40 remain open and are not
+  part of 4.6.4. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.4/{prep,legacy-deps,release-apt}/REPORT.md`.
+* **Historical release:** `v4.6.3` was published on GitHub as latest, not
   draft/prerelease, on 2026-12-24T05:10:46Z: annotated tag object
   `52c7404f86a3115a9bf8ba8935381ab445b5c740` dereferencing to commit
   `1631feed02668114c978ae0c7b1d4a39ec864368` (`Merge branch 'release/4.6.3'
-  into main`; `main` at `1631feed`); GitHub Release ID `495652027`; **42
-  assets** = 41 `.deb` files + `SHA256SUMS` (4,684 B, SHA-256
-  `72e35abccce1a7a082269f872460d8a2249ca33feaeaf6601a1888e5ebfb8efa`;
-  `sha256sum -c` 41/41 OK; 42 assets total 245,848,876 B). Release notes
-  (`eBlockerOS 4.6.3 – Shedowe Edition`, Full Changelog `v4.6.2...v4.6.3`,
-  link `v4.6.3`) were set on the existing release without changing assets.
-  The `Release packages` workflow run `51513654821` is
-  `completed/success` through all jobs including Publish; it transfers build
-  legs via GitHub Actions artifacts (7-day retention). Final app build
-  `4.6.3.20261224050112` for `eblocker-baseconfig`,
-  `eblocker-certificate-validator`, `eblocker-icapserver`, `eblocker-ui`;
-  `eblocker-lists 3.1.0~daily+20261224050524`; `eblocker-coredns 0.9-8`
-  (amd64+arm64 rebuilt by the workflow; CoreDNS 1.15.0 / Go 1.27.5);
-  `eblocker-network-tools 2.4.5` (amd64+arm64, byte-identical to 4.6.2);
-  `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker2` (amd64+arm64/all,
-  rebuilt at the same version); 29 Debian Bookworm security backports
-  (Unbound `1.26.3-0+deb12u0.eblocker1`, Tor
-  `0.4.9.18-1+deb12u0.eblocker1`, OpenSSH
-  `1:10.6p2-1+deb12u0.eblocker1`; 24/29 byte-identical to 4.6.2, 5/29
-  rebuilt at the same version). Canonical 41-package set:
-  `/var/lib/eblocker-vm/final-release-4.6.3/` (41 `.deb` + `SHA256SUMS`,
-  41/41 OK). Prep/local verification: **2997** Java tests (2916
-  `eblocker-icapserver` incl. 7 skipped + 81
-  `eblocker-certificate-validator`; 0 failures/errors), UI **578** tests in
-  **46** files, typecheck, all five SPAs, CI helpers (6/6, 4/4/5/5, 5/5,
-  8/8, 8/8), APT tests, RPi auto-expand loop test
-  (`/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`). Signed multiarch
-  APT repository synchronized to the 4.6.3 set (`binary-amd64` +
-  `binary-arm64`, 24 stanzas each, 41 pool `.deb` files byte-identical to
-  the release, **614 checks OK**, 0 old 4.6.2 entries, `gpgv` key
-  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL HTTP 200
-  `verify=0`; evidence
-  `/var/lib/eblocker-vm/evidence/4.6.3/release-apt/REPORT.md`).
-  Release `v4.6.2` (tag object `eb025c3d00193e821f44e305eb461ce1dbf1be7e`
-  on commit `18e11ea9`, Release ID `495316843`, 42 assets, `SHA256SUMS`
-  `59e4b9e0…d20288`, manual publication when the Actions budget was
-  exhausted), `v4.6.1` (tag on `c79c898f`, Release ID `495245964`) and
-  older releases are superseded historical records in `CHANGELOG.md` and
-  the dedicated docs/evidence.
+  into main`); GitHub Release ID `495652027`; 42 assets = 41 `.deb` files +
+  `SHA256SUMS` (4,684 B, SHA-256 `72e35abc…b8efa`, 41/41 OK; total
+  245,848,876 B); `Release packages` run `51513654821` success; app build
+  `4.6.3.20261224050112`, lists `3.1.0~daily+20261224050524`, CoreDNS
+  `0.9-8`, network-tools `2.4.5`, Squid/-common `7.8-1+eblocker2`, 29
+  backports; canonical `/var/lib/eblocker-vm/final-release-4.6.3/` (41/41
+  OK); APT sync 41/41 byte-identical, 614 checks OK. Prep/local verification:
+  2997 Java tests, UI 578 tests/46 files. `v4.6.2` (tag object
+  `eb025c3d00193e821f44e305eb461ce1dbf1be7e` on commit `18e11ea9`, Release
+  ID `495316843`, 42 assets, `SHA256SUMS` `59e4b9e0…d20288`), `v4.6.1` (tag
+  on `c79c898f`, Release ID `495245964`) and older releases are superseded
+  historical records in `CHANGELOG.md` and the dedicated docs/evidence.
 * **Project version:** `4.6.4` (application POMs,
   `eblocker-ui/package.json`/`package-lock.json` and `eblocker-lists`
   dependency on `eblocker-icapserver:4.6.4`); the latest tagged release is
-  `v4.6.3`.
+  `v4.6.4`.
 * **Release preparation history:** 4.6.0 assembled the local canonical
   41-package set (12 eBlocker packages including Squid 7.8 amd64/arm64 and
   CoreDNS 1.15.0/Go 1.27.5 plus 29 Debian Bookworm backports) under
@@ -215,87 +225,104 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `4.6.4`, CoreDNS to `0.9-9` and Squid/-common to `7.8-1+eblocker3`,
   adds DE/EN 4.6.4 release notes/splash/message center (link `v4.6.4`) and
   keeps 4.6.3/4.6.2/4.6.1 contents (evidence
-  `/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`).
-* **Packages (final build `4.6.3.20261224050112`):** app packages
+  `/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`); the final release
+  `v4.6.4` followed on merge commit `5cbb403a` (tag object `c1badf71`), with
+  42 assets, APT sync and live/image verification as recorded above.
+* **Packages (final build `4.6.4.20261224160745`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver`, `eblocker-ui` `4.6.3.20261224050112` (`all`;
-  `eblocker-ui` carries 4.6.3 Splash/Release-Notes/Message-Center strings
+  `eblocker-icapserver`, `eblocker-ui` `4.6.4.20261224160745` (`all`;
+  `eblocker-ui` carries 4.6.4 Splash/Release-Notes/Message-Center strings
   and links, the Shedowe Edition/About/Legal/HelpCenter content, toolbar
   badge CSS `var(--eb-accent-hover,#a83c00)`, status-filter/dark-mode/
-  GitHub-CORS UI; `eblocker-icapserver` includes the 4.6.3 release and the
-  retained 4.6.2/4.6.1/4.6.0 features — PR #492 content lists/element
-  hiding/picker, GitHub-CORS dynamic-`import()` fix, HTTPS Shield, ZIP,
-  VirusTotal, Twitch, QUIC/HTTP3-MITM, DNS/ICAP hardening);
-  `eblocker-lists 3.1.0~daily+20261224050524` (`all`);
-  `eblocker-coredns 0.9-8` (amd64/arm64, rebuilt by the 4.6.3 workflow:
-  CoreDNS 1.15.0/Go 1.27.5, binary amd64 `f7eee668…4e54`), pulls Unbound
-  `1.26.3-0+deb12u0.eblocker1`; `eblocker-network-tools 2.4.5`
-  (amd64/arm64, DHCP option 12 host names), `eblocker-squid 7.8-1+eblocker2`
-  (amd64/arm64), `eblocker-squid-common 7.8-1+eblocker2` (`all`); 29
-  backports. `eblocker-crypto` remains local `2.9.8` (71,674 B, 4.6.3
-  canonical build SHA-256
-  `0b35b2bd592ca081db1880c1e482730cc4a47207592bb6886c37cc7c1f8cc462`);
-  canonical 4.6.3 icapserver JAR `eblocker-icapserver_4.6.3.20261224050112_all.jar`
-  **2,882,298 B** SHA-256
-  `45e9b6478d7e2c5f5cf6d2d46e57d7c212c3eaff655f6e7f9ef6fa113f131e10`,
-  `Implementation-Version: 4.6.3`, `Build-Jdk-Spec: 21`.
+  GitHub-CORS UI; `eblocker-icapserver` includes the 4.6.4 release/PR #38
+  units and the retained PR #492 content lists/element hiding/picker,
+  GitHub-CORS dynamic-`import()` fix, HTTPS Shield, ZIP, VirusTotal,
+  Twitch, QUIC/HTTP3-MITM, DNS/ICAP hardening);
+  `eblocker-lists 3.1.0~daily+20261224161043` (`all`);
+  `eblocker-coredns 0.9-9` (amd64/arm64, rebuilt by the 4.6.4 workflow:
+  CoreDNS 1.15.0/Go 1.27.5/go-redis 9.6.3, binary amd64
+  `a42f3e5a…7806`), pulls Unbound `1.26.3-0+deb12u0.eblocker1`;
+  `eblocker-network-tools 2.4.5` (amd64/arm64, DHCP option 12 host names),
+  `eblocker-squid 7.8-1+eblocker3` (amd64/arm64), `eblocker-squid-common
+  7.8-1+eblocker3` (`all`); 29 backports (versions equal to 4.6.3/4.6.2;
+  29/29 byte-identical to 4.6.3, 24/29 to 4.6.2). `eblocker-crypto` remains
+  local `2.9.8` (71,674 B, 4.6.4 canonical build SHA-256
+  `b5effd96394ca66d265b5a9fe6209478924b6e4f91087a035fc2394f8d30a0f9`);
+  canonical 4.6.4 icapserver JAR
+  `eblocker-icapserver_4.6.4.20261224160745_all.jar` **2,882,297 B**
+  SHA-256
+  `b7ccd049931fff95292cfb50ab17bfdc0c7aeac8205234d5e46ce7abfc254dd0`,
+  `Implementation-Version: 4.6.4`, `Build-Jdk-Spec: 21`.
 * **Images:** final VM
-  `eblocker-vm-4.6.3.20261224050112-amd64.{qcow2,vdi,vmdk}` (9 GiB virtual
-  disk; qcow2 `6e0bcbd7…42bb` 1,342,570,496 B; VDI `166e5882…201b`
-  3,145,765,376 B; VMDK `70a306f9…33e6` 1,308,200,448 B; standalone,
-  `qemu-img check` OK; `/var/lib/eblocker-vm/images/SHA256SUMS` 9 lines =
-  4.6.3 + retained 4.6.2 + retained 4.6.0, 9/9 OK;
-  `artifacts/SHA256SUMS` lists 4.6.3 VM + RPi). Fresh-overlay verification
-  **PASS, 694/694 checks, 0 FAIL** on final build `4.6.3.20261224050112`:
-  firstboot 21/21 pre + 20/20 post, guest-state 132/132 pre + 138/138
-  post/final, **408 packages**, kernel `6.1.0-59-cloud-amd64`, 0 failed
-  units, 0 OOM, `unbound-resolvconf` masked/inactive, lists
-  `20261224050524`, services incl. **eblocker-quic-proxy**, Squid 7.8
-  `7.8-1+eblocker2` active `acl ipv4clients src ipv4` (0 warnings) and UDP
-  `:3140`, CoreDNS 0.9-8 (1.15.0/go1.27.5), OpenSSH client/common
-  `1:10.6p2-1+deb12u0.eblocker1` and no `sshd`; UI 4.6.3
+  `eblocker-vm-4.6.4.20261224160745-amd64.{qcow2,vdi,vmdk}` (9 GiB virtual
+  disk; qcow2 `dcb7f348…65aa` 1,427,724,800 B; VDI `d92069b6…fc00`
+  3,405,812,224 B; VMDK `ec8e9087…54d1` 1,391,690,240 B; standalone,
+  `qemu-img check` OK; `/var/lib/eblocker-vm/images/SHA256SUMS` 12 lines =
+  4.6.4 + retained 4.6.3 + retained 4.6.2 + retained 4.6.0, 12/12 OK;
+  `artifacts/SHA256SUMS` lists 4.6.4 VM + RPi). Fresh-overlay verification
+  **PASS, 765/765 checks, 0 FAIL** (Run 2 canonical) on final build
+  `4.6.4.20261224160745`: firstboot 21/21 pre + 20/20 post, guest-state
+  140/140 pre + 143/143 post/final, **408 packages**, kernel
+  `6.1.0-59-cloud-amd64`, 0 failed units, 0 OOM, `unbound-resolvconf`
+  masked/inactive, lists `20261224161043`, services incl.
+  **eblocker-quic-proxy** + **eblocker-quic-proxy.path**, Squid 7.8
+  `7.8-1+eblocker3` active `acl ipv4clients src ipv4` (0 warnings) and UDP
+  `:3140`, CoreDNS 0.9-9 (1.15.0/go1.27.5/go-redis 9.6.3), OpenSSH
+  client/common `1:10.6p2-1+deb12u0.eblocker1` and no `sshd`; UI 4.6.4
   Shedowe/About/Legal/HelpCenter (14/14), badge contrast **6.34:1**,
-  Splash/Message-Center, navigation 42/42, Update UI, HTTPS Shield/system
-  suite 46/46, API smoke 23/23, real reboot/persistence and cleanup;
-  evidence `/var/lib/eblocker-vm/evidence/4.6.3/vm-image-final/REPORT.md`.
-  Build note: attempts 1/2 failed in the test harness (transient SSH
-  keepalive drop, host `/tmp` full during VDI conversion); attempt 3
-  succeeded with a temporary external `tools/vm/build-vm-image.sh` copy
-  (repo unchanged, patch
-  `/var/lib/eblocker-vm/evidence/4.6.3/vm-image-final/build/vm-build-script-4.6.3-temp.patch`).
-  Before SSL/CA creation `eblocker-quic-proxy` had 62 restarts/63 Missing-CA
-  journal lines (0 failed units); after `ssl-enable` + clean restart
-  `NRestarts=0`/UDP `:3140`, and 0 Missing-CA/0 boot-race lines after the
-  real reboot. RPi artifacts: current
-  `eblocker-rpi-4.6.3.20261224050112-arm64.img.xz` 1,068,421,852 B (1,018.9
+  Splash/Message-Center, navigation 42/42, Update UI, system suite 47/47,
+  hardening 15/15 pre + 17/17 post/final, UI 61/61 pre + 63/63 post, real
+  reboot/persistence and cleanup; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/REPORT.md`. Build
+  used the **unchanged repository script** (no temporary copy/patch; PR #38
+  fixes included); only `images/SHA256SUMS` needed a manual post-build
+  retention merge (9 retained + 3 new lines, 12/12 OK). Run 1 hit a slow
+  Certvalidator first-start `wait-for-certvalidator` 60 s timeout with
+  automatic systemd restart (`NRestarts=1`, active, post-reboot 0; archived
+  under `backup/run1-vm464fin-20261224/`), not a fresh-install deadlock; Run 2
+  was clean (`NRestarts=0`). Before SSL/CA creation `eblocker-quic-proxy`
+  is inactive/condition-skipped (0 restarts, 0 missing-CA lines, no UDP
+  listener); after `ssl-enable` the path unit starts it automatically in
+  0.32 s. RPi artifacts: current
+  `eblocker-rpi-4.6.4.20261224160745-arm64.img.xz` 1,067,259,988 B (1,017.8
   MiB compressed; raw 7,054,819,328 B / 6,728.0 MiB, raw SHA-256
-  `5f9b1fea…1d12`) SHA-256 `f337e58b…d8a3a`; offline/chroot **465 OK/0
+  `ff822708…790d`) SHA-256 `b025528d…6617`; offline/chroot **500 OK/0
   FAIL**; auto-expand installed/enabled in the fresh image and the
-  mounted-image loop test passed (`ALL CHECKS PASSED`); Pi 4 live **250/250**
-  (5 upgrades, 2 reboots, 10 core services, badge 6.34:1, status filter
-  19/19, dark mode 14/14, branding/help 14/14, GitHub-CORS 42 initial +
-  14 dynamic chunks 0 errors, baseline 12/14/8/14/19/7,
+  mounted-image loop test passed (`ALL CHECKS PASSED`); Pi 4 live **258/258**
+  + E2E 20/1/0 (9 upgrades = eight eBlocker packages + `libc-ares2`, 2
+  reboots, 10 core services, QUIC Path-Watcher active/UDP `:3140`, badge
+  6.34:1, status filter 19/19, dark mode 14/14, branding/help 14/14, CoreDNS
+  14/14, Secure DNS 6/6, port 853/ICAP 6/6, filter 17/17, Backup v7 9/9, APT
+  6/6, PR #492 17/17, GitHub-CORS curl 8/8 + browser 6/6; baseline
+  **13/15/8/14/19/7** incl. real device Shedowe-WLP/User 169, normalized
+  hash before==after
+  `80906abc22daf0028129fd0786c122e887147e640ded366d7e69f4fc29aa5e73`,
   `STANDARD/true/STANDARD`, S26 `sslEnabled=false`, Ugreen sole
   `sslEnabled=true`; kernel `6.18.70-v8+` and root 235G unchanged; test
-  device/user removed). RPi retention: 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0
-  (`rpi/SHA256SUMS` 5 lines, 5/5 OK); VM retention: 4.6.3 + 4.6.2 + 4.6.0 +
-  legacy 4.2.0 (`images/SHA256SUMS` 9 lines covering 4.6.3/4.6.2/4.6.0; the
-  4.5.2 VM images were removed after 4.6.0). **Open RPi point:** the 4.6.3
-  image keeps the standard kernel `6.12.25+rpt-rpi-v8`/`-2712`;
-  `dist-upgrade` stays disabled (`EBLOCKER_RPI_APT_UPGRADE=none`, 210
-  pending base updates: 19 kernel/Raspi, 0 eBlocker, 1 `ssh` metapackage);
-  the unchanged repo build script's OpenSSH 10.6 `sshd -T` Mixed-Case check
-  required a temporary external copy with four `grep -qx`→`grep -qix`
-  changes (repo clean; patch in `evidence/4.6.3/rpi-image-final/logs/`).
-  The 4.6.3 RPi image file was verified offline/chroot, not booted on
-  hardware. Context folder holds 4.6.3 VM qcow2, 4.2.0 VM qcow2, 4.6.3 RPi
-  image, 4.2.0 RPi image and a matching 4-line `SHA256SUMS` (`sha256sum -c`
-  4/4 OK); superseded 4.5.2 context copies removed; `Corefile`,
-  `eblocker-monorepo/`, `status` and `trufflehog.*` left untouched. The
-  4.6.2/4.6.0 VM and RPi images and the RPi 4.5.2 image remain only under
-  `/var/lib/eblocker-vm/images/` / `images/rpi/` (not in the context
-  folder).
-* **Historical image/verification notes:** 4.6.2 final images
+  device/user removed). RPi retention: 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2
+  + 4.2.0 (`rpi/SHA256SUMS` 6 lines, 6/6 OK); VM retention: 4.6.4 + 4.6.3 +
+  4.6.2 + 4.6.0 + legacy 4.2.0 (`images/SHA256SUMS` 12 lines covering
+  4.6.4/4.6.3/4.6.2/4.6.0; 4.5.2 VM images removed after 4.6.0). **Open RPi
+  point:** the 4.6.4 image keeps the standard kernel
+  `6.12.25+rpt-rpi-v8`/`-2712`; `dist-upgrade` stays disabled
+  (`EBLOCKER_RPI_APT_UPGRADE=none`, 210 pending base updates: 19
+  kernel/Raspi, 0 eBlocker, 1 `ssh` metapackage); the 4.6.4 image was built
+  with the unchanged repo script (OpenSSH-10.6 `grep -qix` fix and QUIC
+  path-unit checks included, no temporary copy/patch) and was verified
+  offline/chroot, not booted on hardware. Context folder holds 4.6.4 VM
+  qcow2, 4.2.0 VM qcow2, 4.6.4 RPi image, 4.2.0 RPi image and a matching
+  4-line `SHA256SUMS` (`sha256sum -c` 4/4 OK); superseded 4.6.3 context
+  copies removed; `Corefile`, `eblocker-monorepo/`, `status` and
+  `trufflehog.*` left untouched. The 4.6.3/4.6.2/4.6.0 VM and RPi images and
+  the RPi 4.5.2 image remain only under `/var/lib/eblocker-vm/images/` /
+  `images/rpi/` (not in the context folder).
+* **Historical image/verification notes:** 4.6.3 final images
+  (`4.6.3.20261224050112`, qcow2 `6e0bcbd7…42bb` 1,342,570,496 B, VDI
+  `166e5882…201b`, VMDK `70a306f9…33e6`; fresh-overlay PASS 694/694, built
+  with temporary external script patch) and RPi 4.6.3
+  (`eblocker-rpi-4.6.3.20261224050112-arm64.img.xz`, 1,068,421,852 B,
+  `f337e58b…d8a3a`, offline/chroot **465/0 PASS**, auto-expand loop PASS,
+  Pi live **250/250**) are retained. 4.6.2 final images
   (`4.6.2.20261223222240`, qcow2 `d3544087…8e53`, VDI `14078abf…092e`,
   VMDK `888abdf9…c6d5`; fresh-overlay PASS) and RPi 4.6.2
   (`eblocker-rpi-4.6.2.20261223222240-arm64.img.xz`, 1,081,919,736 B,
@@ -311,7 +338,8 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `0b2db212…1ed982`) and legacy 4.2.0 VM/RPi artifacts are retained;
   4.6.1 (VM 106 **50/50**, Pi **222/222**) had no separate image files.
 * **Included fixes/features (4.6.4, 4.6.3 and retained 4.6.2/4.6.1/4.6.0/4.5.x):**
-  4.6.4 PR #38 build-script hardening/start races (VM/RPi harness fixes,
+  4.6.4 release merge `5cbb403a` / tag `v4.6.4` `c1badf71`, PR #38
+  build-script hardening/start races (VM/RPi harness fixes,
   QUIC proxy `ConditionPathExists` + `eblocker-quic-proxy.path`
   `PathChanged`, Squid `--no-start`/keystore guard/minimal placeholder
   config, OpenSSH 10.6 `grep -qix` RPi checks; `9010a32d`/`bb6b0dfe`,
@@ -334,33 +362,41 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 * **Proxmox VM 106:** `eblocker-vm` on `intern1`, `10.0.17.90/24`, gw
   `10.0.17.254`; HTTPS/SSL enabled; APT `https://10.0.17.138/eblocker`;
   automatic updates 02:30–04:30; GitHub release sync cron every 15 minutes
-  on the APT host. VM 106 was updated and verified separately for 4.6.3 with
-  **41/41 checks PASS, 0 FAIL** (5-package update, explicit reboot 26.2 s,
-  0 failed units, 0 boot-race lines, badge 6.34:1, branding/help 14/14,
+  on the APT host. VM 106 was updated and verified separately for 4.6.4 with
+  **43/43 checks PASS, 0 FAIL** (9-package update = eight eBlocker packages
+  + `libc-ares2`, explicit reboot 25.3 s, 0 failed units, 0 boot-race lines,
+  QUIC Missing-CA/PathChanged **18/18**, badge 6.34:1, branding/help 14/14,
   status filter 19/19, dark mode 14/14, GitHub-CORS 20/20 + browser 56/56,
   PR #492 16/16 + 12/12, regressions, cleanup `OFF/false/OFF`, baseline 15
   devices/17 users/8 profiles/19 blockers/14 filterlists/7 patterns;
-  evidence `/var/lib/eblocker-vm/evidence/4.6.3/vm106-final/REPORT.md`).
-  Historical VM 106 runs: 4.6.2 39/39, 4.6.1 50/50, 4.6.0 48/48, 4.5.2
-  47/48 (1 FAIL GitHub dynamic imports, fixed in 4.6.0), 4.5.1 55/55, 4.5.0
-  55/55, 4.4.1 60/60, 4.4.0 55/55. Pi 4 live evidence for 4.6.3 is under
-  `/var/lib/eblocker-vm/evidence/4.6.3/rpi-final/REPORT.md`; RPi image
-  evidence under `.../4.6.3/rpi-image-final/REPORT.md`.
-* **Open follow-ups:** 4.6.4 prep resolves the CoreDNS `0.9-8` → `0.9-9`
-  bump, the Squid `7.8-1+eblocker3` fresh-install guard bump and the RPi
-  OpenSSH 10.6 `sshd -T` case fix; remaining points: runtime validation of
-  the PR #38 QUIC/Squid start behavior on the next freshly built VM/RPi
-  image, RPi kernel/base-OS update and hardware boot of a 4.6.4 RPi image,
-  optional `ant-launcher` 1.8.2 → 1.10.11 alignment in `netty-icap`,
-  GitHub rescan/auto-close of the 6 active Dependabot alerts fixed by PR #37,
-  trademark/legal review (operator point), splash outro still contains the
-  historical upstream donation link (About/Legal/Sidebar/HelpCenter are
-  donation-free). See
-  `/var/lib/eblocker-vm/evidence/pr-triage/REPORT.md` for the post-release
-  dependency merges on `main` (#15–#23, #25, #27, #28, #34, #35;
-  #24/#26/#32/#33 closed as superseded; Verify run `51523964155` Attempt 2
-  success on final `main` `5d2ff80d`; these merges plus PR #37 and PR #38
-  are included in the 4.6.4 preparation, base `main` `01ed8610`).
+  evidence `/var/lib/eblocker-vm/evidence/4.6.4/vm106-final/REPORT.md`).
+  Historical VM 106 runs: 4.6.3 41/41, 4.6.2 39/39, 4.6.1 50/50, 4.6.0
+  48/48, 4.5.2 47/48 (1 FAIL GitHub dynamic imports, fixed in 4.6.0), 4.5.1
+  55/55, 4.5.0 55/55, 4.4.1 60/60, 4.4.0 55/55. Pi 4 live evidence for 4.6.4
+  is under `/var/lib/eblocker-vm/evidence/4.6.4/rpi-final/REPORT.md`
+  (**258/258** + E2E 20/1/0; 4.6.3 historical **250/250**); RPi image
+  evidence under `.../4.6.4/rpi-image-final/REPORT.md` (500/0) and
+  historical `.../4.6.3/rpi-image-final/REPORT.md` (465/0).
+* **Open follow-ups:** 4.6.4 resolves the CoreDNS `0.9-8` → `0.9-9` bump,
+  the Squid `7.8-1+eblocker3` fresh-install guard bump, the RPi OpenSSH 10.6
+  `sshd -T` case fix and validation of the PR #38 QUIC/Squid start behavior
+  on the final VM/RPi images. Remaining points: RPi kernel/base-OS
+  `dist-upgrade` remains a manual follow-up (`6.12.25` standard kernel
+  kept; 210 pending base upgrades: 19 kernel/Raspi, 0 eBlocker, 1 `ssh`
+  metapackage) and no hardware boot of the 4.6.4 RPi image file; Squid
+  template expansion intentionally stays in `icapserver`/`squid_reconfigure`;
+  IPv6 end-to-end testing remains external; GitHub rescan of one remaining
+  low Dependabot alert (#71 environment-simulator go-redis; `main` already
+  pins 9.7.3; not dismissed; five of six PR #37-fixed alerts auto-closed and
+  27 legacy alerts dismissed); Dependabot PRs #39/#40 remain open and are
+  not part of 4.6.4; trademark/legal review (operator point); splash outro
+  still contains the historical upstream donation link (About/Legal/Sidebar/
+  HelpCenter are donation-free). See
+  `/var/lib/eblocker-vm/evidence/pr-triage/REPORT.md` for the historical
+  post-release dependency merges on `main` (#15–#23, #25, #27, #28, #34,
+  #35; #24/#26/#32/#33 closed as superseded; Verify run `51523964155`
+  Attempt 2 success on final `main` `5d2ff80d`; these merges plus PR #37 and
+  PR #38 are included in 4.6.4, release merge `5cbb403a`).
 
 ## Reproducing
 
@@ -387,19 +423,20 @@ sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-syn
 
 # 6) build the VM image (requires root, KVM, running eblocker-apt-server)
 #    note: build-vm-image.sh derives its version guard from the project
-#    version (^4\.6\.4\.[0-9]{14}$); the 4.6.3 image build needed a temporary
-#    external copy, but the harness fixes (SSH/cloud-init timeouts, TMPDIR,
+#    version (^4\.6\.4\.[0-9]{14}$); the final 4.6.4 VM image used the
+#    unchanged repository script via PR #38 (SSH/cloud-init timeouts, TMPDIR,
 #    OpenSSH dist-upgrade, policy-rc.d/squid install race, CA-conditioned
-#    QUIC check) are now in the repository script via PR #38 (see
-#    docs/VM_IMAGE.md); no 4.6.4 image was built by the prep step
-EBLOCKER_EXPECTED_VERSION=4.6.4.<timestamp> TMPDIR=/var/lib/eblocker-vm/tmp \
+#    QUIC check; see docs/VM_IMAGE.md). After the build, restore retained
+#    SHA256SUMS lines + append the new lines if needed (script writes only
+#    the new lines).
+EBLOCKER_EXPECTED_VERSION=4.6.4.20261224160745 TMPDIR=/var/lib/eblocker-vm/tmp \
   EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh
 
 # 7) build the Raspberry Pi ARM64 image (requires root, qemu-aarch64 binfmt,
 #    arm64-native packages and the multiarch APT index; see docs/RASPBERRY_PI_IMAGE.md)
 sudo tools/rpi/build-rpi-image.sh --check
-sudo EBLOCKER_EXPECTED_VERSION=4.6.4.<timestamp> \
+sudo EBLOCKER_EXPECTED_VERSION=4.6.4.20261224160745 \
   EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.4/rpi-image-final/rpi \
   tools/rpi/build-rpi-image.sh
 

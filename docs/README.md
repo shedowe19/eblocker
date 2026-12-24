@@ -16,10 +16,13 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.4 release
-  entry (PR #38 build-script hardening and QUIC/Squid first-start races, PR
-  #37 legacy cleanup, CoreDNS package bump to 0.9-9 and Squid to
-  7.8-1+eblocker3 with the dependency updates since 4.6.3), the 4.6.3 release
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the finalized 4.6.4
+  release entry: tag `v4.6.4`/GitHub Release `496343035` (42 assets), APT
+  sync/verification, VM 106 **43/43**, Pi 4 **258/258** + E2E 20/1/0, final
+  VM/RPi images and retention/context records, plus the release contents
+  (PR #38 build-script hardening and QUIC/Squid first-start races, PR #37
+  legacy cleanup, CoreDNS 0.9-9, Squid 7.8-1+eblocker3, dependency updates
+  since 4.6.3 and Dependabot state), the 4.6.3 release
   entry (toolbar edition badge contrast fix to WCAG AA/6.34:1, Raspberry Pi
   first-boot root-partition auto-expand with unchanged standard kernel), the
   4.6.2 release entry (Shedowe Edition branding with independence/trademark
@@ -157,6 +160,9 @@ depending on external repositories or concurrent work are marked
   prerequisites, risks, exit criteria.
 * [GLOSSARY.md](GLOSSARY.md) — English/German domain glossary mapped to
   code identifiers.
+* [LEGACY.md](LEGACY.md) — legacy/archived source snapshots (RestExpress,
+  Ruby components and other unbuilt subprojects), Dependabot scope and
+  rationale for the 4.6.4 cleanup.
 * [ECOSYSTEM.md](ECOSYSTEM.md) — overview of the 26 repositories in the
   eblocker GitHub organization, versions/pinning drift, legacy/archive
   candidates.

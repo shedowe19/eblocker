@@ -1,8 +1,8 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-24 (updated: 4.6.4 release preparation; 4.6.3 release
-published via Actions artifacts; post-release dependency, legacy and
-hardening merges on `main`). The eBlocker monorepo
+Date: 2026-12-24 (updated: 4.6.4 release published via Actions artifacts;
+4.6.3 release and preparation historical; post-release dependency, legacy
+and hardening merges on `main`). The eBlocker monorepo
 is hosted as a public GitHub repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
@@ -234,7 +234,74 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### Validated Actions-artifact release (4.6.3, 2026-12-24)
+#### Validated Actions-artifact release (4.6.4, 2026-12-24)
+
+Release `v4.6.4` (annotated tag object
+`c1badf71a7c58129cc1c4e9b16db003fd16e8d04` dereferencing to commit
+`5cbb403aab61b44d3ce02fd26c7995643e10e49e`, the `release/4.6.4` merge into
+`main`; GitHub Release ID `496343035`, published latest on
+2026-12-24T16:18:40Z, not draft/prerelease, 42 assets) was built and
+published end-to-end by the Actions-artifact `Release packages` workflow:
+
+* **Release run `51621167443`** (`Release packages`, tag `v4.6.4`; URL
+  https://github.com/shedowe19/eblocker/actions/runs/51621167443) is
+  `completed/success` (2026-12-24T16:06:07Z–16:18:45Z) through all jobs and
+  steps, including `Build app and lists packages`, `Build eblocker-coredns
+  (amd64 + arm64)`, the native `amd64`/`arm64` network-tools/squid jobs,
+  both Debian 12 security backports jobs and `Publish release assets`. The
+  build legs uploaded their packages as short-lived Actions artifacts
+  (`app-lists`, `coredns`, `native-amd64`, `native-arm64`, `backports-amd64`,
+  `backports-arm64`; 7-day retention); `publish` downloaded, validated
+  exactly **41 `.deb`** (7 `all`, 17 `amd64`, 17 `arm64`) and published the
+  release with `SHA256SUMS` (4,684 B, SHA-256
+  `ce57a8f2cb4e7087c08e0aa45e04b3de7439c78bf60d254c4df5a01b51b7811f`;
+  `sha256sum -c` 41/41 OK; 42 assets total 245,944,280 B). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.4/release-apt/REPORT.md`.
+* **Release content:** app/UI/baseconfig/certificate-validator
+  `4.6.4.20261224160745`, lists `3.1.0~daily+20261224161043` (GitHub hosts
+  `3.1.0.daily+...` due to `~` normalization; canonicalized in
+  `final-release-4.6.4/`), CoreDNS `0.9-9` amd64/arm64 rebuilt by the
+  workflow (CoreDNS 1.15.0/Go 1.27.5/go-redis 9.6.3), network-tools `2.4.5`
+  amd64/arm64, Squid/Squid-common `7.8-1+eblocker3`, 29 backports (Unbound
+  1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2; versions equal to 4.6.3/4.6.2, 29/29
+  byte-identical to 4.6.3, 24/29 byte-identical to 4.6.2). Release notes
+  were set (`eBlockerOS 4.6.4 – Shedowe Edition`, Full Changelog
+  `v4.6.3...v4.6.4`, link `v4.6.4`) with `gh release edit`; asset
+  count/IDs/sizes/digests remained unchanged (body 2,558 B equals
+  `release-notes.md`). Canonical package set
+  `/var/lib/eblocker-vm/final-release-4.6.4/` (41 `.deb` + `SHA256SUMS`,
+  41/41 OK). APT sync of `v4.6.4`: 41/41 `.deb` byte-identical between
+  release, canonical set, source and pool; 24 stanzas per architecture,
+  **553 checks OK**, 0 old 4.6.3 entries, `gpgv` key
+  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL HTTP 200
+  `verify=0`; details in [APT_SERVER.md](APT_SERVER.md) and
+  `/var/lib/eblocker-vm/evidence/4.6.4/release-apt/REPORT.md`.
+* **Prep/local verification:** 2998 Java tests (2917 icapserver incl. 7
+  skipped + 81 certificate-validator; 0 failures), UI 578 tests in 46 files,
+  typecheck, all five SPAs, CI helper tests (release assets 6/6, CoreDNS
+  4/4/5/5, Squid 6/6, QUIC unit 5/5, summarize 8/8, unittest 8/8), APT
+  tests, Go tests, `tests/rpi/test-expand-root.sh` and `git diff --check`
+  (`/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`). Legacy cleanup
+  evidence `/var/lib/eblocker-vm/evidence/4.6.4/legacy-deps/REPORT.md`;
+  hardening evidence `/var/lib/eblocker-vm/evidence/4.6.4/hardening/REPORT.md`.
+  VM 106 live **43/43 PASS**, Pi 4 live **258/258 PASS** + E2E 20/1/0, RPi
+  image **500 OK/0 FAIL**, VM image **765/765 PASS**
+  (`evidence/4.6.4/{vm106-final,rpi-final,rpi-image-final,vm-image-final}/REPORT.md`).
+* **Post-release state and open points:** GitHub Dependabot API reports one
+  open low-severity alert (#71, `github.com/redis/go-redis/v9` in
+  `subprojects/eblocker-environment-simulator/go.mod`; `main` already pins
+  v9.7.3, GitHub rescan/auto-close pending, not dismissed), 27 dismissed
+  `not_used` legacy alerts and five of the six PR #37-fixed alerts
+  auto-closed as `fixed`; Dependabot PRs #39 (npm minor/patch group) and #40
+  (`maven-source-plugin` 3.4.0 → 3.5.0) remain open and are not part of
+  4.6.4. Open follow-ups: RPi standard-kernel/base-OS `dist-upgrade` remains
+  manual (`6.12.25` standard kernel kept), Squid template expansion stays in
+  `icapserver`/`squid_reconfigure`, IPv6 end-to-end testing remains external,
+  trademark/legal review remains an operator point, and the historical
+  splash-outro donation link remains. Docs/artifacts/context evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.4/docs-final/REPORT.md`.
+
+#### Validated Actions-artifact release (4.6.3, 2026-12-24, historical)
 
 Release `v4.6.3` (annotated tag object
 `52c7404f86a3115a9bf8ba8935381ab445b5c740` dereferencing to commit
@@ -300,10 +367,10 @@ by the Actions-artifact `Release packages` workflow:
   with the Squid `7.8-1+eblocker3` package bump for the fresh-install start
   guard from PR #38.
 
-#### 4.6.4 release preparation (not released)
+#### 4.6.4 release preparation (historical; release above)
 
 The `release/4.6.4` preparation (base `main` `01ed8610`, merge of PR #38;
-includes PR #37 `b611b1f7` and PR #38 `9010a32d`/`bb6b0dfe`) bumps the app
+includes PR #37 `b611b1f7` and PR #38 `9010a32d`/`bb6b0dfe`) bumped the app
 version to `4.6.4`, `eblocker-coredns` to `0.9-9` (go-redis 9.6.3;
 CoreDNS 1.15.0 / Go 1.27.5) and `eblocker-squid`/`eblocker-squid-common` to
 `7.8-1+eblocker3` (fresh-install start guard; 4.6.1 `wait-for-certvalidator`
@@ -312,9 +379,9 @@ the post-release dependency updates and the PR #37/#38 changes. The
 `release.yml` build legs read the CoreDNS and Squid package versions
 dynamically from the Debian changelogs and `verify-release-assets.sh`
 enforces the CoreDNS changelog version; CI/local fixtures and the VM/RPi
-build defaults are updated for `0.9-9`/`7.8-1+eblocker3`. No workflow run,
-tag, GitHub release, package build, APT sync or VM106/Pi change was
-performed by the preparation; evidence
+build defaults are updated for `0.9-9`/`7.8-1+eblocker3`. That prep step did
+not run a workflow, tag/release, package build, APT sync or change
+VM106/Pi; the final release ran above. Evidence
 `/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`.
 
 #### Validated Actions-artifact dry run (4.6.2, 2026-12-24)

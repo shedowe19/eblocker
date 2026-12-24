@@ -126,45 +126,44 @@ key must never be placed in the repository, documentation, logs, or chat output.
 
 ### Package set and APT version metadata
 
-The current snapshot is release `v4.6.3` with **41 packages**: 12 eBlocker
+The current snapshot is release `v4.6.4` with **41 packages**: 12 eBlocker
 packages (app/UI/baseconfig/certificate-validator
-`4.6.3.20261224050112`, lists `3.1.0~daily+20261224050524`, CoreDNS
-`0.9-8` amd64/arm64, network-tools `2.4.5` amd64/arm64, Squid/-common
-`7.8-1+eblocker2` amd64/arm64/all) plus 29 Debian Bookworm security
+`4.6.4.20261224160745`, lists `3.1.0~daily+20261224161043`, CoreDNS
+`0.9-9` amd64/arm64, network-tools `2.4.5` amd64/arm64, Squid/-common
+`7.8-1+eblocker3` amd64/arm64/all) plus 29 Debian Bookworm security
 backports (Unbound `1.26.3-0+deb12u0.eblocker1`, Tor
 `0.4.9.18-1+deb12u0.eblocker1`, OpenSSH `1:10.6p2-1+deb12u0.eblocker1`).
 The source directory `/var/lib/eblocker-vm/debs` matches
-`/var/lib/eblocker-vm/final-release-4.6.3/SHA256SUMS` (41/41 OK; release
-asset `SHA256SUMS` SHA-256 `72e35a…b8efa`; source manifest `7105759f…` with
+`/var/lib/eblocker-vm/final-release-4.6.4/SHA256SUMS` (41/41 OK; release
+asset `SHA256SUMS` SHA-256 `ce57a8f2…811f`; source manifest `2c3d2a70…` with
 identical entries in a different line order). Complete per-package
 sizes/hashes are in
-`/var/lib/eblocker-vm/evidence/4.6.3/release-apt/package-table.md`; the 12
+`/var/lib/eblocker-vm/evidence/4.6.4/release-apt/package-table.md`; the 12
 eBlocker packages in the current index are:
 
 | Package | APT version | Architecture | Size (bytes) | SHA-256 (matches `SHA256SUMS`) |
 | --- | --- | --- | ---: | --- |
-| `eblocker-baseconfig` | `4.6.3.20261224050112` | `all` | 11,408 | `216a35d6b7e257debf1a53c7163de3bce1980c2abd369622162638acfa8dcb02` |
-| `eblocker-certificate-validator` | `4.6.3.20261224050112` | `all` | 37,589,912 | `8a0f52c1b6ada6a959fa47d4658e689a80b759c80cb99eb34490a48760d8e1d1` |
-| `eblocker-coredns` | `0.9-8` | `amd64` | 7,091,642 | `8b8b6fc0cbaa81d0769e53eccf83f04765106bf9bdb1c582824f37ed3812a9ff` |
-| `eblocker-coredns` | `0.9-8` | `arm64` | 6,220,658 | `dfbf1162990c0ed1f31d045fb996ec56a251c514a142dad498528d4e174bb646` |
-| `eblocker-icapserver` | `4.6.3.20261224050112` | `all` | 84,004,314 | `1b631cb0a8bc83ffe926bd98a91702cde75c35777b99de35b188fdaa117318b9` |
-| `eblocker-lists` | `3.1.0~daily+20261224050524` | `all` | 83,426,782 | `3f3fa2239de5bfd1cca82357c17c117359d6e97b927ae0934587ff3edad179ca` |
+| `eblocker-baseconfig` | `4.6.4.20261224160745` | `all` | 11,406 | `91454001e9d54cc21fdf9285b9cc94c2404b089050684f410ae21c24dca52d0d` |
+| `eblocker-certificate-validator` | `4.6.4.20261224160745` | `all` | 37,589,882 | `fb10c590e0fdffc028344904d5607ffe4fab258f2f7d50f2c2350359fc8a493d` |
+| `eblocker-coredns` | `0.9-9` | `amd64` | 7,092,976 | `dd73282c0914251416b70cb5969cfcfb39131c5be5bc449762b907207b0a7fc6` |
+| `eblocker-coredns` | `0.9-9` | `arm64` | 6,219,444 | `9bd88381c00e8d963af679e79bdca31b924c8c754c62abceefd197eb14c98b91` |
+| `eblocker-icapserver` | `4.6.4.20261224160745` | `all` | 84,055,090 | `d5058b19d0cf910d18fe31d7fa15a5f12830ac206ab7eedba9a3d1a7ded35cc2` |
+| `eblocker-lists` | `3.1.0~daily+20261224161043` | `all` | 83,466,506 | `e229897dd1b1a3844113f1d0ef14dc134b68c4b532e9b33e4d1d7ef052b85104` |
 | `eblocker-network-tools` | `2.4.5` | `amd64` | 17,088 | `2b8dec14404f7c13ce681c6e21664d2949a381d5bcce01783636742d3fad475e` |
 | `eblocker-network-tools` | `2.4.5` | `arm64` | 16,428 | `73eeb2a3211cfd27b983469c9e6dd70b027302c34249249876b3c1c0d846c0dd` |
-| `eblocker-squid` | `7.8-1+eblocker2` | `amd64` | 2,981,472 | `5237739ee3c60db04d319c21fa9c47fbc143cf5b209751b372e52e7c6cd957cc` |
-| `eblocker-squid` | `7.8-1+eblocker2` | `arm64` | 2,663,716 | `01c542988625fdd3a21dc7ddcc275290b56159f85180903a9a4ccaf1fa06c6ba` |
-| `eblocker-squid-common` | `7.8-1+eblocker2` | `all` | 329,460 | `7b0722ef2ea084a856921241ef34756e1a75c098d4e54cf1f5febb47abe2958e` |
-| `eblocker-ui` | `4.6.3.20261224050112` | `all` | 2,853,324 | `8737c02f53c52960d19b9736fafc56d8c5b02917543ce411c9f960a75323cf5a` |
+| `eblocker-squid` | `7.8-1+eblocker3` | `amd64` | 2,979,316 | `20f0defc402497449fe11147323932bd560157a6fddace0b4a25363b7d0d27ed` |
+| `eblocker-squid` | `7.8-1+eblocker3` | `arm64` | 2,665,284 | `b9f7a400d0b4a65eaea845d3126bb4b57abfbb18d1fdb9c91e49b36026a258ba8` |
+| `eblocker-squid-common` | `7.8-1+eblocker3` | `all` | 329,688 | `6fec0249c60ef184a4db23fd5a54c423c1d2f9d0a6bdc46c56d8d9ae86fbc012` |
+| `eblocker-ui` | `4.6.4.20261224160745` | `all` | 2,858,500 | `2834de52d79e2389d83231aa5aefe48601691b74d4cae354f8573beb8fcb7743` |
 
-The 29 backport packages keep the same versions as 4.6.2 (Unbound
+The 29 backport packages keep the same versions as 4.6.3 and 4.6.2 (Unbound
 `1.26.3-0+deb12u0.eblocker1`, Tor `0.4.9.18-1+deb12u0.eblocker1`, OpenSSH
-`1:10.6p2-1+deb12u0.eblocker1`); 24/29 are byte-identical to 4.6.2, 5/29
-(`tor` amd64/arm64, `tor-geoipdb`, `openssh-tests` amd64/arm64) were rebuilt
-by the workflow at the same version. CoreDNS `0.9-8` and Squid
-`7.8-1+eblocker2` were also rebuilt at the same version (new hashes/sizes),
-while network-tools `2.4.5` is byte-identical to 4.6.2. Previous snapshots
-(`v4.6.2`, `v4.6.1`, `v4.6.0`, `v4.5.2`) are superseded and documented in
-the historical release-sync sections below.
+`1:10.6p2-1+deb12u0.eblocker1`); 29/29 are byte-identical to 4.6.3 and
+24/29 are byte-identical to 4.6.2. CoreDNS `0.9-9` (go-redis 9.6.3) and
+Squid `7.8-1+eblocker3` are new builds; network-tools `2.4.5` is
+byte-identical to 4.6.3 and 4.6.2. Previous snapshots (`v4.6.3`, `v4.6.2`,
+`v4.6.1`, `v4.6.0`, `v4.5.2`) are superseded and documented in the historical
+release-sync sections below.
 
 **Build-qualified package version (resolved):** Previously the jdeb control files
 said `Version: 4.1.2` while filenames carried the build timestamp, and `publish.sh`
@@ -172,27 +171,27 @@ had to rewrite `Version` in the `Packages` index. That discrepancy is fixed at t
 packaging source: `eblocker-parent` defines `build.timestamp=${maven.build.timestamp}`,
 all four control templates use `Version: [[version]].[[build.timestamp]]`, and jdeb
 substitutes the same reactor timestamp used in the `.deb` filenames. A clean build now
-produces `dpkg-deb -f <deb> Version` == filename version == `4.6.3.<timestamp>`
-(`4.6.3.20261224050112` for the current build) for all four application packages.
+produces `dpkg-deb -f <deb> Version` == filename version == `4.6.4.<timestamp>`
+(`4.6.4.20261224160745` for the current build) for all four application packages.
 `publish.sh` no longer rewrites versions: it validates every staged `.deb` so control
 `Package`/`Version` match the filename, and fails on mismatch. The
 `eblocker-icapserver` dependency remains `eblocker-certificate-validator (>= 1.10)`,
-which is satisfied by `4.6.3.20261224050112` (`4.6.3... > 1.10`). APT, `dpkg` and
+which is satisfied by `4.6.4.20261224160745` (`4.6.4... > 1.10`). APT, `dpkg` and
 filenames now agree, and installed package versions are build-qualified.
 
 ### Multiarch and ARM64 packages
 
 The repository tooling supports amd64, arm64 and `Architecture: all` packages in
 the same pool and indexes so an arm64 (Raspberry Pi Bookworm) client and an amd64
-client can use the same repository. The current 4.6.3 snapshot has **41 unique
+client can use the same repository. The current 4.6.4 snapshot has **41 unique
 `.deb` files** in the pool and **24 stanzas per architecture index** (7
 `Architecture: all` + 17 arch-specific; `eblocker-baseconfig`,
 `eblocker-certificate-validator`, `eblocker-icapserver`, `eblocker-ui`,
 `eblocker-lists`, `eblocker-squid-common` and `tor-geoipdb` are `all`, while
-`eblocker-coredns 0.9-8`, `eblocker-network-tools 2.4.5`,
-`eblocker-squid 7.8-1+eblocker2` and the arch-specific backports are published
+`eblocker-coredns 0.9-9`, `eblocker-network-tools 2.4.5`,
+`eblocker-squid 7.8-1+eblocker3` and the arch-specific backports are published
 for both `amd64` and `arm64`). For example,
-`eblocker-coredns_0.9-8_amd64.deb` and `eblocker-coredns_0.9-8_arm64.deb`
+`eblocker-coredns_0.9-9_amd64.deb` and `eblocker-coredns_0.9-9_arm64.deb`
 coexist in `pool/main/`.
 
 `publish.sh` defaults to `EBLOCKER_APT_ARCH="amd64 arm64"` and generates
@@ -383,10 +382,10 @@ retained; Raspberry Pi images built from this branch gain first-boot root
 auto-expand with the standard kernel unchanged). No package build, package
 set, APT sync, APT publication or 4.6.3 tag/release was performed by this
 prep step; the release build ran via GitHub Actions (run `51513654821`)
-and was synced into the APT repository (see the current 4.6.3 section
-above). Evidence: `/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`.
+and was synced into the APT repository (see the historical 4.6.3 section
+below). Evidence: `/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`.
 
-For the 4.6.4 release preparation the project version is bumped to
+For the 4.6.4 release preparation the project version was bumped to
 `4.6.4`, `eblocker-coredns` to `0.9-9` (go-redis 9.6.3; CoreDNS 1.15.0 /
 Go 1.27.5) and `eblocker-squid`/`eblocker-squid-common` to
 `7.8-1+eblocker3` (fresh-install start guard; 4.6.1 wait-for-certvalidator
@@ -394,9 +393,9 @@ retained); the release also includes PR #37 legacy cleanup, PR #38 build
 hardening/start races, the dependency updates since 4.6.3 and DE/EN
 release notes/splash/message center linking `v4.6.4`, while 4.6.3
 contents (badge contrast, RPi auto-expand) and 4.6.2/4.6.1 fixes remain
-included. No package build, package set, APT sync, APT publication,
-tag/release or VM106/Pi change was performed by this prep step; the
-current 4.6.3 snapshot above stays unchanged. Evidence:
+included. That prep step did not build packages/APT-sync/tag/release or
+change VM106/Pi; the final release build, APT sync and verification are
+documented in the current 4.6.4 section above. Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`.
 
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
@@ -1125,7 +1124,114 @@ Security properties:
   index with all 9 eBlocker packages installed == candidate (evidence:
   `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`).
 
-## Release v4.6.3 final / GitHub release sync — build 4.6.3.20261224050112 (2026-12-24, current)
+## Release v4.6.4 final / GitHub release sync — build 4.6.4.20261224160745 (2026-12-24, current)
+
+- **GitHub release `v4.6.4`:** annotated tag object
+  `c1badf71a7c58129cc1c4e9b16db003fd16e8d04` dereferences to commit
+  `5cbb403aab61b44d3ce02fd26c7995643e10e49e` (`Merge branch 'release/4.6.4'
+  into main`; `main` at `5cbb403a`); GitHub Release ID `496343035`, title
+  `eBlocker v4.6.4`, published 2026-12-24T16:18:40Z as *latest*, not a
+  draft/prerelease; 42 assets = 41 `.deb` files + `SHA256SUMS` (4,684 B,
+  SHA-256
+  `ce57a8f2cb4e7087c08e0aa45e04b3de7439c78bf60d254c4df5a01b51b7811f`;
+  `sha256sum -c` **41/41 OK**; 42 assets total 245,944,280 B). The release
+  was built/published by the Actions-artifact `Release packages` workflow
+  run `51621167443` (`completed/success`, 2026-12-24T16:06:07Z–16:18:45Z);
+  release notes were set on the existing release
+  (`eBlockerOS 4.6.4 – Shedowe Edition`, Full Changelog
+  `v4.6.3...v4.6.4`, link `v4.6.4`, body 2,558 B) without changing asset
+  count, IDs, sizes or digests. Details:
+  [docs/GITHUB_ACTIONS.md](GITHUB_ACTIONS.md) and
+  `/var/lib/eblocker-vm/evidence/4.6.4/release-apt/REPORT.md`.
+- **Canonical package set:** `/var/lib/eblocker-vm/final-release-4.6.4/`
+  (42 assets: 41 `.deb` + `SHA256SUMS`; 41/41 OK). Packages: app/UI/
+  baseconfig/certificate-validator **`4.6.4.20261224160745`** (`all`);
+  `eblocker-lists 3.1.0~daily+20261224161043` (`all`; GitHub hosts the
+  asset filename as `eblocker-lists_3.1.0.daily+20261224161043_all.deb`
+  because of `~` normalization, bytes/SHA identical); `eblocker-coredns`
+  **`0.9-9`** amd64/arm64 rebuilt by the workflow (CoreDNS 1.15.0 / Go
+  1.27.5 / go-redis 9.6.3); `eblocker-network-tools 2.4.5` amd64/arm64
+  (byte-identical to 4.6.3 and 4.6.2); `eblocker-squid`/
+  `eblocker-squid-common 7.8-1+eblocker3` amd64/arm64/all; 29 Debian
+  Bookworm security backport packages: Unbound
+  `1.26.3-0+deb12u0.eblocker1` (6 pairs), Tor
+  `0.4.9.18-1+deb12u0.eblocker1` (`tor` amd64/arm64, `tor-geoipdb` all) and
+  OpenSSH `1:10.6p2-1+deb12u0.eblocker1` (epoch in control `Version`,
+  omitted in Debian filenames). `41/41` package metadata
+  `Package`/`Version`/`Architecture` match expectations (`package-metadata.tsv`,
+  `package-inspection.log`). All 29 backport versions equal 4.6.3 and 4.6.2;
+  29/29 are byte-identical to 4.6.3 and 24/29 byte-identical to 4.6.2;
+  CoreDNS `0.9-9` and Squid `7.8-1+eblocker3` are newly built; network-tools
+  `2.4.5` is byte-identical to 4.6.3/4.6.2.
+- **APT sync:** `EBLOCKER_GITHUB_RELEASE=v4.6.4 bash
+  tools/apt-server/sync-github-releases.sh` from the clean main checkout on
+  `5cbb403a` (`repo-clean-before-sync.txt`). Attempt 1
+  (16:19:43–16:20:08 UTC) exited 0 with no retries/CDN stalls
+  (`sync complete: release v4.6.4 processed`). Sync state
+  `/var/lib/eblocker-apt/sync/last-sync.json`: `repository=shedowe19/eblocker`,
+  `tag=v4.6.4`, `requested_release=v4.6.4`, schema 2, **42 assets with
+  IDs/SHA-256 identical to GitHub REST**, **41 package entries**,
+  `SHA256SUMS` asset ID `935491928`, hash `ce57a8…`; previous tag `v4.6.3`.
+  Source `/var/lib/eblocker-vm/debs` = 41 `.deb` + `SHA256SUMS`; pool
+  `/var/lib/eblocker-apt/repo/pool/main` = 41 `.deb`; all 41 packages
+  **byte-identical** to source, pool and `final-release-4.6.4`
+  (`DEBS=41 MISMATCHES=0`). Old 4.6.3 app packages, lists
+  `20261224050524`, CoreDNS `0.9-8` and Squid/-common `7.8-1+eblocker2`
+  were replaced/removed (0 old 4.6.3/4.6.2/`0.9-8`/`0.9-7`/`eblocker2`/
+  old-lists entries in source, pool and indexes; pool 41 unique files).
+  Source `SHA256SUMS` (SHA-256
+  `2c3d2a706d8f31a9a7af84e18a146800801fa90d26298d464a411d7e921301e7`)
+  contains the same 41 entries as the release asset in a different line
+  order (`LC_ALL=C` vs runner locale); sorted both are identical and both
+  pass `sha256sum -c` 41/41 OK.
+- **APT metadata (`apt-checks.txt`: 553 Checks OK, 0 Failures):**
+  `InRelease` 2,982 B SHA-256
+  `0944bcb94061daf1ac3c0d005a61c5962ad3b782a9a5475c189df2a7bc38e295`;
+  `Release` 2,100 B
+  `ec16ca3237928de15bd930ce35c9124683a2de6d6ed8668781ea30c82b014fa1`;
+  `Release.gpg` 833 B
+  `b77664507279435924bbafcb67eff811119f5cc936b8c9018fe762abbd5dc11c`;
+  `Date: Thu, 24 Dec 2026 16:20:08 +0000`. `Packages` amd64 25,291 B
+  `c6fa152fa48c96d0e63e9439de075638b8ec0adff4597d711d727d7ab768e34c`;
+  arm64 25,260 B
+  `ed0d57bd3b96bda87783d4ec2f109dce4886226874b2d4c60e6ad329655d90d5`;
+  `Packages.gz` gunzip-consistent (amd64 8,055 B `eaebe4b7…`, arm64 8,029 B
+  `21a6812b…`); MD5/SHA1/SHA256/SHA512 and sizes verified in
+  `InRelease`/`Release`. **24 stanzas per architecture** (7 `all` + 17
+  arch-specific; 41 unique pool `.deb` files in the union); every pool
+  `SHA256`/`Size` matches `Packages` and the manifest; expected versions
+  complete (app `4.6.4.20261224160745`, CoreDNS `0.9-9`, Squid/-common
+  `7.8-1+eblocker3`, lists `3.1.0~daily+20261224161043`, network-tools
+  `2.4.5`, Unbound/Tor/OpenSSH backports with OpenSSH epoch); 0 old 4.6.3/
+  4.6.2 entries. `gpgv` verifies `InRelease` and `Release.gpg`/`Release`
+  (exit 0, key `28196AD226A85F18512B06D26C9CD2931A932182`); `eblocker-apt.gpg`
+  SHA-256
+  `69eb9810f994928662f01e0742385b40b53228c102f59c93ed4e585749d1fcaa`
+  unchanged.
+- **TLS and install simulation:** `https://10.0.17.138/eblocker` (LAN CA)
+  and `https://apt-eblocker.clawsucht.eu/eblocker` (ZeroSSL, SNI/Host
+  resolved to local edge `10.0.17.138`) return HTTP 200, TLS `verify=0` and
+  bytes identical to the local repository for `InRelease`, `Release`,
+  `Packages` amd64/arm64 and `eblocker-apt.gpg`; certificates unchanged
+  (LAN `CN=10.0.17.138`, ZeroSSL `CN=*.clawsucht.eu`). In a disposable
+  `debian:bookworm` (12.15) container with LAN CA/keyring, `apt-get update`
+  exits 0 and `apt-get -s install --no-install-recommends eblocker-baseconfig
+  eblocker-lists openssh-server` exits 0 with `0 upgraded, 234 newly
+  installed, 0 to remove and 0 not upgraded` (empty dpkg status; selected
+  app `4.6.4.20261224160745`, CoreDNS `0.9-9`, Squid/-common
+  `7.8-1+eblocker3`, lists `3.1.0~daily+20261224161043`, network-tools
+  `2.4.5`, Unbound `1.26.3-0+deb12u0.eblocker1`, Tor
+  `0.4.9.18-1+deb12u0.eblocker1`, openssh-server
+  `1:10.6p2-1+deb12u0.eblocker1`); `apt-cache policy` confirmed the eBlocker
+  repo candidate for all 12 checked target packages.
+- **Deviations/notes:** (1) source/release `SHA256SUMS` line order differs
+  (same entries, both 41/41 OK); (2) GitHub `~`→`.` lists filename
+  normalization with canonical `~` in APT/source/manifest; (3) 29/29
+  backports byte-identical to 4.6.3 (24/29 to 4.6.2), CoreDNS/Squid new
+  builds; (4) no secrets/tokens in evidence/logs (`SECRET_MATCHES=0`).
+  Evidence: `/var/lib/eblocker-vm/evidence/4.6.4/release-apt/REPORT.md`.
+
+## Release v4.6.3 final / GitHub release sync — build 4.6.3.20261224050112 (2026-12-24, historical)
 
 - **GitHub release `v4.6.3`:** annotated tag object
   `52c7404f86a3115a9bf8ba8935381ab445b5c740` dereferences to commit
