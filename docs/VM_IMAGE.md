@@ -156,13 +156,22 @@ built yet; the former arm64 Squid 7.8 blocker is resolved (amd64 and arm64
 packages built and verified, 122/122 tests each). No 4.6.0 tag/release or
 VM106/Pi change was performed.
 
-**4.6.2 preparation:** app version `4.6.2` (Shedowe Edition branding,
+**4.6.3 preparation:** app version `4.6.3` (toolbar edition badge contrast
+fix to WCAG AA 6.34:1 plus the 4.6.2 features: Shedowe Edition branding,
 rewritten About/Legal pages without donation links, sidebar donation CTA
 removed and integrated offline help with 4 categories and 15 topics);
 `eblocker-coredns` `0.9-8` and `eblocker-squid`/`eblocker-squid-common`
+`7.8-1+eblocker2` unchanged. No package or 4.6.3 VM image was built by the
+prep step (release build via GitHub Actions), no APT sync/publication and no
+VM106/Pi change was performed.
+
+**4.6.2 preparation (historical):** app version `4.6.2` (Shedowe Edition
+branding, rewritten About/Legal pages without donation links, sidebar donation
+CTA removed and integrated offline help with 4 categories and 15 topics);
+`eblocker-coredns` `0.9-8` and `eblocker-squid`/`eblocker-squid-common`
 `7.8-1+eblocker2` unchanged; canonical local 41-package set under
 `/var/lib/eblocker-vm/final-release-4.6.2/`; no 4.6.2 VM image built and no
-VM106/Pi change performed.
+VM106/Pi change performed by that prep step.
 
 **4.6.1 preparation (historical):** app version `4.6.1`;
 `eblocker-coredns` `0.9-8` and `eblocker-squid`/`eblocker-squid-common`
@@ -202,7 +211,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.2.<timestamp>`, latest verified build: `4.5.2.20261223155000`) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.3.<timestamp>`, latest verified build: `4.5.2.20261223155000`) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |

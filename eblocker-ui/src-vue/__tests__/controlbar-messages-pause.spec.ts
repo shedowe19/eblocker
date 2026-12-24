@@ -277,11 +277,11 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.2');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.2');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.2 – Shedowe Edition: independent fork branding with clear disclaimer, newly written About eBlocker page and Legal notices without donation links (sidebar donation button removed), and integrated offline help with 4 categories and 15 topics directly in the UI; all 4.6.1 fixes and earlier features remain included');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.3');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.3');
+        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.3: fixes the toolbar edition badge contrast to WCAG AA (6.34:1) and adds automatic first-boot expansion of the root partition to the full SD card on new Raspberry Pi images while keeping the standard Linux kernel unchanged; all 4.6.2 features (Shedowe Edition, About/Legal pages without donation links, offline help) and 4.6.1 fixes remain included');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.2');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.3');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -335,7 +335,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.2' },
+                    context: { version: '4.6.3' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -388,7 +388,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.2 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.3 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -398,7 +398,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.2' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.3' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -408,13 +408,13 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.2');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.2 – Shedowe Edition: Branding als unabhängiger Fork mit klarem Unabhängigkeitshinweis, neu geschriebene Über-eBlocker-Seite und rechtliche Hinweise ohne Spendenlinks (Spenden-Button in der Sidebar entfernt) sowie integrierte Offline-Hilfe mit 4 Kategorien und 15 Themen direkt in der UI; alle 4.6.1-Fixes und früheren Funktionen bleiben enthalten');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.2');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.3');
+        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.3: behebt den Kontrast des Editions-Badges in der Toolbar auf WCAG-AA-Niveau (6,34:1) und ergänzt bei neuen Raspberry-Pi-Images die automatische Erweiterung der Root-Partition auf die volle SD-Karte beim ersten Boot, ohne den Standard-Linux-Kernel zu verändern; alle 4.6.2-Inhalte (Shedowe Edition, Über-eBlocker-Seite und Rechtliche Hinweise ohne Spendenlinks, Offline-Hilfe) und 4.6.1-Fixes bleiben enthalten');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.3');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.2 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.3 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -423,8 +423,8 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.2' },
-                    date: '2026-12-23T00:00:00.000Z',
+                    context: { versionMajorMinor: '4-6', version: '4.6.3' },
+                    date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
                 }
@@ -433,9 +433,9 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.2');
-        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.2 – Shedowe Edition: independent fork branding with clear disclaimer, newly written About eBlocker page and Legal notices without donation links (sidebar donation button removed), and integrated offline help with 4 categories and 15 topics directly in the UI; all 4.6.1 fixes and earlier features remain included');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.2');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.3');
+        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.3: fixes the toolbar edition badge contrast to WCAG AA (6.34:1) and adds automatic first-boot expansion of the root partition to the full SD card on new Raspberry Pi images while keeping the standard Linux kernel unchanged; all 4.6.2 features (Shedowe Edition, About/Legal pages without donation links, offline help) and 4.6.1 fixes remain included');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.3');
         expect(row.find('a button').text()).toBe('More...');
     });
 

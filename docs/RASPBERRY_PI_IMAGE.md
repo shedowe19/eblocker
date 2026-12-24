@@ -6,15 +6,31 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.2 preparation (project version bumped, image not yet built):** the build
+**4.6.3 preparation (project version bumped, image not yet built):** the build
 script defaults to `eblocker-coredns 0.9-8` and
 `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker2` and includes the
 exact arm64/all Debian Bookworm backport packages (Unbound 1.26.3, Tor
 0.4.9.18, OpenSSH 10.6p2 only in root-SSH mode) in its temporary local
-repository and final verification. The project version is 4.6.2 (Shedowe
+repository and final verification. The project version is 4.6.3 (toolbar
+edition badge contrast fix to WCAG AA 6.34:1; 4.6.2 features such as
+Shedowe Edition branding, revised About/Legal pages without donation links
+and integrated offline help remain included, as do the 4.6.1 fixes). New
+images built from this branch install and enable the first-boot root
+auto-expand mechanism (see below) while keeping the standard Linux kernel
+unchanged and performing no `dist-upgrade`. No package or 4.6.3 image was
+built by this prep step and no 4.6.3 push/tag/release, APT publication or
+Pi/VM106 change was performed; the release build runs via GitHub Actions.
+
+**4.6.2 preparation (historical, image not yet built at that time):** the
+build script defaulted to `eblocker-coredns 0.9-8` and
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker2` and included the
+exact arm64/all Debian Bookworm backport packages (Unbound 1.26.3, Tor
+0.4.9.18, OpenSSH 10.6p2 only in root-SSH mode) in its temporary local
+repository and final verification. The project version was 4.6.2 (Shedowe
 Edition branding, revised About/Legal pages without donation links and
-integrated offline help); no 4.6.2 image has been built yet and no 4.6.2
-push/tag/release or Pi/VM106 change was performed.
+integrated offline help); a 4.6.2 product image was subsequently built and
+verified without the later auto-expand change (see below). No 4.6.2
+push/tag/release or Pi/VM106 change was performed by that prep step.
 
 **4.6.1 preparation (historical, image not built):** the build script
 defaulted to `eblocker-coredns 0.9-8` and
@@ -194,8 +210,8 @@ removes SSH and locks the root account. If `EBLOCKER_RPI_ROOT_PASSWORD` is set
 generated on each Pi's first boot (see section 5). The image also maps a USB
 Ethernet adapter to `eth0` at boot.
 
-New images built from this branch also install and enable the first-boot root
-auto-expand script/unit described in
+New 4.6.3 images built from this branch also install and enable the first-boot
+root auto-expand script/unit described in
 [Root partition auto-expand on first boot](#root-partition-auto-expand-on-first-boot-new-images).
 The existing `4.6.2` product image was built before that change and does not
 contain it yet.
@@ -215,8 +231,9 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.8-1+eblocker2` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.6.2.<14-digit timestamp>` for new builds; the current final published image
-is `4.5.2.20261223155000`, previous 4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0
+(`4.6.3.<14-digit timestamp>` for new builds; the current final published image
+is `4.5.2.20261223155000`, the existing 4.6.2 product image is
+`4.6.2.20261223222240`, previous 4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0
 builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 `4.4.1.20261222173649`, `4.4.0.20261222054000`, `4.3.2.20261222033311`,
 `4.3.1.20261221225203` and `4.3.0.20261221195124`, the last 4.2.0 build was
@@ -767,11 +784,12 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 ## Root partition auto-expand on first boot (new images)
 
-**Scope:** this applies to images built with
-`tools/rpi/build-rpi-image.sh` on branch `feat/rpi-auto-expand`. The currently
-published `4.6.2` image (`eblocker-rpi-4.6.2.20261223222240-arm64.img.xz`) was
+**Scope:** this applies to eBlockerOS 4.6.3 images built with
+`tools/rpi/build-rpi-image.sh` (merged from `feat/rpi-auto-expand`). The
+existing `4.6.2` image (`eblocker-rpi-4.6.2.20261223222240-arm64.img.xz`) was
 built before this change and does **not** contain the auto-expand unit/script;
-the same is true for all older images.
+the same is true for all older images. The standard Linux kernel remains
+unchanged and no `dist-upgrade` is performed.
 
 ### Mechanism and files
 
@@ -906,10 +924,12 @@ boot of a rebuilt image was not performed by this task (no Pi changes).
   verification log contains `root auto-expand: first-boot service enabled,
   script/unit verified, marker absent` and `build-summary.txt` contains
   `root auto-expand: enabled (first boot, p2 + ext4 to end of disk)`.
-* **Rebuilding the 4.6.2 RPi image with auto-expand:** use an own work/output
-  directory so the running product images/build directories are not touched,
-  for example (packages from the canonical 4.6.2 release directory, standard
-  kernel kept with `EBLOCKER_RPI_APT_UPGRADE=none`):
+* **Rebuilding a RPi image with auto-expand (4.6.2 example):** use an own
+  work/output directory so the running product images/build directories are not
+  touched, for example (packages from the canonical 4.6.2 release directory,
+  standard kernel kept with `EBLOCKER_RPI_APT_UPGRADE=none`). The 4.6.3 prep
+  step did not build packages or an image; use the 4.6.3 GitHub Actions release
+  assets once available for a 4.6.3 image:
 
   ```bash
   cd /path/to/worktree

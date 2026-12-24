@@ -90,9 +90,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.6.2` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.6.3` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.6.2` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.6.3` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -142,9 +142,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Release `v4.5.1` (tag on `913b6dde`, 2960 Java tests, release run
   `51236568317`) and older releases are superseded historical records in
   `CHANGELOG.md` and the dedicated docs/evidence.
-* **Project version:** `4.6.2` (application POMs, `eblocker-ui/package.json`/
+* **Project version:** `4.6.3` (application POMs, `eblocker-ui/package.json`/
   `package-lock.json` and `eblocker-lists` dependency on
-  `eblocker-icapserver:4.6.2`); the latest tagged release is `4.6.1`.
+  `eblocker-icapserver:4.6.3`); the latest tagged release is `4.6.2`.
   The 4.6.0 release prep assembled a local canonical 41-package set
   (12 eBlocker packages including Squid 7.8 amd64/arm64 and CoreDNS
   1.15.0/Go 1.27.5 plus 29 Debian Bookworm backports) under
@@ -172,6 +172,15 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   canonical 41-package set under `/var/lib/eblocker-vm/final-release-4.6.2/`;
   evidence: `/var/lib/eblocker-vm/evidence/4.6.2/prep/REPORT.md`. No 4.6.2
   push/tag/release/APT publication or VM106/Pi change is performed.
+  The 4.6.3 release prep merges `fix/badge-contrast` (toolbar edition badge
+  contrast raised to WCAG AA 6.34:1 with a regression test) and
+  `feat/rpi-auto-expand` (first-boot root-partition/ext4 expansion to the full
+  SD card, standard Linux kernel unchanged, no dist-upgrade), bumps the app
+  version to `4.6.3`, adds DE/EN 4.6.3 release notes/splash/message-center
+  (link `v4.6.3`) and keeps all 4.6.2 and 4.6.1 features/fixes. No package or
+  image build, tag or APT publication is performed by this prep step; the
+  release build runs via GitHub Actions. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`.
 * **Packages (final build `4.5.2.20261223155000`):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.5.2.20261223155000` (`all`;
@@ -286,7 +295,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.6.2; publishes to local APT by default)
+#    including eblocker-icapserver 4.6.3; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)

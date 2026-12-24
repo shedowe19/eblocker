@@ -2829,24 +2829,24 @@
                 "ENABLE": {
                     "NOT_AGAIN": "Diesen Hinweis nicht wieder anzeigen."
                 },
-                "INTRO": "eBlockerOS 4.6.2 – Shedowe Edition: unabhängiger Fork mit klarem Branding und Unabhängigkeitshinweis, neu geschriebener Über-eBlocker-Seite und rechtlichen Hinweisen ohne Spendenlinks (Spenden-Button in der Sidebar entfernt) sowie integrierter Offline-Hilfe mit 4 Kategorien und 15 Themen direkt in der UI; alle 4.6.1-Fixes und früheren Funktionen bleiben enthalten",
+                "INTRO": "eBlockerOS 4.6.3: behebt den Kontrast des Editions-Badges in der Toolbar auf WCAG-AA-Niveau (6,34:1) und liefert Raspberry-Pi-Images, die die Root-Partition beim ersten Boot automatisch auf die volle SD-Karte erweitern, ohne den Standard-Linux-Kernel zu verändern; alle 4.6.2-Inhalte (Shedowe Edition, Über-eBlocker-Seite und Rechtliche Hinweise ohne Spendenlinks, Offline-Hilfe) und 4.6.1-Fixes bleiben enthalten",
                 "GREETINGS": "Nur dank deiner Unterstützung können wir eBlockerOS weiter entwickeln und betreiben,",
                 "HIGHLIGHTS": {
                     "HEAD": "Die Highlights:",
-                    "LI_1": "<strong>Shedowe Edition:</strong> Der eBlockerOS-Fork trägt jetzt den Editionsnamen Shedowe Edition mit einem Editions-Badge in der Toolbar und einem klaren Unabhängigkeitshinweis: nicht mit der eBlocker Open Source GmbH verbunden und von dieser weder betrieben noch unterstützt oder genehmigt; die bestehenden Marken werden nur zur Beschreibung der Herkunft dieses Forks verwendet.",
-                    "LI_2": "<strong>Über-eBlocker-Seite und rechtliche Hinweise neu:</strong> Über-eBlocker-Seite und Rechtliche Hinweise wurden auf Deutsch und Englisch ohne Spendenlinks und Spendenaufrufe neu geschrieben; der Spenden-Button in der Sidebar wurde entfernt. Die rechtlichen Hinweise enthalten zudem den EUPL-1.2-Änderungshinweis mit Datum 23.12.2026.",
-                    "LI_3": "<strong>Integrierte Offline-Hilfe:</strong> Die Hilfe-Schaltfläche in der Toolbar öffnet ein integriertes Hilfe-Center direkt in der UI mit 4 Kategorien, 15 Themen, Suche und verwandten Themen auf Deutsch und Englisch – ohne externe Dokumentationslinks und ohne Internetverbindung."
+                    "LI_1": "<strong>Kontrast des Toolbar-Badges behoben:</strong> Das Editions-Badge „Shedowe Edition“ in der Toolbar nutzt jetzt die Accent-Hover-Farbe und erreicht ein Kontrastverhältnis von 6,34:1 (zuvor 3,80:1), womit WCAG AA erfüllt wird; ein neuer Regressionstest schützt dies.",
+                    "LI_2": "<strong>Automatische Root-Erweiterung beim ersten Boot:</strong> Neue Raspberry-Pi-Images erweitern die Root-Partition und das ext4-Dateisystem beim ersten Boot automatisch auf die volle SD-Karte; der Standard-Linux-Kernel bleibt unverändert und es wird kein dist-upgrade durchgeführt.",
+                    "LI_3": "<strong>4.6.2-Inhalte und 4.6.1-Fixes bleiben enthalten:</strong> Shedowe Edition mit Unabhängigkeitshinweis, neu geschriebene Über-eBlocker-Seite und Rechtliche Hinweise ohne Spendenlinks, integrierte Offline-Hilfe mit 4 Kategorien und 15 Themen sowie die 4.6.1-Fixes für Squid-Boot-Race und CoreDNS 0.9-8."
                 },
                 "LINK_PRE": "Alle technischen Änderungen findest du in den ",
                 "LINK_TEXT": "Release Notes",
-                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.6.2",
+                "LINK_URL": "https://github.com/shedowe19/eblocker/releases/tag/v4.6.3",
                 "OUTRO": "eBlocker wird ehrenamtlich entwickelt und betrieben. Die Betriebskosten decken wir ausschließlich über Spenden. Als Dank für <a href=\"https://eblocker.org/de/spenden-fuer-updates/\" target=\"_blank\" class=\"orange\">deine Spende</a> bekommst du einen Lizenzschlüssel für automatische tägliche Updates.",
                 "SIGN": "Dein eBlocker Team",
-                "TITLE": "eBlockerOS Release 4.6.2"
+                "TITLE": "eBlockerOS Release 4.6.3"
             },
-            "MENU_LABEL": "Neu in eBlockerOS 4.6.2",
+            "MENU_LABEL": "Neu in eBlockerOS 4.6.3",
             "TOOLBAR": {
-                "TITLE": "Neues eBlockerOS Release 4.6.2"
+                "TITLE": "Neues eBlockerOS Release 4.6.3"
             }
         },
         "SSL": {
