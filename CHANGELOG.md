@@ -4,14 +4,150 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.3`; the historical `4.6.2`, `4.6.1`, `4.6.0`,
-`4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`,
-`4.2.0` and `4.1.2` releases are retained below).
+version (current release `4.6.4`; the historical `4.6.3`, `4.6.2`, `4.6.1`,
+`4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
+`4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.6.4] - 2026-12-24
+
+- **Build-script hardening and first-start races fixed (PR #38, `01ed8610`):**
+  `fix/build-hardening` (`9010a32d`, docs `bb6b0dfe`, merged via `01ed8610`)
+  is included. `tools/vm/build-vm-image.sh` now waits for cloud-init
+  `status: done`, uses `ServerAliveInterval=5`/`ServerAliveCountMax=6` and
+  `timeout 15` SSH probes, applies `apt-get -y dist-upgrade` so the OpenSSH
+  backports are not held back, uses build-only `/usr/sbin/policy-rc.d`
+  (only `squid.service` → 101, removed after install), documents/logs
+  `TMPDIR` (staging seed, SSH key and qcow2/VDI/VMDK; <6 GiB warning) and
+  no longer requires a live QUIC listener/UDP `:3140` before CA creation:
+  binaries, service/path units, CA conditions and enable symlinks are
+  verified, and the offline disk check covers `eblocker-quic-proxy.path`,
+  `Unit=` and CA conditions; the dynamic version guard from
+  `eblocker-parent/pom.xml` is retained.
+  `tools/rpi/build-rpi-image.sh` uses case-insensitive `grep -qix` for the
+  four OpenSSH-10.6 `sshd -T` checks (`port 22`, `permitrootlogin yes`,
+  `passwordauthentication yes`, `usepam yes`) and verifies/enables the QUIC
+  path unit in package and final verification. `eblocker-quic-proxy.service`
+  gains `ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.cert` and
+  `.../eblocker.key`; new `eblocker-quic-proxy.path` uses `PathChanged=` on
+  both real CA paths and `Unit=eblocker-quic-proxy.service`
+  (`WantedBy=multi-user.target`), enabled/activated by `postinst`, stopped
+  by `prerm`/`factory_reset` and disabled by `postrm`. Without CA files the
+  service is skipped cleanly (inactive/condition, no restart loop, no
+  Missing-CA journal flood, no UDP listener); after `ssl-enable` creates
+  both files the path watcher starts it automatically, manual stop is not
+  overridden while files are unchanged, and a persisted CA starts directly
+  on boot. `eblocker-squid` packaging uses
+  `dh_installsystemd -peblocker-squid --name=squid --no-start`; its
+  `postinst` writes a minimal `http_port 3128` placeholder config instead
+  of Debian's `default.conf` when `/etc/squid/squid.conf` is missing and
+  runs `deb-systemd-invoke restart squid.service` only on `configure` when
+  systemd is running and `/opt/eblocker-icap/keys/keystore-secrets.properties`
+  already exists, removing the fresh-install deadlock (certvalidator:7443
+  vs. keystore secrets created by the later icapserver postinst); the 4.6.1
+  `Requires=`/`After=certvalidator`, `wait-for-certvalidator` (60 s) and
+  `Restart=on-failure`/`RestartSec=5s` are retained, and full template
+  expansion in `eblocker-squid.postinst` remains intentionally in
+  `icapserver`/`squid_reconfigure` (owned fragments/dynamic state). Build
+  script `policy-rc.d` remains as defense in depth. Tests/docs:
+  `QuicProxyPackagingTest`, `tests/ci/test-squid-boot-race.sh` (6/6), new
+  `tests/ci/test-quic-proxy-unit.sh` (5/5 incl. optional systemd runtime
+  check), verify/release workflow path-unit checks, `docs/VM_IMAGE.md`,
+  `docs/RASPBERRY_PI_IMAGE.md`, `docs/GITHUB_ACTIONS.md`, `tests/README.md`;
+  no VM/RPi image was built by prep, so the runtime behavior on a fresh
+  image remains to be confirmed by the release run.
+- **CoreDNS 0.9-9 and Squid 7.8-1+eblocker3 package bumps:**
+  `subprojects/eblocker-coredns/debian/changelog` adds `0.9-9` above
+  `0.9-8` (rebuilt with go-redis 9.6.3, CoreDNS 1.15.0 / Go 1.27.5) so APT
+  replaces 0.9-8 installations; defaults/fixtures/docs are updated
+  (`tests/ci/test-coredns-version.sh` expects 0.9-9 above 0.9-8,
+  `tests/ci/test-release-assets.sh` defaults to 0.9-9 with stale-0.9-8
+  rejection, `tools/rpi/build-rpi-image.sh` default 0.9-9, the release
+  verification script enforces the Debian changelog version).
+  `subprojects/eblocker-squid/debian/changelog` adds `7.8-1+eblocker3`
+  above `7.8-1+eblocker2` for the fresh-install start guard/postinst
+  hardening; VM/RPi defaults, CI/APT fixtures and docs are updated
+  (`tests/ci/test-squid-boot-race.sh`, `test-release-assets.sh`,
+  `test-publish-multiarch.sh`, `tools/{vm,rpi}/build-*-image.sh`). The
+  release workflow builds both Squid and CoreDNS from `subprojects/*` and
+  picks the new versions dynamically from the Debian changelogs.
+- **Dependency updates since 4.6.3 (PRs #15–#23/#25/#27/#28/#34/#35):**
+  `subprojects/eblocker-dyndns`: CoreDNS 1.11.3 → 1.14.7 (with Caddy
+  pseudo-version, miekg/dns 1.1.72, quic-go 0.61.0), gRPC 1.63.2 → 1.83.2,
+  x/net 0.23.0 → 0.55.0 then 0.58.0, x/crypto → 0.55.0, go-redis 9.6.1 →
+  9.6.3; `eblocker-tls-forwarder`: klauspost/compress 1.17.4 → 1.21.0;
+  `subprojects/eblocker-coredns`: go-redis 9.6.1 → 9.6.3; `netty-icap`:
+  ant 1.8.2 → 1.10.11 (2 plugin deps), junit 4.8.1 → 4.13.1, and all four
+  Netty modules aligned on 4.1.137.Final (netty-buffer 4.1.84 → 4.1.137,
+  netty-common 4.1.84 → 4.1.118 → 4.1.137, handler/codec-http already
+  4.1.137); `eblocker-top`: jackson-core/-databind 2.22.1 → 2.22.3
+  (#17, duplicate #20 no-op) and guava 33.2.1-jre → 33.7.2-jre. PRs #24
+  and #26 were closed as superseded; #32/#33 were superseded by #34.
+  Verified in PR triage: build-dependencies BUILD SUCCESS, netty-icap 219
+  tests (2 skipped), crypto 56, registration-api 22, dyndns Go
+  tests/build/tidy for all merged PRs.
+- **Legacy cleanup (PR #37, `b611b1f7`):** RestExpress and the six Ruby
+  components are archived as legacy in new `docs/LEGACY.md` (ADR-0009/
+  ADR-0011); `docs/MONOREPO.md`, `subprojects/README.md` mark them and
+  `.github/dependabot.yml` excludes their Maven/Ruby paths (7 exclude
+  paths). RestExpress PRs #29–#31 were closed with reference to ADR-0009/
+  `docs/LEGACY.md`/PR #37 (not merged); 27 legacy Dependabot alerts
+  (14 RestExpress, 13 Ruby) were dismissed as `not_used`; 6 active alerts
+  were fixed in code (Guava 33.8.0-jre in `subprojects/eblocker-lists`,
+  go-redis 9.7.3 in `subprojects/eblocker-environment-simulator`, unused
+  `cling-core`/`cling-support` 2.1.2 and `commons-lang` 2.6 entries plus
+  properties removed from `eblocker-parent` and `eblocker-top`); GitHub's
+  dependency-graph rescan/auto-close of those 6 was still pending at the
+  end of the legacy run (alerts not dismissed). `eblocker-lists` `mvn test`
+  showed 112/114 passing with 2 pre-existing failures
+  (`EasyListNormalizationIntegrationTest.testValidatorNormalizesAndDropsRules`,
+  `EasyListDomainProviderTest.createFilter`) reproduced identically on
+  baseline `7b632a97`; not caused by this change, tests were not
+  weakened/skipped and are documented as baseline in the legacy report.
+- **Version, release notes, splash and message center:** application POMs
+  (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency and current-version docs/scripts/CI fixtures are bumped to
+  `4.6.4` (`eblocker-parent` `java-jwt` dependency remains `4.6.2`). DE/EN
+  splash screen, release-notes link/menu label and controlbar message-center
+  release/patch messages target eBlockerOS `4.6.4` (link `v4.6.4`) and
+  describe the build hardening/start races, CoreDNS 0.9-9/Squid
+  7.8-1+eblocker3/dependency updates, legacy cleanup and retained 4.6.3
+  contents (toolbar badge contrast 6.34:1, RPi root auto-expand), 4.6.2
+  contents and 4.6.1 fixes. All 4.6.3/4.6.2/4.6.1/4.6.0/4.5.x history and
+  CHANGELOG entries are preserved.
+- **Tests after bump (JDK 21.0.13.1, Node 24.24.0, npm 11.21.3, Maven,
+  Go 1.27.5):** `npm ci` (127 packages, 0 vulnerabilities), `npm run
+  test:vue` (**46/46 files, 578/578 tests**), `npm run typecheck:vue` and
+  `npm run build:vue` (all five SPAs: setup, advice, controlbar, dashboard,
+  settings) pass. Full Maven reactor test (`./mvnw -B -ntp -pl
+  eblocker-icapserver,eblocker-certificate-validator -am test`, VirusTotal
+  env unset): **2998 tests, 0 failures/errors, 7 skipped** (2917 in
+  `eblocker-icapserver` incl. 7 skipped, 81 in
+  `eblocker-certificate-validator`; `BUILD SUCCESS`). CI helpers:
+  `test-release-assets.sh` **6/6**, `test-coredns-version.sh` **4/4**
+  (source/default checks; no 0.9-9 `.deb` was built, so the optional deb
+  check was skipped), `test-squid-boot-race.sh` **6/6**,
+  `test-quic-proxy-unit.sh` **5/5** (incl. systemd runtime check),
+  summarize **8/8**, unittest **8/8**. APT multiarch publish **5/5**, APT
+  sync **10/10** (production APT/keys/source unchanged), updater install
+  script test PASS, Go tests/build for `eblocker-coredns` (4 packages),
+  `eblocker-tls-forwarder` and `eblocker-quic-proxy` PASS,
+  `tests/rpi/test-expand-root.sh` against the existing 4.6.3 RPi image
+  (read-only, +4 GiB copy) **ALL CHECKS PASSED**, shellcheck on
+  changed/relevant scripts (12 pre-existing warnings in the unchanged
+  `eblocker-squid.postinst`, no new warnings), `bash -n` (81 tracked
+  scripts), YAML parse (6 `.github` YAML files), relative Markdown links
+  (0 missing) and `git diff --check` pass.
+- **No package/image build for 4.6.4 prep:** no local packages, 41-package
+  set or image were built; the release build runs via GitHub Actions from
+  the tagged commit. No push, tag, GitHub release, APT sync/publication,
+  image build or VM106/Pi change was performed by this prep step. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`.
 
 ## [4.6.3] - 2026-12-24
 

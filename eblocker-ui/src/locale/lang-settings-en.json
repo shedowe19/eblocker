@@ -2829,24 +2829,24 @@
                 "ENABLE" : {
                     "NOT_AGAIN" : "Don't show this again."
                 },
-                "INTRO" : "eBlockerOS 4.6.3: fixes the toolbar edition badge contrast to meet WCAG AA (6.34:1) and ships Raspberry Pi images that automatically expand the root partition to the full SD card on first boot while keeping the standard Linux kernel unchanged; all 4.6.2 features (Shedowe Edition, About/Legal pages without donation links, offline help) and 4.6.1 fixes remain included",
+                "INTRO" : "eBlockerOS 4.6.4: hardens the VM and Raspberry Pi build scripts and fixes first-start races for the QUIC proxy and Squid (CA-gated QUIC start with path watcher, Squid fresh-install start guard), bumps eblocker-coredns to 0.9-9 and eblocker-squid to 7.8-1+eblocker3 with dependency updates, and cleans up legacy components; all 4.6.3 features (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 contents and 4.6.1 fixes remain included",
                 "GREETINGS" : "Thank you for your support - we'll continue to keep you protected,",
                 "HIGHLIGHTS" : {
                     "HEAD" : "Highlights:",
-                    "LI_1": "<strong>Toolbar edition badge contrast fixed:</strong> the Shedowe Edition badge in the toolbar now uses the accent hover colour and reaches a contrast ratio of 6.34:1 (previously 3.80:1), meeting WCAG AA; a new regression test protects this.",
-                    "LI_2": "<strong>Raspberry Pi root auto-expand on first boot:</strong> new Raspberry Pi images automatically grow the root partition and ext4 filesystem to the full SD card on first boot; the standard Linux kernel remains unchanged and no dist-upgrade is performed.",
-                    "LI_3": "<strong>4.6.2 contents and 4.6.1 fixes remain included:</strong> Shedowe Edition with independence disclaimer, rewritten About eBlocker and Legal notices without donation links, integrated offline help with 4 categories and 15 topics, plus the 4.6.1 Squid boot-race and CoreDNS 0.9-8 fixes."
+                    "LI_1": "<strong>Build hardening and start races fixed:</strong> the VM and Raspberry Pi image build scripts handle SSH/cloud-init timeouts, TMPDIR and OpenSSH 10.6 more robustly; eblocker-quic-proxy starts only when the CA files exist (ConditionPathExists plus PathChanged watcher, no Missing-CA restart loop) and starts automatically after ssl-enable; eblocker-squid no longer deadlocks on fresh installs (no-start postinst, keystore guard, minimal http_port 3128 placeholder).",
+                    "LI_2": "<strong>CoreDNS 0.9-9, Squid 7.8-1+eblocker3 and dependency updates:</strong> eblocker-coredns 0.9-9 (CoreDNS 1.15.0 / Go 1.27.5, go-redis 9.6.3) and eblocker-squid/-common 7.8-1+eblocker3 (fresh-install start guard) replace 0.9-8/7.8-1+eblocker2 via APT; since 4.6.3, CoreDNS in eblocker-dyndns (1.14.7), gRPC 1.83.2, x/net, go-redis 9.6.3, Ant 1.10.11, JUnit 4.13.1, Jackson 2.22.3, Guava 33.7.2-jre, klauspost/compress 1.21.0 and all four Netty modules in netty-icap (4.1.137.Final) were updated.",
+                    "LI_3": "<strong>Legacy cleanup (#37) and retained 4.6.3/4.6.2/4.6.1 contents:</strong> RestExpress and Ruby components are archived as legacy (docs/LEGACY.md), RestExpress PRs closed and legacy alerts dismissed, with Guava 33.8.0-jre in eblocker-lists and go-redis 9.7.3 in the environment simulator; 4.6.3 (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 (Shedowe Edition with independence disclaimer, About eBlocker and Legal notices without donation links, offline help with 4 categories and 15 topics) and 4.6.1 fixes remain included."
                 },
                 "LINK_PRE" : "All technical changes can be found in the ",
                 "LINK_TEXT" : "Release Notes",
-                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.3",
+                "LINK_URL" : "https://github.com/shedowe19/eblocker/releases/tag/v4.6.4",
                 "OUTRO" : "eBlocker is developed and operated by volunteers. To cover the operating costs, we rely exclusively on donations. As a thank-you for <a href=\"https://eblocker.org/en/donate-for-updates/\" target=\"_blank\" class=\"orange\">your donation</a>, you will receive a license key for automatic daily updates.",
                 "SIGN" : "Your eBlocker Team",
-                "TITLE" : "eBlockerOS Release 4.6.3"
+                "TITLE" : "eBlockerOS Release 4.6.4"
             },
-            "MENU_LABEL" : "New in eBlockerOS 4.6.3",
+            "MENU_LABEL" : "New in eBlockerOS 4.6.4",
             "TOOLBAR" : {
-                "TITLE" : "eBlockerOS Release 4.6.3"
+                "TITLE" : "eBlockerOS Release 4.6.4"
             }
         },
         "SSL" : {

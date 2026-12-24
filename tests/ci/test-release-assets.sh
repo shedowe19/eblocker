@@ -67,10 +67,10 @@ EOF
 
 make_release_set() {
     local out_dir="$1"
-    local coredns_version="${2:-0.9-8}"
-    local app_version="4.6.3.20261224000000"
+    local coredns_version="${2:-0.9-9}"
+    local app_version="4.6.4.20261224000000"
     local lists_version="3.1.0~daily+20261222000000"
-    local squid_version="7.8-1+eblocker2"
+    local squid_version="7.8-1+eblocker3"
     local unbound_version="1.26.3-0+deb12u0.eblocker1"
     local tor_version="0.4.9.18-1+deb12u0.eblocker1"
     local openssh_version="1:10.6p2-1+deb12u0.eblocker1"
@@ -133,7 +133,7 @@ pass "unexpected non-.deb file is rejected"
 
 BAD_DIR="$TMP_ROOT/missing"
 make_release_set "$BAD_DIR"
-rm -f "$BAD_DIR/eblocker-coredns_0.9-8_arm64.deb"
+rm -f "$BAD_DIR/eblocker-coredns_0.9-9_arm64.deb"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "missing arm64 package was accepted"
 fi
@@ -142,7 +142,7 @@ pass "missing package is rejected"
 
 BAD_DIR="$TMP_ROOT/mismatch"
 make_release_set "$BAD_DIR"
-mv "$BAD_DIR/eblocker-coredns_0.9-8_amd64.deb" "$BAD_DIR/eblocker-coredns_0.9-9_amd64.deb"
+mv "$BAD_DIR/eblocker-coredns_0.9-9_amd64.deb" "$BAD_DIR/eblocker-coredns_0.9-10_amd64.deb"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "filename/control mismatch was accepted"
 fi
@@ -151,7 +151,7 @@ pass "filename/control mismatch is rejected"
 
 BAD_DIR="$TMP_ROOT/duplicate"
 make_release_set "$BAD_DIR"
-make_deb eblocker-coredns 0.9-9 amd64 "$BAD_DIR"
+make_deb eblocker-coredns 0.9-10 amd64 "$BAD_DIR"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "duplicate package/architecture was accepted"
 fi
@@ -159,11 +159,11 @@ assert_contains "$LOG" "expected exactly one asset matching"
 pass "duplicate package/architecture is rejected"
 
 BAD_DIR="$TMP_ROOT/stale-coredns"
-make_release_set "$BAD_DIR" "0.9-7"
+make_release_set "$BAD_DIR" "0.9-8"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
-    fail "stale eblocker-coredns 0.9-7 package was accepted"
+    fail "stale eblocker-coredns 0.9-8 package was accepted"
 fi
-assert_contains "$LOG" "eblocker-coredns version 0.9-7 does not match Debian changelog"
+assert_contains "$LOG" "eblocker-coredns version 0.9-8 does not match Debian changelog"
 pass "stale same-version eblocker-coredns package is rejected"
 
 printf 'All %d release-assets tests passed.\n' "$PASS_COUNT"

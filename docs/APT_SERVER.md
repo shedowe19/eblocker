@@ -386,6 +386,19 @@ prep step; the release build ran via GitHub Actions (run `51513654821`)
 and was synced into the APT repository (see the current 4.6.3 section
 above). Evidence: `/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`.
 
+For the 4.6.4 release preparation the project version is bumped to
+`4.6.4`, `eblocker-coredns` to `0.9-9` (go-redis 9.6.3; CoreDNS 1.15.0 /
+Go 1.27.5) and `eblocker-squid`/`eblocker-squid-common` to
+`7.8-1+eblocker3` (fresh-install start guard; 4.6.1 wait-for-certvalidator
+retained); the release also includes PR #37 legacy cleanup, PR #38 build
+hardening/start races, the dependency updates since 4.6.3 and DE/EN
+release notes/splash/message center linking `v4.6.4`, while 4.6.3
+contents (badge contrast, RPi auto-expand) and 4.6.2/4.6.1 fixes remain
+included. No package build, package set, APT sync, APT publication,
+tag/release or VM106/Pi change was performed by this prep step; the
+current 4.6.3 snapshot above stays unchanged. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`.
+
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
 release and merges them by `(package, architecture)` into
 `/var/lib/eblocker-vm/debs`; `publish.sh` then rebuilds the signed multiarch

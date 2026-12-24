@@ -48,7 +48,7 @@ EXPECTED_KEY_FPR="28196AD226A85F18512B06D26C9CD2931A932182"
 EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION:-}"
 EXPECTED_UNBOUND_VERSION="${EBLOCKER_EXPECTED_UNBOUND_VERSION:-1.26.3-0+deb12u0.eblocker1}"
 EXPECTED_TOR_VERSION="${EBLOCKER_EXPECTED_TOR_VERSION:-0.4.9.18-1+deb12u0.eblocker1}"
-EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker2}"
+EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker3}"
 BUILD_SERIAL_COPY="${EBLOCKER_BUILD_SERIAL_COPY:-}"
 KEEP_LAB="${EBLOCKER_KEEP_LAB:-0}"
 PACKAGES=(
@@ -421,7 +421,7 @@ systemctl is-active eblocker-tls-forwarder
 # binaries, service/path units and enable symlinks.
 EOS
 
-log "verifying 4.6.3 system/backport package versions from the local APT repository"
+log "verifying 4.6.4 system/backport package versions from the local APT repository"
 vm_ssh "sudo -n env EXPECTED_UNBOUND_VERSION='$EXPECTED_UNBOUND_VERSION' EXPECTED_TOR_VERSION='$EXPECTED_TOR_VERSION' EXPECTED_SQUID_VERSION='$EXPECTED_SQUID_VERSION' bash -s" <<'EOS'
 set -euo pipefail
 check_version() {

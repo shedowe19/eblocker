@@ -59,7 +59,7 @@ describe('UI style regressions', () => {
                 isScanningForStatus: () => true,
                 getStatusPromise: vi.fn(async () => ({
                     executionState: 'BOOTING',
-                    projectVersion: '4.6.3',
+                    projectVersion: '4.6.4',
                     subSystemDetails: [
                         { name: 'HTTP', status: 'OK', order: 1, msgKey: 'SUB_SYSTEM_STATUS_HTTP_SERVER_OK', msgContext: { httpPort: 3000 } },
                         { name: 'OLD', status: 'OFF', order: 2, msgKey: 'SUB_SYSTEM_STATUS_RESTORE_FROM_BACKUP_OFF', msgContext: {} },

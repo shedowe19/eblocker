@@ -277,11 +277,11 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.3');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.3');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.3: fixes the toolbar edition badge contrast to WCAG AA (6.34:1) and adds automatic first-boot expansion of the root partition to the full SD card on new Raspberry Pi images while keeping the standard Linux kernel unchanged; all 4.6.2 features (Shedowe Edition, About/Legal pages without donation links, offline help) and 4.6.1 fixes remain included');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.4');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.4');
+        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.4: hardens the VM and Raspberry Pi build scripts and fixes first-start races for the QUIC proxy and Squid (CA-gated QUIC start with path watcher, Squid fresh-install start guard), bumps eblocker-coredns to 0.9-9 and eblocker-squid to 7.8-1+eblocker3 with dependency updates, and cleans up legacy components; all 4.6.3 features (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 contents (Shedowe Edition, About/Legal pages, offline help) and 4.6.1 fixes remain included');
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.3');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.4');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -335,7 +335,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.3' },
+                    context: { version: '4.6.4' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -388,7 +388,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.3 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.4 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -398,7 +398,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.3' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.4' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -408,13 +408,13 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.3');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.3: behebt den Kontrast des Editions-Badges in der Toolbar auf WCAG-AA-Niveau (6,34:1) und ergänzt bei neuen Raspberry-Pi-Images die automatische Erweiterung der Root-Partition auf die volle SD-Karte beim ersten Boot, ohne den Standard-Linux-Kernel zu verändern; alle 4.6.2-Inhalte (Shedowe Edition, Über-eBlocker-Seite und Rechtliche Hinweise ohne Spendenlinks, Offline-Hilfe) und 4.6.1-Fixes bleiben enthalten');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.3');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.4');
+        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.4: härtet die VM- und Raspberry-Pi-Buildskripte und behebt Erststart-Races bei QUIC-Proxy und Squid (CA-gesteuerter QUIC-Start mit Path-Watcher, Squid-Erststart-Guard), hebt eblocker-coredns auf 0.9-9 und eblocker-squid auf 7.8-1+eblocker3 mit Dependency-Updates an und räumt Legacy-Komponenten auf; alle 4.6.3-Inhalte (Toolbar-Badge-Kontrast 6,34:1, Raspberry-Pi-Root-Auto-Expand), 4.6.2-Inhalte (Shedowe Edition, Über-eBlocker/Rechtliches, Offline-Hilfe) und 4.6.1-Fixes bleiben enthalten');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.4');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.3 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.4 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -423,7 +423,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.3' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.4' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -433,9 +433,9 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.3');
-        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.3: fixes the toolbar edition badge contrast to WCAG AA (6.34:1) and adds automatic first-boot expansion of the root partition to the full SD card on new Raspberry Pi images while keeping the standard Linux kernel unchanged; all 4.6.2 features (Shedowe Edition, About/Legal pages without donation links, offline help) and 4.6.1 fixes remain included');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.3');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.4');
+        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.4: hardens the VM and Raspberry Pi build scripts and fixes first-start races for the QUIC proxy and Squid (CA-gated QUIC start with path watcher, Squid fresh-install start guard), bumps eblocker-coredns to 0.9-9 and eblocker-squid to 7.8-1+eblocker3 with dependency updates, and cleans up legacy components; all 4.6.3 features (toolbar badge contrast 6.34:1, Raspberry Pi root auto-expand), 4.6.2 contents (Shedowe Edition, About/Legal pages, offline help) and 4.6.1 fixes remain included');
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.4');
         expect(row.find('a button').text()).toBe('More...');
     });
 
