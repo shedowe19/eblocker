@@ -6,31 +6,49 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.5 preparation (current, package/image not built by prep):** the build
+**4.6.6 preparation (current, package/image not built by prep):** the build
 script defaults to `eblocker-coredns 0.9-9` (unchanged; go-redis 9.6.3;
 CoreDNS 1.15.0 / Go 1.27.5) and `eblocker-squid`/`eblocker-squid-common
-7.8-1+eblocker4` (first-boot timeout hardening: wait-for-certvalidator 240 s,
-`TimeoutStartSec=300s`) and includes the exact arm64/all Debian Bookworm
+7.8-1+eblocker4` (unchanged) and includes the exact arm64/all Debian Bookworm
 backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2 only in
 root-SSH mode) in its temporary local repository and final verification.
-Project version is `4.6.5`; PR #42 (Squid first-boot timeout), PR #43 (IPv6
-NDP/ICAP session race + certvalidator CRL/OCSP address fallback + start after
+Project version is `4.6.6`; PR #46 (`6bb07287`, `73cf2044`) fixes the
+WebSocket/WebTransport handshake through the real eBlocker ICAP in
+`eblocker-icapserver` (unchanged empty CONNECT/HTTP-200 upgrade responses
+again return `204 No Content` instead of `200` + `Content-Length: 0`;
+non-empty responses keep their `200` replacement path) and
+`eblocker-quic-proxy` (an exactly equivalent ICAP `200` response is accepted
+as unchanged, any deviation remains a fail-closed policy replacement, and
+normal client/peer tunnel closes/deadlines are no longer logged as errors).
+All 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No package or
+4.6.6 image, APT publication, push/tag/release or Pi/VM106 change was
+performed by this prep step; the release build runs via GitHub Actions and
+the image is built separately afterwards. Open follow-ups are unchanged: RPi
+standard-kernel/base-OS `dist-upgrade` remains manual (`6.12.25` standard
+kernel kept); real global IPv6 E2E and Windows PC privacy-address testing
+remain external/manual; Dependabot rescan of alert #71 pending (`main`
+already pins go-redis 9.7.3); Squid template expansion stays in
+`icapserver`/`squid_reconfigure`; hardware boot of a new RPi image is
+deferred (B8). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.6/prep/REPORT.md`.
+
+**4.6.5 final release (historical; packages released, no 4.6.5 image built):**
+the build script defaulted to `eblocker-coredns 0.9-9` and
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`; project version was
+`4.6.5` with PR #42 (Squid first-boot timeout), PR #43 (IPv6 NDP/ICAP
+session race + certvalidator CRL/OCSP address fallback + start after
 eblocker-coredns), PR #44 (QUIC/HTTP3 WebSocket/WebTransport, 0-RTT 425, ECH
 retry_configs, webtransport-go v0.12.0), PR #45 (deep archive/document
 inspection ZIP/RAR4-5/7z/TAR/GZIP/BZIP2/XZ and OOXML/ODF/EPUB, limits,
-STANDARD/STRICT, Squid MIME forwarding) and PR #39/#40 (Vite 8.4.5/vue-tsc
-3.4.4, maven-source-plugin 3.5.0) are included, along with PR #38/#37 and
-4.6.4/4.6.3/4.6.2/4.6.1 contents. No package or 4.6.5 image, APT
-publication, push/tag/release or Pi/VM106 change was performed by this prep
-step; the release build runs via GitHub Actions and the image is built
-separately afterwards. Open follow-ups: RPi standard-kernel/base-OS
-`dist-upgrade` remains manual (`6.12.25` standard kernel kept); real global
-IPv6 E2E and Windows PC privacy-address testing remain external/manual;
-Dependabot rescan of alert #71 pending (`main` already pins go-redis 9.7.3;
-#39/#40 merged); Squid template expansion stays in
-`icapserver`/`squid_reconfigure`; hardware boot of a 4.6.5 RPi image is
-deferred (B8). Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`.
+STANDARD/STRICT, Squid MIME forwarding), PR #39/#40 (Vite 8.4.5/vue-tsc
+3.4.4, maven-source-plugin 3.5.0) and PR #38/#37. The release followed as
+tag `v4.6.5` (GitHub Release `496638353`, 42 assets; app
+`4.6.5.20261224213254`, lists `3.1.0~daily+20261224213613`, Squid/-common
+`7.8-1+eblocker4`, CoreDNS `0.9-9`, network-tools `2.4.5`, 29 backports);
+Pi 4 live update passed **267/267** + E2E 20/1/0, while VM106 passed 46/47
+(the single FAIL was the live WebSocket tunnel closing after the handshake,
+fixed by PR #46 in 4.6.6). No 4.6.5 RPi image was built. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.5/{prep,release-apt,rpi-final}/REPORT.md`.
 
 **4.6.4 final release (historical, latest built image):** the build script defaulted to
 `eblocker-coredns 0.9-9` (rebuilt with go-redis 9.6.3; CoreDNS 1.15.0 /
@@ -438,13 +456,14 @@ removes SSH and locks the root account. If `EBLOCKER_RPI_ROOT_PASSWORD` is set
 generated on each Pi's first boot (see section 5). The image also maps a USB
 Ethernet adapter to `eth0` at boot.
 
-New 4.6.3, 4.6.4 and 4.6.5 images built from this branch install and enable
-the first-boot root auto-expand script/unit described in
+New images built from this branch (4.6.3, 4.6.4 and later 4.6.5/4.6.6
+builds) install and enable the first-boot root auto-expand script/unit
+described in
 [Root partition auto-expand on first boot](#root-partition-auto-expand-on-first-boot-new-images).
 The 4.6.4 product image contains it (script/unit byte-identical to repo,
 marker absent, loop test PASS); the existing `4.6.2` product image and older
-images were built before that change and do not contain it. 4.6.5 images
-built from this branch will include it as well.
+images were built before that change and do not contain it. Future 4.6.5 and
+4.6.6 images built from this branch will include it as well.
 
 ## 2. ARM64 package prerequisites
 
@@ -461,8 +480,9 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.8-1+eblocker4` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.6.5.<14-digit timestamp>` for new builds; the latest built/published image
-is `4.6.4.20261224160745`; retained previous product images are
+(`4.6.6.<14-digit timestamp>` for new builds; the latest built/published image
+is `4.6.4.20261224160745`; no 4.6.5 or 4.6.6 image has been built yet;
+retained previous product images are
 `4.6.3.20261224050112`, `4.6.2.20261223222240`, `4.6.0.20261223171545`,
 `4.5.2.20261223155000` and `4.2.0.20261221103325`; earlier
 4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0
@@ -472,7 +492,9 @@ builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the script
 selects the newest coherent set and fails if the four versions differ; set
 `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the latest
-published `4.6.4.20261224160745`; no 4.6.5 image was built by prep).
+published image build `4.6.4.20261224160745`; the 4.6.5 package release
+baseline is `4.6.5.20261224213254`, and no 4.6.5/4.6.6 image was built by
+prep).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
 `/var/lib/eblocker-vm/rpi-build/debs`):
@@ -1032,8 +1054,9 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 ## Root partition auto-expand on first boot (new images)
 
-**Scope:** this applies to eBlockerOS 4.6.3, 4.6.4 and 4.6.5 images built with
-`tools/rpi/build-rpi-image.sh` (merged from `feat/rpi-auto-expand`). The
+**Scope:** this applies to eBlockerOS 4.6.3, 4.6.4 and later 4.6.5/4.6.6
+images built with `tools/rpi/build-rpi-image.sh` (merged from
+`feat/rpi-auto-expand`). The
 existing `4.6.2` image (`eblocker-rpi-4.6.2.20261223222240-arm64.img.xz`) was
 built before this change and does **not** contain the auto-expand unit/script;
 the same is true for all older images. The standard Linux kernel remains

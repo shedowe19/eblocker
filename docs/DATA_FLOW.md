@@ -155,7 +155,7 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.5.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.6.<timestamp>`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -313,7 +313,13 @@ request metadata exactly like Squid-bumped HTTPS.
   tunnels (WebSocket TLS/HTTP1.1 bridge, WebTransport bidi/uni streams and
   datagrams, bounded by `-max-tunnel-streams` 64, `-max-tunnel-datagram-size`
   1200 and `-tunnel-idle-timeout` 2m) then carry payload end-to-end without
-  content inspection. Generic `CONNECT`/MASQUE is rejected with `405` before
+  content inspection. Unchanged empty CONNECT/HTTP-200 upgrade handshakes
+  return `204 No Content` from `eblocker-icapserver`; an ICAP `200` RESPMOD
+  response is accepted as unchanged only when status, body and all
+  end-to-end headers exactly match the submitted handshake (ignoring the
+  normalized `Content-Length`), while any deviation remains a fail-closed
+  policy replacement. Normal client/peer tunnel closes and deadlines are not
+  logged as errors. Generic `CONNECT`/MASQUE is rejected with `405` before
   ICAP/upstream.
 * **0-RTT:** `Allow0RTT=true`; requests arriving before handshake completion
   are rejected with `425 Too Early` without contacting ICAP or the upstream.

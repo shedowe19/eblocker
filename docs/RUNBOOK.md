@@ -20,7 +20,7 @@ systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalid
 | --- | --- | --- |
 | `icapserver.service` | this repo (Debian package) | Java backend, user `icapd`, `Restart=on-failure`, `UMask=0027`; starts after `redis-server`, `arpread`, `arpwrite`. |
 | `eblocker-tls-forwarder.service` | this repo (Debian package) | Static Go uTLS/HTTP2 upstream forwarder, user `icapd`, loopback `127.0.0.1:3129`, ordered before `squid.service`; enabled/restarted by package `postinst` on install/upgrade; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
-| `eblocker-quic-proxy.service` | this repo (Debian package) | Static Go QUIC/HTTP3 MITM proxy, user `icapd`, dual-stack UDP `:3140`, ICAP backend `127.0.0.1:1344`, ordered after `network-online.target` and `icapserver.service`; filters HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels via ICAP REQMOD/RESPMOD, rejects 0-RTT early data with `425 Too Early`, handles ECH with `retry_configs`, and rejects generic CONNECT/MASQUE with `405`; condition-gated on `keys/ssl/eblocker.cert`/`eblocker.key` and started by `eblocker-quic-proxy.path` after `ssl-enable`; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
+| `eblocker-quic-proxy.service` | this repo (Debian package) | Static Go QUIC/HTTP3 MITM proxy, user `icapd`, dual-stack UDP `:3140`, ICAP backend `127.0.0.1:1344`, ordered after `network-online.target` and `icapserver.service`; filters HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels via ICAP REQMOD/RESPMOD, rejects 0-RTT early data with `425 Too Early`, handles ECH with `retry_configs`, and rejects generic CONNECT/MASQUE with `405`; tunnel handshake RESPMOD treats only an exactly equivalent ICAP 200 (status, body, end-to-end headers) as unchanged, and normal closes/deadlines are not logged as errors; condition-gated on `keys/ssl/eblocker.cert`/`eblocker.key` and started by `eblocker-quic-proxy.path` after `ssl-enable`; `GOMEMLIMIT=128MiB`, `MemoryMax=256M`. |
 | `eblocker-quic-proxy.path` | this repo (Debian package) | Watches both CA files with `PathChanged=` and activates `eblocker-quic-proxy.service`; enabled by package `postinst`, stopped/disabled by `prerm`/`postrm`. |
 | `certvalidator.service` | this repo | User `certvalidatord`, `UMask=0077`; reads `/opt/eblocker-network/certificate-validator/bin/certificate-validator.properties`; port 7443; `After=`/`Wants=eblocker-coredns.service`; CRL/OCSP address fallback tries all validated addresses IPv4-first while preserving Host/SNI and failing fast on TLS errors. |
 | `eblocker-updater.service` | this repo | Root; runs `apt-get update` + `dist-upgrade`; `OnSuccess=eblocker-reboot.service`. |
@@ -502,6 +502,13 @@ trusted support channels.
   `icap://127.0.0.1:1344/request` and `/response`. If ICAP is down, Squid
   may fail closed/open per its error handling; restart `icapserver` and
   look at startup status in `/var/log/eblocker/eblocker-system.log`.
+* QUIC/WebSocket/WebTransport handshakes: `eblocker-icapserver` returns
+  `204 No Content` for unchanged empty CONNECT/HTTP-200 upgrade responses, and
+  `eblocker-quic-proxy` accepts an exactly equivalent ICAP `200` as unchanged
+  (status, body and all end-to-end headers must match; any deviation remains a
+  fail-closed policy replacement). Normal client/peer tunnel closes and
+  deadlines are not errors and are not logged as `failed`; check
+  `journalctl -u eblocker-quic-proxy` for genuine tunnel failures.
 * Domain ACL helper: `/opt/eblocker-icap/bin/squid-helper-connection`
   (Perl) connects to `127.0.0.1:7777`; if port 7777 is down, Squid domain
   blocking fails (BH responses) — check `DomainBlockingNetworkService`

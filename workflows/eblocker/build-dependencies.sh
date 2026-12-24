@@ -9,8 +9,8 @@
 #   3. eblocker-crypto           crypto library (2.9.8, local cache + long-CN fixes)
 #   4. eblocker-registration-api license/registration API (2.7.9)
 #
-# After these are installed, the root reactor (4.6.5) and the lists builder
-# (subprojects/eblocker-lists, which depends on eblocker-icapserver 4.6.5 from
+# After these are installed, the root reactor (4.6.6) and the lists builder
+# (subprojects/eblocker-lists, which depends on eblocker-icapserver 4.6.6 from
 # the root reactor) build from source without external eBlocker artifacts.
 #
 # Environment:

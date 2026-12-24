@@ -311,7 +311,28 @@ the splash outro still contains a historical upstream donation link
 (About/Legal/Sidebar/HelpCenter are donation-free); GitHub rescan of the
 remaining low Dependabot alert is pending.
 
-### 4.6.5 preparation (not released; no artifacts built)
+### 4.6.6 preparation (not released; no artifacts built)
+
+The 4.6.6 preparation on `release/4.6.6` (base `origin/main` `3ad9284e`,
+Merge PR #46) contains PR #46 (`6bb07287`, `73cf2044`): WebSocket and
+WebTransport handshakes through the real eBlocker ICAP were fixed in
+`eblocker-icapserver` (unchanged empty CONNECT/HTTP-200 upgrade responses
+again return ICAP `204 No Content` instead of `200` + `Content-Length: 0`;
+non-empty responses keep the `200` replacement path) and
+`eblocker-quic-proxy` (an exactly equivalent ICAP `200` response is accepted
+as unchanged, every deviation remains a fail-closed policy replacement, and
+normal client/peer tunnel closes/deadlines are no longer logged as errors).
+Project version is `4.6.6` (POMs/package/lockfile and `eblocker-lists`
+dependency `eblocker-icapserver:4.6.6`); `eblocker-squid`/`-common` stay
+`7.8-1+eblocker4`, `eblocker-coredns` `0.9-9`, `eblocker-network-tools`
+`2.4.5` and the 29 backports unchanged. DE/EN 4.6.6 release
+notes/splash/message center link `v4.6.6` (Full-Changelog
+`v4.6.5...v4.6.6`) and describe the handshake fix with no further changes.
+No 4.6.6 packages, images or artifacts were built by the prep step and the
+existing 4.6.5/4.6.4 artifacts, images and hashes remain unchanged; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.6/prep/REPORT.md`.
+
+### 4.6.5 final release (historical; packages released, no 4.6.5 images built)
 
 After the 4.6.4 release, PR #39 (`f383d8f1`, npm minor/patch group: Vite
 8.4.5, vue-tsc 3.4.4) and PR #40 (`32125660`, maven-source-plugin 3.5.0)
@@ -326,11 +347,17 @@ static amd64/arm64 binaries) and PR #45 (`f89a1b5b`, HttpsShieldArchiveScanner
 for ZIP/RAR4-5/7z/TAR/GZIP/BZIP2/XZ, nested depth 3, OOXML/ODF/EPUB,
 STANDARD/STRICT limits, Squid MIME forwarding, new Java deps
 commons-compress 1.28.0, xz 1.12, junrar 8.1.2), bringing `main` to
-`f89a1b5b`. The 4.6.5 preparation on `release/4.6.5` includes them, bumps
-the application version to `4.6.5`, keeps `eblocker-coredns 0.9-9` and
-`eblocker-network-tools 2.4.5` unchanged (29 backports unchanged) and sets
-Squid/-common to `7.8-1+eblocker4`, with DE/EN 4.6.5 release
-notes/splash/message center (link `v4.6.5`). No 4.6.5 packages, images or
-artifacts were built by the prep step and the 4.6.4 artifact hashes/records
-above remain unchanged; evidence:
-`/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md`.
+`f89a1b5b`. The 4.6.5 release (tag `v4.6.5`/merge `1c568fda`, GitHub Release
+`496638353`, 42 assets) bumps the application version to `4.6.5`
+(`4.6.5.20261224213254`), keeps `eblocker-coredns 0.9-9` and
+`eblocker-network-tools 2.4.5` unchanged (29 backports unchanged) and uses
+Squid/-common `7.8-1+eblocker4` plus lists
+`3.1.0~daily+20261224213613`, with DE/EN 4.6.5 release
+notes/splash/message center (link `v4.6.5`). APT sync/verification
+(502 checks) and VM106/Pi live verification followed; the only 4.6.5
+VM106 failure (WebSocket tunnel closing after the handshake) is fixed by
+PR #46 in 4.6.6. The 4.6.5 prep task built no images or packages; the
+4.6.5 package release followed separately, and no 4.6.5 images were built.
+The 4.6.4 artifact hashes/records above remain unchanged. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.5/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.5/release-apt/REPORT.md`.
