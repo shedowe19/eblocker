@@ -71,7 +71,8 @@ func TestE2E_ZeroRTTRequestRejectedWithoutSideEffects(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if icap.hits() != 1 || upstreamHits.Load() != 1 {
+	// text/plain is a download-protection candidate: REQMOD + RESPMOD.
+	if icap.hits() != 2 || upstreamHits.Load() != 1 {
 		t.Fatalf("warmup hits icap=%d upstream=%d", icap.hits(), upstreamHits.Load())
 	}
 
@@ -93,7 +94,7 @@ func TestE2E_ZeroRTTRequestRejectedWithoutSideEffects(t *testing.T) {
 	if earlyResp.StatusCode != http.StatusTooEarly {
 		t.Fatalf("0-RTT status = %d body=%q, want 425", earlyResp.StatusCode, earlyBody)
 	}
-	if icap.hits() != 1 || upstreamHits.Load() != 1 {
+	if icap.hits() != 2 || upstreamHits.Load() != 1 {
 		t.Fatalf("0-RTT request caused side effects: icap=%d upstream=%d", icap.hits(), upstreamHits.Load())
 	}
 
@@ -105,7 +106,7 @@ func TestE2E_ZeroRTTRequestRejectedWithoutSideEffects(t *testing.T) {
 	if resp2.StatusCode != http.StatusOK || string(body2) != "upstream-ok" {
 		t.Fatalf("post-handshake response: status=%d body=%q", resp2.StatusCode, body2)
 	}
-	if icap.hits() != 2 || upstreamHits.Load() != 2 {
+	if icap.hits() != 4 || upstreamHits.Load() != 2 {
 		t.Fatalf("post-handshake hits icap=%d upstream=%d", icap.hits(), upstreamHits.Load())
 	}
 	if strings.Contains(logBuf.String(), "early-token") {
@@ -183,14 +184,14 @@ func TestE2E_ECHRejectionRetryConfigsAndDecryptedRetry(t *testing.T) {
 	if len(resp.TLS.PeerCertificates) == 0 || len(resp.TLS.PeerCertificates[0].DNSNames) == 0 || resp.TLS.PeerCertificates[0].DNSNames[0] != "www.example.test" {
 		t.Fatalf("unexpected inner certificate: %+v", resp.TLS.PeerCertificates)
 	}
-	if icap.hits() != 1 || upstreamHits.Load() != 1 {
+	if icap.hits() != 2 || upstreamHits.Load() != 1 {
 		t.Fatalf("ECH request hits icap=%d upstream=%d", icap.hits(), upstreamHits.Load())
 	}
 	caps, errs := icap.snapshot()
 	if len(errs) != 0 {
 		t.Fatalf("ICAP errors: %v", errs)
 	}
-	if len(caps) != 1 || caps[0].RequestMethod != http.MethodGet || caps[0].RequestTarget != "https://www.example.test/ech?secret=ech-token" {
-		t.Fatalf("ICAP did not see the inner request: %+v", caps)
+	if len(caps) != 2 || caps[0].Method != "REQMOD" || caps[0].RequestMethod != http.MethodGet || caps[0].RequestTarget != "https://www.example.test/ech?secret=ech-token" || caps[1].Method != "RESPMOD" {
+		t.Fatalf("ICAP did not see the inner request and download-gated response: %+v", caps)
 	}
 }

@@ -35,7 +35,9 @@ func readBoundedBody(r io.Reader, max int64) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	if int64(len(data)) > max {
-		return nil, true, nil
+		// Keep the bytes already read so callers can restore them in front of
+		// the remaining stream instead of silently dropping up to max+1 bytes.
+		return data, true, nil
 	}
 	return data, false, nil
 }
@@ -243,22 +245,176 @@ func (p *Proxy) forwardUpstream(w http.ResponseWriter, r *http.Request, reqMsg *
 	}
 	defer resp.Body.Close()
 
-	if p.cfg.EnableRESPMOD && (reqMsg.Method == http.MethodGet || reqMsg.Method == http.MethodPost) &&
-		resp.StatusCode == http.StatusOK && isHTMLContentType(resp.Header.Get("Content-Type")) &&
-		(resp.ContentLength < 0 || resp.ContentLength <= p.cfg.MaxICAPBody) {
+	if p.cfg.EnableRESPMOD && isRESPMODResponseCandidate(reqMsg.Method, resp.StatusCode, resp.ContentLength,
+		reqMsg.URL, resp.Header, p.cfg.MaxICAPBody) {
 		p.tryRESPMOD(w, r, reqMsg, resp, clientIP)
 		return
 	}
 	p.streamUpstreamResponse(w, reqMsg.Method, resp, resp.Body)
 }
 
-func isHTMLContentType(contentType string) bool {
-	base := contentType
-	if idx := strings.IndexByte(base, ';'); idx >= 0 {
-		base = base[:idx]
+// downloadContentTypes mirrors the download/document/archive/dangerous types
+// defined by SquidConfigController and HttpsShieldDownloadProtectionResponseProcessor
+// so QUIC/HTTP3 responses reach the same ICAP RESPMOD download protection gate.
+var downloadContentTypes = map[string]struct{}{
+	"text/plain":                    {},
+	"application/octet-stream":      {},
+	"binary/octet-stream":           {},
+	"application/x-download":        {},
+	"application/force-download":    {},
+	"application/download":          {},
+	"application/pdf":               {},
+	"application/zip":               {},
+	"application/x-zip-compressed":  {},
+	"application/zip-compressed":    {},
+	"application/x-rar-compressed":  {},
+	"application/x-rar":             {},
+	"application/vnd.rar":           {},
+	"application/x-7z-compressed":   {},
+	"application/gzip":              {},
+	"application/x-gzip":            {},
+	"application/x-tar":             {},
+	"application/x-bzip2":           {},
+	"application/x-bzip":            {},
+	"application/x-xz":              {},
+	"application/epub+zip":          {},
+	"application/msword":            {},
+	"application/vnd.ms-excel":      {},
+	"application/vnd.ms-powerpoint": {},
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document":   {},
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.template":   {},
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":         {},
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.template":      {},
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation": {},
+	"application/vnd.openxmlformats-officedocument.presentationml.template":     {},
+	"application/vnd.ms-word.document.macroEnabled.12":                          {},
+	"application/vnd.ms-excel.sheet.macroEnabled.12":                            {},
+	"application/vnd.ms-powerpoint.presentation.macroEnabled.12":                {},
+	"application/vnd.oasis.opendocument.text":                                   {},
+	"application/vnd.oasis.opendocument.spreadsheet":                            {},
+	"application/vnd.oasis.opendocument.presentation":                           {},
+	"application/vnd.oasis.opendocument.graphics":                               {},
+	"application/vnd.oasis.opendocument.formula":                                {},
+	"application/vnd.oasis.opendocument.database":                               {},
+	"application/x-msdownload":                                                  {},
+	"application/x-msdos-program":                                               {},
+	"application/x-dosexec":                                                     {},
+	"application/x-executable":                                                  {},
+	"application/x-msi":                                                         {},
+	"application/x-msi-package":                                                 {},
+	"application/x-ms-installer":                                                {},
+	"application/x-installer":                                                   {},
+	"application/java-archive":                                                  {},
+	"application/vnd.android.package-archive":                                   {},
+	"application/x-sh":                                                          {},
+	"application/x-shellscript":                                                 {},
+	"application/x-powershell":                                                  {},
+	"application/hta":                                                           {},
+	"application/x-hta":                                                         {},
+	"application/x-vbs":                                                         {},
+	"application/x-ms-shortcut":                                                 {},
+	"application/vnd.microsoft.portable-executable":                             {},
+}
+
+// downloadURLSuffixes matches the dangerous/archive/document extensions covered
+// by the Squid download_extension ACL. JavaScript is intentionally excluded to
+// avoid routing every script asset through RESPMOD; downloads are still gated
+// by attachment, missing and unlisted content-type rules.
+var downloadURLSuffixes = map[string]struct{}{
+	"exe": {}, "msi": {}, "msp": {}, "com": {}, "scr": {}, "cpl": {}, "lnk": {},
+	"bat": {}, "cmd": {}, "ps1": {}, "psm1": {}, "vbs": {}, "vbe": {}, "jse": {},
+	"wsf": {}, "wsh": {}, "hta": {}, "reg": {}, "jar": {}, "apk": {}, "appimage": {},
+	"dll": {}, "sh": {}, "zip": {}, "rar": {}, "7z": {}, "tar": {}, "gz": {}, "tgz": {},
+	"bz2": {}, "xz": {}, "pdf": {}, "doc": {}, "docx": {}, "docm": {}, "xls": {},
+	"xlsx": {}, "xlsm": {}, "ppt": {}, "pptx": {}, "pptm": {}, "odt": {}, "ods": {},
+	"odp": {}, "odg": {}, "odb": {}, "odf": {}, "epub": {},
+}
+
+func baseContentType(contentType string) string {
+	if idx := strings.IndexByte(contentType, ';'); idx >= 0 {
+		contentType = contentType[:idx]
 	}
-	base = strings.ToLower(strings.TrimSpace(base))
-	return base == "text/html" || base == "text/xhtml"
+	return strings.ToLower(strings.TrimSpace(contentType))
+}
+
+func isHTMLContentType(contentType string) bool {
+	base := baseContentType(contentType)
+	return base == "text/html" || base == "text/xhtml" || base == "application/xhtml+xml"
+}
+
+func isDownloadProtectionContentType(contentType string) bool {
+	base := baseContentType(contentType)
+	if base == "" {
+		// Missing or empty Content-Type: without its header a response cannot be
+		// classified as HTML/media, so it must be inspected as a download candidate.
+		return true
+	}
+	_, ok := downloadContentTypes[base]
+	return ok
+}
+
+func isAttachmentDisposition(header http.Header) bool {
+	for name, values := range header {
+		if !strings.EqualFold(name, "Content-Disposition") {
+			continue
+		}
+		for _, value := range values {
+			disposition := strings.ToLower(strings.TrimSpace(value))
+			if idx := strings.IndexByte(disposition, ';'); idx >= 0 {
+				disposition = strings.TrimSpace(disposition[:idx])
+			}
+			if disposition == "attachment" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasDownloadURLSuffix(requestURL *url.URL) bool {
+	if requestURL == nil {
+		return false
+	}
+	segment := requestURL.Path
+	if idx := strings.LastIndexAny(segment, "/\\"); idx >= 0 {
+		segment = segment[idx+1:]
+	}
+	segment = strings.TrimRight(segment, " .")
+	dot := strings.LastIndexByte(segment, '.')
+	if dot < 0 || dot == len(segment)-1 {
+		return false
+	}
+	_, ok := downloadURLSuffixes[strings.ToLower(segment[dot+1:])]
+	return ok
+}
+
+// isRESPMODResponseCandidate decides whether an upstream response should be
+// buffered (bounded by maxICAPBody) and inspected via ICAP RESPMOD. It covers
+// HTML responses and download/document candidates that may not advertise a
+// listed Content-Type (missing type, Content-Disposition attachment, or a
+// dangerous/archive/document URL suffix). Known responses above maxICAPBody and
+// large media streams stay on the direct streaming path.
+func isRESPMODResponseCandidate(method string, statusCode int, contentLength int64,
+	requestURL *url.URL, header http.Header, maxICAPBody int64) bool {
+	if method != http.MethodGet && method != http.MethodPost {
+		return false
+	}
+	if statusCode != http.StatusOK {
+		return false
+	}
+	if maxICAPBody > 0 && contentLength > maxICAPBody {
+		return false
+	}
+	if isHTMLContentType(header.Get("Content-Type")) {
+		return true
+	}
+	if isDownloadProtectionContentType(header.Get("Content-Type")) {
+		return true
+	}
+	if isAttachmentDisposition(header) {
+		return true
+	}
+	return hasDownloadURLSuffix(requestURL)
 }
 
 func responseReason(resp *http.Response) string {
@@ -281,7 +437,7 @@ func upstreamResponseHeaders(resp *http.Response) http.Header {
 func (p *Proxy) tryRESPMOD(w http.ResponseWriter, r *http.Request, reqMsg *HTTPRequestMessage, resp *http.Response, clientIP string) {
 	body, exceeded, err := readBoundedBody(resp.Body, p.cfg.MaxICAPBody)
 	if err != nil {
-		p.logf("reading HTML response for RESPMOD failed for %s %s", reqMsg.Method, reqMsg.Host)
+		p.logf("reading response for RESPMOD failed for %s %s", reqMsg.Method, reqMsg.Host)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}

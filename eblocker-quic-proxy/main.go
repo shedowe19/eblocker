@@ -23,7 +23,7 @@ func main() {
 	flag.DurationVar(&cfg.ReadTimeout, "read-timeout", cfg.ReadTimeout, "timeout for a complete ICAP REQMOD/RESPMOD exchange")
 	flag.DurationVar(&cfg.UpstreamHeaderTimeout, "upstream-header-timeout", cfg.UpstreamHeaderTimeout, "timeout waiting for direct upstream response headers")
 	flag.IntVar(&cfg.CertCacheSize, "cert-cache-size", cfg.CertCacheSize, "maximum number of dynamic leaf certificates cached per CA generation")
-	flag.BoolVar(&cfg.EnableRESPMOD, "resmod", cfg.EnableRESPMOD, "run ICAP RESPMOD for bufferable HTML responses and CONNECT handshake responses")
+	flag.BoolVar(&cfg.EnableRESPMOD, "resmod", cfg.EnableRESPMOD, "run ICAP RESPMOD for bufferable HTML responses, download/document candidates and CONNECT handshake responses")
 	flag.DurationVar(&cfg.TunnelIdleTimeout, "tunnel-idle-timeout", cfg.TunnelIdleTimeout, "idle timeout for WebSocket and WebTransport tunnels")
 	flag.Int64Var(&cfg.MaxTunnelStreams, "max-tunnel-streams", cfg.MaxTunnelStreams, "maximum concurrent relayed WebTransport streams per tunnel")
 	flag.IntVar(&cfg.MaxTunnelDatagramSize, "max-tunnel-datagram-size", cfg.MaxTunnelDatagramSize, "maximum relayed WebTransport datagram payload size in bytes")

@@ -40,7 +40,7 @@ und `github.com/dunglas/httpsfv v1.1.0` für Structured-Field-Header.
 | `-read-timeout` | `30s` | Timeout für einen vollständigen ICAP-Austausch |
 | `-upstream-header-timeout` | `30s` | Timeout auf Upstream-Response-Header/Tunnel-Handshake |
 | `-cert-cache-size` | `1024` | LRU-Größe des Leaf-Zertifikat-Caches pro CA-Generation |
-| `-resmod` | `true` | RESPMOD für bufferbare HTML-Antworten und CONNECT-Handshake-Antworten |
+| `-resmod` | `true` | RESPMOD für bufferbare HTML-Antworten, Download-/Dokument-Kandidaten und CONNECT-Handshake-Antworten |
 | `-tunnel-idle-timeout` | `2m` | Idle-Timeout für WebSocket-/WebTransport-Tunnel |
 | `-max-tunnel-streams` | `64` | maximale gleichzeitig gebrückte WebTransport-Streams pro Tunnel |
 | `-max-tunnel-datagram-size` | `1200` | maximale weitergeleitete WebTransport-Datagramm-Nutzlast in Bytes |
@@ -116,13 +116,25 @@ und `github.com/dunglas/httpsfv v1.1.0` für Structured-Field-Header.
   werden verlustfrei weitergereicht. Fehler vor den Response-Headern liefern
   `502 Bad Gateway`; Fehler mitten im Stream setzen den HTTP/3-Stream zurück.
 - **Optionales RESPMOD:** Nach einem ICAP-204-Fallback werden HTML-Antworten
-  (`text/html`, `text/xhtml`, Status 200, Methode GET/POST, deklarierte Länge
-  ≤ Limit) bis `-max-icap-body` gepuffert und via
+  (`text/html`, `text/xhtml`, `application/xhtml+xml`) und
+  Download-/Dokument-Kandidaten (Status 200, Methode GET/POST) bis
+  `-max-icap-body` gepuffert und via
   `RESPMOD icap://<icap>/response` mit `req-hdr`, `res-hdr`, `res-body` geprüft.
+  Kandidaten sind Antworten mit fehlendem/leerem `Content-Type`,
+  `text/plain`, den Download-/Archiv-/Dokument-/Dangerous-MIME-Typen
+  (`application/octet-stream`, `binary/octet-stream`, PDF, ZIP/RAR/7z/TAR/
+  gzip/bzip2/xz, OOXML/ODF/EPUB, Office, ausführbare Typen, u. a.;
+  `application/x-download`, `application/force-download`, `application/download`),
+  `Content-Disposition: attachment` oder gefährlicher/Archiv-/Dokument-Endung
+  der URL (z. B. `.com`, `.exe`, `.zip`, `.docx`). Eine bekannte Länge über dem
+  Limit wird sofort gestreamt; bei unbekannter Länge wird höchstens bis
+  `-max-icap-body` gepuffert und die bereits gelesenen Bytes vor dem Reststream
+  wieder eingespeist, sodass kein Präfix verloren geht. Große Medienströme
+  (`video/*`, `image/*`, `application/javascript` usw.) werden nicht gepuffert.
   `204` liefert die gepufferte Originalantwort, `200 res-hdr` die gefilterte
-  Antwort, Fehler `502`. Ist die Antwort größer/unklar größer als das Limit oder
-  kein HTML, wird sie direkt gestreamt (kein Buffern großer Videos). Mit
-  `-resmod=false` entfällt dieser zusätzliche ICAP-Aufruf. Für Tunnel-Handshakes
+  Antwort (z. B. eBlocker-Blockseite), Fehler `502` (fail closed, kein
+  Original-Body). Mit `-resmod=false` entfällt dieser zusätzliche ICAP-Aufruf.
+  Für Tunnel-Handshakes
   gilt eine ICAP-`200`-Antwort nur dann als unverändert, wenn Status, Body und
   alle End-to-End-Header (ohne das bei leerem Body normalisierte
   `Content-Length`) exakt der gesendeten Handshake-Antwort entsprechen; damit
