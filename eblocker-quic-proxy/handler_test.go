@@ -251,6 +251,70 @@ func TestApplyREQMODDecisionNormalRequestHostGuard(t *testing.T) {
 	}
 }
 
+func TestRESPMODResponseCandidateClassification(t *testing.T) {
+	const maxBody int64 = 1024
+	mustURL := func(raw string) *url.URL {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatalf("url.Parse(%q): %v", raw, err)
+		}
+		return u
+	}
+	cases := []struct {
+		name          string
+		method        string
+		status        int
+		contentLength int64
+		url           string
+		header        http.Header
+		want          bool
+	}{
+		{name: "html", method: "GET", status: 200, contentLength: 10, url: "https://example.test/page", header: http.Header{"Content-Type": {"text/html; charset=utf-8"}}, want: true},
+		{name: "xhtml legacy", method: "GET", status: 200, contentLength: 10, url: "https://example.test/page", header: http.Header{"Content-Type": {"text/xhtml"}}, want: true},
+		{name: "xhtml+xml", method: "GET", status: 200, contentLength: 10, url: "https://example.test/page", header: http.Header{"Content-Type": {"application/xhtml+xml"}}, want: true},
+		{name: "missing content type", method: "GET", status: 200, contentLength: 68, url: "https://secure.eicar.org/eicar.com", header: http.Header{}, want: true},
+		{name: "empty content type", method: "GET", status: 200, contentLength: 68, url: "https://example.test/download", header: http.Header{"Content-Type": {""}}, want: true},
+		{name: "text plain", method: "GET", status: 200, contentLength: 68, url: "https://example.test/eicar.txt", header: http.Header{"Content-Type": {"text/plain; charset=utf-8"}}, want: true},
+		{name: "octet stream", method: "GET", status: 200, contentLength: 68, url: "https://example.test/eicar.bin", header: http.Header{"Content-Type": {"application/octet-stream"}}, want: true},
+		{name: "zip", method: "GET", status: 200, contentLength: 68, url: "https://example.test/a", header: http.Header{"Content-Type": {"application/zip"}}, want: true},
+		{name: "pdf", method: "GET", status: 200, contentLength: 68, url: "https://example.test/a", header: http.Header{"Content-Type": {"application/pdf"}}, want: true},
+		{name: "docx", method: "GET", status: 200, contentLength: 68, url: "https://example.test/a", header: http.Header{"Content-Type": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}}, want: true},
+		{name: "dangerous content type", method: "GET", status: 200, contentLength: 68, url: "https://example.test/a", header: http.Header{"Content-Type": {"application/x-msdownload"}}, want: true},
+		{name: "download content type alias", method: "GET", status: 200, contentLength: 68, url: "https://example.test/a", header: http.Header{"Content-Type": {"application/x-download"}}, want: true},
+		{name: "binary octet stream alias", method: "GET", status: 200, contentLength: 68, url: "https://example.test/a", header: http.Header{"Content-Type": {"binary/octet-stream"}}, want: true},
+		{name: "attachment unlisted content type", method: "GET", status: 200, contentLength: 68, url: "https://example.test/download?id=1", header: http.Header{"Content-Type": {"application/x-unknown"}, "Content-Disposition": {"attachment; filename=\"eicar\""}}, want: true},
+		{name: "attachment uppercase", method: "GET", status: 200, contentLength: 68, url: "https://example.test/download", header: http.Header{"Content-Type": {"application/x-unknown"}, "Content-Disposition": {" Attachment ; filename=\"eicar\""}}, want: true},
+		{name: "inline filename with attachment word", method: "GET", status: 200, contentLength: 68, url: "https://example.test/download", header: http.Header{"Content-Type": {"application/x-unknown"}, "Content-Disposition": {"inline; filename=\"my-attachment.pdf\""}}, want: false},
+		{name: "extension com unlisted type", method: "GET", status: 200, contentLength: 68, url: "https://example.test/files/eicar.com", header: http.Header{"Content-Type": {"application/x-unknown"}}, want: true},
+		{name: "extension exe uppercase", method: "GET", status: 200, contentLength: 68, url: "https://example.test/files/EICAR.EXE", header: http.Header{"Content-Type": {"application/x-unknown"}}, want: true},
+		{name: "extension zip", method: "GET", status: 200, contentLength: 68, url: "https://example.test/files/a.zip", header: http.Header{"Content-Type": {"application/x-unknown"}}, want: true},
+		{name: "extension docx", method: "GET", status: 200, contentLength: 68, url: "https://example.test/files/a.docx", header: http.Header{"Content-Type": {"application/x-unknown"}}, want: true},
+		{name: "extension with trailing dot", method: "GET", status: 200, contentLength: 68, url: "https://example.test/files/eicar.exe.", header: http.Header{"Content-Type": {"application/x-unknown"}}, want: true},
+		{name: "unknown type without download signal", method: "GET", status: 200, contentLength: 68, url: "https://example.test/api/data", header: http.Header{"Content-Type": {"application/x-unknown"}}, want: false},
+		{name: "json", method: "GET", status: 200, contentLength: 68, url: "https://example.test/api/data", header: http.Header{"Content-Type": {"application/json"}}, want: false},
+		{name: "javascript asset", method: "GET", status: 200, contentLength: 68, url: "https://example.test/app.js", header: http.Header{"Content-Type": {"application/javascript"}}, want: false},
+		{name: "css asset", method: "GET", status: 200, contentLength: 68, url: "https://example.test/site.css", header: http.Header{"Content-Type": {"text/css"}}, want: false},
+		{name: "image", method: "GET", status: 200, contentLength: 68, url: "https://example.test/pic.png", header: http.Header{"Content-Type": {"image/png"}}, want: false},
+		{name: "video", method: "GET", status: 200, contentLength: 68, url: "https://example.test/video.mp4", header: http.Header{"Content-Type": {"video/mp4"}}, want: false},
+		{name: "post text plain", method: "POST", status: 200, contentLength: 10, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: true},
+		{name: "put text plain", method: "PUT", status: 200, contentLength: 10, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: false},
+		{name: "head text plain", method: "HEAD", status: 200, contentLength: 10, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: false},
+		{name: "status partial content", method: "GET", status: 206, contentLength: 10, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: false},
+		{name: "status not found", method: "GET", status: 404, contentLength: 10, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: false},
+		{name: "known length at limit", method: "GET", status: 200, contentLength: maxBody, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: true},
+		{name: "known length above limit", method: "GET", status: 200, contentLength: maxBody + 1, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: false},
+		{name: "unknown length", method: "GET", status: 200, contentLength: -1, url: "https://example.test/download", header: http.Header{"Content-Type": {"text/plain"}}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := isRESPMODResponseCandidate(tc.method, tc.status, tc.contentLength, mustURL(tc.url), tc.header, maxBody)
+			if got != tc.want {
+				t.Fatalf("isRESPMODResponseCandidate() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestDefaultConfigMatchesDocumentedContract(t *testing.T) {
 	cfg := DefaultConfig()
 	if cfg.ListenAddr != ":3140" {

@@ -436,8 +436,12 @@ unless exported via backup/diagnostics.
   and a 5 s scan budget. Clearly malicious content blocks in `STANDARD` and
   `STRICT`; structural anomalies (encrypted, corrupt/unsupported, traversal,
   duplicate/overlap, exceeded limits/time) fail open in `STANDARD` and block
-  in `STRICT`. Squid forwards the download/document MIME types through
-  `/etc/squid/mimetypes` when download protection is active. Optional ClamAV
+  in `STRICT`. Squid forwards the download/document MIME types (including
+  `text/plain` and download-content-type aliases) through `/etc/squid/mimetypes`
+  when download protection is active and dynamically allows the
+  `download_response` ACL (missing Content-Type, `Content-Disposition:
+  attachment`, dangerous/archive/document URL suffix) for RESPMOD; QUIC/HTTP3
+  applies the same candidate set and `-max-icap-body` limit. Optional ClamAV
   entry scans (at most 32 per archive) still use the existing short-lived
   temp file per scanned entry. No additional external egress is introduced
   (VirusTotal remains opt-in as listed above).

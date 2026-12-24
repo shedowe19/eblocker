@@ -637,18 +637,24 @@ func TestE2E_ICAP204FallbackUpstreamHTTP2PreservesHeadersAndBody(t *testing.T) {
 	if got.header.Get("User-Agent") != "" {
 		t.Fatalf("default User-Agent leaked upstream: %q", got.header.Get("User-Agent"))
 	}
-	if icap.hits() != 1 {
+	if icap.hits() != 2 {
 		t.Fatalf("ICAP hits = %d", icap.hits())
 	}
 	caps, errs := icap.snapshot()
 	if len(errs) != 0 {
 		t.Fatalf("ICAP errors: %v", errs)
 	}
+	if len(caps) != 2 || caps[0].Method != "REQMOD" || caps[1].Method != "RESPMOD" {
+		t.Fatalf("ICAP methods = %+v", caps)
+	}
 	if caps[0].RequestMethod != "POST" || caps[0].RequestTarget != "https://www.example.test/upload?x=1" || string(caps[0].RequestBody) != "request-body-123" {
 		t.Fatalf("ICAP request = %+v", caps[0])
 	}
 	if caps[0].clientIP() != "127.0.0.1" {
 		t.Fatalf("X-Client-IP = %q", caps[0].clientIP())
+	}
+	if string(caps[1].ResponseBody) != string(rawBody) {
+		t.Fatalf("RESPMOD original body = %x, want %x", caps[1].ResponseBody, rawBody)
 	}
 }
 
@@ -1120,6 +1126,337 @@ func TestE2E_RESPMOD204ServesOriginalHTML(t *testing.T) {
 	}
 	if icap.hits() != 2 {
 		t.Fatalf("expected REQMOD+RESPMOD, ICAP hits=%d", icap.hits())
+	}
+}
+
+func TestE2E_RESPMODBlocksEicarDownloadsAcrossContentTypes(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E CA")
+	eicar := []byte("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+	blockPage := []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"><text>blocked</text></svg>")
+
+	writeBody := func(w http.ResponseWriter, body []byte) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body)
+	}
+	_, upstreamAddr := startUpstreamHTTP2(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/no-ct/eicar.com":
+			w.Header()["Content-Type"] = nil
+			writeBody(w, eicar)
+		case "/plain/eicar.txt":
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			writeBody(w, eicar)
+		case "/octet/eicar.bin":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			writeBody(w, eicar)
+		case "/attachment/eicar":
+			w.Header().Set("Content-Type", "application/x-unknown")
+			w.Header().Set("Content-Disposition", "attachment; filename=\"eicar\"")
+			writeBody(w, eicar)
+		case "/ext/eicar.com":
+			w.Header().Set("Content-Type", "application/x-unknown")
+			writeBody(w, eicar)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	icap := newFakeICAP(t, func(c capturedICAP) []byte {
+		if c.Method == "REQMOD" {
+			return icap204Response()
+		}
+		if !bytes.Contains(c.ResponseBody, []byte("EICAR-STANDARD-ANTIVIRUS-TEST-FILE")) {
+			t.Errorf("RESPMOD did not receive the original EICAR body for %s: %q", c.RequestTarget, c.ResponseBody)
+			return icap204Response()
+		}
+		return makeICAPResResponseHeaders(http.StatusOK, http.Header{
+			"Content-Type":  {"image/svg+xml"},
+			"Cache-Control": {"no-store"},
+			"X-Block-Page":  {"yes"},
+		}, blockPage)
+	})
+	_, proxyAddr := startProxy(t, ca, icap.addr, upstreamAddr, nil)
+	client := newH3Client(t, ca, proxyAddr)
+
+	paths := []string{"/no-ct/eicar.com", "/plain/eicar.txt", "/octet/eicar.bin", "/attachment/eicar", "/ext/eicar.com"}
+	for _, path := range paths {
+		resp, err := client.Get("https://www.example.test" + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		body := readAllResponse(t, resp)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/svg+xml" ||
+			resp.Header.Get("Cache-Control") != "no-store" || resp.Header.Get("X-Block-Page") != "yes" {
+			t.Fatalf("%s block response: status=%d headers=%v body=%q", path, resp.StatusCode, resp.Header, body)
+		}
+		if !bytes.Equal(body, blockPage) || bytes.Contains(bytes.ToUpper(body), []byte("EICAR")) {
+			t.Fatalf("%s delivered unexpected body %q", path, body)
+		}
+	}
+
+	caps, errs := icap.snapshot()
+	if len(errs) != 0 {
+		t.Fatalf("ICAP errors: %v", errs)
+	}
+	respm := make(map[string]capturedICAP)
+	reqmod := 0
+	for _, c := range caps {
+		switch c.Method {
+		case "REQMOD":
+			reqmod++
+		case "RESPMOD":
+			respm[c.RequestTarget] = c
+		default:
+			t.Fatalf("unexpected ICAP method %q", c.Method)
+		}
+	}
+	if reqmod != len(paths) || len(respm) != len(paths) {
+		t.Fatalf("ICAP hits: REQMOD=%d RESPMOD=%d, want %d each", reqmod, len(respm), len(paths))
+	}
+	noCT, ok := respm["https://www.example.test/no-ct/eicar.com"]
+	if !ok {
+		t.Fatalf("no-Content-Type response was not sent to RESPMOD: %v", respm)
+	}
+	if noCT.ResponseStatus != http.StatusOK || noCT.ResponseHeader.Get("Content-Type") != "" ||
+		string(noCT.ResponseBody) != string(eicar) {
+		t.Fatalf("no-Content-Type RESPMOD capture: status=%d headers=%v body=%q",
+			noCT.ResponseStatus, noCT.ResponseHeader, noCT.ResponseBody)
+	}
+	att, ok := respm["https://www.example.test/attachment/eicar"]
+	if !ok || !strings.Contains(strings.ToLower(att.ResponseHeader.Get("Content-Disposition")), "attachment") {
+		t.Fatalf("attachment RESPMOD capture missing disposition: %+v", att)
+	}
+	if _, ok := respm["https://www.example.test/ext/eicar.com"]; !ok {
+		t.Fatal("dangerous URL suffix response was not sent to RESPMOD")
+	}
+}
+
+func TestE2E_RESPMODAllowsHarmlessDownloadCandidate(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E CA")
+	payload := []byte("harmless download candidate\n")
+	_, upstreamAddr := startUpstreamHTTP2(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-unknown")
+		w.Header().Set("Content-Disposition", "attachment; filename=\"readme.txt\"")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	}))
+	icap := newFakeICAP(t, func(c capturedICAP) []byte { return icap204Response() })
+	_, proxyAddr := startProxy(t, ca, icap.addr, upstreamAddr, nil)
+	client := newH3Client(t, ca, proxyAddr)
+
+	resp, err := client.Get("https://www.example.test/download/readme")
+	if err != nil {
+		t.Fatalf("client.Get: %v", err)
+	}
+	body := readAllResponse(t, resp)
+	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, payload) {
+		t.Fatalf("harmless response: status=%d body=%q", resp.StatusCode, body)
+	}
+	if resp.Header.Get("Content-Disposition") != "attachment; filename=\"readme.txt\"" {
+		t.Fatalf("Content-Disposition = %q", resp.Header.Get("Content-Disposition"))
+	}
+	caps, _ := icap.snapshot()
+	respmCount := 0
+	for _, c := range caps {
+		if c.Method == "RESPMOD" {
+			respmCount++
+			if string(c.ResponseBody) != string(payload) {
+				t.Fatalf("RESPMOD body = %q", c.ResponseBody)
+			}
+		}
+	}
+	if respmCount != 1 {
+		t.Fatalf("RESPMOD count = %d, want 1 (caps=%+v)", respmCount, caps)
+	}
+}
+
+func TestE2E_RESPMODStreamsLargeDownloadCandidatesAndMedia(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E CA")
+	large := make([]byte, 4096)
+	for i := range large {
+		large[i] = byte((i*17 + 3) % 251)
+	}
+	largeHash := sha256.Sum256(large)
+	largeLen := strconv.Itoa(len(large))
+
+	firstChunk := []byte("first-media-chunk")
+	restChunk := bytes.Repeat([]byte("video-data-"), 128)
+	restHash := sha256.Sum256(restChunk)
+	releaseRest := make(chan struct{})
+
+	_, upstreamAddr := startUpstreamHTTP2(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/stream-video":
+			w.Header().Set("Content-Type", "video/mp4")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(firstChunk)
+			w.(http.Flusher).Flush()
+			select {
+			case <-releaseRest:
+			case <-r.Context().Done():
+				return
+			}
+			_, _ = w.Write(restChunk)
+		case "/large-known.bin":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Content-Length", largeLen)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(large)
+		case "/large-chunked.bin":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			_, _ = w.Write(large)
+		case "/large-attachment.bin":
+			w.Header().Set("Content-Type", "application/x-unknown")
+			w.Header().Set("Content-Disposition", "attachment; filename=\"large.bin\"")
+			w.Header().Set("Content-Length", largeLen)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(large)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	icap := newFakeICAP(t, func(c capturedICAP) []byte {
+		if c.Method == "RESPMOD" {
+			t.Errorf("unexpected RESPMOD for oversized/non-download response %s (%d bytes)",
+				c.RequestTarget, len(c.ResponseBody))
+		}
+		return icap204Response()
+	})
+	_, proxyAddr := startProxy(t, ca, icap.addr, upstreamAddr, func(cfg *Config) {
+		cfg.MaxICAPBody = 1024
+	})
+	client := newH3Client(t, ca, proxyAddr)
+
+	t.Run("known length above limit", func(t *testing.T) {
+		resp, err := client.Get("https://www.example.test/large-known.bin")
+		if err != nil {
+			t.Fatalf("client.Get: %v", err)
+		}
+		body := readAllResponse(t, resp)
+		if resp.StatusCode != http.StatusOK || !bytes.Equal(body, large) || sha256.Sum256(body) != largeHash {
+			t.Fatalf("large known response mismatch: status=%d len=%d", resp.StatusCode, len(body))
+		}
+		if resp.ContentLength != int64(len(large)) {
+			t.Fatalf("ContentLength = %d, want %d", resp.ContentLength, len(large))
+		}
+	})
+
+	t.Run("unknown length above limit", func(t *testing.T) {
+		resp, err := client.Get("https://www.example.test/large-chunked.bin")
+		if err != nil {
+			t.Fatalf("client.Get: %v", err)
+		}
+		body := readAllResponse(t, resp)
+		if resp.StatusCode != http.StatusOK || !bytes.Equal(body, large) || sha256.Sum256(body) != largeHash {
+			t.Fatalf("large chunked response mismatch: status=%d len=%d", resp.StatusCode, len(body))
+		}
+	})
+
+	t.Run("attachment above limit", func(t *testing.T) {
+		resp, err := client.Get("https://www.example.test/large-attachment.bin")
+		if err != nil {
+			t.Fatalf("client.Get: %v", err)
+		}
+		body := readAllResponse(t, resp)
+		if resp.StatusCode != http.StatusOK || !bytes.Equal(body, large) || sha256.Sum256(body) != largeHash {
+			t.Fatalf("large attachment response mismatch: status=%d len=%d", resp.StatusCode, len(body))
+		}
+	})
+
+	t.Run("media keeps streaming", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.example.test/stream-video", nil)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("client.Do: %v", err)
+		}
+		buf := make([]byte, len(firstChunk))
+		if _, err := io.ReadFull(resp.Body, buf); err != nil {
+			close(releaseRest)
+			t.Fatalf("read first media chunk: %v", err)
+		}
+		if !bytes.Equal(buf, firstChunk) {
+			close(releaseRest)
+			t.Fatalf("first media chunk = %q", buf)
+		}
+		close(releaseRest)
+		rest, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			t.Fatalf("read rest media chunk: %v", err)
+		}
+		if sha256.Sum256(rest) != restHash {
+			t.Fatalf("rest media chunk corrupted (len=%d)", len(rest))
+		}
+	})
+
+	caps, errs := icap.snapshot()
+	if len(errs) != 0 {
+		t.Fatalf("ICAP errors: %v", errs)
+	}
+	for _, c := range caps {
+		if c.Method != "REQMOD" {
+			t.Fatalf("unexpected ICAP method %q for %s", c.Method, c.RequestTarget)
+		}
+	}
+	if len(caps) != 4 {
+		t.Fatalf("ICAP hits = %d, want 4 REQMOD only", len(caps))
+	}
+}
+
+func TestE2E_RESPMODDownloadFailureFailsClosed(t *testing.T) {
+	ca := newTestCA(t, time.Now().Add(90*24*time.Hour), "E2E CA")
+	eicar := []byte("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
+	var upstreamHits atomic.Int32
+	_, upstreamAddr := startUpstreamHTTP2(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits.Add(1)
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(eicar)
+	}))
+	icap := newFakeICAP(t, func(c capturedICAP) []byte {
+		if c.Method == "REQMOD" {
+			return icap204Response()
+		}
+		if strings.Contains(c.RequestTarget, "malformed") {
+			return []byte("ICAP/1.0 200 OK\r\nEncapsulated: res-hdr=5, res-body=10\r\n\r\nHTTP/1.1 200 OK\r\n\r\n")
+		}
+		return icap500Response()
+	})
+	_, proxyAddr := startProxy(t, ca, icap.addr, upstreamAddr, nil)
+	client := newH3Client(t, ca, proxyAddr)
+
+	for _, path := range []string{"/download/eicar.txt", "/download/malformed.txt"} {
+		resp, err := client.Get("https://www.example.test" + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		body := readAllResponse(t, resp)
+		if resp.StatusCode != http.StatusBadGateway {
+			t.Fatalf("%s status = %d, want 502", path, resp.StatusCode)
+		}
+		if bytes.Contains(body, []byte("EICAR")) || bytes.Contains(body, eicar) {
+			t.Fatalf("%s leaked EICAR body after ICAP RESPMOD failure: %q", path, body)
+		}
+	}
+	if upstreamHits.Load() != 2 {
+		t.Fatalf("upstream hits = %d, want 2", upstreamHits.Load())
+	}
+	caps, errs := icap.snapshot()
+	if len(errs) != 0 {
+		t.Fatalf("ICAP errors: %v", errs)
+	}
+	respm := 0
+	for _, c := range caps {
+		if c.Method == "RESPMOD" {
+			respm++
+		}
+	}
+	if respm != 2 {
+		t.Fatalf("RESPMOD count = %d, want 2 (caps=%+v)", respm, caps)
 	}
 }
 

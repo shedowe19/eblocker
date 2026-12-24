@@ -284,13 +284,17 @@ public class SquidConfigControllerTest {
         sslStateListener.onInit(true);
         String defaultMimeTypes = Files.readString(Paths.get(mimeAclFilePath));
         Assertions.assertFalse(defaultMimeTypes.contains("application/zip"));
+        Assertions.assertFalse(defaultMimeTypes.contains("text/plain"));
+        String defaultConfig = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(defaultConfig.contains("allow download_response"));
 
         Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
                 .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
         controller.updateMimeTypes();
         String withDownloads = Files.readString(Paths.get(mimeAclFilePath));
         for (String type : List.of(
-                "application/octet-stream", "application/pdf", "application/zip",
+                "text/plain", "binary/octet-stream", "application/x-download", "application/force-download",
+                "application/download", "application/octet-stream", "application/pdf", "application/zip",
                 "application/x-rar-compressed", "application/vnd.rar", "application/x-7z-compressed",
                 "application/gzip", "application/x-tar", "application/x-bzip2", "application/x-xz",
                 "application/epub+zip",
@@ -299,6 +303,9 @@ public class SquidConfigControllerTest {
             Assertions.assertTrue(withDownloads.lines().anyMatch(type::equals),
                     "missing MIME type " + type);
         }
+        String withGate = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertTrue(withGate.contains("\nadaptation_access eblocker_respmod allow download_response\n"),
+                "dynamic download gate allow rule missing while download protection is active");
         verify(reloadingService, times(2)).tellSquidToReloadConfig();
 
         Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
@@ -306,7 +313,33 @@ public class SquidConfigControllerTest {
         controller.updateMimeTypes();
         String backToDefault = Files.readString(Paths.get(mimeAclFilePath));
         Assertions.assertEquals(defaultMimeTypes, backToDefault);
+        String configWithoutGate = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(configWithoutGate.contains("allow download_response"),
+                "download gate allow rule must be removed in OFF mode");
         verify(reloadingService, times(3)).tellSquidToReloadConfig();
+    }
+
+    @Test
+    public void initWithDownloadProtectionEnabledWritesGateRuleAndDownloadTypes() throws IOException {
+        Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STRICT);
+        createController(false);
+        Assertions.assertNotNull(sslStateListener);
+        sslStateListener.onInit(true);
+
+        String mimeTypes = Files.readString(Paths.get(mimeAclFilePath));
+        Assertions.assertTrue(mimeTypes.lines().anyMatch("text/plain"::equals));
+        Assertions.assertTrue(mimeTypes.lines().anyMatch("application/octet-stream"::equals));
+        String config = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertTrue(config.contains("\nadaptation_access eblocker_respmod allow download_response\n"));
+
+        Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STRICT);
+        controller.updateMimeTypes();
+        String stillConfigured = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertTrue(stillConfigured.contains("\nadaptation_access eblocker_respmod allow download_response\n"));
+        // STANDARD/STRICT share the same gate: switching between them must not reload.
+        verify(reloadingService, times(1)).tellSquidToReloadConfig();
     }
 
     @Test

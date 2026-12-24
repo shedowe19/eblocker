@@ -77,6 +77,39 @@ public class SquidStaticConfigTest {
     }
 
     @Test
+    public void downloadGatingAclsExistAndAreOnlyEnabledDynamically() throws IOException {
+        Path path = Paths.get("src/main/package/conf/squid.static");
+        if (!Files.exists(path)) {
+            path = Paths.get("eblocker-icapserver/src/main/package/conf/squid.static");
+        }
+        String config = Files.readString(path, StandardCharsets.UTF_8);
+
+        assertTrue(config.contains("\nacl html_response rep_mime_type \"/etc/squid/mimetypes\"\n"));
+        assertTrue(config.contains("\nadaptation_access eblocker_respmod allow html_response\n"),
+                "HTML RESPMOD allow rule must remain unchanged");
+        assertTrue(config.contains("\nacl missing_content_type rep_mime_type \"^$\"\n"),
+                "missing Content-Type must be matchable as empty response MIME type");
+        assertTrue(config.contains("\nacl content_disposition_attachment rep_header Content-Disposition -i ^[[:space:]]*attachment\n"),
+                "attachment responses must be matchable regardless of Content-Type");
+        assertTrue(config.contains("\nacl download_response any-of missing_content_type content_disposition_attachment download_extension\n"),
+                "download gate must combine missing type, attachment disposition and dangerous URL suffix");
+
+        int extLineStart = config.indexOf("\nacl download_extension urlpath_regex -i ");
+        assertTrue(extLineStart >= 0, "dangerous/archive download URL suffix ACL must be configured");
+        int extLineEnd = config.indexOf('\n', extLineStart + 1);
+        String extLine = config.substring(extLineStart + 1, extLineEnd);
+        assertTrue(extLine.contains("([?/]|$)"), "URL suffix ACL must anchor on path end/query/segment boundary");
+        for (String extension : new String[]{"exe", "com", "zip", "rar", "7z", "tar", "gz", "pdf", "docx", "xlsx", "pptx", "jar", "apk", "hta"}) {
+            assertTrue(extLine.contains(extension), "missing download URL extension " + extension);
+        }
+
+        assertFalse(config.contains("adaptation_access eblocker_respmod allow download_response"),
+                "download gate allow rule must be generated dynamically only while download protection is active");
+        assertFalse(config.contains("adaptation_access eblocker_respmod allow missing_content_type"),
+                "missing Content-Type must not bypass the download protection mode switch");
+    }
+
+    @Test
     public void cachePeerAndIcpGuardsRemainDisabled() throws IOException {
         Path path = Paths.get("src/main/package/conf/squid.static");
         if (!Files.exists(path)) {
