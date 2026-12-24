@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/quic-go/quic-go"
 )
 
 const websocketAcceptGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -267,9 +269,7 @@ func (p *Proxy) bridgeWebSocket(w http.ResponseWriter, r *http.Request, upstream
 		}
 		select {
 		case second := <-done:
-			if second.err != nil && !errors.Is(second.err, io.EOF) && !isClosedConnErr(second.err) {
-				p.logf("websocket tunnel upstream direction failed for CONNECT %s", host)
-			}
+			p.logWebSocketRelayError("upstream", host, second.err)
 		case <-time.After(grace):
 			_ = upstream.Close()
 			<-done
@@ -278,21 +278,35 @@ func (p *Proxy) bridgeWebSocket(w http.ResponseWriter, r *http.Request, upstream
 		_ = upstream.Close()
 		_ = rc.SetReadDeadline(time.Now())
 		second := <-done
-		if first.err != nil && !errors.Is(first.err, io.EOF) && !isClosedConnErr(first.err) {
-			p.logf("websocket tunnel client direction failed for CONNECT %s", host)
-		}
-		if second.err != nil && !errors.Is(second.err, io.EOF) && !isClosedConnErr(second.err) {
-			p.logf("websocket tunnel upstream direction failed for CONNECT %s", host)
-		}
+		p.logWebSocketRelayError("client", host, first.err)
+		p.logWebSocketRelayError("upstream", host, second.err)
 	}
 	_ = rc.SetReadDeadline(time.Now())
 	_ = rc.SetWriteDeadline(time.Now())
 	_ = upstream.Close()
 }
 
-func isClosedConnErr(err error) bool {
-	if err == nil {
-		return false
+func (p *Proxy) logWebSocketRelayError(direction, host string, err error) {
+	if isBenignTunnelClose(err) {
+		return
 	}
-	return errors.Is(err, net.ErrClosed) || errors.Is(err, io.ErrClosedPipe)
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		p.logf("websocket tunnel %s direction timed out for CONNECT %s", direction, host)
+		return
+	}
+	p.logf("websocket tunnel %s direction failed for CONNECT %s", direction, host)
+}
+
+func isBenignTunnelClose(err error) bool {
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, io.ErrClosedPipe) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var streamErr *quic.StreamError
+	var appErr *quic.ApplicationError
+	return errors.As(err, &streamErr) || errors.As(err, &appErr)
 }
