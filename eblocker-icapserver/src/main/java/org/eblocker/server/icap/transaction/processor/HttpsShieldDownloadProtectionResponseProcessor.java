@@ -46,14 +46,17 @@ import java.util.regex.Pattern;
  *     <li>STANDARD: blocks clearly malicious signatures (EICAR, executable
  *     magic in disguised downloads, PowerShell encoded commands, ClamAV if
  *     configured, optional VirusTotal hash lookup for download candidates)
- *     and dangerous double/hidden extensions. ZIP archives are
- *     inspected recursively for malicious entries; encrypted, corrupt or
- *     oversized archives are not blocked in STANDARD.</li>
+ *     and dangerous double/hidden extensions. Archive containers (ZIP, RAR,
+ *     7z, TAR, gzip/bzip2/xz, including compressed TAR and nested archives)
+ *     and OOXML/ODF/EPUB document containers are inspected recursively for
+ *     malicious entries; encrypted, corrupt, traversal, duplicate/overlapping
+ *     or oversized archives are not blocked in STANDARD (fail-open).</li>
  *     <li>STRICT: additionally blocks risky executable/installer/script file
  *     types by extension, Content-Type or magic and cross-domain password
  *     forms in HTML responses. It also blocks suspicious archive anomalies
- *     (encrypted, corrupt/unsupported or scan limits exceeded) and dangerous
- *     entry extensions inside ZIP archives.</li>
+ *     (encrypted, corrupt/unsupported, path traversal, duplicate/overlapping
+ *     entries or scan limits exceeded) and dangerous entry extensions inside
+ *     archives.</li>
  * </ul>
  * Runs after DecompressProcessor and before CompressProcessor. Binary content is
  * only scanned and never modified.
@@ -112,15 +115,28 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
             "application/gzip",
             "application/x-gzip",
             "application/x-tar",
+            "application/x-bzip2",
+            "application/x-bzip",
+            "application/x-xz",
             "application/msword",
             "application/vnd.ms-excel",
             "application/vnd.ms-powerpoint"
     );
 
-    private static final Set<String> ZIP_CONTENT_TYPES = Set.of(
+    private static final Set<String> ARCHIVE_CONTENT_TYPES = Set.of(
             "application/zip",
             "application/x-zip-compressed",
-            "application/zip-compressed"
+            "application/zip-compressed",
+            "application/x-rar-compressed",
+            "application/x-rar",
+            "application/vnd.rar",
+            "application/x-7z-compressed",
+            "application/gzip",
+            "application/x-gzip",
+            "application/x-tar",
+            "application/x-bzip2",
+            "application/x-bzip",
+            "application/x-xz"
     );
 
     private static final Set<String> BENIGN_EXTENSIONS = Set.of(
@@ -138,7 +154,7 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
     private final BaseURLs baseURLs;
     private final HttpsShieldMalwareScanner malwareScanner;
     private final HttpsShieldMalwareScanner virusTotalScanner;
-    private final HttpsShieldZipScanner zipScanner;
+    private final HttpsShieldArchiveScanner archiveScanner;
     private final int maxScanBytes;
 
     @Inject
@@ -167,7 +183,7 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
                 ? virusTotalScanner
                 : HttpsShieldVirusTotalScanner.disabled();
         this.maxScanBytes = maxScanBytes > 0 ? maxScanBytes : DEFAULT_MAX_SCAN_BYTES;
-        this.zipScanner = new HttpsShieldZipScanner(this.malwareScanner, this.maxScanBytes);
+        this.archiveScanner = new HttpsShieldArchiveScanner(this.malwareScanner, this.maxScanBytes);
     }
 
     @Override
@@ -231,19 +247,23 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
             } else if (downloadCandidate && malwareScanner.scan(contentBytes) == HttpsShieldMalwareScanner.ScanResult.INFECTED) {
                 blocked = true;
                 reason = "ClamAV";
-            } else if (!renderedHtml && isZipArchiveCandidate(contentType, fileNames, attachment,
-                    downloadCandidate, contentBytes)) {
-                HttpsShieldZipScanner.Result archiveResult = zipScanner.scan(contentBytes, downloadCandidate, mode);
-                if (archiveResult.getMaliciousReason() != null) {
-                    blocked = true;
-                    reason = archiveResult.getMaliciousReason();
-                } else if (archiveResult.getAnomalyReason() != null) {
-                    if (mode == HttpsShieldDownloadProtectionMode.STRICT) {
+            } else if (!renderedHtml) {
+                boolean documentContainer = isDocumentContainer(contentType, fileNames, contentBytes);
+                if (documentContainer || isArchiveCandidate(contentType, fileNames, attachment, downloadCandidate,
+                        contentBytes)) {
+                    HttpsShieldArchiveScanner.Result archiveResult = archiveScanner.scan(contentBytes,
+                            downloadCandidate, mode, documentContainer);
+                    if (archiveResult.getMaliciousReason() != null) {
                         blocked = true;
-                        reason = archiveResult.getAnomalyReason();
-                    } else {
-                        log.debug("HTTPS shield archive scan stopped early for {} ({})", url,
-                                archiveResult.getAnomalyReason());
+                        reason = archiveResult.getMaliciousReason();
+                    } else if (archiveResult.getAnomalyReason() != null) {
+                        if (mode == HttpsShieldDownloadProtectionMode.STRICT) {
+                            blocked = true;
+                            reason = archiveResult.getAnomalyReason();
+                        } else {
+                            log.debug("HTTPS shield archive scan stopped early for {} ({})", url,
+                                    archiveResult.getAnomalyReason());
+                        }
                     }
                 }
             }
@@ -409,9 +429,9 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
         return value.substring(0, end);
     }
 
-    private static boolean isZipContentType(String contentType) {
+    private static boolean isArchiveContentType(String contentType) {
         String base = baseContentType(contentType);
-        return base != null && ZIP_CONTENT_TYPES.contains(base);
+        return base != null && ARCHIVE_CONTENT_TYPES.contains(base);
     }
 
     private static boolean isDocumentArchive(String contentType, List<String> fileNames) {
@@ -422,22 +442,47 @@ public class HttpsShieldDownloadProtectionResponseProcessor implements Transacti
                 || "application/epub+zip".equals(base))) {
             return true;
         }
-        return fileNames.stream().anyMatch(HttpsShieldZipScanner::isDocumentArchiveName);
+        return fileNames.stream().anyMatch(HttpsShieldArchiveScanner::isDocumentArchiveName);
     }
 
-    private static boolean isZipArchiveCandidate(String contentType, List<String> fileNames, boolean attachment,
-                                                 boolean downloadCandidate, byte[] contentBytes) {
-        if (isDocumentArchive(contentType, fileNames)) {
+    private static boolean isZipDocumentContentType(String contentType) {
+        String base = baseContentType(contentType);
+        if (base == null) {
             return false;
         }
-        if (HttpsShieldZipScanner.hasZipMagic(contentBytes)) {
+        return base.startsWith("application/vnd.openxmlformats-officedocument")
+                || base.startsWith("application/vnd.oasis.opendocument")
+                || "application/epub+zip".equals(base);
+    }
+
+    private static boolean isFlatXmlContentType(String contentType) {
+        String base = baseContentType(contentType);
+        return base != null && base.contains("flat-xml");
+    }
+
+    private static boolean isDocumentContainer(String contentType, List<String> fileNames, byte[] contentBytes) {
+        if (isFlatXmlContentType(contentType)) {
+            return false;
+        }
+        if (HttpsShieldArchiveScanner.hasZipMagic(contentBytes) && isDocumentArchive(contentType, fileNames)) {
             return true;
         }
-        if (isZipContentType(contentType)) {
+        if (fileNames.stream().anyMatch(HttpsShieldArchiveScanner::isDocumentArchiveName)) {
             return true;
         }
-        boolean zipFileName = fileNames.stream().anyMatch(name -> "zip".equals(getExtension(name)));
-        return zipFileName && (attachment || downloadCandidate);
+        return isZipDocumentContentType(contentType);
+    }
+
+    private static boolean isArchiveCandidate(String contentType, List<String> fileNames, boolean attachment,
+                                              boolean downloadCandidate, byte[] contentBytes) {
+        if (HttpsShieldArchiveScanner.hasArchiveMagic(contentBytes)) {
+            return true;
+        }
+        if (isArchiveContentType(contentType)) {
+            return true;
+        }
+        boolean archiveFileName = fileNames.stream().anyMatch(HttpsShieldArchiveScanner::isArchiveFileName);
+        return archiveFileName && (attachment || downloadCandidate);
     }
 
     private static boolean isDangerousContentType(String contentType) {

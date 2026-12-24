@@ -645,7 +645,7 @@ public class HttpsShieldDownloadProtectionResponseProcessorTest {
         assertTrue(processor.process(tx));
         verify(tx, never()).block();
         // One raw archive scan plus at most 32 entry scans.
-        verify(scanner, times(1 + HttpsShieldZipScanner.MAX_CLAMAV_ENTRY_SCANS)).scan(any());
+        verify(scanner, times(1 + HttpsShieldArchiveScanner.MAX_CLAMAV_ENTRY_SCANS)).scan(any());
     }
 
     @Test
