@@ -70,7 +70,7 @@ make_release_set() {
     local coredns_version="${2:-0.9-9}"
     local app_version="4.6.4.20261224000000"
     local lists_version="3.1.0~daily+20261222000000"
-    local squid_version="7.8-1+eblocker3"
+    local squid_version="7.8-1+eblocker4"
     local unbound_version="1.26.3-0+deb12u0.eblocker1"
     local tor_version="0.4.9.18-1+deb12u0.eblocker1"
     local openssh_version="1:10.6p2-1+deb12u0.eblocker1"

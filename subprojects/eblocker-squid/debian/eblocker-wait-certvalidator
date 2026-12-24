@@ -9,13 +9,20 @@
 # and becomes "active" before port 7443 is bound, so ordering alone is not
 # enough.
 #
+# Cold-starting the Java validator can take ~65-120 s on first boot (JVM,
+# keystore and cache initialization; even longer on slow hosts). The wait is
+# bounded: the default timeout is 240 s, after which the helper exits 1 with a
+# diagnostic instead of waiting forever. squid.service sets
+# TimeoutStartSec=300s to cover this ExecStartPre wait plus squid -z/Squid
+# startup; keep the unit timeout above the helper timeout.
+#
 # SPDX-License-Identifier: EUPL-1.2
 
 set -u
 
 host="${EBLOCKER_CERTVALIDATOR_HOST:-127.0.0.1}"
 port="${EBLOCKER_CERTVALIDATOR_PORT:-7443}"
-timeout="${EBLOCKER_CERTVALIDATOR_TIMEOUT:-60}"
+timeout="${EBLOCKER_CERTVALIDATOR_TIMEOUT:-240}"
 interval="${EBLOCKER_CERTVALIDATOR_INTERVAL:-1}"
 
 case "$timeout" in

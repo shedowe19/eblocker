@@ -17,6 +17,13 @@ PIDFile=/run/squid.pid
 Group=proxy
 RuntimeDirectory=squid
 RuntimeDirectoryMode=0775
+# wait-for-certvalidator allows a bounded 240 s for cold certvalidator startup
+# (Java/JVM, keystore, caches; observed ~68 s on first cold boot, 70-120 s on
+# slower hosts/VMs). For Type=notify, TimeoutStartSec covers every ExecStartPre
+# plus ExecStart until READY=1; systemd's 90 s default would kill the start
+# before the helper can finish waiting. Keep this above the helper timeout
+# with margin for squid -z and Squid's own startup.
+TimeoutStartSec=300s
 # certvalidator.service is Type=simple and reports active before port 7443
 # is bound. Wait for the TCP port so the sslcrtvalidator_program nc helpers
 # do not exit in a rapid crash loop and abort Squid startup.
