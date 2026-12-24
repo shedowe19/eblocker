@@ -1,8 +1,8 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-23 (updated 2026-12-24: release packages are transferred via
-GitHub Actions artifacts). The eBlocker monorepo is hosted as a public GitHub
-repository:
+Date: 2026-12-24 (updated: 4.6.3 release published via Actions artifacts;
+post-release dependency merges and Verify on `main`). The eBlocker monorepo
+is hosted as a public GitHub repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
 * Branch: `main`
@@ -95,9 +95,8 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages (the
-4.6.3 release set; the former local arm64 Squid blocker is resolved and the
-amd64/arm64 packages are built and verified, but no 4.6.3 tag/release has
-been created yet):
+4.6.3 release set, published as release `v4.6.3` with 42 assets = 41 `.deb`
++ `SHA256SUMS`):
 
 * `eblocker-baseconfig_<version>_all.deb`
 * `eblocker-certificate-validator_<version>_all.deb`
@@ -234,6 +233,69 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
+#### Validated Actions-artifact release (4.6.3, 2026-12-24)
+
+Release `v4.6.3` (annotated tag object
+`52c7404f86a3115a9bf8ba8935381ab445b5c740` dereferencing to commit
+`1631feed02668114c978ae0c7b1d4a39ec864368`, the `release/4.6.3` merge into
+`main`; GitHub Release ID `495652027`, published latest on
+2026-12-24T05:10:46Z, not draft/prerelease) was built and published end-to-end
+by the Actions-artifact `Release packages` workflow:
+
+* **Release run `51513654821`** (`Release packages`, tag `v4.6.3`; URL
+  https://github.com/shedowe19/eblocker/actions/runs/51513654821) is
+  `completed/success` through all jobs and steps, including
+  `Build app and lists packages`, `Build eblocker-coredns (amd64 + arm64)`,
+  `Build amd64/arm64 network-tools and squid (Debian 12)`, both
+  `Build Debian 12 security backports (amd64/arm64)` jobs and
+  `Publish release assets` (`Verify package set and create SHA256SUMS`,
+  `Publish or update target release`, `Write release summary`). The build
+  legs uploaded their packages as short-lived Actions artifacts
+  (`app-lists`, `coredns`, `native-amd64`, `native-arm64`,
+  `backports-amd64`, `backports-arm64`; 7-day retention); `publish`
+  downloaded, validated exactly **41 `.deb`** (7 `all`, 17 `amd64`, 17
+  `arm64`) and published the release with `SHA256SUMS` (4,684 B, SHA-256
+  `72e35abccce1a7a082269f872460d8a2249ca33feaeaf6601a1888e5ebfb8efa`;
+  `sha256sum -c` 41/41 OK; 42 assets total 245,848,876 B). Job log:
+  `/var/lib/eblocker-vm/evidence/4.6.3/release-actions/gh-run-watch-51513654821.log`.
+* **Release content:** app/UI/baseconfig/certificate-validator
+  `4.6.3.20261224050112`, lists `3.1.0~daily+20261224050524` (GitHub hosts
+  `3.1.0.daily+...` due to `~` normalization; canonicalized in
+  `final-release-4.6.3/`), CoreDNS `0.9-8` amd64/arm64 rebuilt by the
+  workflow (CoreDNS 1.15.0/Go 1.27.5), network-tools `2.4.5` amd64/arm64,
+  Squid/Squid-common `7.8-1+eblocker2`, 29 backports (Unbound 1.26.3, Tor
+  0.4.9.18, OpenSSH 10.6p2; 24/29 byte-identical to 4.6.2, 5/29 rebuilt at
+  the same version). Release notes were set (`eBlockerOS 4.6.3 – Shedowe
+  Edition`, Full Changelog `v4.6.2...v4.6.3`, link `v4.6.3`) with
+  `gh release edit`; asset count/IDs/sizes/digests remained unchanged.
+  Canonical package set `/var/lib/eblocker-vm/final-release-4.6.3/` (41
+  `.deb` + `SHA256SUMS`, 41/41 OK). APT sync of `v4.6.3`: 41/41 `.deb`
+  byte-identical between release, canonical set, source and pool; 24
+  stanzas per architecture, **614 checks OK**, 0 old 4.6.2 entries, `gpgv`
+  key `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL HTTP 200
+  `verify=0`; details in [APT_SERVER.md](APT_SERVER.md) and
+  `/var/lib/eblocker-vm/evidence/4.6.3/release-apt/REPORT.md`.
+* **Prep/local verification:** 2997 Java tests (2916 icapserver incl. 7
+  skipped + 81 certificate-validator; 0 failures), UI 578 tests in 46 files,
+  typecheck, all five SPAs, CI helper tests (release assets 6/6, CoreDNS
+  4/4/5/5, Squid boot race 5/5, summarize 8/8, unittest 8/8), APT tests,
+  `tests/rpi/test-expand-root.sh` and `git diff --check`
+  (`/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`). VM 106 live
+  **41/41 PASS**, Pi 4 live **250/250 PASS**, RPi image **465 OK/0 FAIL**,
+  VM image **694/694 PASS** (`evidence/4.6.3/{vm106-final,rpi-final,rpi-image-final,vm-image-final}/REPORT.md`).
+* **Post-release `main` (not part of 4.6.3):** after the release, dependency
+  PRs #15–#23, #25, #27, #28, #34 and #35 were merged into `main` (final
+  `main` `5d2ff80d77afe3c7f7a6ae8616fefc8ae4d26db5`; #34 bumps
+  `klauspost/compress` to 1.21.0 in `eblocker-tls-forwarder` and
+  `go-redis` to 9.6.3 in `subprojects/eblocker-coredns`; #35 aligns Netty
+  in `subprojects/netty-icap` on 4.1.137.Final); #24, #26, #32 and #33 were
+  closed as superseded, #29–#31 (RestExpress legacy) remain open. Verify run
+  `51523964155` on `5d2ff80d` succeeded on Attempt 2 (Attempt 1 failed on
+  the unrelated `AccessDeniedServiceTest.testCaChange` port-rebind flake in
+  `eblocker-icapserver`). Follow-up for the next release: bump the
+  `eblocker-coredns` package version from `0.9-8` to `0.9-9`; see
+  `/var/lib/eblocker-vm/evidence/pr-triage/REPORT.md`.
+
 #### Validated Actions-artifact dry run (4.6.2, 2026-12-24)
 
 The Actions-artifact workflow was validated by dry run `51511615675`
@@ -265,9 +327,11 @@ Actions artifact API check: `app-lists` 207,914,846 B, `coredns` 13,314,565 B,
 `backports-amd64` 10,983,509 B, `backports-arm64` 7,660,249 B, `native-amd64`
 3,329,208 B, `native-arm64` 2,681,066 B; all expire 7 days after creation
 (2026-12-31). No staging draft/tag was created (`staging-*` tags and releases
-absent), no `v4.6.3` tag/release exists, and no existing release was modified
-by the dry run (the only release-list change during the run was the daily
-scheduled `lists-20261224-044652` lists release). Evidence is under
+absent); at the time of the dry run no `v4.6.3` tag/release existed yet (it
+was published later the same day by release run `51513654821`), and no
+existing release was modified by the dry run (the only release-list change
+during the run was the daily scheduled `lists-20261224-044652` lists
+release). Evidence is under
 `/var/lib/eblocker-vm/evidence/release-actions/`.
 
 The first dry-run attempt `51510461498` (head `a753c142`) failed in
@@ -589,12 +653,12 @@ ARCH=arm64 EBLOCKER_EXTERNAL_PACKAGES=coredns \
 ### Triggering a release manually
 
 ```bash
-# version tag -> builds everything and creates release v4.6.3
-git tag v4.6.3
-git push origin v4.6.3
+# version tag -> builds everything and creates release v4.6.4
+git tag v4.6.4
+git push origin v4.6.4
 
 # or from GitHub CLI: build all packages and publish under a chosen tag
-gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.3
+gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.4
 
 # dry run: build all packages, transfer them via Actions artifacts and verify
 # them, publish no release and create no tag
