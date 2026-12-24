@@ -236,6 +236,10 @@ public class UpstreamTlsForwarderProcessorTest {
         IcapTransaction wsTx = newReqmodTransaction(HttpMethod.GET, "https://example.com/ws", null, false);
         wsTx.getRequest().headers().set(HttpHeaders.Names.UPGRADE, "websocket");
         Assertions.assertTrue(processor.process(wsTx));
+        // HTTP/3 extended CONNECT (WebSocket/WebTransport): tunnel must not use
+        // the bounded TLS forwarder and must be left to the QUIC proxy.
+        IcapTransaction connectTx = newReqmodTransaction(HttpMethod.CONNECT, "https://example.com/ws", null, false);
+        Assertions.assertTrue(processor.process(connectTx));
         // Tor device -> bypass
         when(device.isRoutedThroughTor()).thenReturn(true);
         Assertions.assertTrue(processor.process(newReqmodTransaction(HttpMethod.GET, "https://example.com/", null, false)));

@@ -306,6 +306,13 @@ public class UpstreamTlsForwarderProcessor implements TransactionProcessor {
         if (url == null || !url.regionMatches(true, 0, "https://", 0, 8)) {
             return false;
         }
+        // CONNECT (including HTTP/3 extended CONNECT for WebSocket/WebTransport)
+        // creates a tunnel and cannot be forwarded through the bounded HTTP/TLS
+        // forwarder. Let the normal filter pipeline decide and keep the request
+        // for the QUIC proxy's own tunnel handling.
+        if (HttpMethod.CONNECT.equals(req.getMethod())) {
+            return false;
+        }
         String upgrade = req.headers().get(HttpHeaders.Names.UPGRADE);
         if (upgrade != null && upgrade.toLowerCase(Locale.ROOT).contains("websocket")) {
             return false;
