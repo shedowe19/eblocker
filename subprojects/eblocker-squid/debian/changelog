@@ -1,3 +1,15 @@
+squid (7.8-1+eblocker3) unstable; urgency=high
+
+  * Fix the fresh-install deadlock and harden the Squid start sequence:
+    install the unit with dh_installsystemd --no-start, restart Squid in
+    postinst only when /opt/eblocker-icap/keys/keystore-secrets.properties
+    already exists, and seed a minimal http_port 3128 placeholder
+    configuration instead of Debian's default.conf. The 4.6.1
+    certvalidator ordering fix (Requires=/After=, wait-for-certvalidator,
+    Restart=on-failure/RestartSec=5s) is retained.
+
+ -- eBlocker Open Source <dev@eblocker.org>  Thu, 24 Dec 2026 16:05:00 +0100
+
 squid (7.8-1+eblocker2) unstable; urgency=high
 
   * Install the eBlocker systemd hardening in squid.service: Requires= and

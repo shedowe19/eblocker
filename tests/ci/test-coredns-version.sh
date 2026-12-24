@@ -16,8 +16,8 @@ DNSSEC_SOURCE="$REPO_ROOT/subprojects/eblocker-coredns/debian/eblocker-dnssec.co
 RPI_SCRIPT="$REPO_ROOT/tools/rpi/build-rpi-image.sh"
 RELEASE_TEST="$REPO_ROOT/tests/ci/test-release-assets.sh"
 
-EXPECTED_VERSION="0.9-8"
-EXPECTED_PREVIOUS="0.9-7"
+EXPECTED_VERSION="0.9-9"
+EXPECTED_PREVIOUS="0.9-8"
 
 PASS_COUNT=0
 

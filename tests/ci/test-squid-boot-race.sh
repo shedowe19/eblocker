@@ -97,13 +97,15 @@ grep -Eq '^usr/lib/eblocker-squid$' "$SQUID_DEBIAN/eblocker-squid.install" || \
     fail "eblocker-squid.install does not package /usr/lib/eblocker-squid"
 [[ -x "$WAIT_SCRIPT" ]] || fail "missing executable wait helper $WAIT_SCRIPT"
 changelog_version="$(sed -n '1s/^[^(]*(\([^)]*\)).*/\1/p' "$SQUID_DEBIAN/changelog")"
-[[ "$changelog_version" == "7.8-1+eblocker2" ]] || \
+[[ "$changelog_version" == "7.8-1+eblocker3" ]] || \
     fail "unexpected eblocker-squid changelog top version: $changelog_version"
-grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker2' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
-    fail "RPi build default does not expect eblocker-squid 7.8-1+eblocker2"
-grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker2' "$REPO_ROOT/tools/vm/build-vm-image.sh" || \
-    fail "VM build default does not expect eblocker-squid 7.8-1+eblocker2"
-pass "Squid unit, wait helper and 7.8-1+eblocker2 package version are wired into packaging/defaults"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker3' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
+    fail "RPi build default does not expect eblocker-squid 7.8-1+eblocker3"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.8-1+eblocker3' "$REPO_ROOT/tools/rpi/build-rpi-image.sh" || \
+    fail "RPi build default does not expect eblocker-squid-common 7.8-1+eblocker3"
+grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker3' "$REPO_ROOT/tools/vm/build-vm-image.sh" || \
+    fail "VM build default does not expect eblocker-squid 7.8-1+eblocker3"
+pass "Squid unit, wait helper and 7.8-1+eblocker3 package version are wired into packaging/defaults"
 
 # --- Fresh-install start guard and placeholder config -----------------------
 [[ -f "$POSTINST" ]] || fail "missing eblocker-squid postinst: $POSTINST"

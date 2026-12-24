@@ -93,7 +93,7 @@ workflow and image builds without performing a publication:
   artifacts `backports-amd64` and `backports-arm64` (7-day retention). The
   `publish` job downloads all build artifacts, verifies the complete
   **41-package** asset set (12 eBlocker packages including
-  `eblocker-squid 7.8-1+eblocker2` for amd64/arm64 plus the 29 backport
+  `eblocker-squid 7.8-1+eblocker3` for amd64/arm64 plus the 29 backport
   packages) with `workflows/ci/verify-release-assets.sh`, creates one
   `SHA256SUMS`, and publishes/updates the target release only when a tag is
   supplied (empty `release_tag` on manual dispatch = dry run without a
@@ -119,8 +119,9 @@ workflow and image builds without performing a publication:
   copies them into the temporary local build repository, installs them with
   exact version pins, and verifies them in the chroot and finalized image.
   OpenSSH backport packages are included only in root-SSH mode. Squid 7.8
-  defaults are `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker2`
-  (4.6.1 package bump; the 4.6.0 verified build used `7.8-1+eblocker1`).
+  defaults are `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker3`
+  (4.6.4 package bump for the fresh-install start guard; 4.6.1 used
+  `7.8-1+eblocker2`, the 4.6.0 verified build `7.8-1+eblocker1`).
 
 ### Manual rollout still possible (not executed)
 

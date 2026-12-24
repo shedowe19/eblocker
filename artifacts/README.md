@@ -265,3 +265,18 @@ port-rebind flake). Follow-up for the next release: bump the
 `eblocker-coredns` package version from `0.9-8` to `0.9-9`. See
 `/var/lib/eblocker-vm/evidence/pr-triage/REPORT.md` and
 [docs/MONOREPO.md](../docs/MONOREPO.md).
+
+### 4.6.4 preparation (not released; no artifacts built)
+
+After that, PR #37 (`b611b1f7`, legacy cleanup incl. closing #29–#31 and
+dismissing 27 legacy alerts) and PR #38 (`01ed8610`, build hardening and
+QUIC/Squid first-start races) were merged, bringing `main` to `01ed8610`.
+The 4.6.4 preparation on `release/4.6.4` includes them and the dependency
+updates since 4.6.3, bumps the application version to `4.6.4`,
+`eblocker-coredns` to `0.9-9` (go-redis 9.6.3; CoreDNS 1.15.0 / Go 1.27.5)
+and `eblocker-squid`/`eblocker-squid-common` to `7.8-1+eblocker3`
+(fresh-install start guard; 4.6.1 wait-for-certvalidator retained), and
+updates DE/EN release notes/splash/message center (link `v4.6.4`). No
+4.6.4 packages, images or artifacts were built by the prep step and the
+4.6.3 artifact hashes/records above remain unchanged; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.4/prep/REPORT.md`.

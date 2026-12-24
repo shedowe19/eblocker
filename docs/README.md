@@ -16,7 +16,10 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.3 release
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.4 release
+  entry (PR #38 build-script hardening and QUIC/Squid first-start races, PR
+  #37 legacy cleanup, CoreDNS package bump to 0.9-9 and Squid to
+  7.8-1+eblocker3 with the dependency updates since 4.6.3), the 4.6.3 release
   entry (toolbar edition badge contrast fix to WCAG AA/6.34:1, Raspberry Pi
   first-boot root-partition auto-expand with unchanged standard kernel), the
   4.6.2 release entry (Shedowe Edition branding with independence/trademark

@@ -89,7 +89,7 @@ For the multi-server lists CoreDNS starts one loopback listener per endpoint
 `resolverstats <mode> <endpoint>` labels. The statistics endpoint therefore
 matches the full list entry strings shown in the settings tables.
 
-The CoreDNS package (0.9-8) depends on `unbound`, `unbound-anchor` and
+The CoreDNS package (0.9-9) depends on `unbound`, `unbound-anchor` and
 `dns-root-data`, installs `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`,
 and maintains the root trust anchor in `/var/lib/unbound/root.key`. The VM and
 Raspberry Pi image builders verify the three dependencies, the packaged Unbound
