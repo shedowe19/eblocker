@@ -5,7 +5,9 @@ UDP `:3140`, erzeugt Leaf-Zertifikate pro SNI aus der eBlocker-CA und schickt je
 Request zur Filterung durch den lokalen eBlocker-ICAP-Server. Nur wenn ICAP mit
 `204 No Modification` antwortet (typischerweise Streaming-/Großantworten oder
 deaktivierter Upstream-Forwarder), holt der Proxy die Antwort selbst per HTTPS
-(HTTP/2 oder HTTP/1.1) und streamt sie an den Client.
+(HTTP/2 oder HTTP/1.1) und streamt sie an den Client. Extended CONNECT für WebSocket
+und WebTransport wird ebenfalls über ICAP REQMOD gefiltert und bei erlaubtem Request
+sauber getunnelt.
 
 ## Build & Test
 
@@ -14,10 +16,15 @@ make test
 make all
 ```
 
-`make all` baut statische Linux-Binaries (CGO deaktiviert, `-trimpath -ldflags="-s -w"`):
+Benötigt Go 1.27.5 (siehe `go.mod`). `make all` baut statische Linux-Binaries
+(CGO deaktiviert, `-trimpath -ldflags="-s -w"`):
 
 - `build/eblocker-quic-proxy-amd64`
 - `build/eblocker-quic-proxy-arm64`
+
+Abhängigkeiten: `github.com/quic-go/quic-go v0.61.0`,
+`github.com/quic-go/webtransport-go v0.12.0` (dazu passende WebTransport-Implementierung)
+und `github.com/dunglas/httpsfv v1.1.0` für Structured-Field-Header.
 
 ## Flags und Defaults
 
@@ -31,17 +38,36 @@ make all
 | `-upstream-ca` | `""` | optionales PEM-CA-Bundle für Upstream-Fallback (sonst System-Roots) |
 | `-max-icap-body` | `16777216` | maximale Request-/ICAP-Body-Größe in Bytes |
 | `-read-timeout` | `30s` | Timeout für einen vollständigen ICAP-Austausch |
-| `-upstream-header-timeout` | `30s` | Timeout auf Upstream-Response-Header |
+| `-upstream-header-timeout` | `30s` | Timeout auf Upstream-Response-Header/Tunnel-Handshake |
 | `-cert-cache-size` | `1024` | LRU-Größe des Leaf-Zertifikat-Caches pro CA-Generation |
-| `-resmod` | `true` | RESPMOD für bufferbare HTML-Antworten nach ICAP-204-Fallback |
+| `-resmod` | `true` | RESPMOD für bufferbare HTML-Antworten und CONNECT-Handshake-Antworten |
+| `-tunnel-idle-timeout` | `2m` | Idle-Timeout für WebSocket-/WebTransport-Tunnel |
+| `-max-tunnel-streams` | `64` | maximale gleichzeitig gebrückte WebTransport-Streams pro Tunnel |
+| `-max-tunnel-datagram-size` | `1200` | maximale weitergeleitete WebTransport-Datagramm-Nutzlast in Bytes |
 
 ## Verhalten
 
 - **SNI/TLS:** TLS 1.3; nur gültige ASCII-DNS-Namen als SNI. Leeres SNI,
-  IP-Literale, ungültige Namen und ClientHellos mit ECH-Extension (`0xfe0d`,
-  legacy `0xff50`) werden im `GetConfigForClient`-Callback abgelehnt. Der
-  Handshake schlägt fehl; der Client kann auf TCP/TLS zurückfallen und wird dort
-  von Squid gefiltert. Es gibt keinen TLS-Offload/Passthrough.
+  IP-Literale, ungültige Namen und Legacy-ECH (`0xff50`) werden im
+  `GetConfigForClient`-Callback abgelehnt. Fehlgeschlagene Handshakes werden
+  rate-limitiert nur als Kategorie geloggt (ohne SNI-Wert), damit keine Log-Flut
+  entsteht; der Client kann auf TCP/TLS zurückfallen und wird dort von Squid
+  gefiltert. Es gibt keinen TLS-Offload/Passthrough.
+- **Modernes ECH (RFC 9849):** Go 1.27.5 unterstützt serverseitige ECH-Keys und
+  `retry_configs`. Der Proxy erzeugt und cached (LRU, 1 h) einen X25519-ECH-Key pro
+  outer SNI und meldet ihn als Retry-Konfiguration. Kennt der Client eine
+  Origin-ECH-Konfiguration, deren Key der Proxy nicht besitzt, antwortet der Proxy
+  mit einer regulären ECH-Rejection inklusive `retry_configs` statt mit einem harten
+  Handshake-Fehler. Folgt der Client dem Retry, entschlüsselt der Proxy die innere
+  ClientHello und terminiert ECH mit dem inneren SNI (Leaf für den inneren SNI).
+  Clients, die keinen Retry durchführen, fallen auf TCP/Squid zurück oder werden
+  abgelehnt; ein fail-open findet nicht statt. ECH-Keys werden nie geloggt.
+- **0-RTT:** Der QUIC-Listener erlaubt 0-RTT (`Allow0RTT=true`), damit
+  Session-Resumption mit 0-RTT-Handshake funktioniert. Alle HTTP-Requests, die vor
+  Abschluss des TLS-Handshakes eintreffen (`!r.TLS.HandshakeComplete`), werden ohne
+  ICAP- oder Upstream-Kontakt mit `425 Too Early` abgelehnt. Nach Abschluss des
+  Handshakes bleibt dieselbe Verbindung für normale Requests nutzbar. 0-RTT-Daten
+  lösen damit keine wiederholbaren Seiteneffekte aus.
 - **Zertifikate:** ECDSA-P-256-Leaf-Key pro SNI, CN/SAN = SNI, ServerAuth,
   DigitalSignature/KeyEncipherment, CA:FALSE, Gültigkeit ≤30 Tage und ≤ CA-NotAfter,
   zufällige positive 127-Bit-Seriennummer. CA-Cert/Key werden auf Übereinstimmung,
@@ -51,23 +77,30 @@ make all
   unveränderliches `tls.Certificate` atomar im LRU-Cache abgelegt.
 - **Host/SNI-Konsistenz:** `:authority`/`Host` muss nach Normalisierung exakt dem
   SNI entsprechen; nur Port 443 (oder kein Port) ist erlaubt. Abweichungen liefern
-  `421 Misdirected Request`, ungültige Autoritäten `400 Bad Request`. `CONNECT`
-  (inkl. Extended CONNECT/WebSocket/WebTransport) wird mit `405` abgelehnt,
-  `Upgrade`-Header mit `400`. Diese Requests erreichen weder ICAP noch Upstream.
+  `421 Misdirected Request`, ungültige Autoritäten `400 Bad Request`. Das gilt auch
+  für Extended-CONNECT-Requests und für von ICAP modifizierte Requests: ein
+  modifizierter Request darf Host, Port und SNI nicht wechseln (sonst `502`).
+  `Upgrade`-Header bleiben mit `400` abgelehnt.
 - **Request-Body-Limit:** Uploads über `-max-icap-body` werden vor ICAP/Upstream
   mit `413 Payload Too Large` abgelehnt. Requests werden bis zum Limit gepuffert,
   damit sie vollständig über ICAP REQMOD gehen können; es gibt keinen ungefilterten
-  Upload-Fallback über TCP.
+  Upload-Fallback über TCP. Extended-CONNECT-Requests dürfen keinen Body tragen
+  (`400`).
 - **ICAP REQMOD:** `REQMOD icap://<icap>/request ICAP/1.0` mit `Allow: 204`,
   `X-Client-IP` (ohne Port, IPv4-gemappte IPv6 normalisiert), `Host`, `Encapsulated`
   und IE-Chunked-Body. Das eingekapselte HTTP-Request-Head enthält die absolute
   `https://`-URL, `Host`, `Content-Length` (bei Body) und alle End-to-End-Header;
   Pseudo-Header, Hop-by-Hop-Header und in `Connection` genannte Header werden
-  entfernt. `Preview` wird nicht verwendet.
+  entfernt. `Preview` wird nicht verwendet. Extended CONNECT wird als
+  `CONNECT https://host/path?query HTTP/1.1` mit `Host` und den End-to-End-Headern
+  eingekapselt, sodass URL-Filter, Block/Redirect und Header-Änderungen der
+  ICAP-Politik greifen.
 - **ICAP-Antworten:**
-  - `204 No Modification` → direkter Upstream-Fallback.
+  - `204 No Modification` → direkter Upstream-Fallback bzw. Tunnelaufbau.
   - `200` mit `req-hdr`/`req-body` (oder `null-body`) → geänderter Request wird
-    (nach erneuter Header-Bereinigung) per HTTPS an den Upstream geschickt.
+    (nach erneuter Header-Bereinigung und Host/SNI-Prüfung) per HTTPS bzw. Tunnel
+    an den Upstream geschickt. Bei Extended CONNECT muss die Methode `CONNECT`
+    bleiben und der Body leer sein.
   - `200` mit `res-hdr`/`res-body` (oder `null-body`) → Status, Header und Body
     werden als HTTP/3-Antwort ausgeliefert (Hop-by-Hop-Header entfernt,
     `Content-Encoding`/`Content-Length`/mehrfache Header bleiben erhalten).
@@ -90,6 +123,56 @@ make all
   Antwort, Fehler `502`. Ist die Antwort größer/unklar größer als das Limit oder
   kein HTML, wird sie direkt gestreamt (kein Buffern großer Videos). Mit
   `-resmod=false` entfällt dieser zusätzliche ICAP-Aufruf.
-- **Logging:** Nur Methode, Hostname und Fehlerkategorie bzw. ICAP-Protokollfehler
-  ohne Header-/Body-/Query-Inhalte werden geloggt. Keine Cookies, Tokens, Bodies
-  oder vollständigen URLs (Query-Parameter) in Logs.
+- **Extended CONNECT – WebSocket (RFC 9220/8441):** `CONNECT` mit
+  `:protocol websocket` wird nach Host/SNI-Prüfung durch ICAP REQMOD geschickt.
+  Bei `204` oder erlaubtem modifiziertem Request baut der Proxy upstream eine
+  TLS-Verbindung (HTTP/1.1) auf und sendet einen WebSocket-Upgrade-Request mit
+  eigenem `Sec-WebSocket-Key`, `Sec-WebSocket-Version: 13` und den gefilterten
+  End-to-End-Headern (inkl. `Origin`, `Sec-WebSocket-Protocol`,
+  `Sec-WebSocket-Extensions`, Cookies). Die upstream `101 Switching Protocols`-
+  Antwort wird validiert (`Upgrade`, `Connection`, `Sec-WebSocket-Accept`) und
+  gemäß RFC 8441 als HTTP/3-`200` mit `Sec-WebSocket-Protocol`/weiteren
+  End-to-End-Headern ohne `Upgrade`/`Connection`/`Sec-WebSocket-Accept`
+  weitergereicht. Die Handshake-Antwort läuft durch ICAP RESPMOD (Status 200,
+  Header, leerer Body); eine Policy-Antwort ersetzt den Tunnelstart, ein
+  RESPMOD-Fehler liefert `502`. Danach werden HTTP/3-DATA-Frames und die
+  TLS-Upstream-Verbindung bidirektional gestreamt (32 KiB-Puffer,
+  `-tunnel-idle-timeout`). Die WebSocket-Nutzlast nach dem Handshake ist wie bei
+  Squid Ende-zu-Ende zwischen Client und Upstream und wird nicht inhaltlich
+  gefiltert; die Politik entscheidet über die URL/den Handshake. Upstream wird
+  ausschließlich HTTP/1.1-Upgrade unterstützt (kein HTTP/2-Extended-CONNECT-
+  Upstream-Fallback). Nicht-101-Antworten des Upstreams werden durch RESPMOD
+  geführt und als HTTP/3-Antwort ausgeliefert; ein ungültiger 101-Handshake
+  liefert `502`.
+- **Extended CONNECT – WebTransport (RFC 9221/9297):** Akzeptiert werden
+  `:protocol webtransport-h3` (aktueller Draft/Standard) und das Legacy-Token
+  `:protocol webtransport`. Nach ICAP REQMOD baut der Proxy eine eigene
+  Upstream-QUIC/HTTP/3-Verbindung mit Datagrams und Stream-Reset-Partial-Delivery
+  auf und öffnet dort eine WebTransport-Session. `WT-Available-Protocols` wird
+  durchgereicht und `WT-Protocol` der Upstream-Antwort an den Client übernommen.
+  Die Upstream-Handshake-Antwort (2xx → HTTP/3 `200`) läuft durch ICAP RESPMOD;
+  Policy-Antworten ersetzen den Sessionstart, Fehler liefern `502` und schließen
+  die Upstream-Session. Nicht-2xx-Upstream-Antworten werden durch RESPMOD geführt
+  und mit Status/Headern (ohne Body) an den Client gegeben. Danach werden
+  client- und upstream-initiierte bidirektionale sowie unidirektionale Streams und
+  Datagrams in beide Richtungen gebrückt. Schutz: `-max-tunnel-streams` pro Tunnel
+  (überschüssige Streams werden zurückgesetzt), `-max-tunnel-datagram-size`
+  (zu große Datagramme werden verworfen), `-tunnel-idle-timeout` (schließt beide
+  Sessions), WebTransport-Flow-Control-/Stream-Limits sowie QUIC-Stream-Limits.
+  Die WebTransport-Streams/Datagrams sind nach dem erlaubten Session-Setup
+  protokollbedingt undurchsichtig und werden nicht inhaltlich gefiltert; die
+  ICAP-Politik wirkt auf den Session-Request (URL/Host/Header) und die
+  Handshake-Antwort. Es werden keine Inhalte ungefiltert an ICAP vorbei
+  durchgelassen: ohne `204`/erlaubten Request und ohne bestandene
+  Handshake-Prüfung wird keine Session gebrückt.
+- **Generisches CONNECT / MASQUE:** Normales `CONNECT` (RFC 9114 §4.4) sowie
+  unbekannte Extended-CONNECT-Protokolle (z. B. `connect-udp`, `connect-ip`)
+  werden vor ICAP/Upstream mit `405 Method Not Allowed` abgelehnt. Ein generischer
+  TCP-/MASQUE-Tunnel würde beliebige, nicht inhaltsprüfbare Nutzlast transportieren
+  und wird deshalb bewusst nicht angeboten.
+- **Logging:** Nur Methode, Hostname und Fehlerkategorie werden geloggt; keine
+  URLs, Query-Parameter, Header, Cookies, Tokens oder Bodies. Handshake-
+  Ablehnungen (fehlendes/ungültiges SNI, Legacy-ECH, Zertifikatsfehler) und
+  Limit-Treffer werden pro Kategorie rate-limitiert (30 s) ohne Client-Daten
+  geloggt. ICAP-/Upstream-/Tunnel-Fehler werden ohne Fehlertexte mit möglichen
+  Request-Daten protokolliert.

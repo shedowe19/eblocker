@@ -124,15 +124,17 @@ func hostFromAuthority(raw string) (string, error) {
 }
 
 // validateClientHelloSNI returns the canonical SNI or an error. Missing SNI,
-// IP literals, malformed names and ECH-bearing ClientHellos are rejected so the
-// TLS handshake fails and browsers can fall back to TCP/TLS.
+// IP literals, malformed names and legacy ECH (draft extension 0xff50) are
+// rejected. Modern ECH (0xfe0d) is handled by crypto/tls before this callback:
+// unknown ECH configs are rejected with retry_configs (RFC 9849), and retried
+// ClientHellos are decrypted so this callback sees the inner SNI.
 func validateClientHelloSNI(ch *tls.ClientHelloInfo) (string, error) {
 	if ch == nil {
 		return "", fmt.Errorf("missing ClientHello")
 	}
 	for _, ext := range ch.Extensions {
-		if ext == echExtensionID || ext == legacyECHExtensionID {
-			return "", fmt.Errorf("encrypted ClientHello is not supported")
+		if ext == legacyECHExtensionID {
+			return "", fmt.Errorf("legacy encrypted ClientHello is not supported")
 		}
 	}
 	if ch.ServerName == "" {

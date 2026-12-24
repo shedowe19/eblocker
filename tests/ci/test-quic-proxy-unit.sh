@@ -129,6 +129,31 @@ for script in "$VM_SCRIPT" "$RPI_SCRIPT"; do
 done
 pass "verify/release workflows and VM/RPi build scripts cover the QUIC path unit and conditions"
 
+# --- QUIC proxy 4.6.5 tunnel/ECH/0-RTT dependency and documentation contract
+GO_MOD="$REPO_ROOT/eblocker-quic-proxy/go.mod"
+QUIC_README="$REPO_ROOT/eblocker-quic-proxy/README.md"
+[[ -f "$GO_MOD" ]] || fail "missing QUIC proxy go.mod: $GO_MOD"
+[[ -f "$QUIC_README" ]] || fail "missing QUIC proxy README: $QUIC_README"
+grep -Fq 'go 1.27.5' "$GO_MOD" || fail "QUIC proxy go.mod must require Go 1.27.5"
+grep -Fq 'github.com/quic-go/quic-go v0.61.0' "$GO_MOD" || \
+    fail "QUIC proxy go.mod must pin quic-go v0.61.0"
+grep -Fq 'github.com/quic-go/webtransport-go v0.12.0' "$GO_MOD" || \
+    fail "QUIC proxy go.mod must pin webtransport-go v0.12.0"
+for marker in \
+    'Extended CONNECT – WebSocket' \
+    'Extended CONNECT – WebTransport' \
+    'allow0rtt' \
+    'Allow0RTT=true' \
+    'retry_configs' \
+    '405 Method Not Allowed' \
+    '-tunnel-idle-timeout' \
+    '-max-tunnel-streams' \
+    '-max-tunnel-datagram-size'; do
+    grep -Fqi -- "$marker" "$QUIC_README" || \
+        fail "QUIC proxy README does not document $marker"
+done
+pass "QUIC proxy go.mod and README document tunnel, WebTransport, 0-RTT and ECH contracts"
+
 # --- Optional runtime check with real systemd (root + systemd only) --------
 if [[ "$(id -u)" -eq 0 && -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
     RUNTIME_DIR="$(mktemp -d "${TMPDIR:-/tmp}/quic-proxy-unit-test.XXXXXX")"

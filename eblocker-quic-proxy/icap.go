@@ -729,9 +729,6 @@ func parseEncapsulatedHTTPRequest(firstLine string, headers http.Header, body []
 	if !isValidHTTPToken(method) {
 		return nil, fmt.Errorf("invalid encapsulated HTTP method")
 	}
-	if method == http.MethodConnect {
-		return nil, fmt.Errorf("CONNECT is not supported in modified requests")
-	}
 	if version != "HTTP/1.1" && version != "HTTP/1.0" {
 		return nil, fmt.Errorf("unsupported encapsulated HTTP version")
 	}

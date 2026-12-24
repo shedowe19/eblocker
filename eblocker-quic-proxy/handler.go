@@ -50,9 +50,15 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeHTTPError(w, http.StatusMisdirectedRequest, "Misdirected Request")
 		return
 	}
+	// 0-RTT requests arrive before the TLS handshake is complete and are
+	// replayable. Reject them before any ICAP, upstream or tunnel side effect;
+	// the resumed connection stays usable once the handshake completes.
+	if r.ProtoMajor == 3 && !r.TLS.HandshakeComplete {
+		writeHTTPError(w, http.StatusTooEarly, "Too Early")
+		return
+	}
 	if r.Method == http.MethodConnect {
-		w.Header().Set("Allow", "GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS")
-		writeHTTPError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		p.serveConnect(w, r, sni)
 		return
 	}
 	if !isValidHTTPToken(r.Method) {
@@ -124,47 +130,99 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	decision, err := p.icap.REQMOD(r.Context(), reqMsg, clientIP)
 	if err != nil {
-		p.logf("ICAP REQMOD failed for %s %s: %v", r.Method, authorityHost, err)
+		p.logf("ICAP REQMOD failed for %s %s", r.Method, authorityHost)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}
+	finalReq, prepared, err := p.applyREQMODDecision(reqMsg, decision, sni, authorityHost, false)
+	if err != nil {
+		p.logf("ICAP REQMOD returned invalid decision for %s %s", r.Method, authorityHost)
+		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
+		return
+	}
+	if prepared != nil {
+		p.writePreparedOrAbort(w, r.Method, authorityHost, prepared)
+		return
+	}
+	p.forwardUpstream(w, r, finalReq, clientIP)
+}
+
+// applyREQMODDecision validates ICAP REQMOD outcomes. Every modified request
+// must stay on the originally validated SNI/host and port 443, so a policy
+// rewrite can never redirect traffic to another virtual host or port.
+func (p *Proxy) applyREQMODDecision(original *HTTPRequestMessage, decision *ICAPDecision, sni, authorityHost string, tunnel bool) (*HTTPRequestMessage, *preparedHTTPResponse, error) {
+	if decision == nil {
+		return nil, nil, fmt.Errorf("nil ICAP decision")
+	}
 	switch decision.Kind {
 	case ICAPNoModification:
-		p.forwardUpstream(w, r, reqMsg, clientIP)
+		return original, nil, nil
 	case ICAPModifiedRequest:
-		if decision.Request == nil || decision.Request.Method == http.MethodConnect || !isValidHTTPToken(decision.Request.Method) {
-			p.logf("ICAP REQMOD returned invalid modified request for %s %s", r.Method, authorityHost)
-			writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
-			return
+		req := decision.Request
+		if req == nil {
+			return nil, nil, fmt.Errorf("empty modified request")
 		}
-		if decision.Request.URL == nil || decision.Request.URL.Host == "" || decision.Request.Host == "" {
-			p.logf("ICAP REQMOD returned incomplete modified request for %s %s", r.Method, authorityHost)
-			writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
-			return
+		if !isValidHTTPToken(req.Method) {
+			return nil, nil, fmt.Errorf("invalid modified method")
 		}
-		p.forwardUpstream(w, r, decision.Request, clientIP)
+		if tunnel {
+			if req.Method != http.MethodConnect {
+				return nil, nil, fmt.Errorf("modified tunnel request must remain CONNECT")
+			}
+			if len(req.Body) != 0 {
+				return nil, nil, fmt.Errorf("modified tunnel request must not contain a body")
+			}
+		} else if req.Method == http.MethodConnect {
+			return nil, nil, fmt.Errorf("modified request must not change method to CONNECT")
+		}
+		if req.URL == nil || !strings.EqualFold(req.URL.Scheme, "https") || req.URL.User != nil || req.URL.Opaque != "" || req.URL.Fragment != "" {
+			return nil, nil, fmt.Errorf("modified request URL is not a valid absolute https URL")
+		}
+		if req.URL.Path == "" && req.URL.RawPath == "" {
+			req.URL.Path = "/"
+		}
+		urlHost, err := hostFromAuthority(req.URL.Host)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid modified URL host: %w", err)
+		}
+		host, err := hostFromAuthority(req.Host)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid modified Host: %w", err)
+		}
+		if urlHost != sni || host != sni || host != authorityHost {
+			return nil, nil, fmt.Errorf("modified request host does not match SNI")
+		}
+		req.URL.Scheme = "https"
+		req.URL.Host = urlHost
+		req.Host = host
+		req.Header = sanitizeHeader(req.Header, "host", "content-length", "x-client-ip")
+		if tunnel {
+			req.Body = nil
+		} else if p.cfg.MaxICAPBody > 0 && int64(len(req.Body)) > p.cfg.MaxICAPBody {
+			return nil, nil, fmt.Errorf("modified request body exceeds limit")
+		}
+		return req, nil, nil
 	case ICAPModifiedResponse:
 		if decision.Response == nil {
-			p.logf("ICAP REQMOD returned empty modified response for %s %s", r.Method, authorityHost)
-			writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
-			return
+			return nil, nil, fmt.Errorf("empty modified response")
 		}
-		prepared, err := prepareHTTPResponse(r.Method, decision.Response)
+		prepared, err := prepareHTTPResponse(original.Method, decision.Response)
 		if err != nil {
-			p.logf("ICAP REQMOD returned invalid response for %s %s: %v", r.Method, authorityHost, err)
-			writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
-			return
+			return nil, nil, fmt.Errorf("invalid modified response: %w", err)
 		}
-		if err := writePreparedHTTPResponse(w, prepared); err != nil {
-			// Headers may already be on the wire; aborting the stream is the
-			// only safe signal left. The error itself is not logged because it
-			// can contain request-dependent details.
-			p.logf("writing HTTP/3 response failed for %s %s", r.Method, authorityHost)
-			panic(http.ErrAbortHandler)
-		}
+		return nil, prepared, nil
 	default:
-		p.logf("ICAP REQMOD returned unknown decision for %s %s", r.Method, authorityHost)
-		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
+		return nil, nil, fmt.Errorf("unknown decision")
+	}
+}
+
+func (p *Proxy) writePreparedOrAbort(w http.ResponseWriter, method, host string, prepared *preparedHTTPResponse) {
+	if err := writePreparedHTTPResponse(w, prepared); err != nil {
+		// Headers may already be on the wire; aborting the stream is the only
+		// safe signal left. The error itself is not logged because it can
+		// contain request-dependent details.
+		p.logf("writing HTTP/3 response failed for %s %s", method, host)
+		panic(http.ErrAbortHandler)
 	}
 }
 
@@ -251,7 +309,7 @@ func (p *Proxy) tryRESPMOD(w http.ResponseWriter, r *http.Request, reqMsg *HTTPR
 	}
 	decision, err := p.icap.RESPMOD(r.Context(), resmodReq, resmodResp, clientIP)
 	if err != nil {
-		p.logf("ICAP RESPMOD failed for %s %s: %v", reqMsg.Method, reqMsg.Host, err)
+		p.logf("ICAP RESPMOD failed for %s %s", reqMsg.Method, reqMsg.Host)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}
@@ -266,7 +324,7 @@ func (p *Proxy) tryRESPMOD(w http.ResponseWriter, r *http.Request, reqMsg *HTTPR
 		}
 		prepared, err := prepareHTTPResponse(reqMsg.Method, decision.Response)
 		if err != nil {
-			p.logf("ICAP RESPMOD returned invalid response for %s %s: %v", reqMsg.Method, reqMsg.Host, err)
+			p.logf("ICAP RESPMOD returned invalid response for %s %s", reqMsg.Method, reqMsg.Host)
 			writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 			return
 		}
@@ -289,7 +347,7 @@ func (p *Proxy) serveBufferedUpstream(w http.ResponseWriter, method string, resp
 	}
 	prepared, err := prepareHTTPResponse(method, msg)
 	if err != nil {
-		p.logf("upstream response invalid for %s: %v", method, err)
+		p.logf("upstream response invalid for %s", method)
 		writeHTTPError(w, http.StatusBadGateway, "Bad Gateway")
 		return
 	}
