@@ -41,8 +41,7 @@ cleanup() {
 [[ -x "$VERIFY_SCRIPT" ]] || { echo "missing executable $VERIFY_SCRIPT" >&2; exit 1; }
 command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb is required" >&2; exit 1; }
 
-mkdir -p /tmp/opencode
-TMP_ROOT="$(mktemp -d /tmp/opencode/release-assets-test.XXXXXX)"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/release-assets-test.XXXXXX")"
 chmod 0700 "$TMP_ROOT"
 trap cleanup EXIT
 trap 'exit 130' INT

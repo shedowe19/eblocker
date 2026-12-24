@@ -1,6 +1,7 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-23. The eBlocker monorepo is hosted as a private GitHub
+Date: 2026-12-23 (updated 2026-12-24: release packages are transferred via
+GitHub Actions artifacts). The eBlocker monorepo is hosted as a public GitHub
 repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
@@ -65,7 +66,7 @@ Notes:
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | pins Go 1.27.5 via `actions/setup-go` (explicit `go-version`, matching the `go 1.27.5` directive in all three Go modules), runs the C DHCP parser tests, `go test ./...` for `eblocker-tls-forwarder` and `eblocker-quic-proxy` and `go test ./... -count=1` for `eblocker-coredns`, runs the shell CI helper tests (`tests/ci/test-release-assets.sh`, `test-coredns-version.sh`, `test-squid-boot-race.sh`), builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder and QUIC proxy binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, and writes a compact test summary to the job summary (no workflow artifacts are uploaded) |
-| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`/`eblocker-squid` (`7.8-1+eblocker2`) for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`) in a Debian 12 container with cached native `.deb` results, plus the 29 Debian Bookworm security backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2, amd64+arm64) built/verified in disposable containers on native runners (`amd64` on `ubuntu-latest`, `arm64` on `ubuntu-24.04-arm`, no QEMU); transfers the `.deb` files through a temporary draft GitHub release (`staging-<run-id>-<attempt>`) instead of Actions artifacts, verifies 41 `.deb` assets, creates `SHA256SUMS`, writes a release summary, creates/updates the target GitHub release when a tag is set (otherwise dry run), and deletes the staging draft/tag in a cleanup job |
+| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`/`eblocker-squid` (`7.8-1+eblocker2`) for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`) in a Debian 12 container with cached native `.deb` results, plus the 29 Debian Bookworm security backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2, amd64+arm64) built/verified in disposable containers on native runners (`amd64` on `ubuntu-latest`, `arm64` on `ubuntu-24.04-arm`, no QEMU); transfers each build leg's `.deb` files via GitHub Actions artifacts (`app-lists`, `coredns`, `backports-amd64`/`arm64`, `native-amd64`/`arm64`, 7-day retention), downloads all artifacts in `publish`, verifies 41 `.deb` assets (7 `all` / 17 `amd64` / 17 `arm64`), creates `SHA256SUMS`, writes a release summary, and creates/updates the target GitHub release when a tag is set (otherwise dry run); no staging release/tag or cleanup job is used |
 | `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
 
 The former `deployPackage.yml` (which expected a manually published release
@@ -73,11 +74,11 @@ with a tag equal to the POM version and deployed Maven artifacts to GitHub
 Packages) was removed; `release.yml` replaces it and needs no package token.
 
 The former `codeql.yml`, `dependency-review.yml` and `osv-scanner.yml`
-workflows were removed because they require GitHub code scanning / dependency
-review, which are not available for this private repository without GitHub
-Advanced Security. They failed on every push and pull request for that reason.
-If the repository is made public or GitHub Advanced Security is enabled, those
-security scans can be added again.
+workflows were removed while the repository was private because they require
+GitHub code scanning / dependency review, which were not available without
+GitHub Advanced Security. They failed on every push and pull request for that
+reason. Now that the repository is public, those security scans can be added
+again.
 
 Dependabot (`.github/dependabot.yml`) checks Maven, npm (`eblocker-ui`) and
 GitHub Actions weekly. Only minor and patch updates are proposed automatically
@@ -118,8 +119,7 @@ been created yet):
   OpenSSH epoch (`openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb`)
   while control metadata retains `1:`.
 
-After `prepare` creates the staging draft, the jobs build the assets in
-parallel:
+The build jobs run in parallel without a separate prepare job:
 
 * `app` pins Go 1.27.5 via `actions/setup-go` (caching the
   forwarder modules' `go.sum` files), runs the `eblocker-tls-forwarder` and
@@ -142,9 +142,10 @@ parallel:
   --package all` (15 `.deb` files each: 14 arch-specific plus `tor-geoipdb`
   as `Architecture: all`), and verifies them in disposable `debian:bookworm`
   containers with `workflows/backports/verify-bookworm-backports.sh --arch
-  <arch>`. The `amd64` leg uploads all 15 `.deb` files; the `arm64` leg uploads
-  only its 14 arch-specific packages (excluding `Architecture: all`) to avoid
-  duplicate staging asset names, contributing 29 backport assets in total.
+  <arch>`. The `amd64` leg uploads all 15 `.deb` files as artifact
+  `backports-amd64`; the `arm64` leg uploads only its 14 arch-specific
+  packages (excluding `Architecture: all`) as artifact `backports-arm64` to
+  avoid duplicate packages, contributing 29 backport `.deb` files in total.
 * `native` is a matrix job that builds `eblocker-network-tools`,
   `eblocker-squid` and the single `Architecture: all` `eblocker-squid-common`
   in a Debian 12 (`debian:bookworm`) container: `amd64` on `ubuntu-latest`
@@ -155,9 +156,10 @@ parallel:
   `workflows/eblocker/build-external-packages.sh` with
   `EBLOCKER_EXTERNAL_PACKAGES='network-tools squid'` and
   `ARCH=<matrix.arch>`; the full Squid test suite (`make check`) still runs on
-  every cache miss. The Debian container also installs `gh` from the Debian 12
-  repository so it can upload `.deb` assets directly to the staging draft
-  release.
+  every cache miss. The Debian container installs `git`, `zstd` and
+  `ca-certificates` (no `gh`/GitHub CLI is needed anymore); each leg uploads
+  its validated `.deb` set as artifact `native-<arch>` (`native-amd64` has 3
+  packages including `eblocker-squid-common`, `native-arm64` has 2).
 * Native package caching: each matrix leg restores `release-assets` with
   `actions/cache/restore@v6` under the key
   `native-debs-<arch>-<sha256 of all files under subprojects/eblocker-network-tools
@@ -166,81 +168,119 @@ parallel:
   evaluated on the runner outside container jobs and cannot see the mounted
   workspace). On a cache hit the dependency-install and build steps are skipped (the
   verification and upload steps still validate the restored `.deb` set and
-  upload the `.deb` assets to the staging draft); on a miss the packages are
-  built and saved with `actions/cache/save@v6` under the same key. Any source
+  upload it as the `native-<arch>` Actions artifact); on a miss the packages
+  are built and saved with `actions/cache/save@v6` under the same key. Any source
   or build-script change produces a new key and therefore a full rebuild with
   tests. The fresh-list `eblocker-lists` package is intentionally never cached.
   Maven, npm and Go dependency caches remain enabled for the `app` and
   `coredns` jobs. Actions caches have a separate 10 GB quota and are not
   workflow artifacts.
 
-#### Artifact-free job transfer, dry run and cleanup
+#### Actions artifact job transfer and dry run
 
-`release.yml` does not use `actions/upload-artifact` or
-`actions/download-artifact`. Instead:
+`release.yml` uses `actions/upload-artifact@v7` and
+`actions/download-artifact@v8` (current major versions, 7-day artifact
+retention) to transfer the built packages from parallel build jobs to
+`publish`. No temporary staging draft release, staging tag, `prepare` job or
+`cleanup` job is used.
 
-* `prepare` (permissions `contents: write`) resolves the target release tag
-  (`GITHUB_REF_NAME` for a tag push, optional `inputs.release_tag` for
-  `workflow_dispatch`), validates it, computes the collision-free staging tag
-  `staging-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}`, rejects an existing
-  staging release or git tag with that name, and creates a temporary **draft**
-  GitHub release at `GITHUB_SHA` with `--draft --latest=false`. The draft is
-  created for both real releases and dry runs. Job outputs are `target_tag`
-  (empty for a dry run), `staging_tag` and `publish` (`true`/`false`).
-* `app`, `coredns`, `backports` and both `native` matrix jobs `needs: prepare`
-  and have `contents: write`. After their existing build/verification steps
-  they upload only their `*.deb` files with
-  `gh release upload "$STAGING_TAG" ...` to the staging draft; the `backports`
-  `arm64` leg filters out `Architecture: all` packages (owned by `amd64`).
-  Build jobs never upload `SHA256SUMS` or non-`.deb` files.
-* `publish` (`needs: prepare, app, coredns, backports, native`,
-  `contents: write`) downloads the staging `.deb` assets with
-  `gh release download "$STAGING_TAG" --pattern '*.deb' --dir release-assets`,
-  rejects non-`.deb` staging assets, and runs
-  `workflows/ci/verify-release-assets.sh`. This preserves the strict
-  validation: exactly **41** `.deb` files: one asset for each of the seven
-  `_all.deb` packages (`eblocker-baseconfig`, `eblocker-certificate-validator`,
+* Permissions are least-privilege: top-level `contents: read`; build jobs
+  (`app`, `coredns`, `backports`, both `native` matrix legs) only inherit
+  `contents: read` for checkout and upload artifacts via the workflow runtime
+  token; only `publish` has `contents: write` (release creation/update) and
+  `actions: read` (artifact download metadata).
+* `app` uploads its 5 `.deb` files (4 app packages + `eblocker-lists`) as
+  artifact `app-lists`; `coredns` uploads the 2 `eblocker-coredns` packages as
+  `coredns`; `backports` uploads 15 `.deb` files as `backports-amd64` and 14
+  arch-specific files as `backports-arm64` (`tor-geoipdb` all is owned by
+  amd64); `native` uploads 3 `.deb` files as `native-amd64` (including
+  `eblocker-squid-common` all) and 2 as `native-arm64`. All uploads use
+  `if-no-files-found: error`, `retention-days: 7` and regular `*.deb` paths.
+  Build/verification output stays visible in the Actions job logs; no log
+  files are uploaded as artifacts.
+* `publish` (`needs: app, coredns, backports, native`) resolves and validates
+  the target release tag (`GITHUB_REF_NAME` for a tag push, optional
+  `inputs.release_tag` for `workflow_dispatch`; empty = dry run) and downloads
+  all workflow artifacts with `actions/download-artifact@v8`
+  (`merge-multiple: true`, `path: release-assets`). It runs
+  `workflows/ci/verify-release-assets.sh` on the merged directory, preserving
+  the strict validation: exactly **41** `.deb` files: 7 `_all.deb`
+  (`eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui`, `eblocker-lists`,
-  `eblocker-squid-common`, `tor-geoipdb`) and both `_amd64.deb` and
-  `_arm64.deb` variants of the three eBlocker native packages and all 14
-  backport pair packages (`unbound`, `unbound-anchor`, `unbound-host`,
-  `libunbound8`, `libunbound-dev`, `python3-unbound`, `tor`, `openssh-client`,
-  `openssh-common`, `openssh-server`, `openssh-sftp-server`, `openssh-tests`,
-  `ssh`, `ssh-askpass-gnome`), no duplicate package/architecture pairs,
-  canonical filename/control match (epoch omitted from filename, retained in
-  control) and no unexpected files. GitHub normalizes `~` to `.` in release
-  asset names, so the script restores the canonical
-  `eblocker-lists_3.1.0~daily+..._all.deb` filename before applying the
-  canonical check (the same alias mapping used by the APT sync). It then
-  writes a fresh `SHA256SUMS` and prints it to the job log. The publish job
-  writes the asset/version/SHA-256 table and the target/dry-run status to
-  `GITHUB_STEP_SUMMARY`.
+  `eblocker-squid-common`, `tor-geoipdb`), 17 `_amd64.deb` and 17 `_arm64.deb`
+  (three eBlocker native packages plus 14 backport pair packages: `unbound`,
+  `unbound-anchor`, `unbound-host`, `libunbound8`, `libunbound-dev`,
+  `python3-unbound`, `tor`, `openssh-client`, `openssh-common`,
+  `openssh-server`, `openssh-sftp-server`, `openssh-tests`, `ssh`,
+  `ssh-askpass-gnome`), one asset per package prefix, no duplicate
+  package/architecture pairs, canonical filename/control match (epoch omitted
+  from filename, retained in control) and no unexpected files or
+  subdirectories. The script also restores the canonical
+  `eblocker-lists_3.1.0~daily+...` filename if an alias with `.` instead of
+  `~` is present, then writes a fresh `SHA256SUMS` and prints it to the job
+  log. The publish job writes the asset/version/SHA-256 table and
+  target/dry-run status to `GITHUB_STEP_SUMMARY`.
 * If `target_tag` is set, `publish` creates or updates that release as before:
   existing `*.deb`/`SHA256SUMS` assets are removed on update, the complete
-  41-package bundle plus `SHA256SUMS` is uploaded, and `--latest` is set
-  (on update via `gh release edit --latest`, on create via `--latest`). If
+  41-package bundle plus `SHA256SUMS` is uploaded, and `--latest` is set (on
+  update via `gh release edit --latest`, on create via `--latest`). If
   `target_tag` is empty (manual dispatch with empty `release_tag`), it skips
-  publication: the dry run still builds all packages, transfers and strictly
-  verifies them via the staging draft, writes the summary and prints the
-  checksums in the job log.
-* `cleanup` runs with `if: always()` and `needs: prepare, app, coredns,
-  backports, native, publish` (permissions `contents: write`). It only accepts a
-  `staging-<digits>-<digits>` tag, verifies that the release is actually a
-  draft (so real release tags are never touched), and deletes it with
-  `gh release delete "$STAGING_TAG" --yes --cleanup-tag` if present, retrying
-  transient failures. If cleanup still fails after a successful publish it
-  emits a warning annotation and a manual command in the step summary instead
-  of retroactively marking the published release run as failed; otherwise the
-  cleanup job fails.
-* GitHub Release assets are stored separately from GitHub Actions artifacts,
-  so the exhausted Actions artifact quota (Free plan: 500 MB) no longer
-  affects Verify or Release. The 41 packages (~235 MB) fit comfortably within
-  the release asset limits, and the temporary staging release is deleted by
-  the cleanup job.
-* A rerun attempts a new `GITHUB_RUN_ATTEMPT` and therefore a new staging
-  tag; the cleanup job always targets its own run's staging tag.
+  publication: the dry run still builds all packages, transfers them via the
+  Actions artifacts, strictly verifies the 41-package set and prints the
+  checksums in the job log; it creates no release and no tag.
+* The Actions artifacts are kept for 7 days (short retention) and can be
+  downloaded from the workflow run page; GitHub Release assets remain separate
+  and are unaffected by artifact retention. The workflow never publishes a
+  release or pushes a tag except for an explicit tag push `v*` or a non-empty
+  `workflow_dispatch` `release_tag`.
 
-#### Validated artifact-free runs (4.5.2)
+#### Validated Actions-artifact dry run (4.6.2, 2026-12-24)
+
+The Actions-artifact workflow was validated by dry run `51511615675`
+(`Release packages`, `workflow_dispatch` on `feat/release-actions-artifacts`
+head `9ca20019`, empty `release_tag`;
+https://github.com/shedowe19/eblocker/actions/runs/51511615675). It completed
+`success` in about 12m40s; all jobs and steps are green, with only the
+intended `Publish or update target release` step skipped:
+
+* `Build app and lists packages`: success, 5 `.deb` files uploaded as
+  `app-lists`.
+* `Build eblocker-coredns (amd64 + arm64)`: success, 2 `.deb` files uploaded as
+  `coredns`; `All 5 CoreDNS version tests passed`.
+* `Build Debian 12 security backports (arm64)` / `(amd64)`: success, 14/15
+  `.deb` files uploaded as `backports-arm64` / `backports-amd64`; Unbound, Tor
+  and OpenSSH built and verified in disposable containers.
+* `Build arm64/amd64 network-tools and squid (Debian 12)`: success, 2/3 `.deb`
+  files uploaded as `native-arm64` / `native-amd64`; the new Squid 7.8 source
+  hash was a cache miss, both legs built from source (including Squid
+  `make check`) and saved the cache under
+  `native-debs-<arch>-<hash>-v1`; arm64 removed `eblocker-squid-common`.
+* `Publish release assets`: success; downloaded all **6** artifacts
+  (`Total of 6 artifact(s) downloaded`), verified exactly **41** `.deb`
+  packages (7 `all`, 17 `amd64`, 17 `arm64`) including canonical names and
+  unexpected-file checks, generated `SHA256SUMS` (41 entries printed in the
+  job log), wrote the dry-run summary, and skipped publication.
+
+Actions artifact API check: `app-lists` 207,914,846 B, `coredns` 13,314,565 B,
+`backports-amd64` 10,983,509 B, `backports-arm64` 7,660,249 B, `native-amd64`
+3,329,208 B, `native-arm64` 2,681,066 B; all expire 7 days after creation
+(2026-12-31). No staging draft/tag was created (`staging-*` tags and releases
+absent), no `v4.6.3` tag/release exists, and no existing release was modified
+by the dry run (the only release-list change during the run was the daily
+scheduled `lists-20261224-044652` lists release). Evidence is under
+`/var/lib/eblocker-vm/evidence/release-actions/`.
+
+The first dry-run attempt `51510461498` (head `a753c142`) failed in
+`Verify eblocker-coredns packages` because `tests/ci/test-coredns-version.sh`
+used a hard-coded `/tmp/opencode` temp path that does not exist on GitHub
+runners; commit `9ca20019` switched all CI test temp dirs (`tests/ci/*`,
+`tests/apt-sync/*`) to `${TMPDIR:-/tmp}`.
+
+#### Validated artifact-free runs (4.5.2, historical)
+
+Historical note: this release was published before the 2026-12-24 switch to
+GitHub Actions artifacts; the staging-draft transfer and cleanup described
+here are no longer part of `release.yml`.
 
 The artifact-free workflows were validated end-to-end for release 4.5.2
 (annotated tag object `9ffd94a154107c152362dd3e32c1e24af9c60c34` on commit
@@ -556,16 +596,19 @@ git push origin v4.6.2
 # or from GitHub CLI: build all packages and publish under a chosen tag
 gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.2
 
-# dry run: build and verify all packages via the staging draft, publish no
-# release, and remove the staging draft/tag in cleanup
-gh workflow run release.yml --repo shedowe19/eblocker
+# dry run: build all packages, transfer them via Actions artifacts and verify
+# them, publish no release and create no tag
+gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=
 
 # trigger the daily lists release immediately
 gh workflow run lists-release.yml --repo shedowe19/eblocker
 ```
 
-A dry run with empty `release_tag` leaves no workflow artifacts and no
-staging releases/tags behind. It does not create or update a target release.
+A dry run with empty `release_tag` builds all 41 packages, uploads them as six
+short-lived Actions artifacts (retention 7 days), verifies them in `publish`
+and creates no release and no tag (no staging draft/tag is involved anymore).
+It does not create or update a target release; the workflow artifacts expire
+after 7 days.
 
 Release packages use the Maven build timestamp (`4.6.2.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
@@ -575,8 +618,8 @@ architectures together with `SHA256SUMS`. Each job builds each
 `(package, architecture)` pair once; `eblocker-squid-common` (`all`) is built
 only by the amd64 native job and is not duplicated by the arm64 job. GitHub
 normalizes the `~` in the lists package filename to `.` in release asset names
-(`3.1.0.daily+...`); the staging download in `publish` restores the canonical
-filename for validation, `SHA256SUMS` still lists the canonical
+(`3.1.0.daily+...`); `verify-release-assets.sh` restores the canonical
+filename if an alias is present, `SHA256SUMS` still lists the canonical
 `3.1.0~daily+...` name, and `tools/apt-server/sync-github-releases.sh` maps
 the final release asset back to the canonical filename before verification and
 publishing.
@@ -612,7 +655,9 @@ runs after a failed C/Go/Maven step) invokes
   a summary note.
 
 Self-hosted runners only provide compute and network for this setup; the
-workflow no longer depends on Actions artifacts. Never route fork pull
+`verify.yml` workflow no longer depends on Actions artifacts (`release.yml`
+transfers its packages via short-lived Actions artifacts on GitHub-hosted
+runners). Never route fork pull
 requests or other untrusted code to a self-hosted runner (`pull_request` /
 `pull_request_target` from forks can execute arbitrary code on the host);
 restrict self-hosted use to trusted branches/private repository events according

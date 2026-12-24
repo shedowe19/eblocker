@@ -89,13 +89,15 @@ workflow and image builds without performing a publication:
   architecture (14 arch-specific plus `tor-geoipdb` as `Architecture: all`).
   The `amd64` leg uploads all 15; the `arm64` leg uploads only its 14
   arch-specific packages so the shared `tor-geoipdb` asset is not duplicated.
-  Together they contribute the 29 backport `.deb` files to the temporary
-  staging draft. The `publish` job
-  verifies the complete **41-package** asset set (12 eBlocker packages
-  including `eblocker-squid 7.8-1+eblocker1` for amd64/arm64 plus the 29
-  backport packages) with `workflows/ci/verify-release-assets.sh`, creates one
+  Together they contribute the 29 backport `.deb` files as the GitHub Actions
+  artifacts `backports-amd64` and `backports-arm64` (7-day retention). The
+  `publish` job downloads all build artifacts, verifies the complete
+  **41-package** asset set (12 eBlocker packages including
+  `eblocker-squid 7.8-1+eblocker2` for amd64/arm64 plus the 29 backport
+  packages) with `workflows/ci/verify-release-assets.sh`, creates one
   `SHA256SUMS`, and publishes/updates the target release only when a tag is
-  supplied. The APT sync and release validation strip the Debian epoch from
+  supplied (empty `release_tag` on manual dispatch = dry run without a
+  release or tag). The APT sync and release validation strip the Debian epoch from
   filenames (`openssh-*` carry `1:` in control metadata only).
 * **APT repository:** `tools/apt-server/sync-github-releases.sh` downloads all
   41 `.deb` assets from the release and merges them by `(package,

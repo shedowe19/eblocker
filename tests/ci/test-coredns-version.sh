@@ -79,7 +79,7 @@ if [[ -n "${EBLOCKER_COREDNS_DEB_DIR:-}" ]]; then
             fail "unexpected metadata in $deb: Package=$pkg Version=$version Architecture=$deb_arch"
         [[ "$(basename "$deb")" == "eblocker-coredns_${EXPECTED_VERSION}_${arch}.deb" ]] || \
             fail "unexpected filename: $deb"
-        tmp="$(mktemp -d /tmp/opencode/coredns-version-test.XXXXXX)"
+        tmp="$(mktemp -d "${TMPDIR:-/tmp}/coredns-version-test.XXXXXX")"
         dpkg-deb -x "$deb" "$tmp/root"
         dpkg-deb -e "$deb" "$tmp/control"
         unit_rel="usr/lib/systemd/system/eblocker-coredns.service"

@@ -37,8 +37,7 @@ cleanup() {
 
 [[ -x "$PUBLISH_SCRIPT" ]] || { echo "missing executable $PUBLISH_SCRIPT" >&2; exit 1; }
 
-mkdir -p /tmp/opencode
-TMP_ROOT="$(mktemp -d /tmp/opencode/apt-publish-multiarch.XXXXXX)"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/apt-publish-multiarch.XXXXXX")"
 chmod 0700 "$TMP_ROOT"
 trap cleanup EXIT
 trap 'exit 130' INT

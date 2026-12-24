@@ -334,11 +334,15 @@ built and verified in disposable containers (see
 `workflows/backports/README.md`): Unbound
 `1.26.3-0+deb12u0.eblocker1`, Tor `0.4.9.18-1+deb12u0.eblocker1` and OpenSSH
 `1:10.6p2-1+deb12u0.eblocker1` (29 `.deb` packages). For 4.6.0 they are wired
-into the release workflow: the `backports` job builds/verifies and uploads them
-to the temporary staging draft, and the `publish` job verifies the complete
-**41-package** release set (12 eBlocker packages including
+into the release workflow: the `backports` job builds/verifies them and uploads
+them as GitHub Actions artifacts (`backports-amd64` / `backports-arm64`; 7-day
+retention), and the `publish` job downloads all build artifacts and verifies
+the complete **41-package** release set (12 eBlocker packages including
 `eblocker-squid`/`-common 7.8-1+eblocker1` for amd64/arm64, plus the 29
-backports) and writes one `SHA256SUMS`. The former local arm64 Squid 7.8
+backports) and writes one `SHA256SUMS`. The Actions-artifact transfer,
+strict 41-package dry-run verification and skipped publication were validated
+on 2026-12-24 by run `51511615675` (see `docs/GITHUB_ACTIONS.md` and
+`/var/lib/eblocker-vm/evidence/release-actions/REPORT.md`). The former local arm64 Squid 7.8
 blocker is resolved (amd64 and arm64 packages built and verified, 122/122
 tests each), and a canonical local 4.6.0 package set is assembled under
 `/var/lib/eblocker-vm/final-release-4.6.0/` (evidence:
@@ -1089,7 +1093,12 @@ Security properties:
   index with all 9 eBlocker packages installed == candidate (evidence:
   `/var/lib/eblocker-vm/evidence/hardening-20261221/rpi/final-root-ssh/REPORT.md`).
 
-## Release v4.5.2 final / GitHub release sync — build 4.5.2.20261223155000 (2026-12-23)
+## Release v4.5.2 final / GitHub release sync — build 4.5.2.20261223155000 (2026-12-23, historical)
+
+> Historical record: the staging-draft transfer and cleanup described in this
+> section were replaced on 2026-12-24 by GitHub Actions artifact transfer
+> (`actions/upload-artifact@v7` / `actions/download-artifact@v8`); see
+> `.github/workflows/release.yml` and `docs/GITHUB_ACTIONS.md`.
 
 - **GitHub release `v4.5.2`:** annotated tag object
   `9ffd94a154107c152362dd3e32c1e24af9c60c34` dereferences to commit

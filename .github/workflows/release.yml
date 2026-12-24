@@ -13,18 +13,21 @@ name: Release packages
 #     amd64 on ubuntu-latest, arm64 natively on ubuntu-24.04-arm (no qemu-user)
 #     with actions/cache@v6 restore/save of the compiled .deb results
 #
-# Package transfer between jobs uses a temporary draft GitHub release with a
-# unique staging tag (staging-<run-id>-<attempt>) and GitHub Release assets.
-# No GitHub Actions workflow artifacts are uploaded or downloaded; Release
-# assets use separate storage from the Actions artifact quota.
+# Package transfer between the build jobs and publish uses GitHub Actions
+# artifacts (actions/upload-artifact / actions/download-artifact, 7-day
+# retention): app-lists, coredns, backports-amd64, backports-arm64,
+# native-amd64 and native-arm64. The publish job downloads all artifacts,
+# strictly verifies the complete 41-package set (7 all, 17 amd64, 17 arm64),
+# writes SHA256SUMS, and only creates/updates a GitHub release when a target
+# tag is set. Build output remains visible in the Actions job logs.
 #
 # Triggers:
 #   * push of a version tag v* (e.g. v4.6.2): builds and creates/updates the
 #     GitHub release for that tag
 #   * manual workflow_dispatch: builds all packages; if release_tag is set the
 #     release is created/updated, otherwise the workflow is a dry run: packages
-#     are built and verified through the staging draft, no release is
-#     published, and cleanup removes the staging draft and tag.
+#     are built, transferred via Actions artifacts, and verified, but no
+#     release is published and no tag is created.
 #
 # The APT server picks up the latest release via
 # tools/apt-server/sync-github-releases.sh; private repositories need a
@@ -49,82 +52,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  prepare:
-    name: Prepare staging release
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    outputs:
-      target_tag: ${{ steps.tags.outputs.target_tag }}
-      staging_tag: ${{ steps.tags.outputs.staging_tag }}
-      publish: ${{ steps.tags.outputs.publish }}
-    steps:
-      - name: Resolve target and staging tags
-        id: tags
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          set -euo pipefail
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            target_tag="${GITHUB_REF_NAME}"
-          else
-            target_tag="${INPUT_TAG}"
-          fi
-          if [ -n "${target_tag}" ]; then
-            if [[ ! "${target_tag}" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; then
-              echo "::error::invalid release tag: ${target_tag}"
-              exit 1
-            fi
-          fi
-          staging_tag="staging-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          if [[ "${staging_tag}" == "${target_tag}" ]]; then
-            echo "::error::target tag collides with staging tag: ${staging_tag}"
-            exit 1
-          fi
-          if gh release view "${staging_tag}" >/dev/null 2>&1; then
-            echo "::error::staging release ${staging_tag} already exists"
-            exit 1
-          fi
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${staging_tag}" >/dev/null 2>&1; then
-            echo "::error::staging tag ${staging_tag} already exists"
-            exit 1
-          fi
-          {
-            echo "target_tag=${target_tag}"
-            echo "staging_tag=${staging_tag}"
-            if [ -n "${target_tag}" ]; then
-              echo "publish=true"
-            else
-              echo "publish=false"
-            fi
-          } >> "${GITHUB_OUTPUT}"
-
-      - name: Create staging draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ steps.tags.outputs.staging_tag }}
-        run: |
-          set -euo pipefail
-          gh release create "${STAGING_TAG}" \
-            --draft \
-            --latest=false \
-            --target "${GITHUB_SHA}" \
-            --title "eBlocker staging ${STAGING_TAG}" \
-            --notes "Temporary staging draft for eBlocker release workflow run ${GITHUB_RUN_ID} (attempt ${GITHUB_RUN_ATTEMPT}). It is deleted by the cleanup job."
-
   app:
     name: Build app and lists packages
-    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -185,32 +116,18 @@ jobs:
       - name: Build eblocker-lists package with fresh lists
         run: workflows/lists/build-eblocker-lists-deb.sh release-assets
 
-      - name: Upload app and lists packages to staging release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
-        run: |
-          set -euo pipefail
-          [[ -n "${STAGING_TAG}" ]] || { echo "::error::missing staging tag"; exit 1; }
-          shopt -s nullglob
-          debs=(release-assets/*.deb)
-          shopt -u nullglob
-          ((${#debs[@]} > 0)) || { echo "::error::no .deb files to upload"; exit 1; }
-          for deb in "${debs[@]}"; do
-            [[ -f "$deb" ]] || { echo "::error::not a regular file: ${deb}"; exit 1; }
-          done
-          ls -l "${debs[@]}"
-          gh release upload "${STAGING_TAG}" "${debs[@]}"
+      - name: Upload app and lists packages as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-lists
+          path: release-assets/*.deb
+          if-no-files-found: error
+          retention-days: 7
 
   coredns:
     name: Build eblocker-coredns (amd64 + arm64)
-    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -253,32 +170,18 @@ jobs:
           EBLOCKER_COREDNS_DEB_DIR: release-assets
         run: bash tests/ci/test-coredns-version.sh
 
-      - name: Upload eblocker-coredns packages to staging release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
-        run: |
-          set -euo pipefail
-          [[ -n "${STAGING_TAG}" ]] || { echo "::error::missing staging tag"; exit 1; }
-          shopt -s nullglob
-          debs=(release-assets/*.deb)
-          shopt -u nullglob
-          ((${#debs[@]} > 0)) || { echo "::error::no .deb files to upload"; exit 1; }
-          for deb in "${debs[@]}"; do
-            [[ -f "$deb" ]] || { echo "::error::not a regular file: ${deb}"; exit 1; }
-          done
-          ls -l "${debs[@]}"
-          gh release upload "${STAGING_TAG}" "${debs[@]}"
+      - name: Upload eblocker-coredns packages as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: coredns
+          path: release-assets/*.deb
+          if-no-files-found: error
+          retention-days: 7
 
   backports:
     name: Build Debian 12 security backports (${{ matrix.arch }})
-    needs: prepare
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -344,53 +247,20 @@ jobs:
           done
           ls -l release-assets/*.deb
 
-      - name: Upload backport packages to staging release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          [[ -n "${STAGING_TAG}" ]] || { echo "::error::missing staging tag"; exit 1; }
-          shopt -s nullglob
-          candidates=(release-assets/*.deb)
-          shopt -u nullglob
-          ((${#candidates[@]} > 0)) || { echo "::error::no backport .deb files to upload"; exit 1; }
-          debs=()
-          for deb in "${candidates[@]}"; do
-            [[ -f "$deb" ]] || { echo "::error::not a regular file: ${deb}"; exit 1; }
-            deb_arch="$(dpkg-deb -f "$deb" Architecture)"
-            if [[ "${ARCH}" == "arm64" && "${deb_arch}" == "all" ]]; then
-              # Architecture: all packages (tor-geoipdb) are owned by the amd64
-              # leg to avoid duplicate staging asset names.
-              continue
-            fi
-            if [[ "${deb_arch}" != "${ARCH}" && "${deb_arch}" != "all" ]]; then
-              echo "::error::unexpected architecture ${deb_arch} in ${deb}" >&2
-              exit 1
-            fi
-            debs+=("$deb")
-          done
-          expected=15
-          if [[ "${ARCH}" == "arm64" ]]; then
-            expected=14
-          fi
-          if ((${#debs[@]} != expected)); then
-            echo "::error::expected ${expected} backport .deb files to upload for ${ARCH}, found ${#debs[@]}" >&2
-            exit 1
-          fi
-          ls -l "${debs[@]}"
-          gh release upload "${STAGING_TAG}" "${debs[@]}"
+      - name: Upload backport packages as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: backports-${{ matrix.arch }}
+          # Architecture: all packages (tor-geoipdb) are owned by the amd64
+          # leg to avoid duplicate artifact entries.
+          path: ${{ matrix.arch == 'arm64' && 'release-assets/*_arm64.deb' || 'release-assets/*.deb' }}
+          if-no-files-found: error
+          retention-days: 7
 
   native:
     name: Build ${{ matrix.arch }} network-tools and squid (Debian 12)
-    needs: prepare
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    permissions:
-      contents: write
     container:
       image: debian:bookworm
     env:
@@ -404,15 +274,14 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     steps:
-      # The debian:bookworm image has no git or GitHub CLI; actions/checkout
-      # needs git, gh is used to upload the packages to the staging release,
-      # and zstd is used by actions/cache@v6.
-      - name: Install git, zstd and GitHub CLI
+      # The debian:bookworm image has no git or zstd; actions/checkout needs
+      # git and actions/cache@v6 uses zstd.
+      - name: Install git and zstd
         shell: bash
         run: |
           set -euo pipefail
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git zstd gh
+          apt-get install -y --no-install-recommends ca-certificates git zstd
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -517,29 +386,17 @@ jobs:
           path: release-assets
           key: ${{ steps.cache-key.outputs.key }}
 
-      - name: Upload native packages to staging release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
-        run: |
-          set -euo pipefail
-          [[ -n "${STAGING_TAG}" ]] || { echo "::error::missing staging tag"; exit 1; }
-          shopt -s nullglob
-          debs=(release-assets/*.deb)
-          shopt -u nullglob
-          ((${#debs[@]} > 0)) || { echo "::error::no .deb files to upload"; exit 1; }
-          for deb in "${debs[@]}"; do
-            [[ -f "$deb" ]] || { echo "::error::not a regular file: ${deb}"; exit 1; }
-          done
-          ls -l "${debs[@]}"
-          gh release upload "${STAGING_TAG}" "${debs[@]}"
+      - name: Upload native packages as artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.arch }}
+          path: release-assets/*.deb
+          if-no-files-found: error
+          retention-days: 7
 
   publish:
     name: Publish release assets
     needs:
-      - prepare
       - app
       - coredns
       - backports
@@ -548,62 +405,57 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Download packages from staging draft
+      - name: Resolve target release tag
+        id: tags
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
+          INPUT_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          [[ -n "${STAGING_TAG}" ]] || { echo "::error::missing staging tag"; exit 1; }
-          rm -rf release-assets
-          mkdir -p release-assets
-          gh release download "${STAGING_TAG}" --pattern '*.deb' --dir release-assets
-          ls -l release-assets
+          if [[ "${GITHUB_REF_TYPE}" = "tag" ]]; then
+            target_tag="${GITHUB_REF_NAME}"
+          else
+            target_tag="${INPUT_TAG}"
+          fi
+          if [[ -n "${target_tag}" ]]; then
+            if [[ ! "${target_tag}" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]; then
+              echo "::error::invalid release tag: ${target_tag}"
+              exit 1
+            fi
+            echo "publish=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "publish=false" >> "${GITHUB_OUTPUT}"
+          fi
+          echo "target_tag=${target_tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
 
       - name: Verify package set and create SHA256SUMS
         id: verify
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
         run: |
           set -euo pipefail
-          if ! gh release view "${STAGING_TAG}" --json assets --jq '.assets[].name' > /tmp/staging-assets.txt; then
-            cat /tmp/staging-assets.txt >&2 || true
-            exit 1
-          fi
-          LC_ALL=C sort -o /tmp/staging-assets.txt /tmp/staging-assets.txt
-          mapfile -t staging_assets < /tmp/staging-assets.txt
-          rm -f /tmp/staging-assets.txt
-          if ((${#staging_assets[@]} == 0)); then
-            echo "::error::staging release ${STAGING_TAG} has no assets"
-            exit 1
-          fi
-          for asset in "${staging_assets[@]}"; do
-            if [[ "${asset}" != *.deb ]]; then
-              echo "::error::unexpected non-.deb asset in staging release: ${asset}"
-              exit 1
-            fi
-          done
           workflows/ci/verify-release-assets.sh release-assets
 
       - name: Publish or update target release
         id: publish
-        if: needs.prepare.outputs.target_tag != ''
+        if: steps.tags.outputs.target_tag != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.prepare.outputs.target_tag }}
+          TAG: ${{ steps.tags.outputs.target_tag }}
         run: |
           set -euo pipefail
           if gh release view "${TAG}" >/dev/null 2>&1; then
@@ -635,8 +487,7 @@ jobs:
         if: always()
         shell: bash
         env:
-          TARGET_TAG: ${{ needs.prepare.outputs.target_tag }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
+          TARGET_TAG: ${{ steps.tags.outputs.target_tag }}
           VERIFY_OUTCOME: ${{ steps.verify.outcome }}
           PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
         run: |
@@ -651,7 +502,7 @@ jobs:
               echo "Package verification did not succeed (outcome: \`${VERIFY_OUTCOME}\`). See the job log for details."
             else
               echo "- Assets: 41 \`.deb\` packages + \`SHA256SUMS\` verified"
-              echo "- Staging draft: \`${STAGING_TAG}\` (temporary, removed by cleanup)"
+              echo "- Package transfer: GitHub Actions artifacts (\`app-lists\`, \`coredns\`, \`backports-amd64\`, \`backports-arm64\`, \`native-amd64\`, \`native-arm64\`; retention 7 days)"
               if [[ -n "${TARGET_TAG}" ]]; then
                 if [[ "${PUBLISH_OUTCOME}" == "success" ]]; then
                   echo "- Target release: \`${TARGET_TAG}\` published/updated"
@@ -679,98 +530,7 @@ jobs:
               if [[ -n "${TARGET_TAG}" ]]; then
                 echo "Checksums are also attached in \`SHA256SUMS\`."
               else
-                echo "Dry run: no release was published; the \`SHA256SUMS\` content was printed in the verification step log."
+                echo "Dry run: no release was published; the workflow actions artifacts contain the 41 verified \`.deb\` packages, and the \`SHA256SUMS\` content was printed in the verification step log."
               fi
             fi
           } >> "${GITHUB_STEP_SUMMARY}"
-
-  cleanup:
-    name: Clean up staging release
-    if: always()
-    needs:
-      - prepare
-      - app
-      - coredns
-      - backports
-      - native
-      - publish
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Delete staging draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          STAGING_TAG: ${{ needs.prepare.outputs.staging_tag }}
-          PUBLISH_RESULT: ${{ needs.publish.result }}
-        run: |
-          set -euo pipefail
-          staging_tag="${STAGING_TAG:-}"
-          if [[ -z "${staging_tag}" ]]; then
-            echo "No staging tag was resolved by prepare; nothing to clean up."
-            exit 0
-          fi
-          if [[ ! "${staging_tag}" =~ ^staging-[0-9]+-[0-9]+$ ]]; then
-            echo "::error::refusing to clean up unexpected staging tag: ${staging_tag}"
-            exit 1
-          fi
-
-          cleanup_failed() {
-            local message="$1"
-            echo "::warning title=Staging release cleanup failed::${message}"
-            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-              {
-                echo "### Staging release cleanup failed"
-                echo
-                echo "${message}"
-                echo
-                echo "Manual cleanup: \`gh release delete ${staging_tag} --yes --cleanup-tag --repo ${GITHUB_REPOSITORY}\`"
-              } >> "${GITHUB_STEP_SUMMARY}"
-            fi
-            if [[ "${PUBLISH_RESULT:-}" == "success" ]]; then
-              echo "The verified/published release result remains successful; retry staging cleanup manually."
-              exit 0
-            fi
-            exit 1
-          }
-
-          view_err="$(mktemp)"
-          draft=""
-          release_found=false
-          for attempt in 1 2 3; do
-            if draft="$(gh release view "${staging_tag}" --json isDraft --jq '.isDraft' 2>"${view_err}")"; then
-              release_found=true
-              break
-            fi
-            if grep -qiE 'not found|HTTP 404' "${view_err}"; then
-              rm -f "${view_err}"
-              echo "Staging release ${staging_tag} does not exist; nothing to clean up."
-              exit 0
-            fi
-            if (( attempt < 3 )); then
-              sleep $((attempt * 2))
-            fi
-          done
-          if [[ "${release_found}" != "true" ]]; then
-            err_text="$(cat "${view_err}" 2>/dev/null || true)"
-            rm -f "${view_err}"
-            cleanup_failed "could not inspect staging release ${staging_tag}: ${err_text}"
-          fi
-          rm -f "${view_err}"
-          if [[ "${draft}" != "true" ]]; then
-            echo "::error::refusing to delete non-draft release ${staging_tag}"
-            exit 1
-          fi
-          for attempt in 1 2 3; do
-            if gh release delete "${staging_tag}" --yes --cleanup-tag; then
-              echo "Deleted staging draft release and tag ${staging_tag}"
-              exit 0
-            fi
-            if (( attempt < 3 )); then
-              sleep $((attempt * 2))
-            fi
-          done
-          cleanup_failed "could not delete staging draft release ${staging_tag}"
