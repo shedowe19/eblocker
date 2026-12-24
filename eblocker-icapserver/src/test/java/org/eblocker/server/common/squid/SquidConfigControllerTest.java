@@ -20,6 +20,7 @@ import org.eblocker.crypto.pki.PKI;
 import org.eblocker.server.common.Environment;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
@@ -276,6 +277,37 @@ public class SquidConfigControllerTest {
         verify(reloadingService, times(2)).tellSquidToReloadConfig();
     }
 
+
+    @Test
+    public void downloadProtectionMimeTypesTest() throws IOException {
+        Assertions.assertNotNull(sslStateListener);
+        sslStateListener.onInit(true);
+        String defaultMimeTypes = Files.readString(Paths.get(mimeAclFilePath));
+        Assertions.assertFalse(defaultMimeTypes.contains("application/zip"));
+
+        Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
+        controller.updateMimeTypes();
+        String withDownloads = Files.readString(Paths.get(mimeAclFilePath));
+        for (String type : List.of(
+                "application/octet-stream", "application/pdf", "application/zip",
+                "application/x-rar-compressed", "application/vnd.rar", "application/x-7z-compressed",
+                "application/gzip", "application/x-tar", "application/x-bzip2", "application/x-xz",
+                "application/epub+zip",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.oasis.opendocument.text", "application/x-msdownload")) {
+            Assertions.assertTrue(withDownloads.lines().anyMatch(type::equals),
+                    "missing MIME type " + type);
+        }
+        verify(reloadingService, times(2)).tellSquidToReloadConfig();
+
+        Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.OFF);
+        controller.updateMimeTypes();
+        String backToDefault = Files.readString(Paths.get(mimeAclFilePath));
+        Assertions.assertEquals(defaultMimeTypes, backToDefault);
+        verify(reloadingService, times(3)).tellSquidToReloadConfig();
+    }
 
     @Test
     public void testScheduledReload() throws IOException, InterruptedException {
