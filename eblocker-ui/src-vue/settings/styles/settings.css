@@ -1893,7 +1893,9 @@ pre.settings-eula-text {
 
 .toolbar-edition-badge {
     border-color: rgba(255, 255, 255, 0.55);
-    background: rgba(255, 255, 255, 0.14);
+    /* Solid dark-orange pill instead of a translucent white overlay, so white
+       badge text keeps at least 5:1 contrast on the #c94a00 toolbar in both themes. */
+    background: var(--eb-accent-hover, #a83c00);
     color: var(--eb-text-on-accent, #ffffff);
     font-size: 0.72rem;
     padding: 3px 8px;
