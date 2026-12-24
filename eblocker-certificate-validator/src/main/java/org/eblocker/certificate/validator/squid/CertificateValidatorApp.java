@@ -240,6 +240,9 @@ public class CertificateValidatorApp {
 
     private static void configureSystemProperties() {
         System.setProperty("com.sun.security.enableCRLDP", "true");
+        // Required to preserve the original Host header when CRL/OCSP fallback connects
+        // to a validated IP literal of a multi-address host.
+        System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
         Security.setProperty("ocsp.enable", "true");
         Security.addProvider(new CertificateValidatorProvider());
     }

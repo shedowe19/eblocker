@@ -20,8 +20,10 @@ import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
 import java.net.MalformedURLException;
+import java.net.URL;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -73,6 +75,29 @@ class UrlSecurityPolicyTest {
         assertDoesNotThrow(() -> allowPrivate.validate("http://127.0.0.1:18080/crl"));
         assertDoesNotThrow(() -> allowPrivate.validate("http://[::1]:18080/crl"));
         assertThrows(MalformedURLException.class, () -> allowPrivate.validate("ftp://127.0.0.1/crl"));
+    }
+
+    @Test
+    void resolveAllowedReturnsAllValidatedAddresses() throws Exception {
+        UrlSecurityPolicy policy = new UrlSecurityPolicy(false, host -> new InetAddress[]{
+                InetAddress.getByName("8.8.8.8"),
+                InetAddress.getByName("2001:4860:4860::8888")
+        });
+
+        InetAddress[] addresses = policy.resolveAllowed(new URL("http://crl.test/crl"));
+
+        assertEquals(2, addresses.length);
+        assertEquals("8.8.8.8", addresses[0].getHostAddress());
+    }
+
+    @Test
+    void resolveAllowedRejectsMixedPublicAndPrivateAddresses() {
+        UrlSecurityPolicy policy = new UrlSecurityPolicy(false, host -> new InetAddress[]{
+                InetAddress.getByName("8.8.8.8"),
+                InetAddress.getByName("10.0.0.1")
+        });
+
+        assertThrows(MalformedURLException.class, () -> policy.resolveAllowed(new URL("http://crl.test/crl")));
     }
 
     @Test

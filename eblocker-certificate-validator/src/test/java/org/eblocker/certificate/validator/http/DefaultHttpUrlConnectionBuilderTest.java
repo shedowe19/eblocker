@@ -30,8 +30,10 @@ import org.mockserver.model.NottableString;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.SocketTimeoutException;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -196,5 +198,75 @@ class DefaultHttpUrlConnectionBuilderTest {
         // 192.0.2.0/24 is reserved for documentation according to RFC 5737
         HttpURLConnection connection = builder.setUrl("http://192.0.2.1:18080/get").setConnectionTimeout(50).get();
         Assertions.assertThrows(SocketTimeoutException.class, connection::getResponseCode);
+    }
+
+    @Test
+    void orderAddressesPrefersIpv4AndRemovesDuplicates() throws Exception {
+        List<InetAddress> ordered = DefaultHttpUrlConnectionBuilder.orderAddresses(new InetAddress[]{
+                InetAddress.getByName("2001:db8::1"),
+                InetAddress.getByName("192.0.2.1"),
+                InetAddress.getByName("2001:db8::1"),
+                InetAddress.getByName("127.0.0.1")
+        });
+
+        assertEquals(List.of(
+                InetAddress.getByName("192.0.2.1"),
+                InetAddress.getByName("127.0.0.1"),
+                InetAddress.getByName("2001:db8::1")), ordered);
+    }
+
+    @Test
+    void multiAddressGetFallsBackAndKeepsOriginalHostHeader() throws IOException {
+        SERVER
+                .when(HttpRequest.request()
+                        .withMethod("GET")
+                        .withPath("/multi-get")
+                        .withHeader("Host", "crl.test:18080"))
+                .respond(HttpResponse.response()
+                        .withStatusCode(200)
+                        .withBody("fallback-get"));
+
+        HttpURLConnection connection = multiAddressBuilder("192.0.2.1", "127.0.0.1")
+                .setUrl("http://crl.test:18080/multi-get")
+                .setConnectionTimeout(50)
+                .get();
+
+        assertEquals(200, connection.getResponseCode());
+        assertArrayEquals("fallback-get".getBytes(), ByteStreams.toByteArray(connection.getInputStream()));
+    }
+
+    @Test
+    void multiAddressPostFallsBackAndKeepsOriginalHostHeader() throws IOException {
+        byte[] requestBody = "ocsp-request".getBytes();
+        SERVER
+                .when(HttpRequest.request()
+                        .withMethod("POST")
+                        .withPath("/multi-post")
+                        .withHeader("Host", "ocsp.test:18080")
+                        .withHeader("Content-Type", "application/ocsp-request")
+                        .withBody(requestBody))
+                .respond(HttpResponse.response()
+                        .withStatusCode(200)
+                        .withBody("fallback-post"));
+
+        HttpURLConnection connection = multiAddressBuilder("192.0.2.1", "127.0.0.1")
+                .setUrl("http://ocsp.test:18080/multi-post")
+                .setConnectionTimeout(50)
+                .setRequestProperty("Content-Type", "application/ocsp-request")
+                .post(requestBody);
+
+        assertEquals(200, connection.getResponseCode());
+        assertArrayEquals("fallback-post".getBytes(), ByteStreams.toByteArray(connection.getInputStream()));
+    }
+
+    private DefaultHttpUrlConnectionBuilder multiAddressBuilder(String... addresses) {
+        UrlSecurityPolicy policy = new UrlSecurityPolicy(true, host -> {
+            InetAddress[] result = new InetAddress[addresses.length];
+            for (int i = 0; i < addresses.length; ++i) {
+                result[i] = InetAddress.getByName(addresses[i]);
+            }
+            return result;
+        });
+        return new DefaultHttpUrlConnectionBuilder(policy);
     }
 }
