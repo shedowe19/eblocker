@@ -96,6 +96,9 @@ Environment:
                                 (default: $EXPECTED_SQUID_VERSION)
   EBLOCKER_BUILD_SERIAL_COPY    Optional host path to save the build serial log
   EBLOCKER_KEEP_LAB             1 = keep the temporary lab directory (debugging)
+  TMPDIR                        Host staging directory for the build seed, SSH key
+                                and converted qcow2/VDI/VMDK files (default: /tmp;
+                                needs about 6 GiB free for conversion)
 EOF
 }
 
@@ -144,6 +147,11 @@ fi
 mkdir -p "$OUTPUT_DIR" "$LAB_BASE"
 LAB_DIR="$(mktemp -d "$LAB_BASE/vm-image-build.XXXXXX")"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/eblocker-vm-image.XXXXXX")"
+log "temporary directory: $TMP_DIR (TMPDIR=${TMPDIR:-/tmp}; conversion staging needs about 6 GiB free)"
+tmp_avail_kib="$(df -Pk "$TMP_DIR" 2>/dev/null | awk 'NR==2 { print $4 }')"
+if [[ "$tmp_avail_kib" =~ ^[0-9]+$ ]] && (( tmp_avail_kib < 6 * 1024 * 1024 )); then
+    log "WARNING: only $((tmp_avail_kib / 1024)) MiB free in ${TMPDIR:-/tmp}; point TMPDIR at a filesystem with at least ~6 GiB free"
+fi
 SSH_KEY="$TMP_DIR/id_ed25519"
 QEMU_PID=""
 OFFLINE_NBD=""
@@ -236,7 +244,7 @@ QEMU_PID="$(cat "$LAB_DIR/qemu.pid")"
 SSH_OPTS=(
     -i "$SSH_KEY" -p "$SSH_PORT"
     -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
-    -o ConnectTimeout=5 -o LogLevel=ERROR
+    -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=6 -o LogLevel=ERROR
 )
 # The command string/arguments are intentionally expanded on the host side.
 # shellcheck disable=SC2029
@@ -244,10 +252,16 @@ vm_ssh() {
     ssh "${SSH_OPTS[@]}" eblocker@127.0.0.1 "$@"
 }
 
+# Probe with a hard wall-clock limit: QEMU hostfwd can accept TCP while the guest
+# sshd is restarting and then hang before the SSH banner exchange.
+vm_ssh_probe() {
+    timeout 15 ssh "${SSH_OPTS[@]}" eblocker@127.0.0.1 "$@"
+}
+
 log "waiting for build VM SSH"
 ready=0
 for _ in $(seq 1 240); do
-    if vm_ssh 'echo ready' 2>/dev/null | grep -qx ready; then
+    if vm_ssh_probe 'echo ready' 2>/dev/null | grep -qx ready; then
         ready=1
         break
     fi
@@ -258,6 +272,17 @@ for _ in $(seq 1 240); do
 done
 [[ "$ready" -eq 1 ]] || die "timeout waiting for build VM SSH"
 log "build VM SSH ready"
+# Cloud-init restarts sshd once its config modules run; wait until cloud-init reports done
+# before opening the long-lived preparation session.
+ci_done=0
+for _ in $(seq 1 90); do
+    if vm_ssh_probe 'cloud-init status 2>/dev/null | grep -q "status: done" && echo ci-done' 2>/dev/null | grep -qx ci-done; then
+        ci_done=1
+        break
+    fi
+    sleep 1
+done
+[[ "$ci_done" -eq 1 ]] || die "cloud-init did not finish before build preparation"
 
 log "preparing Debian base (cloud-init wait, filesystem grow, base tools, eth0 + serial GRUB)"
 vm_ssh 'sudo -n bash -s' <<'EOS'
@@ -311,7 +336,7 @@ vm_ssh 'sudo -n systemctl reboot' >/dev/null 2>&1 || true
 sleep 3
 eth0_ready=0
 for _ in $(seq 1 240); do
-    if vm_ssh 'test -e /sys/class/net/eth0 && ip -4 addr show eth0 | grep -q "inet " && echo eth0-ready' 2>/dev/null | grep -qx eth0-ready; then
+    if vm_ssh_probe 'test -e /sys/class/net/eth0 && ip -4 addr show eth0 | grep -q "inet " && echo eth0-ready' 2>/dev/null | grep -qx eth0-ready; then
         eth0_ready=1
         break
     fi
@@ -334,8 +359,27 @@ log "installing eBlocker packages from local repository"
 vm_ssh 'sudo -n bash -s' <<EOS
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
+# Build-only Debian policy helper: do not start squid.service while dpkg is
+# still configuring eBlocker packages. eblocker-squid.postinst already defers
+# the fresh-install start until keystore secrets exist, but keeping this guard
+# ensures no package action can start Squid before eblocker-icapserver has
+# generated the keystore secrets and certvalidator is ready (the Squid unit
+# waits for certvalidator:7443). All other package service actions
+# (redis/unbound/coredns/tor/icapserver/certvalidator) proceed normally; squid
+# is started explicitly after dpkg finishes.
+cat >/usr/sbin/policy-rc.d <<'POLICY'
+#!/bin/sh
+if [ "\$1" = "squid.service" ]; then
+    exit 101
+fi
+exit 0
+POLICY
+chmod 0755 /usr/sbin/policy-rc.d
 apt-get update -qq
 apt-get install -y ${PACKAGES[*]}
+rm -f /usr/sbin/policy-rc.d
+systemctl daemon-reload
+systemctl start squid
 systemctl enable qemu-guest-agent >/dev/null 2>&1 || true
 systemctl restart qemu-guest-agent
 EOS
@@ -354,18 +398,27 @@ for forwarder_file in \
 done
 test -f /lib/systemd/system/eblocker-tls-forwarder.service
 test -f /lib/systemd/system/eblocker-quic-proxy.service
+test -f /lib/systemd/system/eblocker-quic-proxy.path
+grep -Fxq 'ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.cert' /lib/systemd/system/eblocker-quic-proxy.service
+grep -Fxq 'ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.key' /lib/systemd/system/eblocker-quic-proxy.service
+grep -Fxq 'PathChanged=/opt/eblocker-icap/keys/ssl/eblocker.cert' /lib/systemd/system/eblocker-quic-proxy.path
+grep -Fxq 'PathChanged=/opt/eblocker-icap/keys/ssl/eblocker.key' /lib/systemd/system/eblocker-quic-proxy.path
 systemctl is-enabled eblocker-tls-forwarder
 systemctl is-enabled eblocker-quic-proxy
+systemctl is-enabled eblocker-quic-proxy.path
 for _ in $(seq 1 20); do
-    if ss -lnt | grep -q '127\.0\.0\.1:3129' && ss -lnu | grep -q ':3140'; then
+    if ss -lnt | grep -q '127\.0\.0\.1:3129'; then
         break
     fi
     sleep 0.25
 done
 ss -lnt | grep -q '127\.0\.0\.1:3129'
-ss -lnu | grep -q ':3140'
 systemctl is-active eblocker-tls-forwarder
-systemctl is-active eblocker-quic-proxy
+# eblocker-quic-proxy is condition-gated on the eBlocker CA PEM files, which
+# are only created after SSL/CA initialization (first boot/API) and are deleted
+# by finalization; its active state and UDP :3140 listener are verified on the
+# fresh overlay after SSL enable. The finalized disk verifies the QUIC proxy
+# binaries, service/path units and enable symlinks.
 EOS
 
 log "verifying 4.6.3 system/backport package versions from the local APT repository"
@@ -509,7 +562,7 @@ chmod 0644 /etc/issue
 # package (eBlocker or Debian) remains pending.
 apt-get update
 apt-cache policy eblocker-ui
-apt-get -y upgrade
+apt-get -y dist-upgrade
 if apt-get --just-print dist-upgrade | grep -q '^Inst '; then
     echo "unexpected pending upgrades after final repository configuration" >&2
     apt-get --just-print dist-upgrade >&2
@@ -551,10 +604,12 @@ echo "=== eBlocker VM image finalization start ==="
 # Stop icapserver/certvalidator/eblocker-tls-forwarder/eblocker-quic-proxy before
 # removing the per-install secrets: icapserver writes jwt-signing.key while
 # starting up, so a still-running or starting instance could recreate it after
-# the cleanup and leave it in the finalized image. Wait until all units are
-# definitely inactive.
+# the cleanup and leave it in the finalized image. Stop the CA path watcher
+# first so stopping the proxy does not report an active triggering unit. Wait
+# until all units are definitely inactive.
+systemctl stop eblocker-quic-proxy.path >/dev/null 2>&1 || true
 systemctl stop icapserver certvalidator eblocker-tls-forwarder eblocker-quic-proxy >/dev/null 2>&1 || true
-for unit in icapserver certvalidator eblocker-tls-forwarder eblocker-quic-proxy; do
+for unit in icapserver certvalidator eblocker-tls-forwarder eblocker-quic-proxy eblocker-quic-proxy.path; do
     for _ in $(seq 1 30); do
         systemctl is-active --quiet "$unit" || break
         sleep 1
@@ -590,6 +645,7 @@ systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service >/dev/null 2>&1 || true
 systemctl enable eblocker-tls-forwarder.service >/dev/null 2>&1 || true
 systemctl enable eblocker-quic-proxy.service >/dev/null 2>&1 || true
+systemctl enable eblocker-quic-proxy.path >/dev/null 2>&1 || true
 systemctl enable unbound.service >/dev/null 2>&1 || true
 
 # Keep Redis lists-version in sync with the installed eblocker-lists package
@@ -781,6 +837,16 @@ done
     || die "eblocker-quic-proxy.service missing in finalized disk"
 [[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/eblocker-quic-proxy.service" ]] \
     || die "eblocker-quic-proxy.service is not enabled in finalized disk"
+[[ -f "$OFFLINE_MNT/lib/systemd/system/eblocker-quic-proxy.path" ]] \
+    || die "eblocker-quic-proxy.path missing in finalized disk"
+[[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/eblocker-quic-proxy.path" ]] \
+    || die "eblocker-quic-proxy.path is not enabled in finalized disk"
+grep -Fxq 'ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.cert' "$OFFLINE_MNT/lib/systemd/system/eblocker-quic-proxy.service" \
+    || die "eblocker-quic-proxy.service CA certificate condition missing in finalized disk"
+grep -Fxq 'ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.key' "$OFFLINE_MNT/lib/systemd/system/eblocker-quic-proxy.service" \
+    || die "eblocker-quic-proxy.service CA key condition missing in finalized disk"
+grep -Fxq 'Unit=eblocker-quic-proxy.service' "$OFFLINE_MNT/lib/systemd/system/eblocker-quic-proxy.path" \
+    || die "eblocker-quic-proxy.path Unit target missing in finalized disk"
 [[ -f "$OFFLINE_MNT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" ]] \
     || die "CoreDNS DNSSEC Unbound config missing in finalized disk"
 [[ -L "$OFFLINE_MNT/etc/systemd/system/multi-user.target.wants/unbound.service" ]] \

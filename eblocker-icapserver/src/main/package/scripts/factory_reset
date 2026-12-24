@@ -74,6 +74,9 @@ reset_network_interfaces
 apt-get clean
 
 # Stopping services...
+# Stop the CA path watcher first so stopping the proxy does not report an
+# active triggering unit; the unit stays enabled and is armed again at boot.
+systemctl stop eblocker-quic-proxy.path
 systemctl stop eblocker-quic-proxy
 systemctl stop icapserver
 systemctl stop eblocker-tls-forwarder

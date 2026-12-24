@@ -17,6 +17,7 @@ SQUID_DEBIAN="$REPO_ROOT/subprojects/eblocker-squid/debian"
 UNIT="$REPO_ROOT/subprojects/eblocker-squid/tools/systemd/squid.service"
 DEB_UNIT="$SQUID_DEBIAN/squid.service"
 STALE_UNIT="$SQUID_DEBIAN/eblocker-squid.service"
+POSTINST="$SQUID_DEBIAN/eblocker-squid.postinst"
 WAIT_SCRIPT="$SQUID_DEBIAN/eblocker-wait-certvalidator"
 TEMPLATE="$REPO_ROOT/eblocker-icapserver/src/main/package/conf/squid.ssl.template"
 
@@ -88,6 +89,8 @@ if [[ -e "$STALE_UNIT" ]]; then
 fi
 grep -Fq 'dh_installsystemd -peblocker-squid --name=squid' "$SQUID_DEBIAN/rules" || \
     fail "rules do not install squid.service via --name=squid"
+grep -Fq 'dh_installsystemd -peblocker-squid --name=squid --no-start' "$SQUID_DEBIAN/rules" || \
+    fail "rules must not auto-start squid during package configure (--no-start)"
 grep -Fq 'debian/eblocker-wait-certvalidator' "$SQUID_DEBIAN/rules" || \
     fail "rules do not install debian/eblocker-wait-certvalidator"
 grep -Eq '^usr/lib/eblocker-squid$' "$SQUID_DEBIAN/eblocker-squid.install" || \
@@ -101,6 +104,28 @@ grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker2' "$REPO_ROOT/tools/rpi
 grep -Fq 'EBLOCKER_EXPECTED_SQUID_VERSION:-7.8-1+eblocker2' "$REPO_ROOT/tools/vm/build-vm-image.sh" || \
     fail "VM build default does not expect eblocker-squid 7.8-1+eblocker2"
 pass "Squid unit, wait helper and 7.8-1+eblocker2 package version are wired into packaging/defaults"
+
+# --- Fresh-install start guard and placeholder config -----------------------
+[[ -f "$POSTINST" ]] || fail "missing eblocker-squid postinst: $POSTINST"
+sh -n "$POSTINST" || fail "eblocker-squid postinst has invalid shell syntax"
+if grep -Fq 'cp /etc/squid/default.conf /etc/squid/squid.conf' "$POSTINST"; then
+    fail "postinst still seeds /etc/squid/squid.conf with Debian's generic default.conf"
+fi
+grep -Fq 'cat > /etc/squid/squid.conf' "$POSTINST" || \
+    fail "postinst does not write the minimal Squid placeholder configuration"
+grep -Fq 'http_port 3128' "$POSTINST" || \
+    fail "Squid placeholder configuration does not contain http_port 3128"
+if ! awk '
+    /\[ -f \/opt\/eblocker-icap\/keys\/keystore-secrets\.properties \]/ { guard = NR }
+    /deb-systemd-invoke restart squid\.service/ { restart = NR }
+    END { exit (guard > 0 && restart > guard) ? 0 : 1 }
+' "$POSTINST"; then
+    fail "postinst does not gate the Squid start/restart on keystore-secrets.properties"
+fi
+# Only a single guarded start/restart action may remain (no unconditional start).
+restart_lines="$(grep -c 'deb-systemd-invoke restart squid.service' "$POSTINST" || true)"
+[[ "$restart_lines" -eq 1 ]] || fail "unexpected number of Squid start/restart lines in postinst: $restart_lines"
+pass "Squid fresh-install start is deferred until keystore secrets exist and config uses a minimal placeholder"
 
 unit_has "$UNIT" Unit 'Requires=certvalidator.service' || \
     fail "squid.service does not require certvalidator.service"

@@ -1315,9 +1315,20 @@ EOF
     assert_file "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" "QUIC proxy systemd unit"
     grep -Fxq 'After=icapserver.service' "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" \
         || die "eblocker-quic-proxy.service is not ordered after icapserver.service"
+    grep -Fxq 'ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.cert' "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" \
+        || die "eblocker-quic-proxy.service CA certificate condition missing"
+    grep -Fxq 'ConditionPathExists=/opt/eblocker-icap/keys/ssl/eblocker.key' "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" \
+        || die "eblocker-quic-proxy.service CA key condition missing"
     grep -Fxq 'ExecStart=/opt/eblocker-icap/bin/eblocker-quic-proxy -listen :3140 -icap 127.0.0.1:1344 -ca-cert /opt/eblocker-icap/keys/ssl/eblocker.cert -ca-key /opt/eblocker-icap/keys/ssl/eblocker.key' \
         "$ROOT/lib/systemd/system/eblocker-quic-proxy.service" \
         || die "eblocker-quic-proxy.service ExecStart mismatch"
+    assert_file "$ROOT/lib/systemd/system/eblocker-quic-proxy.path" "QUIC proxy CA path unit"
+    grep -Fxq 'PathChanged=/opt/eblocker-icap/keys/ssl/eblocker.cert' "$ROOT/lib/systemd/system/eblocker-quic-proxy.path" \
+        || die "eblocker-quic-proxy.path CA certificate watch missing"
+    grep -Fxq 'PathChanged=/opt/eblocker-icap/keys/ssl/eblocker.key' "$ROOT/lib/systemd/system/eblocker-quic-proxy.path" \
+        || die "eblocker-quic-proxy.path CA key watch missing"
+    grep -Fxq 'Unit=eblocker-quic-proxy.service' "$ROOT/lib/systemd/system/eblocker-quic-proxy.path" \
+        || die "eblocker-quic-proxy.path Unit target mismatch"
 
     # eblocker-coredns 0.9-8 validates DNSSEC through the local Unbound
     # validator. The image installs packages with --no-install-recommends, so
@@ -1512,7 +1523,7 @@ UNIT
     run_chroot_script 02-services <<'EOS'
 systemctl daemon-reload
 systemctl enable networking redis-server unbound icapserver certvalidator squid eblocker-coredns \
-    eblocker-tls-forwarder eblocker-quic-proxy arpread arpwrite eblocker-reset eblocker-network-config-import \
+    eblocker-tls-forwarder eblocker-quic-proxy eblocker-quic-proxy.path arpread arpwrite eblocker-reset eblocker-network-config-import \
     eblocker-firstboot-keystore.service eblocker-lists-version.service \
     eblocker-usb-ethernet.service eblocker-expand-root.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
@@ -1677,7 +1688,7 @@ find /opt/eblocker-icap/keys/mobile -mindepth 1 -delete 2>/dev/null || true
 # Ensure first-boot keystore, lists-version, root auto-expand and USB Ethernet services are enabled.
 systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service eblocker-lists-version.service networking \
-    unbound icapserver certvalidator squid eblocker-coredns eblocker-tls-forwarder eblocker-quic-proxy arpread arpwrite eblocker-reset \
+    unbound icapserver certvalidator squid eblocker-coredns eblocker-tls-forwarder eblocker-quic-proxy eblocker-quic-proxy.path arpread arpwrite eblocker-reset \
     eblocker-network-config-import redis-server eblocker-usb-ethernet.service eblocker-expand-root.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 
@@ -2049,10 +2060,10 @@ EOS
         if ! sshd_effective="$(chroot_run /usr/sbin/sshd -T -C user=root,host=localhost,addr=127.0.0.1 2>/dev/null)"; then
             die "sshd -T failed in root SSH mode"
         fi
-        grep -qx 'port 22' <<< "$sshd_effective" || die "effective sshd config does not use port 22"
-        grep -qx 'permitrootlogin yes' <<< "$sshd_effective" || die "effective sshd config does not allow root login"
-        grep -qx 'passwordauthentication yes' <<< "$sshd_effective" || die "effective sshd config does not allow password authentication"
-        grep -qx 'usepam yes' <<< "$sshd_effective" || die "effective sshd config does not use PAM"
+        grep -qix 'port 22' <<< "$sshd_effective" || die "effective sshd config does not use port 22"
+        grep -qix 'permitrootlogin yes' <<< "$sshd_effective" || die "effective sshd config does not allow root login"
+        grep -qix 'passwordauthentication yes' <<< "$sshd_effective" || die "effective sshd config does not allow password authentication"
+        grep -qix 'usepam yes' <<< "$sshd_effective" || die "effective sshd config does not use PAM"
         rm -f "$ROOT/etc/ssh"/ssh_host_*
         if find "$ROOT/etc/ssh" -maxdepth 1 -name 'ssh_host_*' -print -quit | grep -q .; then
             die "temporary SSH host keys could not be removed"
@@ -2121,7 +2132,7 @@ EOS
     [[ -x "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" ]] || die "sync-lists-version not executable"
     assert_file "$ROOT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" "CoreDNS DNSSEC Unbound config"
     local unit d found_enabled
-    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service eblocker-expand-root.service unbound.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service eblocker-quic-proxy.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
+    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service eblocker-expand-root.service unbound.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service eblocker-quic-proxy.service eblocker-quic-proxy.path arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
         if [[ -e "$ROOT/etc/systemd/system/$unit" && -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]]; then
             die "$unit is unexpectedly masked"
         fi

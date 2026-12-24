@@ -112,6 +112,7 @@ jobs:
           bash tests/ci/test-release-assets.sh
           bash tests/ci/test-coredns-version.sh
           bash tests/ci/test-squid-boot-race.sh
+          bash tests/ci/test-quic-proxy-unit.sh
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
@@ -143,7 +144,8 @@ jobs:
             opt/eblocker-icap/bin/eblocker-quic-proxy \
             opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
             opt/eblocker-icap/bin/eblocker-quic-proxy-arm64 \
-            lib/systemd/system/eblocker-quic-proxy.service; do
+            lib/systemd/system/eblocker-quic-proxy.service \
+            lib/systemd/system/eblocker-quic-proxy.path; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
 
