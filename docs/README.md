@@ -16,11 +16,13 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.2 release
-  entry (Shedowe Edition branding with independence/trademark disclaimer,
-  rewritten About eBlocker and Legal pages without donation links, sidebar
-  donation CTA removed, integrated offline help with 4 categories and 15
-  topics in DE/EN), the 4.6.1 release entry (Squid boot-race fix via
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.3 release
+  entry (toolbar edition badge contrast fix to WCAG AA/6.34:1, Raspberry Pi
+  first-boot root-partition auto-expand with unchanged standard kernel), the
+  4.6.2 release entry (Shedowe Edition branding with independence/trademark
+  disclaimer, rewritten About eBlocker and Legal pages without donation links,
+  sidebar donation CTA removed, integrated offline help with 4 categories and
+  15 topics in DE/EN), the 4.6.1 release entry (Squid boot-race fix via
   certvalidator wait-for-certvalidator/restart and eblocker-squid
   7.8-1+eblocker2, eblocker-coredns package bump to 0.9-8 for the CoreDNS
   1.15.0/Go 1.27.5 binaries), the 4.6.0 release entry

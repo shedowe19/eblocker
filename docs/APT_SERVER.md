@@ -363,9 +363,18 @@ For the 4.6.2 release preparation the local canonical 41-package set under
 links and integrated offline help), unchanged verified `eblocker-lists
 3.1.0~daily+20261223165157`, `eblocker-coredns 0.9-8`, `eblocker-squid`/
 `eblocker-squid-common 7.8-1+eblocker2`, `eblocker-network-tools 2.4.5` and
-the same 29 Unbound/Tor/OpenSSH backports; no sync, APT publication or 4.6.2
-tag/release was performed (evidence:
+the same 29 Unbound/Tor/OpenSSH backports; no sync or APT publication was
+performed by that prep step (evidence:
 `/var/lib/eblocker-vm/evidence/4.6.2/prep/REPORT.md`).
+
+For the 4.6.3 release preparation the application version is bumped to
+`4.6.3` (toolbar badge contrast fix to WCAG AA 6.34:1, DE/EN release
+notes/splash/message center linking `v4.6.3`, 4.6.2 features and 4.6.1 fixes
+retained; Raspberry Pi images built from this branch gain first-boot root
+auto-expand with the standard kernel unchanged). No package build, package
+set, APT sync, APT publication or 4.6.3 tag/release was performed by this
+prep step; the release build runs via GitHub Actions. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`.
 
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
 release and merges them by `(package, architecture)` into

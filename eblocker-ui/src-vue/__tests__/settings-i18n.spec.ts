@@ -60,62 +60,85 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(dashboardDeKeys).toEqual(dashboardEnKeys);
     });
 
-    it('publishes matching 4.6.2 splash and message-center release-notes metadata', () => {
-        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.6.2';
+    it('publishes matching 4.6.3 splash and message-center release-notes metadata', () => {
+        const releaseUrl = 'https://github.com/shedowe19/eblocker/releases/tag/v4.6.3';
         const enSplash = (enSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         const deSplash = (deSettings as any).ADMINCONSOLE.SPLASH_SCREEN;
         for (const splash of [enSplash, deSplash]) {
-            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.6.2');
+            expect(splash.CARD.TITLE).toBe('eBlockerOS Release 4.6.3');
+            expect(splash.CARD.INTRO).toContain('4.6.3');
             expect(splash.CARD.INTRO).toContain('4.6.2');
-            expect(splash.CARD.INTRO).toContain('Shedowe Edition');
             expect(splash.CARD.INTRO).toContain('4.6.1');
+            expect(splash.CARD.INTRO).toContain('Shedowe Edition');
             expect(splash.CARD.LINK_TEXT).toBe('Release Notes');
             expect(splash.CARD.LINK_URL).toBe(releaseUrl);
             for (const key of ['LI_1', 'LI_2', 'LI_3']) {
                 expect(splash.CARD.HIGHLIGHTS[key]).toContain('<strong>');
             }
         }
-        expect(enSplash.CARD.INTRO).toContain('independent fork');
-        expect(enSplash.CARD.INTRO).toContain('About eBlocker page');
-        expect(enSplash.CARD.INTRO).toContain('Legal notices without donation links');
-        expect(enSplash.CARD.INTRO).toContain('4 categories and 15 topics');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('Shedowe Edition');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('independence disclaimer');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('not affiliated');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('eBlocker Open Source GmbH');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('About page and Legal notices');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('without donation links');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('donation button in the sidebar');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('EUPL 1.2');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('23 December 2026');
+        expect(enSplash.CARD.INTRO).toContain('6.34:1');
+        expect(enSplash.CARD.INTRO).toContain('WCAG AA');
+        expect(enSplash.CARD.INTRO).toContain('Raspberry Pi images');
+        expect(enSplash.CARD.INTRO).toContain('full SD card');
+        expect(enSplash.CARD.INTRO).toContain('standard Linux kernel unchanged');
+        expect(enSplash.CARD.INTRO).toContain('4.6.2 features');
+        expect(enSplash.CARD.INTRO).toContain('4.6.1 fixes');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('6.34:1');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('3.80:1');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('WCAG AA');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_1).toContain('regression test');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('root partition');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('ext4 filesystem');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('full SD card');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('first boot');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('standard Linux kernel remains unchanged');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain('no dist-upgrade');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('4.6.2 contents');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('4.6.1 fixes');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Shedowe Edition');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('independence disclaimer');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('About eBlocker');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Legal notices without donation links');
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('offline help');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('directly in the UI');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('4 categories, 15 topics');
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('no external documentation links');
-        expect(deSplash.CARD.INTRO).toContain('unabhängiger Fork');
-        expect(deSplash.CARD.INTRO).toContain('Über-eBlocker-Seite');
-        expect(deSplash.CARD.INTRO).toContain('rechtlichen Hinweisen ohne Spendenlinks');
-        expect(deSplash.CARD.INTRO).toContain('4 Kategorien und 15 Themen');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Shedowe Edition');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Unabhängigkeitshinweis');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('nicht mit der eBlocker Open Source GmbH verbunden');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Über-eBlocker-Seite und Rechtliche Hinweise');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('ohne Spendenlinks');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Spenden-Button in der Sidebar');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('EUPL-1.2-Änderungshinweis');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('23.12.2026');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('4 categories and 15 topics');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('Squid boot-race');
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain('CoreDNS 0.9-8');
+        expect(deSplash.CARD.INTRO).toContain('6,34:1');
+        expect(deSplash.CARD.INTRO).toContain('WCAG-AA-Niveau');
+        expect(deSplash.CARD.INTRO).toContain('Raspberry-Pi-Images');
+        expect(deSplash.CARD.INTRO).toContain('volle SD-Karte');
+        expect(deSplash.CARD.INTRO).toContain('Standard-Linux-Kernel zu verändern');
+        expect(deSplash.CARD.INTRO).toContain('4.6.2-Inhalte');
+        expect(deSplash.CARD.INTRO).toContain('4.6.1-Fixes');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('6,34:1');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('3,80:1');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('WCAG AA');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_1).toContain('Regressionstest');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Root-Partition');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('ext4-Dateisystem');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('volle SD-Karte');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('ersten Boot');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('Standard-Linux-Kernel bleibt unverändert');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain('kein dist-upgrade');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('4.6.2-Inhalte');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('4.6.1-Fixes');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Shedowe Edition');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Unabhängigkeitshinweis');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Über-eBlocker-Seite');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Rechtliche Hinweise ohne Spendenlinks');
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Offline-Hilfe');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('direkt in der UI');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('4 Kategorien, 15 Themen');
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('ohne externe Dokumentationslinks');
-        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.6.2');
-        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.6.2');
-        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.6.2');
-        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.6.2');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('4 Kategorien und 15 Themen');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('Squid-Boot-Race');
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain('CoreDNS 0.9-8');
+        expect(enSplash.TOOLBAR.TITLE).toBe('eBlockerOS Release 4.6.3');
+        expect(enSplash.MENU_LABEL).toBe('New in eBlockerOS 4.6.3');
+        expect(deSplash.TOOLBAR.TITLE).toBe('Neues eBlockerOS Release 4.6.3');
+        expect(deSplash.MENU_LABEL).toBe('Neu in eBlockerOS 4.6.3');
         const enMessages = (sharedEn as any).SHARED.MESSAGES;
         const deMessages = (sharedDe as any).SHARED.MESSAGES;
         for (const messages of [enMessages, deMessages]) {
             for (const key of ['MESSAGE_RELEASE_NOTES_CONTENT', 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT']) {
+                expect(messages[key]).toContain('4.6.3');
                 expect(messages[key]).toContain('4.6.2');
                 expect(messages[key]).toContain('Shedowe Edition');
                 expect(messages[key]).toContain('4.6.1');
@@ -124,14 +147,16 @@ describe('Settings i18n, safe rich text and static content', () => {
             expect(messages.MESSAGE_PATCH_RELEASE_NOTES_URL).toBe(releaseUrl);
         }
         for (const key of ['MESSAGE_RELEASE_NOTES_CONTENT', 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT']) {
-            expect(enMessages[key]).toContain('independent fork branding');
-            expect(enMessages[key]).toContain('About eBlocker page');
-            expect(enMessages[key]).toContain('Legal notices without donation links');
-            expect(enMessages[key]).toContain('offline help with 4 categories and 15 topics');
-            expect(deMessages[key]).toContain('unabhängiger Fork');
-            expect(deMessages[key]).toContain('Über-eBlocker-Seite');
-            expect(deMessages[key]).toContain('Spendenlinks');
-            expect(deMessages[key]).toContain('Offline-Hilfe mit 4 Kategorien und 15 Themen');
+            expect(enMessages[key]).toContain('WCAG AA (6.34:1)');
+            expect(enMessages[key]).toContain('full SD card');
+            expect(enMessages[key]).toContain('standard Linux kernel unchanged');
+            expect(enMessages[key]).toContain('4.6.2 features');
+            expect(enMessages[key]).toContain('4.6.1 fixes');
+            expect(deMessages[key]).toContain('WCAG-AA-Niveau (6,34:1)');
+            expect(deMessages[key]).toContain('volle SD-Karte');
+            expect(deMessages[key]).toContain('Standard-Linux-Kernel zu verändern');
+            expect(deMessages[key]).toContain('4.6.2-Inhalte');
+            expect(deMessages[key]).toContain('4.6.1-Fixes');
         }
     });
 

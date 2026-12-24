@@ -4,14 +4,68 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.2`; the historical `4.6.1`, `4.6.0`, `4.5.2`,
-`4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`, `4.2.0` and
-`4.1.2` releases are retained below).
+version (current release `4.6.3`; the historical `4.6.2`, `4.6.1`, `4.6.0`,
+`4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`, `4.3.0`,
+`4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.6.3] - 2026-12-24
+
+- **Toolbar edition badge contrast fixed (WCAG AA):** `fix/badge-contrast`
+  (`05964f2d`) is merged into the release. The `Shedowe Edition` toolbar badge
+  now uses `var(--eb-accent-hover,#a83c00)` and reaches a contrast ratio of
+  **6.34:1** (previously 3.80:1), meeting WCAG AA. The new regression test
+  `eblocker-ui/src-vue/__tests__/settings-badge-contrast.spec.ts` protects the
+  token/value and contrast; the Vue suite now runs 46 files / 578 tests.
+- **Raspberry Pi root auto-expand on first boot:** `feat/rpi-auto-expand`
+  (`41110cb3`) is merged into the release. New Raspberry Pi images install and
+  enable `tools/rpi/eblocker-expand-root` and
+  `tools/rpi/eblocker-expand-root.service`; on first boot the service grows
+  root partition p2 and its ext4 filesystem to the full SD card, validates
+  that the MBR disk identifier and p1/boot stay unchanged, writes an
+  idempotence marker and retries on error without blocking boot. The standard
+  Linux kernel remains unchanged and no `dist-upgrade` is performed. The build
+  script integration/verification, documentation and
+  `tests/rpi/test-expand-root.sh` loop-image regression test are included.
+  Existing 4.6.2/older flashed images and APT updates do not gain the
+  auto-expand unit automatically.
+- **Version, release notes, splash and message center:** the application POMs
+  (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency and current-version docs/scripts/CI fixtures are bumped to
+  `4.6.3` (the `eblocker-parent` `java-jwt` dependency remains `4.6.2`). DE/EN
+  splash screen, release-notes link/menu label and controlbar message-center
+  release/patch messages target eBlockerOS `4.6.3` (link `v4.6.3`) and
+  describe the toolbar badge contrast fix and Raspberry Pi first-boot root
+  auto-expand, while noting that all 4.6.2 contents (Shedowe Edition, About
+  eBlocker and Legal notices without donation links, integrated offline help)
+  and 4.6.1 fixes remain included. All 4.6.2/4.6.1/4.6.0/4.5.x history and
+  CHANGELOG entries are preserved.
+- **Tests after bump (JDK 21, Node 24.24.0, npm 11.21.3, Maven, Go 1.27.5):**
+  `npm ci` (127 packages, 0 vulnerabilities), `npm run test:vue`
+  (**46/46 files, 578/578 tests**), `npm run typecheck:vue` and
+  `npm run build:vue` (all five SPAs: setup, advice, controlbar, dashboard,
+  settings) pass. Full Maven reactor test (`./mvnw -B -ntp -pl
+  eblocker-icapserver,eblocker-certificate-validator -am test`, VirusTotal
+  env unset): **2997 tests, 0 failures/errors, 7 skipped** (2916 in
+  `eblocker-icapserver` incl. 7 skipped, 81 in
+  `eblocker-certificate-validator`; `BUILD SUCCESS`). CI helpers
+  (`test-release-assets.sh` **6/6**, `test-coredns-version.sh` **4/4** /
+  **5/5** with the unchanged CoreDNS 0.9-8 packages, `test-squid-boot-race.sh`
+  **5/5**, summarize **8/8**, unittest **8/8**), APT multiarch publish
+  (**5/5**), APT sync (**10/10**), `tests/rpi/test-expand-root.sh` (**ALL
+  CHECKS PASSED**), shellcheck on changed/relevant scripts, `bash -n` (80
+  scripts), YAML parse checks and `git diff --check` pass.
+- **No package build for 4.6.3 prep:** unlike the 4.6.2 prep, no local
+  packages, canonical 41-package set or image were built. The release build
+  runs via GitHub Actions from the tagged commit. No push, tag, GitHub
+  release, APT sync/publication, image build or VM106/Pi change was performed
+  by this prep step. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.3/prep/REPORT.md`.
 
 ## [4.6.2] - 2026-12-23
 

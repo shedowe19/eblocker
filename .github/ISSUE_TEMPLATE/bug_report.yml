@@ -36,7 +36,7 @@ body:
     attributes:
       label: eBlocker version / commit
       description: Version shown in the UI/About page, package version, or git commit.
-      placeholder: "e.g. 4.6.2 or modernization/phase-1 @ abc1234"
+      placeholder: "e.g. 4.6.3 or modernization/phase-1 @ abc1234"
     validations:
       required: true
   - type: textarea

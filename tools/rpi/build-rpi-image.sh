@@ -270,6 +270,8 @@ ensure_root_and_tools() {
         die "EBLOCKER_RPI_ROOT_PASSWORD must be a single line without newlines"
     fi
     [[ -x "$SCRIPT_DIR/eblocker-usb-ethernet" ]] || die "required helper missing or not executable: $SCRIPT_DIR/eblocker-usb-ethernet"
+    [[ -x "$SCRIPT_DIR/eblocker-expand-root" ]] || die "required helper missing or not executable: $SCRIPT_DIR/eblocker-expand-root"
+    [[ -r "$SCRIPT_DIR/eblocker-expand-root.service" ]] || die "required unit file missing or unreadable: $SCRIPT_DIR/eblocker-expand-root.service"
     local tool
     for tool in qemu-aarch64-static xz sha256sum dpkg dpkg-deb sfdisk losetup dmsetup \
                 e2fsck resize2fs fsck.vfat mkfs.vfat blkid blockdev findmnt flock chroot mount umount \
@@ -1422,6 +1424,9 @@ IFACES
     # USB Ethernet -> eth0 boot mapping script and service.
     install -d -m 0755 "$ROOT/usr/lib/eblocker"
     install -m 0755 "$SCRIPT_DIR/eblocker-usb-ethernet" "$ROOT/usr/lib/eblocker/eblocker-usb-ethernet"
+    # First-boot root partition/filesystem expansion script and service.
+    install -m 0755 "$SCRIPT_DIR/eblocker-expand-root" "$ROOT/usr/lib/eblocker/eblocker-expand-root"
+    install -m 0644 "$SCRIPT_DIR/eblocker-expand-root.service" "$ROOT/etc/systemd/system/eblocker-expand-root.service"
     cat > "$ROOT/etc/systemd/system/eblocker-usb-ethernet.service" <<'UNIT'
 [Unit]
 Description=Assign USB Ethernet adapter to eBlocker interface eth0
@@ -1509,7 +1514,7 @@ systemctl daemon-reload
 systemctl enable networking redis-server unbound icapserver certvalidator squid eblocker-coredns \
     eblocker-tls-forwarder eblocker-quic-proxy arpread arpwrite eblocker-reset eblocker-network-config-import \
     eblocker-firstboot-keystore.service eblocker-lists-version.service \
-    eblocker-usb-ethernet.service
+    eblocker-usb-ethernet.service eblocker-expand-root.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 systemctl mask sshswitch.service regenerate_ssh_host_keys.service wpa_supplicant.service >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/multi-user.target.wants/sshswitch.service \
@@ -1669,11 +1674,11 @@ rm -f /opt/eblocker-icap/keys/jwt-signing.key
 find /opt/eblocker-icap/keys/ssl -mindepth 1 -delete 2>/dev/null || true
 find /opt/eblocker-icap/keys/mobile -mindepth 1 -delete 2>/dev/null || true
 
-# Ensure first-boot keystore, lists-version and USB Ethernet services are enabled.
+# Ensure first-boot keystore, lists-version, root auto-expand and USB Ethernet services are enabled.
 systemctl daemon-reload
 systemctl enable eblocker-firstboot-keystore.service eblocker-lists-version.service networking \
     unbound icapserver certvalidator squid eblocker-coredns eblocker-tls-forwarder eblocker-quic-proxy arpread arpwrite eblocker-reset \
-    eblocker-network-config-import redis-server eblocker-usb-ethernet.service
+    eblocker-network-config-import redis-server eblocker-usb-ethernet.service eblocker-expand-root.service
 systemctl disable --now isc-dhcp-server >/dev/null 2>&1 || true
 
 if [ "$ROOT_SSH_MODE" = "1" ]; then
@@ -1955,6 +1960,29 @@ done
 EOS
     echo "usb ethernet: service enabled, firmware-realtek and USB net modules verified" >> "$report"
 
+    # First-boot root partition/filesystem auto-expand script and unit.
+    local expand_script="$ROOT/usr/lib/eblocker/eblocker-expand-root"
+    local expand_unit="$ROOT/etc/systemd/system/eblocker-expand-root.service"
+    assert_file "$expand_script" "root auto-expand script"
+    [[ -x "$expand_script" ]] || die "root auto-expand script is not executable"
+    cmp -s "$SCRIPT_DIR/eblocker-expand-root" "$expand_script" || die "root auto-expand script differs from repository source"
+    assert_file "$expand_unit" "root auto-expand unit"
+    cmp -s "$SCRIPT_DIR/eblocker-expand-root.service" "$expand_unit" || die "root auto-expand unit differs from repository source"
+    for unit_line in \
+        'Type=oneshot' 'RemainAfterExit=yes' \
+        'ConditionPathExists=!/var/lib/eblocker/expand-root.done' \
+        'ExecStart=/usr/lib/eblocker/eblocker-expand-root' \
+        'After=local-fs.target systemd-remount-fs.service systemd-udevd.service' \
+        'Before=eblocker-firstboot-keystore.service eblocker-usb-ethernet.service networking.service icapserver.service eblocker-coredns.service squid.service certvalidator.service multi-user.target' \
+        'WantedBy=multi-user.target'; do
+        grep -Fxq "$unit_line" "$expand_unit" || die "root auto-expand unit missing: $unit_line"
+    done
+    [[ ! -e "$ROOT/var/lib/eblocker/expand-root.done" ]] || die "root auto-expand marker is unexpectedly present in image"
+    for tool in /usr/sbin/sfdisk /usr/bin/partx /usr/sbin/resize2fs /usr/sbin/blkid /usr/bin/findmnt; do
+        [[ -x "$ROOT$tool" ]] || die "root auto-expand prerequisite missing in image: $tool"
+    done
+    echo "root auto-expand: first-boot service enabled, script/unit verified, marker absent" >> "$report"
+
     # Boot configuration and firmware partition.
     assert_file "$boot/cmdline.txt" "/boot/firmware/cmdline.txt"
     local cmdline lines
@@ -2093,7 +2121,7 @@ EOS
     [[ -x "$ROOT/opt/eblocker-icap/scripts/sync-lists-version" ]] || die "sync-lists-version not executable"
     assert_file "$ROOT/etc/unbound/unbound.conf.d/eblocker-dnssec.conf" "CoreDNS DNSSEC Unbound config"
     local unit d found_enabled
-    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service unbound.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service eblocker-quic-proxy.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
+    for unit in eblocker-firstboot-keystore.service eblocker-lists-version.service eblocker-usb-ethernet.service eblocker-expand-root.service unbound.service icapserver.service certvalidator.service squid.service eblocker-coredns.service eblocker-tls-forwarder.service eblocker-quic-proxy.service arpread.service arpwrite.service eblocker-reset.service eblocker-network-config-import.service redis-server.service; do
         if [[ -e "$ROOT/etc/systemd/system/$unit" && -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]]; then
             die "$unit is unexpectedly masked"
         fi
@@ -2311,6 +2339,7 @@ main() {
                 echo "root SSH disabled (root locked, SSH removed)"
             fi
             echo "usb ethernet: enabled (boot mapping to eth0)"
+            echo "root auto-expand: enabled (first boot, p2 + ext4 to end of disk)"
         } > "$EVIDENCE_DIR/build-summary.txt"
         cp "$BUILD_DIR/fsck-root.log" "$EVIDENCE_DIR/fsck-root.log" 2>/dev/null || true
         cp "$BUILD_DIR/fsck-boot.log" "$EVIDENCE_DIR/fsck-boot.log" 2>/dev/null || true

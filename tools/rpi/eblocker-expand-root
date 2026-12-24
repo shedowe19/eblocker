@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+# Grow the root partition (p2) and its ext4 filesystem to the end of the boot
+# disk on first boot. Runs as an early oneshot systemd unit before the eBlocker
+# services; a marker file makes later boots a no-op.
+#
+# Layout checks before any change:
+#   - root filesystem is an ext4 partition of a block disk
+#   - MBR/DOS partition table with exactly two partitions
+#   - root partition is partition 2 (the last partition)
+#   - partition 1 (boot FAT32) and the MBR disk identifier stay unchanged
+#
+# Only the root partition entry is grown to the last sector of the disk, the
+# in-kernel partition size is refreshed with `partx -u` and ext4 is grown
+# online with `resize2fs`. Boot partition (p1), kernel, cmdline.txt and
+# initramfs are not touched. Errors are logged with the [eblocker-expand-root]
+# prefix, leave the marker absent (so the next boot retries) and return
+# non-zero. No unit Requires this service, so the boot continues.
+#
+# Test hooks (defaults are the real system paths/commands):
+#   EBLOCKER_SYSFS_ROOT=/sys
+#   EBLOCKER_EXPAND_ROOT_PART_DEV=/dev/mmcblk0p2 (override root device lookup)
+#   EBLOCKER_EXPAND_ROOT_MARKER=/var/lib/eblocker/expand-root.done
+#
+# SPDX-License-Identifier: EUPL-1.2
+set -u
+umask 022
+
+SYSFS_ROOT="${EBLOCKER_SYSFS_ROOT:-/sys}"
+MARKER="${EBLOCKER_EXPAND_ROOT_MARKER:-/var/lib/eblocker/expand-root.done}"
+PART_DEV_OVERRIDE="${EBLOCKER_EXPAND_ROOT_PART_DEV:-}"
+
+log() {
+    printf '[eblocker-expand-root] %s\n' "$*"
+}
+
+err() {
+    printf '[eblocker-expand-root] ERROR: %s\n' "$*" >&2
+}
+
+fail() {
+    err "$*"
+    exit 1
+}
+
+log_output() {
+    local level="$1"
+    local text="$2"
+    local line
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        if [[ "$level" == "err" ]]; then
+            err "$line"
+        else
+            log "$line"
+        fi
+    done <<< "$text"
+}
+
+require_tools() {
+    local tool
+    for tool in findmnt readlink blkid sfdisk grep sed partx resize2fs mkdir mv rm; do
+        command -v "$tool" >/dev/null 2>&1 || fail "required tool not found: $tool"
+    done
+}
+
+table_partition_count() {
+    local table="$1"
+    local count
+    count="$(grep -cE ' : start=' <<< "$table" || true)"
+    printf '%s\n' "${count:-0}"
+}
+
+table_partition_line_by_start() {
+    local table="$1"
+    local start="$2"
+    grep -E " : start= *${start}," <<< "$table" || true
+}
+
+table_other_partition_lines() {
+    local table="$1"
+    local start="$2"
+    grep -E ' : start=' <<< "$table" | grep -vE " : start= *${start}," || true
+}
+
+field_start() {
+    sed -n 's/.*start= *\([0-9]*\),.*/\1/p' <<< "$1"
+}
+
+field_size() {
+    sed -n 's/.*size= *\([0-9]*\),.*/\1/p' <<< "$1"
+}
+
+field_type() {
+    sed -n 's/.*type=\([^,[:space:]]*\).*/\1/p' <<< "$1"
+}
+
+table_label() {
+    local value
+    value="$(sed -n 's/^label: *//p' <<< "$1")"
+    printf '%s\n' "${value%%$'\n'*}"
+}
+
+table_label_id() {
+    local value
+    value="$(sed -n 's/^label-id: *//p' <<< "$1")"
+    printf '%s\n' "${value%%$'\n'*}"
+}
+
+write_marker() {
+    local root_part_dev="$1"
+    local target_size="$2"
+    local disk_dev="$3"
+    local disk_sectors="$4"
+    local marker_dir marker_base tmp
+    marker_dir="${MARKER%/*}"
+    if [[ "$marker_dir" == "$MARKER" ]]; then
+        marker_dir="."
+    fi
+    marker_base="${MARKER##*/}"
+    mkdir -p "$marker_dir" || fail "could not create marker directory: $marker_dir"
+    tmp="$marker_dir/.${marker_base}.tmp.$$"
+    if ! {
+        printf 'version=1\n'
+        printf 'root_partition=%s\n' "$root_part_dev"
+        printf 'root_partition_sectors=%s\n' "$target_size"
+        printf 'disk=%s\n' "$disk_dev"
+        printf 'disk_sectors=%s\n' "$disk_sectors"
+    } > "$tmp"; then
+        rm -f "$tmp"
+        fail "could not write temporary marker: $tmp"
+    fi
+    if ! mv -f "$tmp" "$MARKER"; then
+        rm -f "$tmp"
+        fail "could not write marker: $MARKER"
+    fi
+}
+
+main() {
+    if [[ -e "$MARKER" ]]; then
+        log "marker $MARKER exists; root expansion already completed, nothing to do"
+        return 0
+    fi
+
+    require_tools
+
+    local root_part_dev=""
+    if [[ -n "$PART_DEV_OVERRIDE" ]]; then
+        root_part_dev="$PART_DEV_OVERRIDE"
+    else
+        root_part_dev="$(findmnt -n -o SOURCE --target / 2>/dev/null || true)"
+        root_part_dev="${root_part_dev%%$'\n'*}"
+    fi
+    [[ -n "$root_part_dev" ]] || fail "could not determine root filesystem source device"
+    root_part_dev="$(readlink -f -- "$root_part_dev" 2>/dev/null || true)"
+    [[ -n "$root_part_dev" ]] || fail "could not resolve root filesystem source device"
+    [[ -b "$root_part_dev" ]] || fail "root filesystem source is not a block device: $root_part_dev"
+
+    local part_name="${root_part_dev##*/}"
+    local part_sysfs="$SYSFS_ROOT/class/block/$part_name"
+    [[ -d "$part_sysfs" ]] || fail "missing sysfs entry for root partition: $part_sysfs"
+    [[ -r "$part_sysfs/partition" ]] || fail "root device $root_part_dev is not a partition; refusing to resize"
+    [[ -r "$part_sysfs/start" && -r "$part_sysfs/size" ]] || fail "missing sysfs start/size for root partition: $part_sysfs"
+
+    local partnum start size
+    partnum="$(<"$part_sysfs/partition")"
+    start="$(<"$part_sysfs/start")"
+    size="$(<"$part_sysfs/size")"
+    [[ "$partnum" =~ ^[0-9]+$ ]] || fail "invalid partition number for $root_part_dev: $partnum"
+    [[ "$start" =~ ^[0-9]+$ ]] || fail "invalid start sector for $root_part_dev: $start"
+    [[ "$size" =~ ^[0-9]+$ ]] || fail "invalid size for $root_part_dev: $size"
+
+    local parent_sysfs disk_name disk_sysfs disk_dev disk_sectors
+    parent_sysfs="$(readlink -f "$part_sysfs/.." 2>/dev/null || true)"
+    [[ -n "$parent_sysfs" ]] || fail "could not resolve parent disk for $root_part_dev"
+    disk_name="${parent_sysfs##*/}"
+    disk_sysfs="$SYSFS_ROOT/class/block/$disk_name"
+    disk_dev="/dev/$disk_name"
+    [[ -d "$disk_sysfs" ]] || fail "missing sysfs entry for parent disk: $disk_sysfs"
+    [[ -b "$disk_dev" ]] || fail "parent disk device not found: $disk_dev"
+    [[ -r "$disk_sysfs/size" ]] || fail "missing sysfs disk size for $disk_dev"
+    disk_sectors="$(<"$disk_sysfs/size")"
+    [[ "$disk_sectors" =~ ^[0-9]+$ ]] || fail "invalid disk size for $disk_dev: $disk_sectors"
+    (( disk_sectors > 0 )) || fail "disk $disk_dev reports zero sectors"
+
+    local fstype
+    fstype="$(blkid -o value -s TYPE "$root_part_dev" 2>/dev/null || true)"
+    fstype="${fstype%%$'\n'*}"
+    [[ "$fstype" == "ext4" ]] || fail "root filesystem on $root_part_dev is ${fstype:-unknown}, expected ext4; refusing to resize"
+
+    local before_table label label_id
+    before_table="$(sfdisk -d "$disk_dev" 2>/dev/null)" || fail "could not read partition table of $disk_dev"
+    label="$(table_label "$before_table")"
+    [[ "$label" == "dos" ]] || fail "unsupported partition table label '${label:-unknown}' on $disk_dev (expected MBR/dos); refusing"
+    label_id="$(table_label_id "$before_table")"
+    [[ -n "$label_id" ]] || fail "partition table of $disk_dev has no MBR disk identifier; refusing"
+
+    local part_count
+    part_count="$(table_partition_count "$before_table")"
+    [[ "$part_count" -eq 2 ]] || fail "expected exactly 2 partitions on $disk_dev with root as p2, found $part_count; refusing to touch the table"
+    [[ "$partnum" -eq 2 ]] || fail "root partition $root_part_dev is partition $partnum, expected partition 2; refusing"
+
+    local root_line p1_line
+    root_line="$(table_partition_line_by_start "$before_table" "$start")"
+    [[ -n "$root_line" ]] || fail "could not find root partition (start=$start) in the partition table of $disk_dev"
+    [[ "$(grep -c '^' <<< "$root_line")" -eq 1 ]] || fail "root partition entry is ambiguous in the partition table of $disk_dev"
+    p1_line="$(table_other_partition_lines "$before_table" "$start")"
+    [[ "$(grep -c '^' <<< "$p1_line")" -eq 1 ]] || fail "could not identify the single other partition on $disk_dev"
+    [[ "$p1_line" =~ type=c([,[:space:]]|$) ]] || fail "partition 1 is not FAT32/LBA (type c): $p1_line"
+    [[ "$root_line" =~ type=83([,[:space:]]|$) ]] || fail "root partition is not Linux (type 83): $root_line"
+    [[ "$(field_start "$root_line")" == "$start" ]] || fail "root partition start mismatch in partition table of $disk_dev"
+    [[ "$(field_size "$root_line")" == "$size" ]] || fail "root partition size mismatch between sysfs and partition table of $disk_dev"
+
+    local target_size
+    target_size=$((disk_sectors - start))
+    (( target_size >= size )) || fail "computed target size ($target_size sectors) is smaller than current root partition ($size sectors)"
+    if (( disk_sectors - 1 > 4294967295 )); then
+        fail "disk $disk_dev ($disk_sectors sectors) exceeds the MBR 32-bit limit; refusing"
+    fi
+
+    if (( target_size > size )); then
+        log "growing root partition $root_part_dev (partition $partnum on $disk_dev) from $size to $target_size sectors (disk has $disk_sectors sectors)"
+        local sfdisk_out
+        if ! sfdisk_out="$(printf 'size=+\n' | sfdisk --force --no-reread --no-tell-kernel -q -N "$partnum" "$disk_dev" 2>&1)"; then
+            log_output err "$sfdisk_out"
+            fail "sfdisk failed to grow partition $partnum on $disk_dev"
+        fi
+
+        local after_table after_label_id after_p1_line after_root_line
+        after_table="$(sfdisk -d "$disk_dev" 2>/dev/null)" || fail "could not re-read partition table of $disk_dev"
+        after_label_id="$(table_label_id "$after_table")"
+        [[ "$after_label_id" == "$label_id" ]] || fail "MBR disk identifier changed while growing $disk_dev"
+        [[ "$(table_partition_count "$after_table")" -eq 2 ]] || fail "unexpected partition count after growing $disk_dev"
+        after_p1_line="$(table_other_partition_lines "$after_table" "$start")"
+        [[ "$after_p1_line" == "$p1_line" ]] || fail "partition 1 changed while growing root partition on $disk_dev"
+        after_root_line="$(table_partition_line_by_start "$after_table" "$start")"
+        [[ -n "$after_root_line" ]] || fail "root partition entry missing after growing $disk_dev"
+        [[ "$(field_type "$after_root_line")" == "83" ]] || fail "root partition type changed while growing $disk_dev"
+        [[ "$(field_size "$after_root_line")" == "$target_size" ]] || fail "root partition size after grow is $(field_size "$after_root_line") sectors, expected $target_size"
+        [[ "$(field_start "$after_root_line")" == "$start" ]] || fail "root partition start changed while growing $disk_dev"
+        log "partition table updated: p1 and MBR disk identifier unchanged, p2 now $target_size sectors"
+
+        local kernel_size partx_out
+        kernel_size="$(<"$part_sysfs/size")"
+        if [[ "$kernel_size" != "$target_size" ]]; then
+            if ! partx_out="$(partx -u "$disk_dev" 2>&1)"; then
+                log_output err "$partx_out"
+                fail "partx -u failed for $disk_dev"
+            fi
+            kernel_size="$(<"$part_sysfs/size")"
+            if [[ "$kernel_size" != "$target_size" ]]; then
+                fail "kernel reports partition size $kernel_size sectors for $root_part_dev, expected $target_size"
+            fi
+            log "kernel partition size updated to $target_size sectors"
+        else
+            log "kernel already reports partition size $target_size sectors"
+        fi
+    else
+        log "root partition $root_part_dev already extends to the end of $disk_dev ($disk_sectors sectors); resizing filesystem only"
+    fi
+
+    local resize_out
+    if ! resize_out="$(resize2fs "$root_part_dev" 2>&1)"; then
+        log_output err "$resize_out"
+        fail "resize2fs failed for $root_part_dev"
+    fi
+    log_output info "$resize_out"
+
+    write_marker "$root_part_dev" "$target_size" "$disk_dev" "$disk_sectors"
+    log "root filesystem expansion complete; wrote marker $MARKER"
+}
+
+main "$@"
