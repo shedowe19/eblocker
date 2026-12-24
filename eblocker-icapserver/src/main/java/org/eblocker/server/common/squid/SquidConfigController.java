@@ -27,6 +27,7 @@ import org.eblocker.crypto.pki.PKI;
 import org.eblocker.server.common.Environment;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
@@ -114,7 +115,42 @@ public class SquidConfigController {
 
     private final List<String> defaultMimeTypes = List.of("text/html", "text/xhtml");
     private final List<String> javascriptMimeTypes = List.of("text/javascript", "application/javascript", "application/x-javascript", "text/ecmascript", "application/ecmascript");
+    // Download and document-container types the HTTPS Shield download protection must see. Keep in
+    // sync with HttpsShieldDownloadProtectionResponseProcessor (archive/document/dangerous types).
+    private final List<String> downloadProtectionMimeTypes = List.of(
+            "application/octet-stream",
+            "application/pdf",
+            "application/zip", "application/x-zip-compressed", "application/zip-compressed",
+            "application/x-rar-compressed", "application/x-rar", "application/vnd.rar",
+            "application/x-7z-compressed",
+            "application/gzip", "application/x-gzip", "application/x-tar",
+            "application/x-bzip2", "application/x-bzip", "application/x-xz",
+            "application/epub+zip",
+            "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/vnd.openxmlformats-officedocument.presentationml.template",
+            "application/vnd.ms-word.document.macroEnabled.12",
+            "application/vnd.ms-excel.sheet.macroEnabled.12",
+            "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+            "application/vnd.oasis.opendocument.text",
+            "application/vnd.oasis.opendocument.spreadsheet",
+            "application/vnd.oasis.opendocument.presentation",
+            "application/vnd.oasis.opendocument.graphics",
+            "application/vnd.oasis.opendocument.formula",
+            "application/vnd.oasis.opendocument.database",
+            "application/x-msdownload", "application/x-msdos-program", "application/x-dosexec",
+            "application/x-executable", "application/x-msi", "application/x-msi-package",
+            "application/x-ms-installer", "application/x-installer",
+            "application/java-archive", "application/vnd.android.package-archive",
+            "application/x-sh", "application/x-shellscript", "application/x-powershell",
+            "application/hta", "application/x-hta", "application/x-vbs",
+            "application/x-ms-shortcut", "application/vnd.microsoft.portable-executable");
     private boolean enableJavascriptFiltering = false;
+    private boolean enableDownloadProtectionMimeTypes = false;
 
 
     @Inject
@@ -311,7 +347,13 @@ public class SquidConfigController {
      */
     private void initMimeTypesACL() {
         enableJavascriptFiltering = featureService.getWebRTCBlockingState();
+        enableDownloadProtectionMimeTypes = isDownloadProtectionEnabled();
         writeMimeTypesAcl();
+    }
+
+    private boolean isDownloadProtectionEnabled() {
+        HttpsShieldDownloadProtectionMode mode = featureService.getHttpsShieldDownloadProtectionMode();
+        return mode != null && mode != HttpsShieldDownloadProtectionMode.OFF;
     }
 
     @Nonnull
@@ -324,6 +366,12 @@ public class SquidConfigController {
         // if WebRTC is enabled we have to also send JavaScripts to the ICAP server
         if (enableJavascriptFiltering) {
             filteredMimeTypes.addAll(javascriptMimeTypes);
+        }
+
+        // when HTTPS Shield download protection is active, downloads and document containers
+        // must reach the ICAP server as well (not only HTML responses)
+        if (enableDownloadProtectionMimeTypes) {
+            filteredMimeTypes.addAll(downloadProtectionMimeTypes);
         }
         return filteredMimeTypes;
     }
@@ -339,9 +387,12 @@ public class SquidConfigController {
      * Enable/disable providing of JavaScript files to the ICAP server through Squid
      */
     public void updateMimeTypes() {
-        boolean enabled = featureService.getWebRTCBlockingState();
-        if (enableJavascriptFiltering != enabled) { //state changed -> apply this setting
-            enableJavascriptFiltering = enabled;
+        boolean javascriptEnabled = featureService.getWebRTCBlockingState();
+        boolean downloadProtectionEnabled = isDownloadProtectionEnabled();
+        if (enableJavascriptFiltering != javascriptEnabled
+                || enableDownloadProtectionMimeTypes != downloadProtectionEnabled) {
+            enableJavascriptFiltering = javascriptEnabled;
+            enableDownloadProtectionMimeTypes = downloadProtectionEnabled;
             writeMimeTypesAcl();
             reloadingService.tellSquidToReloadConfig();
         }

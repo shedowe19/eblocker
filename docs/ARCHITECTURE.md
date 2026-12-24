@@ -213,6 +213,72 @@ sequenceDiagram
   device, `BH` on internal error. Blocked decisions are logged to
   `BlockedDomainLog` and filter statistics. **[verified]**
 
+#### HTTPS Shield download and archive inspection
+
+`HttpsShieldDownloadProtectionResponseProcessor` runs in the response
+pipeline (after `DecompressProcessor`, before `CompressProcessor`) when the
+download protection mode is `STANDARD` or `STRICT`. It scans buffered
+response content up to 8 MiB (`DEFAULT_MAX_SCAN_BYTES`) and never modifies
+binary payloads. `HttpsShieldArchiveScanner` inspects archive and document
+containers entirely in memory (no extraction to disk):
+
+* **Formats:** ZIP, RAR4/RAR5 (junrar 8.1.2), 7z (Apache Commons Compress
+  1.28.0 `SevenZFile`), TAR (plain, GNU/PAX long names, and gzip/bzip2/xz
+  compressed TAR), GZIP (concatenated members and original `FNAME`),
+  bzip2 and xz streams. Nested archives (for example ZIP-in-RAR,
+  ZIP-in-7z or TAR-in-gzip) are followed recursively up to depth 3 using
+  format magic. XZ uses `org.tukaani:xz` 1.12; junrar's UnRAR license
+  restriction only concerns building a RAR-compatible archiver (this code
+  is read-only inspection).
+* **Document containers:** OOXML (`docx/docm/xlsx/xlsm/pptx/pptm` and
+  templates), ODF (`odt/ods/odp/odg/odb/odf`) and EPUB remain classified as
+  documents rather than archives. Binary parts (for example
+  `vbaProject.bin`, `embeddings/*`, media, ODF embedded objects), ODF/EPUB
+  content parts, ODF Basic macro XML, nested archives, path traversal,
+  duplicate/overlap and resource limits are inspected. OOXML XML text parts
+  (`*.xml`, `*.rels`) keep the document-text exemption (EICAR/PowerShell/
+  ClamAV markers in document text do not block a normal Office download).
+  OLE compound embedded objects are scanned as opaque binary parts, not
+  parsed into OLE streams.
+* **Squid forwarding:** while download protection is `STANDARD` or `STRICT`,
+  `SquidConfigController` adds the download/document MIME types
+  (`application/octet-stream`, PDF, ZIP/RAR/7z/TAR/gzip/bzip2/xz, OOXML/ODF/
+  EPUB, legacy Office and dangerous executable/installer types) to
+  `/etc/squid/mimetypes`, which backs the `rep_mime_type` ACL for ICAP
+  RESPMOD, and triggers a Squid reload. With mode `OFF` the file remains at
+  the default `text/html`/`text/xhtml`, so normal browsing is unchanged.
+* **Entry checks:** path traversal/absolute paths, duplicate or overlapping
+  entries (including ZIP central-directory/local-header overlap), dangerous
+  double/hidden extensions (blocked in STANDARD and STRICT) and dangerous
+  entry extensions in STRICT; entry contents are checked for EICAR,
+  executable magic (PE/ELF/Mach-O), PowerShell encoded commands (download
+  candidates), optional ClamAV (raw archive plus at most 32 entry scans) and
+  nested archives.
+* **Resource limits:** 512 entries per archive, nesting depth 3, 8 MiB total
+  and per-entry decompressed bytes (streaming, never trusting header sizes),
+  100:1 compression ratio (minimum 64 KiB), compressed-stream cap of
+  `8 MiB + 4 MiB` overhead, 5 s wall-clock budget per scan, RAR dictionary
+  limit 64 MiB, 7z/LZMA and xz memory limit 64 MiB. GZIP/compressed TAR
+  decompression is streamed through the same limits; non-zero trailing data
+  after TAR end markers (for example a second concatenated GZIP member) is
+  scanned as well.
+* **Mode semantics:** clearly malicious content (EICAR, executable magic,
+  PowerShell encoded command, ClamAV positive, dangerous double extension)
+  blocks in both `STANDARD` and `STRICT`. Structural anomalies — encrypted
+  headers/content (not decrypted), corrupt/unsupported archives or codecs,
+  path traversal, duplicate/overlapping entries and exceeded limits/time —
+  are reported and fail open in `STANDARD` (debug log) and block in
+  `STRICT`. Normal documents and harmless archives of all listed formats
+  pass both modes. Optional VirusTotal hash lookup remains unchanged and
+  only runs after local archive inspection did not block.
+* **Known limits:** encrypted archives are detected, not decrypted; RAR
+  multi-volume sets and unsupported RAR/7z codecs are reported as
+  corrupt/unsupported anomalies; OLE compound streams are not parsed;
+  RAR headers with invalid paths are rejected by junrar as corrupt
+  (anomaly) rather than reported as traversal; only the first 32 entry
+  contents per archive are passed to ClamAV (built-in signatures remain
+  active for every entry within the byte/entry limits).
+
 ### 4.2 DNS filtering (CoreDNS)
 
 ```mermaid

@@ -384,6 +384,10 @@ unless exported via backup/diagnostics.
   `/var/log/openvpn.log`, `/var/log/sysstat`, system journal — can contain
   visited domains/URLs, client IPs/MACs, usernames in event details, error
   stack traces.
+* HTTPS Shield archive/document-container inspection
+  (`HttpsShieldArchiveScanner`) runs in memory on the buffered response and
+  writes no extracted archive files to disk; optional ClamAV entry scans
+  still use the existing short-lived temp file per scanned entry.
 
 ### Configuration backup (`.eblcfg`)
 

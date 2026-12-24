@@ -11,7 +11,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-No unreleased changes.
+- **HTTPS Shield archive/document-container inspection deepened (4.6.5):**
+  `HttpsShieldArchiveScanner` replaces the ZIP-only scanner and inspects ZIP,
+  RAR4/RAR5 (junrar 8.1.2), 7z (Apache Commons Compress 1.28.0, encrypted
+  headers/content detected), TAR (PAX/GNU long names, plain and
+  gzip/bzip2/xz-compressed) and GZIP (multi-member/original name), including
+  nested archives up to depth 3, with path-traversal, duplicate/overlapping
+  entry, compression-ratio/entry-count/byte/time/memory limits and a 5 s
+  scan budget. OOXML/ODF/EPUB containers are deep-scanned as documents
+  (macro binaries, embedded objects, scripts, nested archives) without
+  misclassifying normal documents as archives. While download protection is
+  active, Squid's ICAP RESPMOD MIME ACL (`/etc/squid/mimetypes`) additionally
+  forwards archive/document/download MIME types so non-HTML downloads reach
+  the processor; mode OFF keeps the HTML-only default. STANDARD keeps
+  fail-open for archive anomalies (encrypted/corrupt/traversal/duplicate/
+  overlap/limits); STRICT blocks them. New dependencies: `commons-compress` 1.28.0,
+  `org.tukaani:xz` 1.12 and `junrar` 8.1.2 (UnRAR license, read-only use).
+  Details and limits: `docs/ARCHITECTURE.md` §4.1.
 
 ## [4.6.4] - 2026-12-24
 
