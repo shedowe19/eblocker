@@ -87,12 +87,20 @@ public class SquidStaticConfigTest {
         assertTrue(config.contains("\nacl html_response rep_mime_type \"/etc/squid/mimetypes\"\n"));
         assertTrue(config.contains("\nadaptation_access eblocker_respmod allow html_response\n"),
                 "HTML RESPMOD allow rule must remain unchanged");
-        assertTrue(config.contains("\nacl missing_content_type rep_mime_type \"^$\"\n"),
-                "missing Content-Type must be matchable as empty response MIME type");
+        assertTrue(config.contains("\nacl missing_content_type rep_mime_type ^$\n"),
+                "missing Content-Type must be matchable as empty response MIME type using an unquoted regex");
+        assertFalse(config.contains("rep_mime_type \"^$\""),
+                "quoted ^$ is interpreted by Squid as a file path and produces an empty ACL");
         assertTrue(config.contains("\nacl content_disposition_attachment rep_header Content-Disposition -i ^[[:space:]]*attachment\n"),
                 "attachment responses must be matchable regardless of Content-Type");
         assertTrue(config.contains("\nacl download_response any-of missing_content_type content_disposition_attachment download_extension\n"),
                 "download gate must combine missing type, attachment disposition and dangerous URL suffix");
+        for (String line : config.split("\n")) {
+            if (line.startsWith("acl ") && line.contains(" rep_mime_type \"")) {
+                assertEquals("acl html_response rep_mime_type \"/etc/squid/mimetypes\"", line,
+                        "only the mimetypes file ACL may use a quoted rep_mime_type value");
+            }
+        }
 
         int extLineStart = config.indexOf("\nacl download_extension urlpath_regex -i ");
         assertTrue(extLineStart >= 0, "dangerous/archive download URL suffix ACL must be configured");
@@ -107,6 +115,8 @@ public class SquidStaticConfigTest {
                 "download gate allow rule must be generated dynamically only while download protection is active");
         assertFalse(config.contains("adaptation_access eblocker_respmod allow missing_content_type"),
                 "missing Content-Type must not bypass the download protection mode switch");
+        assertFalse(config.contains("adaptation_access eblocker_respmod allow !"),
+                "no negated RESPMOD allow rule may be active in the static config");
     }
 
     @Test
