@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.7`; the historical `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.8`; the historical `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
@@ -12,6 +12,191 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.6.8] - 2026-12-25
+
+- **Controlbar: blocked requests readable, decoded, structured and masked
+  (PR #49, `9f06212c`; commits `eeaff768`, `f9c39dcb`, `d0cbb250`):**
+  - **Before:** the 4.6.7 Controlbar detail view rendered each blocked
+    request as one raw URL string; long RUM/tracking URLs produced an
+    unreadable multi-line dump and query tokens (for example `dd-api-key=…`)
+    appeared in clear text in the DOM.
+  - **Formatter:** the new `eblocker-ui/src-vue/controlbar/utils/blockedUrlFormat.ts`
+    parses absolute, relative, scheme-less, protocol-relative and malformed
+    URLs gracefully and separates scheme/host/port/origin, path, query and
+    fragment before decoding. URL encoding is decoded per component and
+    parameter (`decodeURIComponent`, invalid sequences fall back to the raw
+    value), and nested URL-encoded values such as `ddforward` are decoded and
+    rendered recursively up to two levels while preserving encoded separators
+    (`%26`, `%3F`, `%23`) inside values.
+  - **Rendering:** the new recursive `BlockedUrlParams.vue` component and the
+    updated `FiltersMenu.vue`/`controlbar.css` show origin and path
+    prominently, parameter rows (`name = value`), nested paths/parameters and
+    fragments separately. Values over 120 characters are shortened with `…`
+    for display while `fullValue`/`fullPath`/`fullText` keep the complete
+    **masked** value in the `title`; long values wrap via
+    `overflow-wrap: anywhere`/`word-break: break-word` without horizontal
+    overflow in the 280px menu container. Existing DE/EN labels and
+    accordion buttons are reused; no new i18n keys are required.
+  - **Masking before rendering:** sensitive parameter names are matched
+    case-insensitively with `_`/`-`/style normalization, including `api-key`,
+    `apikey`, `api_key`, `dd-api-key`, `key`, `token`, `access_token`,
+    `refresh_token`, `id_token`, `auth`, `authorization`, `session`,
+    `session_id`, `sid`, `secret`, `client_secret`, `password`, `passwd`,
+    `pwd`, `signature`, `sig`, `jwt`, `bearer`, `code`, `cookie`, `csrf`,
+    `nonce`, `credential` and similar names. JWT-like values (`eyJ…` with
+    dots), `Bearer …` values and long opaque hex/Base64/Base64URL tokens
+    (at least 40 characters) are masked even under unknown parameter names.
+    Nested parameters (inside `ddforward`), token-like path segments,
+    credentials in the origin and fragment values/parameters are masked as
+    `••••` as well; non-sensitive values such as `ddsource=browser` and the
+    path `/_private/browser/rum` remain readable. Raw tokens never reach the
+    DOM, `title`, `aria` or screenshots; the formatter output is already
+    masked before rendering.
+  - **Tests and browser evidence:** `npm run test:vue` **47 files / 597
+    tests** including the new `controlbar-blocked-url.spec.ts` (10 tests:
+    parsing/decoding, invalid encoding, nested `ddforward` including masking,
+    max. two nesting levels, sensitive names/case variants, non-sensitive
+    values, JWT/long hex/Base64/Base64URL tokens, truncation with full masked
+    title, path tokens/credentials, fragments, relative/scheme-less/
+    protocol-relative/malformed/empty URLs) and extended
+    `controlbar-menus.spec.ts` (RUM fixture checks nested rendering, masking,
+    truncation/title and asserts that neither raw nor URL-encoded JWT or long
+    token appears in the rendered DOM/text/title); existing suites remain
+    green. `typecheck:vue` and `build:vue` (five SPAs) PASS. Playwright
+    browser evidence (Light/EN, Dark/DE, Ads menu, keyboard Enter/Space,
+    menu width 270px without horizontal overflow, `tokenLeak: false`, 0
+    console/page errors, screenshots/DOM excerpts) is under
+    `/var/lib/eblocker-vm/evidence/4.6.8/controlbar-url-display/REPORT.md`.
+- **Squid `missing_content_type` ACL fixed (PR #50, `631fb156`; commit
+  `db53299c`):**
+  - **Root cause:** `squid.static` contained
+    `acl missing_content_type rep_mime_type "^$"`. Squid 7.8 treats a
+    double-quoted argument of a regex ACL such as `rep_mime_type` as a file
+    path; `squid -k parse` logged `ERROR: Can not open file ^$ for reading`
+    and `WARNING: empty ACL: acl missing_content_type rep_mime_type "^$"`.
+    The ACL never matched, so responses without `Content-Type` (and without
+    another `download_response` attribute such as a dangerous extension or
+    `Content-Disposition: attachment`) could bypass the download-protection
+    gate on the Squid RESPMOD fallback path (TLS forwarder stopped), for
+    example `/no-ct/eicar` and `/no-ct/eicar.bin`; `/no-ct/eicar.com` was
+    only blocked by the `.com` extension rule. Reproduced live on VM106
+    before the fix.
+  - **Fix:** drop the quotes in
+    `eblocker-icapserver/src/main/package/conf/squid.static` so Squid parses
+    the unquoted regex `acl missing_content_type rep_mime_type ^$` (matching
+    missing or empty `Content-Type`), with an explanatory comment about the
+    quoting trap. `download_response any-of missing_content_type
+    content_disposition_attachment download_extension` and the dynamic
+    `adaptation_access eblocker_respmod allow download_response` gate remain
+    unchanged: appended only for Download Protection `STANDARD`/`STRICT`,
+    `OFF` stays HTML-only. No controller code change was needed.
+  - **Tests and live verification:** `SquidStaticConfigTest` now requires the
+    unquoted `acl missing_content_type rep_mime_type ^$` and forbids the
+    quoted path trap; `SquidConfigControllerTest` adds guards plus the JUnit 5
+    test `downloadGateTogglesForStandardAndStrictAndStaysOffInOffMode`
+    (`OFF` → `STANDARD`/`STRICT` → `OFF`). Maven: **2964
+    `eblocker-icapserver` tests (7 skipped) + 86
+    `eblocker-certificate-validator` tests = 3050**, 0 failures/errors.
+    VM106 live before/after: before the fix `/no-ct/eicar` and
+    `/no-ct/eicar.bin` were delivered (200, 68 B EICAR) and `squid -k parse`
+    reported the empty ACL; after the fix `squid -k parse` RC 0 with 0
+    errors and 0 empty-ACL warnings, **32/32 live checks** on 28 requests:
+    `/no-ct/eicar`, `/no-ct/eicar.bin`, `/no-ct/eicar.com`, `text/plain`,
+    `application/octet-stream`, `Content-Disposition: attachment`, `.com`,
+    EICAR ZIP and real `https://secure.eicar.org/eicar.com` blocked; harmless
+    txt/PDF/ZIP and the 8 MiB+ video unchanged; HTML-only `OFF` gate still
+    delivers no-CT files and removes the dynamic rule; baseline exactly
+    restored, Pi unchanged. Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.8/squid-missing-ct/REPORT.md`.
+- **History note for users of older versions:** 4.6.7 contained PR #47
+  (download protection gate through Squid RESPMOD and QUIC/HTTP3 parity for
+  missing Content-Type, `text/plain`, `Content-Disposition: attachment` and
+  dangerous/archive/document URL suffixes, with dynamic `STANDARD`/`STRICT`
+  gate and `OFF` HTML-only) and PR #48 (Controlbar Tracker/Ads domain rows
+  expanding to exact blocked requests/URLs). 4.6.6 contained PR #46
+  (WebSocket/WebTransport handshake fix through real eBlocker ICAP).
+  The 4.6.7 release baseline remains app/UI/baseconfig/certificate-validator
+  `4.6.7.20261225003923`, lists `3.1.0~daily+20261225004323`, Squid/-common
+  `7.8-1+eblocker4`, CoreDNS `0.9-9`, network-tools `2.4.5` and 29 backports
+  (tag `v4.6.7`, GitHub Release ID `496773484`, 42 assets, APT sync 502
+  checks); no 4.6.5, 4.6.6 or 4.6.7 VM/RPi image was built, so the latest
+  built images remain 4.6.4. 4.6.8 is the first release since 4.6.4 to build
+  new VM/RPi images; retention keeps 4.6.4/4.6.3/4.6.2/4.6.0 (and the
+  existing RPi 4.5.2/4.2.0 images). All
+  4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included.
+- **Package versions:** no Squid, CoreDNS, network-tools or backport bump in
+  4.6.8. `eblocker-squid`/`eblocker-squid-common` stay **`7.8-1+eblocker4`**,
+  `eblocker-coredns` stays **`0.9-9`** (CoreDNS 1.15.0 / Go 1.27.5 /
+  go-redis 9.6.3), `eblocker-network-tools` stays `2.4.5` and the 29 Debian
+  Bookworm security backports stay versions-equal.
+- **Version, release notes, splash and message center:** application POMs
+  (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency on `eblocker-icapserver:4.6.8` and current-version
+  docs/scripts/CI fixtures are bumped to **`4.6.8`** (`eblocker-parent`
+  `java-jwt` dependency remains `4.6.2`). DE/EN splash screen,
+  release-notes menu/toolbar and controlbar release/patch messages target
+  eBlockerOS `4.6.8` (link `v4.6.8`) and describe the readable/decoded/
+  structured/masked Controlbar URLs (sensitive parameters, JWT-like values,
+  long hex/Base64 tokens, path tokens, credentials and fragments masked as
+  `••••` before rendering; values over 120 characters shortened with the full
+  masked value in the title; nested `ddforward` up to two levels; no new
+  i18n keys) and the Squid `missing_content_type` ACL fix (quoted `^$` was a
+  file path/empty ACL; unquoted `^$` now blocks no-Content-Type responses in
+  the Squid RESPMOD fallback while `OFF` stays HTML-only), plus a short
+  history note that 4.6.7 (download gate, Controlbar details) and 4.6.6
+  (WebSocket/WebTransport handshake fix) and older contents remain included.
+  Release notes use Full-Changelog `v4.6.7...v4.6.8`
+  (`https://github.com/shedowe19/eblocker/compare/v4.6.7...v4.6.8`). UI
+  tests/fixtures (`controlbar-helpers`, `controlbar-messages-pause`,
+  `settings-app-auth`, `settings-i18n`, `ui-style-regressions`) expect
+  `4.6.8`/`v4.6.8` and the new contents; old 4.6.7 titles/links are no
+  longer expected as current.
+- **Documentation:** `README.md`, `docs/VM_IMAGE.md`,
+  `docs/RASPBERRY_PI_IMAGE.md`, `docs/APT_SERVER.md`,
+  `docs/GITHUB_ACTIONS.md`, `docs/MONOREPO.md`, `docs/ARCHITECTURE.md`,
+  `docs/DATA_FLOW.md`, `docs/ECOSYSTEM.md`, `docs/README.md`,
+  `docs/UI_MIGRATION.md`, `docs/RUNBOOK.md`, `SECURITY.md`,
+  `artifacts/README.md`, `.github/workflows/release.yml`,
+  `.github/ISSUE_TEMPLATE/bug_report.yml`, `subprojects/README.md`,
+  `workflows/README.md`, `workflows/backports/README.md`, workflow build
+  scripts, `eblocker-icapserver/readme.md` and tool defaults updated for
+  the 4.6.8 preparation; 4.6.7 final-release records and 4.6.6/4.6.5/4.6.4/
+  4.6.3 release/image/APT history remain preserved. Open follow-ups remain:
+  RPi kernel/base-OS updates manual, real global IPv6 E2E and Windows PC
+  privacy-address tests external/manual, Dependabot alert #71 rescan pending
+  (`main` already pins go-redis 9.7.3), Squid template expansion stays in
+  `icapserver`/`squid_reconfigure`, hardware boot of a new RPi image is
+  deferred (B8), and QUIC tunnel payload/WebTransport limits remain
+  documented limits.
+- **Tests/checks after bump (JDK 21.0.13.1, Node v24.24.0, npm 11.21.3,
+  Maven Wrapper, Go 1.27.5):** UI `npm ci` (0 vulnerabilities), `npm run
+  test:vue` **47/47 files, 597/597 tests**, `typecheck:vue` and `build:vue`
+  (all five SPAs: setup, advice, controlbar, dashboard, settings) PASS.
+  Backend reactor `./mvnw -B -ntp -pl
+  eblocker-icapserver,eblocker-certificate-validator -am test`: **3050
+  tests, 0 failures/errors, 7 skipped** (2964 `eblocker-icapserver` incl. 7
+  skipped + 86 `eblocker-certificate-validator`), `BUILD SUCCESS`. CI
+  helpers: `test-release-assets.sh` **6/6**, `test-coredns-version.sh`
+  **4/4** (source/default checks; optional deb check skipped without built
+  packages), `test-squid-boot-race.sh` **7/7**, `test-quic-proxy-unit.sh`
+  **6/6**, summarize **8/8**, unittest **8/8**. APT multiarch publish
+  **5/5**, APT sync **10/10** (production APT/keys/source unchanged),
+  updater install script test PASS. Go `test ./... -count=1` + `build
+  ./...` with Go 1.27.5 for `eblocker-coredns` (4 packages),
+  `eblocker-tls-forwarder` and `eblocker-quic-proxy` (incl. race/vet) PASS.
+  `tests/rpi/test-expand-root.sh` against the existing 4.6.4 RPi image
+  (read-only source, +4 GiB disposable copy): **ALL CHECKS PASSED**,
+  source image SHA-256 before==after, workdir removed. `shellcheck` on
+  changed scripts RC 0, `bash -n` on all tracked `.sh`, YAML parse
+  (`.github` YAML files), relative Markdown links (0 missing) and
+  `git diff --check` PASS. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`.
+- **No package/image build for 4.6.8 prep:** no packages, 41-package set,
+  image, APT sync/publication, push, tag, GitHub release, VM106/Pi change
+  or forced push was performed. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`.
 
 ## [4.6.7] - 2026-12-25
 

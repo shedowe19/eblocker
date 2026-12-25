@@ -1,6 +1,6 @@
 # UI Migration Plan: AngularJS 1.8 → Vue 3 + Vite + TypeScript
 
-* **Status:** **Completed** — all five SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`) are Vue 3 + Vite + TypeScript under `eblocker-ui/src-vue/`, build to `build/<spa>`; legacy AngularJS/Angular Material/Gulp/Browserify/Babel/Karma/jQuery/Express stack removed. Tests: **462 Vitest tests in 35 files** plus **21 Playwright smoke/E2E tests** (`eblocker-ui/e2e/`, passing on the Bookworm test device and final VM); visual/iframe/first-run verification and fixes are in [VM_BROWSER_VERIFICATION.md](VM_BROWSER_VERIFICATION.md) / [VM_BROWSER_FIXES.md](VM_BROWSER_FIXES.md), UI-F6 mobile polish/local-license UI and backup-dialog alignment in [VM_UI_F6_FIXES.md](VM_UI_F6_FIXES.md) and [LOCAL_LICENSE.md](LOCAL_LICENSE.md), and authenticated backup v6/v7/F4/F5/F6 in [VM_BACKUP_SECURITY_FIXES.md](VM_BACKUP_SECURITY_FIXES.md); Maven runs `npm ci` + Vite build; all SPAs served with strict CSP.
+* **Status:** **Completed** — all five SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`) are Vue 3 + Vite + TypeScript under `eblocker-ui/src-vue/`, build to `build/<spa>`; legacy AngularJS/Angular Material/Gulp/Browserify/Babel/Karma/jQuery/Express stack removed. Tests: **597 Vitest tests in 47 files** plus **21 Playwright smoke/E2E tests** (`eblocker-ui/e2e/`, passing on the Bookworm test device and final VM); visual/iframe/first-run verification and fixes are in [VM_BROWSER_VERIFICATION.md](VM_BROWSER_VERIFICATION.md) / [VM_BROWSER_FIXES.md](VM_BROWSER_FIXES.md), UI-F6 mobile polish/local-license UI and backup-dialog alignment in [VM_UI_F6_FIXES.md](VM_UI_F6_FIXES.md) and [LOCAL_LICENSE.md](LOCAL_LICENSE.md), and authenticated backup v6/v7/F4/F5/F6 in [VM_BACKUP_SECURITY_FIXES.md](VM_BACKUP_SECURITY_FIXES.md); Maven runs `npm ci` + Vite build; all SPAs served with strict CSP.
 * **Related ADRs:** [ADR-0005](adr/0005-angularjs-legacy-ui-vue-migration.md),
   [ADR-0008](adr/0008-security-baseline-and-password-reset-boot-proof.md).
 * **Scope:** `eblocker-ui` (all AngularJS SPAs) and the small backend changes
@@ -9,14 +9,14 @@
 ## 1. Current state
 
 * **Framework:** Vue 3.5 + Vite 8 + TypeScript 7.1 (`@typescript/native`, with the `@typescript/typescript6` API under the `typescript` alias for `vue-tsc`) + Vitest 5 across all SPAs; runtime npm dependencies limited to `vue` and `moment`; Chart.js 4 for dashboard charts; self-contained CSS per app (orange/dark eBlocker design). Legacy AngularJS 1.8, Angular Material, ui-router, angular-translate, jQuery, Gulp, Browserify, Babel 6, Karma/Jasmine, Bower and the dev Express server are removed.
-* **Build/test:** Vite builds per SPA into `build/{setup,advice,controlbar,dashboard,settings}` (`npm run build:vue`); `src/img` copied to `build/img` by `vite.static-assets.mts`; locales imported from `src/locale`. `npm ci` + `npm test` (Vitest/jsdom, current suite 586 tests in 46 files) + `npm run typecheck:vue`; Playwright smoke/E2E (`npm run test:e2e` / `test:e2e:test-device`, `playwright-core`, no browser download) lives in `eblocker-ui/e2e/`; Maven runs `npm ci` and `npm run build:vue` only.
+* **Build/test:** Vite builds per SPA into `build/{setup,advice,controlbar,dashboard,settings}` (`npm run build:vue`); `src/img` copied to `build/img` by `vite.static-assets.mts`; locales imported from `src/locale`. `npm ci` + `npm test` (Vitest/jsdom, current suite 597 tests in 47 files) + `npm run typecheck:vue`; Playwright smoke/E2E (`npm run test:e2e` / `test:e2e:test-device`, `playwright-core`, no browser download) lives in `eblocker-ui/e2e/`; Maven runs `npm ci` and `npm run build:vue` only.
 * **SPAs:**
 
   | SPA | Stack | Location | Tests | Notes |
   | --- | --- | --- | --- | --- |
   | `settings` (admin console) | **Vue 3 + Vite + TS (migrated)** | `src-vue/settings` | Vitest (12 files; full UI suite 462) | All admin routes/groups: auth/login/logout/reset (boot-gated), activation/license, home/update/about/legal, system (password, diagnostics, events, backup, reset, status, tasks, time/language), devices, users/parental control, filters/analysis/manual recording, SSL/trusted apps/domains, Tor/VPN, DNS, network, mobile/OpenVPN, doctor, splash/standby/pending/print; in-memory JWT (re-auth on reload), authenticated blob downloads, safe rich text, no token URLs. |
   | `dashboard` | **Vue 3 + Vite + TS (migrated)** | `src-vue/dashboard` | Vitest 88 | All 20 cards, drag/columns/collapse/polling, ADMINDASHBOARD login/logout/renewal, device selection/remote dashboard, `/mobileSetup`/`/httpsguide` wizards, `/blocked/...`/redirect pages, actions/console/logout, Chart.js 4 rendering, in-memory JWT (admin re-auth on reload), hardened iframes/RichText. |
-  | `controlbar` | **Vue 3 + Vite + TS (migrated)** | `src-vue/controlbar` | Vitest | Overlay/iframe UI with menus for filtering, anonymization, cloaking, user/PIN, pause, SSL checks, messages, online time, dashboard/settings links; hardened postMessage close, 13 entries, dialogs, responsive CSS. Tracker and Ads menu domain rows are accessible expandable buttons (PR #48) showing the exact blocked requests/URLs per domain (path/query/fragment, keyboard Enter/Space, long-URL wrapping, dark/light, DE/EN labels; UI-only, no backend change). |
+  | `controlbar` | **Vue 3 + Vite + TS (migrated)** | `src-vue/controlbar` | Vitest | Overlay/iframe UI with menus for filtering, anonymization, cloaking, user/PIN, pause, SSL checks, messages, online time, dashboard/settings links; hardened postMessage close, 13 entries, dialogs, responsive CSS. Tracker and Ads menu domain rows are accessible expandable buttons (PR #48) showing the exact blocked requests/URLs per domain (path/query/fragment, keyboard Enter/Space, long-URL wrapping, dark/light, DE/EN labels; UI-only, no backend change). PR #49 formats those blocked URLs (`blockedUrlFormat.ts` + `BlockedUrlParams.vue`): origin/path prominent, parameter rows and fragments separate, URL decoding per component/parameter and nested values such as `ddforward` up to two levels, values over 120 characters shortened with the full masked value in `title`; sensitive parameter names, JWT-like values, long hex/Base64 tokens, path tokens, credentials and fragments are masked as `••••` before rendering so raw tokens never reach the DOM, `title` or `aria` (no new i18n keys; UI 597 tests in 47 files). |
   | `setup` | **Vue 3 + Vite + TS (pilot done)** | `src-vue/setup` | Vitest | First-run/activation wizard (network status, device status, license status); embeds controlbar iframe with origin/source-checked messages. |
   | `advice` | **Vue 3 + Vite + TS (pilot done)** | `src-vue/advice` | Vitest | Welcome/reminder overlays opened from injected content; countdown, license reminder, postMessage close with hardened target origin. |
   | `shared` | Vue/TS | `src-vue/shared` | Vitest | Typed API/session (in-memory JWT, blob download), i18n, hash routing, idle/system status, dates, postMessage hardening, notifications, pause handoff, filter types, base CSS, download helper. |
@@ -41,7 +41,7 @@
   (EN/DE parity required; `lang-sample-*` was removed with the sample SPA).
 * **Licensing:** `package.json`/`bower.json` previously declared `UNLICENSED`
   and `1.6.0-SNAPSHOT`; the modernization branch sets `EUPL-1.2` and
-  `4.6.7` (lockfile updated; legacy `bower.json` removed).
+  `4.6.8` (lockfile updated; legacy `bower.json` removed).
 
 ## 2. Goals and non-goals
 
@@ -239,7 +239,11 @@ For each SPA:
    62 additional Vitest tests (124 total), legacy sources removed, Karma
    reduced to 233 tests; messaging/auth hardening and CSP-compatible build;
    PR #48 adds accessible expandable Tracker/Ads domain rows with exact
-   blocked URLs (UI-only, no backend change).
+   blocked URLs (UI-only, no backend change); PR #49 adds readable/decoded/
+   structured blocked-URL rendering with masking of sensitive parameters,
+   JWT-like and long tokens, path tokens, credentials and fragments before
+   rendering (raw tokens never reach DOM/title/aria; no new i18n keys;
+   UI 597 tests in 47 files, browser evidence 4.6.8/controlbar-url-display).
 3. **Dashboard — DONE:** `src-vue/dashboard` with all cards/routes/wizards/
    blocker pages, 88 Vitest tests (212 total), legacy sources removed,
    Karma reduced to 143 tests; dashboard CSP added server-side.

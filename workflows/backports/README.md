@@ -120,7 +120,7 @@ workflow and image builds without performing a publication:
   exact version pins, and verifies them in the chroot and finalized image.
   OpenSSH backport packages are included only in root-SSH mode. Squid 7.8
   defaults are `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`
-  (unchanged in the 4.6.7 and 4.6.6 fix releases; 4.6.5 package bump for
+  (unchanged in the 4.6.8, 4.6.7 and 4.6.6 fix releases; 4.6.5 package bump for
   the first-boot timeout hardening; 4.6.4 used `7.8-1+eblocker3` for the
   fresh-install start guard, 4.6.1 `7.8-1+eblocker2`, the 4.6.0 verified
   build `7.8-1+eblocker1`).
