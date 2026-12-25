@@ -94,12 +94,14 @@
         },
         "DROPDOWN_FILTERS" : {
             "ALLOW_ON_THIS_WEBSITE" : "on this website",
+            "BLOCKED_REQUESTS" : "Blocked requests",
             "FOUND_ON_THIS_PAGE" : "On this website",
             "LABEL_ENABLE_FILTERS" : "Go to settings",
             "LABEL_FILTERS_DISABLED" : "Blockers are disabled.",
             "LABEL_LAST_MINUTE" : "Last minute:",
             "LABEL_TEN_MINUTE" : "Last 10 minutes:",
-            "MORE" : "More..."
+            "MORE" : "More...",
+            "SHOW_BLOCKED_REQUESTS" : "Show blocked requests for {{domain}}"
         },
         "MENU" : {
             "ACTIVATION" : {

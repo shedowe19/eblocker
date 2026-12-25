@@ -110,6 +110,44 @@ const sortedBlockedList = computed(() => blockedList.value.slice().sort((a, b) =
     return String(a.url).localeCompare(String(b.url));
 }));
 
+const expandedDomains = ref<Record<string, boolean>>({});
+
+function isDomainExpanded(domainUrl: string): boolean {
+    return Boolean(expandedDomains.value[domainUrl]);
+}
+
+function toggleDomain(domainUrl: string): void {
+    expandedDomains.value = {
+        ...expandedDomains.value,
+        [domainUrl]: !expandedDomains.value[domainUrl]
+    };
+}
+
+function onDomainRowKeydown(event: KeyboardEvent, domainUrl: string): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+    }
+    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') {
+        return;
+    }
+    event.preventDefault();
+    if (!event.repeat) {
+        toggleDomain(domainUrl);
+    }
+}
+
+function domainDetailsId(index: number): string {
+    return `filters-domain-details-${props.kind}-${index}`;
+}
+
+function domainUrls(domain: FilterBlockedDomain): string[] {
+    return Array.isArray(domain.urls) ? domain.urls : [];
+}
+
+function domainToggleTitle(domain: FilterBlockedDomain): string {
+    return t('CONTROLBAR.DROPDOWN_FILTERS.SHOW_BLOCKED_REQUESTS', { domain: domain.url });
+}
+
 function getTooltip(): string | undefined {
     return tooltipKey.value;
 }
@@ -172,6 +210,7 @@ function getBlockedList(): Promise<void> {
         : ctx.filter.getBlockedAds();
     return request.then((response) => {
         blockedList.value = ctx.filter.processUrls(Array.isArray(response.data) ? response.data : []);
+        expandedDomains.value = {};
     }, () => undefined);
 }
 
@@ -356,16 +395,42 @@ defineExpose({
 
                     <div v-if="(badgeNumberForButton ?? 0) > 0" class="filters-domain-list">
                         <div
-                            v-for="domain in sortedBlockedList"
+                            v-for="(domain, index) in sortedBlockedList"
                             :key="domain.url"
-                            class="filters-domain-row"
-                            :title="domain.url"
+                            class="filters-domain-item"
                         >
-                            <span class="filters-col-spacer"></span>
-                            <span class="filters-col-domain">
-                                <span class="truncate filter-domain">{{ domain.url }}</span>
-                            </span>
-                            <span class="filters-col-count">{{ domain.countBlocked }}</span>
+                            <button
+                                type="button"
+                                class="filters-domain-row filters-domain-toggle"
+                                :title="domainToggleTitle(domain)"
+                                :aria-expanded="isDomainExpanded(domain.url)"
+                                :aria-controls="domainDetailsId(index)"
+                                @click="toggleDomain(domain.url)"
+                                @keydown="onDomainRowKeydown($event, domain.url)"
+                            >
+                                <span class="filters-col-spacer"></span>
+                                <span class="filters-col-domain">
+                                    <span class="truncate filter-domain">{{ domain.url }}</span>
+                                </span>
+                                <span class="filters-col-count">{{ domain.countBlocked }}</span>
+                                <span class="filters-domain-chevron" aria-hidden="true"></span>
+                            </button>
+                            <div
+                                v-show="isDomainExpanded(domain.url)"
+                                :id="domainDetailsId(index)"
+                                class="filters-domain-details"
+                                role="region"
+                                :aria-label="t('CONTROLBAR.DROPDOWN_FILTERS.BLOCKED_REQUESTS')"
+                            >
+                                <ul class="filters-blocked-url-list">
+                                    <li
+                                        v-for="(blockedUrl, urlIndex) in domainUrls(domain)"
+                                        :key="urlIndex"
+                                        class="filters-blocked-url"
+                                        :title="blockedUrl"
+                                    >{{ blockedUrl }}</li>
+                                </ul>
+                            </div>
                         </div>
                     </div>
                 </template>

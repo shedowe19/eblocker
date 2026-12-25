@@ -258,6 +258,181 @@ describe('Controlbar filters menus', () => {
         await flush();
         expect(mock.find('PUT', '/api/controlbar/device/trackers/device-1')[0].body).toBe(false);
     });
+
+    it('expands domain rows to show the exact blocked URLs and keeps domains independent', async () => {
+        const longUrl = 'https://music.youtube.com/youtubei/v1/player/ad_break?key=abc&prettyPrint=false&alt=json';
+        await start({
+            filterStats: { trackingsBlockedOnPage: 4, adsBlockedOnPage: 0 },
+            blockedTrackers: [
+                'https://music.youtube.com/pagead/adview?ai=1&url=https%3A%2F%2Fexample.org%2F%3Fx%3D1',
+                longUrl,
+                'https://music.youtube.com/static/ad.js',
+                'https://www.googletagmanager.com/gtag/js?id=G-ABC123&l=dataLayer'
+            ],
+            blockedAds: []
+        });
+        const trackersEntry = wrapper!.findAll('.controlbar-entry')
+            .find((entry) => entry.text().includes('Trackers'))!;
+        await buttonByLabel(wrapper!, 'Trackers').trigger('click');
+        const menu = trackersEntry.get('.filters-menu');
+        const rows = menu.findAll('.filters-domain-row');
+        expect(rows.map((row) => row.text())).toEqual(['music.youtube.com3', 'www.googletagmanager.com1']);
+
+        expect(rows[0].element.tagName).toBe('BUTTON');
+        expect(rows[0].attributes('type')).toBe('button');
+        expect(rows[0].findAll('button, a, input').length).toBe(0);
+        expect(rows[0].attributes('aria-expanded')).toBe('false');
+        expect(rows[0].attributes('title')).toBe('Show blocked requests for music.youtube.com');
+        const detailsId = rows[0].attributes('aria-controls');
+        expect(detailsId).toBeTruthy();
+        const details = menu.get('#' + detailsId);
+        expect(details.attributes('role')).toBe('region');
+        expect(details.attributes('aria-label')).toBe('Blocked requests');
+        expect((details.element as HTMLElement).style.display).toBe('none');
+
+        await rows[0].trigger('click');
+        expect(rows[0].attributes('aria-expanded')).toBe('true');
+        expect((details.element as HTMLElement).style.display).not.toBe('none');
+        const firstUrls = details.findAll('.filters-blocked-url');
+        expect(firstUrls.map((item) => item.text())).toEqual([
+            'https://music.youtube.com/pagead/adview?ai=1&url=https%3A%2F%2Fexample.org%2F%3Fx%3D1',
+            longUrl,
+            'https://music.youtube.com/static/ad.js'
+        ]);
+        expect(firstUrls[1].attributes('title')).toBe(longUrl);
+
+        // The second domain stays collapsed until it is toggled itself.
+        expect(rows[1].attributes('aria-expanded')).toBe('false');
+        const secondDetails = menu.get('#' + rows[1].attributes('aria-controls'));
+        expect((secondDetails.element as HTMLElement).style.display).toBe('none');
+        await rows[1].trigger('click');
+        expect(rows[1].attributes('aria-expanded')).toBe('true');
+        expect(rows[0].attributes('aria-expanded')).toBe('true');
+        expect(secondDetails.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
+            'https://www.googletagmanager.com/gtag/js?id=G-ABC123&l=dataLayer'
+        ]);
+
+        await rows[0].trigger('click');
+        expect(rows[0].attributes('aria-expanded')).toBe('false');
+        expect((details.element as HTMLElement).style.display).toBe('none');
+        expect(rows[1].attributes('aria-expanded')).toBe('true');
+    });
+
+    it('toggles blocked URL details with Enter and Space on domain buttons', async () => {
+        await start();
+        const trackersEntry = wrapper!.findAll('.controlbar-entry')
+            .find((entry) => entry.text().includes('Trackers'))!;
+        await buttonByLabel(wrapper!, 'Trackers').trigger('click');
+        const menu = trackersEntry.get('.filters-menu');
+        const row = menu.get('.filters-domain-row');
+        const details = menu.get('#' + row.attributes('aria-controls'));
+
+        await row.trigger('keydown', { key: 'Enter' });
+        expect(row.attributes('aria-expanded')).toBe('true');
+        expect((details.element as HTMLElement).style.display).not.toBe('none');
+        expect(details.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
+            'http://tracker.example.net/x',
+            'http://tracker.example.net/y'
+        ]);
+
+        await row.trigger('keydown', { key: ' ' });
+        expect(row.attributes('aria-expanded')).toBe('false');
+        expect((details.element as HTMLElement).style.display).toBe('none');
+
+        await row.trigger('keydown', { key: 'Spacebar' });
+        expect(row.attributes('aria-expanded')).toBe('true');
+
+        await row.trigger('keydown', { key: 'Tab' });
+        await row.trigger('keydown', { key: 'Enter', repeat: true });
+        await row.trigger('keydown', { key: 'Enter', ctrlKey: true });
+        expect(row.attributes('aria-expanded')).toBe('true');
+    });
+
+    it('shows exact blocked ad URLs when expanding ad domains', async () => {
+        await start({
+            blockedAds: [
+                'https://ads.example.com/slot?zone=header&id=7',
+                'https://ads.example.com/slot?zone=footer&id=8',
+                'https://tracker.example.net/collect?v=1'
+            ],
+            filterStats: { trackingsBlockedOnPage: 0, adsBlockedOnPage: 3 }
+        });
+        const adsEntry = wrapper!.findAll('.controlbar-entry')
+            .find((entry) => entry.text().includes('Ads'))!;
+        await buttonByLabel(wrapper!, 'Ads').trigger('click');
+        const menu = adsEntry.get('.filters-menu');
+        const rows = menu.findAll('.filters-domain-row');
+        expect(rows.map((row) => row.text())).toEqual(['ads.example.com2', 'tracker.example.net1']);
+
+        await rows[0].trigger('click');
+        const details = menu.get('#' + rows[0].attributes('aria-controls'));
+        expect(details.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
+            'https://ads.example.com/slot?zone=header&id=7',
+            'https://ads.example.com/slot?zone=footer&id=8'
+        ]);
+
+        await rows[1].trigger('click');
+        const secondDetails = menu.get('#' + rows[1].attributes('aria-controls'));
+        expect(secondDetails.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
+            'https://tracker.example.net/collect?v=1'
+        ]);
+    });
+
+    it('handles empty and malformed blocked URL lists gracefully', async () => {
+        await start({
+            filterStats: { trackingsBlockedOnPage: 2, adsBlockedOnPage: 0 },
+            blockedTrackers: ['', '   ', 'https://valid.example/ad.js?x=1&y=2', '/relative/path?z=3']
+        });
+        const trackersEntry = wrapper!.findAll('.controlbar-entry')
+            .find((entry) => entry.text().includes('Trackers'))!;
+        await buttonByLabel(wrapper!, 'Trackers').trigger('click');
+        const menu = trackersEntry.get('.filters-menu');
+        const rows = menu.findAll('.filters-domain-row');
+        expect(rows).toHaveLength(2);
+        const validRow = rows.find((row) => row.text().includes('valid.example'))!;
+        await validRow.trigger('click');
+        const details = menu.get('#' + validRow.attributes('aria-controls'));
+        expect(details.findAll('.filters-blocked-url').map((item) => item.text()))
+            .toEqual(['https://valid.example/ad.js?x=1&y=2']);
+        const relativeRow = rows.find((row) => row.text().includes('/relative/path'))!;
+        await relativeRow.trigger('click');
+        const relativeDetails = menu.get('#' + relativeRow.attributes('aria-controls'));
+        expect(relativeDetails.findAll('.filters-blocked-url').map((item) => item.text()))
+            .toEqual(['/relative/path?z=3']);
+    });
+
+    it('renders no domain rows when no requests are blocked', async () => {
+        const mock = await start({
+            filterStats: { trackingsBlockedOnPage: 0, adsBlockedOnPage: 0 },
+            blockedTrackers: [],
+            blockedAds: []
+        });
+        const trackersEntry = wrapper!.findAll('.controlbar-entry')
+            .find((entry) => entry.text().includes('Trackers'))!;
+        await buttonByLabel(wrapper!, 'Trackers').trigger('click');
+        const menu = trackersEntry.get('.filters-menu');
+        expect(menu.text()).toContain('Trackers blocked:');
+        expect(menu.findAll('.filters-domain-row')).toHaveLength(0);
+        expect(menu.find('.filters-domain-details').exists()).toBe(false);
+        expect(mock.count('GET', '/api/filter/blockedTrackings/ctx-123')).toBe(1);
+    });
+
+    it('uses German i18n labels for blocked request details', async () => {
+        await start({ language: 'de' });
+        const trackersEntry = wrapper!.findAll('.controlbar-entry')
+            .find((entry) => entry.text().includes('Tracker'))!;
+        await buttonByLabel(wrapper!, 'Tracker').trigger('click');
+        const menu = trackersEntry.get('.filters-menu');
+        const row = menu.get('.filters-domain-row');
+        expect(row.attributes('title')).toBe('Blockierte Aufrufe für tracker.example.net anzeigen');
+        await row.trigger('click');
+        const details = menu.get('#' + row.attributes('aria-controls'));
+        expect(details.attributes('aria-label')).toBe('Blockierte Aufrufe');
+        expect(details.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
+            'http://tracker.example.net/x',
+            'http://tracker.example.net/y'
+        ]);
+    });
 });
 
 describe('Controlbar cloaking menu', () => {

@@ -56,6 +56,22 @@ import {
 } from '../controlbar/utils/pagination';
 import { createMockFetch, settle } from './helpers';
 import { defaultDevice, defaultMessages, defaultUsers, makeControlbarRoutes } from './controlbar-helpers';
+import controlbarEn from '../../src/locale/lang-controlbar-en.json';
+import controlbarDe from '../../src/locale/lang-controlbar-de.json';
+
+function flattenLocaleKeys(tree: Record<string, unknown>, prefix: string = ''): string[] {
+    const keys: string[] = [];
+    Object.keys(tree).forEach((key) => {
+        const value = tree[key];
+        const path = prefix ? prefix + '.' + key : key;
+        if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+            keys.push(...flattenLocaleKeys(value as Record<string, unknown>, path));
+        } else {
+            keys.push(path);
+        }
+    });
+    return keys;
+}
 
 describe('controlbar shared helpers', () => {
     it('parses controlbar hash routes with defaults and fallbacks', () => {
@@ -98,6 +114,22 @@ describe('controlbar shared helpers', () => {
             name: 'Office'
         })).toBe('VPN Office is no longer in use.');
         expect(translateMessage(controlbarMessages, 'en', 'SHARED.HELP.URL')).toBe('https://eblocker.org/docs');
+        expect(translateMessage(controlbarMessages, 'en', 'CONTROLBAR.DROPDOWN_FILTERS.BLOCKED_REQUESTS'))
+            .toBe('Blocked requests');
+        expect(translateMessage(controlbarMessages, 'de', 'CONTROLBAR.DROPDOWN_FILTERS.BLOCKED_REQUESTS'))
+            .toBe('Blockierte Aufrufe');
+        expect(translateMessage(controlbarMessages, 'en', 'CONTROLBAR.DROPDOWN_FILTERS.SHOW_BLOCKED_REQUESTS', {
+            domain: 'ads.example.com'
+        })).toBe('Show blocked requests for ads.example.com');
+        expect(translateMessage(controlbarMessages, 'de', 'CONTROLBAR.DROPDOWN_FILTERS.SHOW_BLOCKED_REQUESTS', {
+            domain: 'ads.example.com'
+        })).toBe('Blockierte Aufrufe für ads.example.com anzeigen');
+    });
+
+    it('keeps the controlbar locale keys in parity between English and German', () => {
+        const enKeys = flattenLocaleKeys(controlbarEn as Record<string, unknown>).sort();
+        const deKeys = flattenLocaleKeys(controlbarDe as Record<string, unknown>).sort();
+        expect(deKeys).toEqual(enKeys);
     });
 
     it('handles the short-lived pause handoff like the legacy dashboard helper', () => {
@@ -538,8 +570,16 @@ describe('controlbar services', () => {
 
         const blocked = await filter.getBlockedAds();
         expect(filter.processUrls(blocked.data)).toEqual([
-            { url: 'ads.example.com', countBlocked: 2 },
-            { url: 'tracker.example.net', countBlocked: 1 }
+            {
+                url: 'ads.example.com',
+                countBlocked: 2,
+                urls: ['http://ads.example.com/a', 'http://ads.example.com/b']
+            },
+            {
+                url: 'tracker.example.net',
+                countBlocked: 1,
+                urls: ['http://tracker.example.net/x']
+            }
         ]);
 
         const config = await filter.getFilterConfig();
@@ -562,6 +602,61 @@ describe('controlbar services', () => {
 
         const meta = await filter.getFilterMetaData();
         expect(meta.status).toBe(200);
+    });
+
+    it('groups blocked URLs per domain, preserves full URLs and handles malformed entries', () => {
+        const logger = createLogger();
+        const mock = createMockFetch(makeControlbarRoutes());
+        const api = new ApiClient(() => 'jwt', mock.fetchFn);
+        const pageContext = new PageContextService();
+        pageContext.setPageContext('ctx-123');
+        const filter = new FilterService(api, logger, pageContext);
+
+        const longUrl = 'https://cdn.example.com:8443/ads/very/long/path.js?slot=header&id=123%204&redirect=https%3A%2F%2Fexample.org%2F%3Fa%3D1%26b%3D2#frag';
+        const result = filter.processUrls([
+            'https://cdn.example.com:8443/ads/banner.js?slot=top&id=1',
+            longUrl,
+            '  https://cdn.example.com:8443/ads/trimmed.js  ',
+            '//protocol-relative.example.org/beacon?x=1',
+            'tracker.example.net/pixel.gif?uid=abc',
+            '/relative/path.js?x=1',
+            '',
+            '   ',
+            null,
+            undefined,
+            42
+        ] as unknown as string[]);
+
+        expect(result).toEqual([
+            {
+                url: 'cdn.example.com:8443',
+                countBlocked: 3,
+                urls: [
+                    'https://cdn.example.com:8443/ads/banner.js?slot=top&id=1',
+                    longUrl,
+                    'https://cdn.example.com:8443/ads/trimmed.js'
+                ]
+            },
+            {
+                url: 'protocol-relative.example.org',
+                countBlocked: 1,
+                urls: ['//protocol-relative.example.org/beacon?x=1']
+            },
+            {
+                url: 'tracker.example.net',
+                countBlocked: 1,
+                urls: ['tracker.example.net/pixel.gif?uid=abc']
+            },
+            {
+                url: '/relative/path.js?x=1',
+                countBlocked: 1,
+                urls: ['/relative/path.js?x=1']
+            }
+        ]);
+        expect(result.reduce((sum, domain) => sum + domain.countBlocked, 0))
+            .toBe(result.reduce((sum, domain) => sum + domain.urls.length, 0));
+        expect(filter.processUrls([])).toEqual([]);
+        expect(filter.processUrls(undefined as unknown as string[])).toEqual([]);
     });
 
     it('surfaces filter/whitelist errors and retries after failure', async () => {
