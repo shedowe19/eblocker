@@ -199,6 +199,7 @@ export interface PauseStatus {
 export interface FilterBlockedDomain {
     url: string;
     countBlocked: number;
+    urls: string[];
 }
 
 export interface DnsBlockings {

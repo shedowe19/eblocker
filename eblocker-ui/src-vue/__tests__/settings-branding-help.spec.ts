@@ -74,7 +74,8 @@ describe('Inline help center', () => {
 
     it('opens in English, navigates categories, searches, handles empty results and closes', async () => {
         const i18n = createI18n(settingsMessages, 'en');
-        wrapper = mount(HelpCenter, { props: { i18n }, attachTo: document.body });
+        const onClose = vi.fn();
+        wrapper = mount(HelpCenter, { props: { i18n, onClose }, attachTo: document.body });
 
         expect(wrapper.get('.settings-help-center').text()).toContain('Help');
         expect(wrapper.get('.help-center-header').text()).toContain(`Built-in help for ${BRANDING.edition}`);
@@ -117,12 +118,12 @@ describe('Inline help center', () => {
 
         // Close button emits close.
         await wrapper.get('.help-center-close').trigger('click');
-        expect(wrapper.emitted('close')).toHaveLength(1);
+        expect(onClose).toHaveBeenCalledTimes(1);
 
         // Escape dismisses via the shared dialog frame.
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         await nextTick();
-        expect(wrapper.emitted('close')).toHaveLength(2);
+        expect(onClose).toHaveBeenCalledTimes(2);
     });
 
     it('searches and navigates in German', async () => {

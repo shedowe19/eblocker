@@ -94,12 +94,14 @@
         },
         "DROPDOWN_FILTERS": {
             "ALLOW_ON_THIS_WEBSITE": "auf dieser Website",
+            "BLOCKED_REQUESTS": "Blockierte Aufrufe",
             "FOUND_ON_THIS_PAGE": "Auf dieser Website",
             "LABEL_ENABLE_FILTERS": "Zu den Einstellungen",
             "LABEL_FILTERS_DISABLED": "Blocker sind nicht aktiviert.",
             "LABEL_LAST_MINUTE": "Letzte Minute:",
             "LABEL_TEN_MINUTE": "Letzten 10 Minuten:",
-            "MORE": "Mehr..."
+            "MORE": "Mehr...",
+            "SHOW_BLOCKED_REQUESTS": "Blockierte Aufrufe für {{domain}} anzeigen"
         },
         "MENU": {
             "ACTIVATION": {

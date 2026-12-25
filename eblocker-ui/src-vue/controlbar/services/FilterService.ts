@@ -27,6 +27,34 @@ interface CachedRequest<T> {
     promise: Promise<ApiResponse<T>>;
 }
 
+function extractDomain(url: string): string {
+    try {
+        const parsed = new URL(url);
+        if (parsed.host) {
+            return parsed.host;
+        }
+    } catch {
+        // Not an absolute URL; try the fallbacks below.
+    }
+    if (url.startsWith('//')) {
+        try {
+            const parsed = new URL('https:' + url);
+            if (parsed.host) {
+                return parsed.host;
+            }
+        } catch {
+            // Fall back to the raw entry below.
+        }
+    }
+    if (!url.startsWith('/')) {
+        const host = url.split(/[/?#]/, 1)[0];
+        if (host && (host.includes('.') || host.includes(':') || host === 'localhost')) {
+            return host;
+        }
+    }
+    return url;
+}
+
 export class FilterService {
     private filterConfig: FilterConfig | undefined;
     private cachedFilterStats: CachedRequest<FilterStats> | undefined;
@@ -121,19 +149,30 @@ export class FilterService {
     }
 
     processUrls(urls: string[]): FilterBlockedDomain[] {
-        const array: Record<string, number> = {};
-        (urls || []).forEach((url) => {
-            const parts = String(url).split('/');
-            const domain = parts[2];
-            if (array[domain] === undefined) {
-                array[domain] = 1;
+        const grouped = new Map<string, string[]>();
+        (Array.isArray(urls) ? urls : []).forEach((entry) => {
+            if (typeof entry !== 'string') {
+                return;
+            }
+            const url = entry.trim();
+            if (!url) {
+                return;
+            }
+            const domain = extractDomain(url);
+            if (!domain) {
+                return;
+            }
+            const domainUrls = grouped.get(domain);
+            if (domainUrls === undefined) {
+                grouped.set(domain, [url]);
             } else {
-                array[domain] = array[domain] + 1;
+                domainUrls.push(url);
             }
         });
-        return Object.keys(array).map((key) => ({
-            url: key,
-            countBlocked: array[key]
+        return Array.from(grouped.entries()).map(([domain, domainUrls]) => ({
+            url: domain,
+            countBlocked: domainUrls.length,
+            urls: domainUrls
         }));
     }
 
