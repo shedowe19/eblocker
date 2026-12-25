@@ -36,6 +36,26 @@ function isShown(element: { attributes(key: string): string | undefined; element
     return (element.element as HTMLElement).style.display !== 'none';
 }
 
+function formattedUrlBlocks(container: { findAll: (selector: string) => any[] }) {
+    return container.findAll('.filters-blocked-url').map((block) => ({
+        origin: block.find('.filters-blocked-url-origin').exists()
+            ? block.get('.filters-blocked-url-origin').text()
+            : '',
+        path: block.find('.filters-blocked-url-path').exists()
+            ? block.get('.filters-blocked-url-path').text()
+            : '',
+        params: block.findAll('.filters-blocked-url-param-line').map((line: any) => {
+            const value = line.find('.filters-blocked-url-param-value');
+            return {
+                name: line.get('.filters-blocked-url-param-name').text(),
+                value: value.exists() ? value.text() : '',
+                title: value.exists() ? value.attributes('title') : undefined,
+                masked: value.exists() && value.classes().includes('is-masked')
+            };
+        })
+    }));
+}
+
 describe('Controlbar filters menus', () => {
     let wrapper: VueWrapper | undefined;
     let openSpy: ReturnType<typeof vi.spyOn>;
@@ -294,12 +314,32 @@ describe('Controlbar filters menus', () => {
         expect(rows[0].attributes('aria-expanded')).toBe('true');
         expect((details.element as HTMLElement).style.display).not.toBe('none');
         const firstUrls = details.findAll('.filters-blocked-url');
-        expect(firstUrls.map((item) => item.text())).toEqual([
-            'https://music.youtube.com/pagead/adview?ai=1&url=https%3A%2F%2Fexample.org%2F%3Fx%3D1',
-            longUrl,
-            'https://music.youtube.com/static/ad.js'
-        ]);
-        expect(firstUrls[1].attributes('title')).toBe(longUrl);
+        expect(firstUrls).toHaveLength(3);
+        const firstBlocks = formattedUrlBlocks(details);
+        expect(firstBlocks[0]).toEqual({
+            origin: 'https://music.youtube.com',
+            path: '/pagead/adview',
+            params: [
+                { name: 'ai', value: '1', title: '1', masked: false },
+                { name: 'url', value: 'https://example.org', title: 'https://example.org', masked: false },
+                { name: 'x', value: '1', title: '1', masked: false }
+            ]
+        });
+        expect(firstBlocks[1]).toEqual({
+            origin: 'https://music.youtube.com',
+            path: '/youtubei/v1/player/ad_break',
+            params: [
+                { name: 'key', value: '••••', title: '••••', masked: true },
+                { name: 'prettyPrint', value: 'false', title: 'false', masked: false },
+                { name: 'alt', value: 'json', title: 'json', masked: false }
+            ]
+        });
+        expect(firstBlocks[2]).toEqual({
+            origin: 'https://music.youtube.com',
+            path: '/static/ad.js',
+            params: []
+        });
+        expect(details.html()).not.toContain('key=abc');
 
         // The second domain stays collapsed until it is toggled itself.
         expect(rows[1].attributes('aria-expanded')).toBe('false');
@@ -308,8 +348,15 @@ describe('Controlbar filters menus', () => {
         await rows[1].trigger('click');
         expect(rows[1].attributes('aria-expanded')).toBe('true');
         expect(rows[0].attributes('aria-expanded')).toBe('true');
-        expect(secondDetails.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
-            'https://www.googletagmanager.com/gtag/js?id=G-ABC123&l=dataLayer'
+        expect(formattedUrlBlocks(secondDetails)).toEqual([
+            {
+                origin: 'https://www.googletagmanager.com',
+                path: '/gtag/js',
+                params: [
+                    { name: 'id', value: 'G-ABC123', title: 'G-ABC123', masked: false },
+                    { name: 'l', value: 'dataLayer', title: 'dataLayer', masked: false }
+                ]
+            }
         ]);
 
         await rows[0].trigger('click');
@@ -330,9 +377,9 @@ describe('Controlbar filters menus', () => {
         await row.trigger('keydown', { key: 'Enter' });
         expect(row.attributes('aria-expanded')).toBe('true');
         expect((details.element as HTMLElement).style.display).not.toBe('none');
-        expect(details.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
-            'http://tracker.example.net/x',
-            'http://tracker.example.net/y'
+        expect(formattedUrlBlocks(details)).toEqual([
+            { origin: 'http://tracker.example.net', path: '/x', params: [] },
+            { origin: 'http://tracker.example.net', path: '/y', params: [] }
         ]);
 
         await row.trigger('keydown', { key: ' ' });
@@ -366,15 +413,35 @@ describe('Controlbar filters menus', () => {
 
         await rows[0].trigger('click');
         const details = menu.get('#' + rows[0].attributes('aria-controls'));
-        expect(details.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
-            'https://ads.example.com/slot?zone=header&id=7',
-            'https://ads.example.com/slot?zone=footer&id=8'
+        expect(formattedUrlBlocks(details)).toEqual([
+            {
+                origin: 'https://ads.example.com',
+                path: '/slot',
+                params: [
+                    { name: 'zone', value: 'header', title: 'header', masked: false },
+                    { name: 'id', value: '7', title: '7', masked: false }
+                ]
+            },
+            {
+                origin: 'https://ads.example.com',
+                path: '/slot',
+                params: [
+                    { name: 'zone', value: 'footer', title: 'footer', masked: false },
+                    { name: 'id', value: '8', title: '8', masked: false }
+                ]
+            }
         ]);
 
         await rows[1].trigger('click');
         const secondDetails = menu.get('#' + rows[1].attributes('aria-controls'));
-        expect(secondDetails.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
-            'https://tracker.example.net/collect?v=1'
+        expect(formattedUrlBlocks(secondDetails)).toEqual([
+            {
+                origin: 'https://tracker.example.net',
+                path: '/collect',
+                params: [
+                    { name: 'v', value: '1', title: '1', masked: false }
+                ]
+            }
         ]);
     });
 
@@ -392,13 +459,28 @@ describe('Controlbar filters menus', () => {
         const validRow = rows.find((row) => row.text().includes('valid.example'))!;
         await validRow.trigger('click');
         const details = menu.get('#' + validRow.attributes('aria-controls'));
-        expect(details.findAll('.filters-blocked-url').map((item) => item.text()))
-            .toEqual(['https://valid.example/ad.js?x=1&y=2']);
+        expect(formattedUrlBlocks(details)).toEqual([
+            {
+                origin: 'https://valid.example',
+                path: '/ad.js',
+                params: [
+                    { name: 'x', value: '1', title: '1', masked: false },
+                    { name: 'y', value: '2', title: '2', masked: false }
+                ]
+            }
+        ]);
         const relativeRow = rows.find((row) => row.text().includes('/relative/path'))!;
         await relativeRow.trigger('click');
         const relativeDetails = menu.get('#' + relativeRow.attributes('aria-controls'));
-        expect(relativeDetails.findAll('.filters-blocked-url').map((item) => item.text()))
-            .toEqual(['/relative/path?z=3']);
+        expect(formattedUrlBlocks(relativeDetails)).toEqual([
+            {
+                origin: '',
+                path: '/relative/path',
+                params: [
+                    { name: 'z', value: '3', title: '3', masked: false }
+                ]
+            }
+        ]);
     });
 
     it('renders no domain rows when no requests are blocked', async () => {
@@ -428,10 +510,64 @@ describe('Controlbar filters menus', () => {
         await row.trigger('click');
         const details = menu.get('#' + row.attributes('aria-controls'));
         expect(details.attributes('aria-label')).toBe('Blockierte Aufrufe');
-        expect(details.findAll('.filters-blocked-url').map((item) => item.text())).toEqual([
-            'http://tracker.example.net/x',
-            'http://tracker.example.net/y'
+        expect(formattedUrlBlocks(details)).toEqual([
+            { origin: 'http://tracker.example.net', path: '/x', params: [] },
+            { origin: 'http://tracker.example.net', path: '/y', params: [] }
         ]);
+    });
+
+    it('formats nested RUM requests and never exposes masked tokens in the DOM', async () => {
+        const jwt = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJydW0tdGVzdCJ9.c2ln';
+        const longHexToken = '0123456789abcdef0123456789abcdef0123456789abcdef';
+        const longNote = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(4).trim();
+        const ddforward = `/api/v2/rum?ddsource=browser&dd-api-key=${jwt}`;
+        const rumUrl = `https://api.github.com/_private/browser/rum?ddforward=${encodeURIComponent(ddforward)}`
+            + `&dd-api-key=${jwt}&opaque=${longHexToken}`;
+        const longUrl = `https://api.github.com/_private/browser/rum/notes?note=${encodeURIComponent(longNote)}`;
+        await start({
+            filterStats: { trackingsBlockedOnPage: 2, adsBlockedOnPage: 0 },
+            blockedTrackers: [rumUrl, longUrl],
+            blockedAds: []
+        });
+        const trackersEntry = wrapper!.findAll('.controlbar-entry')
+            .find((entry) => entry.text().includes('Trackers'))!;
+        await buttonByLabel(wrapper!, 'Trackers').trigger('click');
+        const menu = trackersEntry.get('.filters-menu');
+        const row = menu.findAll('.filters-domain-row')
+            .find((candidate) => candidate.text().includes('api.github.com'))!;
+        await row.trigger('click');
+        const details = menu.get('#' + row.attributes('aria-controls'));
+
+        const blocks = formattedUrlBlocks(details);
+        expect(blocks[0]).toEqual({
+            origin: 'https://api.github.com',
+            path: '/_private/browser/rum',
+            params: [
+                { name: 'ddforward', value: '/api/v2/rum', title: '/api/v2/rum', masked: false },
+                { name: 'ddsource', value: 'browser', title: 'browser', masked: false },
+                { name: 'dd-api-key', value: '••••', title: '••••', masked: true },
+                { name: 'dd-api-key', value: '••••', title: '••••', masked: true },
+                { name: 'opaque', value: '••••', title: '••••', masked: true }
+            ]
+        });
+        const noteParam = blocks[1].params[0];
+        expect(blocks[1].origin).toBe('https://api.github.com');
+        expect(blocks[1].path).toBe('/_private/browser/rum/notes');
+        expect(noteParam.name).toBe('note');
+        expect(noteParam.masked).toBe(false);
+        expect(noteParam.value.endsWith('…')).toBe(true);
+        expect(noteParam.value.length).toBeLessThanOrEqual(120);
+        expect(noteParam.title).toBe(longNote);
+
+        const html = wrapper!.html();
+        for (const sensitive of [jwt, encodeURIComponent(jwt), longHexToken]) {
+            expect(html).not.toContain(sensitive);
+            expect(details.text()).not.toContain(sensitive);
+        }
+        const attributes = details.findAll('.filters-blocked-url-param-value')
+            .map((node) => node.attributes('title') || '');
+        expect(attributes).toContain('••••');
+        expect(attributes.join(' ')).not.toContain(jwt);
     });
 });
 
