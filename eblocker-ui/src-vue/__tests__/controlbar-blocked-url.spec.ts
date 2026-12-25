@@ -23,7 +23,7 @@ import {
 } from '../controlbar/utils/blockedUrlFormat';
 
 const SYNTHETIC_JWT = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJydW0tZGVtbyJ9.c2ln';
-const LONG_HEX_TOKEN = '0123456789abcdef0123456789abcdef0123456789abcdef';
+const OPAQUE_HEX_FIXTURE = '0123456789abcdef0123456789abcdef0123456789abcdef';
 
 describe('blocked URL formatting', () => {
     it('parses scheme, host, port, decoded path, query params and fragment', () => {
@@ -138,11 +138,11 @@ describe('blocked URL formatting', () => {
     });
 
     it('masks JWT-like values and long opaque tokens even for unknown parameter names', () => {
-        const base64Token = 'AbCdEf0123456789+/AbCdEf0123456789+/AbCdEf==';
-        const base64UrlToken = 'AbCdEf0123456789_-AbCdEf0123456789_-AbCdEf';
+        const opaqueBase64Fixture = 'AbCdEf0123456789+/AbCdEf0123456789+/AbCdEf==';
+        const opaqueBase64UrlFixture = 'AbCdEf0123456789_-AbCdEf0123456789_-AbCdEf';
         const parsed = formatBlockedUrl(
-            `https://example.com/?mystery=${encodeURIComponent(SYNTHETIC_JWT)}&opaque=${LONG_HEX_TOKEN}`
-            + `&b64=${encodeURIComponent(base64Token)}&b64url=${base64UrlToken}&short=0123456789abcdef01234567`
+            `https://example.com/?mystery=${encodeURIComponent(SYNTHETIC_JWT)}&opaque=${OPAQUE_HEX_FIXTURE}`
+            + `&b64=${encodeURIComponent(opaqueBase64Fixture)}&b64url=${opaqueBase64UrlFixture}&short=0123456789abcdef01234567`
         );
         expect(parsed.query[0]).toMatchObject({ name: 'mystery', value: MASKED_VALUE, masked: true });
         expect(parsed.query[1]).toMatchObject({ name: 'opaque', value: MASKED_VALUE, masked: true });
@@ -153,7 +153,7 @@ describe('blocked URL formatting', () => {
             value: '0123456789abcdef01234567',
             masked: false
         });
-        for (const token of [SYNTHETIC_JWT, LONG_HEX_TOKEN, base64Token, base64UrlToken]) {
+        for (const token of [SYNTHETIC_JWT, OPAQUE_HEX_FIXTURE, opaqueBase64Fixture, opaqueBase64UrlFixture]) {
             expect(JSON.stringify(parsed)).not.toContain(token);
         }
     });
@@ -171,9 +171,9 @@ describe('blocked URL formatting', () => {
     });
 
     it('masks tokens in path segments and masks credentials in the origin', () => {
-        const pathParsed = formatBlockedUrl(`https://example.com/rum/${LONG_HEX_TOKEN}/pixel.gif?ok=1`);
+        const pathParsed = formatBlockedUrl(`https://example.com/rum/${OPAQUE_HEX_FIXTURE}/pixel.gif?ok=1`);
         expect(pathParsed.path).toBe('/rum/••••/pixel.gif');
-        expect(JSON.stringify(pathParsed)).not.toContain(LONG_HEX_TOKEN);
+        expect(JSON.stringify(pathParsed)).not.toContain(OPAQUE_HEX_FIXTURE);
 
         const withCredentials = formatBlockedUrl(`https://user:pass@example.com/private?token=${SYNTHETIC_JWT}`);
         expect(withCredentials.origin).toBe('https://••••@example.com');
