@@ -612,18 +612,112 @@ body {
 }
 
 .filters-blocked-url {
-    padding: 3px 6px 3px 8px;
+    padding: 4px 6px 4px 8px;
     border-left: 2px solid var(--eb-border-strong, rgba(31, 35, 40, 0.34));
     color: var(--eb-text-secondary, #57606a);
-    font-size: 12px;
-    line-height: 1.35;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 11px;
+    line-height: 1.4;
     overflow-wrap: anywhere;
     word-break: break-word;
     white-space: normal;
 }
 
-.filters-blocked-url + .filters-blocked-url {
+.filters-blocked-url-origin {
+    color: var(--eb-text-secondary, #57606a);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.filters-blocked-url-path {
+    margin-top: 1px;
+    color: var(--eb-text-primary, #1f2328);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.filters-blocked-url-params {
+    margin: 3px 0 0 0;
+    padding: 0 0 0 8px;
+    list-style: none;
+}
+
+.filters-blocked-url-param {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.filters-blocked-url-param + .filters-blocked-url-param {
+    margin-top: 2px;
+}
+
+.filters-blocked-url-param-line {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.filters-blocked-url-param-name {
+    color: var(--eb-text-secondary, #57606a);
+    font-weight: 600;
+}
+
+.filters-blocked-url-param-sep {
+    margin: 0 3px;
+    color: var(--eb-text-secondary, #57606a);
+    opacity: 0.7;
+}
+
+.filters-blocked-url-param-value {
+    color: var(--eb-text-secondary, #57606a);
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.filters-blocked-url-param-value.is-masked {
+    display: inline-block;
+    padding: 0 3px;
+    border-radius: 2px;
+    background-color: var(--eb-bg-subtle, #f2f4f8);
+    letter-spacing: 0.08em;
+    font-weight: 600;
+}
+
+.filters-blocked-url-param-origin {
+    font-weight: 600;
+}
+
+.filters-blocked-url-param-path {
+    color: var(--eb-text-primary, #1f2328);
+    font-weight: 700;
+}
+
+.filters-blocked-url-params .filters-blocked-url-params {
+    margin-top: 2px;
+    padding-left: 8px;
+    border-left: 1px dotted var(--eb-border, rgba(31, 35, 40, 0.15));
+}
+
+.filters-blocked-url-fragment {
     margin-top: 3px;
+    color: var(--eb-text-secondary, #57606a);
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.filters-blocked-url-fragment-label {
+    margin-right: 2px;
+    opacity: 0.7;
+}
+
+.filters-blocked-url-fragment-text {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.filters-blocked-url + .filters-blocked-url {
+    margin-top: 5px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -25,6 +25,8 @@ import type {
     FilterBlockedDomain,
     FilterConfig
 } from '../types';
+import { formatBlockedUrl, type BlockedUrlStructure } from '../utils/blockedUrlFormat';
+import BlockedUrlParams from './BlockedUrlParams.vue';
 import ControlbarButton from './ControlbarButton.vue';
 
 const props = defineProps<{ kind: 'trackers' | 'ads' }>();
@@ -142,6 +144,18 @@ function domainDetailsId(index: number): string {
 
 function domainUrls(domain: FilterBlockedDomain): string[] {
     return Array.isArray(domain.urls) ? domain.urls : [];
+}
+
+const formattedBlockedUrls = computed(() => {
+    const formatted = new Map<FilterBlockedDomain, BlockedUrlStructure[]>();
+    sortedBlockedList.value.forEach((domain) => {
+        formatted.set(domain, domainUrls(domain).map((url) => formatBlockedUrl(url)));
+    });
+    return formatted;
+});
+
+function formattedUrls(domain: FilterBlockedDomain): BlockedUrlStructure[] {
+    return formattedBlockedUrls.value.get(domain) ?? [];
 }
 
 function domainToggleTitle(domain: FilterBlockedDomain): string {
@@ -424,11 +438,36 @@ defineExpose({
                             >
                                 <ul class="filters-blocked-url-list">
                                     <li
-                                        v-for="(blockedUrl, urlIndex) in domainUrls(domain)"
+                                        v-for="(blockedUrl, urlIndex) in formattedUrls(domain)"
                                         :key="urlIndex"
                                         class="filters-blocked-url"
-                                        :title="blockedUrl"
-                                    >{{ blockedUrl }}</li>
+                                    >
+                                        <div
+                                            v-if="blockedUrl.origin"
+                                            class="filters-blocked-url-origin"
+                                            :title="blockedUrl.origin"
+                                        >{{ blockedUrl.origin }}</div>
+                                        <div
+                                            v-if="blockedUrl.path"
+                                            class="filters-blocked-url-path"
+                                            :title="blockedUrl.fullPath"
+                                        >{{ blockedUrl.path }}</div>
+                                        <BlockedUrlParams v-if="blockedUrl.query.length" :params="blockedUrl.query" />
+                                        <template v-if="blockedUrl.fragment">
+                                            <div class="filters-blocked-url-fragment">
+                                                <span class="filters-blocked-url-fragment-label">#</span>
+                                                <span
+                                                    v-if="blockedUrl.fragment.text"
+                                                    class="filters-blocked-url-fragment-text"
+                                                    :title="blockedUrl.fragment.fullText"
+                                                >{{ blockedUrl.fragment.text }}</span>
+                                            </div>
+                                            <BlockedUrlParams
+                                                v-if="blockedUrl.fragment.params.length"
+                                                :params="blockedUrl.fragment.params"
+                                            />
+                                        </template>
+                                    </li>
                                 </ul>
                             </div>
                         </div>
