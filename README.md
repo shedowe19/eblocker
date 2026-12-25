@@ -51,7 +51,7 @@ packages, build/bootstrap tooling) lives in the
 | [`eblocker-icapserver`](eblocker-icapserver/pom.xml) | Main backend: HTTP(S) UI/API on ports 3000/3443, ICAP server on 1344, domain-blocking service on 7777, network integration, Redis persistence, registration/updates/backup. See [`eblocker-icapserver/readme.md`](eblocker-icapserver/readme.md). |
 | [`eblocker-certificate-validator`](eblocker-certificate-validator/pom.xml) | External Squid TLS certificate validator (port 7443) with certificate pinning, OCSP and CRL caches. |
 | [`eblocker-baseconfig`](eblocker-baseconfig/pom.xml) | Debian base configuration package: eBlocker Tor instance, DHCP hooks, Squid error pages, sysctl/network helpers. |
-| [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
+| [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). The Controlbar Tracker/Ads menus expand each domain to show the exact blocked request URLs (accessible buttons, keyboard, dark/light; PR #48, UI-only). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
 
 ## Documentation
 

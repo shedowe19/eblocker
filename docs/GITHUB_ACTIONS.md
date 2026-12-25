@@ -1,9 +1,10 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-25 (updated: 4.6.6 release preparation; 4.6.5 release
-published via Actions artifacts and historical; 4.6.4 release and earlier
-historical too; post-release dependency, legacy, hardening, Squid/IPv6,
-QUIC/WebSocket-handshake and archive merges on `main`). The eBlocker monorepo
+Date: 2026-12-25 (updated: 4.6.7 release preparation; 4.6.6 and 4.6.5
+releases published via Actions artifacts and historical; 4.6.4 release and
+earlier historical too; post-release dependency, legacy, hardening,
+Squid/IPv6, QUIC/WebSocket-handshake, download-protection and archive merges
+on `main`). The eBlocker monorepo
 is hosted as a public GitHub repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
@@ -26,7 +27,7 @@ are built from source first:
 | `org.eblocker:netty-icap:2.1.5` | `subprojects/netty-icap` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-crypto:2.9.8` | `subprojects/eblocker-crypto` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
-| App packages (`4.6.6.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
+| App packages (`4.6.7.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
 | `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` (CI: native `amd64` on `ubuntu-latest`, native `arm64` on `ubuntu-24.04-arm`) |
 | `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` (local QEMU fallback; CI no longer uses it) |
@@ -36,14 +37,14 @@ Notes:
 * The old `.mvn/maven.config` files that pointed to excluded `settings.xml`
   files were removed from the subprojects. Maven settings are optional
   (`EBLOCKER_MAVEN_SETTINGS`, gitignored local `settings.xml`, or none).
-* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.6`
+* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.7`
   (built from this repository) instead of the historical `3.1.0` artifact.
   The lists sources were adapted for the current dependencies (JAXB
   dependencies, SLF4J 2 / Log4j 2.26.1, `commons-lang3`, public
   `HostnameFilter`/`HashingFilter` constructors) and write atomic temp files
   next to their target to avoid cross-device rename failures.
 * `workflows/eblocker/build-eblocker-packages.sh` runs the root `install`
-  phase, so `eblocker-icapserver:4.6.6` is available to the lists builder.
+  phase, so `eblocker-icapserver:4.6.7` is available to the lists builder.
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
@@ -59,7 +60,7 @@ Notes:
   `workflows/eblocker/build-external-arm64.sh` remains available for local
   QEMU-based arm64 builds on hosts without an arm64 machine.
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
-  manual/local list builds but requires the current `eblocker-icapserver:4.6.6`
+  manual/local list builds but requires the current `eblocker-icapserver:4.6.7`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
   `mvn -DskipTests -pl eblocker-icapserver -am install` first).
 
@@ -97,9 +98,9 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages (the
-4.6.6 preparation set; the 4.6.5 release set was published as release
-`v4.6.5`, the 4.6.4 set as `v4.6.4`, the 4.6.3 set as `v4.6.3`, each with
-42 assets = 41 `.deb` + `SHA256SUMS`):
+4.6.7 preparation set; the 4.6.6 release set was published as release
+`v4.6.6`, the 4.6.5 set as `v4.6.5`, the 4.6.4 set as `v4.6.4`, the 4.6.3
+set as `v4.6.3`, each with 42 assets = 41 `.deb` + `SHA256SUMS`):
 
 * `eblocker-baseconfig_<version>_all.deb`
 * `eblocker-certificate-validator_<version>_all.deb`
@@ -236,7 +237,48 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### 4.6.6 release preparation (current; no workflow, package or release run)
+#### 4.6.7 release preparation (current; no workflow, package or release run)
+
+The `release/4.6.7` preparation (base `main` `212e721c` = Merge PR #48;
+contains PR #47) contains PR #47 (`72599a33`, `01f01956`): download protection now gates
+responses through Squid RESPMOD even without a `Content-Type` header, with
+`text/plain`, `Content-Disposition: attachment` and dangerous/archive/
+document URL suffixes (`squid.static` ACLs `missing_content_type`,
+`content_disposition_attachment`, `download_extension` and
+`download_response`; dynamic `adaptation_access ... allow download_response`
+only while download protection is `STANDARD`/`STRICT`; `OFF` stays
+HTML-only; `text/plain` and download content-type aliases in Squid
+mimetypes; mode changes rewrite `squid.conf` and reload Squid).
+`eblocker-quic-proxy` matches the candidate set over QUIC/HTTP3
+(missing/empty `Content-Type`, `text/plain`, download/archive/document/
+dangerous MIME types, `Content-Disposition: attachment`, dangerous/archive/
+document URL suffixes; bounded by `-max-icap-body`, large media streaming,
+ICAP errors fail closed, tunnel/CONNECT paths unchanged). EICAR test files
+including real `secure.eicar.org/eicar.com`, archives and documents are
+inspected. It bumps the project version to `4.6.7` (`4.6.7.<timestamp>` app
+packages, `eblocker-lists` dependency `eblocker-icapserver:4.6.7`), keeps
+Squid/-common `7.8-1+eblocker4`, CoreDNS `0.9-9` (no CoreDNS change; the
+release workflow reads it from the Debian changelog), network-tools `2.4.5`
+and the 29 backports unchanged, and updates DE/EN release notes/splash/
+message center to link `v4.6.7` (Full-Changelog `v4.6.6...v4.6.7`) with the
+download-protection fix and PR #48 (accessible Controlbar Tracker/Ads
+domain rows expanding to exact blocked request URLs, keyboard, dark/light;
+UI-only, no backend change) and no further changes; all
+4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. CI/local fixtures and VM/RPi
+defaults use `4.6.7`/`7.8-1+eblocker4`/`0.9-9`; `verify-release-assets.sh`
+still enforces the CoreDNS changelog version and the 41-package asset set.
+That prep step did not run a workflow, tag/release, package build, APT
+sync or change VM106/Pi. Open follow-ups remain: RPi standard-kernel/
+base-OS updates manual, real global IPv6 E2E and Windows PC testing
+external/manual, Dependabot alert #71 rescan pending (`main` already pins
+go-redis 9.7.3), Squid template expansion stays in `icapserver`/
+`squid_reconfigure`, hardware boot of a new RPi image is deferred (B8), and
+QUIC tunnel payload/WebTransport limits remain documented limits. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.7/prep/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md`.
+
+#### 4.6.6 release preparation and final release (historical; published)
 
 The `release/4.6.6` preparation (base `main` `3ad9284e` = Merge PR #46)
 contains PR #46 (`6bb07287`, `73cf2044`): WebSocket/WebTransport handshakes
@@ -265,6 +307,18 @@ Windows PC testing external/manual, Dependabot alert #71 rescan pending
 `icapserver`/`squid_reconfigure`, and hardware boot of a new RPi image is
 deferred (B8). Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.6/prep/REPORT.md`.
+
+**Final release followed:** tag `v4.6.6` (annotated tag object
+`7c60b09aa65bc493c5da241c2e7576794a621406`) on merge
+`d23a77b721b39b45499a2e71215e90e8dc720573`; GitHub Release ID `496713417`,
+42 assets = 41 `.deb` + `SHA256SUMS` (`391c960b…`), Release packages run
+`51684008394` `success`; app/UI/baseconfig/certificate-validator
+`4.6.6.20261224231230`, lists `3.1.0~daily+20261224231603`, CoreDNS
+`0.9-9`, Squid/-common `7.8-1+eblocker4`, network-tools `2.4.5`, 29
+backports; APT sync 502 checks (41/41 byte-identical); PR #46 was verified
+by JUnit 5/Go tests and a temporary VM106 live swap with baseline restored.
+No 4.6.6 images were built. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.6/{prep,release-apt,quic-ws-fix}/REPORT.md`.
 
 #### 4.6.5 release preparation and final release (historical; published)
 
@@ -819,12 +873,12 @@ ARCH=arm64 EBLOCKER_EXTERNAL_PACKAGES=coredns \
 ### Triggering a release manually
 
 ```bash
-# version tag -> builds everything and creates release v4.6.6
-git tag v4.6.6
-git push origin v4.6.6
+# version tag -> builds everything and creates release v4.6.7
+git tag v4.6.7
+git push origin v4.6.7
 
 # or from GitHub CLI: build all packages and publish under a chosen tag
-gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.6
+gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.7
 
 # dry run: build all packages, transfer them via Actions artifacts and verify
 # them, publish no release and create no tag
@@ -840,7 +894,7 @@ and creates no release and no tag (no staging draft/tag is involved anymore).
 It does not create or update a target release; the workflow artifacts expire
 after 7 days.
 
-Release packages use the Maven build timestamp (`4.6.6.<UTC timestamp>`) and
+Release packages use the Maven build timestamp (`4.6.7.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
 an existing release tag it deletes the old `*.deb`/`SHA256SUMS` assets from that
 release and uploads the complete new 41-package release set for both

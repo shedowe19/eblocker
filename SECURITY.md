@@ -3,7 +3,7 @@
 ## Supported versions
 
 The current release line in this repository is **4.6.x** (POM version
-`4.6.6`; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
+`4.6.7`; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
 modernized Vue 3/Jetty 12 codebase).
 
 | Version | Supported |

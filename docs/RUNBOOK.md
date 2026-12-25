@@ -509,6 +509,24 @@ trusted support channels.
   fail-closed policy replacement). Normal client/peer tunnel closes and
   deadlines are not errors and are not logged as `failed`; check
   `journalctl -u eblocker-quic-proxy` for genuine tunnel failures.
+* Download protection RESPMOD gate (4.6.7): with Download Protection
+  `STANDARD`/`STRICT`, `/etc/squid/squid.conf` must contain
+  `adaptation_access eblocker_respmod allow download_response` and
+  `/etc/squid/mimetypes` must include `text/html`, `text/xhtml`, `text/plain`
+  and the download/document types. `/opt/eblocker-icap/conf/squid.static`
+  supplies the static `missing_content_type` (`^$`),
+  `content_disposition_attachment`, `download_extension` and combined
+  `download_response` ACLs. Mode changes rewrite `/etc/squid/mimetypes` and
+  `squid.conf` and reload Squid; `OFF` removes the dynamic `download_response`
+  rule and leaves the HTML-only gate. If downloads without `Content-Type`,
+  `text/plain`, attachments or dangerous/archive/document URL suffixes are
+  not inspected, verify the separately installed `squid.static` (not only the
+  copy inside the JAR), run `squid -k parse`, and restart `icapserver`/reload
+  Squid. QUIC/HTTP3 applies the same candidate set via RESPMOD bounded by
+  `-max-icap-body`, streams large media, and fails closed with `502` on ICAP
+  errors; tunnels/CONNECT are unchanged. Check `journalctl -u
+  eblocker-quic-proxy` and test with a harmless download plus the EICAR test
+  file.
 * Domain ACL helper: `/opt/eblocker-icap/bin/squid-helper-connection`
   (Perl) connects to `127.0.0.1:7777`; if port 7777 is down, Squid domain
   blocking fails (BH responses) — check `DomainBlockingNetworkService`

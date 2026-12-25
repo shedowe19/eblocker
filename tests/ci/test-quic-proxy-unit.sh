@@ -129,7 +129,7 @@ for script in "$VM_SCRIPT" "$RPI_SCRIPT"; do
 done
 pass "verify/release workflows and VM/RPi build scripts cover the QUIC path unit and conditions"
 
-# --- QUIC proxy 4.6.6 tunnel/ECH/0-RTT/RESPMOD dependency and documentation contract
+# --- QUIC proxy 4.6.7 download-gating/RESPMOD/ECH/0-RTT dependency and documentation contract
 GO_MOD="$REPO_ROOT/eblocker-quic-proxy/go.mod"
 QUIC_README="$REPO_ROOT/eblocker-quic-proxy/README.md"
 [[ -f "$GO_MOD" ]] || fail "missing QUIC proxy go.mod: $GO_MOD"
@@ -150,7 +150,11 @@ for marker in \
     '-max-tunnel-streams' \
     '-max-tunnel-datagram-size' \
     'exakt der gesendeten Handshake-Antwort' \
-    'Policy-Ersatzantwort'; do
+    'Policy-Ersatzantwort' \
+    'fehlendem/leerem' \
+    'Content-Disposition: attachment' \
+    '-max-icap-body' \
+    'fail closed'; do
     grep -Fqi -- "$marker" "$QUIC_README" || \
         fail "QUIC proxy README does not document $marker"
 done

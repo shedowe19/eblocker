@@ -16,15 +16,24 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.6
-  release-preparation entry (PR #46: WebSocket/WebTransport handshake through
-  the real eBlocker ICAP fixed in `eblocker-icapserver` and
-  `eblocker-quic-proxy`; unchanged empty CONNECT/HTTP-200 handshakes return
-  204 No Content instead of 200 + `Content-Length: 0`; equivalent ICAP 200
-  accepted as unchanged while every deviation stays a fail-closed policy
-  replacement; normal tunnel closes/deadlines no longer logged as errors;
-  JUnit 5/Go/VM106 live verification; no further changes), the historical
-  4.6.5 release entry (tag `v4.6.5`/GitHub Release `496638353`, 42 assets,
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.7
+  release-preparation entry (PR #47: download protection gate through Squid
+  RESPMOD for responses without Content-Type, `text/plain`,
+  Content-Disposition attachments and dangerous/archive/document URL
+  suffixes, dynamic gate only for `STANDARD`/`STRICT`/`OFF` HTML-only,
+  Squid mimetypes aliases and `squid.conf` rewrite on mode changes; QUIC/HTTP3
+  RESPMOD parity with `-max-icap-body`, media streaming, fail-closed errors
+  and unchanged tunnels; EICAR/archive/document inspection; PR #48
+  Controlbar Tracker/Ads domain rows expand to exact blocked request URLs
+  with keyboard support and dark/light styling, UI-only with no backend
+  change; Go 73 top-level tests, Maven 2963+86, UI 586/586, VM106 live
+  verification; no further changes), the
+  historical 4.6.6 release entry (tag `v4.6.6`/GitHub Release `496713417`, 42
+  assets, app `4.6.6.20261224231230`, lists `3.1.0~daily+20261224231603`,
+  Squid `7.8-1+eblocker4`, CoreDNS `0.9-9`, APT sync/verification; PR #46
+  WebSocket/WebTransport handshake through real eBlocker ICAP fixed in
+  `eblocker-icapserver` and `eblocker-quic-proxy`), the historical 4.6.5
+  release entry (tag `v4.6.5`/GitHub Release `496638353`, 42 assets,
   app `4.6.5.20261224213254`, lists `3.1.0~daily+20261224213613`, Squid
   `7.8-1+eblocker4`, CoreDNS `0.9-9`, APT sync/verification, VM/RPi live
   verification; Squid first-boot timeout hardening, IPv6 NDP/ICAP session
