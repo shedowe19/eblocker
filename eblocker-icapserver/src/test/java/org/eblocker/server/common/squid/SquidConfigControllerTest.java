@@ -287,6 +287,9 @@ public class SquidConfigControllerTest {
         Assertions.assertFalse(defaultMimeTypes.contains("text/plain"));
         String defaultConfig = Files.readString(Paths.get(outputConfigFile));
         Assertions.assertFalse(defaultConfig.contains("allow download_response"));
+        Assertions.assertFalse(defaultConfig.contains("allow !has_content_type"));
+        Assertions.assertFalse(defaultConfig.contains("rep_mime_type \"^$\""),
+                "quoted ^$ would be treated by Squid as a file path");
 
         Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
                 .thenReturn(HttpsShieldDownloadProtectionMode.STANDARD);
@@ -306,6 +309,8 @@ public class SquidConfigControllerTest {
         String withGate = Files.readString(Paths.get(outputConfigFile));
         Assertions.assertTrue(withGate.contains("\nadaptation_access eblocker_respmod allow download_response\n"),
                 "dynamic download gate allow rule missing while download protection is active");
+        Assertions.assertFalse(withGate.contains("rep_mime_type \"^$\""));
+        Assertions.assertFalse(withGate.contains("allow !has_content_type"));
         verify(reloadingService, times(2)).tellSquidToReloadConfig();
 
         Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
@@ -316,6 +321,8 @@ public class SquidConfigControllerTest {
         String configWithoutGate = Files.readString(Paths.get(outputConfigFile));
         Assertions.assertFalse(configWithoutGate.contains("allow download_response"),
                 "download gate allow rule must be removed in OFF mode");
+        Assertions.assertFalse(configWithoutGate.contains("allow !has_content_type"));
+        Assertions.assertFalse(configWithoutGate.contains("rep_mime_type \"^$\""));
         verify(reloadingService, times(3)).tellSquidToReloadConfig();
     }
 
@@ -340,6 +347,41 @@ public class SquidConfigControllerTest {
         Assertions.assertTrue(stillConfigured.contains("\nadaptation_access eblocker_respmod allow download_response\n"));
         // STANDARD/STRICT share the same gate: switching between them must not reload.
         verify(reloadingService, times(1)).tellSquidToReloadConfig();
+    }
+
+    @Test
+    public void downloadGateTogglesForStandardAndStrictAndStaysOffInOffMode() throws IOException {
+        Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.OFF);
+        createController(false);
+        Assertions.assertNotNull(sslStateListener);
+        sslStateListener.onInit(true);
+
+        String offConfig = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(offConfig.contains("allow download_response"), "OFF must not enable the download gate");
+        Assertions.assertFalse(offConfig.contains("allow !has_content_type"));
+        Assertions.assertFalse(offConfig.contains("rep_mime_type \"^$\""));
+
+        for (HttpsShieldDownloadProtectionMode mode : List.of(
+                HttpsShieldDownloadProtectionMode.STANDARD, HttpsShieldDownloadProtectionMode.STRICT)) {
+            Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode()).thenReturn(mode);
+            controller.updateMimeTypes();
+            String enabledConfig = Files.readString(Paths.get(outputConfigFile));
+            Assertions.assertTrue(enabledConfig.contains("\nadaptation_access eblocker_respmod allow download_response\n"),
+                    mode + " must enable the download gate");
+            Assertions.assertFalse(enabledConfig.contains("rep_mime_type \"^$\""),
+                    "Squid would treat quoted ^$ as a file path");
+            Assertions.assertFalse(enabledConfig.contains("allow !has_content_type"));
+        }
+
+        Mockito.when(featureServiceSubscriber.getHttpsShieldDownloadProtectionMode())
+                .thenReturn(HttpsShieldDownloadProtectionMode.OFF);
+        controller.updateMimeTypes();
+        String offAgain = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(offAgain.contains("allow download_response"),
+                "switching back to OFF must remove the download gate");
+        Assertions.assertFalse(offAgain.contains("allow !has_content_type"));
+        Assertions.assertFalse(offAgain.contains("rep_mime_type \"^$\""));
     }
 
     @Test
