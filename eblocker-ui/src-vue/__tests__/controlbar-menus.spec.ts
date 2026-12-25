@@ -518,11 +518,11 @@ describe('Controlbar filters menus', () => {
 
     it('formats nested RUM requests and never exposes masked tokens in the DOM', async () => {
         const jwt = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJydW0tdGVzdCJ9.c2ln';
-        const longHexToken = '0123456789abcdef0123456789abcdef0123456789abcdef';
+        const longHexFixture = '0123456789abcdef0123456789abcdef0123456789abcdef';
         const longNote = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(4).trim();
         const ddforward = `/api/v2/rum?ddsource=browser&dd-api-key=${jwt}`;
         const rumUrl = `https://api.github.com/_private/browser/rum?ddforward=${encodeURIComponent(ddforward)}`
-            + `&dd-api-key=${jwt}&opaque=${longHexToken}`;
+            + `&dd-api-key=${jwt}&opaque=${longHexFixture}`;
         const longUrl = `https://api.github.com/_private/browser/rum/notes?note=${encodeURIComponent(longNote)}`;
         await start({
             filterStats: { trackingsBlockedOnPage: 2, adsBlockedOnPage: 0 },
@@ -560,7 +560,7 @@ describe('Controlbar filters menus', () => {
         expect(noteParam.title).toBe(longNote);
 
         const html = wrapper!.html();
-        for (const sensitive of [jwt, encodeURIComponent(jwt), longHexToken]) {
+        for (const sensitive of [jwt, encodeURIComponent(jwt), longHexFixture]) {
             expect(html).not.toContain(sensitive);
             expect(details.text()).not.toContain(sensitive);
         }
