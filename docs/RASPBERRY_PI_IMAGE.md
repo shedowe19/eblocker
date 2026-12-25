@@ -6,42 +6,69 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.7 preparation (current, package/image not built by prep):** the build
+**4.6.8 preparation (current, package/image not built by prep):** the build
 script defaults to `eblocker-coredns 0.9-9` (unchanged; go-redis 9.6.3;
-CoreDNS 1.15.0 / Go 1.27.5) and `eblocker-squid`/`eblocker-squid-common
-7.8-1+eblocker4` (unchanged) and includes the exact arm64/all Debian Bookworm
-backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.6p2 only in
-root-SSH mode) in its temporary local repository and final verification.
-Project version is `4.6.7`; PR #47 (`72599a33`, `01f01956`) makes download
-protection reach ICAP RESPMOD through Squid for responses without
-`Content-Type`, `text/plain`, `Content-Disposition: attachment` and
-dangerous/archive/document URL suffixes (static ACLs `missing_content_type`,
-`content_disposition_attachment`, `download_extension`, `download_response`;
-dynamic gate only in `STANDARD`/`STRICT`, `OFF` HTML-only; `text/plain` and
-download content-type aliases in Squid mimetypes; `squid.conf` rewritten on
-mode changes) and gives `eblocker-quic-proxy` QUIC/HTTP3 RESPMOD parity
-(missing/empty Content-Type, `text/plain`, download/archive/document/
-dangerous MIME types, Content-Disposition attachment, dangerous/archive/
-document URL suffixes; `-max-icap-body` limit, media streaming, ICAP errors
-fail closed, tunnel/CONNECT paths unchanged). EICAR test files including
-real `secure.eicar.org/eicar.com`, archives and documents are inspected.
-PR #48 adds accessible Controlbar Tracker/Ads domain rows showing the exact
-blocked request URLs per domain (keyboard Enter/Space, long-URL wrapping,
-dark/light styling; UI-only, no backend change). All
-4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No
-package or 4.6.7 image, APT publication, push/tag/release or Pi/VM106
+CoreDNS 1.15.0 / Go 1.27.5), `eblocker-squid`/`eblocker-squid-common
+7.8-1+eblocker4` (unchanged), `eblocker-network-tools 2.4.5` and includes
+the exact arm64/all Debian Bookworm backport packages (Unbound 1.26.3, Tor
+0.4.9.18, OpenSSH 10.6p2 only in root-SSH mode) in its temporary local
+repository and final verification. Project version is `4.6.8`; PR #49
+(`9f06212c`; commits `eeaff768`, `f9c39dcb`, `d0cbb250`) makes the
+Controlbar render blocked requests readable, decoded and structured
+(`blockedUrlFormat.ts`, `BlockedUrlParams.vue`: origin/path prominent,
+parameter rows and fragments separate, URL decoding per component/parameter,
+nested URL-encoded values such as `ddforward` up to two levels, values over
+120 characters shortened with full masked title) and masks sensitive
+parameter names, JWT-like values, long hex/Base64 tokens, path tokens,
+credentials and fragments as `••••` before rendering so raw tokens never
+reach DOM/title/aria (UI-only, no backend change, no new i18n keys; UI 597
+tests in 47 files, typecheck, five SPAs, browser evidence Light/EN, Dark/DE,
+Ads, no token leak, 0 errors). PR #50 (`631fb156`; commit `db53299c`) fixes
+the Squid `missing_content_type` ACL: quoted `rep_mime_type "^$"` was
+interpreted by Squid 7.8 as a file path/empty ACL, so responses without
+`Content-Type` bypassed the download gate on the Squid RESPMOD fallback; the
+unquoted `rep_mime_type ^$` now matches missing/empty `Content-Type`,
+`download_response any-of`/dynamic allow stay unchanged (`STANDARD`/`STRICT`
+only, `OFF` HTML-only; JUnit `SquidStaticConfigTest`/
+`SquidConfigControllerTest`, Maven 2964 icapserver tests (7 skipped) + 86
+certvalidator, VM106 live before/after 32/32 checks: `/no-ct/eicar`,
+`/no-ct/eicar.bin`, `/no-ct/eicar.com`, `text/plain`, octet-stream,
+attachment, `.com`, EICAR ZIP and `secure.eicar.org/eicar.com` blocked,
+harmless downloads/8 MiB+ video unchanged, baseline restored). All
+4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No
+package or 4.6.8 image, APT publication, push/tag/release or Pi/VM106
 change was performed by this prep step; the release build runs via GitHub
-Actions and the image is built separately afterwards. Open follow-ups are
-unchanged: RPi standard-kernel/base-OS `dist-upgrade` remains manual
-(`6.12.25` standard kernel kept); real global IPv6 E2E and Windows PC
+Actions and 4.6.8 images are built separately afterwards (first new VM/RPi
+images since 4.6.4; 4.6.5–4.6.7 had no own images; retention keeps 4.6.8
+new + 4.6.4/4.6.3/4.6.2/4.6.0 plus existing RPi 4.5.2/4.2.0). Open
+follow-ups are unchanged: RPi standard-kernel/base-OS `dist-upgrade` remains
+manual (`6.12.25` standard kernel kept); real global IPv6 E2E and Windows PC
 privacy-address testing remain external/manual; Dependabot rescan of alert
 #71 pending (`main` already pins go-redis 9.7.3); Squid template expansion
 stays in `icapserver`/`squid_reconfigure`; hardware boot of a new RPi image
 is deferred (B8); QUIC tunnel payload/WebTransport limits remain documented
 limits. Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.7/prep/REPORT.md`,
-`/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md` and
-`/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md`.
+`/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.8/controlbar-url-display/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.8/squid-missing-ct/REPORT.md`.
+
+**4.6.7 final release (historical; packages released, no 4.6.7 image built):**
+the build script defaulted to `eblocker-coredns 0.9-9` and
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`; project version was
+`4.6.7` with PR #47 (`72599a33`, `01f01956`, download protection gate
+through Squid RESPMOD and QUIC/HTTP3 parity; `squid.static`
+`missing_content_type` was quoted `"^$"` in 4.6.7, fixed to unquoted `^$` in
+4.6.8 PR #50) and PR #48 (`212e721c`; `440f9d2d`, `bf1dedcf`, Controlbar
+blocked-request details) and 4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents.
+The release followed as tag `v4.6.7` (annotated tag object `64644975…` on
+merge `cc1e60f3`, GitHub Release `496773484`, 42 assets; app
+`4.6.7.20261225003923`, lists `3.1.0~daily+20261225004323`, Squid/-common
+`7.8-1+eblocker4`, CoreDNS `0.9-9`, network-tools `2.4.5`, 29 backports;
+APT sync 502 checks, 41/41 byte-identical; `SHA256SUMS` `9ab47e57…`). VM106
+final passed 42/43 (the single FAIL was the quoted `missing_content_type`
+ACL, fixed by PR #50 in 4.6.8); Pi 4 live update passed **289/289** + E2E
+20/1/0, while no 4.6.7 RPi image was built. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.7/{prep,release-apt,vm106-final,rpi-final,download-gating,controlbar-details}/REPORT.md`.
 
 **4.6.6 final release (historical; packages released, no 4.6.6 image built):**
 the build script defaulted to `eblocker-coredns 0.9-9` and
@@ -483,14 +510,14 @@ removes SSH and locks the root account. If `EBLOCKER_RPI_ROOT_PASSWORD` is set
 generated on each Pi's first boot (see section 5). The image also maps a USB
 Ethernet adapter to `eth0` at boot.
 
-New images built from this branch (4.6.3, 4.6.4 and later 4.6.5/4.6.6/4.6.7
-builds) install and enable the first-boot root auto-expand script/unit
-described in
+New images built from this branch (4.6.3, 4.6.4 and later 4.6.8 builds; no
+4.6.5, 4.6.6 or 4.6.7 images were built) install and enable the first-boot
+root auto-expand script/unit described in
 [Root partition auto-expand on first boot](#root-partition-auto-expand-on-first-boot-new-images).
 The 4.6.4 product image contains it (script/unit byte-identical to repo,
 marker absent, loop test PASS); the existing `4.6.2` product image and older
-images were built before that change and do not contain it. Future 4.6.5,
-4.6.6 and 4.6.7 images built from this branch will include it as well.
+images were built before that change and do not contain it. Future 4.6.8
+images built from this branch will include it as well.
 
 ## 2. ARM64 package prerequisites
 
@@ -507,8 +534,10 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.8-1+eblocker4` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.6.7.<14-digit timestamp>` for new builds; the latest built/published image
-is `4.6.4.20261224160745`; no 4.6.5, 4.6.6 or 4.6.7 image has been built yet;
+(`4.6.8.<14-digit timestamp>` for new builds; the latest built/published image
+is `4.6.4.20261224160745`; no 4.6.5, 4.6.6 or 4.6.7 image has been built; 4.6.8
+is the first release since 4.6.4 to build new VM/RPi images with retention
+keeping 4.6.8 new + 4.6.4/4.6.3/4.6.2/4.6.0 plus existing RPi 4.5.2/4.2.0;
 retained previous product images are
 `4.6.3.20261224050112`, `4.6.2.20261223222240`, `4.6.0.20261223171545`,
 `4.5.2.20261223155000` and `4.2.0.20261221103325`; earlier
@@ -519,8 +548,8 @@ builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the script
 selects the newest coherent set and fails if the four versions differ; set
 `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the latest
-published image build `4.6.4.20261224160745`; the 4.6.6 package release
-baseline is `4.6.6.20261224231230`, and no 4.6.5/4.6.6/4.6.7 image was built
+published image build `4.6.4.20261224160745`; the 4.6.7 package release
+baseline is `4.6.7.20261225003923`, and no 4.6.5/4.6.6/4.6.7 image was built
 by prep).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
@@ -1081,9 +1110,9 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 ## Root partition auto-expand on first boot (new images)
 
-**Scope:** this applies to eBlockerOS 4.6.3, 4.6.4 and later 4.6.5/4.6.6/4.6.7
-images built with `tools/rpi/build-rpi-image.sh` (merged from
-`feat/rpi-auto-expand`). The
+**Scope:** this applies to eBlockerOS 4.6.3, 4.6.4 and later 4.6.8 images
+built with `tools/rpi/build-rpi-image.sh` (merged from
+`feat/rpi-auto-expand`; no 4.6.5/4.6.6/4.6.7 images were built). The
 existing `4.6.2` image (`eblocker-rpi-4.6.2.20261223222240-arm64.img.xz`) was
 built before this change and does **not** contain the auto-expand unit/script;
 the same is true for all older images. The standard Linux kernel remains

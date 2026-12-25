@@ -6,7 +6,12 @@ The distributable final 4.6.4 VM images — app build `4.6.4.20261224160745`
 `7.8-1+eblocker3`, `eblocker-network-tools` `2.4.5`, Unbound
 `1.26.3-0+deb12u0.eblocker1`, Tor `0.4.9.18-1+deb12u0.eblocker1`, OpenSSH
 client/common `1:10.6p2-1+deb12u0.eblocker1`, 29 backports) — are **not
-committed to git** (binary images of 1.3–3.4 GiB each). They live in:
+committed to git** (binary images of 1.3–3.4 GiB each). The 4.6.7 final
+release published packages (tag `v4.6.7`, app `4.6.7.20261225003923`, no
+4.6.7 VM/RPi images); the 4.6.8 preparation builds no packages or images and
+4.6.8 is the first release since 4.6.4 to build new VM/RPi images.
+Retention keeps 4.6.8 (new) plus 4.6.4/4.6.3/4.6.2/4.6.0 (and the existing
+RPi 4.5.2/4.2.0 images); 4.6.5, 4.6.6 and 4.6.7 had no own images. They live in:
 
 * `/var/lib/eblocker-vm/images/`: VM images (`qcow2`, `vdi`, `vmdk`) and
   `SHA256SUMS` (12 lines covering the current 4.6.4 images plus the retained
@@ -311,7 +316,46 @@ the splash outro still contains a historical upstream donation link
 (About/Legal/Sidebar/HelpCenter are donation-free); GitHub rescan of the
 remaining low Dependabot alert is pending.
 
-### 4.6.7 preparation (not released; no artifacts built)
+### 4.6.8 preparation (not released; no artifacts built)
+
+The 4.6.8 preparation on `release/4.6.8` (base `origin/main` `631fb156`,
+Merge PR #50; contains PR #49) contains PR #49 (`9f06212c`; commits
+`eeaff768`, `f9c39dcb`, `d0cbb250`): the Controlbar formats blocked request
+URLs readably/decoded/structured (`blockedUrlFormat.ts`, `BlockedUrlParams.vue`,
+`FiltersMenu.vue`, `controlbar.css`): origin/path prominent, parameter rows
+and fragments separate, decoding per component/parameter, nested values such
+as `ddforward` up to two levels, values over 120 characters shortened with
+the full masked value in `title`, and sensitive parameter names, JWT-like
+values, long hex/Base64 tokens, path tokens, credentials and fragments masked
+as `••••` before rendering so raw tokens never reach DOM/title/aria (no new
+i18n keys; UI **597 tests in 47 files**, typecheck, five SPAs, browser
+evidence Light/EN, Dark/DE, Ads, no token leak, 0 errors). PR #50 (`631fb156`;
+`db53299c`) fixes the Squid `missing_content_type` ACL: the quoted
+`rep_mime_type "^$"` was interpreted by Squid 7.8 as a file path/empty ACL
+and matched never, letting no-Content-Type responses bypass the download gate
+on the Squid RESPMOD fallback; the unquoted `rep_mime_type ^$` now matches
+missing/empty Content-Type (`download_response any-of`/dynamic allow
+unchanged: `STANDARD`/`STRICT` only, `OFF` HTML-only; JUnit
+`SquidStaticConfigTest`/`SquidConfigControllerTest`, Maven **2964 icapserver
+tests (7 skipped) + 86 certvalidator**, VM106 live before/after **32/32**
+checks: `/no-ct/eicar`, `/no-ct/eicar.bin`, `/no-ct/eicar.com`, `text/plain`,
+octet-stream, attachment, `.com`, EICAR ZIP and `secure.eicar.org/eicar.com`
+blocked, harmless downloads/video unchanged, baseline restored).
+Project version is `4.6.8` (POMs/package/lockfile and `eblocker-lists`
+dependency `eblocker-icapserver:4.6.8`); `eblocker-squid`/`-common` stay
+`7.8-1+eblocker4`, `eblocker-coredns` `0.9-9`, `eblocker-network-tools`
+`2.4.5` and the 29 backports unchanged. DE/EN 4.6.8 release
+notes/splash/message center link `v4.6.8` (Full-Changelog
+`v4.6.7...v4.6.8`) and describe PR #49 and PR #50 plus the history note that
+4.6.7 (download gate, Controlbar details) and 4.6.6 (WebSocket/WebTransport
+handshake fix) and older contents remain included. No 4.6.8 packages, images
+or artifacts were built by the prep step; the existing 4.6.7/4.6.6/4.6.5/
+4.6.4 artifacts, images and hashes remain unchanged. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.8/controlbar-url-display/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.8/squid-missing-ct/REPORT.md`.
+
+### 4.6.7 final release (historical; packages released, no 4.6.7 images built)
 
 The 4.6.7 preparation on `release/4.6.7` (base `origin/main` `212e721c`,
 Merge PR #48; contains PR #47) contains PR #47 (`72599a33`, `01f01956`) and
@@ -319,7 +363,8 @@ PR #48 (`440f9d2d`, test fix `bf1dedcf`): download protection
 now reaches ICAP RESPMOD through Squid for responses without `Content-Type`
 (e.g. real `secure.eicar.org/eicar.com`), `text/plain`, `Content-Disposition:
 attachment` and dangerous/archive/document URL suffixes; `squid.static`
-defines `missing_content_type`, `content_disposition_attachment`,
+defines `missing_content_type` (quoted `"^$"` in 4.6.7, fixed to unquoted
+`^$` in 4.6.8 PR #50), `content_disposition_attachment`,
 `download_extension` and `download_response` ACLs, the dynamic
 `allow download_response` rule is active only for `STANDARD`/`STRICT`
 (`OFF` HTML-only), Squid mimetypes include `text/plain` and download
@@ -331,18 +376,22 @@ PR #48 adds accessible Controlbar Tracker/Ads domain rows that expand to
 show the exact blocked request URLs per domain (path/query/fragment,
 keyboard Enter/Space, long-URL wrapping, dark/light styling; UI-only, no
 backend change), with the HelpCenter close-listener test fix (46 files /
-586 UI tests). Project version is `4.6.7` (POMs/package/lockfile and `eblocker-lists`
-dependency `eblocker-icapserver:4.6.7`); `eblocker-squid`/`-common` stay
-`7.8-1+eblocker4`, `eblocker-coredns` `0.9-9`, `eblocker-network-tools`
-`2.4.5` and the 29 backports unchanged. DE/EN 4.6.7 release
-notes/splash/message center link `v4.6.7` (Full-Changelog
-`v4.6.6...v4.6.7`) and describe the download-protection fix and PR #48
-Controlbar details with no further changes. No 4.6.7 packages, images or artifacts were built by the prep step
-and the existing 4.6.6/4.6.5/4.6.4 artifacts, images and hashes remain
-unchanged; evidence:
-`/var/lib/eblocker-vm/evidence/4.6.7/prep/REPORT.md`,
-`/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md` and
-`/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md`.
+586 UI tests). Project version was `4.6.7` (POMs/package/lockfile and
+`eblocker-lists` dependency `eblocker-icapserver:4.6.7`); `eblocker-squid`/
+`-common` stayed `7.8-1+eblocker4`, `eblocker-coredns` `0.9-9`,
+`eblocker-network-tools` `2.4.5` and the 29 backports unchanged. DE/EN 4.6.7
+release notes/splash/message center linked `v4.6.7` (Full-Changelog
+`v4.6.6...v4.6.7`). The final 4.6.7 release followed: tag `v4.6.7`
+(annotated tag object `64644975…`) on merge `cc1e60f3`, GitHub Release ID
+`496773484`, 42 assets, Release packages run `51695314761` `success`;
+app/UI/baseconfig/certificate-validator `4.6.7.20261225003923`, lists
+`3.1.0~daily+20261225004323`, CoreDNS `0.9-9`, Squid/-common
+`7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports; APT sync 502 checks,
+41/41 byte-identical, `SHA256SUMS` `9ab47e57…`; VM106 final 42/43 (the
+single FAIL was the quoted `missing_content_type` ACL, fixed by PR #50 in
+4.6.8), RPi live 289/289. No 4.6.7 VM/RPi image was built and the existing
+4.6.6/4.6.5/4.6.4 artifacts, images and hashes remain unchanged; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.7/{prep,release-apt,vm106-final,rpi-final,download-gating,controlbar-details}/REPORT.md`.
 
 ### 4.6.6 final release (historical; packages released, no 4.6.6 images built)
 

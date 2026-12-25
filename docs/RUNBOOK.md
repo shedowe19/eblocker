@@ -509,12 +509,12 @@ trusted support channels.
   fail-closed policy replacement). Normal client/peer tunnel closes and
   deadlines are not errors and are not logged as `failed`; check
   `journalctl -u eblocker-quic-proxy` for genuine tunnel failures.
-* Download protection RESPMOD gate (4.6.7): with Download Protection
+* Download protection RESPMOD gate (4.6.7; ACL unquoted since 4.6.8): with Download Protection
   `STANDARD`/`STRICT`, `/etc/squid/squid.conf` must contain
   `adaptation_access eblocker_respmod allow download_response` and
   `/etc/squid/mimetypes` must include `text/html`, `text/xhtml`, `text/plain`
   and the download/document types. `/opt/eblocker-icap/conf/squid.static`
-  supplies the static `missing_content_type` (`^$`),
+  supplies the static `missing_content_type` (`rep_mime_type ^$`, unquoted),
   `content_disposition_attachment`, `download_extension` and combined
   `download_response` ACLs. Mode changes rewrite `/etc/squid/mimetypes` and
   `squid.conf` and reload Squid; `OFF` removes the dynamic `download_response`
@@ -522,7 +522,20 @@ trusted support channels.
   `text/plain`, attachments or dangerous/archive/document URL suffixes are
   not inspected, verify the separately installed `squid.static` (not only the
   copy inside the JAR), run `squid -k parse`, and restart `icapserver`/reload
-  Squid. QUIC/HTTP3 applies the same candidate set via RESPMOD bounded by
+  Squid. **Important (fixed in 4.6.8, PR #50):** Squid 7.8 treats a quoted
+  regex ACL argument such as `rep_mime_type "^$"` as a file path; that logged
+  `ERROR: Can not open file ^$ for reading` / `WARNING: empty ACL: acl
+  missing_content_type ...` and let no-Content-Type responses bypass the
+  gate on the Squid RESPMOD fallback. The ACL must be unquoted
+  (`acl missing_content_type rep_mime_type ^$`); if `squid -k parse` or
+  `/var/log/squid/cache.log` shows the file-open/empty-ACL error, the
+  installed `squid.static` is from 4.6.7 or older — update the package (or
+  replace the file), run `squid -k parse` (expect RC 0 and no empty-ACL
+  warning) and reload Squid. VM106 live verification (4.6.8): 32/32 checks
+  after the fix, with `/no-ct/eicar` and `/no-ct/eicar.bin` blocked and
+  harmless downloads/video unchanged; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.8/squid-missing-ct/REPORT.md`.
+  QUIC/HTTP3 applies the same candidate set via RESPMOD bounded by
   `-max-icap-body`, streams large media, and fails closed with `502` on ICAP
   errors; tunnels/CONNECT are unchanged. Check `journalctl -u
   eblocker-quic-proxy` and test with a harmless download plus the EICAR test

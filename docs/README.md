@@ -16,18 +16,29 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.7
-  release-preparation entry (PR #47: download protection gate through Squid
-  RESPMOD for responses without Content-Type, `text/plain`,
-  Content-Disposition attachments and dangerous/archive/document URL
-  suffixes, dynamic gate only for `STANDARD`/`STRICT`/`OFF` HTML-only,
-  Squid mimetypes aliases and `squid.conf` rewrite on mode changes; QUIC/HTTP3
-  RESPMOD parity with `-max-icap-body`, media streaming, fail-closed errors
-  and unchanged tunnels; EICAR/archive/document inspection; PR #48
-  Controlbar Tracker/Ads domain rows expand to exact blocked request URLs
-  with keyboard support and dark/light styling, UI-only with no backend
-  change; Go 73 top-level tests, Maven 2963+86, UI 586/586, VM106 live
-  verification; no further changes), the
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.8
+  release-preparation entry (PR #49: Controlbar blocked requests readable/
+  decoded/structured with nested `ddforward` up to two levels, origin/path
+  prominent, parameter rows/fragments separate, values over 120 characters
+  shortened with full masked title, sensitive parameter names, JWT-like and
+  long hex/Base64 tokens, path tokens, credentials and fragments masked as
+  `••••` before rendering, raw tokens never in DOM/title/aria, no new i18n
+  keys; UI 597 tests in 47 files, typecheck, five SPAs, browser evidence;
+  PR #50: Squid `missing_content_type` ACL quoted `^$` was interpreted as a
+  file path/empty ACL so no-Content-Type responses bypassed the Squid RESPMOD
+  fallback gate; unquoted `rep_mime_type ^$` now blocks `/no-ct/eicar`,
+  `/no-ct/eicar.bin`, other EICAR variants and `secure.eicar.org/eicar.com`
+  while `STANDARD`/`STRICT` dynamic allow and `OFF` HTML-only are unchanged;
+  JUnit `SquidStaticConfigTest`/`SquidConfigControllerTest`, Maven 2964+86,
+  VM106 live before/after 32/32 checks, baseline restored; history note for
+  4.6.7 PR #47/#48 and 4.6.6 PR #46; all older contents retained), the
+  historical 4.6.7 release entry (tag `v4.6.7`/GitHub Release `496773484`, 42
+  assets, app `4.6.7.20261225003923`, lists `3.1.0~daily+20261225004323`,
+  Squid `7.8-1+eblocker4`, CoreDNS `0.9-9`, APT sync 502 checks; PR #47
+  download protection gate through Squid RESPMOD and QUIC/HTTP3 parity and
+  PR #48 Controlbar blocked-request details; VM106 final 42/43 with the
+  quoted-ACL FAIL fixed by PR #50 in 4.6.8, RPi live 289/289; no 4.6.7
+  VM/RPi images), the
   historical 4.6.6 release entry (tag `v4.6.6`/GitHub Release `496713417`, 42
   assets, app `4.6.6.20261224231230`, lists `3.1.0~daily+20261224231603`,
   Squid `7.8-1+eblocker4`, CoreDNS `0.9-9`, APT sync/verification; PR #46

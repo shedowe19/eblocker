@@ -22,7 +22,7 @@ name: Release packages
 # tag is set. Build output remains visible in the Actions job logs.
 #
 # Triggers:
-#   * push of a version tag v* (e.g. v4.6.7): builds and creates/updates the
+#   * push of a version tag v* (e.g. v4.6.8): builds and creates/updates the
 #     GitHub release for that tag
 #   * manual workflow_dispatch: builds all packages; if release_tag is set the
 #     release is created/updated, otherwise the workflow is a dry run: packages

@@ -155,7 +155,7 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.7.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.8.<timestamp>`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -204,8 +204,16 @@ registration (`registration.cloud.enabled=true`).
   `{ url, countBlocked, urls: string[] }` (`countBlocked = urls.length`,
   full path/query/fragment kept; empty/malformed entries skipped), and the
   Tracker/Ads menu rows expand to show the exact URLs with accessible
-  buttons/keyboard support and dark/light styling. This is UI-only: no
-  backend/API change, no additional egress and no new persistence.
+  buttons/keyboard support and dark/light styling. PR #49 (UI-only) formats
+  these URLs in `blockedUrlFormat.ts`/`BlockedUrlParams.vue`: origin/path
+  prominent, parameter rows and fragments separate, URL decoding per
+  component/parameter, nested URL-encoded values such as `ddforward` decoded
+  up to two levels, values over 120 characters shortened with the full masked
+  value in `title`, and sensitive parameter names, JWT-like values, long
+  hex/Base64 tokens, path tokens, credentials and fragments masked as `••••`
+  before rendering. Raw URLs/tokens are not placed in the DOM, `title` or
+  `aria`; no new i18n keys. This is UI-only: no backend/API change, no
+  additional egress and no new persistence.
 * **Setup redirect** (`RedirectFromSetupPageProcessor`): requests whose URL
   starts with `http://setup.eblocker.org/` and path `/en/`, `/de/`,
   `/en/index.html`, `/de/index.html` are redirected by ICAP:
@@ -457,10 +465,16 @@ unless exported via backup/diagnostics.
   temp file per scanned entry. Mode changes rewrite `/etc/squid/mimetypes`
   and `squid.conf` (and reload Squid); `OFF` keeps the default
   `text/html`/`text/xhtml` files and the HTML-only gate, while `squid.static`
-  provides the static `missing_content_type`, `content_disposition_attachment`,
-  `download_extension` and `download_response` ACLs. The 4.6.7 preparation
-  live-verified Squid 24/24 and QUIC downloads 12/12 on VM106 with baseline
-  restored; evidence `/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md`.
+  provides the static `missing_content_type` (`rep_mime_type ^$`, unquoted;
+  Squid 7.8 treats a quoted regex as a file path/empty ACL, fixed in 4.6.8
+  PR #50), `content_disposition_attachment`, `download_extension` and
+  `download_response` ACLs. The 4.6.7 preparation live-verified Squid 24/24
+  and QUIC downloads 12/12 on VM106 with baseline restored; the 4.6.8 fix
+  live-verified before/after on VM106 (32/32 checks, `/no-ct/eicar` and
+  `/no-ct/eicar.bin` blocked after the fix, harmless downloads/video
+  unchanged, `OFF` HTML-only, baseline restored); evidence
+  `/var/lib/eblocker-vm/evidence/4.6.8/squid-missing-ct/REPORT.md` and
+  `/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md`.
   No additional external egress is introduced
   (VirusTotal remains opt-in as listed above).
 
