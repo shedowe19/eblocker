@@ -1,11 +1,38 @@
-# eBlocker VM Latest Build Verification (`4.6.4.20261224160745`)
+# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.8 release verified without VM image)
 
-Date: 2026-12-24. This document summarizes the final release `v4.6.4` VM
+Date: 2026-12-25. The current/latest built **VM image remains the final
+release `v4.6.4` image `4.6.4.20261224160745`** (main checkout `5cbb403a`,
+tag `v4.6.4`). **No 4.6.8 VM image was built:** the build was stopped and
+deferred on explicit user instruction ("Bitte erstmal kein VM image build").
+`/var/lib/eblocker-vm/images/SHA256SUMS` remains unchanged at 12 entries
+(VM 4.6.4 + retained 4.6.3 + 4.6.2 + 4.6.0), and no 4.6.8 VM entries exist
+in product manifests or `artifacts/SHA256SUMS`. The 4.6.8 release was
+verified live on VM106 and Pi 4 and via a new 4.6.8 RPi image; there is no
+4.6.8 VM fresh-overlay verification. Details below and in
+`/var/lib/eblocker-vm/evidence/4.6.8/`.
+
+## 4.6.8 release verification (no 4.6.8 VM image built; current VM image remains 4.6.4)
+
+| Item | 4.6.8 status |
+| --- | --- |
+| Release | `v4.6.8`, annotated tag object `038d8a593943d21390bcff25b053cde9c670aceb` → merge commit `6fa2bc9f2ce6449804311a856a87987f3e57c856`; GitHub Release ID `496842622` (42 assets = 41 `.deb` + `SHA256SUMS`, total 247,549,044 B, latest, `draft=false`, `prerelease=false`, published 2026-12-25T02:26:13Z); Release notes set (`eBlockerOS 4.6.8 – Shedowe Edition`, Full Changelog `v4.6.7...v4.6.8`, link `v4.6.8`, 3,618 B); `Release packages` run `51707922564` `completed/success` (02:15:54Z–02:26:18Z, Attempt 1) |
+| Packages / APT | app/UI/baseconfig/certificate-validator `4.6.8.20261225021754`; lists `3.1.0~daily+20261225022134`; CoreDNS `0.9-9` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3, rebuilt same version); Squid/-common `7.8-1+eblocker4` (unchanged); network-tools `2.4.5`; 29 backports versions-equal to 4.6.7/4.6.6 and byte-identical to 4.6.4. Canonical `/var/lib/eblocker-vm/final-release-4.6.8/` 41/41 OK, `SHA256SUMS` 4,684 B SHA-256 `9a77a219c8e3a6b96320faf65503f7308e4177fb22c3069ec1726df645d4b6c9`. APT sync: 41/41 byte-identical between release/canonical/source/pool, 24 stanzas per arch, **502 checks OK**, 0 old entries, `gpgv`/TLS/simulation PASS (LAN CA and ZeroSSL HTTP 200 `verify=0`, simulation 234 newly installed); sync state `tag=v4.6.8`, `requested_release=v4.6.8` after explicit attempt 3 (attempt 1 CDN timeout, cron completed v4.6.8) |
+| Contents since 4.6.7 | PR #49 Controlbar URL display (`9f06212c`; `eeaff768`, `f9c39dcb`, `d0cbb250`): blocked URLs readable/decoded/structured, nested `ddforward` up to 2 levels, values >120 chars shortened with full masked `title`, sensitive names/JWT/long tokens/path tokens/credentials/fragments masked as `••••` before rendering, no raw tokens in DOM/title/aria, no new i18n keys; UI 597 tests/47 files, typecheck, five SPAs, browser evidence. PR #50 Squid `missing_content_type` ACL fix (`631fb156`; `db53299c`): unquoted `rep_mime_type ^$` instead of quoted path trap; no-Content-Type responses blocked on Squid RESPMOD fallback, `STANDARD`/`STRICT` dynamic gate, `OFF` HTML-only; Maven 2964 icapserver (7 skipped) + 86 certvalidator. 4.6.7 PR #47 download gate + PR #48 Controlbar details, 4.6.6 PR #46 WebSocket/WebTransport handshake, 4.6.5 PR #42–#45/#39/#40 and older contents retained |
+| VM106 live | **42/42 PASS, 0 FAIL** (`/var/lib/eblocker-vm/evidence/4.6.8/vm106-final/REPORT.md`): 5 upgrades (four app packages + lists; Squid/CoreDNS/network-tools/backports unchanged, no Debian security side effects), 2 explicit reboots 23.7 s/24.2 s, Squid `NRestarts=0`, 0 failed units, 0 boot-race lines; Squid ACL fix **31/31** in final verification (dedicated fix run **32/32** on 28 requests, 4.6.7 FAIL closed); Controlbar URL display **49/49**; archive **57/57**; QUIC download **12/12**; QUIC live **14/14**; QUIC smoke **6/6**; Missing-CA **18/18**; E2E **20/1/0**; badge 6.34:1, branding/help 14/14, dark 14/14, status filter 19/19, nav 42/42, GitHub-CORS 20/20 + browser 56/56, PR #492 16/16 + 12/12, HTTPS Shield 4/4, 4.4.1 fixes 5/5, ZIP 9/9, Twitch 4/4, filter smoke 52/52 + C516 10/10, Secure DNS 8/8, hostname DoT/DoH 8/8, Backup v7, APT host+guest, API smoke 22/22; baseline 15/17/8/19/14/7, cleanup `OFF/false/OFF`. Live CoreDNS remains 4.6.4 0.9-9 binary `a42f3e5a…` because APT did not reinstall the same version; 4.6.8 0.9-9 package rebuilt (`08c4d60b…`) with same version/modules |
+| Pi 4 live | **304/304 PASS, 0 FAIL** (83/83 system/baseline + 221/221 feature) + E2E **20/1/0** (`/var/lib/eblocker-vm/evidence/4.6.8/rpi-final/REPORT.md`): 5 upgrades (four app packages + lists), 2 planned reboots with Squid autostart `NRestarts=0`, 0 failed units; Controlbar live **35/35**; Squid ACL fix **32/32** (VM106 reference markers/checks on Pi); badge **6.34:1** light+dark (page badges 5.04:1/6.99:1); Splash/Message-Center 4.6.8; Dark 14/14; Statusfilter 19/19; Nav 42/42; CoreDNS 14/14, Secure DNS 6/6, port 853/ICAP 6/6, filter 17/17, Backup v7 9/9, APT 6/6, PR #492 17/17, GitHub-CORS curl 8/8 + browser 6/6 (42 initial + 14 dynamic chunks); baseline **13/15/8/14/19/7** incl. real device Shedowe-WLP/User 169, hash before==after `80906abc22daf0028129fd0786c122e887147e640ded366d7e69f4fc29aa5e73`, kernel `6.18.70-v8+` and root 235G unchanged; two initial FAILs were test script bugs (APT-history extraction, Squid parse RC file) corrected without weakening; old-boot transitional ACL errors during APT upgrade stopped after new config 03:46:23, both reboots/final 0 ACL errors |
+| RPi 4.6.8 image | `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`, 1,070,427,660 B (1,020.8 MiB; raw 7,054,819,328 B / 6,728.0 MiB, raw SHA-256 `d90dd032c4cfee2c0c7428cc5922a6644ef9c109d5b827b3c4de19a64e2c4a5c`), SHA-256 `2920f1a6c1965dd543aa23f4917a21be8a992b32767fcc4d4c79f74bf5463090`; offline/chroot **556 OK, 0 FAIL** (second run after 4 script expectation fixes: intro punctuation, current `HttpsShieldArchiveScanner`; no weakening); standard kernel `6.12.25+rpt-rpi-v8`/`-2712` (`EBLOCKER_RPI_APT_UPGRADE=none`), auto-expand installed/enabled and loop test `ALL CHECKS PASSED`, built with unchanged repo script `tools/rpi/build-rpi-image.sh` (`f8ed69f2…03ff8`), no hardware boot. `rpi/SHA256SUMS` 7/7 OK (4.6.8 + 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0). Evidence `/var/lib/eblocker-vm/evidence/4.6.8/rpi-image-final/REPORT.md` |
+| VM image / retention / context | **No 4.6.8 VM image built** (user instruction "Bitte erstmal kein VM image build"; deferred). `images/SHA256SUMS` unchanged 12/12 (4.6.4 + 4.6.3 + 4.6.2 + 4.6.0), legacy 4.2.0 VM images retained; `artifacts/SHA256SUMS` = 3 VM 4.6.4 lines + 1 RPi 4.6.8 line; `images/SHA256SUMS` 12/12 OK, `rpi/SHA256SUMS` 7/7 OK. Context folder: VM 4.6.4 qcow2, VM 4.2.0 qcow2, RPi 4.6.8 image, RPi 4.2.0 image and 4-line `SHA256SUMS` 4/4 OK; old RPi 4.6.4 context copy removed; `Corefile`, `eblocker-monorepo/`, `status`, `trufflehog.*` untouched |
+| Open follow-ups | 4.6.8 VM image deferred by user (current VM image remains 4.6.4); RPi kernel/base-OS `dist-upgrade` manual (6.12.25 kept; 210 pending upgrades: 19 kernel/Raspi, 0 eBlocker, 1 `ssh`); global IPv6 E2E external; Windows-PC test manual; Dependabot #71 low open (main pins 9.7.3, rescan pending, not dismissed); Squid template expansion stays in `icapserver`/`squid_reconfigure`; RPi hardware boot deferred (B8); QUIC tunnel/WebTransport limits documented; trademark/legal review operator point; Splash-Outro donation link remains |
+
+## Current VM image: 4.6.4.20261224160745 (latest built VM image)
+
+Date: 2026-12-24. This section summarizes the final release `v4.6.4` VM
 image build `4.6.4.20261224160745` (main checkout `5cbb403a`, tag `v4.6.4`),
 its artifacts, the 4.6.4 changes since the superseded 4.6.3 VM build
 `4.6.3.20261224050112`, and the fresh-overlay verification result (**PASS,
 765/765 checks, 0 FAIL**, Run 2 canonical; evidence under
-`/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/`).
+`/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/`). This image remains
+current because no 4.6.8 VM image was built.
 
 ## Build and artifacts
 

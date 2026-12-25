@@ -1,52 +1,78 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-25 (updated: 4.6.8 release preparation; 4.6.7 final release, 4.6.6 final release, 4.6.5 final release, 4.6.4 final release and image verification historical).
+Date: 2026-12-25 (updated: 4.6.8 final release; **no 4.6.8 VM image built – explicitly deferred by user**, current VM image remains 4.6.4; 4.6.8 RPi image built and live verification VM106/Pi; 4.6.7/4.6.6/4.6.5/4.6.4 historical).
 
-**4.6.8 preparation (current, no package/image built by prep):** project
-version `4.6.8`; `eblocker-squid`/`-common` default `7.8-1+eblocker4`
-(unchanged); `eblocker-coredns` stays `0.9-9` (go-redis 9.6.3; CoreDNS
-1.15.0 / Go 1.27.5); `eblocker-network-tools 2.4.5`; the 29
-Unbound/Tor/OpenSSH backports are unchanged. The repository includes PR #49
-(`9f06212c`; commits `eeaff768`, `f9c39dcb`, `d0cbb250`): the Controlbar
-renders blocked requests readable, decoded and structured
-(`blockedUrlFormat.ts`, `BlockedUrlParams.vue`): origin/path prominent,
-parameter rows and fragments separate, URL decoding per component/parameter,
-nested URL-encoded values such as `ddforward` up to two levels, values over
-120 characters shortened with the full masked value in `title`, and
-sensitive parameter names, JWT-like values, long hex/Base64 tokens, path
-tokens, credentials and fragments masked as `••••` before rendering (raw
-tokens never reach DOM/title/aria; no new i18n keys; UI 597 tests in 47
-files, typecheck, five SPAs, browser evidence Light/EN, Dark/DE, Ads, no
-token leak, 0 errors). PR #50 (`631fb156`; commit `db53299c`) fixes the Squid
-`missing_content_type` ACL: the quoted `rep_mime_type "^$"` was interpreted
-by Squid 7.8 as a file path (`Can not open file ^$ for reading`, empty ACL),
-so responses without `Content-Type` could bypass the download-protection
-gate on the Squid RESPMOD fallback; the unquoted `rep_mime_type ^$` now
-matches missing/empty `Content-Type`, while `download_response any-of` and
-the dynamic allow stay unchanged (`STANDARD`/`STRICT` only, `OFF` HTML-only;
-JUnit `SquidStaticConfigTest`/`SquidConfigControllerTest`, Maven 2964
-icapserver tests (7 skipped) + 86 certvalidator, VM106 live before/after
-32/32 checks: `/no-ct/eicar`, `/no-ct/eicar.bin`, `/no-ct/eicar.com`,
-`text/plain`, octet-stream, attachment, `.com`, EICAR ZIP and
-`secure.eicar.org/eicar.com` blocked, harmless downloads/8 MiB+ video
-unchanged, baseline restored). DE/EN 4.6.8 release notes/splash/message
-center link `v4.6.8` (Full-Changelog `v4.6.7...v4.6.8`, PR #49/#50 plus
-history note for 4.6.7 download gate/Controlbar details and 4.6.6
-WebSocket/WebTransport handshake fix); all
-4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. This
-prep step builds no packages or image, does not change VM106/Pi and does not
-push, tag, release or sync APT; evidence
-`/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`,
-`/var/lib/eblocker-vm/evidence/4.6.8/controlbar-url-display/REPORT.md` and
-`/var/lib/eblocker-vm/evidence/4.6.8/squid-missing-ct/REPORT.md`. Open
-follow-ups: RPi kernel/base-OS updates remain manual; real global IPv6 E2E
-and Windows PC privacy-address testing remain external/manual; Dependabot
-rescan of alert #71 is pending (`main` already pins go-redis 9.7.3); Squid
-template expansion stays in `icapserver`/`squid_reconfigure`; hardware boot
-of a new RPi image is deferred (B8); QUIC tunnel payload/WebTransport
-limits remain documented limits. 4.6.8 is the first release since 4.6.4 to
-build new VM/RPi images (4.6.5–4.6.7 had no own images; retention keeps
-4.6.8 new + 4.6.4/4.6.3/4.6.2/4.6.0 and the existing RPi 4.5.2/4.2.0).
+**Final 4.6.8 release (current; no 4.6.8 VM image built – deferred by user):**
+project version `4.6.8`; `eblocker-coredns 0.9-9` (unchanged version;
+rebuilt package, CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3),
+`eblocker-squid`/`-common 7.8-1+eblocker4` (unchanged),
+`eblocker-network-tools 2.4.5` and the 29 backports unchanged. The release
+`v4.6.8` (annotated tag object
+`038d8a593943d21390bcff25b053cde9c670aceb` dereferencing to merge commit
+`6fa2bc9f2ce6449804311a856a87987f3e57c856`) was published 2026-12-25T02:26:13Z
+as GitHub Release ID `496842622` (42 assets, total 247,549,044 B,
+`SHA256SUMS` `9a77a219…b6c9`, 4,684 B, 41/41 OK, latest, draft/prerelease
+false); `Release packages` run `51707922564` success; canonical set
+`/var/lib/eblocker-vm/final-release-4.6.8/` 41/41 OK; APT sync 41/41
+byte-identical, **502 checks OK**. Contents: PR #49 Controlbar blocked-URL
+display (readable/decoded/structured, nested `ddforward` up to two levels,
+truncation >120 chars with full masked title, sensitive names/JWT/long
+tokens/path tokens/credentials/fragments masked as `••••` before rendering,
+raw tokens never in DOM/title/aria, no new i18n keys; UI 597 tests/47 files,
+browser evidence) and PR #50 Squid `missing_content_type` ACL fix (unquoted
+`rep_mime_type ^$`; quoted `"^$"` was treated as a file path/empty ACL so
+no-Content-Type responses bypassed the Squid RESPMOD fallback; now blocked
+in `STANDARD`/`STRICT`, `OFF` HTML-only, dynamic allow unchanged; Maven
+2964 icapserver + 86 certvalidator; VM106 live before/after 32/32 in the
+dedicated fix run and 31/31 in final verification); 4.6.7 content (PR #47
+download gate + PR #48 Controlbar details), 4.6.6 (PR #46 WebSocket/
+WebTransport handshake), 4.6.5 (PR #42–#45/#39/#40) and older contents
+remain included. Live verification: VM106 **42/42 PASS** (5 upgrades, 2
+reboots, Squid `NRestarts=0`, Controlbar 49/49, archive 57/57, QUIC download
+12/12, QUIC live 14/14, smoke 6/6, Missing-CA 18/18, E2E 20/1/0, baseline
+15/17/8/19/14/7); Pi 4 **304/304 PASS** + E2E 20/1/0 (5 upgrades, 2 reboots,
+Controlbar live 35/35, Squid ACL 32/32, badge 6.34:1, Dark 14/14, status
+filter 19/19, nav 42/42, baseline 13/15/8/14/19/7, hash `80906abc…a5e73`,
+kernel `6.18.70-v8+` and root 235G unchanged). The **4.6.8 RPi image** was
+built: `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (1,070,427,660 B,
+SHA-256 `2920f1a6…63090`, raw SHA-256 `d90dd032…c4a5c`), offline/chroot
+**556 OK, 0 FAIL** (4 script expectations corrected without weakening),
+auto-expand loop test PASS, standard kernel `6.12.25+rpt-rpi-v8`/`-2712`, no
+hardware boot.
+
+**No 4.6.8 VM image was built.** On explicit user instruction ("Bitte
+erstmal kein VM image build") the VM image build was stopped and deferred;
+nothing was built for 4.6.8, `/var/lib/eblocker-vm/images/SHA256SUMS`
+remains unchanged at **12 entries** (VM 4.6.4/4.6.3/4.6.2/4.6.0, 12/12 OK),
+and no 4.6.8 VM entries exist in product manifests or
+`artifacts/SHA256SUMS`. The current/latest built and verified VM image
+therefore remains **`4.6.4.20261224160745`** (see §1 and §5 below).
+4.6.8 VM-level features were verified live on VM106 (42/42) instead of a new
+fresh-overlay run. Retention: VM 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + legacy
+4.2.0 (no 4.6.8 VM image); RPi 4.6.8 + 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 +
+4.5.2 + 4.2.0 (`rpi/SHA256SUMS` 7 lines, 7/7 OK; 4.6.5/4.6.6/4.6.7 had no
+own images). The context folder holds the 4.6.4 VM qcow2, legacy 4.2.0 VM
+qcow2, 4.6.8 RPi image and legacy 4.2.0 RPi image with a 4-line
+`SHA256SUMS` (4/4 OK); the old RPi 4.6.4 context copy was removed;
+`Corefile`, `eblocker-monorepo/`, `status` and `trufflehog.*` untouched.
+Open follow-ups: 4.6.8 VM image deferred by user; RPi kernel/base-OS
+`dist-upgrade` manual; global IPv6 E2E and Windows-PC test external/manual;
+Dependabot alert #71 rescan pending (`main` pins 9.7.3, not dismissed);
+Squid template expansion stays in `icapserver`/`squid_reconfigure`; hardware
+boot of new RPi image deferred (B8); QUIC tunnel/WebTransport limits
+documented; trademark/legal review operator point; Splash-Outro donation
+link remains. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.8/{prep,release-apt,vm106-final,rpi-final,rpi-image-final,controlbar-url-display,squid-missing-ct}/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/REPORT.md`.
+
+**4.6.8 preparation (historical; final release above):** project version
+`4.6.8`; `eblocker-squid`/`-common 7.8-1+eblocker4`, `eblocker-coredns
+0.9-9`, `eblocker-network-tools 2.4.5` and 29 backports unchanged; PR #49
+Controlbar formatting/masking (UI 597/47) and PR #50 Squid ACL fix (Maven
+2964+86, VM106 fix run 32/32); release notes link `v4.6.8`. That prep step
+built no packages/images and changed no VM106/Pi; the final release, RPi
+image and live verification followed above. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`.
 
 **Final 4.6.7 release (historical, packages released; no 4.6.7 image):**
 app/UI/baseconfig/certificate-validator `4.6.7.20261225003923` (`all`),
@@ -161,14 +187,17 @@ The superseded VM build `4.6.3.20261224050112` (qcow2
 OK). The legacy `4.2.0.20261221103325` VM images (`qcow2`/`vdi`/`vmdk`) and
 context qcow2 copy are retained (not deleted; not listed in
 `images/SHA256SUMS`). The older 4.5.2 VM images were removed after the 4.6.0
-build. The context folder now holds the 4.6.4 VM qcow2, the retained 4.2.0
-VM qcow2, the 4.6.4 RPi image and the retained 4.2.0 RPi image with a
-matching 4-line `SHA256SUMS` (`sha256sum -c` 4/4 OK); the superseded context
-copies of the 4.6.3 VM qcow2 and RPi 4.6.3 image were removed (`Corefile`,
-`eblocker-monorepo/`, `status` and `trufflehog.*` untouched). RPi images are
-documented separately in [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md);
-product RPi retention is 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0
-(`rpi/SHA256SUMS` 6 lines, 6/6 OK). Open points: RPi kernel `dist-upgrade`
+build. At the time of the 4.6.4 release the context folder held the 4.6.4 VM
+qcow2, the retained 4.2.0 VM qcow2, the 4.6.4 RPi image and the retained
+4.2.0 RPi image with a matching 4-line `SHA256SUMS` (`sha256sum -c` 4/4 OK);
+the superseded context copies of the 4.6.3 VM qcow2 and RPi 4.6.3 image were
+removed (`Corefile`, `eblocker-monorepo/`, `status` and `trufflehog.*`
+untouched). The current 4.6.8 context holds the 4.6.4 VM qcow2, legacy 4.2.0
+VM qcow2, 4.6.8 RPi image and legacy 4.2.0 RPi image (see top block). RPi
+images are documented separately in [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md);
+product RPi retention before 4.6.8 was 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2
++ 4.2.0 (`rpi/SHA256SUMS` 6 lines, 6/6 OK); with 4.6.8 it is 7 lines, 7/7
+OK. Open points: RPi kernel `dist-upgrade`
 remains disabled (`6.12.25` kept, manual follow-up), Squid template expansion
 intentionally stays in `icapserver`, IPv6 end-to-end testing is external,
 trademark/legal review is an operator point, the historical Splash-Outro
@@ -219,16 +248,17 @@ performed on final build `4.6.4.20261224160745`. The 4.6.3, 4.6.2 and 4.6.0 VM
 images and the legacy 4.2.0 VM images are retained (hashes in
 `artifacts/README.md`); the superseded 4.5.2 VM artifacts
 (`4.5.2.20261223155000`) were removed after the 4.6.0 build. The context
-folder holds the 4.6.4 VM qcow2, the retained 4.2.0 VM qcow2, the 4.6.4 RPi
-image, the retained 4.2.0 RPi image and a matching 4-line `SHA256SUMS`;
-superseded context copies 4.6.3 qcow2 and RPi 4.6.3 were removed (the RPi
-4.6.3/4.6.2/4.6.0/4.5.2 images remain only under
+folder holds the 4.6.4 VM qcow2 (no 4.6.8 VM image built), the retained 4.2.0
+VM qcow2, the 4.6.8 RPi image, the retained 4.2.0 RPi image and a matching
+4-line `SHA256SUMS`; the old RPi 4.6.4 context copy was removed (the RPi
+4.6.4/4.6.3/4.6.2/4.6.0/4.5.2 images remain only under
 `/var/lib/eblocker-vm/images/rpi/`). Raspberry Pi artifacts are maintained
 separately (see [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)); the product
-directory keeps the 4.6.4, 4.6.3, 4.6.2, 4.6.0, 4.5.2 and 4.2.0 RPi images.
-After the 4.6.8 release it keeps 4.6.8 new plus retained 4.6.4/4.6.3/4.6.2/
-4.6.0 (and the existing RPi 4.5.2/4.2.0); 4.6.5, 4.6.6 and 4.6.7 had no
-own images. The base image (`debian-12-genericcloud-amd64.qcow2`, SHA-256
+directory keeps **RPi 4.6.8** plus retained 4.6.4/4.6.3/4.6.2/4.6.0/4.5.2/
+4.2.0 (**7 lines**, 7/7 OK); 4.6.5, 4.6.6 and 4.6.7 had no own images. **No
+4.6.8 VM image exists** (explicit user deferral); VM retention remains
+4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 (12 lines, 12/12 OK) plus legacy 4.2.0. The
+base image (`debian-12-genericcloud-amd64.qcow2`, SHA-256
 `bb108e06add4bcab69b0a4d2129d5cdb9024c51a996d9b8c0ff83993e07db3cb`) and
 `seed.iso` remain in `/var/lib/eblocker-vm/images/`. Earlier 4.5.x/4.4.x/
 4.3.x VM builds were removed previously.
@@ -243,29 +273,23 @@ repository (24 stanzas per architecture index = 7 `all` + 17 arch-specific,
 41 unique pool `.deb` files including `eblocker-lists` and the 29 security
 backports), and the local APT LAN CA certificate.
 
-**4.6.8 preparation (current, no package/image built by prep):** app
-version `4.6.8`; `eblocker-coredns 0.9-9` (unchanged; go-redis 9.6.3;
+**4.6.8 preparation (historical; final release above; no VM image built):**
+app version `4.6.8`; `eblocker-coredns 0.9-9` (unchanged; go-redis 9.6.3;
 CoreDNS 1.15.0 / Go 1.27.5), `eblocker-squid`/`eblocker-squid-common
 7.8-1+eblocker4` (unchanged), network-tools `2.4.5` and the 29 backports;
-PR #49 adds readable/decoded/structured Controlbar blocked-URL rendering
-with nested `ddforward` up to two levels, truncation over 120 characters
-with full masked title, and masking of sensitive parameter names, JWT-like
-values, long hex/Base64 tokens, path tokens, credentials and fragments as
-`••••` before rendering (raw tokens never in DOM/title/aria; UI-only, no
-backend change; no new i18n keys; UI 597 tests in 47 files). PR #50 fixes
-the Squid `missing_content_type` ACL to the unquoted `rep_mime_type ^$`
-(quoted `^$` was treated as a file path/empty ACL); no-Content-Type
-responses on the Squid RESPMOD fallback are blocked in `STANDARD`/`STRICT`,
-`OFF` stays HTML-only, dynamic allow unchanged. DE/EN 4.6.8 release
-notes/splash/message center link `v4.6.8` (Full-Changelog
-`v4.6.7...v4.6.8`, PR #49/#50 + history note for 4.6.7/4.6.6);
-4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No
-package build, 41-package set, image, APT sync/tag/release or VM106/Pi
-change by this prep step; the release build runs via GitHub Actions and
-4.6.8 images are built after the release (first new VM/RPi images since
-4.6.4; 4.6.5–4.6.7 had no own images; retention keeps 4.6.8 new +
-4.6.4/4.6.3/4.6.2/4.6.0 plus existing RPi 4.5.2/4.2.0). Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`.
+PR #49 Controlbar blocked-URL rendering/masking (UI 597/47) and PR #50
+Squid `missing_content_type` ACL unquoted `^$` (Maven 2964+86; VM106 live
+fix run 32/32); DE/EN notes link `v4.6.8`. That prep step built no
+packages/images, synced/published no APT and changed no VM106/Pi. The final
+4.6.8 release, APT sync, RPi image (556/0) and live verification (VM106
+42/42, Pi 304/304) followed above; **the 4.6.8 VM image build was deferred
+by explicit user instruction** ("Bitte erstmal kein VM image build"), so the
+current VM image remains 4.6.4. Retention: VM 4.6.4/4.6.3/4.6.2/4.6.0;
+RPi 4.6.8/4.6.4/4.6.3/4.6.2/4.6.0/4.5.2/4.2.0. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.8/release-apt/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.8/rpi-final/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.8/vm106-final/REPORT.md`.
 
 **4.6.7 final release (historical; no 4.6.7 image built):** app version
 `4.6.7`; `eblocker-coredns 0.9-9` (unchanged; go-redis 9.6.3; CoreDNS
@@ -425,7 +449,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.8.<timestamp>`, latest verified application package build: `4.6.7.20261225003923`, latest built image: `4.6.4.20261224160745`; 4.6.8 prep builds no image) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.8.<timestamp>`, latest verified application package build: `4.6.8.20261225021754`, latest/current built VM image: `4.6.4.20261224160745`; no 4.6.8 VM image build – deferred by user) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -769,7 +793,16 @@ secrets:
   `/no-ct/eicar.bin`, `/no-ct/eicar.com`, `text/plain`, octet-stream,
   attachment, `.com`, EICAR ZIP and `secure.eicar.org/eicar.com` blocked;
   harmless downloads/8 MiB+ video unchanged; `OFF` HTML-only; baseline
-  restored, Pi unchanged) verify the fixes.
+  restored, Pi unchanged) verify the fixes. Final live verification 4.6.8:
+  VM106 **42/42 PASS** (Controlbar live **49/49**, Squid ACL fix **31/31**
+  in final verification, archive **57/57**, QUIC download **12/12**, QUIC
+  live **14/14**, smoke **6/6**, Missing-CA **18/18**); Pi 4 **304/304
+  PASS** + E2E 20/1/0 (Controlbar live **35/35**, Squid ACL **32/32**,
+  badge 6.34:1, Dark 14/14, status filter 19/19, nav 42/42); RPi 4.6.8
+  image offline/chroot **556 OK / 0 FAIL** (4 script expectations corrected,
+  no weakening), auto-expand loop PASS. **No 4.6.8 VM image was built**
+  (deferred by explicit user instruction), so VM-level 4.6.8 verification is
+  live VM106 only.
 * **4.6.7 download protection gate through Squid RESPMOD and QUIC/HTTP3
   parity (PR #47) and Controlbar blocked-request details (PR #48).**
   Responses without `Content-Type` (e.g. real
@@ -789,10 +822,12 @@ secrets:
   Pi unchanged. 4.6.7 final release published packages (tag `v4.6.7`, app
   `4.6.7.20261225003923`, VM106 42/43 with the quoted-ACL FAIL fixed by
   PR #50 in 4.6.8, Pi live 289/289); no 4.6.7 image was built, 4.6.7 release
-  packages are the current package baseline and 4.6.4 images remain the
-  latest built and verified images. 4.6.8 is the first release since 4.6.4
-  to build new VM/RPi images (4.6.5–4.6.7 had no own images; retention
-  keeps 4.6.8 new + 4.6.4/4.6.3/4.6.2/4.6.0 plus existing RPi 4.5.2/4.2.0).
+  packages were the package baseline before 4.6.8 and 4.6.4 images remained
+  the latest built and verified images. For 4.6.8, a new RPi image was built
+  (`556 OK / 0 FAIL`, auto-expand loop PASS), but **no 4.6.8 VM image was
+  built** (explicitly deferred by user); the current VM image remains 4.6.4
+  and retention keeps VM 4.6.4/4.6.3/4.6.2/4.6.0 plus legacy 4.2.0, RPi
+  4.6.8/4.6.4/4.6.3/4.6.2/4.6.0/4.5.2/4.2.0 (4.6.5–4.6.7 had no own images).
 * **4.6.6 WebSocket/WebTransport ICAP handshake fix (PR #46).** Unchanged
   empty CONNECT/HTTP-200 upgrade handshakes again return ICAP `204 No
   Content` (instead of `200` + `Content-Length: 0`) from `icapserver`;
@@ -1032,7 +1067,22 @@ secrets:
   with `SAN IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`. No public DNS or
   OPNsense hairpin is involved.
 
-## 5. Verification (current build `4.6.4.20261224160745`; historical 4.6.3, 4.6.2, 4.6.0, 4.5.2, 4.5.1, 4.5.0, 4.4.1, 4.4.0, 4.3.2, 4.3.1 and 4.1.2 reference tables below)
+## 5. Verification (current VM image build `4.6.4.20261224160745`; 4.6.8 release verified without VM image – VM106 42/42, Pi 304/304, RPi image 556/0; historical 4.6.3, 4.6.2, 4.6.0, 4.5.2, 4.5.1, 4.5.0, 4.4.1, 4.4.0, 4.3.2, 4.3.1 and 4.1.2 reference tables below)
+
+**4.6.8 status (no VM image built):** the 4.6.8 release was verified live on
+VM106 (**42/42 PASS**, 5 upgrades app+lists, 2 reboots 23.7/24.2 s, Squid
+`NRestarts=0`, Squid ACL fix 31/31 final / 32/32 dedicated run, Controlbar
+URL display 49/49, archive 57/57, QUIC download 12/12, QUIC live 14/14,
+smoke 6/6, Missing-CA 18/18, E2E 20/1/0, baseline 15/17/8/19/14/7) and on
+Pi 4 (**304/304 PASS** + E2E 20/1/0, Controlbar live 35/35, Squid ACL 32/32,
+badge 6.34:1, baseline 13/15/8/14/19/7, hash `80906abc…a5e73`); the 4.6.8 RPi
+image passed offline/chroot **556 OK / 0 FAIL** and the auto-expand loop
+test. **The 4.6.8 VM image was not built** (stopped/deferred on explicit user
+instruction "Bitte erstmal kein VM image build"); there is no 4.6.8 VM
+fresh-overlay verification. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.8/{vm106-final,rpi-final,rpi-image-final}/REPORT.md`
+and [VM_LATEST_BUILD_VERIFICATION.md](VM_LATEST_BUILD_VERIFICATION.md). The
+current VM image remains the final 4.6.4 build, verified as follows:
 
 The final 4.6.4 VM image was built with the **unchanged repository script**
 `tools/vm/build-vm-image.sh` (`build/build-vm-image.sh.repo-unchanged`,
@@ -1657,34 +1707,51 @@ update-flow tests on Proxmox VM 106 are documented in
   Trademark/legal review (DPMA/EUIPO, operator details) is an open operator
   point. RPi image kernel remains `6.12.25+rpt-rpi-v8`/`-2712`
   (`dist-upgrade` disabled via `EBLOCKER_RPI_APT_UPGRADE=none`, 210 pending
-  base updates: 19 kernel/Raspi, 0 eBlocker, 1 `ssh` metapackage); the 4.6.4
-  RPi image file was verified offline/chroot (**500 OK, 0 FAIL**; auto-expand
-  loop test `ALL CHECKS PASSED`), not booted on Pi hardware; Pi live checks
-  were performed after the in-place APT update (**258/258**, E2E 20/1/0;
-  kernel `6.18.70-v8+` and root 235G unchanged; baseline 13 devices/15
+  base updates: 19 kernel/Raspi, 0 eBlocker, 1 `ssh` metapackage); the 4.6.8
+  RPi image file was verified offline/chroot (**556 OK, 0 FAIL**; 4 script
+  expectations corrected without weakening, including current
+  `HttpsShieldArchiveScanner`), auto-expand loop test `ALL CHECKS PASSED`,
+  not booted on Pi hardware; Pi 4 live checks were performed after the
+  in-place APT update to 4.6.8 (**304/304 PASS**, E2E 20/1/0, Controlbar live
+  35/35, Squid ACL 32/32, badge 6.34:1, Dark 14/14, status filter 19/19, nav
+  42/42; kernel `6.18.70-v8+` and root 235G unchanged; baseline 13 devices/15
   users/8 profiles/14 filterlists/19 blockers/7 patterns incl. real device
-  Shedowe-WLP/User 169, normalized hash before==after `80906abc…a5e73`). The
-  final 4.6.4 VM image records 0 failed units, 0 OOM, `squid_boot_race=0`,
-  `missingCa=0` post/final and 0 invariant error categories; expected log
-  messages include quic-go's receive-buffer warning. Historical 4.6.3 RPi
-  image: offline/chroot **465 OK, 0 FAIL**, loop test PASS, Pi live 250/250;
-  historical 4.6.3 VM image: 694/694 PASS and 62 pre-SSL Missing-CA restarts
-  before the Path-Unit fix. Pre-existing unrelated certificate-validator CRL
-  retrieval failures and DoH endpoint issues remain separate/documented
-  limits.
-* **4.6.8 preparation scope:** version `4.6.8`, CoreDNS `0.9-9` (unchanged),
-  Squid `7.8-1+eblocker4` (unchanged), PR #49 (Controlbar blocked-URL
-  formatting/masking; UI 597 tests/47 files) and PR #50 (Squid
-  `missing_content_type` ACL unquoted `^$`, VM106 live 32/32 checks after
-  fix); all prep tests pass (see
-  `/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`), but no VM/RPi image
-  and no package set were built by the prep step. The 4.6.7 package release
-  is the current baseline (no 4.6.5/4.6.6/4.6.7 images); 4.6.8 is the first
-  release since 4.6.4 to build new VM/RPi images (retention keeps 4.6.8 new
-  + 4.6.4/4.6.3/4.6.2/4.6.0 plus existing RPi 4.5.2/4.2.0); runtime
-  verification of PR #49/#50 and retained PR #47/#48 on a freshly built
-  4.6.8 image remains for the release agent; RPi hardware boot is deferred
-  (B8). The latest built images remain the 4.6.4 VM/RPi images above.
+  Shedowe-WLP/User 169, normalized hash before==after `80906abc…a5e73`).
+  Historical 4.6.4 RPi image: offline/chroot **500 OK, 0 FAIL**, loop test
+  PASS, Pi live 258/258 + E2E 20/1/0; historical 4.6.3 RPi image:
+  offline/chroot **465 OK, 0 FAIL**, loop test PASS, Pi live 250/250. The
+  final 4.6.4 VM image (current VM image, since no 4.6.8 VM image was built)
+  records 0 failed units, 0 OOM, `squid_boot_race=0`, `missingCa=0`
+  post/final and 0 invariant error categories; expected log messages include
+  quic-go's receive-buffer warning. Historical 4.6.3 VM image: 694/694 PASS
+  and 62 pre-SSL Missing-CA restarts before the Path-Unit fix. Pre-existing
+  unrelated certificate-validator CRL retrieval failures and DoH endpoint
+  issues remain separate/documented limits.
+* **4.6.8 final scope (no VM image; RPi image built and live verified):**
+  version `4.6.8`, CoreDNS `0.9-9` (unchanged version, rebuilt package),
+  Squid `7.8-1+eblocker4` (unchanged), PR #49 Controlbar blocked-URL
+  formatting/masking (UI 597/47) and PR #50 Squid `missing_content_type` ACL
+  fix (Maven 2964+86). Release `v4.6.8` (tag object `038d8a59…`, merge
+  `6fa2bc9f`, Release ID `496842622`, 42 assets, `SHA256SUMS` `9a77a219…`,
+  run `51707922564` success) and APT sync (502 checks OK, 41/41 byte-identical)
+  are documented above. Final live verification: VM106 **42/42 PASS** (5
+  upgrades app+lists, 2 reboots, Squid `NRestarts=0`, Squid ACL 31/31 final /
+  32/32 dedicated, Controlbar 49/49, archive 57/57, QUIC download 12/12,
+  QUIC live 14/14, smoke 6/6, Missing-CA 18/18, E2E 20/1/0, baseline
+  15/17/8/19/14/7); Pi 4 **304/304 PASS** + E2E 20/1/0; RPi image **556 OK /
+  0 FAIL** + auto-expand loop PASS, built with the unchanged repo script (no
+  temporary copy/patch), standard kernel 6.12.25, no hardware boot.
+  **4.6.8 VM image: NOT built** – stopped/deferred on explicit user
+  instruction ("Bitte erstmal kein VM image build"); `images/SHA256SUMS`
+  unchanged at 12 entries and no 4.6.8 VM entries in artifacts. The current
+  VM image remains 4.6.4. Open follow-ups: 4.6.8 VM image deferred; RPi
+  kernel/base-OS `dist-upgrade` manual; global IPv6 E2E and Windows-PC test
+  external/manual; Dependabot #71 rescan pending (`main` pins 9.7.3, not
+  dismissed); Squid template expansion stays in `icapserver`/
+  `squid_reconfigure`; hardware boot of new RPi image deferred (B8); QUIC
+  tunnel/WebTransport limits documented; trademark/legal review operator
+  point; Splash-Outro donation link remains. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.8/{prep,release-apt,vm106-final,rpi-final,rpi-image-final}/REPORT.md`.
 * **4.6.7 final release scope (historical):** version `4.6.7`, CoreDNS
   `0.9-9` (unchanged), Squid `7.8-1+eblocker4`, PR #47 (download protection
   gate through Squid RESPMOD + QUIC/HTTP3 RESPMOD parity) and PR #48
@@ -1716,22 +1783,24 @@ update-flow tests on Proxmox VM 106 are documented in
   final VM overlay (765/765). Runtime behavior of the QUIC path unit and
   Squid fresh-install guard is confirmed on the final images; Run-1 Squid
   slow-Certvalidator timeout is transparently archived and Run 2 is clean.
-* **Old images:** the current VM release build is
+* **Old images:** the current VM release build is **still**
   `eblocker-vm-4.6.4.20261224160745-amd64.{qcow2,vdi,vmdk}` plus
   `SHA256SUMS` (12 entries: 4.6.4 + retained 4.6.3 + retained 4.6.2 +
-  retained 4.6.0). The 4.6.3 (`6e0bcbd7…`, `166e5882…`, `70a306f9…`),
-  4.6.2 (`d3544087…`, `14078abf…`, `888abdf9…`), 4.6.0 (`c2f150b2…`,
-  `83ac84b7…`, `fb38ff3e…`) and legacy 4.2.0 (`f086640f…`, `7487aa9d…`,
-  `d8c13c84…`) VM images are retained in `/var/lib/eblocker-vm/images/`
-  (legacy 4.2.0 not listed in `images/SHA256SUMS`); the superseded 4.5.2
-  VM artifacts were removed after the 4.6.0 build, and earlier
-  4.5.x/4.4.x/4.3.x builds were removed previously. The context folder
-  contains the 4.6.4 VM qcow2, the retained 4.2.0 VM qcow2, the 4.6.4 RPi
-  image, the retained 4.2.0 RPi image and a matching 4-line `SHA256SUMS`;
-  the superseded 4.6.3 context copies were removed. The product directory
-  retains RPi 4.6.4, 4.6.3, 4.6.2, 4.6.0, 4.5.2 and 4.2.0 (`rpi/SHA256SUMS`
-  6 lines, 6/6 OK); the 4.6.3/4.6.2/4.6.0 VM/RPi images and RPi 4.5.2 remain
-  only under `/var/lib/eblocker-vm/images/` / `images/rpi/`. The base image
+  retained 4.6.0), because **no 4.6.8 VM image was built** (deferred by
+  user); 4.6.5–4.6.7 had no VM images either. The 4.6.3 (`6e0bcbd7…`,
+  `166e5882…`, `70a306f9…`), 4.6.2 (`d3544087…`, `14078abf…`, `888abdf9…`),
+  4.6.0 (`c2f150b2…`, `83ac84b7…`, `fb38ff3e…`) and legacy 4.2.0
+  (`f086640f…`, `7487aa9d…`, `d8c13c84…`) VM images are retained in
+  `/var/lib/eblocker-vm/images/` (legacy 4.2.0 not listed in
+  `images/SHA256SUMS`); the superseded 4.5.2 VM artifacts were removed after
+  the 4.6.0 build, and earlier 4.5.x/4.4.x/4.3.x builds were removed
+  previously. The context folder contains the 4.6.4 VM qcow2, the retained
+  4.2.0 VM qcow2, the 4.6.8 RPi image, the retained 4.2.0 RPi image and a
+  matching 4-line `SHA256SUMS` (4/4 OK); the old RPi 4.6.4 context copy was
+  removed. The product directory retains **RPi 4.6.8**, 4.6.4, 4.6.3, 4.6.2,
+  4.6.0, 4.5.2 and 4.2.0 (`rpi/SHA256SUMS` 7 lines, 7/7 OK); the
+  4.6.4/4.6.3/4.6.2/4.6.0 VM/RPi images and RPi 4.5.2/4.2.0 remain only
+  under `/var/lib/eblocker-vm/images/` / `images/rpi/`. The base image
   (`debian-12-genericcloud-amd64.qcow2`, plus `seed.iso`) and the `rpi/`
   subdirectory (managed separately; see
   [RASPBERRY_PI_IMAGE.md](RASPBERRY_PI_IMAGE.md)) are kept in
@@ -1801,3 +1870,15 @@ packages and 553 checks OK. VM 106 (43/43 PASS), Pi 4 (258/258 PASS + E2E
 under `/var/lib/eblocker-vm/evidence/4.6.3/`; earlier
 4.6.2/4.6.0/4.5.2/4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0 verification
 remains in the corresponding `evidence/<version>/` directories.
+
+**4.6.8 note:** no 4.6.8 VM image was built (explicitly deferred by user:
+"Bitte erstmal kein VM image build"). Release verification is VM106
+**42/42 PASS**, Pi 4 **304/304 PASS** + E2E 20/1/0 and RPi image **556 OK /
+0 FAIL** with auto-expand loop PASS (evidence
+`/var/lib/eblocker-vm/evidence/4.6.8/`). The latest VM image remains
+`4.6.4.20261224160745` (765/765 fresh-overlay PASS, evidence
+`/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/REPORT.md`); `images/SHA256SUMS`
+remains 12 entries (4.6.4/4.6.3/4.6.2/4.6.0), `rpi/SHA256SUMS` has 7 entries
+(4.6.8 added). Release `v4.6.8` was built/published by Actions run
+`51707922564` (`completed/success`, Release ID `496842622`, 42 assets,
+`SHA256SUMS` `9a77a219…b6c9`), APT sync 502 checks OK, 41/41 byte-identical.
