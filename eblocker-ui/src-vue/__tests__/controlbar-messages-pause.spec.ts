@@ -277,12 +277,12 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.6');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.6');
-        expect(rows[1].find('.message-content').text()).toBe('New in eBlockerOS 4.6.6: fixes WebSocket and WebTransport handshakes through the eBlocker ICAP so allowed tunnels now work live instead of closing right after the handshake. The fix covers eblocker-icapserver (unchanged empty CONNECT/HTTP-200 upgrade handshake responses again return ICAP 204 No Content instead of 200 with Content-Length: 0) and eblocker-quic-proxy (an equivalent ICAP 200 response with identical status, body and end-to-end headers is accepted as unchanged, while any deviation remains a policy replacement; normal tunnel closes and deadlines are no longer logged as errors). No further changes are included; all 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included');
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.7');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.7');
+        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.7: download protection now also covers downloads without Content-Type, text/plain, Content-Disposition attachments and dangerous URL extensions, as well as downloads over QUIC/HTTP3. EICAR test files, archives and documents are inspected and blocked by the EICAR/archive/ClamAV/VirusTotal processors. The fix covers eblocker-icapserver (Squid RESPMOD gate with static missing_content_type, content_disposition_attachment and download_extension ACLs; dynamic download_response only while download protection is STANDARD/STRICT; text/plain and download content-type aliases in Squid mimetypes; mode changes rewrite squid.conf; OFF stays HTML-only) and eblocker-quic-proxy (QUIC/HTTP3 RESPMOD parity for missing/empty Content-Type, text/plain, download/archive/document/dangerous MIME types, Content-Disposition attachment and dangerous/archive/document URL suffixes; -max-icap-body limit, large media streaming, ICAP errors fail closed; tunnel/CONNECT paths unchanged). In the Controlbar Tracker and Ads menus, clicking a domain now shows the exact blocked requests/URLs (including path, query and fragment), with keyboard support (Enter/Space) and dark/light styling; UI-only, no backend change. No further changes are included; all 4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.6');
-        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.5');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.7');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.6');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         expect(rows[1].find('a button').text()).toBe('More...');
@@ -336,7 +336,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.6' },
+                    context: { version: '4.6.7' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -389,7 +389,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.6 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.7 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -399,7 +399,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.6' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.7' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -409,14 +409,14 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.6');
-        expect(row.find('.message-content').text()).toBe('Neu in eBlockerOS 4.6.6: behebt den WebSocket- und WebTransport-Handshake über das eBlocker-ICAP, sodass erlaubte Tunnel jetzt live funktionieren, statt direkt nach dem Handshake zu schließen. Der Fix umfasst eblocker-icapserver (unveränderte leere CONNECT-/HTTP-200-Upgrade-Handshake-Antworten liefern wieder ICAP 204 No Content statt 200 mit Content-Length: 0) und eblocker-quic-proxy (eine äquivalente ICAP-200-Antwort mit identischem Status, Body und allen End-to-End-Headern wird als unverändert akzeptiert, jede Abweichung bleibt eine Policy-Ersatzantwort; normale Tunnel-Schließungen und Deadlines werden nicht mehr als Fehler geloggt). Weitere Änderungen gibt es nicht; alle 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.6');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.5');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.7');
+        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.7: Der Downloadschutz greift jetzt auch bei Downloads ohne Content-Type, bei text/plain, Content-Disposition-Anhängen und gefährlichen URL-Endungen sowie bei Downloads über QUIC/HTTP3. EICAR-Testdateien, Archive und Dokumente werden durch die EICAR-/Archiv-/ClamAV-/VirusTotal-Processor geprüft und geblockt. Der Fix umfasst eblocker-icapserver (Squid-RESPMOD-Gate mit statischen ACLs missing_content_type, content_disposition_attachment und download_extension; dynamisches download_response nur bei Download Protection STANDARD/STRICT; text/plain und Download-Content-Type-Aliase in den Squid-Mimetypes; Moduswechsel schreiben squid.conf neu; OFF bleibt HTML-only) und eblocker-quic-proxy (QUIC/HTTP3-RESPMOD-Parität für fehlenden/leeren Content-Type, text/plain, Download-/Archiv-/Dokument-/Dangerous-MIME-Typen, Content-Disposition-Anhang und gefährliche/Archiv-/Dokument-Endungen; -max-icap-body-Limit, große Medien werden gestreamt, ICAP-Fehler fail closed; Tunnel-/CONNECT-Pfade unverändert). Im Controlbar-Menü Tracker/Werbung zeigt ein Klick auf eine Domain jetzt die genauen blockierten Aufrufe/URLs (inkl. Pfad, Query und Fragment), mit Tastaturbedienung (Enter/Leertaste) und Dark/Light-Darstellung; nur UI, keine Backend-Änderung. Weitere Änderungen gibt es nicht; alle 4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.7');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.6');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.6 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.7 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -425,7 +425,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.6' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.7' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -435,10 +435,10 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.6');
-        expect(row.find('.message-content').text()).toBe('New in eBlockerOS 4.6.6: fixes WebSocket and WebTransport handshakes through the eBlocker ICAP so allowed tunnels now work live instead of closing right after the handshake. The fix covers eblocker-icapserver (unchanged empty CONNECT/HTTP-200 upgrade handshake responses again return ICAP 204 No Content instead of 200 with Content-Length: 0) and eblocker-quic-proxy (an equivalent ICAP 200 response with identical status, body and end-to-end headers is accepted as unchanged, while any deviation remains a policy replacement; normal tunnel closes and deadlines are no longer logged as errors). No further changes are included; all 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included');
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.6');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.5');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.7');
+        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.7: download protection now also covers downloads without Content-Type, text/plain, Content-Disposition attachments and dangerous URL extensions, as well as downloads over QUIC/HTTP3. EICAR test files, archives and documents are inspected and blocked by the EICAR/archive/ClamAV/VirusTotal processors. The fix covers eblocker-icapserver (Squid RESPMOD gate with static missing_content_type, content_disposition_attachment and download_extension ACLs; dynamic download_response only while download protection is STANDARD/STRICT; text/plain and download content-type aliases in Squid mimetypes; mode changes rewrite squid.conf; OFF stays HTML-only) and eblocker-quic-proxy (QUIC/HTTP3 RESPMOD parity for missing/empty Content-Type, text/plain, download/archive/document/dangerous MIME types, Content-Disposition attachment and dangerous/archive/document URL suffixes; -max-icap-body limit, large media streaming, ICAP errors fail closed; tunnel/CONNECT paths unchanged). In the Controlbar Tracker and Ads menus, clicking a domain now shows the exact blocked requests/URLs (including path, query and fragment), with keyboard support (Enter/Space) and dark/light styling; UI-only, no backend change. No further changes are included; all 4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.7');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.6');
         expect(row.find('a button').text()).toBe('More...');
     });
 

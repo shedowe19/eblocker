@@ -57,7 +57,7 @@ imported under `subprojects/`.
 * Root main project: `mvn -B -DskipTests clean install` (JDK 21) or
   `workflows/eblocker/build-eblocker-packages.sh` (runs the dependency install
   and the root install automatically).
-* `eblocker-lists` now depends on `eblocker-icapserver:4.6.6` built from the
+* `eblocker-lists` now depends on `eblocker-icapserver:4.6.7` built from the
   root reactor (not the historical `3.1.0` artifact). Build it after a root
   `install` with `workflows/lists/build-eblocker-lists-deb.sh` (CI/daily
   release) or `tools/apt-server/refresh-eblocker-lists.sh` (local APT publish).

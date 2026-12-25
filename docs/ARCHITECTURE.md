@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.6` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.7` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -78,7 +78,7 @@ certificate validator properties unless noted.
 | 3443 | TCP HTTPS | `eblocker-icapserver` | REST/UI over TLS (`httpsPort=3443`); available only when SSL service/CA is enabled; baseconfig redirects 443 to 3443. **[verified]** |
 | 1344 | TCP ICAP | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`); binds `0.0.0.0`; used by Squid as `icap://127.0.0.1:1344/request` and `/response`. **[verified]** |
 | 3129 | TCP HTTP loopback | `eblocker-tls-forwarder` | Local upstream TLS/HTTP2 forwarder used by `UpstreamTlsForwarderProcessor` inside ICAP REQMOD (`tls.forwarder.url=http://127.0.0.1:3129/`); `systemd` pins `-listen 127.0.0.1:3129`. **[verified by unit/test; on-device smoke to verify]** |
-| 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels through ICAP `127.0.0.1:1344` (REQMOD/RESPMOD), rejects 0-RTT early data with `425`, supports ECH `retry_configs`, rejects generic CONNECT/MASQUE with `405`. **[verified by unit/E2E tests, 4.6.5 build checks and 4.6.6 live ICAP handshake checks]** |
+| 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels through ICAP `127.0.0.1:1344` (REQMOD/RESPMOD), rejects 0-RTT early data with `425`, supports ECH `retry_configs`, rejects generic CONNECT/MASQUE with `405`. **[verified by unit/E2E tests, 4.6.5 build checks, 4.6.6 live ICAP handshake checks and 4.6.7 live download-gating checks]** |
 | 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static`. **[verified]** |
 | 3130 | TCP HTTPS ssl-bump intercept | Squid | `https_port 3130 ssl-bump intercept ...` in `squid.ssl.template` (SSL enabled; IP/mobile fallback). **[verified]** |
 | 3132 | TCP HTTPS MAC-bump intercept | Squid | `https_port 3132 ssl-bump intercept ... name=macssl` (`proxyHTTPSMacPort=3132`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 clients fall through to the default `ssl_bump bump` and are filtered (Squid ACL `ipv4clients src ipv4`, not legacy `0.0.0.0/0` which Squid treats as all including IPv6); only direct IPv4 connections on 3132 are spliced via `macsslport ipv4clients`. **[verified by unit/static-config test `SquidStaticConfigTest.macSslPortSplicesOnlyIpv4Clients`]** |
@@ -259,7 +259,10 @@ containers entirely in memory (no extraction to disk):
   disabling the mode rewrites `/etc/squid/mimetypes` and `squid.conf` and
   triggers a Squid reload. With mode `OFF` the MIME file remains at the default
   `text/html`/`text/xhtml` and the extra rule is absent, so normal browsing is
-  unchanged and media streams are not routed through RESPMOD.
+  unchanged and media streams are not routed through RESPMOD. JUnit 5 tests
+  and VM106 live checks (24/24, including real `secure.eicar.org/eicar.com`,
+  harmless downloads and `OFF` gate removal) verify the gate; see
+  `/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md`.
 * **Entry checks:** path traversal/absolute paths, duplicate or overlapping
   entries (including ZIP central-directory/local-header overlap), dangerous
   double/hidden extensions (blocked in STANDARD and STRICT) and dangerous
@@ -311,7 +314,10 @@ responses pass through ICAP RESPMOD (`/response`). Large known responses
 above `-max-icap-body` and non-download media streams bypass buffering; unknown
 length candidates are read up to the limit and the buffered prefix is
 preserved when falling back to streaming. ICAP errors fail closed with `502`;
-logs contain no URLs, queries, headers, cookies, tokens or bodies.
+logs contain no URLs, queries, headers, cookies, tokens or bodies. The 4.6.7
+preparation live-verified QUIC downloads 12/12, smoke 6/6 and regression 14/14
+on VM106 with baseline restored (Pi unchanged); evidence
+`/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md`.
 
 * **WebSocket (RFC 9220/8441):** `CONNECT` with `:protocol websocket` is
   filtered via ICAP REQMOD, then bridged upstream via a TLS/HTTP1.1 upgrade
@@ -431,6 +437,23 @@ sequenceDiagram
   advice/controlbar; dashboard allows same-origin APIs, HTTPS/helper HTTP
   endpoints and iframes for blocker/search pages; `settings` uses the same
   strict policy with `frame-ancestors 'self'`). All five SPAs have CSP.
+* **Controlbar blocked-request details (PR #48, UI-only):** the local
+  `/api/filter/blockedTrackings/{contextId}` and
+  `/api/filter/blockedAds/{contextId}` endpoints already return the full
+  request URLs recorded by `PageContext.incrementBlockedTrackings/Ads(
+  transaction.getUrl())` as JSON string arrays (no backend change).
+  `FilterService.processUrls()` in the Vue Controlbar groups them by domain
+  into `{ url, countBlocked, urls: string[] }` (`countBlocked = urls.length`;
+  the complete URL including path, query and fragment is preserved, and
+  malformed/empty entries are skipped). `FiltersMenu.vue` renders each
+  Tracker and Ads domain row as a native `<button>` with `aria-expanded`,
+  `aria-controls`, a chevron and click plus keyboard `Enter`/`Space`
+  handling; expanding it shows a region with the exact blocked URLs (long
+  URLs wrap/scroll, `title` carries the full URL, dark/light CSS variables,
+  DE/EN labels `BLOCKED_REQUESTS`/`SHOW_BLOCKED_REQUESTS`, and the
+  `PLUG_AND_PLAY_NO_SSL` branch unchanged). Verified by 46 UI test files /
+  586 tests and the browser evidence in
+  `/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md`.
 * **Client IP resolution**: `XForwardedForResolver` only honors
   `X-Forwarded-For` when the direct peer is in `http.trusted.proxies`
   (default loopback `127.0.0.0/8, ::1`); otherwise the socket address is

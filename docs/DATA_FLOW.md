@@ -155,7 +155,7 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.6.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.7.<timestamp>`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -195,6 +195,17 @@ registration (`registration.cloud.enabled=true`).
   assets and API calls from `controlbar.eblocker.org`, and the dashboard
   connection test calls `http://controlbar.eblocker.org/api/check/route`.
   What the host serves/records is outside this repository **[inferred]**.
+* **Controlbar blocked-request details (local, PR #48; no backend change):**
+  the Controlbar fetches `/api/filter/blockedTrackings/{contextId}` and
+  `/api/filter/blockedAds/{contextId}`. `PageContext` records the full
+  request URL (`transaction.getUrl()`) for blocked trackers/ads in memory,
+  and `FilterControllerImpl` returns those URLs as JSON string arrays.
+  `FilterService.processUrls()` groups them by domain into
+  `{ url, countBlocked, urls: string[] }` (`countBlocked = urls.length`,
+  full path/query/fragment kept; empty/malformed entries skipped), and the
+  Tracker/Ads menu rows expand to show the exact URLs with accessible
+  buttons/keyboard support and dark/light styling. This is UI-only: no
+  backend/API change, no additional egress and no new persistence.
 * **Setup redirect** (`RedirectFromSetupPageProcessor`): requests whose URL
   starts with `http://setup.eblocker.org/` and path `/en/`, `/de/`,
   `/en/index.html`, `/de/index.html` are redirected by ICAP:
@@ -443,7 +454,14 @@ unless exported via backup/diagnostics.
   attachment`, dangerous/archive/document URL suffix) for RESPMOD; QUIC/HTTP3
   applies the same candidate set and `-max-icap-body` limit. Optional ClamAV
   entry scans (at most 32 per archive) still use the existing short-lived
-  temp file per scanned entry. No additional external egress is introduced
+  temp file per scanned entry. Mode changes rewrite `/etc/squid/mimetypes`
+  and `squid.conf` (and reload Squid); `OFF` keeps the default
+  `text/html`/`text/xhtml` files and the HTML-only gate, while `squid.static`
+  provides the static `missing_content_type`, `content_disposition_attachment`,
+  `download_extension` and `download_response` ACLs. The 4.6.7 preparation
+  live-verified Squid 24/24 and QUIC downloads 12/12 on VM106 with baseline
+  restored; evidence `/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md`.
+  No additional external egress is introduced
   (VirusTotal remains opt-in as listed above).
 
 ### Configuration backup (`.eblcfg`)

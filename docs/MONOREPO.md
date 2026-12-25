@@ -90,9 +90,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Maven prerequisites (`eblocker-top`, `netty-icap`, `eblocker-crypto` 2.9.8,
   `eblocker-registration-api`) from `subprojects/`; no GitHub Packages token is
   needed. `workflows/eblocker/build-eblocker-packages.sh` uses it, installs the
-  root reactor (including `eblocker-icapserver:4.6.6` for the lists builder)
+  root reactor (including `eblocker-icapserver:4.6.7` for the lists builder)
   and builds/publishes the four app packages.
-* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.6.6` from
+* `subprojects/eblocker-lists` builds against `eblocker-icapserver:4.6.7` from
   this repository; its pom and sources were adapted for the current
   dependencies and the atomic temp-file handling. The stale
   `subprojects/*/.mvn/maven.config` files referencing excluded `settings.xml`
@@ -122,37 +122,80 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
 
 ## Current release state
 
-* **4.6.6 preparation (current, not released):** branch `release/4.6.6`
-  (base `origin/main` `3ad9284e` = Merge PR #46) includes PR #46
-  (`6bb07287`, `73cf2044`): WebSocket/WebTransport handshakes through the
-  real eBlocker ICAP were fixed in `eblocker-icapserver` (unchanged empty
-  CONNECT/HTTP-200 upgrade responses again return `204 No Content` instead
-  of `200` + `Content-Length: 0`; non-empty responses keep the `200`
-  replacement path; JUnit 5 `UpgradeHandshakeRespmodTest`, 2 tests) and
-  `eblocker-quic-proxy` (an exactly equivalent ICAP `200` response is
-  accepted as unchanged only when status, body and all end-to-end headers
-  match; any deviation remains a fail-closed policy replacement; normal
-  client/peer tunnel closes and deadlines are no longer logged as errors;
-  Go `TestEquivalentTunnelResponse`/`TestIsBenignTunnelClose` and
-  WebSocket/WebTransport E2E mocks). Project version is **`4.6.6`** (POMs
-  root/parent/baseconfig/certificate-validator/icapserver/ui,
-  `eblocker-ui/package.json`/`package-lock.json`, `eblocker-lists`
-  dependency on `eblocker-icapserver:4.6.6`); `eblocker-coredns` stays
+* **4.6.7 preparation (current, not released):** branch `release/4.6.7`
+  (base `origin/main` `212e721c` = Merge PR #48; contains PR #47) includes
+  PR #47
+  (`72599a33`, `01f01956`): download protection now reaches ICAP RESPMOD
+  through Squid for responses without `Content-Type` (e.g. real
+  `secure.eicar.org/eicar.com`), `text/plain`, `Content-Disposition:
+  attachment` and dangerous/archive/document URL suffixes. `squid.static`
+  defines `missing_content_type` (`^$`), `content_disposition_attachment`,
+  `download_extension` and the combined `download_response` `any-of` ACL;
+  `SquidConfigController` adds `text/plain`, `binary/octet-stream`,
+  `application/x-download`, `application/force-download` and
+  `application/download` to the download-protection MIME types, appends the
+  dynamic `adaptation_access eblocker_respmod allow download_response` rule
+  only for `STANDARD`/`STRICT`, and rewrites `/etc/squid/mimetypes` and
+  `squid.conf` on mode changes; `OFF` stays HTML-only. `eblocker-quic-proxy`
+  reaches RESPMOD parity over QUIC/HTTP3 for missing/empty `Content-Type`,
+  `text/plain`, download/archive/document/dangerous MIME types,
+  `Content-Disposition: attachment` and dangerous/archive/document URL
+  suffixes, bounded by `-max-icap-body`, with large media streaming,
+  fail-closed ICAP errors and unchanged tunnel/CONNECT paths. EICAR test
+  files, archives and documents are inspected again. PR #48 (`212e721c`;
+  features `440f9d2d`, test fix `bf1dedcf`) adds Controlbar Tracker/Ads
+  detail rows: clicking a domain expands an accessible button
+  (`aria-expanded`/`aria-controls`, chevron, Enter/Space) showing the exact
+  blocked requests/URLs including path/query/fragment (long URLs wrap,
+  `title` = full URL, dark/light styling, DE/EN labels, `PLUG_AND_PLAY_NO_SSL`
+  unchanged). `FilterService.processUrls()` groups domain → `urls: string[]`
+  with `countBlocked = urls.length`; the backend is unchanged
+  (`/api/filter/blockedTrackings|blockedAds` already return the full URLs
+  stored by `PageContext`). The HelpCenter close test now asserts the
+  `onClose` listener on VTU 2.6. Project version is
+  **`4.6.7`** (POMs root/parent/baseconfig/certificate-validator/icapserver/
+  ui, `eblocker-ui/package.json`/`package-lock.json`, `eblocker-lists`
+  dependency on `eblocker-icapserver:4.6.7`); `eblocker-coredns` stays
   **`0.9-9`** (unchanged), `eblocker-network-tools` `2.4.5` and the 29
   Unbound/Tor/OpenSSH backports are unchanged; Squid/-common stays
-  `7.8-1+eblocker4`. DE/EN 4.6.6 release notes/splash/message center link
-  `v4.6.6` (Full-Changelog `v4.6.5...v4.6.6`) describe the handshake fix
-  with no further changes and retain all 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1
-  contents. Tests/checks after bump: UI **578** tests in **46** files,
-  typecheck, five SPAs; Maven **2960** `eblocker-icapserver` tests (7
-  skipped) + **86** `eblocker-certificate-validator` = **3046**; CI helpers
-  (release assets 6/6, CoreDNS 4/4, Squid 7/7, QUIC unit 6/6,
-  summarize/unittest), APT publish/sync, updater, Go coredns/tls-forwarder/
-  quic-proxy (68 top-level tests/141 events + race/vet), RPi auto-expand
-  loop test read-only against the 4.6.4 image, shellcheck/bash/YAML/
-  relative links/git diff --check. No package/image build, push, tag,
-  GitHub release, APT publication, VM106/Pi change or force-push; evidence
-  `/var/lib/eblocker-vm/evidence/4.6.6/prep/REPORT.md`.
+  `7.8-1+eblocker4`. DE/EN 4.6.7 release notes/splash/message center link
+  `v4.6.7` (Full-Changelog `v4.6.6...v4.6.7`) describe the
+  download-protection fix and the Controlbar blocked-request details (no
+  backend change) with no further changes and retain all
+  4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents. Tests/checks after bump:
+  UI **586** tests in **46** files, typecheck, five SPAs; Maven **2963**
+  `eblocker-icapserver` tests (7 skipped) + **86**
+  `eblocker-certificate-validator` = **3049**; CI helpers (release assets
+  6/6, CoreDNS 4/4, Squid 7/7, QUIC unit 6/6, summarize/unittest), APT
+  publish/sync, updater, Go coredns/tls-forwarder/quic-proxy (73 top-level
+  tests + race/vet), RPi auto-expand loop test read-only against the 4.6.4
+  image, shellcheck/bash/YAML/relative links/git diff --check. No
+  package/image build, push, tag, GitHub release, APT publication,
+  VM106/Pi change or force-push; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.7/prep/REPORT.md`,
+  `/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md` and
+  `/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md`.
+* **4.6.6 final release (historical; packages released, no 4.6.6 image):**
+  branch `release/4.6.6` (base `origin/main` `3ad9284e` = Merge PR #46)
+  includes PR #46 (`6bb07287`, `73cf2044`): WebSocket/WebTransport
+  handshakes through the real eBlocker ICAP fixed in `eblocker-icapserver`
+  (unchanged empty CONNECT/HTTP-200 upgrade responses again return `204 No
+  Content`; non-empty responses keep the `200` replacement path) and
+  `eblocker-quic-proxy` (exactly equivalent ICAP `200` accepted as
+  unchanged, every deviation remains a fail-closed policy replacement;
+  normal client/peer tunnel closes/deadlines no longer logged as errors).
+  Project version is **`4.6.6`**; `eblocker-coredns` `0.9-9`,
+  `eblocker-network-tools` `2.4.5`, 29 backports and Squid/-common
+  `7.8-1+eblocker4` are unchanged. The final release followed: tag `v4.6.6`
+  (annotated tag object `7c60b09a…`) on merge `d23a77b7`, GitHub Release
+  `496713417`, 42 assets, Release packages run `51684008394` `success`;
+  app/UI/baseconfig/certificate-validator `4.6.6.20261224231230`, lists
+  `3.1.0~daily+20261224231603`, CoreDNS `0.9-9`, Squid/-common
+  `7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports; APT sync 502
+  checks, 41/41 byte-identical (`SHA256SUMS` `391c960b…`). PR #46 was
+  verified by JUnit 5/Go tests and a temporary VM106 live swap with baseline
+  restored; no 4.6.6 VM or RPi image was built. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.6/{prep,release-apt,quic-ws-fix}/REPORT.md`.
 * **4.6.5 final release (historical; packages released, no 4.6.5 image):**
   branch `release/4.6.5` (base `origin/main` `f89a1b5b` = Merge PR #45)
   includes PR #39 (`f383d8f1`, npm
@@ -265,10 +308,10 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   ID `495316843`, 42 assets, `SHA256SUMS` `59e4b9e0…d20288`), `v4.6.1` (tag
   on `c79c898f`, Release ID `495245964`) and older releases are superseded
   historical records in `CHANGELOG.md` and the dedicated docs/evidence.
-* **Project version:** `4.6.6` (application POMs,
+* **Project version:** `4.6.7` (application POMs,
   `eblocker-ui/package.json`/`package-lock.json` and `eblocker-lists`
-  dependency on `eblocker-icapserver:4.6.6`); the latest tagged release is
-  `v4.6.5`, while 4.6.6 is in preparation (not yet tagged or released).
+  dependency on `eblocker-icapserver:4.6.7`); the latest tagged release is
+  `v4.6.6`, while 4.6.7 is in preparation (not yet tagged or released).
 * **Release preparation history:** 4.6.0 assembled the local canonical
   41-package set (12 eBlocker packages including Squid 7.8 amd64/arm64 and
   CoreDNS 1.15.0/Go 1.27.5 plus 29 Debian Bookworm backports) under
@@ -328,21 +371,52 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   Full-Changelog `v4.6.5...v4.6.6`) and keeps all
   4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents (evidence
   `/var/lib/eblocker-vm/evidence/4.6.6/prep/REPORT.md` and
-  `/var/lib/eblocker-vm/evidence/4.6.6/quic-ws-fix/REPORT.md`); no 4.6.6
-  packages, images, APT sync or release exist yet.
-* **Latest built packages (4.6.5 final build `4.6.5.20261224213254`; 4.6.6
+  `/var/lib/eblocker-vm/evidence/4.6.6/quic-ws-fix/REPORT.md`); the final
+  4.6.6 release followed (tag `v4.6.6`, app `4.6.6.20261224231230`, lists
+  `3.1.0~daily+20261224231603`, Release ID `496713417`, APT sync 502
+  checks, 41/41 byte-identical, no 4.6.6 image). 4.6.7 includes PR #47
+  (`72599a33`, `01f01956`: Squid RESPMOD download-protection gate for
+  missing Content-Type, `text/plain`, Content-Disposition attachments and
+  dangerous/archive/document URL suffixes, dynamic gate only for
+  `STANDARD`/`STRICT`, `OFF` HTML-only, mode changes rewrite `squid.conf`;
+  QUIC/HTTP3 RESPMOD parity with `-max-icap-body` bound, media streaming,
+  fail-closed ICAP errors and unchanged tunnels; EICAR test files, archives
+  and documents inspected) and PR #48 (`212e721c`; `440f9d2d` Controlbar
+  Tracker/Ads domain rows expand to exact blocked URLs via accessible
+  buttons, keyboard Enter/Space, wrapped URLs and dark/light styling,
+  `FilterService.processUrls()` keeps `urls: string[]`; UI-only, no backend
+  change; `bf1dedcf` HelpCenter close-listener test fix), bumps app version
+  to `4.6.7`, keeps CoreDNS `0.9-9`, Squid/-common `7.8-1+eblocker4`,
+  network-tools `2.4.5` and the 29 backports unchanged, adds DE/EN 4.6.7
+  release notes/splash/message center (link `v4.6.7`, Full-Changelog
+  `v4.6.6...v4.6.7`; download protection + Controlbar details) and keeps
+  all 4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents (evidence
+  `/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md` and
+  `/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md`); no
+  4.6.7 packages, images, APT sync or release exist yet.
+* **Latest built packages (4.6.6 final build `4.6.6.20261224231230`; 4.6.7
   preparation builds no package):** app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
-  `eblocker-icapserver`, `eblocker-ui` `4.6.5.20261224213254` (`all`;
-  `eblocker-ui` carries 4.6.5 Splash/Release-Notes/Message-Center strings
-  and links), `eblocker-lists 3.1.0~daily+20261224213613` (`all`),
+  `eblocker-icapserver`, `eblocker-ui` `4.6.6.20261224231230` (`all`;
+  `eblocker-ui` carries 4.6.6 Splash/Release-Notes/Message-Center strings
+  and links), `eblocker-lists 3.1.0~daily+20261224231603` (`all`),
   `eblocker-coredns 0.9-9` (amd64/arm64; CoreDNS 1.15.0 / Go 1.27.5 /
-  go-redis 9.6.3), `eblocker-network-tools 2.4.5` (amd64/arm64),
-  `eblocker-squid 7.8-1+eblocker4` (amd64/arm64), `eblocker-squid-common
-  7.8-1+eblocker4` (`all`) and 29 backports versions-equal to 4.6.4/4.6.3;
-  canonical set `/var/lib/eblocker-vm/final-release-4.6.5/` (42 assets,
-  41/41 OK; release `v4.6.5`, Release ID `496638353`; APT sync 502 checks,
-  41/41 byte-identical). The 4.6.6 preparation builds no packages.
+  go-redis 9.6.3, rebuilt by the 4.6.6 workflow), `eblocker-network-tools
+  2.4.5` (amd64/arm64), `eblocker-squid 7.8-1+eblocker4`
+  (amd64/arm64), `eblocker-squid-common 7.8-1+eblocker4` (`all`) and 29
+  backports versions-equal to 4.6.5/4.6.4; canonical set
+  `/var/lib/eblocker-vm/final-release-4.6.6/` (42 assets, 41/41 OK;
+  release `v4.6.6`, Release ID `496713417`; APT sync 502 checks, 41/41
+  byte-identical, `SHA256SUMS` `391c960b…`). The 4.6.7 preparation builds
+  no packages.
+* **Historical built packages (4.6.5 final build `4.6.5.20261224213254`):**
+  app/UI/baseconfig/certificate-validator `4.6.5.20261224213254` (`all`;
+  UI carries 4.6.5 Splash/Release-Notes/Message-Center strings and links),
+  `eblocker-lists 3.1.0~daily+20261224213613` (`all`), CoreDNS `0.9-9`,
+  network-tools `2.4.5`, Squid/-common `7.8-1+eblocker4` and 29 backports;
+  canonical `/var/lib/eblocker-vm/final-release-4.6.5/` (42 assets, 41/41
+  OK; release `v4.6.5`, Release ID `496638353`; APT sync 502 checks,
+  41/41 byte-identical).
 * **Historical built packages (4.6.4 final build `4.6.4.20261224160745`):**
   app packages
   `eblocker-baseconfig`, `eblocker-certificate-validator`,
@@ -369,10 +443,10 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   SHA-256
   `b7ccd049931fff95292cfb50ab17bfdc0c7aeac8205234d5e46ce7abfc254dd0`,
   `Implementation-Version: 4.6.4`, `Build-Jdk-Spec: 21`.
-* **Latest built images (4.6.4 final build; 4.6.5/4.6.6 preparations produce
-  no image):** no 4.6.5 or 4.6.6 images were built; the latest built images
-  remain the 4.6.4 VM/RPi artifacts, while the 4.6.5 package release and
-  VM106/Pi live verification are recorded above. Final VM
+* **Latest built images (4.6.4 final build; 4.6.5/4.6.6/4.6.7 preparations
+  produce no image):** no 4.6.5, 4.6.6 or 4.6.7 images were built; the latest
+  built images remain the 4.6.4 VM/RPi artifacts, while the 4.6.6/4.6.5
+  package releases and live verification are recorded above. Final VM
   `eblocker-vm-4.6.4.20261224160745-amd64.{qcow2,vdi,vmdk}` (9 GiB virtual
   disk; qcow2 `dcb7f348…65aa` 1,427,724,800 B; VDI `d92069b6…fc00`
   3,405,812,224 B; VMDK `ec8e9087…54d1` 1,391,690,240 B; standalone,
@@ -456,20 +530,48 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   (`eblocker-rpi-4.5.2.20261223155000-arm64.img.xz`, 1,056,824,680 B,
   `0b2db212…1ed982`) and legacy 4.2.0 VM/RPi artifacts are retained;
   4.6.1 (VM 106 **50/50**, Pi **222/222**) had no separate image files.
-* **Included fixes/features (4.6.6 preparation, 4.6.5 release, 4.6.4
-  release, 4.6.3 and retained 4.6.2/4.6.1/4.6.0/4.5.x):** 4.6.6 preparation
-  includes PR #46 (`6bb07287`, `73cf2044`): WebSocket/WebTransport
-  handshakes through the real eBlocker ICAP fixed in `eblocker-icapserver`
-  (unchanged empty CONNECT/HTTP-200 upgrade responses again return `204 No
-  Content` instead of `200` + `Content-Length: 0`; non-empty responses keep
-  `200` replacement; `UpgradeHandshakeRespmodTest`, 2 JUnit 5 tests) and
+* **Included fixes/features (4.6.7 preparation, 4.6.6 release, 4.6.5
+  release, 4.6.4 release, 4.6.3 and retained 4.6.2/4.6.1/4.6.0/4.5.x):**
+  4.6.7 preparation includes PR #47 (`72599a33`, `01f01956`): download
+  protection gate through Squid RESPMOD (static ACLs `missing_content_type`
+  (`^$`), `content_disposition_attachment`, `download_extension`,
+  `download_response` `any-of`; dynamic `adaptation_access eblocker_respmod
+  allow download_response` only for `STANDARD`/`STRICT`; `text/plain` and
+  download content-type aliases in `/etc/squid/mimetypes`; mode changes
+  rewrite `squid.conf`; `OFF` HTML-only) and QUIC/HTTP3 RESPMOD parity in
+  `eblocker-quic-proxy` (missing/empty Content-Type, `text/plain`,
+  download/archive/document/dangerous MIME types, Content-Disposition
+  attachment, dangerous/archive/document URL suffixes; `-max-icap-body`
+  bound with prefix-preserving streaming fallback; large media streaming;
+  ICAP errors fail closed; tunnel/CONNECT paths unchanged). EICAR test
+  files including real `secure.eicar.org/eicar.com`, archives and documents
+  are inspected; Go **73 top-level tests** + race/vet, Maven **2963
+  icapserver tests (7 skipped) + 86 certvalidator**, CI helper **6/6** and
+  VM106 live checks (Squid **24/24**, QUIC downloads **12/12**, QUIC smoke
+  **6/6**, QUIC regression **14/14**, baseline restored; Pi unchanged)
+  verify the fix. PR #48 (`212e721c`; feature `440f9d2d`, test fix
+  `bf1dedcf`) adds accessible Controlbar Tracker/Ads domain rows that expand
+  to the exact blocked requests/URLs (path/query/fragment preserved,
+  `aria-expanded`/`aria-controls`, chevron, click and Enter/Space, long-URL
+  wrapping with full-URL `title`, dark/light CSS, DE/EN labels and key
+  parity, `PLUG_AND_PLAY_NO_SSL` unchanged); `FilterService.processUrls()`
+  bundles `urls: string[]` (`countBlocked = urls.length`) from the unchanged
+  `/api/filter/blockedTrackings|blockedAds` backend/PageContext data (no
+  backend change); UI tests **586/586 in 46 files**, including the
+  `settings-branding-help` close-listener fix (`wrapper.emitted()` replaced
+  by `onClose` spy on VTU 2.6 without weakening assertions). 4.6.6 release
+  includes PR #46 (`6bb07287`, `73cf2044`):
+  WebSocket/WebTransport handshakes through real eBlocker ICAP fixed in
+  `eblocker-icapserver` (unchanged empty CONNECT/HTTP-200 upgrade responses
+  again return `204 No Content`; non-empty responses keep `200`
+  replacement; `UpgradeHandshakeRespmodTest`, 2 JUnit 5 tests) and
   `eblocker-quic-proxy` (exactly equivalent ICAP `200` accepted as
-  unchanged, every deviation remains a fail-closed policy replacement;
-  normal client/peer tunnel closes/deadlines no longer logged as errors;
-  `TestEquivalentTunnelResponse`, `TestIsBenignTunnelClose`, WebSocket/
-  WebTransport E2E mocks with realistic `200` + `Content-Length: 0` +
-  `null-body`; VM106 live smoke 6/6 including WebSocket echo through real
-  ICAP, QUIC regression 14/14, baseline restored). 4.6.5 release includes
+  unchanged, every deviation remains fail-closed; normal closes/deadlines
+  not logged as errors; `TestEquivalentTunnelResponse`,
+  `TestIsBenignTunnelClose`, WebSocket/WebTransport E2E mocks; VM106 live
+  smoke 6/6 including WebSocket echo through real ICAP, QUIC regression
+  14/14, baseline restored).
+  4.6.5 release includes
   PR #42
   (Squid first-boot timeout hardening, `wait-for-certvalidator` 240 s,
   `TimeoutStartSec=300s`, `eblocker-squid`/`-common 7.8-1+eblocker4`), PR #43
@@ -524,19 +626,20 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   (**258/258** + E2E 20/1/0; 4.6.3 historical **250/250**); RPi image
   evidence under `.../4.6.4/rpi-image-final/REPORT.md` (500/0) and
   historical `.../4.6.3/rpi-image-final/REPORT.md` (465/0).
-* **Open follow-ups (4.6.6 preparation):** 4.6.6 resolves the WebSocket/
-  WebTransport ICAP handshake failure found live in 4.6.5 (icapserver
-  returns `204 No Content` for unchanged empty CONNECT/HTTP-200 handshakes
-  again; quic-proxy accepts only an exactly equivalent ICAP `200` as
-  unchanged, keeps every deviation fail-closed, and no longer logs normal
-  tunnel closes/deadlines as errors). The 4.6.5 release already resolved
-  the Squid first-boot timeout (wait-for-certvalidator 240 s/
-  `TimeoutStartSec=300s`, Squid/-common `7.8-1+eblocker4`), the IPv6
-  NDP/ICAP session race and certvalidator CRL/OCSP address fallback, the
-  QUIC/HTTP3 WebSocket/WebTransport/0-RTT/ECH gaps, the archive/document
-  inspection and Squid MIME forwarding gap, and the
-  Vite/vue-tsc/maven-source-plugin dependency updates (PR #39/#40 merged).
-  Remaining points: RPi kernel/base-OS
+* **Open follow-ups (4.6.7 preparation):** 4.6.7 resolves the download
+  protection gate gap found for responses without `Content-Type`,
+  `text/plain`, Content-Disposition attachments and dangerous URL suffixes
+  (Squid RESPMOD) and the QUIC/HTTP3 RESPMOD gap through PR #47, and adds
+  the Controlbar Tracker/Ads blocked-request detail display through PR #48
+  (UI-only, no backend change); 4.6.6
+  already resolved the WebSocket/WebTransport ICAP handshake failure found
+  live in 4.6.5. The 4.6.5 release already resolved the Squid first-boot
+  timeout (wait-for-certvalidator 240 s/`TimeoutStartSec=300s`,
+  Squid/-common `7.8-1+eblocker4`), the IPv6 NDP/ICAP session race and
+  certvalidator CRL/OCSP address fallback, the QUIC/HTTP3 WebSocket/
+  WebTransport/0-RTT/ECH gaps, the archive/document inspection and Squid
+  MIME forwarding gap, and the Vite/vue-tsc/maven-source-plugin dependency
+  updates (PR #39/#40 merged). Remaining points: RPi kernel/base-OS
   `dist-upgrade` remains a manual follow-up (`6.12.25` standard kernel
   kept; 210 pending base upgrades: 19 kernel/Raspi, 0 eBlocker, 1 `ssh`
   metapackage); real global IPv6 end-to-end testing remains external (the
@@ -546,14 +649,19 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   environment-simulator go-redis; `main` already pins `v9.7.3`; not
   dismissed; 27 legacy alerts dismissed and five of six PR #37-fixed alerts
   auto-closed); Squid template expansion intentionally stays in
-  `icapserver`/`squid_reconfigure`; hardware boot of a new RPi image is
-  deferred (B8 — the 4.6.4 RPi image was verified offline/chroot and via the
-  mounted-image loop test, not booted on hardware); trademark/legal review
-  (operator point); splash outro still contains the historical upstream
-  donation link (About/Legal/Sidebar/HelpCenter are donation-free). 4.6.5
-  packages are released; no 4.6.5 or 4.6.6 VM/RPi images exist yet, and
-  runtime verification of PR #46 on a freshly built 4.6.6 VM/RPi image
-  remains for the release agent. See
+  `icapserver`/`squid_reconfigure`; QUIC tunnel payload/WebTransport limits
+  remain documented limits (tunnels are bounded by `-max-tunnel-streams`
+  64, `-max-tunnel-datagram-size` 1200 and idle timeout 2m; payload stays
+  end-to-end without content inspection); hardware boot of a new RPi image
+  is deferred (B8 — the 4.6.4 RPi image was verified offline/chroot and via
+  the mounted-image loop test, not booted on hardware); trademark/legal
+  review (operator point); splash outro still contains the historical
+  upstream donation link (About/Legal/Sidebar/HelpCenter are donation-free).
+  4.6.6 and 4.6.5 packages are released; no 4.6.5/4.6.6/4.6.7 VM/RPi images
+  exist yet, and runtime verification of PR #47 and the PR #48 Controlbar
+  details on a freshly built 4.6.7 VM/RPi image remains for the release
+  agent.
+  See
   `/var/lib/eblocker-vm/evidence/pr-triage/REPORT.md` for the historical
   post-release dependency merges on `main` (#15–#23, #25, #27, #28, #34,
   #35; #24/#26/#32/#33 closed as superseded; Verify run `51523964155`
@@ -562,15 +670,21 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `/var/lib/eblocker-vm/evidence/4.6.5/{squid-firstboot-timeout,ipv6,quic,archive}/REPORT.md`
   for the 4.6.5 feature evidence,
   `/var/lib/eblocker-vm/evidence/4.6.6/quic-ws-fix/REPORT.md` for the PR #46
-  fix/live evidence, and
+  fix/live evidence,
   `/var/lib/eblocker-vm/evidence/4.6.6/prep/REPORT.md` for the 4.6.6
+  preparation evidence,
+  `/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md` for the
+  PR #47 fix/live evidence,
+  `/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md` for the
+  PR #48 Controlbar evidence, and
+  `/var/lib/eblocker-vm/evidence/4.6.7/prep/REPORT.md` for the 4.6.7
   preparation evidence.
 
 ## Reproducing
 
 ```sh
 # 1) build app packages (installs subprojects dependencies + root reactor,
-#    including eblocker-icapserver 4.6.6; publishes to local APT by default)
+#    including eblocker-icapserver 4.6.7; publishes to local APT by default)
 workflows/eblocker/build-eblocker-packages.sh
 
 # 2) build lists package (manual/local; the GitHub workflow does this daily)
@@ -591,21 +705,21 @@ sudo EBLOCKER_GITHUB_REPO=shedowe19/eblocker tools/apt-server/install-github-syn
 
 # 6) build the VM image (requires root, KVM, running eblocker-apt-server)
 #    note: build-vm-image.sh derives its version guard from the project
-#    version (^4\.6\.6\.[0-9]{14}$); no 4.6.6 image is built by prep (the
+#    version (^4\.6\.7\.[0-9]{14}$); no 4.6.7 image is built by prep (the
 #    latest built 4.6.4 image used the unchanged repository script via
-#    PR #38; the 4.6.5 package release is the current baseline; see
+#    PR #38; the 4.6.6 package release is the current baseline; see
 #    docs/VM_IMAGE.md). Example timestamp below; the release agent uses the
 #    real build version. After the build, restore retained SHA256SUMS lines
 #    + append the new lines if needed (script writes only the new lines).
-EBLOCKER_EXPECTED_VERSION=4.6.6.20261225000000 TMPDIR=/var/lib/eblocker-vm/tmp \
+EBLOCKER_EXPECTED_VERSION=4.6.7.20261225000000 TMPDIR=/var/lib/eblocker-vm/tmp \
   EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.log \
   tools/vm/build-vm-image.sh
 
 # 7) build the Raspberry Pi ARM64 image (requires root, qemu-aarch64 binfmt,
 #    arm64-native packages and the multiarch APT index; see docs/RASPBERRY_PI_IMAGE.md)
 sudo tools/rpi/build-rpi-image.sh --check
-sudo EBLOCKER_EXPECTED_VERSION=4.6.6.20261225000000 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.6/rpi-image-final/rpi \
+sudo EBLOCKER_EXPECTED_VERSION=4.6.7.20261225000000 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.7/rpi-image-final/rpi \
   tools/rpi/build-rpi-image.sh
 
 # 8) Proxmox deployment/test scripts

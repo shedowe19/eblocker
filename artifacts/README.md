@@ -311,26 +311,54 @@ the splash outro still contains a historical upstream donation link
 (About/Legal/Sidebar/HelpCenter are donation-free); GitHub rescan of the
 remaining low Dependabot alert is pending.
 
-### 4.6.6 preparation (not released; no artifacts built)
+### 4.6.7 preparation (not released; no artifacts built)
 
-The 4.6.6 preparation on `release/4.6.6` (base `origin/main` `3ad9284e`,
-Merge PR #46) contains PR #46 (`6bb07287`, `73cf2044`): WebSocket and
-WebTransport handshakes through the real eBlocker ICAP were fixed in
-`eblocker-icapserver` (unchanged empty CONNECT/HTTP-200 upgrade responses
-again return ICAP `204 No Content` instead of `200` + `Content-Length: 0`;
-non-empty responses keep the `200` replacement path) and
-`eblocker-quic-proxy` (an exactly equivalent ICAP `200` response is accepted
-as unchanged, every deviation remains a fail-closed policy replacement, and
-normal client/peer tunnel closes/deadlines are no longer logged as errors).
-Project version is `4.6.6` (POMs/package/lockfile and `eblocker-lists`
-dependency `eblocker-icapserver:4.6.6`); `eblocker-squid`/`-common` stay
+The 4.6.7 preparation on `release/4.6.7` (base `origin/main` `212e721c`,
+Merge PR #48; contains PR #47) contains PR #47 (`72599a33`, `01f01956`) and
+PR #48 (`440f9d2d`, test fix `bf1dedcf`): download protection
+now reaches ICAP RESPMOD through Squid for responses without `Content-Type`
+(e.g. real `secure.eicar.org/eicar.com`), `text/plain`, `Content-Disposition:
+attachment` and dangerous/archive/document URL suffixes; `squid.static`
+defines `missing_content_type`, `content_disposition_attachment`,
+`download_extension` and `download_response` ACLs, the dynamic
+`allow download_response` rule is active only for `STANDARD`/`STRICT`
+(`OFF` HTML-only), Squid mimetypes include `text/plain` and download
+content-type aliases, and mode changes rewrite `squid.conf`. `eblocker-quic-proxy`
+matches the candidate set over QUIC/HTTP3 (bounded by `-max-icap-body`,
+large media streaming, ICAP errors fail closed, tunnel/CONNECT paths
+unchanged). EICAR test files, archives and documents are inspected again.
+PR #48 adds accessible Controlbar Tracker/Ads domain rows that expand to
+show the exact blocked request URLs per domain (path/query/fragment,
+keyboard Enter/Space, long-URL wrapping, dark/light styling; UI-only, no
+backend change), with the HelpCenter close-listener test fix (46 files /
+586 UI tests). Project version is `4.6.7` (POMs/package/lockfile and `eblocker-lists`
+dependency `eblocker-icapserver:4.6.7`); `eblocker-squid`/`-common` stay
 `7.8-1+eblocker4`, `eblocker-coredns` `0.9-9`, `eblocker-network-tools`
-`2.4.5` and the 29 backports unchanged. DE/EN 4.6.6 release
-notes/splash/message center link `v4.6.6` (Full-Changelog
-`v4.6.5...v4.6.6`) and describe the handshake fix with no further changes.
-No 4.6.6 packages, images or artifacts were built by the prep step and the
-existing 4.6.5/4.6.4 artifacts, images and hashes remain unchanged; evidence:
-`/var/lib/eblocker-vm/evidence/4.6.6/prep/REPORT.md`.
+`2.4.5` and the 29 backports unchanged. DE/EN 4.6.7 release
+notes/splash/message center link `v4.6.7` (Full-Changelog
+`v4.6.6...v4.6.7`) and describe the download-protection fix and PR #48
+Controlbar details with no further changes. No 4.6.7 packages, images or artifacts were built by the prep step
+and the existing 4.6.6/4.6.5/4.6.4 artifacts, images and hashes remain
+unchanged; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.7/prep/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.7/download-gating/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.7/controlbar-details/REPORT.md`.
+
+### 4.6.6 final release (historical; packages released, no 4.6.6 images built)
+
+The 4.6.6 release on `release/4.6.6` (base `origin/main` `3ad9284e`, Merge
+PR #46) contained PR #46 (`6bb07287`, `73cf2044`): WebSocket/WebTransport
+handshakes through the real eBlocker ICAP fixed in `eblocker-icapserver` and
+`eblocker-quic-proxy`. The release followed as tag `v4.6.6` (annotated tag
+object `7c60b09a…` on merge `d23a77b7`, GitHub Release `496713417`, 42
+assets; app/UI/baseconfig/certificate-validator `4.6.6.20261224231230`,
+lists `3.1.0~daily+20261224231603`, Squid/-common `7.8-1+eblocker4`, CoreDNS
+`0.9-9`, network-tools `2.4.5`, 29 backports; APT sync 502 checks, 41/41
+byte-identical; `SHA256SUMS` `391c960b…`). No 4.6.6 packages, images or
+artifacts were built by the prep step; the package release followed and no
+4.6.6 images were built. The existing 4.6.5/4.6.4 artifacts, images and
+hashes remain unchanged; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.6/{prep,release-apt,quic-ws-fix}/REPORT.md`.
 
 ### 4.6.5 final release (historical; packages released, no 4.6.5 images built)
 
