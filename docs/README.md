@@ -16,22 +16,28 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.8
-  release-preparation entry (PR #49: Controlbar blocked requests readable/
-  decoded/structured with nested `ddforward` up to two levels, origin/path
-  prominent, parameter rows/fragments separate, values over 120 characters
-  shortened with full masked title, sensitive parameter names, JWT-like and
-  long hex/Base64 tokens, path tokens, credentials and fragments masked as
-  `••••` before rendering, raw tokens never in DOM/title/aria, no new i18n
-  keys; UI 597 tests in 47 files, typecheck, five SPAs, browser evidence;
-  PR #50: Squid `missing_content_type` ACL quoted `^$` was interpreted as a
-  file path/empty ACL so no-Content-Type responses bypassed the Squid RESPMOD
-  fallback gate; unquoted `rep_mime_type ^$` now blocks `/no-ct/eicar`,
-  `/no-ct/eicar.bin`, other EICAR variants and `secure.eicar.org/eicar.com`
-  while `STANDARD`/`STRICT` dynamic allow and `OFF` HTML-only are unchanged;
-  JUnit `SquidStaticConfigTest`/`SquidConfigControllerTest`, Maven 2964+86,
-  VM106 live before/after 32/32 checks, baseline restored; history note for
-  4.6.7 PR #47/#48 and 4.6.6 PR #46; all older contents retained), the
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the finalized 4.6.8
+  release entry: tag `v4.6.8`/GitHub Release `496842622` (42 assets),
+  APT sync/verification **502/0 checks** (41/41 byte-identical), VM 106
+  **42/42**, Pi 4 **304/304** + E2E 20/1/0, final RPi 4.6.8 image **556 OK /
+  0 FAIL** + auto-expand loop PASS, **no 4.6.8 VM image built** (explicitly
+  deferred by user; current VM image remains 4.6.4), context/retention and
+  Dependabot state; release contents PR #49 (Controlbar blocked requests
+  readable/decoded/structured with nested `ddforward` up to two levels,
+  origin/path prominent, parameter rows/fragments separate, values over 120
+  characters shortened with full masked title, sensitive parameter names,
+  JWT-like and long hex/Base64 tokens, path tokens, credentials and fragments
+  masked as `••••` before rendering, raw tokens never in DOM/title/aria, no
+  new i18n keys; UI 597 tests in 47 files, typecheck, five SPAs, browser
+  evidence) and PR #50 (Squid `missing_content_type` ACL quoted `^$` was
+  interpreted as a file path/empty ACL so no-Content-Type responses bypassed
+  the Squid RESPMOD fallback gate; unquoted `rep_mime_type ^$` blocks
+  `/no-ct/eicar`, `/no-ct/eicar.bin`, other EICAR variants and
+  `secure.eicar.org/eicar.com` while `STANDARD`/`STRICT` dynamic allow and
+  `OFF` HTML-only are unchanged; JUnit `SquidStaticConfigTest`/
+  `SquidConfigControllerTest`, Maven 2964+86, VM106 live before/after 32/32
+  checks; history note for 4.6.7 PR #47/#48 and 4.6.6 PR #46; all older
+  contents retained), the
   historical 4.6.7 release entry (tag `v4.6.7`/GitHub Release `496773484`, 42
   assets, app `4.6.7.20261225003923`, lists `3.1.0~daily+20261225004323`,
   Squid `7.8-1+eblocker4`, CoreDNS `0.9-9`, APT sync 502 checks; PR #47

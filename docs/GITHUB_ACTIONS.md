@@ -1,10 +1,9 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-25 (updated: 4.6.8 release preparation; 4.6.7, 4.6.6 and 4.6.5
-releases published via Actions artifacts and historical; 4.6.4 release and
-earlier historical too; post-release dependency, legacy, hardening,
-Squid/IPv6, QUIC/WebSocket-handshake, download-protection, ACL-fix and
-Controlbar merges on `main`). The eBlocker monorepo
+Date: 2026-12-25 (updated: 4.6.8 release published via Actions artifacts;
+4.6.7, 4.6.6, 4.6.5 and 4.6.4 releases historical; post-release dependency,
+legacy, hardening, Squid/IPv6, QUIC/WebSocket-handshake, download-protection,
+ACL-fix and Controlbar merges on `main`). The eBlocker monorepo
 is hosted as a public GitHub repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
@@ -98,7 +97,7 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages (the
-4.6.8 preparation set; the 4.6.7 release set was published as release
+4.6.8 release set published as release `v4.6.8`; the 4.6.7 release set as
 `v4.6.7`, the 4.6.6 set as `v4.6.6`, the 4.6.5 set as `v4.6.5`, the 4.6.4 set
 as `v4.6.4`, the 4.6.3 set as `v4.6.3`, each with 42 assets = 41 `.deb` +
 `SHA256SUMS`):
@@ -238,7 +237,79 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### 4.6.8 release preparation (current; no workflow, package or release run)
+#### Validated Actions-artifact release (4.6.8, 2026-12-25)
+
+Release `v4.6.8` (annotated tag object
+`038d8a593943d21390bcff25b053cde9c670aceb` dereferencing to merge commit
+`6fa2bc9f2ce6449804311a856a87987f3e57c856`, the `release/4.6.8` merge into
+`main`; GitHub Release ID `496842622`, published latest on
+2026-12-25T02:26:13Z, not draft/prerelease, 42 assets) was built and
+published end-to-end by the Actions-artifact `Release packages` workflow:
+
+* **Release run `51707922564`** (`Release packages`, tag `v4.6.8`; URL
+  https://github.com/shedowe19/eblocker/actions/runs/51707922564) is
+  `completed/success` (2026-12-25T02:15:54Z–02:26:18Z, Attempt 1) through all
+  jobs and steps, including `Build app and lists packages`, `Build
+  eblocker-coredns (amd64 + arm64)`, both native `network-tools`/Squid jobs,
+  both Debian 12 security backports jobs and `Publish release assets`. Build
+  legs uploaded short-lived Actions artifacts (7-day retention); `publish`
+  validated exactly **41 `.deb`** (7 `all`, 17 `amd64`, 17 `arm64`) and
+  published the release with `SHA256SUMS` (4,684 B, SHA-256
+  `9a77a219c8e3a6b96320faf65503f7308e4177fb22c3069ec1726df645d4b6c9`;
+  `sha256sum -c` 41/41 OK; 42 assets total 247,549,044 B). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.8/release-apt/REPORT.md`.
+* **Release content:** app/UI/baseconfig/certificate-validator
+  `4.6.8.20261225021754`, lists `3.1.0~daily+20261225022134` (GitHub hosts
+  `3.1.0.daily+...` due to `~` normalization; canonicalized in
+  `final-release-4.6.8/`), CoreDNS `0.9-9` amd64/arm64 rebuilt same version
+  by the workflow (CoreDNS 1.15.0/Go 1.27.5/go-redis 9.6.3), network-tools
+  `2.4.5` amd64/arm64, Squid/Squid-common `7.8-1+eblocker4`, 29 backports
+  versions-equal to 4.6.7/4.6.6 and byte-identical to 4.6.4. Release notes
+  were set (`eBlockerOS 4.6.8 – Shedowe Edition`, Full Changelog
+  `v4.6.7...v4.6.8`, link `v4.6.8`, 3,618 B) with `gh release edit`; asset
+  count/IDs/sizes/digests remained unchanged. Canonical package set
+  `/var/lib/eblocker-vm/final-release-4.6.8/` (41 `.deb` + `SHA256SUMS`,
+  41/41 OK). APT sync of `v4.6.8`: 41/41 `.deb` byte-identical between
+  release, canonical set, source and pool; 24 stanzas per architecture,
+  **502 checks OK**, 0 old entries, `gpgv` key
+  `28196AD226A85F18512B06D26C9CD2931A932182`, LAN-CA + ZeroSSL HTTP 200
+  `verify=0`; attempt 1 had a CDN timeout, cron completed v4.6.8 and
+  explicit attempt 3 set state `tag=v4.6.8`, `requested_release=v4.6.8`.
+  Details in [APT_SERVER.md](APT_SERVER.md) and
+  `/var/lib/eblocker-vm/evidence/4.6.8/release-apt/REPORT.md`.
+* **Prep/local verification:** 597 UI tests in 47 files, typecheck, all five
+  SPAs, Maven **2964 icapserver (7 skipped) + 86 certificate-validator =
+  3050**, CI helper tests (release assets 6/6, CoreDNS 4/4, Squid 7/7, QUIC
+  unit 6/6, summarize 8/8, unittest 8/8), APT tests, Go tests incl. race/vet,
+  RPi auto-expand loop test and `git diff --check`
+  (`/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`). Feature evidence:
+  `controlbar-url-display/REPORT.md` (PR #49) and
+  `squid-missing-ct/REPORT.md` (PR #50). Live verification: VM 106
+  **42/42 PASS** (Squid ACL fix 31/31 final / 32/32 dedicated, Controlbar
+  49/49, archive 57/57, QUIC download 12/12, QUIC live 14/14, smoke 6/6,
+  Missing-CA 18/18, E2E 20/1/0), Pi 4 **304/304 PASS** + E2E 20/1/0
+  (Controlbar live 35/35, Squid ACL 32/32), RPi image **556 OK/0 FAIL** +
+  auto-expand loop PASS (`evidence/4.6.8/{vm106-final,rpi-final,rpi-image-final}/REPORT.md`).
+* **VM image:** **no 4.6.8 VM image was built** – stopped/deferred on
+  explicit user instruction ("Bitte erstmal kein VM image build");
+  `images/SHA256SUMS` remains unchanged 12 entries (VM 4.6.4/4.6.3/4.6.2/
+  4.6.0), current VM image remains 4.6.4. A new 4.6.8 RPi image was built
+  (`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`, 1,070,427,660 B,
+  SHA-256 `2920f1a6…63090`, standard kernel 6.12.25, no hardware boot);
+  `rpi/SHA256SUMS` 7/7 OK.
+* **Post-release state/open points:** Dependabot API reports one open
+  low-severity alert (#71, `environment-simulator` go-redis; `main` pins
+  v9.7.3, GitHub rescan/auto-close pending, not dismissed), 27 legacy alerts
+  dismissed `not_used`, PR #37-fixed alerts auto-closed except #71; no
+  Dependabot PR is open. Open follow-ups: 4.6.8 VM image deferred by user;
+  RPi standard-kernel/base-OS `dist-upgrade` manual; global IPv6 E2E and
+  Windows-PC tests external/manual; Squid template expansion stays in
+  `icapserver`/`squid_reconfigure`; RPi hardware boot deferred (B8); QUIC
+  tunnel/WebTransport limits documented; trademark/legal review operator
+  point; Splash-Outro donation link remains. Docs/artifacts/context evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.8/docs-final/REPORT.md`.
+
+#### 4.6.8 release preparation (historical; final release above)
 
 The `release/4.6.8` preparation (base `main` `631fb156` = Merge PR #50;
 contains PR #49) contains PR #49 (`9f06212c`; commits `eeaff768`, `f9c39dcb`,
