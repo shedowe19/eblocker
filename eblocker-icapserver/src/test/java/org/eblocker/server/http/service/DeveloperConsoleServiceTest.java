@@ -17,6 +17,7 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -48,7 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -250,7 +253,125 @@ public class DeveloperConsoleServiceTest {
     }
 
     @Test
-    void developerModeTeardownTerminatesOpenConsoleSessions() throws Exception {
+    void blockedStdinWriterDoesNotBlockClose() throws Exception {
+        DeveloperConsoleService blockedService = new DeveloperConsoleService(modeService,
+                List.of("/bin/sh", "-c", "sleep 60"), clock::get, TTL_MILLIS);
+        RecordingClient client = new RecordingClient();
+        try {
+            DeveloperConsoleService.ConsoleSession session = assertTimeoutPreemptively(
+                    Duration.ofSeconds(5), () -> blockedService.openSession(client));
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+                for (int i = 0; i < 12; i++) {
+                    session.write(new byte[64 * 1024]);
+                }
+            });
+            Thread.sleep(200);
+            assertTimeoutPreemptively(Duration.ofSeconds(5), session::close);
+
+            assertTrue(client.awaitClosed(5));
+            assertFalse(session.isProcessAlive());
+            assertEquals(0, blockedService.activeSessionCount());
+        } finally {
+            blockedService.terminateAllSessions();
+        }
+    }
+
+    @Test
+    void blockedStdinWriterDoesNotBlockTeardown() throws Exception {
+        DeveloperModeService localModeService = Mockito.mock(DeveloperModeService.class);
+        when(localModeService.isActive()).thenReturn(true);
+        DeveloperConsoleService localService = new DeveloperConsoleService(localModeService,
+                List.of("/bin/sh", "-c", "sleep 60"), clock::get, TTL_MILLIS);
+        org.mockito.ArgumentCaptor<Runnable> listenerCaptor =
+                org.mockito.ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(localModeService).addTeardownListener(listenerCaptor.capture());
+
+        RecordingClient client = new RecordingClient();
+        try {
+            DeveloperConsoleService.ConsoleSession session = localService.openSession(client);
+            for (int i = 0; i < 12; i++) {
+                session.write(new byte[64 * 1024]);
+            }
+            Thread.sleep(200);
+            assertTimeoutPreemptively(Duration.ofSeconds(5), listenerCaptor.getValue()::run);
+
+            assertTrue(client.awaitClosed(5));
+            assertFalse(session.isProcessAlive());
+            assertEquals(0, localService.activeSessionCount());
+        } finally {
+            localService.terminateAllSessions();
+        }
+    }
+
+    @Test
+    void fullInputQueueClosesSessionWithoutBlocking() throws Exception {
+        DeveloperConsoleService blockedService = new DeveloperConsoleService(modeService,
+                List.of("/bin/sh", "-c", "sleep 60"), clock::get, TTL_MILLIS);
+        RecordingClient client = new RecordingClient();
+        try {
+            DeveloperConsoleService.ConsoleSession session = blockedService.openSession(client);
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                for (int i = 0; i < 200; i++) {
+                    session.write(new byte[64 * 1024]);
+                }
+            });
+
+            assertTrue(client.awaitClosed(5));
+            assertTrue(waitUntil(() -> blockedService.activeSessionCount() == 0, 5));
+            assertFalse(session.isProcessAlive());
+        } finally {
+            blockedService.terminateAllSessions();
+        }
+    }
+
+    @Test
+    void outputRelayWaitsForClientSendCompletion() throws Exception {
+        ControlledClient client = new ControlledClient();
+        DeveloperConsoleService.ConsoleSession session = service.openSession(client);
+        try {
+            byte[] first = "hello\n".getBytes(StandardCharsets.UTF_8);
+            session.write(first);
+            ControlledClient.PendingSend firstSend = client.awaitSend(5);
+            assertNotNull(firstSend);
+            assertArrayEquals(first, firstSend.data);
+
+            byte[] second = "world\n".getBytes(StandardCharsets.UTF_8);
+            session.write(second);
+            assertNull(client.pollSend(300));
+
+            firstSend.callback.succeed();
+            ControlledClient.PendingSend secondSend = client.awaitSend(5);
+            assertNotNull(secondSend);
+            assertArrayEquals(second, secondSend.data);
+            secondSend.callback.succeed();
+        } finally {
+            session.close();
+        }
+        assertTrue(client.awaitClosed(5));
+        assertEquals(0, service.activeSessionCount());
+    }
+
+    @Test
+    void sendFailureClosesSessionAndProcess() throws Exception {
+        ControlledClient client = new ControlledClient();
+        DeveloperConsoleService.ConsoleSession session = service.openSession(client);
+        try {
+            session.write("fail\n".getBytes(StandardCharsets.UTF_8));
+            ControlledClient.PendingSend send = client.awaitSend(5);
+            assertNotNull(send);
+
+            send.callback.fail(new IOException("send failed"));
+
+            assertTrue(client.awaitClosed(5));
+            assertTrue(waitUntil(() -> !session.isProcessAlive(), 5));
+            assertEquals(0, service.activeSessionCount());
+        } finally {
+            session.close();
+        }
+    }
+
+    @Test
+    void developerModeTeardownTerminatesOpenConsoleSessionsAndClearsTickets() throws Exception {
         DeveloperModeService localModeService = Mockito.mock(DeveloperModeService.class);
         when(localModeService.isActive()).thenReturn(true);
         DeveloperConsoleService localService = new DeveloperConsoleService(localModeService,
@@ -259,12 +380,15 @@ public class DeveloperConsoleServiceTest {
                 org.mockito.ArgumentCaptor.forClass(Runnable.class);
         Mockito.verify(localModeService).addTeardownListener(listenerCaptor.capture());
 
+        DeveloperConsoleTicket pendingTicket = localService.issueTicket(AppContext.ADMINCONSOLE);
         RecordingClient client = new RecordingClient();
         DeveloperConsoleService.ConsoleSession session = localService.openSession(client);
         assertTrue(session.isProcessAlive());
 
         listenerCaptor.getValue().run();
 
+        assertFalse(localService.consumeTicket(pendingTicket.getTicket()));
+        assertEquals(0, localService.pendingTicketCount());
         assertTrue(client.awaitClosed(5));
         assertFalse(session.isProcessAlive());
         assertEquals(0, localService.activeSessionCount());
@@ -370,6 +494,30 @@ public class DeveloperConsoleServiceTest {
     }
 
     @Test
+    void nonTlsWebSocketUpgradeIsRejectedWithoutConsumingTicket() throws Exception {
+        WebServer webServer = new WebServer(JsonHttpSerializer.standard())
+                .setDeveloperConsoleService(service);
+        WebServer.BoundConnector connector = webServer.bindHttp(0);
+        int port = connector.getLocalPort();
+        try {
+            DeveloperConsoleTicket ticket = service.issueTicket(AppContext.ADMINCONSOLE);
+            String url = "ws://127.0.0.1:" + port + DeveloperConsoleService.CONSOLE_PATH
+                    + "?ticket=" + ticket.getTicket();
+            HttpClient client = HttpClient.newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .build();
+            int status = handshakeStatus(url, client);
+
+            assertEquals(403, status);
+            assertEquals(1, service.pendingTicketCount());
+        } finally {
+            connector.close();
+            webServer.shutdown();
+        }
+    }
+
+    @Test
     void websocketRejectsTicketWhenModeBecomesInactiveBeforeConnect() throws Exception {
         SSLContext serverContext = serverSslContext();
         SSLContext clientContext = trustAllClientContext();
@@ -402,8 +550,12 @@ public class DeveloperConsoleServiceTest {
     private static int handshakeStatus(SSLContext sslContext, int port, String ticket) throws Exception {
         String url = "wss://127.0.0.1:" + port + DeveloperConsoleService.CONSOLE_PATH
                 + (ticket == null ? "" : "?ticket=" + ticket);
+        return handshakeStatus(url, httpClient(sslContext));
+    }
+
+    private static int handshakeStatus(String url, HttpClient client) throws Exception {
         try {
-            WebSocket socket = httpClient(sslContext).newWebSocketBuilder()
+            WebSocket socket = client.newWebSocketBuilder()
                     .connectTimeout(Duration.ofSeconds(5))
                     .buildAsync(URI.create(url), new WebSocket.Listener() { })
                     .get(5, TimeUnit.SECONDS);
@@ -503,8 +655,9 @@ public class DeveloperConsoleServiceTest {
         private final ByteArrayOutputStream received = new ByteArrayOutputStream();
 
         @Override
-        public void sendBinary(byte[] data) {
+        public void sendBinary(byte[] data, DeveloperConsoleService.SendCallback callback) {
             chunks.add(data.clone());
+            callback.succeed();
         }
 
         @Override
@@ -567,6 +720,46 @@ public class DeveloperConsoleServiceTest {
 
         int closeCount() {
             return closeCount.get();
+        }
+    }
+
+    private static class ControlledClient implements DeveloperConsoleService.ConsoleClient {
+        private final BlockingQueue<PendingSend> sends = new LinkedBlockingQueue<>();
+        private final CountDownLatch closedLatch = new CountDownLatch(1);
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        @Override
+        public void sendBinary(byte[] data, DeveloperConsoleService.SendCallback callback) {
+            sends.add(new PendingSend(data.clone(), callback));
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                closedLatch.countDown();
+            }
+        }
+
+        PendingSend awaitSend(long seconds) throws InterruptedException {
+            return sends.poll(seconds, TimeUnit.SECONDS);
+        }
+
+        PendingSend pollSend(long milliseconds) throws InterruptedException {
+            return sends.poll(milliseconds, TimeUnit.MILLISECONDS);
+        }
+
+        boolean awaitClosed(long seconds) throws InterruptedException {
+            return closedLatch.await(seconds, TimeUnit.SECONDS);
+        }
+
+        private static final class PendingSend {
+            private final byte[] data;
+            private final DeveloperConsoleService.SendCallback callback;
+
+            private PendingSend(byte[] data, DeveloperConsoleService.SendCallback callback) {
+                this.data = data;
+                this.callback = callback;
+            }
         }
     }
 

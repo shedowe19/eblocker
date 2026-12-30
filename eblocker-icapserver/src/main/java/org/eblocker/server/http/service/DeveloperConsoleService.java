@@ -15,12 +15,19 @@ import java.io.OutputStream;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 
 /**
@@ -39,7 +46,10 @@ public class DeveloperConsoleService {
     private static final String CONSOLE_SCRIPT = "developer-console";
     private static final int TICKET_BYTES = 32;
     private static final int READ_BUFFER_SIZE = 4096;
+    private static final int MAX_PENDING_INPUT_CHUNKS = 64;
+    private static final byte[] INPUT_POISON = new byte[0];
     private static final long PROCESS_DESTROY_TIMEOUT_SECONDS = 1;
+    private static final long THREAD_JOIN_TIMEOUT_MILLIS = 1000;
 
     private final DeveloperModeService modeService;
     private final List<String> command;
@@ -72,7 +82,7 @@ public class DeveloperConsoleService {
         this.ticketTtlMillis = ticketTtlMillis > 0
                 ? ticketTtlMillis
                 : TICKET_TTL_SECONDS * 1000L;
-        modeService.addTeardownListener(this::terminateAllSessions);
+        modeService.addTeardownListener(this::onTeardown);
     }
 
     public boolean isActive() {
@@ -143,6 +153,11 @@ public class DeveloperConsoleService {
         }
     }
 
+    private void onTeardown() {
+        tickets.clear();
+        terminateAllSessions();
+    }
+
     private void requireActive() {
         if (!modeService.isActive()) {
             throw new ForbiddenException("adminconsole.developer.error.inactive");
@@ -168,29 +183,66 @@ public class DeveloperConsoleService {
     }
 
     public interface ConsoleClient {
-        void sendBinary(byte[] data);
+        void sendBinary(byte[] data, SendCallback callback);
 
         void close();
+    }
+
+    public interface SendCallback {
+        void succeed();
+
+        void fail(Throwable error);
     }
 
     public final class ConsoleSession implements AutoCloseable {
         private final Process process;
         private final ConsoleClient client;
         private final OutputStream processInput;
+        private final BlockingQueue<byte[]> inputQueue =
+                new ArrayBlockingQueue<>(MAX_PENDING_INPUT_CHUNKS);
+        private final Thread inputThread;
         private final Thread outputThread;
         private final AtomicBoolean closed = new AtomicBoolean(false);
-        private final Object writeLock = new Object();
+        private final AtomicBoolean overflowCloseStarted = new AtomicBoolean(false);
+        private final AtomicReference<CompletableFuture<Void>> pendingSend = new AtomicReference<>();
 
         private ConsoleSession(Process process, ConsoleClient client) {
             this.process = process;
             this.client = client;
             this.processInput = process.getOutputStream();
+            this.inputThread = new Thread(this::pumpInput, "developer-console-input");
+            this.inputThread.setDaemon(true);
             this.outputThread = new Thread(this::pumpOutput, "developer-console-output");
             this.outputThread.setDaemon(true);
         }
 
         private void start() {
+            inputThread.start();
             outputThread.start();
+        }
+
+        private void pumpInput() {
+            try {
+                while (!closed.get()) {
+                    byte[] chunk = inputQueue.take();
+                    if (chunk == INPUT_POISON || closed.get()) {
+                        break;
+                    }
+                    try {
+                        processInput.write(chunk);
+                        processInput.flush();
+                    } catch (IOException e) {
+                        break;
+                    }
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                if (!closed.get()) {
+                    close();
+                }
+                closeProcessInput();
+            }
         }
 
         private void pumpOutput() {
@@ -203,9 +255,7 @@ public class DeveloperConsoleService {
                     }
                     byte[] chunk = new byte[read];
                     System.arraycopy(buffer, 0, chunk, 0, read);
-                    try {
-                        client.sendBinary(chunk);
-                    } catch (RuntimeException e) {
+                    if (!sendToClient(chunk)) {
                         break;
                     }
                 }
@@ -217,20 +267,58 @@ public class DeveloperConsoleService {
             }
         }
 
+        private boolean sendToClient(byte[] chunk) {
+            if (closed.get()) {
+                return false;
+            }
+            CompletableFuture<Void> completion = new CompletableFuture<>();
+            pendingSend.set(completion);
+            if (closed.get()) {
+                pendingSend.compareAndSet(completion, null);
+                return false;
+            }
+            try {
+                client.sendBinary(chunk, new SendCallback() {
+                    @Override
+                    public void succeed() {
+                        completion.complete(null);
+                    }
+
+                    @Override
+                    public void fail(Throwable error) {
+                        completion.completeExceptionally(
+                                error != null ? error : new IOException("WebSocket send failed"));
+                    }
+                });
+            } catch (RuntimeException e) {
+                completion.completeExceptionally(e);
+            }
+            try {
+                completion.get();
+                return !closed.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            } catch (ExecutionException e) {
+                return false;
+            } finally {
+                pendingSend.compareAndSet(completion, null);
+            }
+        }
+
+        /**
+         * Queues console input for the dedicated writer thread. Never blocks on
+         * the PTY or on a slow process; closes the session if the queue is full.
+         */
         public void write(byte[] data) {
             if (data == null || data.length == 0 || closed.get()) {
                 return;
             }
-            synchronized (writeLock) {
-                if (closed.get()) {
-                    return;
-                }
-                try {
-                    processInput.write(data);
-                    processInput.flush();
-                } catch (IOException e) {
-                    close();
-                }
+            byte[] chunk = Arrays.copyOf(data, data.length);
+            if (!inputQueue.offer(chunk) && overflowCloseStarted.compareAndSet(false, true)) {
+                Thread closer = new Thread(this::close, "developer-console-close");
+                closer.setDaemon(true);
+                closer.start();
             }
         }
 
@@ -244,12 +332,15 @@ public class DeveloperConsoleService {
                 return;
             }
             sessions.remove(this);
-            try {
-                processInput.close();
-            } catch (IOException ignored) {
-                // process is being stopped
-            }
+            inputQueue.clear();
+            inputQueue.offer(INPUT_POISON);
+            // Kill the process tree first so a blocked PTY write unblocks before
+            // we ever touch the process's stdin stream.
             destroyProcessTree();
+            CompletableFuture<Void> pending = pendingSend.getAndSet(null);
+            if (pending != null) {
+                pending.completeExceptionally(new CancellationException("Console session closed"));
+            }
             try {
                 process.getInputStream().close();
             } catch (IOException ignored) {
@@ -260,18 +351,39 @@ public class DeveloperConsoleService {
             } catch (IOException ignored) {
                 // stream already closed
             }
-            if (Thread.currentThread() != outputThread && outputThread.isAlive()) {
-                outputThread.interrupt();
-                try {
-                    outputThread.join(1000);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+            boolean inputStopped = stopThread(inputThread);
+            boolean outputStopped = stopThread(outputThread);
+            if (inputStopped) {
+                closeProcessInput();
+            }
+            if (!outputStopped) {
+                log.debug("Developer console output thread did not stop in time");
             }
             try {
                 client.close();
             } catch (RuntimeException ignored) {
                 // transport already closed
+            }
+        }
+
+        private boolean stopThread(Thread thread) {
+            if (thread == null || thread == Thread.currentThread() || !thread.isAlive()) {
+                return true;
+            }
+            thread.interrupt();
+            try {
+                thread.join(THREAD_JOIN_TIMEOUT_MILLIS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return !thread.isAlive();
+        }
+
+        private void closeProcessInput() {
+            try {
+                processInput.close();
+            } catch (IOException ignored) {
+                // process is being stopped
             }
         }
 

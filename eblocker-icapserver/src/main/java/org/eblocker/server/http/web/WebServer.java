@@ -435,6 +435,11 @@ public class WebServer {
                     HttpResponseStatus.METHOD_NOT_ALLOWED, null);
             return true;
         }
+        if (!jettyRequest.isSecure()) {
+            writeSimpleResponse(jettyRequest, jettyResponse, callback,
+                    HttpResponseStatus.FORBIDDEN, "HTTPS required");
+            return true;
+        }
         if (!developerConsoleService.isActive()) {
             writeSimpleResponse(jettyRequest, jettyResponse, callback,
                     HttpResponseStatus.FORBIDDEN, "adminconsole.developer.error.inactive");
@@ -494,11 +499,18 @@ public class WebServer {
             session.addIdleTimeoutListener(timeout -> true);
             DeveloperConsoleService.ConsoleClient client = new DeveloperConsoleService.ConsoleClient() {
                 @Override
-                public void sendBinary(byte[] data) {
+                public void sendBinary(byte[] data, DeveloperConsoleService.SendCallback callback) {
                     Session current = webSocketSession;
-                    if (current != null && current.isOpen()) {
+                    if (current == null || !current.isOpen()) {
+                        callback.fail(new IllegalStateException("WebSocket closed"));
+                        return;
+                    }
+                    try {
                         current.sendBinary(ByteBuffer.wrap(data),
-                                org.eclipse.jetty.websocket.api.Callback.NOOP);
+                                org.eclipse.jetty.websocket.api.Callback.from(callback::succeed,
+                                        error -> callback.fail(error)));
+                    } catch (RuntimeException e) {
+                        callback.fail(e);
                     }
                 }
 
@@ -506,8 +518,7 @@ public class WebServer {
                 public void close() {
                     Session current = webSocketSession;
                     if (current != null && current.isOpen()) {
-                        current.close(StatusCode.NORMAL, null,
-                                org.eclipse.jetty.websocket.api.Callback.NOOP);
+                        current.close(StatusCode.NORMAL, null, noOpWebSocketCallback());
                     }
                 }
             };
@@ -517,7 +528,7 @@ public class WebServer {
                 log.warn("Could not open developer console session: {}", e.getClass().getSimpleName());
                 if (session.isOpen()) {
                     session.close(StatusCode.SERVER_ERROR, "console unavailable",
-                            org.eclipse.jetty.websocket.api.Callback.NOOP);
+                            noOpWebSocketCallback());
                 }
             }
         }
@@ -543,8 +554,7 @@ public class WebServer {
         public void onWebSocketText(String message) {
             Session current = webSocketSession;
             if (current != null && current.isOpen()) {
-                current.close(StatusCode.BAD_DATA, "binary frames only",
-                        org.eclipse.jetty.websocket.api.Callback.NOOP);
+                current.close(StatusCode.BAD_DATA, "binary frames only", noOpWebSocketCallback());
             }
         }
 
@@ -566,6 +576,10 @@ public class WebServer {
                 session.close();
             }
         }
+    }
+
+    private static org.eclipse.jetty.websocket.api.Callback noOpWebSocketCallback() {
+        return org.eclipse.jetty.websocket.api.Callback.from(() -> { }, error -> { });
     }
 
     private long contentLength(org.eclipse.jetty.server.Request request) {
