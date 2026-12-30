@@ -155,7 +155,7 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.8.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.9.<timestamp>`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -405,8 +405,10 @@ Stored entities include **[verified via data sources/migrations]**:
   DNS statistics, recorded domains (`recorded_domains:<deviceId>:<ts>`),
   blocked-domain log, failed TLS connection entries.
 * **Network**: `gateway`, `networkState`, DHCP range/lease settings,
-  `DnsServerConfig`, `EblockerDnsServerState`, DNS stats, local names,
-  firewall/network state.
+  `DnsServerConfig` (including `localDnsZones`), `EblockerDnsServerState`,
+  DNS stats, local names, aggregated local-zone counters
+  (`dns_localzone_stats:<zone>` with hits/errors/latency/last error only;
+  no query names, client addresses or device names), firewall/network state.
 * **License/registration**: `ProductInfo:0`, customer info, reminder
   settings, DynDNS config, OpenVPN server settings and client profiles/
   states.
@@ -478,6 +480,38 @@ unless exported via backup/diagnostics.
   No additional external egress is introduced
   (VirusTotal remains opt-in as listed above).
 
+### Local DNS zones (4.6.9) **[verified]**
+
+* Queries for explicitly configured local zones (`DnsServerConfig.
+  localDnsZones`, `eblocker-coredns` `localzones` plugin) are forwarded
+  directly to the configured internal target resolver (IPv4/IPv6, default
+  port 53) over **plaintext UDP/TCP in the local network** — not through
+  Unbound/DoT/DoH or the global resolver. Targets are restricted to RFC1918,
+  IPv6 ULA, IPv6 link-local (with interface) or loopback without reserved
+  eBlocker service ports; public/own addresses are rejected. Qualifying
+  traffic is operational DNS traffic to an operator-configured LAN resolver;
+  no cloud or vendor service is contacted and no egress is added for other
+  names. If the target fails, retries are bounded and the answer is SERVFAIL
+  (no fallthrough to the global forwarder); Tor/VPN profiles without explicit
+  permission get local `REFUSED`. Local answers clear the DNSSEC AD bit;
+  `hosts` entries, blocklists, parental controls and access rules keep
+  precedence. `POST .../local-zones/test` sends one validated admin test
+  query directly to the target (2 s timeout, UDP/TCP) and returns the result
+  to the admin UI.
+* **Stored metadata:** rules live in `DnsServerConfig.localDnsZones` in
+  Redis and are included in `.eblcfg` backups (validated on verify/import;
+  backups without the field restore an empty list). Aggregated per-zone
+  counters (`hits`, `errors`, `latency`, generic `last_error`) are stored in
+  Redis hash `dns_localzone_stats:<zone>` and cleared on rule changes; no
+  query names, client addresses or device names are stored in these stats.
+  The DHCP router suggestion endpoint returns only the freshly re-validated
+  DHCP router address/port to the admin UI after explicit request
+  (`GET .../local-zones/router`); it is never applied automatically.
+* UI: the settings tab (`#!/dns/localzones`) displays the rules, six
+  warnings, diagnostics and inline test results; layout supports dark mode,
+  mobile and accessible keyboard/ARIA behavior. Evidence:
+  `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
 ### Configuration backup (`.eblcfg`)
 
 `ConfigurationBackupService` exports format **v7** JARs (v6 archives remain
@@ -490,7 +524,15 @@ password is required for export; v7 derives domain-separated auth/encryption
 keys with PBKDF2-HmacSHA256 (120,000 iterations, random 32-byte salt), binds
 canonical manifest plus `Backup-Auth-*`/`Backup-Encryption-*` metadata and
 all entries into HMAC-SHA256, and encrypts private provider values per value
-with AES-256-GCM (12-byte IV, 128-bit tag). Without keys (`includeKeys=false`)
+with AES-256-GCM (12-byte IV, 128-bit tag). DNS
+backups include `DnsServerConfig.localDnsZones`, verified/imported with the
+shared validator (legacy backups restore an empty list). Known platform-wide
+follow-ups observed in 4.6.9 live testing (not fixed in 4.6.9): a full import
+with `includeKeys=true` loses the HTTP response through the pre-existing
+`HttpsKeysBackupProvider`/SSL-context rebind (the import completes; with
+`includeKeys=false` HTTP 200 is returned), and `UsersBackupProvider`/
+`importDevices` can duplicate unused system users and clear device IPs.
+Without keys (`includeKeys=false`)
 key providers skip keys and add warnings while the archive MAC is still
 verified. Passwordless-backup restore clears the console password and revokes
 all tokens (epoch advances). Treat all backups as confidential. Stored on USB

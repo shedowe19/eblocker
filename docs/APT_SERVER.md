@@ -126,7 +126,10 @@ key must never be placed in the repository, documentation, logs, or chat output.
 
 ### Package set and APT version metadata
 
-The current snapshot is release `v4.6.8` with **41 packages**: 12 eBlocker
+The current published snapshot remains release `v4.6.8` (the repository is in
+`4.6.9` preparation: project version `4.6.9`, `eblocker-coredns 0.9-10`,
+Dependabot #52/#53; no 4.6.9 packages were built or synced yet — see the
+4.6.9 preparation note below) with **41 packages**: 12 eBlocker
 packages (app/UI/baseconfig/certificate-validator
 `4.6.8.20261225021754`, lists `3.1.0~daily+20261225022134`, CoreDNS
 `0.9-9` amd64/arm64, network-tools `2.4.5` amd64/arm64, Squid/-common
@@ -495,6 +498,41 @@ WebTransport handshake fix). That prep step built no packages, synced/
 published no APT, tagged/released nothing and changed no VM106/Pi; the final
 4.6.8 release and APT sync followed (current 4.6.8 section above). Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.8/prep/REPORT.md`.
+
+For the 4.6.9 release preparation the project version was bumped to `4.6.9`
+(POMs root/parent/baseconfig/certificate-validator/icapserver/ui,
+`eblocker-ui/package.json`/`package-lock.json`, `eblocker-lists` dependency on
+`eblocker-icapserver:4.6.9`), `eblocker-coredns` was bumped to **`0.9-10`**
+(CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3; Debian changelog top, RPi
+default, `test-coredns-version.sh`/`test-release-assets.sh` fixtures), while
+`eblocker-squid`/`eblocker-squid-common` remain `7.8-1+eblocker4`,
+`eblocker-network-tools` `2.4.5` and the 29 backports unchanged. The release
+includes PR #54 (`301faa92`, `c8a1254a`, `7eb0cd12`, `d605dbe5`, `7ea57cbe`,
+`3e8fc920`, `bb20feaa`): per-zone local DNS forwarding through the new
+CoreDNS `localzones` plugin and backend validation/API/backup/diagnostics
+(`DnsServerConfig.localDnsZones`, admin API `/api/adminconsole/dns/config/
+local-zones` GET/PUT, `.../test`, `.../stats`, `.../router`, `LOCAL_ZONE_*`
+errors, atomic Corefile rollback, Tor/VPN REFUSED without permission,
+per-zone Redis counters without device names) plus the Vue tab
+`#!/dns/localzones` (DE/EN, six warnings, diagnostics, inline 13-type test,
+confirmed DHCP-router suggestion, dark/mobile/a11y). Dependabot #52 updates
+Maven Wrapper/`org.tukaani:xz` 1.13 and #53 `github.com/andybalholm/brotli`
+1.2.7. DE/EN release notes link `v4.6.9` (`v4.6.8...v4.6.9`) and retain all
+4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents. Verification: Go
+109/109, JUnit 3016 icapserver (7 skipped) + 86 certificate-validator, Vitest
+608/608 in 48 files, typecheck/five SPAs PASS, VM106 dev-build backend/API/DNS
+11/12 (only 403→401 contract alignment fixed), UI live 21/21, E2E 8/8,
+persistence PASS, rollback 4.6.8 10/10. Known platform-wide follow-ups (not
+fixed in 4.6.9): full backup import with `includeKeys=true` loses the HTTP
+response through the pre-existing SSL-context rebind (import completes;
+`includeKeys=false` HTTP 200) and `UsersBackupProvider`/`importDevices` side
+effects. **No new 4.6.9 VM/RPi images** (latest VM image 4.6.4, latest RPi
+image 4.6.8); Pi is unavailable, VM106 verification with final release
+packages follows. This prep built no packages, synced/published no APT and
+tagged/released/pushed nothing; the current published APT snapshot remains
+`v4.6.8` above. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
 release and merges them by `(package, architecture)` into

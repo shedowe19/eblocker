@@ -1,9 +1,10 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-25 (updated: 4.6.8 release published via Actions artifacts;
-4.6.7, 4.6.6, 4.6.5 and 4.6.4 releases historical; post-release dependency,
-legacy, hardening, Squid/IPv6, QUIC/WebSocket-handshake, download-protection,
-ACL-fix and Controlbar merges on `main`). The eBlocker monorepo
+Date: 2026-12-30 (updated: 4.6.9 release preparation on `release/4.6.9`
+based on `main` `dd572fe5` with PR #54 and Dependabot #52/#53; no 4.6.9
+release/workflow run yet; 4.6.8 release remains the latest published
+release via Actions artifacts; 4.6.7, 4.6.6, 4.6.5 and 4.6.4 historical).
+The eBlocker monorepo
 is hosted as a public GitHub repository:
 
 * Repository: `https://github.com/shedowe19/eblocker` (`origin`)
@@ -26,7 +27,7 @@ are built from source first:
 | `org.eblocker:netty-icap:2.1.5` | `subprojects/netty-icap` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-crypto:2.9.8` | `subprojects/eblocker-crypto` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
-| App packages (`4.6.8.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
+| App packages (`4.6.9.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
 | `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` (CI: native `amd64` on `ubuntu-latest`, native `arm64` on `ubuntu-24.04-arm`) |
 | `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` (local QEMU fallback; CI no longer uses it) |
@@ -36,18 +37,18 @@ Notes:
 * The old `.mvn/maven.config` files that pointed to excluded `settings.xml`
   files were removed from the subprojects. Maven settings are optional
   (`EBLOCKER_MAVEN_SETTINGS`, gitignored local `settings.xml`, or none).
-* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.8`
+* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.9`
   (built from this repository) instead of the historical `3.1.0` artifact.
   The lists sources were adapted for the current dependencies (JAXB
   dependencies, SLF4J 2 / Log4j 2.26.1, `commons-lang3`, public
   `HostnameFilter`/`HashingFilter` constructors) and write atomic temp files
   next to their target to avoid cross-device rename failures.
 * `workflows/eblocker/build-eblocker-packages.sh` runs the root `install`
-  phase, so `eblocker-icapserver:4.6.8` is available to the lists builder.
+  phase, so `eblocker-icapserver:4.6.9` is available to the lists builder.
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
-  compatibility; `eblocker-coredns` 0.9-9 is a static Go binary (Go >= 1.27.5,
+  compatibility; `eblocker-coredns` 0.9-10 is a static Go binary (Go >= 1.27.5,
   runtime dependencies `unbound`, `unbound-anchor` and `dns-root-data`) and is
   cross-built for `amd64` and `arm64` on the host. The release workflow builds
   amd64 network-tools/squid natively on `ubuntu-latest` and arm64
@@ -59,7 +60,7 @@ Notes:
   `workflows/eblocker/build-external-arm64.sh` remains available for local
   QEMU-based arm64 builds on hosts without an arm64 machine.
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
-  manual/local list builds but requires the current `eblocker-icapserver:4.6.8`
+  manual/local list builds but requires the current `eblocker-icapserver:4.6.9`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
   `mvn -DskipTests -pl eblocker-icapserver -am install` first).
 
@@ -97,10 +98,11 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages (the
-4.6.8 release set published as release `v4.6.8`; the 4.6.7 release set as
-`v4.6.7`, the 4.6.6 set as `v4.6.6`, the 4.6.5 set as `v4.6.5`, the 4.6.4 set
-as `v4.6.4`, the 4.6.3 set as `v4.6.3`, each with 42 assets = 41 `.deb` +
-`SHA256SUMS`):
+4.6.8 release set published as the latest release `v4.6.8`; the 4.6.9
+preparation targets the same 41-package set but has not been built, tagged or
+published; the 4.6.7 release set as `v4.6.7`, the 4.6.6 set as `v4.6.6`, the
+4.6.5 set as `v4.6.5`, the 4.6.4 set as `v4.6.4`, the 4.6.3 set as
+`v4.6.3`, each with 42 assets = 41 `.deb` + `SHA256SUMS`):
 
 * `eblocker-baseconfig_<version>_all.deb`
 * `eblocker-certificate-validator_<version>_all.deb`
@@ -108,7 +110,7 @@ as `v4.6.4`, the 4.6.3 set as `v4.6.3`, each with 42 assets = 41 `.deb` +
 * `eblocker-ui_<version>_all.deb`
 * `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
 * `eblocker-squid-common_7.8-1+eblocker4_all.deb`
-* `eblocker-coredns_0.9-9_amd64.deb` / `_arm64.deb`
+* `eblocker-coredns_0.9-10_amd64.deb` / `_arm64.deb`
 * `eblocker-network-tools_2.4.5_amd64.deb` / `_arm64.deb`
 * `eblocker-squid_7.8-1+eblocker4_amd64.deb` / `_arm64.deb`
 * Backports (Unbound `1.26.3-0+deb12u0.eblocker1`): `unbound`,
@@ -237,7 +239,57 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### Validated Actions-artifact release (4.6.8, 2026-12-25)
+#### 4.6.9 release preparation (current; local only, not published)
+
+The `release/4.6.9` preparation is based on `origin/main` `dd572fe5`
+(`Merge pull request #54 from shedowe19/feat/local-dns-zones-ui`; contains
+Dependabot PR #52 merge `93240c05`/commit `c8bf2dfe` and PR #53 merge
+`2d4c27b0`/commit `94c8fa38`). PR #54 contains `301faa92` (CoreDNS
+`localzones` plugin), `c8a1254a` (backend API/validation/backup/diagnostics),
+`7eb0cd12` (`DnsBackupProvider` status re-apply fix and 401 app-context
+alignment), `d605dbe5` (UI page), `7ea57cbe` (localized `lastError`, zone
+display without trailing dot), `3e8fc920` (CoreDNS 0.9-10 CI fixtures/
+defaults) and merge `bb20feaa`. It adds per-zone local DNS forwarding with
+internal-target validation (`LOCAL_ZONE_*` codes), `DnsServerConfig.
+localDnsZones`, admin API `/api/adminconsole/dns/config/local-zones`
+GET/PUT, POST `.../test`, GET `.../stats` (Redis counters without device
+names), GET `.../router`, backup validation, CoreDNS plugin ordering
+(hosts→filterstats→domainfilter→template→localzones→cache→resolverstats→
+forward), AD-bit clearing, per-rule/profile TTL cache/invalidation, Tor/VPN
+`REFUSED` without permission, atomic Corefile reload/rollback and UI tab
+`#!/dns/localzones` (DE/EN, six warnings, diagnostics, inline 13-type test,
+confirmed DHCP-router suggestion, dark/mobile/a11y). Dependabot #52 updates
+the Maven Wrapper and `org.tukaani:xz` to 1.13; #53 updates
+`github.com/andybalholm/brotli` to 1.2.7. It bumps the project version to
+`4.6.9` (POMs, UI package/lock, `eblocker-lists` dependency on
+`eblocker-icapserver:4.6.9`) and **`eblocker-coredns` to `0.9-10`** (CoreDNS
+1.15.0 / Go 1.27.5 / go-redis 9.6.3; Debian changelog top, RPi default,
+CI fixtures/checks), while Squid/-common `7.8-1+eblocker4`, network-tools
+`2.4.5` and the 29 backports stay unchanged; DE/EN splash/message-center
+notes link `v4.6.9` and retain 4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/
+4.6.1 contents. Local verification: UI 608/608 in 48 files, typecheck/five
+SPAs PASS, Maven 3016 icapserver (7 skipped) + 86 certificate-validator, Go
+109/109, CI helpers/APT/updater/shell/YAML/link checks (full log/report under
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/`). Feature/live evidence:
+`/var/lib/eblocker-vm/evidence/local-dns-zones/` (VM106 dev-build
+backend/API/DNS 11/12 with only the 403→401 contract alignment fixed, UI live
+21/21, E2E via UI rule 8/8, persistence PASS, rollback 4.6.8 10/10). Known
+platform-wide follow-ups (not 4.6.9 fixes): full backup import with
+`includeKeys=true` loses the HTTP response through the pre-existing
+SSL-context rebind (import completes; `includeKeys=false` HTTP 200) and
+`UsersBackupProvider`/`importDevices` side effects (duplicate system users,
+cleared device IPs). **No new 4.6.9 VM/RPi images** (latest VM image 4.6.4,
+latest RPi image 4.6.8); Pi is unavailable and VM106 verification with final
+release packages follows. CI note: main Verify run `52694464896` on
+`2d4c27b0` failed in Attempt 1 at the known timing flake
+`tests/ci/test-squid-boot-race.sh` (“wait helper timed out too early
+489 ms”); Attempt 2 succeeded and PR #54 Verify `52698176498` succeeded (test
+not weakened). This prep performed no push/tag/GitHub release/package build/
+APT sync and changed no VM106/Pi; the latest published release remains
+`v4.6.8`. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md`.
+
+#### Validated Actions-artifact release (4.6.8, 2026-12-25; historical latest published release)
 
 Release `v4.6.8` (annotated tag object
 `038d8a593943d21390bcff25b053cde9c670aceb` dereferencing to merge commit
@@ -1009,12 +1061,12 @@ ARCH=arm64 EBLOCKER_EXTERNAL_PACKAGES=coredns \
 ### Triggering a release manually
 
 ```bash
-# version tag -> builds everything and creates release v4.6.8
-git tag v4.6.8
-git push origin v4.6.8
+# version tag -> builds everything and creates release v4.6.9
+git tag v4.6.9
+git push origin v4.6.9
 
 # or from GitHub CLI: build all packages and publish under a chosen tag
-gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.8
+gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.9
 
 # dry run: build all packages, transfer them via Actions artifacts and verify
 # them, publish no release and create no tag
@@ -1030,7 +1082,7 @@ and creates no release and no tag (no staging draft/tag is involved anymore).
 It does not create or update a target release; the workflow artifacts expire
 after 7 days.
 
-Release packages use the Maven build timestamp (`4.6.8.<UTC timestamp>`) and
+Release packages use the Maven build timestamp (`4.6.9.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
 an existing release tag it deletes the old `*.deb`/`SHA256SUMS` assets from that
 release and uploads the complete new 41-package release set for both

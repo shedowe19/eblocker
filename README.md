@@ -51,7 +51,7 @@ packages, build/bootstrap tooling) lives in the
 | [`eblocker-icapserver`](eblocker-icapserver/pom.xml) | Main backend: HTTP(S) UI/API on ports 3000/3443, ICAP server on 1344, domain-blocking service on 7777, network integration, Redis persistence, registration/updates/backup. See [`eblocker-icapserver/readme.md`](eblocker-icapserver/readme.md). |
 | [`eblocker-certificate-validator`](eblocker-certificate-validator/pom.xml) | External Squid TLS certificate validator (port 7443) with certificate pinning, OCSP and CRL caches. |
 | [`eblocker-baseconfig`](eblocker-baseconfig/pom.xml) | Debian base configuration package: eBlocker Tor instance, DHCP hooks, Squid error pages, sysctl/network helpers. |
-| [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). The Controlbar Tracker/Ads menus expand each domain to show blocked request URLs (accessible buttons, keyboard, dark/light; PR #48, UI-only), now rendered readable/decoded/structured with nested `ddforward` values up to two levels, truncation over 120 characters with full masked title, and masking of sensitive parameter names, JWT-like/long hex/Base64 tokens, path tokens, credentials and fragments as `••••` before rendering (raw tokens never reach DOM/title/aria; PR #49, no new i18n keys; UI 597 tests in 47 files). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
+| [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). The Controlbar Tracker/Ads menus expand each domain to show blocked request URLs (accessible buttons, keyboard, dark/light; PR #48, UI-only), rendered readable/decoded/structured with nested `ddforward` values up to two levels, truncation over 120 characters with full masked title, and masking of sensitive parameter names, JWT-like/long hex/Base64 tokens, path tokens, credentials and fragments as `••••` before rendering (raw tokens never reach DOM/title/aria; PR #49, no new i18n keys). PR #54 adds the DNS firewall tab “Lokale DNS-Zonen” / “Local DNS zones” (`#!/dns/localzones`) with per-zone forwarding rules, validation, six warnings, diagnostics, inline 13-type test and confirmed DHCP-router suggestion (UI 608 tests in 48 files). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
 
 The Squid download-protection ACL `missing_content_type` in
 `eblocker-icapserver/src/main/package/conf/squid.static` uses the unquoted
@@ -60,6 +60,26 @@ argument such as `"^$"` as a file path, which previously left the ACL empty
 and let responses without `Content-Type` bypass the download gate on the
 Squid RESPMOD fallback path. `download_response any-of` and the dynamic
 `STANDARD`/`STRICT` gate remain unchanged (`OFF` stays HTML-only).
+
+4.6.9 adds **local DNS zones with per-zone forwarding** (PR #54):
+`DnsServerConfig.localDnsZones` (empty by default, old configs/backups
+compatible), internal-target validation with `LOCAL_ZONE_*` codes, the
+CoreDNS **0.9-10** `localzones` plugin (longest zone, hosts precedence,
+blocklists/parental/access rules remain effective, all RR types over
+UDP/TCP with TC→TCP fallback, NXDOMAIN/NODATA preserved, bounded retries to
+SERVFAIL without leaks, AD bit cleared, per-rule/profile TTL cache with
+invalidation, Tor/VPN without permission locally REFUSED, atomic Corefile
+reload/rollback, byte-identical Corefile without rules), admin API
+`GET/PUT /api/adminconsole/dns/config/local-zones`, `POST .../test`,
+`GET .../stats` (Redis counters without device names) and `GET .../router`
+(DHCP router suggestion, re-validated), plus the Vue settings tab “Lokale
+DNS-Zonen” (`#!/dns/localzones`). Dependabot PR #52 updates the Maven
+Wrapper/`org.tukaani:xz` to 1.13 and #53 `github.com/andybalholm/brotli` to
+1.2.7. No new 4.6.9 VM/RPi images are built (latest VM image 4.6.4, latest
+RPi image 4.6.8); see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/RUNBOOK.md](docs/RUNBOOK.md), [docs/VM_IMAGE.md](docs/VM_IMAGE.md),
+[docs/RASPBERRY_PI_IMAGE.md](docs/RASPBERRY_PI_IMAGE.md) and the evidence
+under `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
 ## Documentation
 

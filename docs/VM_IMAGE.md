@@ -1,8 +1,34 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-25 (updated: 4.6.8 final release; **no 4.6.8 VM image built – explicitly deferred by user**, current VM image remains 4.6.4; 4.6.8 RPi image built and live verification VM106/Pi; 4.6.7/4.6.6/4.6.5/4.6.4 historical).
+Date: 2026-12-30 (updated: 4.6.9 preparation; **no new 4.6.9 VM/RPi images**, latest VM image remains 4.6.4 and latest RPi image remains 4.6.8; 4.6.8 final release/Pi verification and 4.6.7/4.6.6/4.6.5/4.6.4 historical).
 
-**Final 4.6.8 release (current; no 4.6.8 VM image built – deferred by user):**
+**4.6.9 release preparation (current; no new images, no packages built):**
+project version `4.6.9`; `eblocker-coredns 0.9-10` (CoreDNS 1.15.0 /
+Go 1.27.5 / go-redis 9.6.3), `eblocker-squid`/`-common 7.8-1+eblocker4`,
+`eblocker-network-tools 2.4.5` and the 29 backports unchanged; PR #54 local
+DNS zones (backend, CoreDNS `localzones` plugin, admin API, Vue tab
+`#!/dns/localzones`, backup/validation, VM106 dev-build live backend/API/DNS
+11/12 with only the 403→401 contract alignment fixed, UI 21/21, E2E 8/8,
+persistence PASS, rollback to 4.6.8 10/10; evidence
+`/var/lib/eblocker-vm/evidence/local-dns-zones/`), Dependabot #52 (Maven
+Wrapper/`org.tukaani:xz` 1.13) and #53 (brotli 1.2.7), DE/EN release notes
+(link `v4.6.9`), docs/tests for 4.6.9. **User decision: no new 4.6.9
+VM/RPi images are built**; the latest built VM image remains
+`4.6.4.20261224160745` (current VM image, retention 4.6.4/4.6.3/4.6.2/4.6.0
++ legacy 4.2.0, `images/SHA256SUMS` 12 lines) and the latest built RPi image
+remains `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (retention 4.6.8 +
+4.6.4/4.6.3/4.6.2/4.6.0/4.5.2/4.2.0, `rpi/SHA256SUMS` 7 lines; 4.6.5–4.6.7
+had no own images). Pi is off/not on site, so no Pi live verification; VM106
+verification with final 4.6.9 release packages follows. This prep built no
+packages/images, synced/published no APT, tagged/released/pushed nothing and
+changed no VM106/Pi; current published release remains `v4.6.8`. Known
+platform-wide follow-ups (not 4.6.9 fixes): full backup import with
+`includeKeys=true` loses the HTTP response through the pre-existing
+SSL-context rebind (import completes; `includeKeys=false` HTTP 200) and
+`UsersBackupProvider`/`importDevices` side effects. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md`.
+
+**Final 4.6.8 release (historical; latest published package release; no 4.6.8 VM image built – deferred by user):**
 project version `4.6.8`; `eblocker-coredns 0.9-9` (unchanged version;
 rebuilt package, CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3),
 `eblocker-squid`/`-common 7.8-1+eblocker4` (unchanged),
@@ -272,6 +298,18 @@ Run as root on a host with KVM (`/dev/kvm`), `qemu-system-x86_64`, `qemu-img`,
 repository (24 stanzas per architecture index = 7 `all` + 17 arch-specific,
 41 unique pool `.deb` files including `eblocker-lists` and the 29 security
 backports), and the local APT LAN CA certificate.
+
+**4.6.9 preparation (current; no VM image built, no packages built):**
+app version `4.6.9`; `eblocker-coredns 0.9-10` (CoreDNS 1.15.0 /
+Go 1.27.5 / go-redis 9.6.3), `eblocker-squid`/`-common 7.8-1+eblocker4`,
+network-tools `2.4.5` and the 29 backports unchanged; PR #54 local DNS zones
+(CoreDNS plugin, backend/API/backup, UI `#!/dns/localzones`), Dependabot
+#52/#53, DE/EN notes link `v4.6.9`; **no new 4.6.9 VM/RPi images** (user
+decision): latest VM image remains 4.6.4, latest RPi image 4.6.8. That prep
+step built no packages/images, synced/published no APT and changed no
+VM106/Pi; VM106 verification with final release packages follows. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
 **4.6.8 preparation (historical; final release above; no VM image built):**
 app version `4.6.8`; `eblocker-coredns 0.9-9` (unchanged; go-redis 9.6.3;
@@ -1870,6 +1908,14 @@ packages and 553 checks OK. VM 106 (43/43 PASS), Pi 4 (258/258 PASS + E2E
 under `/var/lib/eblocker-vm/evidence/4.6.3/`; earlier
 4.6.2/4.6.0/4.5.2/4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0 verification
 remains in the corresponding `evidence/<version>/` directories.
+
+**4.6.9 note:** **no new 4.6.9 VM or RPi images are built** (user decision);
+the latest VM image remains `4.6.4.20261224160745` and the latest RPi image
+remains `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`. The 4.6.9 prep
+built no packages/images and changed no VM106/Pi; VM106 verification with
+final 4.6.9 release packages follows, Pi is unavailable. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
 **4.6.8 note:** no 4.6.8 VM image was built (explicitly deferred by user:
 "Bitte erstmal kein VM image build"). Release verification is VM106

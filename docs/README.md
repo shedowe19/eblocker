@@ -16,8 +16,24 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the finalized 4.6.8
-  release entry: tag `v4.6.8`/GitHub Release `496842622` (42 assets),
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.9
+  preparation entry (2026-12-30, based on `main` `dd572fe5`): PR #54 local
+  DNS zones with per-zone forwarding (CoreDNS 0.9-10 `localzones` plugin,
+  `DnsServerConfig.localDnsZones`, validation/`LOCAL_ZONE_*` errors, admin
+  API GET/PUT `/api/adminconsole/dns/config/local-zones`, POST `.../test`,
+  GET `.../stats`, GET `.../router`, backup validation, UI tab
+  `#!/dns/localzones` with DE/EN, six warnings, diagnostics, 13-type inline
+  test and confirmed DHCP-router suggestion, AD-bit clearing, TTL cache,
+  Tor/VPN REFUSED, atomic Corefile rollback), Dependabot #52 (Maven Wrapper/
+  `org.tukaani:xz` 1.13) and #53 (brotli 1.2.7), CoreDNS package bump to
+  `0.9-10`, tests/verification (Go 109/109, JUnit 3016 icapserver + 86
+  certificate-validator, Vitest 608/608 in 48 files, VM106 dev-build live
+  11/12 with only 403→401 contract alignment fixed, UI 21/21, E2E 8/8,
+  persistence PASS, rollback 4.6.8 10/10), known platform-wide follow-ups
+  (full backup import with `includeKeys=true` HTTP-response loss via
+  SSL-context rebind; `UsersBackupProvider`/`importDevices` side effects),
+  **no new 4.6.9 images** (latest VM 4.6.4, RPi 4.6.8), and the historical
+  4.6.8 release entry: tag `v4.6.8`/GitHub Release `496842622` (42 assets),
   APT sync/verification **502/0 checks** (41/41 byte-identical), VM 106
   **42/42**, Pi 4 **304/304** + E2E 20/1/0, final RPi 4.6.8 image **556 OK /
   0 FAIL** + auto-expand loop PASS, **no 4.6.8 VM image built** (explicitly
@@ -96,8 +112,9 @@ depending on external repositories or concurrent work are marked
 * [ARCHITECTURE.md](ARCHITECTURE.md) — repository modules, runtime
   components/ports (Java 3000/3443, ICAP 1344, Squid 3128/3130,
   cert-validator 7443, CoreDNS 5300, Redis 6379, blocking service 7777),
-  five request flows, data stores, root scripts via `script_wrapper`,
-  external services/egress, verified-vs-to-verify summary.
+  five request flows, local DNS zones (4.6.9: config/validation/plugin chain/
+  DNSSEC-AD/cache/Tor-VPN/API/UI), data stores, root scripts via
+  `script_wrapper`, external services/egress, verified-vs-to-verify summary.
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
   fallback, `setup.eblocker.org`, doctor/connection-test probes, OCSP/CRL,
@@ -105,7 +122,9 @@ depending on external repositories or concurrent work are marked
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
-  troubleshooting, security-sensitive files and permissions.
+  troubleshooting (including 4.6.9 local DNS zones diagnosis: `/stats`,
+  `/test`, `/router`, Corefile check and common error codes),
+  security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation
   and Playwright browser smoke/E2E on Debian Bookworm.

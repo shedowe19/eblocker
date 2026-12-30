@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.8`; the historical `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.9`; the historical `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
@@ -12,6 +12,164 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.6.9] - 2026-12-30
+
+- **Local DNS zones with per-zone forwarding (PR #54, merge `dd572fe5`;
+  commits `301faa92`, `c8a1254a`, `7eb0cd12`, `d605dbe5`, `7ea57cbe`,
+  `3e8fc920`, `bb20feaa`):**
+  - **Configuration and validation:** `DnsServerConfig` gains the optional
+    `localDnsZones` list (empty by default; old configurations and backups
+    remain compatible). A rule contains `enabled`, `zone`, `targetAddress`
+    (IPv4/IPv6), `port` (default 53), optional `description`,
+    `interfaceName` for IPv6 link-local targets and explicit `allowTor`/
+    `allowVpn` permissions. Zones are normalized to lowercase with one
+    trailing dot; duplicate rules are rejected case-insensitively (including
+    disabled rules). Only internal targets are accepted: RFC1918 IPv4,
+    IPv6 ULA (`fc00::/7`), IPv6 link-local (`fe80::/10`, interface required)
+    and loopback (`127/8`, `::1`) without reserved eBlocker service ports
+    (53, 80, 443, 1194, 1344, 3000–3004, 3128, 3130, 3132, 3140, 3443, 5300,
+    5354, 5355, 5360–5415, 6379, 7443, 7777, 9000, 9051, 9053, 12346).
+    Public, documentation/CGNAT/multicast/broadcast/unspecified, own eBlocker
+    addresses, invalid ports/interfaces and control characters are rejected
+    with clear `LOCAL_ZONE_*` error codes. `description` is never written to
+    the Corefile; the Go plugin validates all tokens again.
+  - **CoreDNS 0.9-10 (`localzones` plugin):** `eblocker-coredns` adds the new
+    plugin in the chain **hosts → filterstats → domainfilter → template →
+    localzones → cache → resolverstats → forward**. The longest matching zone
+    wins and covers the zone apex plus real subdomains (not lookalikes such as
+    `fritz.box.example.org`). Exact `hosts` records keep precedence; blocks,
+    parental controls and access rules remain effective; all record types are
+    forwarded over UDP/TCP and IPv4/IPv6 with TCP fallback for truncated (TC)
+    answers. NXDOMAIN/NODATA are preserved; bounded retries end in SERVFAIL
+    without leaking to the global forwarder, including after timeout or
+    negative cache; the AD bit is cleared for all local answers (also cache
+    hits and merged CNAMEs). An external CNAME target is re-checked by the
+    profile filter and resolved through the regular view chain. Positive and
+    negative answers use a per-rule/profile TTL cache; invalid configuration,
+    target or enable changes invalidate it via the synchronous Corefile
+    reload. Tor/VPN views receive local `REFUSED` without any upstream contact
+    unless `allowTor`/`allowVpn` is granted. Corefile and hosts updates are
+    atomic with rollback on invalid config/reload failure; with no active
+    rules the Corefile remains byte-identical to the previous output. Limits:
+    128 concurrent requests per rule, CNAME depth 4 and loop detection.
+  - **Admin API, backup and diagnostics:** admin-console-only endpoints
+    `GET/PUT /api/adminconsole/dns/config/local-zones`, `POST
+    .../local-zones/test` (direct target query with UDP/TCP fallback, 2 s
+    timeout, no secrets), `GET .../local-zones/stats` (aggregated per-zone
+    Redis counters `hits`/`errors`/`latency`/`last_error` without query names,
+    client addresses or device names; cleared on rule changes) and `GET
+    .../local-zones/router` (DHCP router suggestion, re-read and re-validated
+    on every call). A wrong app context is rejected platform-consistently with
+    HTTP 401 `error.token.invalidContext` (no product-code change; route
+    security tests extended). `DnsBackup` includes `localDnsZones`, old
+    backups restore an empty list, and verify/import validate with the same
+    validator. `DnsBackupProvider` now calls `dnsService.setStatus()` only when
+    the enabled state actually changes, avoiding the network re-apply that
+    previously closed the HTTP connection during backup import; resolvers,
+    local records and local zones are always restored/applied.
+  - **UI:** new DNS firewall tab “Lokale DNS-Zonen” / “Local DNS zones”
+    (`#!/dns/localzones`, state `dnslocalzones`, admin-console context, shown
+    with DNS firewall and BAS license) with rule editor (enabled, zone,
+    target, port, description, IPv6 link-local interface, `allowTor`,
+    `allowVpn`), local validation with the backend error codes, six warning
+    notices, diagnostics with refresh, inline test function for 13 record
+    types (A, AAAA, SOA, SRV, TXT, CNAME, MX, NS, PTR, CAA, SVCB, HTTPS, ANY),
+    DHCP-router takeover only after explicit confirmation (creates an unsaved
+    rule with target/port only) and localized `lastError` mapping including
+    `upstream failure`; zones are displayed without the trailing dot while the
+    backend normal form is sent. DE/EN labels, dark mode, mobile layout
+    (single column below 760 px) and accessible labels/ARIA (`aria-expanded`/
+    `aria-controls`, `role=alert`/`status`/`region`, keyboard Enter/Space).
+  - **Feature evidence:** Go **109/109 PASS** (0 failed/skipped), JUnit 5
+    **3016 icapserver tests (7 skipped, 0 failures/errors)** plus 86
+    certificate-validator tests, Vitest **608/608 in 48 files**, typecheck and
+    five SPAs PASS. VM106 dev-build live backend/API/DNS **11/12** (the only
+    point was the 403→401 app-context contract alignment, fixed to the
+    platform-consistent 401), UI live **21/21**, E2E via UI-configured rule
+    **8/8**, reboot/update persistence **PASS**, rollback to 4.6.8 **10/10**
+    (41/41 release debs verified, 16 packages rolled back, Corefile/config/
+    state/API/UI exact, new endpoints 404 again). Evidence:
+    `/var/lib/eblocker-vm/evidence/local-dns-zones/{backend,ui,live-backend,live-full}/REPORT.md`.
+- **Dependabot dependency updates (PR #52 and PR #53):**
+  - PR #52 (merge `93240c05`; commit `c8bf2dfe`) updates the Maven Wrapper
+    and `org.tukaani:xz` from 1.12 to 1.13 (`eblocker-parent/pom.xml`,
+    `.mvn/wrapper/maven-wrapper.properties`, `mvnw`, `mvnw.cmd`);
+    `.mvn/wrapper` now uses wrapper 3.4.0 / Maven 3.10.3.
+  - PR #53 (merge `2d4c27b0`; commit `94c8fa38`) bumps
+    `github.com/andybalholm/brotli` from 1.0.6 to 1.2.7 in
+    `eblocker-tls-forwarder/go.mod` and `go.sum`.
+- **Known platform-wide follow-ups (not fixed in 4.6.9, observed in live
+  verification):** (1) a full configuration backup import with
+  `includeKeys=true` still loses the HTTP response because the pre-existing
+  `HttpsKeysBackupProvider` → `SslService` → `SSLContextHandler` →
+  `EblockerHttpsServer.updateSSLContext()` rebind closes the active HTTPS
+  connection; the import completes asynchronously and the zone rule is
+  active, while `includeKeys=false` returns HTTP 200; (2) `UsersBackupProvider`
+  and `importDevices` cause pre-existing full-import side effects (two unused
+  duplicate system users, cleared device IPs, renumbered user/profile IDs).
+  Neither affects the dedicated DNS backup round-trip; both remain separate
+  follow-ups.
+- **History note for users of older versions:** 4.6.8 contained PR #49
+  (Controlbar blocked requests readable/decoded/structured/masked, nested
+  `ddforward` up to two levels, full masked titles, no new i18n keys; UI
+  597 tests in 47 files) and PR #50 (Squid `missing_content_type` ACL quoted
+  `^$` interpreted as file path/empty ACL, fixed to unquoted `^$`;
+  `STANDARD`/`STRICT` dynamic gate, `OFF` HTML-only; Maven 2964+86, VM106
+  live 32/32). 4.6.7 contained PR #47 (download protection gate through Squid
+  RESPMOD and QUIC/HTTP3 parity) and PR #48 (Controlbar blocked-request
+  details). 4.6.6 contained PR #46 (WebSocket/WebTransport handshake fix).
+  All 4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain
+  included. Package versions: `eblocker-coredns` **`0.9-10`** (CoreDNS
+  1.15.0 / Go 1.27.5 / go-redis 9.6.3); `eblocker-squid`/`-common`
+  **`7.8-1+eblocker4`** unchanged; `eblocker-network-tools` `2.4.5` and the
+  29 Debian Bookworm security backports unchanged. **No new 4.6.9 VM/RPi
+  images are built** (user decision): the latest VM image remains
+  `4.6.4.20261224160745`, the latest RPi image remains
+  `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`. Pi is not available for
+  live verification; VM106 verification with the final release packages
+  follows.
+- **Version, release notes, splash and message center:** application POMs
+  (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency on `eblocker-icapserver:4.6.9` and current-version
+  docs/scripts/CI fixtures are bumped to **`4.6.9`** (`eblocker-parent`
+  `java-jwt` remains `4.6.2`). DE/EN splash, release-notes menu/toolbar and
+  controlbar release/patch messages target eBlockerOS `4.6.9` (link
+  `v4.6.9`) and describe local DNS zones/CoreDNS 0.9-10, Dependabot
+  #52/#53, verification results, known follow-ups, no new images and the
+  retained 4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents.
+  Full-Changelog: `v4.6.8...v4.6.9`
+  (`https://github.com/shedowe19/eblocker/compare/v4.6.8...v4.6.9`).
+  UI tests/fixtures (`controlbar-helpers`, `controlbar-messages-pause`,
+  `settings-app-auth`, `settings-i18n`, `ui-style-regressions`) expect
+  `4.6.9`/`v4.6.9` and the new contents; old 4.6.8 titles/links are no
+  longer expected as current; assertions were extended, none removed.
+- **Documentation:** `README.md`, `CHANGELOG.md`, `SECURITY.md`,
+  `docs/MONOREPO.md`, `docs/VM_IMAGE.md`, `docs/RASPBERRY_PI_IMAGE.md`,
+  `docs/APT_SERVER.md`, `docs/GITHUB_ACTIONS.md`, `docs/ARCHITECTURE.md`,
+  `docs/DATA_FLOW.md`, `docs/UI_MIGRATION.md`, `docs/RUNBOOK.md`,
+  `docs/ECOSYSTEM.md`, `docs/README.md`, `artifacts/README.md`,
+  `.github/ISSUE_TEMPLATE/bug_report.yml`,
+  `.github/workflows/release.yml`, `workflows/README.md`,
+  `workflows/backports/README.md`, workflow build scripts,
+  `subprojects/README.md`, `eblocker-icapserver/readme.md` and tool
+  defaults updated for 4.6.9 preparation; 4.6.8 final-release records and
+  4.6.7/4.6.6/4.6.5/4.6.4/4.6.3 history preserved.
+- **CI flake note (follow-up, test not weakened):** main Verify run
+  `52694464896` on `2d4c27b0` failed in Attempt 1 at the known timing flake
+  `tests/ci/test-squid-boot-race.sh` (“wait helper timed out too early
+  489 ms”); Attempt 2 succeeded and PR #54 Verify run `52698176498`
+  succeeded. The test remains at its existing timing thresholds.
+- **Tests/checks after bump:** see the evidence report
+  `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` for the final prep
+  commit results (UI 608/608 in 48 files, typecheck/build five SPAs, Maven
+  3016 icapserver tests incl. 7 skipped + 86 certificate-validator, Go
+  109/109 and build/race/vet, CI helper/APT/updater/shell/YAML/link checks).
+- **No package/image build for 4.6.9 prep:** no packages, image, APT
+  sync/publication, push, tag, GitHub release, VM106/Pi change or forced
+  push was performed. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md`.
 
 ## [4.6.8] - 2026-12-25
 

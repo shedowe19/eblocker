@@ -277,14 +277,21 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.8');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.8');
-        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.8: the Controlbar now shows blocked requests in a readable, decoded and structured form (origin/path prominent, query parameters and fragments separately, nested URL-encoded values such as ddforward decoded up to two levels; values over 120 characters are shortened while the full masked value stays in the title) and masks sensitive parameter names, JWT-like values, long hex/Base64 tokens, path tokens, credentials and fragments as •••• before rendering, so raw tokens never reach the DOM or title. In addition, the Squid missing_content_type ACL in eblocker-icapserver is fixed: the quoted ^$ pattern was interpreted by Squid 7.8 as a file path (empty ACL), so responses without Content-Type could bypass the download-protection gate on the Squid RESPMOD fallback; the unquoted ^$ regex now matches missing/empty Content-Type and blocks EICAR responses such as /no-ct/eicar and /no-ct/eicar.bin in STANDARD/STRICT (OFF stays HTML-only). All 4.6.7 contents (download protection gate through Squid RESPMOD/QUIC, Controlbar blocked-request details), 4.6.6 (WebSocket/WebTransport handshake fix) and 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.9');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.9');
+        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.9: local DNS zones can now be forwarded per zone to a resolver in your local network (for example fritz.box to 192.168.1.1:53) without sending those names to a public resolver. The new DNS firewall tab “Local DNS zones” manages enabled/disabled rules with zone, target address (IPv4/IPv6), port (default 53), optional description, IPv6 link-local interface and explicit allowTor/allowVpn permissions. Validation accepts only internal targets (RFC1918, IPv6 ULA, IPv6 link-local with interface and loopback without reserved eBlocker service ports), rejects public, own or duplicate zones and returns LOCAL_ZONE_* error codes. CoreDNS 0.9-10 adds the localzones plugin in the chain hosts → filterstats → domainfilter → template → localzones → cache → resolverstats → forward: the longest zone wins, hosts entries and blocklists/parental/access rules keep priority, all record types are forwarded over UDP/TCP (with TCP fallback for truncated answers), NXDOMAIN/NODATA are preserved, bounded retries end in SERVFAIL without leaks, the AD bit is cleared, answers are cached per rule/profile with invalidation, and Tor/VPN profiles without permission receive local REFUSED. The Corefile is applied atomically with rollback and stays byte-identical without active rules. Admin API endpoints provide configuration, inline test queries, per-zone statistics without device names and a freshly validated DHCP router suggestion. The UI adds warnings, diagnostics, an inline test function for 13 record types and a confirmed DHCP-router takeover in DE/EN, dark mode, mobile and accessible markup. In addition, Dependabot PR #52 updates the Maven Wrapper and org.tukaani:xz 1.13, and PR #53 updates github.com/andybalholm/brotli 1.2.7 in eblocker-tls-forwarder. All 4.6.8 contents (Controlbar blocked requests readable/decoded/masked, Squid missing_content_type ACL fix), 4.6.7 (download protection gate through Squid RESPMOD/QUIC, Controlbar blocked-request details), 4.6.6 (WebSocket/WebTransport handshake fix) and 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.8');
-        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.7');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.9');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.8');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
+        expect(rows[1].find('.message-content').text()).toContain('local DNS zones can now be forwarded per zone');
+        expect(rows[1].find('.message-content').text()).toContain('Dependabot PR #52 updates the Maven Wrapper and org.tukaani:xz 1.13');
+        expect(rows[1].find('.message-content').text()).toContain('CoreDNS 0.9-10');
+        expect(rows[1].find('.message-content').text()).toContain('PR #53 updates github.com/andybalholm/brotli 1.2.7 in eblocker-tls-forwarder');
+        expect(rows[1].find('.message-content').text()).toContain('All 4.6.8 contents');
+        expect(rows[1].find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.8');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.8');
         expect(rows[1].find('a button').text()).toBe('More...');
         expect(rows[2].text()).toContain('New update installed: eBlockerOS');
         expect(rows[2].find('.message-date').text()).toBe('Dec 9, 2026');
@@ -336,7 +343,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.8' },
+                    context: { version: '4.6.9' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -389,7 +396,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.8 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.9 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -399,7 +406,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.8' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.9' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -409,14 +416,20 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.8');
-        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.8: Die Controlbar zeigt blockierte Aufrufe jetzt lesbar, dekodiert und strukturiert an (Origin/Pfad prominent, Parameterzeilen und Fragmente separat, verschachtelte URL-kodierte Werte wie ddforward bis zu zwei Ebenen dekodiert; Werte über 120 Zeichen werden gekürzt, der volle maskierte Wert bleibt im title) und maskiert sensible Param-Namen, JWT-artige Werte, lange Hex-/Base64-Tokens, Pfad-Tokens, Credentials und Fragmente als •••• vor dem Rendern, sodass rohe Tokens nie ins DOM oder title gelangen. Zusätzlich ist die Squid-ACL missing_content_type in eblocker-icapserver repariert: Das gequotete ^$-Muster wurde von Squid 7.8 als Dateipfad interpretiert (leere ACL), sodass Antworten ohne Content-Type das Downloadschutz-Gate auf dem Squid-RESPMOD-Fallback umgehen konnten; die unquoted ^$-Regex matcht nun fehlenden/leeren Content-Type und blockiert EICAR-Antworten wie /no-ct/eicar und /no-ct/eicar.bin in STANDARD/STRICT (OFF bleibt HTML-only). Alle 4.6.7-Inhalte (Downloadschutz-Gate über Squid RESPMOD/QUIC, Controlbar-Detailanzeige blockierter URLs), 4.6.6 (WebSocket-/WebTransport-Handshake-Fix) sowie 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.8');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.7');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.9');
+        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.9: Lokale DNS-Zonen lassen sich jetzt je Zone gezielt an einen Resolver im lokalen Netz weiterleiten (zum Beispiel fritz.box an 192.168.1.1:53), ohne diese Namen an einen öffentlichen Resolver zu senden. Der neue Tab „Lokale DNS-Zonen“ der DNS-Firewall verwaltet aktivierte/deaktivierte Regeln mit Zone, Zieladresse (IPv4/IPv6), Port (Standard 53), optionaler Beschreibung, Interface für IPv6-Link-Local und ausdrücklicher Tor-/VPN-Freigabe (allowTor/allowVpn). Die Validierung erlaubt nur interne Ziele (RFC1918, IPv6-ULA, IPv6-Link-Local mit Interface sowie Loopback ohne reservierte eBlocker-Dienstports), lehnt öffentliche, eigene oder doppelte Zonen ab und liefert LOCAL_ZONE_*-Fehlercodes. CoreDNS 0.9-10 ergänzt das Plugin localzones in der Kette hosts → filterstats → domainfilter → template → localzones → cache → resolverstats → forward: Die längste Zone gewinnt, Hosts-Einträge sowie Sperr-, Kinderschutz- und Zugriffsregeln behalten Vorrang, alle Record-Typen werden über UDP/TCP (mit TCP-Fallback bei abgeschnittenen Antworten) weitergegeben, NXDOMAIN/NODATA bleiben erhalten, begrenzte Wiederholungen enden ohne Leck in SERVFAIL, das AD-Bit wird gelöscht, Antworten werden je Regel/Profil mit Invalidierung gecacht und Tor-/VPN-Profile ohne Freigabe erhalten lokal REFUSED. Die Corefile wird atomar mit Rollback übernommen und bleibt ohne aktive Regeln byte-identisch. Die Admin-API bietet Konfiguration, Inline-Testabfragen, Zonenstatistiken ohne Gerätenamen und einen frisch validierten DHCP-Router-Vorschlag. Die UI ergänzt Warnhinweise, Diagnose, eine Inline-Testfunktion für 13 Record-Typen und eine erst nach Bestätigung übernommene DHCP-Router-Übernahme in DE/EN, Dark Mode, Mobile und barrierefreiem Markup. Zusätzlich aktualisiert Dependabot-PR #52 den Maven Wrapper und org.tukaani:xz auf 1.13, PR #53 hebt github.com/andybalholm/brotli in eblocker-tls-forwarder auf 1.2.7. Alle 4.6.8-Inhalte (Controlbar blockierte Aufrufe lesbar/dekodiert/maskiert, Squid-ACL missing_content_type), 4.6.7 (Downloadschutz-Gate über Squid RESPMOD/QUIC, Controlbar-Detailanzeige blockierter URLs), 4.6.6 (WebSocket-/WebTransport-Handshake-Fix) sowie 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.9');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.8');
         expect(row.find('a button').text()).toBe('Mehr...');
+        expect(row.find('.message-content').text()).toContain('Lokale DNS-Zonen lassen sich jetzt je Zone gezielt an einen Resolver im lokalen Netz weiterleiten');
+        expect(row.find('.message-content').text()).toContain('Dependabot-PR #52 den Maven Wrapper und org.tukaani:xz auf 1.13');
+        expect(row.find('.message-content').text()).toContain('CoreDNS 0.9-10');
+        expect(row.find('.message-content').text()).toContain('Alle 4.6.8-Inhalte');
+        expect(row.find('.message-content').text()).not.toContain('Neu in eBlockerOS 4.6.8');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.8');
     });
 
-    it('renders the English 4.6.8 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.9 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -425,7 +438,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.8' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.9' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -435,11 +448,17 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.8');
-        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.8: the Controlbar now shows blocked requests in a readable, decoded and structured form (origin/path prominent, query parameters and fragments separately, nested URL-encoded values such as ddforward decoded up to two levels; values over 120 characters are shortened while the full masked value stays in the title) and masks sensitive parameter names, JWT-like values, long hex/Base64 tokens, path tokens, credentials and fragments as •••• before rendering, so raw tokens never reach the DOM or title. In addition, the Squid missing_content_type ACL in eblocker-icapserver is fixed: the quoted ^$ pattern was interpreted by Squid 7.8 as a file path (empty ACL), so responses without Content-Type could bypass the download-protection gate on the Squid RESPMOD fallback; the unquoted ^$ regex now matches missing/empty Content-Type and blocks EICAR responses such as /no-ct/eicar and /no-ct/eicar.bin in STANDARD/STRICT (OFF stays HTML-only). All 4.6.7 contents (download protection gate through Squid RESPMOD/QUIC, Controlbar blocked-request details), 4.6.6 (WebSocket/WebTransport handshake fix) and 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.8');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.7');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.9');
+        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.9: local DNS zones can now be forwarded per zone to a resolver in your local network (for example fritz.box to 192.168.1.1:53) without sending those names to a public resolver. The new DNS firewall tab “Local DNS zones” manages enabled/disabled rules with zone, target address (IPv4/IPv6), port (default 53), optional description, IPv6 link-local interface and explicit allowTor/allowVpn permissions. Validation accepts only internal targets (RFC1918, IPv6 ULA, IPv6 link-local with interface and loopback without reserved eBlocker service ports), rejects public, own or duplicate zones and returns LOCAL_ZONE_* error codes. CoreDNS 0.9-10 adds the localzones plugin in the chain hosts → filterstats → domainfilter → template → localzones → cache → resolverstats → forward: the longest zone wins, hosts entries and blocklists/parental/access rules keep priority, all record types are forwarded over UDP/TCP (with TCP fallback for truncated answers), NXDOMAIN/NODATA are preserved, bounded retries end in SERVFAIL without leaks, the AD bit is cleared, answers are cached per rule/profile with invalidation, and Tor/VPN profiles without permission receive local REFUSED. The Corefile is applied atomically with rollback and stays byte-identical without active rules. Admin API endpoints provide configuration, inline test queries, per-zone statistics without device names and a freshly validated DHCP router suggestion. The UI adds warnings, diagnostics, an inline test function for 13 record types and a confirmed DHCP-router takeover in DE/EN, dark mode, mobile and accessible markup. In addition, Dependabot PR #52 updates the Maven Wrapper and org.tukaani:xz 1.13, and PR #53 updates github.com/andybalholm/brotli 1.2.7 in eblocker-tls-forwarder. All 4.6.8 contents (Controlbar blocked requests readable/decoded/masked, Squid missing_content_type ACL fix), 4.6.7 (download protection gate through Squid RESPMOD/QUIC, Controlbar blocked-request details), 4.6.6 (WebSocket/WebTransport handshake fix) and 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.9');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.8');
         expect(row.find('a button').text()).toBe('More...');
+        expect(row.find('.message-content').text()).toContain('local DNS zones can now be forwarded per zone');
+        expect(row.find('.message-content').text()).toContain('PR #53 updates github.com/andybalholm/brotli 1.2.7 in eblocker-tls-forwarder');
+        expect(row.find('.message-content').text()).toContain('CoreDNS 0.9-10');
+        expect(row.find('.message-content').text()).toContain('All 4.6.8 contents');
+        expect(row.find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.8');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.8');
     });
 
     it('hides the messages entry when there are no messages', async () => {

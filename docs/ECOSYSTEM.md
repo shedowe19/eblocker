@@ -13,16 +13,16 @@ not a claim about the latest release tag on GitHub.
 
 | Repository | Role | Observed state | Notes |
 | --- | --- | --- | --- |
-| [`eblocker`](https://github.com/eblocker/eblocker) | Main repository: backend (`eblocker-icapserver`), certificate validator, base config, Vue 3 UI (all five SPAs), Debian packaging. | Version `4.6.8` (POMs); branch `modernization/phase-1` builds with JDK 21 targeting Java 17 bytecode/runtime, Node 24, Maven Wrapper, jdeb 1.15, keys 0750/2750 group model, full Vue 3/Vite UI, Jetty 12 HTTP layer, JUnit 5, token revocation, PAT removal. | Default branch `develop`; most active repo. |
+| [`eblocker`](https://github.com/eblocker/eblocker) | Main repository: backend (`eblocker-icapserver`), certificate validator, base config, Vue 3 UI (all five SPAs), Debian packaging. | Version `4.6.9` (POMs; `eblocker-coredns` package `0.9-10`, Dependabot #52/#53 updates); branch `modernization/phase-1` builds with JDK 21 targeting Java 17 bytecode/runtime, Node 24, Maven Wrapper, jdeb 1.15, keys 0750/2750 group model, full Vue 3/Vite UI, Jetty 12 HTTP layer, JUnit 5, token revocation, PAT removal. | Default branch `develop`; most active repo. |
 | [`eblocker-top`](https://github.com/eblocker/eblocker-top) | Parent POM for the Java libraries: dependency/plugin versions, build defaults. | `2.4.20` (parent of `eblocker-crypto`, `eblocker-registration-api`; no longer parent of `eblocker-parent` after main repo consolidated its build POM for JUnit 5). | Active (pushed Dec 2026); shared versions must be synced manually with main repo parent. |
 | [`eblocker-crypto`](https://github.com/eblocker/eblocker-crypto) | PKI and crypto utilities (keystores, certificates, `CryptoService` used for backups). | `2.9.7`; parent `eblocker-top:2.4.20`. | Pinned in `eblocker-parent`. Release commit "Release 2.9.7 with eblocker-top 2.4.20" (Jul 2026). |
 | [`eblocker-registration-api`](https://github.com/eblocker/eblocker-registration-api) | DTO/API library for the eBlocker license server (`DeviceRegistrationRequest/Response`, `ProductInfo`, `TosContainer`, mobile/DynDNS DTOs). | `2.7.9`; parent `eblocker-top:2.4.20`. | Pinned in `eblocker-parent`; release commit Jul 2026. |
 | [`netty-icap`](https://github.com/eblocker/netty-icap) | Fork of netty-icap: ICAP protocol codec/handlers on Netty. | `2.1.5` (Apache-2.0 fork). | Pinned in `eblocker-icapserver`; last push Dec 2023. Low activity. |
 | [`RestExpress`](https://github.com/eblocker/RestExpress) | Historical fork of RestExpress (Netty HTTP microservice framework). | `0.12.2` in GitHub Packages; no longer used by `eblocker` after ADR-0009 (Jetty 12 cutover). | Candidate for archival; metadata last push Jan 2024. |
 | `eblocker-certificate-validator` *(not a separate repo)* | *(Module inside `eblocker`, not a repository.)* | — | Listed here to avoid confusion: the validator lives in the `eblocker` repository under `eblocker-certificate-validator/`. |
-| [`eblocker-coredns`](https://github.com/eblocker/eblocker-coredns) | eBlocker DNS server based on CoreDNS (Go). | Not cloned for this analysis; metadata last push Sep 2026. | Runs as `eblocker-coredns` on port 5300; consumes Redis config and domain-blocking service 7777 (to verify in repo). |
+| [`eblocker-coredns`](https://github.com/eblocker/eblocker-coredns) | eBlocker DNS server based on CoreDNS (Go). | Monorepo snapshot `subprojects/eblocker-coredns`, package `0.9-10` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3); 4.6.9 adds the `localzones` plugin. | Runs as `eblocker-coredns` on port 5300; consumes Redis config and domain-blocking service 7777; verified by Go tests and VM106 local-zone evidence. |
 | [`eblocker-dyndns`](https://github.com/eblocker/eblocker-dyndns) | CoreDNS plugin for eBlocker Mobile DynDNS; reads IP/hostnames from Redis. | Local checkout last commit Aug 2024 ("Set port to 5300"). | Small Go plugin; answers `A`/`AAAA` from Redis keys, `NXDOMAIN` otherwise. |
-| [`eblocker-lists`](https://github.com/eblocker/eblocker-lists) | Builds filter list package: pattern lists, domain/parental-control/malware lists, app modules, search engines, intermediate CAs, scriptlets. | `3.1.0`; local checkout last commit Oct 2026. | **Version drift:** `configuration.properties` still has `eblocker-lists.pinning.version = 2.1.0`; POM depends on `eblocker-icapserver:3.1.0` with fixed Jackson 2.12.1/old deps. Needs alignment check. |
+| [`eblocker-lists`](https://github.com/eblocker/eblocker-lists) | Builds filter list package: pattern lists, domain/parental-control/malware lists, app modules, search engines, intermediate CAs, scriptlets. | `3.1.0` (monorepo `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.9`, fixed Jackson 2.12.1/old deps); local checkout last commit Oct 2026. | **Version drift:** `configuration.properties` still has `eblocker-lists.pinning.version = 2.1.0`; needs alignment check. |
 | [`eblocker-network-tools`](https://github.com/eblocker/eblocker-network-tools) | C tools: ARP read/write, DHCP discovery, IPv6 neighbor discovery, interacting through Redis pub/sub. | Version `2.4.5` (local monorepo snapshot adds DHCP option 12 host name publishing; based on commit Aug 2025). | Separate Debian package; required runtime dependency (`eblocker-network-tools`). |
 | [`eblocker-squid`](https://github.com/eblocker/eblocker-squid) | Debian Squid sources imported from Debian Squid team with eBlocker modifications. | GPL-2.0; metadata last push Oct 2025; not locally checked out. | Likely the maintained Squid fork; verify which repo image builds use (see ADR-0006). |
 | [`squid`](https://github.com/eblocker/squid) | Older fork of Squid. | GPL-2.0; metadata last push Feb 2025; not locally checked out. | Legacy/duplicate candidate; `eblocker-docs/BuildPackages.md` still references `eblocker/squid`. Archive/redirect proposal. |
@@ -59,30 +59,30 @@ total: 5 legacy Ruby stack repositories + 1 old home page + 1 DDG list fork
 ## 2. Dependency and pinning map
 
 ```
-eblocker-parent 4.6.8 (eblocker, self-contained since JUnit 5 migration)
-  ├── eblocker-icapserver 4.6.8
+eblocker-parent 4.6.9 (eblocker, self-contained since JUnit 5 migration)
+  ├── eblocker-icapserver 4.6.9
   │     ├── eblocker-crypto 2.9.7   (parent: eblocker-top 2.4.20)
   │     ├── eblocker-registration-api 2.7.9 (parent: eblocker-top 2.4.20)
   │     └── netty-icap 2.1.5
-  ├── eblocker-certificate-validator 4.6.8 (uses eblocker-crypto; icapserver test-only)
-  ├── eblocker-baseconfig 4.6.8
-  └── eblocker-ui 4.6.8 (npm package version 4.6.8)
+  ├── eblocker-certificate-validator 4.6.9 (uses eblocker-crypto; icapserver test-only)
+  ├── eblocker-baseconfig 4.6.9
+  └── eblocker-ui 4.6.9 (npm package version 4.6.9)
 
 Runtime packages (not Maven-pinned here):
-  eblocker-squid (Squid fork), eblocker-coredns, eblocker-network-tools,
+  eblocker-squid (Squid fork), eblocker-coredns (0.9-10), eblocker-network-tools,
   eblocker-lists, eblocker-dyndns, eblocker-led, eblocker-bootstrap,
   eblocker-network-tools, tor, redis, openvpn, squid...
 ```
 
 Observed pinning/drift issues **[verified in local checkouts/metadata]**:
 
-* **Main vs. published library versions:** main is `4.6.8` while
+* **Main vs. published library versions:** main is `4.6.9` while
   `eblocker-crypto` is `2.9.7` and `eblocker-registration-api` is `2.7.9`,
   both built against `eblocker-top:2.4.20`. Independent version lines are
   expected; since `eblocker-parent` is self-contained, shared version/plugin
   updates from `eblocker-top` must be synced manually into the main repo.
 * **`eblocker-lists` drift:** repo version `3.1.0` (application dependency
-  `eblocker-icapserver:4.6.8` from the root reactor), hardcoded Jackson
+  `eblocker-icapserver:4.6.9` from the root reactor), hardcoded Jackson
   `2.12.1` and other older dependencies; main config has
   `eblocker-lists.pinning.version = 2.1.0` and `pin-eblocker-lists` /
   `unpin-eblocker-lists` scripts reference `01-eblocker-lists`. The exact
@@ -90,7 +90,7 @@ Observed pinning/drift issues **[verified in local checkouts/metadata]**:
   `$(dirname $(mktemp -u))`, likely `/tmp`, into
   `/etc/apt/preferences.d/`; packaging/other tooling may create it).
 * **UI package metadata:** `eblocker-ui/package.json` declares
-  `"license": "EUPL-1.2"` and version `4.6.8`, matching the Maven version;
+  `"license": "EUPL-1.2"` and version `4.6.9`, matching the Maven version;
   legacy `bower.json` was removed during the Vue 3 migration.
 * **Squid duplication:** `eblocker-squid` (active newer fork, Debian import)
   vs `squid` (older fork); docs still point to `squid`. Pick one as canonical.
