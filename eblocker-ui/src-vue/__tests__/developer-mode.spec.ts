@@ -74,6 +74,27 @@ describe('DeveloperService', () => {
         expect(developer.isActive()).toBe(true);
     });
 
+    it('keeps statusLoaded false after a failed status request so a later retry succeeds', async () => {
+        const mock = createMockFetch({
+            'GET /api/adminconsole/developer/status': { status: 500, body: {} }
+        });
+        const api = new AdminApiClient(() => 'admin-jwt', mock.fetchFn);
+        const logger = makeLogger();
+        const developer = new DeveloperService(api, logger);
+
+        await developer.getStatus().catch(() => undefined);
+        expect(developer.state.statusLoaded).toBe(false);
+        expect(developer.state.error).toBeDefined();
+
+        mock.route('GET', '/api/adminconsole/developer/status', {
+            body: { active: true, activatedAt: ACTIVATED_AT }
+        });
+        await developer.getStatus();
+        expect(developer.state.statusLoaded).toBe(true);
+        expect(developer.state.active).toBe(true);
+        expect(developer.state.error).toBeUndefined();
+    });
+
     it('trims and uppercases the key before activation and never stores or logs it', async () => {
         let receivedBody: unknown;
         const mock = createMockFetch({

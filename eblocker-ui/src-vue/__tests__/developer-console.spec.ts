@@ -20,7 +20,6 @@ import { createMockFetch, settle } from './helpers';
 const xtermMock = vi.hoisted(() => {
     const state = {
         terminals: [] as FakeTerminal[],
-        fitAddons: [] as FakeFitAddon[],
         onDataCallbacks: [] as Array<(data: string) => void>
     };
     class FakeTerminal {
@@ -57,19 +56,10 @@ const xtermMock = vi.hoisted(() => {
             state.terminals.push(this);
         }
     }
-    class FakeFitAddon {
-        fit = vi.fn();
-        activate = vi.fn();
-        dispose = vi.fn();
-        constructor() {
-            state.fitAddons.push(this);
-        }
-    }
-    return { state, FakeTerminal, FakeFitAddon };
+    return { state, FakeTerminal };
 });
 
 vi.mock('@xterm/xterm', () => ({ Terminal: xtermMock.FakeTerminal }));
-vi.mock('@xterm/addon-fit', () => ({ FitAddon: xtermMock.FakeFitAddon }));
 
 class FakeWebSocket {
     static instances: FakeWebSocket[] = [];
@@ -199,7 +189,6 @@ let wrapper: VueWrapper | undefined;
 beforeEach(() => {
     FakeWebSocket.instances = [];
     xtermMock.state.terminals = [];
-    xtermMock.state.fitAddons = [];
     xtermMock.state.onDataCallbacks = [];
     vi.stubGlobal('WebSocket', FakeWebSocket);
 });
@@ -308,7 +297,6 @@ describe('DeveloperConsole component', () => {
         expect(terminal.cols).toBe(100);
         expect(terminal.rows).toBe(30);
         expect(terminal.loadAddon).not.toHaveBeenCalled();
-        expect(xtermMock.state.fitAddons).toHaveLength(0);
 
         const host = wrapper.get('.settings-developer-console-terminal').element as HTMLElement;
         Object.defineProperty(host, 'clientWidth', { configurable: true, value: 200 });
@@ -316,7 +304,6 @@ describe('DeveloperConsole component', () => {
         window.dispatchEvent(new Event('resize'));
         await settle();
 
-        expect(xtermMock.state.fitAddons).toHaveLength(0);
         expect(terminal.resize).not.toHaveBeenCalled();
         expect(terminal.options?.cols).toBe(100);
         expect(terminal.options?.rows).toBe(30);
@@ -326,7 +313,6 @@ describe('DeveloperConsole component', () => {
         wrapper.unmount();
         wrapper = undefined;
 
-        expect(xtermMock.state.fitAddons).toHaveLength(0);
         expect(terminal.resize).not.toHaveBeenCalled();
         expect(terminal.options?.cols).toBe(100);
         expect(terminal.options?.rows).toBe(30);
@@ -395,9 +381,9 @@ describe('DeveloperConsole component', () => {
         expect(xtermMock.state.terminals[1].disposed).toBe(true);
     });
 
-    it('closes the socket, disposes the terminal and emits close when the close button is clicked', async () => {
+    it('closes the socket, disposes the terminal, emits close and returns to the Developer page', async () => {
         const developer = makeDeveloperStub();
-        const { ctx, i18n } = makeContext(developer);
+        const { ctx, i18n, router } = makeContext(developer);
         wrapper = mountConsole(ctx);
         await settle();
         const socket = FakeWebSocket.instances[0];
@@ -414,6 +400,7 @@ describe('DeveloperConsole component', () => {
         expect(socket.close).toHaveBeenCalled();
         expect(terminal.disposed).toBe(true);
         expect(wrapper.emitted('close')).toHaveLength(1);
+        expect(router.goToState).toHaveBeenCalledWith(STATES.DEVELOPER);
     });
 
     it('shows a translated error and opens no WebSocket when the ticket request fails', async () => {

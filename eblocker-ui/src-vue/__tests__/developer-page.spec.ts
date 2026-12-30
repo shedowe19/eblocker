@@ -429,6 +429,8 @@ describe('Developer validation and formatting helpers', () => {
         expect(isValidDeveloperHost('bad host')).toBe(false);
         expect(isValidDeveloperHost('http://example.com')).toBe(false);
         expect(isValidDeveloperHost('')).toBe(false);
+        expect(isValidDeveloperHost('-f')).toBe(false);
+        expect(isValidDeveloperHost('-example.com')).toBe(false);
 
         expect(isValidDnsQueryName('example.com')).toBe(true);
         expect(isValidDnsQueryName('example.com.')).toBe(true);
@@ -654,6 +656,45 @@ describe('DeveloperPage tabs and Access tab', () => {
         expect(developer.setSshKeys).toHaveBeenNthCalledWith(2, [EXISTING_KEY_LINE]);
         expect(notifications.info).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.ACCESS.SSH_KEY_REMOVED');
         expect(wrapper.findAll('.settings-developer-keys-table tbody tr')).toHaveLength(1);
+    });
+
+    it('disables SSH key changes when the key list failed to load or is still loading', async () => {
+        const failedDeveloper = makeDeveloperStub({
+            getSshKeys: vi.fn(async () => {
+                throw 'ADMINCONSOLE.DEVELOPER.ERROR.UNKNOWN';
+            })
+        });
+        const failed = makeSettingsContext(failedDeveloper);
+        wrapper = mountPage(failed.ctx);
+        await settle();
+
+        const textarea = wrapper.get('textarea[name="sshKey"]');
+        expect(textarea.attributes('disabled')).toBeDefined();
+        const addButton = wrapper.findAll('button')
+            .find((candidate) => candidate.text().trim() === 'Add SSH key')!;
+        expect(addButton.attributes('disabled')).toBeDefined();
+        expect(wrapper.find('.settings-developer-access [role="alert"]').exists()).toBe(true);
+
+        await wrapper.get('form.settings-developer-key-form').trigger('submit');
+        await settle();
+        expect(failedDeveloper.setSshKeys).not.toHaveBeenCalled();
+
+        wrapper.unmount();
+        wrapper = undefined;
+
+        const loadingDeveloper = makeDeveloperStub({
+            getSshKeys: vi.fn(() => new Promise(() => undefined))
+        });
+        const loading = makeSettingsContext(loadingDeveloper);
+        wrapper = mountPage(loading.ctx);
+        await nextTick();
+        expect(wrapper.get('textarea[name="sshKey"]').attributes('disabled')).toBeDefined();
+        const loadingAdd = wrapper.findAll('button')
+            .find((candidate) => candidate.text().trim() === 'Add SSH key')!;
+        expect(loadingAdd.attributes('disabled')).toBeDefined();
+        await wrapper.get('form.settings-developer-key-form').trigger('submit');
+        await settle();
+        expect(loadingDeveloper.setSshKeys).not.toHaveBeenCalled();
     });
 
     it('emits openDeveloperConsole when the web console button is clicked', async () => {
@@ -900,6 +941,85 @@ describe('DeveloperPage Services tab', () => {
         expect(developer.getServices).toHaveBeenCalledTimes(3);
     });
 
+    it('waits up to the restart budget and succeeds when icapserver returns after more than 20 polls', async () => {
+        vi.useFakeTimers();
+        let calls = 0;
+        const developer = makeDeveloperStub({
+            restartService: vi.fn(async () => ({ data: null })),
+            getServices: vi.fn(async () => {
+                calls += 1;
+                if (calls === 1) {
+                    return {
+                        data: [{ unit: 'icapserver', activeState: 'active', subState: 'running', restarts: 0 }]
+                    };
+                }
+                if (calls < 26) {
+                    return {
+                        data: [{ unit: 'icapserver', activeState: 'activating', subState: 'start', restarts: 0 }]
+                    };
+                }
+                return {
+                    data: [{ unit: 'icapserver', activeState: 'active', subState: 'running', restarts: 1 }]
+                };
+            })
+        });
+        const { notifications } = await openServicesTab(developer);
+
+        await rowFor('icapserver').find('button').trigger('click');
+        await settle();
+        expect(developer.restartService).toHaveBeenCalledWith('icapserver');
+
+        for (let second = 1; second <= 24; second += 1) {
+            await vi.advanceTimersByTimeAsync(1000);
+            await settle();
+        }
+        expect(notifications.info).not.toHaveBeenCalledWith(
+            'ADMINCONSOLE.DEVELOPER.SERVICES.RESTARTED', { unit: 'icapserver' });
+        expect(notifications.error).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(notifications.info).toHaveBeenCalledWith(
+            'ADMINCONSOLE.DEVELOPER.SERVICES.RESTARTED', { unit: 'icapserver' });
+        expect(notifications.error).not.toHaveBeenCalled();
+        expect(rowFor('icapserver').text()).toContain('1');
+    });
+
+    it('fails after the restart budget and refreshes the service table', async () => {
+        vi.useFakeTimers();
+        let calls = 0;
+        const developer = makeDeveloperStub({
+            restartService: vi.fn(async () => {
+                throw 'ADMINCONSOLE.DEVELOPER.ERROR.UNKNOWN';
+            }),
+            getServices: vi.fn(async () => {
+                calls += 1;
+                if (calls === 1) {
+                    return {
+                        data: [{ unit: 'icapserver', activeState: 'active', subState: 'running', restarts: 0 }]
+                    };
+                }
+                return {
+                    data: [{ unit: 'icapserver', activeState: 'failed', subState: 'failed', restarts: 1 }]
+                };
+            })
+        });
+        const { notifications } = await openServicesTab(developer);
+
+        await rowFor('icapserver').find('button').trigger('click');
+        await settle();
+        expect(notifications.error).not.toHaveBeenCalled();
+
+        for (let second = 1; second <= 90; second += 1) {
+            await vi.advanceTimersByTimeAsync(1000);
+            await settle();
+        }
+        expect(notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.SERVICES.RESTART_FAILED');
+        expect(developer.getServices.mock.calls.length).toBeGreaterThanOrEqual(92);
+        expect(rowFor('icapserver').find('button').attributes('disabled')).toBeUndefined();
+        expect(rowFor('icapserver').text()).toContain('failed');
+    });
+
     it('notifies when restarting another service fails', async () => {
         const developer = makeDeveloperStub({
             restartService: vi.fn(async () => {
@@ -969,6 +1089,68 @@ describe('DeveloperPage Certificates tab', () => {
         expect(developer.regenerateCa).toHaveBeenCalledTimes(1);
         expect(notifications.info).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.CERTIFICATES.REGENERATED');
         expect(textOf(wrapper!)).toContain('updated-serial');
+    });
+
+    it('recovers from a dropped regenerate response by refetching the new certificate', async () => {
+        vi.useFakeTimers();
+        let getCalls = 0;
+        const developer = makeDeveloperStub({
+            regenerateCa: vi.fn(async () => {
+                throw new Error('connection reset');
+            }),
+            getCertificates: vi.fn(async () => {
+                getCalls += 1;
+                if (getCalls === 1) {
+                    return { data: CERT_INFO };
+                }
+                return {
+                    data: {
+                        ...CERT_INFO,
+                        sha256Fingerprint: '11:22:33:44:55:66',
+                        serial: 'recovered-serial'
+                    }
+                };
+            })
+        });
+        const { notifications } = await openCertificatesTab(developer);
+        const findButton = (label: string) => wrapper!.findAll('button')
+            .find((candidate) => candidate.text().trim() === label)!;
+
+        await findButton('Regenerate CA certificate').trigger('click');
+        await settle();
+        expect(notifications.error).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(developer.getCertificates).toHaveBeenCalledTimes(2);
+        expect(notifications.info).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.CERTIFICATES.REGENERATED');
+        expect(notifications.error).not.toHaveBeenCalled();
+        expect(textOf(wrapper!)).toContain('11:22:33:44:55:66');
+        expect(textOf(wrapper!)).toContain('recovered-serial');
+        expect(wrapper!.find('.settings-developer-certificates [role="alert"]').exists()).toBe(false);
+    });
+
+    it('shows the regenerate error when the certificate fingerprint does not change', async () => {
+        vi.useFakeTimers();
+        const developer = makeDeveloperStub({
+            regenerateCa: vi.fn(async () => {
+                throw 'ADMINCONSOLE.DEVELOPER.ERROR.CA_GENERATION_FAILED';
+            })
+        });
+        const { notifications } = await openCertificatesTab(developer);
+        const findButton = (label: string) => wrapper!.findAll('button')
+            .find((candidate) => candidate.text().trim() === label)!;
+
+        await findButton('Regenerate CA certificate').trigger('click');
+        await settle();
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+            await vi.advanceTimersByTimeAsync(1000);
+            await settle();
+        }
+        expect(notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.ERROR.CA_GENERATION_FAILED');
+        expect(notifications.info).not.toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.CERTIFICATES.REGENERATED');
+        expect(wrapper!.get('.settings-developer-certificates [role="alert"]').text())
+            .toBe('The eBlocker CA could not be generated.');
     });
 
     it('clears the certificate cache and notifies on success and failure', async () => {

@@ -28,11 +28,13 @@ const sshError = ref('');
 
 const keys = ref<DeveloperSshKey[]>([]);
 const keysLoading = ref(true);
+const keysLoaded = ref(false);
 const keysBusy = ref(false);
 const keysError = ref('');
 const keyInput = ref('');
 const keyError = ref('');
 const keyNotice = ref('');
+const keysReady = computed(() => keysLoaded.value && !keysLoading.value && keysError.value === '');
 
 const rootPasswordSet = computed(() =>
     statusRootPasswordSet.value || ctx.developer.state.rootPasswordSet === true);
@@ -74,10 +76,12 @@ async function loadSshState(): Promise<void> {
 
 async function loadKeys(): Promise<void> {
     keysLoading.value = true;
+    keysLoaded.value = false;
     keysError.value = '';
     try {
         const response = await ctx.developer.getSshKeys();
         keys.value = response && Array.isArray(response.data) ? response.data : [];
+        keysLoaded.value = true;
     } catch (error) {
         keysError.value = developerErrorKey(error);
     } finally {
@@ -150,7 +154,7 @@ async function onSshToggle(event: Event): Promise<void> {
 }
 
 async function addKey(): Promise<void> {
-    if (keysBusy.value) {
+    if (keysBusy.value || !keysReady.value) {
         return;
     }
     keyError.value = '';
@@ -184,7 +188,7 @@ async function addKey(): Promise<void> {
 }
 
 async function removeKey(entry: DeveloperSshKey): Promise<void> {
-    if (keysBusy.value) {
+    if (keysBusy.value || !keysReady.value) {
         return;
     }
     keyError.value = '';
@@ -321,7 +325,7 @@ onMounted(() => {
                                 <button
                                     type="button"
                                     class="eb-button eb-button-danger-outline"
-                                    :disabled="keysBusy"
+                                    :disabled="keysBusy || !keysReady"
                                     @click="removeKey(entry)"
                                 >
                                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.ACCESS.SSH_KEY_REMOVE') }}
@@ -345,12 +349,13 @@ onMounted(() => {
                         spellcheck="false"
                         :placeholder="i18n.t('ADMINCONSOLE.DEVELOPER.ACCESS.SSH_KEY_PLACEHOLDER')"
                         :aria-invalid="keyError !== ''"
+                        :disabled="!keysReady"
                     ></textarea>
                 </label>
                 <p v-if="keyError" class="settings-field-error" role="alert">{{ i18n.t(keyError) }}</p>
                 <p v-if="keyNotice" class="settings-success-text" role="status">{{ i18n.t(keyNotice) }}</p>
                 <div class="settings-inline-actions">
-                    <button type="submit" class="eb-button eb-button-primary" :disabled="keysBusy">
+                    <button type="submit" class="eb-button eb-button-primary" :disabled="keysBusy || !keysReady">
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.ACCESS.SSH_KEY_ADD') }}
                     </button>
                 </div>

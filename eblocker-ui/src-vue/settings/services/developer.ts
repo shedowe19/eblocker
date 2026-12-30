@@ -248,7 +248,10 @@ export function isValidSshKeyLine(line: string): boolean {
 }
 
 export function isValidDeveloperHost(host: string): boolean {
-    return typeof host === 'string' && /^[A-Za-z0-9.-]{1,253}$/.test(host);
+    return typeof host === 'string'
+        && host.length > 0
+        && host[0] !== '-'
+        && /^[A-Za-z0-9.-]{1,253}$/.test(host);
 }
 
 export function isValidDnsQueryName(name: string): boolean {
@@ -393,7 +396,7 @@ export class DeveloperService {
             })
             .catch((error) => {
                 const errorKey = developerErrorKey(error);
-                this.state.statusLoaded = true;
+                this.state.statusLoaded = false;
                 this.state.error = errorKey;
                 this.logger.warn('Unable to load Developer Mode status', errorKey);
                 throw errorKey;

@@ -11,6 +11,8 @@ import { formatLocaleDate } from '../../services/utils';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
+const REGENERATE_RECOVERY_ATTEMPTS = 3;
+const REGENERATE_RECOVERY_DELAY_MS = 1000;
 
 const info = ref<DeveloperCertificateInfo | null>(null);
 const loading = ref(true);
@@ -70,6 +72,27 @@ async function downloadCertificate(path: string, filename: string): Promise<void
     }
 }
 
+function delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function recoverRegeneratedCertificates(previousFingerprint: string): Promise<DeveloperCertificateInfo | null> {
+    for (let attempt = 0; attempt < REGENERATE_RECOVERY_ATTEMPTS; attempt += 1) {
+        await delay(REGENERATE_RECOVERY_DELAY_MS);
+        try {
+            const response = await ctx.developer.getCertificates();
+            const updated = normalizeCertificateInfo(response ? response.data : undefined);
+            if (updated && updated.sha256Fingerprint !== ''
+                && updated.sha256Fingerprint !== previousFingerprint) {
+                return updated;
+            }
+        } catch (err) {
+            // Retry until the reconnect window is exhausted.
+        }
+    }
+    return null;
+}
+
 async function regenerateCa(): Promise<void> {
     if (busy.value !== '') {
         return;
@@ -87,6 +110,7 @@ async function regenerateCa(): Promise<void> {
         return;
     }
     busy.value = 'regenerate';
+    const previousFingerprint = info.value ? info.value.sha256Fingerprint : '';
     try {
         const response = await ctx.developer.regenerateCa();
         const updated = normalizeCertificateInfo(response ? response.data : undefined);
@@ -96,6 +120,14 @@ async function regenerateCa(): Promise<void> {
         error.value = '';
         ctx.notifications.info('ADMINCONSOLE.DEVELOPER.CERTIFICATES.REGENERATED');
     } catch (err) {
+        const recovered = await recoverRegeneratedCertificates(previousFingerprint);
+        if (recovered) {
+            info.value = recovered;
+            error.value = '';
+            actionError.value = '';
+            ctx.notifications.info('ADMINCONSOLE.DEVELOPER.CERTIFICATES.REGENERATED');
+            return;
+        }
         const key = developerErrorKey(err);
         actionError.value = key;
         ctx.notifications.error(key);

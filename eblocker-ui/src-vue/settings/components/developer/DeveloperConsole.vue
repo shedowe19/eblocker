@@ -3,6 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { settingsContextKey } from '../../context';
+import { STATES } from '../../states';
 import {
     DEVELOPER_CONSOLE_HEIGHT,
     DEVELOPER_CONSOLE_WIDTH,
@@ -240,6 +241,7 @@ function closeConsole(): void {
     status.value = 'closed';
     errorKey.value = '';
     emit('close');
+    ctx.router.goToState(STATES.DEVELOPER);
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {

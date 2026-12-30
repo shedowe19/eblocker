@@ -9,7 +9,7 @@ import {
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
 const POLL_INTERVAL_MS = 1000;
-const MAX_POLL_ATTEMPTS = 15;
+const RESTART_POLL_TIMEOUT_MS = 90000;
 
 const services = ref<DeveloperServiceStatus[]>([]);
 const loading = ref(false);
@@ -71,9 +71,10 @@ function finishRestartFailure(): void {
     restartingUnit.value = '';
     restartError.value = 'ADMINCONSOLE.DEVELOPER.SERVICES.RESTART_FAILED';
     ctx.notifications.error('ADMINCONSOLE.DEVELOPER.SERVICES.RESTART_FAILED');
+    void loadServicesQuietly();
 }
 
-function schedulePoll(unit: string, attempt: number): void {
+function schedulePoll(unit: string, startedAt: number): void {
     clearPollTimer();
     pollTimer = setTimeout(async () => {
         pollTimer = undefined;
@@ -89,22 +90,22 @@ function schedulePoll(unit: string, attempt: number): void {
             list = response && Array.isArray(response.data) ? response.data : [];
             services.value = list;
         } catch (err) {
-            if (attempt + 1 >= MAX_POLL_ATTEMPTS) {
+            if (Date.now() - startedAt >= RESTART_POLL_TIMEOUT_MS) {
                 finishRestartFailure();
                 return;
             }
-            schedulePoll(unit, attempt + 1);
+            schedulePoll(unit, startedAt);
             return;
         }
         if (isServiceRunning(list.find((entry) => entry.unit === unit))) {
             finishRestartSuccess(unit);
             return;
         }
-        if (attempt + 1 >= MAX_POLL_ATTEMPTS) {
+        if (Date.now() - startedAt >= RESTART_POLL_TIMEOUT_MS) {
             finishRestartFailure();
             return;
         }
-        schedulePoll(unit, attempt + 1);
+        schedulePoll(unit, startedAt);
     }, POLL_INTERVAL_MS);
 }
 
@@ -131,7 +132,7 @@ async function restartService(unit: string): Promise<void> {
         await ctx.developer.restartService(unit);
         if (unit === 'icapserver') {
             // Restarting the ICAP server cuts its own HTTP response; poll status.
-            schedulePoll(unit, 0);
+            schedulePoll(unit, Date.now());
             return;
         }
         finishRestartSuccess(unit);
@@ -139,7 +140,7 @@ async function restartService(unit: string): Promise<void> {
     } catch (err) {
         if (unit === 'icapserver') {
             // The response may be cut off before it arrives; poll for the service state.
-            schedulePoll(unit, 0);
+            schedulePoll(unit, Date.now());
             return;
         }
         const key = developerErrorKey(err);
