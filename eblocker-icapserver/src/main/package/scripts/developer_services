@@ -26,16 +26,12 @@ case "$1" in
             selected="$UNITS"
         fi
         for unit in $selected; do
-            out=$(timeout 10 systemctl show "$unit" -p Id -p ActiveState -p SubState -p NRestarts --no-pager 2>/dev/null || true)
-            id=""
+            out=$(timeout 10 systemctl show "$unit" -p ActiveState -p SubState -p NRestarts --no-pager 2>/dev/null || true)
             active="unknown"
             sub="unknown"
             restarts="0"
             while IFS='=' read -r key value; do
                 case "$key" in
-                    Id)
-                        [ -n "$value" ] && id="$value"
-                        ;;
                     ActiveState)
                         [ -n "$value" ] && active="$value"
                         ;;
@@ -47,8 +43,7 @@ case "$1" in
                         ;;
                 esac
             done <<< "$out"
-            [ -n "$id" ] || id="$unit"
-            printf '%s\t%s\t%s\t%s\n' "$id" "$active" "$sub" "$restarts"
+            printf '%s\t%s\t%s\t%s\n' "$unit" "$active" "$sub" "$restarts"
         done
         exit 0
         ;;

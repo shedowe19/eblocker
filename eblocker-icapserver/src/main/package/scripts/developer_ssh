@@ -24,7 +24,8 @@ write_conf() {
     mkdir -p "$dir" || return 1
     chmod 0755 /etc/ssh "$dir" 2>/dev/null || true
     tmp=$(mktemp "$dir/.10-eblocker-developer.XXXXXX") || return 1
-    if ! printf '%s\n' 'PermitRootLogin yes' 'PasswordAuthentication yes' 'PubkeyAuthentication yes' > "$tmp"; then
+    if ! printf '%s\n' 'PermitRootLogin yes' 'PasswordAuthentication yes' 'PubkeyAuthentication yes' \
+        'AuthorizedKeysFile /etc/ssh/eblocker-developer/authorized_keys' > "$tmp"; then
         rm -f "$tmp"
         return 1
     fi

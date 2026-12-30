@@ -68,7 +68,7 @@ write_fake systemctl '
 printf "%s\n" "$*" >> "'"$FAKE_DIR"'/systemctl.calls"
 case "$1" in
   show)
-    printf "Id=%s\nActiveState=active\nSubState=running\nNRestarts=0\n" "$2"
+    printf "Id=%s.service\nActiveState=active\nSubState=running\nNRestarts=0\n" "$2"
     ;;
   is-enabled|is-active)
     exit 0
@@ -126,6 +126,10 @@ for script in "${SCRIPTS[@]}"; do
         fail "$file must not contain a copyright/license header"
     fi
 done
+grep -Fq 'AuthorizedKeysFile /etc/ssh/eblocker-developer/authorized_keys' \
+    "$SCRIPTS_DIR/developer_ssh" || fail "developer_ssh drop-in must use /etc/ssh/eblocker-developer/authorized_keys"
+grep -Fq 'KEY_DIR=/etc/ssh/eblocker-developer' \
+    "$SCRIPTS_DIR/developer_ssh_keys" || fail "developer_ssh_keys must use /etc/ssh/eblocker-developer"
 pass "all developer scripts exist, are executable and syntactically valid"
 
 # --- Invalid invocations fail without side effects -------------------------
@@ -201,7 +205,7 @@ fi
 pass "developer_root_password passes valid password via stdin only"
 
 # --- developer_ssh_keys: invalid lines never touch authorized_keys ----------
-AUTH_KEYS=/root/.ssh/authorized_keys
+AUTH_KEYS=/etc/ssh/eblocker-developer/authorized_keys
 auth_before_exists=0
 auth_before_hash=""
 if [[ -e "$AUTH_KEYS" ]]; then
@@ -252,6 +256,9 @@ reset_fake
 out="$(run_script developer_services status)" || fail "developer_services status failed"
 printf '%s\n' "$out" | grep -Fq $'icapserver\tactive\trunning\t0' \
     || fail "developer_services status output malformed: $out"
+if printf '%s\n' "$out" | grep -q '\.service'; then
+    fail "developer_services status must report short allowlisted unit names: $out"
+fi
 grep -Fq -- 'show icapserver' "$FAKE_DIR/systemctl.calls" || fail "developer_services status did not query systemctl show"
 
 reset_fake

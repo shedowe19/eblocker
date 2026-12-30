@@ -1,6 +1,6 @@
 #!/bin/bash
-# Lists or replaces /root/.ssh/authorized_keys. Set reads key lines from stdin
-# and validates every line before writing anything.
+# Lists or replaces /etc/ssh/eblocker-developer/authorized_keys. Set reads key
+# lines from stdin and validates every line before writing anything.
 set -u
 export LC_ALL=C
 umask 077
@@ -18,7 +18,7 @@ case "$1" in
         ;;
 esac
 
-KEY_DIR=/root/.ssh
+KEY_DIR=/etc/ssh/eblocker-developer
 KEY_FILE=$KEY_DIR/authorized_keys
 MAX_KEYS=100
 MAX_LINE_LEN=4096
