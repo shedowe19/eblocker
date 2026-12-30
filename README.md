@@ -166,8 +166,13 @@ the admin UI after an online activation with a rotating developer key. The
 key is shown by the small Go license service in
 [`tools/license-server/`](tools/license-server/README.md) (container
 `eblocker-license-server`, host port `10.0.17.83:18091`, proxied by ShieldPM
-under `/license/`, admin page at `https://10.0.17.138/license/admin` or
-`https://apt-eblocker.clawsucht.eu/license/admin`). The standard local
+under `/license/` on the external domain like APT updates; admin page at
+`https://apt-eblocker.clawsucht.eu/license/admin` (`/license/` redirects
+there), health at `https://apt-eblocker.clawsucht.eu/license/healthz`). The
+LAN IP `https://10.0.17.138/license/admin` is only an internal
+test/diagnostic fallback; where OPNsense does not resolve the domain
+internally, tests temporarily add `10.0.17.138 apt-eblocker.clawsucht.eu` to
+`/etc/hosts` and restore it afterwards. The standard local
 `FAMLFT` license remains unchanged and independent; the service keeps no
 device registry, statistics or heartbeat/deactivation state.
 

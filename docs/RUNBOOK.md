@@ -833,6 +833,15 @@ Corefile is byte-identical to the previous configuration.
   for `start-up complete` or `Starting eBlocker Core failed`.
 * Appliance clock: `timedatectl`; timezone is set via `set_timezone` script.
 * Disk full: `df -h`, check `/var/log`, `/var/lib/redis`, `/opt/eblocker-icap/tmp`.
+* **License service (APT host `10.0.17.83`, not the appliance):** external
+  access is canonical via ShieldPM on the APT domain, like APT updates:
+  admin page `https://apt-eblocker.clawsucht.eu/license/` (redirects `302` to
+  `/license/admin`), health `https://apt-eblocker.clawsucht.eu/license/healthz`.
+  The LAN-IP URLs (`https://10.0.17.138/license/...`) are internal
+  test/diagnostic fallbacks only; where OPNsense does not resolve or hairpin
+  the domain internally, tests temporarily add
+  `10.0.17.138 apt-eblocker.clawsucht.eu` to `/etc/hosts` and restore it
+  afterwards.
 * **License service firewall (APT host `10.0.17.83`, not the appliance):**
   `tools/license-server/setup-server.sh` enforces the `DOCKER-USER` rule for
   TCP `18091` (allow ShieldPM `10.0.17.138`, drop other sources) fail-closed

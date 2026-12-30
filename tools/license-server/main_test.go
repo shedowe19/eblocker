@@ -250,6 +250,18 @@ func TestHandlerRoutes(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/license/", nil))
+	if rec.Code != http.StatusFound {
+		t.Fatalf("admin landing status = %d, want 302 (body %q)", rec.Code, rec.Body.String())
+	}
+	if location := rec.Header().Get("Location"); location != "/license/admin" {
+		t.Fatalf("admin landing Location = %q, want /license/admin", location)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("admin landing Cache-Control = %q, want no-store", got)
+	}
+
+	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/license/admin", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("admin status = %d, want 200", rec.Code)
