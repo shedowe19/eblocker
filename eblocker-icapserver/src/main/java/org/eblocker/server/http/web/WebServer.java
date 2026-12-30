@@ -561,13 +561,22 @@ public class WebServer {
         @Override
         public void onWebSocketClose(int statusCode, String reason,
                                      org.eclipse.jetty.websocket.api.Callback callback) {
-            closeConsoleSession();
-            callback.succeed();
+            try {
+                closeConsoleSession();
+            } catch (RuntimeException e) {
+                log.debug("Error while closing developer console session: {}", e.getClass().getSimpleName());
+            } finally {
+                callback.succeed();
+            }
         }
 
         @Override
         public void onWebSocketError(Throwable cause) {
-            closeConsoleSession();
+            try {
+                closeConsoleSession();
+            } catch (RuntimeException e) {
+                log.debug("Error while closing developer console session: {}", e.getClass().getSimpleName());
+            }
         }
 
         private void closeConsoleSession() {

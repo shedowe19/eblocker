@@ -43,7 +43,9 @@ public class DeveloperConsoleService {
     public static final int TICKET_TTL_SECONDS = 30;
     public static final Duration SESSION_IDLE_TIMEOUT = Duration.ofMinutes(15);
 
-    private static final String CONSOLE_SCRIPT = "developer-console";
+    private static final String CONSOLE_SCRIPT = "developer_console";
+    private static final String CONSOLE_STOP_SCRIPT = "developer_console_stop";
+    private static final long STOP_COMMAND_TIMEOUT_SECONDS = 4;
     private static final int TICKET_BYTES = 32;
     private static final int READ_BUFFER_SIZE = 4096;
     private static final int MAX_PENDING_INPUT_CHUNKS = 64;
@@ -53,6 +55,7 @@ public class DeveloperConsoleService {
 
     private final DeveloperModeService modeService;
     private final List<String> command;
+    private final List<String> stopCommand;
     private final LongSupplier clockMillis;
     private final long ticketTtlMillis;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -63,6 +66,7 @@ public class DeveloperConsoleService {
     public DeveloperConsoleService(DeveloperModeService modeService,
                                    @Named("script.wrapper.path") String scriptWrapperPath) {
         this(modeService, List.of(scriptWrapperPath, CONSOLE_SCRIPT),
+                List.of(scriptWrapperPath, CONSOLE_STOP_SCRIPT),
                 System::currentTimeMillis, TICKET_TTL_SECONDS * 1000L);
     }
 
@@ -70,6 +74,14 @@ public class DeveloperConsoleService {
                                    List<String> command,
                                    LongSupplier clockMillis,
                                    long ticketTtlMillis) {
+        this(modeService, command, null, clockMillis, ticketTtlMillis);
+    }
+
+    private DeveloperConsoleService(DeveloperModeService modeService,
+                                    List<String> command,
+                                    List<String> stopCommand,
+                                    LongSupplier clockMillis,
+                                    long ticketTtlMillis) {
         if (modeService == null) {
             throw new IllegalArgumentException("DeveloperModeService must not be null");
         }
@@ -78,6 +90,7 @@ public class DeveloperConsoleService {
         }
         this.modeService = modeService;
         this.command = List.copyOf(command);
+        this.stopCommand = stopCommand == null ? null : List.copyOf(stopCommand);
         this.clockMillis = clockMillis != null ? clockMillis : System::currentTimeMillis;
         this.ticketTtlMillis = ticketTtlMillis > 0
                 ? ticketTtlMillis
@@ -137,7 +150,7 @@ public class DeveloperConsoleService {
             log.warn("Could not start developer console process: {}", e.getClass().getSimpleName());
             throw new IllegalStateException("Could not start developer console process", e);
         }
-        ConsoleSession session = new ConsoleSession(process, client);
+        ConsoleSession session = new ConsoleSession(process, client, stopCommand);
         sessions.add(session);
         session.start();
         return session;
@@ -197,6 +210,7 @@ public class DeveloperConsoleService {
     public final class ConsoleSession implements AutoCloseable {
         private final Process process;
         private final ConsoleClient client;
+        private final List<String> stopCommand;
         private final OutputStream processInput;
         private final BlockingQueue<byte[]> inputQueue =
                 new ArrayBlockingQueue<>(MAX_PENDING_INPUT_CHUNKS);
@@ -206,9 +220,10 @@ public class DeveloperConsoleService {
         private final AtomicBoolean overflowCloseStarted = new AtomicBoolean(false);
         private final AtomicReference<CompletableFuture<Void>> pendingSend = new AtomicReference<>();
 
-        private ConsoleSession(Process process, ConsoleClient client) {
+        private ConsoleSession(Process process, ConsoleClient client, List<String> stopCommand) {
             this.process = process;
             this.client = client;
+            this.stopCommand = stopCommand;
             this.processInput = process.getOutputStream();
             this.inputThread = new Thread(this::pumpInput, "developer-console-input");
             this.inputThread.setDaemon(true);
@@ -361,8 +376,8 @@ public class DeveloperConsoleService {
             }
             try {
                 client.close();
-            } catch (RuntimeException ignored) {
-                // transport already closed
+            } catch (Throwable ignored) {
+                // transport already closed (Jetty may throw checked-IO sneaky exceptions during close handshake)
             }
         }
 
@@ -387,7 +402,29 @@ public class DeveloperConsoleService {
             }
         }
 
+        private void runStopCommand() {
+            if (stopCommand == null) {
+                return;
+            }
+            List<String> invocation = new java.util.ArrayList<>(stopCommand);
+            invocation.add(Long.toString(process.pid()));
+            try {
+                Process stop = new ProcessBuilder(invocation)
+                        .redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+                if (!stop.waitFor(STOP_COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    stop.destroyForcibly();
+                }
+            } catch (IOException e) {
+                log.debug("Could not run developer console stop helper: {}", e.getClass().getSimpleName());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
         private void destroyProcessTree() {
+            runStopCommand();
             process.descendants().forEach(handle -> {
                 try {
                     handle.destroy();

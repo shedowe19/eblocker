@@ -1,0 +1,64 @@
+#!/bin/bash
+# Stops a Developer Mode web console PTY (script/login) started by
+# developer_console. Only processes whose /proc cmdline matches the fixed
+# console command are terminated; all descendants are terminated first.
+set -u
+export LC_ALL=C
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: developer_console_stop <pid>" >&2
+    exit 2
+fi
+
+pid="$1"
+case "$pid" in
+    ''|*[!0-9]*)
+        echo "invalid pid" >&2
+        exit 2
+        ;;
+esac
+if [ "$pid" -le 1 ]; then
+    echo "invalid pid" >&2
+    exit 2
+fi
+
+[ -r "/proc/$pid/cmdline" ] || exit 0
+cmdline=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null) || exit 0
+first=$(printf '%s\n' "$cmdline" | sed -n '1p')
+case "$first" in
+    /usr/bin/script|/bin/script)
+        ;;
+    *)
+        echo "not a developer console process" >&2
+        exit 2
+        ;;
+esac
+if ! printf '%s\n' "$cmdline" | grep -Fxq 'stty rows 30 cols 100; exec /usr/bin/login'; then
+    echo "not a developer console process" >&2
+    exit 2
+fi
+
+collect_pids() {
+    local parent="$1" child
+    for child in $(ps -o pid= --ppid "$parent" 2>/dev/null); do
+        collect_pids "$child"
+    done
+    printf '%s\n' "$parent"
+}
+
+pids=$(collect_pids "$pid")
+kill -TERM $pids 2>/dev/null || true
+for _ in 1 2 3 4 5; do
+    alive=0
+    for p in $pids; do
+        if kill -0 "$p" 2>/dev/null; then
+            alive=1
+        fi
+    done
+    if [ "$alive" = "0" ]; then
+        exit 0
+    fi
+    sleep 0.2
+done
+kill -KILL $pids 2>/dev/null || true
+exit 0

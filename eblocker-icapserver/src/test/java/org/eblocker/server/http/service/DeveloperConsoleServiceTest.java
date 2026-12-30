@@ -11,6 +11,7 @@ import org.eblocker.server.http.web.serialization.JsonHttpSerializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 import javax.net.ssl.SSLContext;
@@ -27,6 +28,9 @@ import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
@@ -63,6 +67,9 @@ public class DeveloperConsoleServiceTest {
     private DeveloperModeService modeService;
     private AtomicLong clock;
     private DeveloperConsoleService service;
+
+    @TempDir
+    Path tempDir;
 
     @BeforeEach
     void setUp() {
@@ -210,6 +217,50 @@ public class DeveloperConsoleServiceTest {
         session.close();
         assertEquals(1, client.closeCount());
         assertEquals(0, service.activeSessionCount());
+    }
+
+    @Test
+    void injectedConstructorRunsPackagedDeveloperConsoleScript() throws Exception {
+        Path wrapper = tempDir.resolve("script_wrapper");
+        Files.writeString(wrapper, "#!/bin/sh\necho \"$@\"\n", StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwx------"));
+        DeveloperConsoleService injected = new DeveloperConsoleService(modeService, wrapper.toString());
+        RecordingClient client = new RecordingClient();
+        try {
+            injected.openSession(client);
+
+            assertTrue(client.awaitClosed(5));
+            assertEquals("developer_console\n", client.awaitAllText(5));
+        } finally {
+            injected.terminateAllSessions();
+        }
+    }
+
+    @Test
+    void injectedConstructorStopsSessionViaRootHelperOnClose() throws Exception {
+        Path log = tempDir.resolve("wrapper.log");
+        Path wrapper = tempDir.resolve("script_wrapper");
+        Files.writeString(wrapper, "#!/bin/sh\n"
+                + "echo \"$@\" >> " + log + "\n"
+                + "case \"$1\" in\n"
+                + "  developer_console) exec /bin/sleep 30 ;;\n"
+                + "  developer_console_stop) kill -KILL \"$2\" 2>/dev/null || true; exit 0 ;;\n"
+                + "esac\n", StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwx------"));
+        DeveloperConsoleService injected = new DeveloperConsoleService(modeService, wrapper.toString());
+        RecordingClient client = new RecordingClient();
+        try {
+            DeveloperConsoleService.ConsoleSession session = injected.openSession(client);
+            assertTrue(session.isProcessAlive());
+
+            session.close();
+
+            assertFalse(session.isProcessAlive());
+            String calls = Files.readString(log, StandardCharsets.UTF_8);
+            assertTrue(calls.contains("developer_console_stop "), calls);
+        } finally {
+            injected.terminateAllSessions();
+        }
     }
 
     @Test
