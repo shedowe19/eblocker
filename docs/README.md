@@ -24,15 +24,20 @@ depending on external repositories or concurrent work are marked
   reload, Squid/Unbound version hiding, sysctl; first dev build failed
   VM106 H1–H3 and was fixed by `11a81e2d`, retest 140/140), OpenSSH 10.7p2
   backport (`1:10.7p2-1+deb12u0.eblocker1`, 14 amd64/arm64 packages, VM106
-  41/41, rollback 10.6p2 PASS), CoreDNS `0.9-12` (hardened unit/Unbound
+  41/41, rollback 10.6p2 PASS), DNS over TCP/53 for clients merged from
+  `feat/dns-tcp-53-4610` (commits `d471cc9f`/`636c7869`/`aa645d9a`; UDP→TCP
+  NAT mirror IPv4+IPv6, TC-bit/client retry, filter over TCP, upstream TCP
+  fallback separate, `/stats` scope; VM106 dev **74/74 PASS**, rollback 4.6.9
+  clean; limits dynamic IPv6 host rules/`::1:53`/tun33/Tor/VPN views not
+  live-tested), CoreDNS `0.9-12` (hardened unit/Unbound
   drop-in from 0.9-11, clean rebuild 0.9-12, localzones retained), no new
   4.6.10 images (latest VM 4.6.4, RPi 4.6.8), history
   4.6.9/4.6.8/…/4.6.1 retained, follow-ups (Debian OpenSSL/sudo/glibc/polkit,
   RPi kernel 6.12.25, `script_wrapper` helper split, CI timing flake
   `test-squid-boot-race.sh` PR #56 Attempt 1/rerun green, H4 explicit
   forward proxy 3128 pre-existing intercept behavior), tests (UI 608/608 in
-  48 files, Maven 3027 icapserver (7 skipped) + 86 certificate-validator, Go
-  PASS/build/race/vet), no push/tag/release/APT/package/image build; prep
+  48 files, Maven 3028 icapserver (7 skipped) + 86 certificate-validator, Go
+  110 PASS/build/race/vet), 4 release-note highlights, no push/tag/release/APT/package/image build; prep
   report `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`. The
   historical final 4.6.9
   release entry (2026-12-30): release `v4.6.9` (annotated tag object

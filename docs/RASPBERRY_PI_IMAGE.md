@@ -17,10 +17,13 @@ packages, pinned Debian-sid `openssh_10.7p2-1`) and lists
 `icapBindAddress=127.0.0.1`, systemd profiles incl. NNP-neutral
 `icapserver`/`script_wrapper` exception, `squid_reconfigure` systemd
 reload, Squid/Unbound version hiding, sysctl hardening; H1–H3 fix round
-`11a81e2d`, VM106 retest 140/140) and OpenSSH 10.7p2 (VM106 41/41, only
-client/common, no sshd/port 22, rollback 10.6p2 PASS) are included; prep
-checks UI 608/608 in 48 files, Maven 3027 icapserver (7 skipped) + 86
-certificate-validator, Go PASS/build/race/vet, CI/APT/updater/shell/YAML/
+`11a81e2d`, VM106 retest 140/140), OpenSSH 10.7p2 (VM106 41/41, only
+client/common, no sshd/port 22, rollback 10.6p2 PASS) and DNS over TCP/53
+for clients (`feat/dns-tcp-53-4610`, commits `d471cc9f`/`636c7869`/`aa645d9a`;
+VM106 dev 74/74 PASS, rollback 4.6.9 clean; limits dynamic IPv6 host rules,
+`::1:53`, tun33/Tor/VPN views not live-tested) are included; prep checks UI
+608/608 in 48 files, Maven 3028 icapserver (7 skipped) + 86
+certificate-validator, Go 110 PASS/build/race/vet, CI/APT/updater/shell/YAML/
 link checks. **User decision continued: no new 4.6.10 RPi/VM images are
 built.** Latest built RPi image remains
 `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (SHA-256 `2920f1a6…`),

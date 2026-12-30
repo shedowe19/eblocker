@@ -450,6 +450,24 @@ trusted support channels.
   `ip6tables -t nat -S | grep -- '--dport 53'` (expect `-p udp` and `-p tcp`
   DNAT/REDIRECT rules to port 5300; direct queries to the eBlocker IP and,
   with DNS firewall enabled, client queries to external DNS servers).
+  Live TCP/53 check: `dig +tcp @<eBlocker-IP> example.org A` and
+  `dig +tcp @<IPv6-link-local> example.org A` must return NOERROR; a blocked
+  test domain must return `169.254.93.109` over TCP/53 as well (filter/
+  domainfilter run over TCP). TC-bit/retry check: force a truncated UDP
+  answer with `dig @<eBlocker-IP> <large-zone-name> A +bufsize=512 +ignore
+  +notcp` (expect `tc` and partial answers), then run the same query without
+  `+ignore`/`+notcp` and verify the automatic TCP retry returns the full
+  answer without `connection refused`. Keep client TCP/53 and upstream TCP
+  fallback separate: the target resolver counters must show a TCP query for
+  `localzones` TC/upstream fallback even when the client used UDP.
+  Limits (4.6.10): IPv6 host rules are created dynamically when eBlocker
+  learns host IPv6 addresses; `::1:53` has no IPv6 loopback OUTPUT rule
+  (existing boundary; `::1:5300` works); `tun33` and Tor/VPN views are covered
+  by unit/golden/Go tests but were not live-tested; DoT/DoQ 853 stays blocked
+  and Tor DNSPort 9053 stays UDP-only when DNS firewall is disabled. VM106
+  dev verification: 74/74 checks PASS, rollback 4.6.9 clean; evidence
+  `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`
+  and `CONTRACT_ADDENDUM.md`.
   Verify the packaged Unbound config with
   `test -f /etc/unbound/unbound.conf.d/eblocker-dnssec.conf` and check
   `journalctl -u unbound` for validator errors.

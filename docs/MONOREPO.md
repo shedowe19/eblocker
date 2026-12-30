@@ -145,16 +145,22 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   `/etc/sysctl.d/90-eblocker-hardening.conf` with `kptr_restrict=1`,
   `ptrace_scope=1`, `kexec_load_disabled=1`, `bpf_jit_harden=2` and
   `rp_filter` unchanged/documented; commits `0098e03d`, `11a81e2d`) and
-  OpenSSH 10.7p2 backport (`0c0fd626`). Verification: hardening dev Build1
+  OpenSSH 10.7p2 backport (`0c0fd626`) and DNS over TCP/53 merged from
+  `feat/dns-tcp-53-4610` (commits `d471cc9f`, `636c7869`, `aa645d9a`:
+  firewall NAT mirrors UDP/53 to TCP/53 IPv4+IPv6, TC-bit/client retry,
+  filter over TCP, separate upstream TCP fallback, `/stats` scope; VM106 dev
+  **74/74 PASS**, rollback 4.6.9 clean; limits: dynamic IPv6 host rules,
+  `::1:53` loopback boundary, `tun33`/Tor/VPN views not live-tested).
+  Verification: hardening dev Build1
   failed on VM106 H1/H2/H3 and was fixed by `11a81e2d`; Build2 retest
   **140/140 PASS** (H1 7/7, H2 4/4, H3 5/5 + header audit 2/2, ICAP bind
   4/4, units 10/10, sysctl 2/2, consumers 26/26 + 5/5 + 18/18 + 6/6,
   regression/local-zones/UI/DoT PASS, rollback to 4.6.9 PASS); OpenSSH
   10.7p2 **41/41 PASS** (only client/common, no sshd/port 22, `ssh -V`
   `OpenSSH_10.7p2`, rollback to 10.6p2 PASS); prep tests on the final
-  commit: UI **608/608 in 48 files**, typecheck/five SPAs, Maven **3027
-  icapserver tests (7 skipped) + 86 certificate-validator**, Go PASS/build/
-  race/vet, CI/APT/updater/shell/YAML/link checks (report:
+  commit: UI **608/608 in 48 files**, typecheck/five SPAs, Maven **3028
+  icapserver tests (7 skipped) + 86 certificate-validator**, Go 110 PASS/
+  build/race/vet, CI/APT/updater/shell/YAML/link checks (report:
   `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`). PR #56 CI was
   success on Attempt 2 (Attempt 1 hit the known timing flake
   `tests/ci/test-squid-boot-race.sh` “wait helper timed out too early

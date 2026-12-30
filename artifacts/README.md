@@ -10,7 +10,11 @@ network-tools `2.4.5`, 29 backports, lists
 (ICAP loopback `127.0.0.1:1344`, systemd hardening incl. NNP-neutral
 `icapserver` exception, `squid_reconfigure` systemd reload, Squid/Unbound
 version hiding, sysctl; H1–H3 fix `11a81e2d`, VM106 retest 140/140) and
-OpenSSH 10.7p2 (VM106 41/41, no sshd/port 22, rollback 10.6p2 PASS). **User
+OpenSSH 10.7p2 (VM106 41/41, no sshd/port 22, rollback 10.6p2 PASS) and
+DNS over TCP/53 for clients (`feat/dns-tcp-53-4610`, commits
+`d471cc9f`/`636c7869`/`aa645d9a`; VM106 dev 74/74 PASS, rollback 4.6.9
+clean; limits dynamic IPv6 host rules, `::1:53`, tun33/Tor/VPN views not
+live-tested). **User
 decision continued: no new 4.6.10 VM/RPi images are built** — the latest VM
 image remains `eblocker-vm-4.6.4.20261224160745-amd64.{qcow2,vdi,vmdk}`
 (qcow2 SHA-256 `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa`)

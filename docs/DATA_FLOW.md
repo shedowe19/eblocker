@@ -509,7 +509,14 @@ unless exported via backup/diagnostics.
   TCP fallback is independent: `localzones` uses TCP for TCP clients and
   retries truncated UDP answers over TCP, while `forward` uses standard
   UDP-with-TCP-fallback. Before 4.6.10 only UDP/53 was DNATed, so direct
-  client TCP/53 connections were refused.
+  client TCP/53 connections were refused. Limits (4.6.10): IPv6 host rules
+  are added dynamically when IPv6 addresses appear; `::1:53` has no IPv6
+  loopback OUTPUT rule (existing boundary; `::1:5300` works); `tun33` and
+  Tor/VPN views are covered by unit/golden/Go tests but were not live-tested;
+  `tun33` is inactive on VM106, and live tests used direct eBlocker IP and
+  generic `eth0`. VM106 dev build passed 74/74 checks with clean rollback to
+  4.6.9; evidence
+  `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`.
 * **Stored metadata:** rules live in `DnsServerConfig.localDnsZones` in
   Redis and are included in `.eblcfg` backups (validated on verify/import;
   backups without the field restore an empty list). Aggregated per-zone

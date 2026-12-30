@@ -11,27 +11,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **DNS over TCP/53 support for clients (local DNS zones field-test follow-up):**
-  - Firewall NAT rules now redirect client DNS over **TCP port 53** in
-    addition to UDP/53 to CoreDNS `:5300` (IPv4 and IPv6): direct queries to
-    the eBlocker IP are always answered, and with the DNS firewall enabled
-    LAN/mobile clients' TCP/53 queries to external servers are
-    redirected before the generic private-network/Tor rules. Loopback OUTPUT
-    `127.0.0.1:53 → 5300` covers TCP as well. Tor DNSPort (`9053`) stays
-    UDP-only when the DNS firewall is disabled; DoT/DoQ port 853 blocking is
-    unchanged. New `Rule.dnsTcp()` helper, firewall JUnit tests and updated
-    iptables golden files.
-  - CoreDNS already listens on TCP+UDP 5300 and handles `domainfilter`,
-    `hosts`, `localzones`, cache and forward over TCP; new Go integration
-    coverage exercises the filtered view (`domainfilter` + `localzones` +
-    cache) and upstream TCP fallback over TCP. Large UDP answers with TC can
-    now be retried by clients over TCP/53 instead of failing with connection
-    refused.
-  - Documentation distinguishes client DNS transport (UDP/TCP 53 → CoreDNS
-    5300) from upstream TCP fallback (CoreDNS/localzones → resolver) and
-    explains the diagnostics scope: `localzones` counters only include
-    queries answered by the plugin, not connections refused before CoreDNS.
-    UI diagnostics hint updated (DE/EN).
+No unreleased changes.
 
 ## [4.6.10] - 2026-12-30
 
@@ -143,6 +123,52 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     `test-release-assets.sh`, `tools/rpi/build-rpi-image.sh` and
     `workflows/eblocker/build-external-packages.sh` expect 0.9-12 and its
     packaged unit/drop-in/DNSSEC config.
+- **DNS over TCP/53 for clients (field-test feedback 4.6.9; commits
+  `d471cc9f`, `636c7869`, `aa645d9a`):**
+  - **Firewall/NAT:** `Rule.dnsTcp()` and `TableGeneratorIp4`/
+    `TableGeneratorIp6` now mirror every UDP/53 DNS redirect to **TCP/53** in
+    addition to UDP/53 to CoreDNS `:5300` (IPv4 and IPv6): direct queries to
+    the eBlocker IP, generic `eth0`/mobile VPN clients when the DNS firewall
+    is enabled, loopback OUTPUT `127.0.0.1:53 → 5300` and IPv6 MAC/IP
+    redirects. Previously the generated NAT matched only UDP/53
+    (pre-existing UDP-only DNAT, not a 4.6.9 regression; `Rule.dns()` was
+    `udp().destinationPort(53)`), so direct client TCP/53 was refused and
+    clients could not retry truncated answers over TCP. Tor DNSPort (`9053`)
+    stays UDP-only when the DNS firewall is disabled; DoT/DoQ port 853
+    blocking and the filter tables remain unchanged. `RuleTest`,
+    `TableGeneratorIp4/6Test` and iptables golden files were updated.
+  - **CoreDNS behavior:** CoreDNS already listens on TCP+UDP 5300; views,
+    `domainfilter`/`filterstats`, `hosts`, blocklists, `localzones`, cache
+    and `forward` apply over TCP. Direct client TCP/53 queries and the
+    client's TC-bit retry after a large UDP answer work again. **Upstream TCP
+    fallback** (`localzones` on TC or for TCP clients; `forward`
+    UDP-with-TCP fallback) already existed before 4.6.10 and is separate from
+    the client TCP/53 path. New Go integration test `636c7869` covers the
+    filtered view (`domainfilter` + `localzones` + cache) and upstream TCP
+    over TCP.
+  - **Diagnostics, docs and UI:** `localzones` `/stats` counters only include
+    queries answered by the plugin; connections refused before CoreDNS (for
+    example an unreachable DNS port or refused TCP connection) are not counted
+    as hits or errors (unchanged error counters do not prove transport
+    reachability). `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`,
+    `docs/DNS_SECURE_MODES.md` and `docs/RUNBOOK.md` distinguish client
+    TCP/53 transport from upstream TCP fallback; the DE/EN localzones
+    diagnostics hint was updated (`aa645d9a`).
+  - **Verification and limits:** VM106 dev build
+    (`4.6.10~dev20261230...`) passed **74/74 checks** (NAT IPv4 +3 / IPv6 +30
+    TCP/53 rules, UDP/TCP parity, direct/generic IPv6 MAC/IP redirects, TCP/53
+    UDP parity, TC-bit/client TCP retry/upstream TCP, filter/blocklist over
+    TCP, `/stats` refused-connection scope, UI hint) with clean rollback to
+    4.6.9 (0 TCP/53 rules, TCP/53 refused again, baseline exact). Evidence:
+    `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`,
+    `ACCEPTANCE_TESTS.md`, `CONTRACT_ADDENDUM.md`, `live/live_results.json`.
+    Limits: IPv6 host rules are added dynamically by eBlocker (observed
+    31/31 UDP/TCP after IPv6 tests); `::1:53` still has no IPv6 loopback
+    OUTPUT rule (existing UDP boundary; `::1:5300` works); `tun33` and
+    Tor/VPN views were not live-tested (covered by unit/golden/Go tests);
+    live VM106 coverage used direct eBlocker IP and generic `eth0`.
+    Tests: Java **3028 tests (0 failures/errors, 7 skipped)** + 86
+    certificate-validator, Go **110 PASS**, UI **608/608 in 48 files**.
 - **Known follow-ups / out of scope (not 4.6.10 blockers):** Debian Bookworm
   fixes for OpenSSL (upstream fix announced for 2026-01-26), sudo,
   glibc and polkit remain pending; the RPi image stays on kernel 6.12.25
@@ -151,7 +177,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   the known timing flake `tests/ci/test-squid-boot-race.sh` failed PR #56
   CI Attempt 1 (“wait helper timed out too early (456 ms)”), Attempt 2/rerun
   was green and the test was not weakened; H4 (explicit forward proxy on
-  port 3128) is pre-existing intercept behavior and was not changed.
+  port 3128) is pre-existing intercept behavior and was not changed. DNS
+  over TCP/53 limits: dynamic IPv6 host rules, existing `::1:53` IPv6
+  loopback boundary, `tun33`/Tor/VPN views covered by unit/golden/Go tests
+  but not live-tested.
 - **History note and package versions:** all 4.6.9 contents (local DNS
   zones with per-zone forwarding, CoreDNS `localzones` plugin, admin API,
   backup validation, diagnostics and “Lokale DNS-Zonen” UI tab), 4.6.8
@@ -174,10 +203,12 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   docs/scripts/CI fixtures are bumped to **`4.6.10`** (`eblocker-parent`
   `java-jwt` remains `4.6.2`). DE/EN splash, release-notes menu/toolbar and
   controlbar release/patch messages target eBlockerOS `4.6.10` (link
-  `v4.6.10`) with the three highlights (security hardening/ICAP
+  `v4.6.10`) with the four highlights (security hardening/ICAP
   loopback/systemd/Squid reload/header hiding/sysctl including the H1–H3
-  fix round; OpenSSH 10.7p2 backport; CoreDNS 0.9-12, verification and
-  retained history/no new images/follow-ups) and the history note preserving
+  fix round; OpenSSH 10.7p2 backport; DNS over TCP/53 for clients incl.
+  client TCP/53/TC-bit retry, filter over TCP, separate upstream TCP
+  fallback and diagnostics scope; CoreDNS 0.9-12, verification and retained
+  history/no new images/follow-ups) and the history note preserving
   4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents.
   Full-Changelog: `v4.6.9...v4.6.10`
   (`https://github.com/shedowe19/eblocker/compare/v4.6.9...v4.6.10`).
@@ -194,15 +225,17 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `.github/workflows/release.yml`, `workflows/README.md`,
   `workflows/backports/README.md`, workflow build scripts,
   `subprojects/README.md`, `eblocker-icapserver/readme.md` and tool
-  defaults updated for 4.6.10 preparation; 4.6.9 final-release records and
+  defaults updated for 4.6.10 preparation; DNS over TCP/53 merged from
+  `feat/dns-tcp-53-4610` with ARCHITECTURE/DATA_FLOW/DNS_SECURE_MODES/
+  RUNBOOK/UI hint updates; 4.6.9 final-release records and
   4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3 history preserved.
 - **Tests/checks after bump:** see
   `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` for final prep
   commit results (UI 608/608 in 48 files, typecheck/build five SPAs, Maven
-  3027 icapserver tests incl. 7 skipped + 86 certificate-validator, Go
-  including 110 CoreDNS PASS lines and build/race/vet, CI helper/APT/
-  updater/shell/YAML/link checks, including new security-hardening and
-  OpenSSH 10.7p2 fixtures).
+  3028 icapserver tests incl. 7 skipped + 86 certificate-validator, Go
+  110 CoreDNS PASS lines and build/race/vet, CI helper/APT/updater/shell/
+  YAML/link checks, including security-hardening, OpenSSH 10.7p2 and DNS
+  over TCP/53 fixtures/tests).
 - **No package/image build for 4.6.10 prep:** no packages, image, APT
   sync/publication, push, tag, GitHub release, VM106/Pi change or forced
   push was performed. Evidence:

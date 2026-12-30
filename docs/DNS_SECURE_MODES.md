@@ -110,4 +110,12 @@ NXDOMAIN, and the IPv4/IPv6 firewall rejects client traffic to TCP/UDP port
 853 (DoT/DoQ). eBlocker's own IP-based Secure DNS upstream connections remain
 allowed in the OUTPUT chain. Local DNS zones use plaintext UDP/TCP to their
 configured internal target; upstream TCP fallback (localzones on TC, or for
-TCP clients) is separate from the client TCP/53 listener path.
+TCP clients) is separate from the client TCP/53 listener path. Limits
+(4.6.10): IPv6 host rules are added dynamically; `::1:53` has no IPv6
+loopback OUTPUT rule (existing boundary; `::1:5300` works); `tun33` and
+Tor/VPN views are covered by unit/golden/Go tests but were not live-tested;
+DoT/DoQ 853 remains blocked and Tor DNSPort 9053 stays UDP-only when the DNS
+firewall is disabled. VM106 dev verification passed 74/74 checks with clean
+rollback to 4.6.9; evidence
+`/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`
+and `CONTRACT_ADDENDUM.md`.

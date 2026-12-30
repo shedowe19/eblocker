@@ -32,6 +32,7 @@ function closeDoNotShowAgain(): void {
                 <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SPLASH_SCREEN.CARD.HIGHLIGHTS.LI_1')" /></li>
                 <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SPLASH_SCREEN.CARD.HIGHLIGHTS.LI_2')" /></li>
                 <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SPLASH_SCREEN.CARD.HIGHLIGHTS.LI_3')" /></li>
+                <li><SafeRichText :text="i18n.t('ADMINCONSOLE.SPLASH_SCREEN.CARD.HIGHLIGHTS.LI_4')" /></li>
             </ul>
             <p>
                 <SafeRichText :text="i18n.t('ADMINCONSOLE.SPLASH_SCREEN.CARD.LINK_PRE')" />

@@ -13,10 +13,12 @@ network-tools `2.4.5` unchanged, 29 backports (OpenSSH version new). PR #56
 security hardening (ICAP loopback `icapBindAddress=127.0.0.1`, systemd
 profiles including NNP-neutral `icapserver`/`script_wrapper` exception,
 `squid_reconfigure` systemd reload, Squid/Unbound version hiding, sysctl
-hardening; fix round `11a81e2d`, VM106 retest 140/140) and OpenSSH 10.7p2
-(VM106 41/41, no sshd/port 22) are included; prep checks: UI 608/608 in 48
-files, Maven 3027 icapserver (7 skipped) + 86 certificate-validator, Go
-PASS/build/race/vet, CI security-hardening/OpenSSH/CoreDNS/Squid/QUIC and
+hardening; fix round `11a81e2d`, VM106 retest 140/140), OpenSSH 10.7p2
+(VM106 41/41, no sshd/port 22) and DNS over TCP/53 for clients
+(`feat/dns-tcp-53-4610`, commits `d471cc9f`/`636c7869`/`aa645d9a`; VM106
+74/74 PASS, rollback 4.6.9 clean) are included; prep checks: UI 608/608 in
+48 files, Maven 3028 icapserver (7 skipped) + 86 certificate-validator, Go
+110 PASS/build/race/vet, CI security-hardening/OpenSSH/CoreDNS/Squid/QUIC and
 APT/updater/shell/YAML/link checks. **User decision continued: no new
 4.6.10 VM/RPi images are built**; latest built VM image remains
 `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` (SHA-256

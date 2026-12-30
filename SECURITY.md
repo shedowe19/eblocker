@@ -82,7 +82,16 @@ before relying on a release):
   `1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64 `.deb`, pinned Debian-sid
   `openssh_10.7p2-1` sources); eBlocker installs only `openssh-client`/
   `openssh-common` (no sshd/port 22). VM106 verification **41/41 PASS**,
-  rollback to 10.6p2 PASS. `eblocker-coredns` is rebuilt as `0.9-12`
+  rollback to 10.6p2 PASS. DNS over TCP/53 for clients (merged from
+  `feat/dns-tcp-53-4610`, commits `d471cc9f`/`636c7869`/`aa645d9a`) mirrors
+  every UDP/53 DNS firewall redirect to TCP/53 (IPv4+IPv6), so the DNS
+  firewall/filter now also covers TCP/53 instead of allowing a TCP bypass;
+  TC-bit/client retries work, `localzones` `/stats` only counts plugin
+  answers, and upstream TCP fallback stays separate. VM106 dev **74/74
+  PASS**, rollback 4.6.9 clean; limits: dynamic IPv6 host rules, `::1:53`
+  boundary, tun33/Tor/VPN views not live-tested (unit/golden/Go tests),
+  DoT/DoQ 853 blocked, Tor DNSPort 9053 UDP-only when DNS firewall is off.
+  `eblocker-coredns` is rebuilt as `0.9-12`
   (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3). Out of scope/follow-ups:
   Debian Bookworm OpenSSL (announced 2026-01-26), sudo/glibc/polkit fixes,
   RPi kernel 6.12.25 separately, long-term `script_wrapper` helper split, and

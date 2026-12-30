@@ -543,6 +543,20 @@ flowchart LR
   plugin, i.e. for queries that reach CoreDNS and match an active local zone.
   Connections refused or dropped before CoreDNS (unreachable port, firewall
   reject, TCP reset) are not counted as hits or errors.
+* **Limits and evidence (4.6.10):** IPv6 host rules are added dynamically by
+  eBlocker when host IPv6 addresses appear (VM106 dev ended at 31/31 UDP/TCP
+  mirrored rules after IPv6 tests; IPv4 remained 3/3); `::1:53` still has no
+  IPv6 loopback OUTPUT rule (existing UDP-only boundary; `::1:5300` works over
+  TCP and UDP); the mobile-VPN `tun33` path is covered by unit/golden tests
+  only because the VM106 Mobile-VPN server was inactive; Tor/VPN client views
+  over TCP/53 are covered by the Go integration test and were not separately
+  live-tested; DoT/DoQ port 853 blocking and Tor DNSPort 9053 (UDP-only when
+  the DNS firewall is disabled) are unchanged; live VM106 coverage used direct
+  eBlocker IP and generic `eth0` (IPv4 + IPv6 MAC/IP redirect). VM106 dev
+  build verification passed **74/74 checks** with clean rollback to 4.6.9
+  (0 TCP/53 rules, TCP/53 refused again, baseline exact). Evidence:
+  `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`,
+  `ACCEPTANCE_TESTS.md`, `CONTRACT_ADDENDUM.md` and `live/live_results.json`.
 
 #### Local DNS zones (4.6.9, PR #54)
 
@@ -1063,12 +1077,13 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.10 preparation): backend **3027 icapserver tests**
+* Local runs (4.6.10 preparation): backend **3028 icapserver tests**
   (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
   Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/
   vet (CoreDNS 5 packages incl. Unbound hiding test, TLS-forwarder, QUIC
-  proxy), including new `SecurityHardeningPackagingTest` and
-  `tests/ci/test-security-hardening.sh`; VM106 dev evidence: hardening
+  proxy), including new `SecurityHardeningPackagingTest`,
+  `tests/ci/test-security-hardening.sh`, TCP/53 firewall JUnit/golden tests
+  and the Go TCP filtered-view integration test; VM106 dev evidence: hardening
   retest **140/140** (after H1–H3 fix `11a81e2d`) and OpenSSH 10.7p2
   **41/41**, rollback to 4.6.9/10.6p2 PASS. 4.6.9 final (historical;
   VM106 final 245/245 PASS + 15/15 check): backend

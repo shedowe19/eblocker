@@ -590,6 +590,9 @@ describe('Settings Vue app - Local DNS zones page', () => {
         expect(card().text()).not.toContain('Unknown error');
         expect((card().get('[data-field="zone"]').element as HTMLInputElement).value).toBe('fritz.box');
         expect(view().text()).toContain('no private device names or client addresses');
+        expect(view().text()).toContain('localzones plugin');
+        expect(view().text()).toContain('Connections rejected before CoreDNS');
+        expect(view().text()).toContain('refused TCP connection');
 
         stats = [{
             zone: 'fritz.box.', hits: 20, errors: 0, latencyCount: 0, latencyMsSum: 0,

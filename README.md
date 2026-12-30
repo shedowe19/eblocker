@@ -61,7 +61,7 @@ and let responses without `Content-Type` bypass the download gate on the
 Squid RESPMOD fallback path. `download_response any-of` and the dynamic
 `STANDARD`/`STRICT` gate remain unchanged (`OFF` stays HTML-only).
 
-4.6.10 preparation adds **security hardening and OpenSSH 10.7p2** (PR #56,
+4.6.10 preparation adds **security hardening, OpenSSH 10.7p2 and DNS over TCP/53** (PR #56,
 merge `4335b3b1`, commits `0098e03d`, `11a81e2d`, `0c0fd626`): ICAP binds
 `127.0.0.1:1344` by default via `icapBindAddress` (configurable; Squid, QUIC
 proxy and TLS forwarder are local consumers); systemd hardening for
@@ -87,7 +87,14 @@ drop-in from 0.9-11, clean rebuild 0.9-12; localzones retained), and
 `eblocker-lists` depends on `eblocker-icapserver:4.6.10`. Verification: first
 hardening dev build failed VM106 H1/H2/H3, fixed by `11a81e2d`, retest
 **140/140**; OpenSSH 10.7p2 **41/41** (only client/common, no sshd/port 22;
-rollback 10.6p2 PASS); VM106/container evidence under
+rollback 10.6p2 PASS); DNS over TCP/53 merged from `feat/dns-tcp-53-4610`
+(commits `d471cc9f`, `636c7869`, `aa645d9a`): firewall NAT mirrors UDP/53
+to TCP/53 IPv4+IPv6, direct client TCP/53 and TC-bit retries work again,
+filter/domainfilter/localzones/cache run over TCP, upstream TCP fallback is
+separate and `/stats` covers only localzones-plugin answers; VM106 dev
+**74/74 PASS**, rollback 4.6.9 clean (limits: dynamic IPv6 host rules,
+`::1:53` boundary, `tun33`/Tor/VPN views covered by unit/golden/Go tests
+but not live-tested); VM106/container evidence under
 `/var/lib/eblocker-vm/evidence/security-hardening-4610/`; prep tests/report
 under `/var/lib/eblocker-vm/evidence/4.6.10/prep/`. **No new 4.6.10 VM/RPi
 images** (latest VM image 4.6.4, latest RPi image 4.6.8; Pi off/not on
@@ -238,14 +245,15 @@ Run commands from the repository root unless stated otherwise.
 
 Packaging uses jdeb 1.15 in the target state and produces `.deb` files in
 the module `target` directories (see each `pom.xml`). Current verified test
-counts on this branch (4.6.10 preparation, see
+counts on this branch (4.6.10 integration, see
 `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`; 4.6.9 final
 historical `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
-`.../vm106-final/REPORT.md`): **3027 icapserver backend tests** (0 failures/
+`.../vm106-final/REPORT.md`): **3028 icapserver backend tests** (0 failures/
 errors, 7 skipped), **86 certificate-validator tests**, **608 UI Vitest
 tests in 48 files**, **22 Playwright smoke/E2E tests** (22 pass/0 fail/0
-skip on VM106 for 4.6.9), Go **PASS** (CoreDNS incl. 110 PASS lines/5
-packages, TLS-forwarder, QUIC proxy incl. race/vet; 4.6.9 final: 109/109);
+skip on VM106 for 4.6.9), Go **110 PASS** (CoreDNS 5 packages incl. new TCP
+filtered-view and Unbound hiding tests; TLS-forwarder, QUIC proxy incl.
+race/vet; 4.6.9 final: 109/109);
 npm reports 3 moderate dev-chain advisories (`npm audit --omit=dev`: 0). CI
 (`.github/workflows/verify.yml`) runs `./mvnw -B -ntp verify` on JDK 21 and
 Node 24 with `settings.xml.example` and workflow-token authentication;

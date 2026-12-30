@@ -549,11 +549,17 @@ NNP-neutral `icapserver`/`script_wrapper` exception, `squid_reconfigure`
 systemctl reload, Squid/Unbound version hiding, sysctl hardening; first
 dev build failed H1/H2/H3 on VM106, fixed by `11a81e2d`, retest 140/140)
 and OpenSSH 10.7p2 (VM106 41/41, only client/common, no sshd/port 22,
-rollback to 10.6p2 PASS). DE/EN release notes link `v4.6.10`
+rollback to 10.6p2 PASS). DNS over TCP/53 for clients is merged from
+`feat/dns-tcp-53-4610` (`d471cc9f`, `636c7869`, `aa645d9a`): firewall NAT
+mirrors UDP/53 to TCP/53 IPv4+IPv6, TC-bit/client retry and filter over TCP
+work again, upstream TCP fallback stays separate, `/stats` covers only
+localzones-plugin answers; VM106 dev **74/74 PASS**, rollback 4.6.9 clean
+(limits: dynamic IPv6 host rules, `::1:53` boundary, tun33/Tor/VPN views not
+live-tested). DE/EN release notes (4 highlights) link `v4.6.10`
 (`v4.6.9...v4.6.10`) and retain 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/
 4.6.3/4.6.2/4.6.1 contents. Verification: UI 608/608 in 48 files,
-typecheck/five SPAs, Maven 3027 icapserver (7 skipped) + 86
-certificate-validator, Go PASS/build/race/vet, CI security-hardening/
+typecheck/five SPAs, Maven 3028 icapserver (7 skipped) + 86
+certificate-validator, Go 110 PASS/build/race/vet, CI security-hardening/
 OpenSSH/CoreDNS/Squid/QUIC and APT/updater/shell/YAML/link checks. **No new
 4.6.10 VM/RPi images** (latest VM image 4.6.4, latest RPi image 4.6.8); Pi
 off/not on site; Debian Bookworm OpenSSL/sudo/glibc/polkit fixes and RPi

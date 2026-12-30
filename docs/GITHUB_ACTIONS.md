@@ -266,13 +266,20 @@ using `systemctl is-active/reload` + pidfile/service fallback, Squid
 `hide-identity`/`hide-version`, sysctl hardening; initial dev build failed
 VM106 H1/H2/H3, fixed by `11a81e2d`, retest **140/140 PASS**) and OpenSSH
 10.7p2 (VM106 **41/41 PASS**, only client/common, no sshd/port 22, rollback
-to 10.6p2 PASS). PR #56 CI was success on Attempt 2 (Attempt 1 hit the
+to 10.6p2 PASS). DNS over TCP/53 for clients is merged from
+`feat/dns-tcp-53-4610` (commits `d471cc9f`, `636c7869`, `aa645d9a`): NAT
+mirrors UDP/53 to TCP/53 IPv4+IPv6, TC-bit/client retry and filter over TCP
+work again, upstream TCP fallback stays separate, `/stats` only counts
+localzones-plugin answers; VM106 dev **74/74 PASS**, rollback 4.6.9 clean
+(limits: dynamic IPv6 host rules, `::1:53` boundary, tun33/Tor/VPN views
+not live-tested). PR #56 CI was success on Attempt 2 (Attempt 1 hit the
 known timing flake `tests/ci/test-squid-boot-race.sh` “wait helper timed out
 too early (456 ms)”; rerun green, test not weakened). DE/EN release notes
-link `v4.6.10` (`v4.6.9...v4.6.10`) and retain 4.6.9/4.6.8/4.6.7/4.6.6/
-4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents. Prep checks: UI 608/608 in 48
-files, typecheck/five SPAs, Maven 3027 icapserver tests (7 skipped) + 86
-certificate-validator, Go PASS/build/race/vet, CI security-hardening/
+link `v4.6.10` (`v4.6.9...v4.6.10`) with four highlights (security
+hardening, OpenSSH 10.7p2, DNS over TCP/53, CoreDNS 0.9-12) and retain
+4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents. Prep
+checks: UI 608/608 in 48 files, typecheck/five SPAs, Maven 3028 icapserver
+tests (7 skipped) + 86 certificate-validator, Go 110 PASS/build/race/vet, CI security-hardening/
 release-assets/CoreDNS/Squid/QUIC, APT/updater/shell/YAML/link checks.
 **No new 4.6.10 VM/RPi images** (latest VM image 4.6.4, latest RPi image
 4.6.8; Pi off/not on site); out of scope: Debian Bookworm OpenSSL
