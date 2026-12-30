@@ -120,6 +120,18 @@ public class SquidStaticConfigTest {
     }
 
     @Test
+    public void versionStringIsSuppressed() throws IOException {
+        Path path = Paths.get("src/main/package/conf/squid.static");
+        if (!Files.exists(path)) {
+            path = Paths.get("eblocker-icapserver/src/main/package/conf/squid.static");
+        }
+        String config = Files.readString(path, StandardCharsets.UTF_8);
+
+        assertTrue(config.contains("\nhttpd_suppress_version_string on\n"),
+                "Squid must not disclose its version string");
+    }
+
+    @Test
     public void cachePeerAndIcpGuardsRemainDisabled() throws IOException {
         Path path = Paths.get("src/main/package/conf/squid.static");
         if (!Files.exists(path)) {

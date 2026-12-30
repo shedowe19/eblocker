@@ -19,5 +19,15 @@
 LOG_STDOUT=/var/log/eblocker/recover-eblocker-updates.log
 LOG_STDERR=/var/log/eblocker/recover-eblocker-updates.errors.log
 
-/opt/eblocker-icap/bin/recover-eblocker-updates.sh >$LOG_STDOUT 2>$LOG_STDERR &
+touch "$LOG_STDOUT" "$LOG_STDERR"
+# Run dpkg recovery in an independent transient systemd unit so it is not
+# restricted by icapserver.service's ProtectSystem/ReadWritePaths sandbox.
+if command -v systemd-run >/dev/null 2>&1 && \
+    systemd-run --quiet --unit="eblocker-update-recovery-$$" --collect \
+        --property="StandardOutput=append:$LOG_STDOUT" \
+        --property="StandardError=append:$LOG_STDERR" \
+        /opt/eblocker-icap/bin/recover-eblocker-updates.sh >/dev/null 2>&1; then
+    exit 0
+fi
+/opt/eblocker-icap/bin/recover-eblocker-updates.sh >"$LOG_STDOUT" 2>"$LOG_STDERR" &
 disown

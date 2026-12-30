@@ -89,6 +89,8 @@ request_header_access X-Forwarded-For allow XForwardForDst
 forwarded_for on
 
 via off
+# Do not advertise the Squid version in error pages, headers or banners.
+httpd_suppress_version_string on
 reply_header_access X-Cache-Lookup deny all
 reply_header_access X-Squid-Error deny all
 reply_header_access X-Cache deny all

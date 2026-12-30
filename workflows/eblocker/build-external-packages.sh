@@ -87,6 +87,14 @@ build_coredns() {
         rm -rf "$verify_tmp"
         exit 1
     fi
+    local dropin_source="$dir/debian/unbound.service.d/eblocker-hardening.conf"
+    local dropin_rel="usr/lib/systemd/system/unbound.service.d/eblocker-hardening.conf"
+    [[ -f "$dropin_source" ]] || { echo "missing Unbound hardening drop-in source: $dropin_source" >&2; exit 1; }
+    if [[ ! -f "$verify_tmp/$dropin_rel" ]] || ! cmp -s "$verify_tmp/$dropin_rel" "$dropin_source"; then
+        echo "built CoreDNS package $deb is missing /$dropin_rel or differs from source" >&2
+        rm -rf "$verify_tmp"
+        exit 1
+    fi
     rm -rf "$verify_tmp"
     copy_deb "$deb" eblocker-coredns
     cleanup_dpkg_artifacts "$ROOT_DIR/subprojects" "$(basename "$deb" .deb)"

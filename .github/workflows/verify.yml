@@ -113,6 +113,7 @@ jobs:
           bash tests/ci/test-coredns-version.sh
           bash tests/ci/test-squid-boot-race.sh
           bash tests/ci/test-quic-proxy-unit.sh
+          bash tests/ci/test-security-hardening.sh
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the

@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 423
+**Keys:** 424
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -20,6 +20,7 @@ generation time.
 | `documentRoot` | `/opt/eblocker-icap/htdocs` |  |
 | `httpPort` | `3000` |  |
 | `httpsPort` | `3443` |  |
+| `icapBindAddress` | `127.0.0.1` | ICAP listen address. Squid and the QUIC proxy use 127.0.0.1:1344 exclusively. |
 | `icapPort` | `1344` |  |
 | `proxyPort` | `3128` |  |
 | `proxyHTTPSPort` | `3130` |  |

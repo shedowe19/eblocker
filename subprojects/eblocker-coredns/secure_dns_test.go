@@ -118,6 +118,19 @@ func TestHostnameEncryptedDnsWithLocalValidationUsesBootstrapResolver(t *testing
 	}
 }
 
+func TestUnboundConfigHidesIdentityAndVersion(t *testing.T) {
+	data, err := os.ReadFile("debian/eblocker-dnssec.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := string(data)
+	for _, want := range []string{"hide-identity: yes", "hide-version: yes"} {
+		if !strings.Contains(config, want) {
+			t.Errorf("eblocker-dnssec.conf must contain %q", want)
+		}
+	}
+}
+
 func TestInvalidSecureDnsDoesNotReplaceCorefile(t *testing.T) {
 	path := t.TempDir() + "/Corefile"
 	check(os.WriteFile(path, []byte("existing"), 0600))

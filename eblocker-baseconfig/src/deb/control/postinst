@@ -20,6 +20,18 @@ set -e
 
 if [ "$1" = configure ] ; then
 
+    # Apply persistent kernel hardening (systemd-sysctl applies it at boot).
+    if command -v sysctl >/dev/null 2>&1 && [ -f /etc/sysctl.d/90-eblocker-hardening.conf ]; then
+        sysctl -p /etc/sysctl.d/90-eblocker-hardening.conf >/dev/null 2>&1 || true
+    fi
+
+    # Reload systemd units/drop-ins (squid hardening drop-in) and apply it to
+    # an already running Squid without requiring an eblocker-squid rebuild.
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl try-restart squid.service >/dev/null 2>&1 || true
+    fi
+
     # Network configuration
     echo '>>> Initializing IPv4 forwarding..'
     IFACE=eth0 /etc/network/if-up.d/ipforward

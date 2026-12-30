@@ -1,3 +1,12 @@
+eblocker-coredns (0.9-11) stable; urgency=medium
+
+  * Security hardening: hide Unbound identity/version in DNSSEC config,
+    harden eblocker-coredns.service and ship a hardened unbound.service
+    drop-in (NoNewPrivileges, ProtectSystem, restricted address families and
+    capabilities, explicit writable runtime/state paths).
+
+ -- eBlocker Open Source <dev@eblocker.org>  Wed, 30 Dec 2026 11:00:00 +0100
+
 eblocker-coredns (0.9-10) stable; urgency=medium
 
   * Add the localzones plugin for explicitly configured local DNS zones

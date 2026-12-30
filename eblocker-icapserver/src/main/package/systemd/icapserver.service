@@ -20,6 +20,34 @@ TimeoutStopSec=30s
 UMask=0027
 ExecStart=/opt/eblocker-icap/bin/eblocker-icapserver.sh
 KillMode=process
+# NoNewPrivileges must remain off for icapd: the backend invokes the setuid-root
+# /opt/eblocker-network/bin/script_wrapper for network/firewall, Squid, Tor,
+# OpenVPN, update and diagnostics helpers (scripts in /opt/eblocker-icap/scripts).
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+# AF_NETLINK is required by ip/netlink helpers; AF_PACKET by dhcp_discover,
+# tshark recording and raw packet helpers.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# Minimal capability set inherited by root helpers: file ownership/permissions,
+# network/firewall/raw sockets, DHCP low port, setuid/setgid drops and reboot.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID CAP_KILL CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_SETGID CAP_SETUID CAP_SYS_BOOT
+AmbientCapabilities=
+# Writable paths required by the backend and its root helper scripts:
+# network/DHCP/Squid/OpenVPN/iproute2/sysctl/apt-pin config, Tor exit-node
+# config, runtime/pid/recording files, logs, caches, Redis backups, SSL DB,
+# list/update state and eBlocker's own tree.
+ReadWritePaths=/etc/network /etc/resolv.conf /etc/dhcp /etc/squid /etc/openvpn /etc/sysctl.d /etc/iproute2 /etc/apt/preferences.d /etc/tor /etc/timezone /etc/rc0.d /etc/rc1.d /etc/rc2.d /etc/rc3.d /etc/rc4.d /etc/rc5.d /etc/rc6.d /etc/rcS.d /opt/eblocker-icap /var/lib /var/log /var/cache/eblocker-icap /var/cache/certvalidator /var/cache/apt /run
 
 [Install]
 WantedBy=multi-user.target

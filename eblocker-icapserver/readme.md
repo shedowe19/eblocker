@@ -92,7 +92,7 @@ upgrade; `prerm`/`postrm` stop and disable them on removal.
 | --- | --- |
 | 3000 | HTTP: REST API + UI static files (`httpPort`). |
 | 3443 | HTTPS: REST + UI (when SSL is enabled; `httpsPort`). |
-| 1344 | ICAP `reqmod_precache` / `respmod_precache` used by Squid (`icapPort`). |
+| 1344 | ICAP `reqmod_precache` / `respmod_precache` used by Squid (`icapPort`, `icapBindAddress=127.0.0.1`, loopback only). |
 | 3129 | Local uTLS/HTTP2 upstream TLS forwarder (`127.0.0.1` only; `tls.forwarder.url`). |
 | 3132 | Squid HTTPS MAC-bump port (`name=macssl`; `proxyHTTPSMacPort`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 is bumped/filtered via default `ssl_bump bump`, only direct IPv4 connections are spliced via `macsslport ipv4clients` (`acl ipv4clients src ipv4`). |
 | 3140 | Local QUIC/HTTP3 MITM proxy (UDP, dual-stack `:3140`; `quic.proxy.port`), firewall NAT target for UDP/443 from SSL-enabled devices (IP and IPv6 MAC); ICAP backend `127.0.0.1:1344`. |

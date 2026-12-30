@@ -76,7 +76,7 @@ certificate validator properties unless noted.
 | --- | --- | --- | --- |
 | 3000 | TCP HTTP | `eblocker-icapserver` (`EblockerHttpsServer`) | REST API and static UI (`httpPort=3000`); baseconfig redirects eth0/tun33 port 80 to 3000. **[verified]** |
 | 3443 | TCP HTTPS | `eblocker-icapserver` | REST/UI over TLS (`httpsPort=3443`); available only when SSL service/CA is enabled; baseconfig redirects 443 to 3443. **[verified]** |
-| 1344 | TCP ICAP | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`); binds `0.0.0.0`; used by Squid as `icap://127.0.0.1:1344/request` and `/response`. **[verified]** |
+| 1344 | TCP ICAP loopback | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`, `icapBindAddress=127.0.0.1`); binds `127.0.0.1` only; used by Squid as `icap://127.0.0.1:1344/request` and `/response` and by `eblocker-quic-proxy` as `-icap 127.0.0.1:1344`. The generated firewall rules have no explicit port-1344 allow rule; in non-server mode only the broad RFC1918 `eth0` accept could reach it, which is now unreachable because ICAP listens on loopback. **[verified by JUnit `EblockerIcapServerTest.bindsToLoopbackByDefault` and static config tests]** |
 | 3129 | TCP HTTP loopback | `eblocker-tls-forwarder` | Local upstream TLS/HTTP2 forwarder used by `UpstreamTlsForwarderProcessor` inside ICAP REQMOD (`tls.forwarder.url=http://127.0.0.1:3129/`); `systemd` pins `-listen 127.0.0.1:3129`. **[verified by unit/test; on-device smoke to verify]** |
 | 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels through ICAP `127.0.0.1:1344` (REQMOD/RESPMOD), rejects 0-RTT early data with `425`, supports ECH `retry_configs`, rejects generic CONNECT/MASQUE with `405`. **[verified by unit/E2E tests, 4.6.5 build checks, 4.6.6 live ICAP handshake checks, 4.6.7 live download-gating checks and 4.6.8 Squid ACL live checks]** |
 | 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static`. **[verified]** |
@@ -120,6 +120,35 @@ references; external packaging to verify]**: `squid`, `redis-server`,
 postinst), `isc-dhcp-server`, `openvpn`, `eblocker-network-tools`
 (`arpread`/`arpwrite`/DHCP helpers), `eblocker-squid`/`eblocker-ui`/
 `eblocker-lists`/`eblocker-dyndns`/`eblocker-led`.
+
+### Systemd hardening and kernel sysctl (security hardening)
+
+The five core services run with `ProtectHome=true`, `PrivateTmp=true`,
+`ProtectKernelTunables=true`, `ProtectKernelModules=true`,
+`ProtectControlGroups=true`, `ProtectClock=true`, `ProtectHostname=true`,
+`RestrictNamespaces=true`, `RestrictRealtime=true`, `RestrictSUIDSGID=true`,
+`LockPersonality=true`, restricted `RestrictAddressFamilies` and minimal
+capability sets:
+
+| Unit | `NoNewPrivileges` | `ProtectSystem` | Capabilities / address families / writable paths |
+| --- | --- | --- | --- |
+| `eblocker-coredns.service` | `true` | `strict` | empty capability set; `AF_INET AF_INET6 AF_UNIX`; `ReadWritePaths=/run/eblocker-coredns`. |
+| `certvalidator.service` | `true` | `strict` | empty capability set; `AF_INET AF_INET6 AF_UNIX`; `ReadWritePaths=/var/log/certvalidator /var/cache/certvalidator`. |
+| `icapserver.service` | `false` (documented exception: setuid-root `script_wrapper` helpers) | `strict` | minimal helper set (`CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`, `CAP_NET_ADMIN`, `CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SETGID`, `CAP_SETUID`, `CAP_SYS_BOOT`); `AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET`; explicit `ReadWritePaths` for `/etc/{network,dhcp,squid,openvpn,sysctl.d,iproute2,apt/preferences.d,tor,rc*.d}`, `/etc/resolv.conf`, `/etc/timezone`, `/opt/eblocker-icap`, `/var/lib`, `/var/log`, `/var/cache/{eblocker-icap,certvalidator,apt}` and `/run`. |
+| `squid.service` | `true` | `full` | `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_KILL CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SETGID CAP_SETUID`; `AF_INET AF_INET6 AF_UNIX AF_NETLINK` (netfilter conntrack CONNMARK). |
+| `unbound.service` (drop-in shipped by `eblocker-coredns`) | `true` | `strict` | `CAP_SETGID CAP_SETUID` for privilege drop; `AF_INET AF_INET6 AF_UNIX AF_NETLINK`; `ReadWritePaths=/run /var/lib/unbound`. |
+
+The Squid hardening is also shipped as an `eblocker-baseconfig` drop-in
+(`/etc/systemd/system/squid.service.d/90-eblocker-hardening.conf`) so it
+applies to an existing `eblocker-squid 7.8-1+eblocker4` package. The
+`eblocker-baseconfig` package installs
+`/etc/sysctl.d/90-eblocker-hardening.conf` (`kernel.kptr_restrict=1`,
+`kernel.yama.ptrace_scope=1`, `kernel.kexec_load_disabled=1`,
+`net.core.bpf_jit_harden=2`; `net.ipv4.conf.all.rp_filter` stays `0` for the
+transparent proxy and is only documented). Its postinst applies the sysctl
+file (`sysctl -p`), reloads systemd and restarts an active Squid. Squid hides
+its version via `httpd_suppress_version_string on`; Unbound hides identity
+and version via `hide-identity: yes` / `hide-version: yes`.
 
 ### Startup model (Guice + subsystems)
 
