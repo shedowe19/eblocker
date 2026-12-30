@@ -153,12 +153,16 @@ location /license/ {
 }
 ```
 
-to the `10.0.17.138` vhost and the `apt-eblocker.clawsucht.eu` vhost
-(idempotent: existing `location /license/` blocks are kept), runs `nginx -t`
-and reloads nginx. On a failed `nginx -t` the backups are restored and nginx
-is not reloaded. Environment overrides: `SHIELDPM_CT` (default `104`),
-`LICENSE_BACKEND` (default `10.0.17.83:18091`), `LICENSE_LAN_IP` (default
-`10.0.17.138`), `LICENSE_HOSTNAME` (default `apt-eblocker.clawsucht.eu`).
+to the TLS (`listen ...443`/`ssl`) server blocks of the `10.0.17.138` vhost
+and the `apt-eblocker.clawsucht.eu` vhost (idempotent: existing
+`location /license/` blocks are kept). Plain HTTP/port-80 redirect server
+blocks with the same `server_name` are skipped so `/license/` is never proxied
+over HTTP; if no matching TLS server block exists the script fails clearly
+instead of falling back to HTTP. It runs `nginx -t` and reloads nginx; on a
+failed `nginx -t` the backups are restored and nginx is not reloaded.
+Environment overrides: `SHIELDPM_CT` (default `104`), `LICENSE_BACKEND`
+(default `10.0.17.83:18091`), `LICENSE_LAN_IP` (default `10.0.17.138`),
+`LICENSE_HOSTNAME` (default `apt-eblocker.clawsucht.eu`).
 
 ## Host firewall
 
