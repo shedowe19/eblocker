@@ -84,7 +84,8 @@ certificate validator properties unless noted.
 | 3132 | TCP HTTPS MAC-bump intercept | Squid | `https_port 3132 ssl-bump intercept ... name=macssl` (`proxyHTTPSMacPort=3132`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 clients fall through to the default `ssl_bump bump` and are filtered (Squid ACL `ipv4clients src ipv4`, not legacy `0.0.0.0/0` which Squid treats as all including IPv6); only direct IPv4 connections on 3132 are spliced via `macsslport ipv4clients`. **[verified by unit/static-config test `SquidStaticConfigTest.macSslPortSplicesOnlyIpv4Clients`]** |
 | 8080 | TCP | Squid (exclusive mode config fragments) | `squid.ssl.exclusive` / `squid.no_ssl.exclusive` use `http_port 8080`; mode selection by `SquidConfigController`. **[verified config fragments; runtime selection to verify]** |
 | 7443 | TCP | `eblocker-certificate-validator` | Squid `sslcrtvalidator_program ttl=600 nc -q0 127.0.0.1 7443`; validator `server.port=7443`. **[verified]** |
-| 5300 | TCP/UDP DNS | CoreDNS (`eblocker-coredns` package) | `dns.server.port=5300`; firewall redirects DNS traffic to local port; dyndns CoreDNS plugin listens on 5300; backend publishes config/update commands via Redis channel `dns_config`. **[verified in config/code; CoreDNS internals in separate repo to verify]** |
+| 53 | TCP/UDP DNS redirect | eBlocker DNS firewall (`iptables`/`nf_tables` NAT) | No listener on port 53: client DNS queries to the eBlocker IP and, when the DNS firewall is enabled, DNS queries from enabled LAN/mobile clients to external servers are DNATed/REDIRECTed to CoreDNS on 5300 for **both UDP and TCP** (IPv4 `TableGeneratorIp4`, IPv6 `TableGeneratorIp6`, `Rule.dns()`/`Rule.dnsTcp()`). Loopback OUTPUT `127.0.0.1:53 → 127.0.0.1:5300` exists for UDP and TCP as well. DoT/DoQ on port 853 stays rejected for clients. **[verified by JUnit firewall rule tests and VM106 live evidence]** |
+| 5300 | TCP/UDP DNS | CoreDNS (`eblocker-coredns` package) | `dns.server.port=5300`; firewall redirects client DNS traffic over UDP and TCP (port 53) to this local port; CoreDNS listens on UDP and TCP; dyndns CoreDNS plugin listens on 5300; backend publishes config/update commands via Redis channel `dns_config`. **[verified in config/code, Go tests and VM106 live evidence]** |
 | 6379 | TCP | Redis (`redis-server`) | `jedis.port=6379`; persistence and pub/sub backbone. **[verified]** |
 | 7777 | TCP + UDP | `eblocker-icapserver` (`DomainBlockingNetworkService`) | Line-based source ACL/domain check protocol in `RequestHandler`; Squid external ACL helper calls TCP 7777; service binds TCP and UDP on `127.0.0.1:7777`. CoreDNS call path is not in this repo. **[verified service; CoreDNS usage to verify]** |
 | 3001, 3002 | TCP HTTP | `eblocker-icapserver` (`SslTestListeners`) | Test endpoints for current/renewal eBlocker CA certificate, spliced by Squid (`SSL_test_ports`). **[verified]** |
@@ -433,6 +434,46 @@ flowchart LR
   `subprojects/eblocker-coredns` and the local-zones chain below is verified
   by Go unit/integration tests and VM106 live evidence.
 
+#### Client DNS transport (UDP/TCP 53) and upstream TCP fallback (4.6.10)
+
+* **Client → eBlocker (LAN, port 53):** eBlocker does not run a DNS listener on
+  port 53. `TableGeneratorIp4` and `TableGeneratorIp6` install NAT
+  redirect rules for **UDP and TCP port 53**:
+  - DNS queries directed at the eBlocker IP are always answered (redirected to
+    `ownIpAddress:5300` / local port 5300), even when the DNS firewall is
+    disabled; on IPv4 loopback, OUTPUT traffic `127.0.0.1:53` is redirected for
+    UDP and TCP as well.
+  - When the DNS firewall (`dnsEnabled`) is on, all UDP/53 and TCP/53 from
+    enabled clients on `eth0` (and the mobile VPN interface) is redirected to
+    local CoreDNS `:5300` — including queries to external DNS servers
+    (IPv4 `DNAT --to-destination <eBlocker>:5300`, IPv6 `DNAT`/`REDIRECT
+    --to-ports 5300`; MAC-based IPv6 rules cover rotating privacy addresses).
+    Disabled devices are not intercepted for external DNS; direct queries to
+    the eBlocker IP are still answered.
+  - Tor devices with DNS firewall disabled keep UDP/53 on Tor's DNSPort
+    (`9053`, UDP-only); TCP/53 continues to use the Tor TransPort redirect.
+    DoT/DoQ on TCP/UDP port 853 is rejected for clients in INPUT/FORWARD;
+    eBlocker's own OUTPUT DNS upstream traffic is unaffected.
+* **CoreDNS `:5300` (UDP + TCP):** every `.:5300` server block listens on UDP
+  and TCP (default CoreDNS behaviour, no `bind` restriction); views,
+  `hosts`, `filterstats`, `domainfilter`, `template`, `localzones`, `cache`,
+  `resolverstats` and `forward` handle both client transports. A large answer
+  that CoreDNS cannot fit into the client's UDP EDNS payload size is returned
+  truncated with TC; the client's subsequent TCP/53 query reaches the same
+  CoreDNS chain instead of being refused.
+* **Upstream direction (eBlocker → resolver):** `localzones` forwards over the
+  client's transport (TCP client → TCP upstream) and retries over TCP when a
+  UDP upstream answer has TC set; the configured `forward` plugins use
+  CoreDNS's standard UDP-with-TCP-fallback behaviour. Client TCP/53 support and
+  upstream TCP fallback are separate directions: before 4.6.10 only the
+  upstream fallback existed, while direct client TCP/53 to the eBlocker was
+  refused because DNAT matched UDP only.
+* **Diagnostics scope:** `localzones` counters (`/stats`, Redis
+  `dns_localzone_stats:<zone>`) are incremented only inside the `localzones`
+  plugin, i.e. for queries that reach CoreDNS and match an active local zone.
+  Connections refused or dropped before CoreDNS (unreachable port, firewall
+  reject, TCP reset) are not counted as hits or errors.
+
 #### Local DNS zones (4.6.9, PR #54)
 
 * **Configuration:** `DnsServerConfig.localDnsZones` is an optional list
@@ -460,7 +501,9 @@ flowchart LR
   and real subdomains (`dns.IsSubDomain`, no lookalike match). Exact `hosts`
   records keep precedence; blocklists, parental control and access rules run
   before local zones. All query/record types are forwarded over UDP/TCP and
-  IPv4/IPv6; truncated UDP answers retry over TCP (TC fallback). NXDOMAIN/
+  IPv4/IPv6; client queries may arrive over UDP or TCP port 53 (see client DNS
+  transport above; 4.6.10), TCP clients are forwarded upstream via TCP, and
+  truncated UDP answers retry over TCP (TC fallback). NXDOMAIN/
   NODATA are preserved. Timeouts/errors use bounded retries and end in
   SERVFAIL without fallthrough to the global forwarder (no leak), including
   after negative cache or timeout. The AD bit is cleared on every local
@@ -481,8 +524,10 @@ flowchart LR
   `/api/adminconsole/dns/config/local-zones`: `GET` (list), `PUT` (replace
   full list), `POST .../test` (direct target query, UDP with TCP fallback,
   2 s timeout, validated, no secrets), `GET .../stats` (per-zone Redis
-  counters `dns_localzone_stats:<zone>` with hits/errors/latency/last error,
-  no QName/client IP/device names; cleared on rule changes) and `GET
+  counters `dns_localzone_stats:<zone>` with hits/errors/latency/last error
+  for queries answered by the localzones plugin; no QName/client IP/device
+  names; cleared on rule changes; refused connections that never reach
+  CoreDNS are not counted) and `GET
   .../router` (DHCP router suggestion, re-read and re-validated per call).
   Wrong app context is rejected platform-consistently with HTTP 401
   `error.token.invalidContext` (existing admin routes behave identically).

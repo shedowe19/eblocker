@@ -441,8 +441,15 @@ trusted support channels.
 ### DNS / CoreDNS
 
 * `systemctl status eblocker-coredns unbound`; check
-  `ss -lntup | grep -E ':(5300|5354)\b'` (CoreDNS on 5300, local DNSSEC
-  validator on `127.0.0.1:5354` when DNSSEC validation is enabled).
+  `ss -lntup | grep -E ':(5300|5354)\b'` (CoreDNS on 5300 TCP+UDP, local
+  DNSSEC validator on `127.0.0.1:5354` when DNSSEC validation is enabled).
+  There is intentionally **no listener on port 53**: client DNS over UDP and
+  TCP port 53 is DNATed/REDIRECTed to CoreDNS on 5300. Verify the firewall
+  redirect for both transports with
+  `iptables -t nat -S | grep -- '--dport 53'` and
+  `ip6tables -t nat -S | grep -- '--dport 53'` (expect `-p udp` and `-p tcp`
+  DNAT/REDIRECT rules to port 5300; direct queries to the eBlocker IP and,
+  with DNS firewall enabled, client queries to external DNS servers).
   Verify the packaged Unbound config with
   `test -f /etc/unbound/unbound.conf.d/eblocker-dnssec.conf` and check
   `journalctl -u unbound` for validator errors.
@@ -457,8 +464,12 @@ trusted support channels.
   `dns_config`; restarting `eblocker-coredns` or `icapserver` re-applies
   config. Check logs via `journalctl -u eblocker-coredns`.
 * Test resolution locally: `dig @127.0.0.1 -p 5300 eblocker.org` (or
-  `nslookup -port=5300 eblocker.org 127.0.0.1`). Test blocked domain against
-  the domain-blocking service: `printf '192.168.1.50 dns example.com -\n' | nc 127.0.0.1 7777`
+  `nslookup -port=5300 eblocker.org 127.0.0.1`), `dig @127.0.0.1 eblocker.org`
+  (loopback port 53 DNAT) and `dig +tcp @127.0.0.1 eblocker.org` (TCP loopback
+  DNAT). From a LAN client also check `dig +tcp @<eBlocker-IP>
+  testgeraet.fritz.box A` and a large UDP answer with `+bufsize=512` followed
+  by the automatic TCP retry: both must reach CoreDNS on 5300. Test blocked
+  domain against the domain-blocking service: `printf '192.168.1.50 dns example.com -\n' | nc 127.0.0.1 7777`
   should return `OK ...` if blocked, `ERR` otherwise.
 * Check upstream resolvers: custom defaults `1.1.1.1, 9.9.9.9`; DHCP
   nameservers; Tor `127.0.0.1:9053`; VPN pushed resolvers. If the router's
@@ -492,16 +503,29 @@ Corefile is byte-identical to the previous configuration.
    the persisted config.
 3. **Live resolution:** `dig @127.0.0.1 -p 5300 testgeraet.fritz.box A`,
    `dig ... AAAA/TXT/SRV`, and `dig ... +tcp`; also test port 5300 over
-   IPv4/IPv6 loopback. Local answers have `AD=0`; NXDOMAIN/NODATA come from the
-   target; failures return SERVFAIL (bounded retries, no fallback to the
-   global resolver). Tor/VPN profiles without `allowTor`/`allowVpn` must
-   return `REFUSED` locally without upstream traffic.
+   IPv4/IPv6 loopback. Test the client transport explicitly: `dig @<eBlocker>
+   testgeraet.fritz.box A` (DNS firewall UDP/53 redirect), `dig +tcp
+   @<eBlocker> testgeraet.fritz.box A` (TCP/53 redirect) and a large UDP
+   answer with `+bufsize=512` (TC bit, then the client's TCP retry must reach
+   the same local zone answers). Upstream TCP fallback is independent from
+   client TCP/53: check the target resolver counters show a TCP query when
+   its UDP answer was truncated. Local answers have `AD=0`; NXDOMAIN/NODATA
+   come from the target; failures return SERVFAIL (bounded retries, no
+   fallback to the global resolver). Tor/VPN profiles without
+   `allowTor`/`allowVpn` must return `REFUSED` locally without upstream
+   traffic.
 4. **Diagnostics `/stats`:** in the UI click “Diagnose aktualisieren” or call
    `GET /api/adminconsole/dns/config/local-zones/stats` with an admin-console
    Bearer token. Entries show per-zone `hits`, `errors`, `latencyMsAvg` and
    generic `lastError`/`lastErrorUnix`; Redis hashes are
    `dns_localzone_stats:<zone>` and contain no query names, client addresses
-   or device names. Counters reset when the rule list changes. A `lastError`
+   or device names. Counters reset when the rule list changes. **Scope:**
+   hits/errors are only counted for queries that reach CoreDNS and are
+   answered by the `localzones` plugin; connections refused or dropped before
+   CoreDNS (for example an unreachable DNS port or a TCP connection reset by
+   the firewall/kernel) do not appear in `/stats`, so an unchanged error
+   counter does not prove that every client transport is reachable — always
+   test UDP and TCP port 53 separately (see step 3). A `lastError`
    such as `upstream failure`, `timeout`, `unreachable`, `concurrency limit
    exceeded` or a CNAME/filter/downstream reason is mapped to a localized
    message in the UI.
