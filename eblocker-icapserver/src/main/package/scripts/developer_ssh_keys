@@ -1,0 +1,104 @@
+#!/bin/bash
+# Lists or replaces /etc/ssh/eblocker-developer/authorized_keys. Set reads key
+# lines from stdin and validates every line before writing anything.
+set -u
+export LC_ALL=C
+umask 077
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: developer_ssh_keys list|set" >&2
+    exit 2
+fi
+
+case "$1" in
+    list|set) ;;
+    *)
+        echo "invalid action" >&2
+        exit 2
+        ;;
+esac
+
+KEY_DIR=/etc/ssh/eblocker-developer
+KEY_FILE=$KEY_DIR/authorized_keys
+MAX_KEYS=100
+MAX_LINE_LEN=4096
+MAX_TOTAL_BYTES=65536
+KEY_REGEX='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521)[[:space:]]+[A-Za-z0-9+/=]+([[:space:]]+[^[:cntrl:]]*)?$'
+
+if [ "$1" = "list" ]; then
+    if [ -f "$KEY_FILE" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                ''|'#'*) continue ;;
+            esac
+            printf '%s\n' "$line"
+        done < "$KEY_FILE"
+    fi
+    exit 0
+fi
+
+# set: read and validate everything before touching the target directory/file.
+keys=()
+total_bytes=0
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        ''|'#'*) continue ;;
+    esac
+    if [ "${#line}" -gt "$MAX_LINE_LEN" ]; then
+        echo "invalid ssh key" >&2
+        exit 1
+    fi
+    if ! [[ "$line" =~ $KEY_REGEX ]]; then
+        echo "invalid ssh key" >&2
+        exit 1
+    fi
+    total_bytes=$((total_bytes + ${#line} + 1))
+    if [ "$total_bytes" -gt "$MAX_TOTAL_BYTES" ]; then
+        echo "too many ssh keys" >&2
+        exit 1
+    fi
+    keys+=("$line")
+    if [ "${#keys[@]}" -gt "$MAX_KEYS" ]; then
+        echo "too many ssh keys" >&2
+        exit 1
+    fi
+done
+
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/developer-ssh-keys.XXXXXX") || exit 1
+trap 'rm -rf "$tmp_dir"' EXIT
+
+index=0
+for key in "${keys[@]}"; do
+    index=$((index + 1))
+    check_file="$tmp_dir/key-$index"
+    printf '%s\n' "$key" > "$check_file" || exit 1
+    if ! ssh-keygen -l -f "$check_file" >/dev/null 2>&1; then
+        echo "invalid ssh key" >&2
+        exit 1
+    fi
+done
+rm -rf "$tmp_dir"
+trap - EXIT
+
+if [ "${#keys[@]}" -eq 0 ]; then
+    rm -f "$KEY_FILE"
+    exit 0
+fi
+
+mkdir -p "$KEY_DIR" || { echo "could not create ssh directory" >&2; exit 1; }
+chmod 0700 "$KEY_DIR" || { echo "could not secure ssh directory" >&2; exit 1; }
+tmp_file=$(mktemp "$KEY_DIR/.authorized_keys.XXXXXX") || { echo "could not create temporary file" >&2; exit 1; }
+trap 'rm -f "$tmp_file"' EXIT
+if ! printf '%s\n' "${keys[@]}" > "$tmp_file"; then
+    rm -f "$tmp_file"
+    echo "could not write authorized_keys" >&2
+    exit 1
+fi
+chmod 0600 "$tmp_file" || { rm -f "$tmp_file"; echo "could not secure authorized_keys" >&2; exit 1; }
+if ! mv -f "$tmp_file" "$KEY_FILE"; then
+    rm -f "$tmp_file"
+    echo "could not replace authorized_keys" >&2
+    exit 1
+fi
+trap - EXIT
+exit 0

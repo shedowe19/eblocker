@@ -677,9 +677,12 @@ no seed or SSH key exists in the final image.
    against the systemd-resolved `/sbin/resolvconf` compatibility symlink
    (CoreDNS 0.9-9 postinst additionally masks the unit and writes
    `/etc/default/unbound`),
-   disables/purges `openssh-server`, removes
-   `/etc/ssh`, `/root/.ssh` and `/home/eblocker`, deletes the `eblocker` build
-   user, locks root, switches to ifupdown + `nameserver 127.0.0.1`, truncates
+   keeps `openssh-server`/`openssh-sftp-server` installed but disables and
+   stops `ssh.service`/`ssh.socket`, asserts no listener on port 22, removes
+   `/etc/ssh/ssh_host_*` host keys (generated per device on first enable) and
+   cloud-init/developer sshd drop-ins, removes `/root/.ssh` and
+   `/home/eblocker`, deletes the `eblocker` build user, locks root, switches
+   to ifupdown + `nameserver 127.0.0.1`, truncates
    `/etc/machine-id`, clears history, `/tmp`, APT caches and logs, then
    executes `/opt/eblocker-icap/scripts/factory_reset`, which finishes with
    poweroff. The serial log must contain the factory-reset start and completion
@@ -695,7 +698,10 @@ no seed or SSH key exists in the final image.
    dispatchers/binaries/units (service and path unit, CA `ConditionPathExists`
    lines, both enable symlinks), the Unbound DNSSEC config/enabled service and
    `/etc/default/unbound` with `RESOLVCONF=false` (and no
-   `unbound-resolvconf.service` enablement) and the local APT CA are present.
+   `unbound-resolvconf.service` enablement) and the local APT CA are present;
+   it also asserts `openssh-server` is installed, no SSH enable symlinks,
+   host keys or developer artifacts exist, and root is locked in
+   `/etc/shadow`.
 6. **Conversion and checksums.** Converts the finalized disk to compressed
    qcow2, VDI and `streamOptimized` VMDK under the `TMPDIR` staging directory
    (about 6 GiB free; script logs it and warns below the threshold), runs
@@ -1154,13 +1160,16 @@ secrets:
   UI.` GRUB uses `net.ifnames=0 biosdevname=0 console=tty0
   console=ttyS0,115200 ...`. `qemu-guest-agent` is installed and active
   (static/device-activated unit).
-* **Login/SSH/cloud-init.** `openssh-server` is not installed; `/etc/ssh`,
-  `/usr/sbin/sshd`, `/root/.ssh`, `/home/eblocker`, `/etc/cloud`,
-  `/var/lib/cloud` and `/etc/netplan` are absent (the empty `/root/.ssh`
-  directory created by Debian's `systemd-tmpfiles` at boot contains no keys);
-  no `authorized_keys`, SSH host keys or private keys exist; the `eblocker`
-  user does not exist; `root` shadow entry is `root:!*` (locked); cloud-init
-  is not installed or in the serial boot log.
+* **Login/SSH/cloud-init.** In this existing 4.6.4 image `openssh-server` is
+  not installed; `/etc/ssh`, `/usr/sbin/sshd`, `/root/.ssh`, `/home/eblocker`,
+  `/etc/cloud`, `/var/lib/cloud` and `/etc/netplan` are absent (the empty
+  `/root/.ssh` directory created by Debian's `systemd-tmpfiles` at boot
+  contains no keys); no `authorized_keys`, SSH host keys or private keys
+  exist; the `eblocker` user does not exist; `root` shadow entry is `root:!*`
+  (locked); cloud-init is not installed or in the serial boot log. Images
+  built with the updated script keep `openssh-server` installed but disabled
+  with no listener on port 22, no host keys and locked root (see step 4
+  above); Developer Mode enables SSH on demand.
 * **Package versions.** `eblocker-baseconfig`, `eblocker-certificate-validator`,
   `eblocker-icapserver`, `eblocker-ui` `4.6.4.20261224160745`; `eblocker-lists`
   `3.1.0~daily+20261224161043`; `eblocker-squid` and

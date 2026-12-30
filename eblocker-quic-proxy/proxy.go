@@ -37,6 +37,7 @@ type Config struct {
 	TunnelIdleTimeout     time.Duration
 	MaxTunnelStreams      int64
 	MaxTunnelDatagramSize int
+	Verbose               bool
 	Logger                *log.Logger
 
 	// UpstreamDialContext is an optional test/deployment hook. When nil, the
@@ -256,6 +257,7 @@ func (p *Proxy) getConfigForClient(ch *tls.ClientHelloInfo) (*tls.Config, error)
 		p.rejectLog.logReject("certificate", "cannot issue leaf certificate for requested SNI")
 		return nil, fmt.Errorf("issuing certificate for SNI: %w", err)
 	}
+	p.verbosef("connection sni=%s", sni)
 	return &tls.Config{
 		MinVersion:                  tls.VersionTLS13,
 		Certificates:                []tls.Certificate{cert},

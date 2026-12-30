@@ -1,0 +1,469 @@
+# Developer Mode and License Service
+
+Developer Mode lets a maintainer unlock root access, SSH, a browser web
+console, debug logging, live logs, service restarts, certificate management
+and diagnostic tools on an eBlockerOS device without rebuilding or modifying
+the image. It is activated online with a rotating key shown by a small
+license service on the APT server host and stays unlocked on the device
+afterwards (offline, across reboots and package updates) via a signed,
+device-bound activation token.
+
+The standard local license (`FAMLFT`, features `WOL, BAS, PRO, FAM`) is
+unchanged and independent of the license service. The service does not track
+devices, receive heartbeats or keep device statistics, and there is no
+server-side deactivation or lock state.
+
+## Components
+
+| Component | Location | Purpose |
+| --- | --- | --- |
+| License service | `tools/license-server/` (Go), container `eblocker-license-server` on the APT host `10.0.17.83`, host port `18091` | Holds the standard license, shows the rotating developer key on an admin page, validates activation keys and signs device-bound tokens |
+| Reverse proxy | ShieldPM LXC `104` (`10.0.17.138`) | Exposes the service under `/license/` on the existing TLS vhosts |
+| Device backend | `eblocker-icapserver` (`DeveloperModeService`, `DeveloperPrivilegedService`, `DeveloperControllerImpl`, `DeveloperConsoleService`) | Activation client, token verification/persistence, privileged helper calls, REST API and WebSocket console |
+| Privileged helpers | `eblocker-icapserver/src/main/package/scripts/developer_*` | Allowlisted root helpers invoked through `/opt/eblocker-network/bin/script_wrapper` |
+| Settings UI | `eblocker-ui/src-vue/settings` | Developer Mode card on the License page, Developer page tabs and xterm.js web console |
+| Public signing key | `eblocker-icapserver/src/main/resources/developer/developer-signing-public.pem` | Verifies activation tokens offline on the device |
+
+## License service on the APT server
+
+The service runs next to `eblocker-apt-server` in its own container with its
+own state directory. See [`tools/license-server/README.md`](../tools/license-server/README.md)
+for the full service reference.
+
+### Container and state
+
+* Container: `eblocker-license-server` (image `eblocker-license-server:local`,
+  restart policy `unless-stopped`, `--read-only`, `--cap-drop=ALL`,
+  `--security-opt no-new-privileges:true`, tmpfs `/tmp`, non-root UID/GID
+  `10001` from the image). Only the bind-mounted state directory is writable.
+* Host port: `10.0.17.83:18091` -> container `:8080`; not intended for direct
+  LAN access. Only ShieldPM (`10.0.17.138`) and local health checks reach it.
+* Trusted proxy: `--trusted-proxies 10.0.17.138` (`X-Real-IP` /
+  `X-Forwarded-For` are only honored from trusted peers, otherwise the socket
+  address is used for rate limiting).
+* Health check: `GET /license/healthz` -> `200 {"status":"ok"}` inside the
+  container; from the host `curl -fsS http://10.0.17.83:18091/license/healthz`.
+* State directory: `/var/lib/eblocker-license/` (`0700`, owned by container
+  UID/GID `10001`, mounted at the same path):
+  * `config.json` (`0600`): bcrypt admin password hash, base64 32-byte
+    rotation secret, standard license record (`FAMLFT`, name, features
+    `WOL,BAS,PRO,FAM`) and `rotationSeconds` (default `60`).
+  * `keys/developer-signing.key` (`0600` in `0700` dir): 32-byte Ed25519
+    signing key seed. It never leaves the host/backups and must never be
+    committed.
+  * `developer-signing-public.pem` (`0600`): PKIX SPKI PEM public key used to
+    copy the production public key into the repository.
+
+### Initial setup and operation
+
+Run on the APT host (`10.0.17.83`) as root:
+
+```bash
+# Recommended: read the admin password from stdin; nothing is printed.
+sudo bash tools/license-server/setup-server.sh --init --admin-password-stdin < /path/to/password-file
+
+# Alternative: generate a random admin password and print it exactly once.
+sudo bash tools/license-server/setup-server.sh --init
+```
+
+`setup-server.sh` builds the image, installs and applies the persistent host
+firewall rules fail-closed, creates the state directory and state files when
+absent (an existing config or signing key is never overwritten; re-running
+with `--init` keeps existing state), and starts/replaces the hardened
+container. The script requires `iptables` with the `DOCKER-USER` chain and a
+running systemd; it exits non-zero instead of leaving a freshly started
+container without the firewall rules. Running it without `--init` refuses to
+start when `config.json` or `keys/developer-signing.key` is missing, so a
+lost key is never regenerated silently.
+
+### Admin page and key rotation
+
+* LAN URL: `https://10.0.17.138/license/admin`
+* Hostname URL: `https://apt-eblocker.clawsucht.eu/license/admin`
+* Login form: user `admin` and the admin password (bcrypt verified). Sessions
+  use an `HttpOnly; Secure; SameSite=Strict` cookie with a random 32-byte
+  session id, in-memory idle expiry and login rate limiting (5 failures per
+  5 minutes per client IP).
+* The page shows the current 8-character developer key large with a countdown
+  to the next rotation, the previous key small (grace window) and the stored
+  standard license. It loads no external assets. `GET /license/admin/api/current-key`
+  behind the session returns `key`, `previousKey`, `validUntil`,
+  `rotationSeconds` and `standardLicense`, so the page rolls over without a
+  reload. There is no device list, no statistics and no deactivation control.
+
+Developer keys are derived as `HMAC-SHA256(rotationSecret, timeStep)` truncated
+to 8 characters from the unambiguous alphabet
+`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, where `timeStep = floor(unixTime /
+rotationSeconds)`. The service accepts the current and previous time step
+(so a key is valid for at most about two rotation periods, i.e. <= 120 s with
+the default 60 s) and compares in constant time. Failed attempts and
+activations are rate-limited per client IP (10 failures per 5 minutes). Keys
+and tokens are never logged.
+
+### Activation API
+
+`POST /license/api/v1/developer/activate` with JSON:
+
+```json
+{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.10.20261230164612"}
+```
+
+Success returns `200 {"token":"eb1.<base64url(payload)>.<base64url(sig)>"}`.
+Errors:
+
+| HTTP status | JSON `error` | Meaning |
+| --- | --- | --- |
+| `400` | `invalid_request` | Malformed body, missing key or invalid device id (UUID or 64-character SHA-256 hex device id) |
+| `400` | `invalid_key` | Key not valid for the current/previous rotation step |
+| `429` | `rate_limited` | Too many failures from the client IP |
+| `503` | `internal_error` | Internal signing/random failure |
+
+Token payload: `{v:1, kid:"1", deviceId:<device-id>, iat:<unix>, jti:<random>}`.
+The signature is Ed25519 over `"eb1." + base64url(payload)`. Tokens have no
+expiry: an activated device stays activated until it is deactivated locally or
+factory-reset.
+
+### Reverse proxy and firewall
+
+On the Proxmox host, add `location /license/` to the TLS vhosts for
+`10.0.17.138` and `apt-eblocker.clawsucht.eu` (no path rewrite, proxying to
+`http://10.0.17.83:18091`):
+
+```bash
+bash workflows/proxmox/configure-shieldpm-license.sh
+```
+
+The script runs inside ShieldPM (default CT `104`) through `pct exec`, backs
+up affected vhost files under `/root/shieldpm-license-backup-*`, inserts the
+location block only into TLS (443/ssl) server blocks, keeps existing blocks
+idempotently, runs `nginx -t`, restores backups on failure and reloads nginx
+only on success. Plain HTTP redirect blocks are skipped; the script fails if
+no matching TLS server block exists. Environment overrides: `SHIELDPM_CT`,
+`LICENSE_BACKEND`, `LICENSE_LAN_IP`, `LICENSE_HOSTNAME`; see
+[`workflows/proxmox/README.md`](../workflows/proxmox/README.md).
+
+The license container is never exposed directly to the internet; ShieldPM
+serves HTTPS with the existing CA-signed certificate. `setup-server.sh`
+installs an idempotent firewall script
+`/usr/local/lib/eblocker-license/firewall.sh` and the systemd unit
+`eblocker-license-firewall.service` (`Type=oneshot`, `RemainAfterExit=yes`,
+`After=/Wants=docker.service`, waits up to 20 s for `DOCKER-USER`, runs the
+script). The unit is enabled and applied/verified **before** the container is
+started and re-applied automatically after host reboots. The rules match on
+original destination port `18091` and allow only `10.0.17.138/32`, then drop
+all other sources:
+
+```bash
+iptables -I DOCKER-USER 1 -p tcp -m conntrack --ctorigdstport 18091 --ctdir ORIGINAL -s 10.0.17.138/32 -j RETURN
+iptables -I DOCKER-USER 2 -p tcp -m conntrack --ctorigdstport 18091 --ctdir ORIGINAL -j DROP
+```
+
+The script re-checks the rules in order and replaces them when they are
+missing or wrong. If `iptables` or `DOCKER-USER` is unavailable, or applying or
+verifying the rules fails, `setup-server.sh` aborts (non-zero) instead of
+starting the container. Loopback health checks are unaffected. Manual
+re-apply and verification:
+
+```bash
+sudo systemctl restart eblocker-license-firewall.service
+sudo /usr/local/lib/eblocker-license/firewall.sh
+sudo iptables -S DOCKER-USER | grep 18091
+systemctl is-enabled eblocker-license-firewall.service
+systemctl is-active eblocker-license-firewall.service
+```
+
+### Signing key custody and rotation
+
+* The production keypair is generated once on the APT host by
+  `setup-server.sh --init`. Only its public key is committed, as
+  `eblocker-icapserver/src/main/resources/developer/developer-signing-public.pem`,
+  and ships with the eBlockerOS release that verifies tokens.
+* The private key stays only under `/var/lib/eblocker-license/keys/` (and in
+  encrypted root-only backups). Never commit it, copy it into the repository
+  or log it.
+* Future signing-key rotation adds a new `kid` and an additional embedded
+  public key in a later release; existing `kid`s stay accepted so old device
+  tokens remain valid. Because verification is offline, losing the private
+  key only prevents issuing new tokens until a new keypair is generated and a
+  release with its public key ships; existing device tokens keep working.
+* The rotation secret in `config.json` is independent of the signing key and
+  only controls the 8-character developer keys.
+
+### Backup and restore
+
+Back up the complete state directory as root, preserving permissions:
+
+```bash
+sudo tar -C /var/lib -czf /root/eblocker-license-backup.tar.gz eblocker-license
+```
+
+Store the backup encrypted and root-only: it contains the private signing
+key, rotation secret and admin password hash. Restore with
+`sudo tar -C /var/lib -xzf ...`, then start the container with
+`sudo bash tools/license-server/setup-server.sh` (without `--init`; missing
+state is never silently regenerated).
+
+## Activation and token persistence on the device
+
+1. Open the eBlocker settings app, License page, and use the **Developer
+   Mode** card. Enter the current rotating key from the license service admin
+   page (uppercase, trimmed) and press **Activate**.
+2. The device POSTs `{key, deviceId, deviceName, appVersion}` to
+   `<developer.license.server.url>/api/v1/developer/activate` using the JVM
+   default truststore (system CA store, which includes the eBlocker APT LAN CA
+   on VM images) with TLS hostname verification. Timeouts are fixed at 5 s
+   connect / 10 s request; no key or token is logged.
+3. On success the device verifies the Ed25519 signature against its embedded
+   public key(s) and checks that the token `deviceId` matches its own
+   `DeviceRegistrationProperties.getDeviceId()`, then atomically stores the
+   activation in `/opt/eblocker-icap/developer/activation.json` (`0600`,
+   directory `0700`; survives package updates).
+4. From then on verification is offline: reboots, updates and an unreachable
+   license server do not revoke activation, and the rotating key may keep
+   changing. Invalid or mismatched stored tokens are ignored and removed with
+   the full teardown below.
+5. Stable error codes shown by the UI/API: `invalid_key`, `rate_limited`,
+   `server_unreachable`, `server_error`, `invalid_response`.
+6. **Deactivate** (confirmation required) removes the token and performs the
+   full teardown: disables SSH and stops/disables `ssh.service`/`ssh.socket`,
+   locks root, removes authorized keys, turns off all debug switches and
+   reverts debug drop-ins, and terminates open web console PTYs.
+
+### Configuration keys
+
+Both keys are in `eblocker-icapserver/src/main/resources/configuration.properties`
+and the generated [`configuration-reference.md`](configuration-reference.md):
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `developer.license.server.url` | `https://apt-eblocker.clawsucht.eu/license` | Base URL of the license service (no trailing slash) |
+| `developer.mode.state.dir` | `/opt/eblocker-icap/developer` | Directory for `activation.json` and debug state (`debug.json`) |
+
+For local/VM setups that use the LAN IP, override the URL in
+`/opt/eblocker-icap/conf/configuration.properties`:
+
+```properties
+developer.license.server.url = https://10.0.17.138/license
+```
+
+The package ships the empty state directory `/opt/eblocker-icap/developer`
+(`0700 icapd:icapd`) and `/lib/tmpfiles.d/eblocker-developer.conf`, so the
+directory is also recreated at boot after a factory reset removes it.
+
+## Developer features (only while active)
+
+All `/api/adminconsole/developer/*` routes except `status` and `activate`
+return `403` while Developer Mode is inactive, and no privileged state stays
+active after deactivation, invalid/mismatched token startup or factory reset.
+
+### Access
+
+* **Root password**: set/change via the Developer page (minimum 8 characters,
+  confirmation; password is passed to the `developer_root_password` helper on
+  stdin only and never logged). The helper runs `chpasswd` in a transient root
+  systemd unit outside the icapserver sandbox and unlocks the root account.
+* **SSH**: toggle enable/disable and show enabled/running/listening/root
+  password/key status. Enabling requires a root password or at least one
+  authorized key (HTTP `409` otherwise). The `developer_ssh` helper writes
+  `/etc/ssh/sshd_config.d/10-eblocker-developer.conf` (`PermitRootLogin yes`,
+  `PasswordAuthentication yes`, `PubkeyAuthentication yes`,
+  `AuthorizedKeysFile /etc/ssh/eblocker-developer/authorized_keys`), generates
+  missing host keys with `ssh-keygen -A` and runs
+  `systemctl enable --now ssh.service`; disabling removes the drop-in and runs
+  `systemctl disable --now ssh.service ssh.socket`.
+* **SSH keys**: table of authorized keys (type, comment, SHA256 fingerprint)
+  in `/etc/ssh/eblocker-developer/authorized_keys` (`0600`, directory `0700`),
+  validated with `ssh-keygen -l -f` and allowlisted key types
+  (`ssh-ed25519`, `ssh-rsa`, `ecdsa-sha2-nistp256/384/521`).
+* **Web console**: full-height xterm.js terminal (bundled locally, no CDN)
+  opened from the Developer page. `POST .../console/ticket` issues a one-time
+  30 s ticket bound to the admin session; the Jetty WebSocket endpoint streams
+  a fixed 100x30 PTY running `/usr/bin/login` as root (root password/PAM
+  login). One PTY per connection; idle timeout 15 minutes; closing the page or
+  disconnecting terminates the PTY. The console works independently of the SSH
+  toggle.
+
+### Logs and debug logging
+
+* **Live logs**: allowlisted sources `system`, `squid`, `coredns`, `unbound`,
+  `icapserver`, `tls-forwarder`, `quic-proxy`, `certvalidator`, `journal`;
+  line count clamped to 50-500; fixed `tail`/`journalctl -u <unit> -n <lines>
+  --no-pager -o short-iso` commands, output capped at 64 KB. The UI polls
+  every 2 s while the view is open.
+* **Debug switches** (warning: debug logs may contain URLs and hostnames):
+  * **Squid**: persisted flag (`debug.json` inside the developer state dir)
+    makes the Squid configuration emit `cache_log /var/log/squid/cache.log`
+    and `debug_options`; the helper calls `squid_reconfigure` to reload.
+  * **Unbound**: drop-in
+    `/etc/unbound/unbound.conf.d/90-eblocker-developer-debug.conf`
+    (`verbosity: 2`) plus service restart.
+  * **ICAP server**: log4j2 dynamic level in Java, no helper drop-in.
+  * **TLS forwarder**: systemd drop-in
+    `/etc/systemd/system/eblocker-tls-forwarder.service.d/90-eblocker-developer-debug.conf`
+    with `Environment=EBLOCKER_TLS_FORWARDER_VERBOSE=1` (the binary defaults
+    `-verbose` from this env var; `-verbose=false/true` overrides it) and
+    restart.
+  * **QUIC proxy**: systemd drop-in
+    `/etc/systemd/system/eblocker-quic-proxy.service.d/90-eblocker-developer-debug.conf`
+    with `Environment=EBLOCKER_QUIC_PROXY_VERBOSE=1` (adds the `-verbose`
+    flag/env default; logs request method, validated SNI, path without query
+    string and accepted connection SNI; no headers or payloads) and restart.
+  * Debug state is persisted in `/opt/eblocker-icap/developer/debug.json` and
+    re-applied at boot/activation only when a valid token exists.
+
+### Services
+
+Table of allowlisted core units (`icapserver`, `squid`, `eblocker-coredns`,
+`unbound`, `certvalidator`, `eblocker-tls-forwarder`,
+`eblocker-quic-proxy`) with state, sub-state and restart count, plus restart
+buttons with confirmation. Restarting `icapserver` is allowed; the HTTP
+response may be cut off and the UI then polls status.
+
+### Certificates
+
+Shows eBlocker CA subject, SHA-256 fingerprint, serial and validity, links to
+the existing CA download endpoints, regenerate CA (confirmation warning that
+clients must re-trust the new CA) and clear certificate cache (existing
+`clear_certificate_cache` script).
+
+### Tools
+
+* Ping (`/bin/ping -c 4 -W 2`), traceroute (`/usr/bin/traceroute -n -w 1 -m 16`)
+  and DNS queries (types `A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS` against the
+  device resolver) with strict host/argument validation, 10 s timeout and
+  64 KB output cap.
+* System status summary: uptime, load, memory, disk and interfaces/routes.
+
+## Security model and limits
+
+* **Default posture unchanged**: `openssh-server` is installed as a package
+  dependency (`eblocker-baseconfig` `Depends`) but `ssh.service`/`ssh.socket`
+  are disabled and stopped, there is no listener on port 22, root is locked
+  and no SSH host keys are baked into images. `eblocker-baseconfig.postinst`
+  stops/disables SSH after install unless an active Developer Mode drop-in is
+  present or a VM image build marker (`/run/eblocker-image-build`) is set.
+* **Online activation only**: activation requires an authenticated admin
+  console session and network reachability to the license service; there is
+  no offline key import. After activation the signed token works offline and
+  requires no further server contact.
+* **No server-side tracking**: no device registry, heartbeats, usage
+  statistics, server-side deactivation or lock state. Deactivation is local
+  and permanent for that token; re-activation requires a current key.
+* **Token**: Ed25519-signed, bound to the device id, stored `0600` in a
+  `0700` directory on the device; verification uses the embedded public key.
+  Tokens do not expire.
+* **Privileged actions**: fixed allowlisted root helper scripts with strict
+  input validation (regex/clamps, stdin for secrets, no shell interpolation),
+  invoked through the setuid-root `script_wrapper`.
+* **script_wrapper is not gated**: `script_wrapper` executes the
+  `developer_*` helpers regardless of the Java activation gate; any code
+  execution as `icapd` is already equivalent to Developer Mode access, so the
+  activation gate is an application-level control rather than a privilege
+  boundary against a compromised `icapd` process.
+* **Sandbox**: `icapserver.service` keeps `ProtectSystem=strict`,
+  `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=false` (required for
+  the setuid `script_wrapper`), the minimal capability set without
+  `CAP_SYS_ADMIN`, and explicit `ReadWritePaths`. Developer Mode adds only
+  `/etc/ssh`, `/etc/unbound` and `/etc/systemd/system` to `ReadWritePaths`;
+  `/etc` and `/etc/shadow` stay read-only. `chpasswd`/`passwd` need write
+  access to `/etc` (`/etc/.pwd.lock`, temporary `/etc/shadow+` rename and
+  `/etc/shadow-` backup), so `developer_root_password` and
+  `developer_root_lock` run those tools in transient `systemd-run` units
+  outside the sandbox (the password is passed via a root-only file on stdin,
+  never argv/logs).
+* **OS-level note**: Developer Mode is an application-level access gate plus
+  default OS lockdown (disabled SSH, locked root, no host keys). It is not a
+  protection against someone with physical console access, existing root
+  access on the device, or the ability to modify the OS/image; do not treat
+  the editable local token check as tamper-proof against local root.
+* **Web console**: admin JWT auth plus short-lived one-time ticket, one PTY
+  per connection, login handled by `/bin/login`/PAM.
+* **Admin page**: no default password, bcrypt hash, secure session cookie,
+  login rate limit, no external assets, no directory listing; container not
+  exposed directly, runs read-only with all capabilities dropped and
+  no-new-privileges; state/key files `0600`/directory `0700`; host firewall
+  allows `18091` only from ShieldPM and is applied fail-closed before container
+  start and persisted across reboots via `eblocker-license-firewall.service`.
+* **Not provided**: raw configuration editors (ICAP/Squid/Unbound/Corefile/
+  filter rules), beta update channel, mobile app/Pi-specific changes,
+  arbitrary command execution API, packet capture.
+* **Revocation limit**: a device that already has a valid token stays active
+  until locally deactivated or factory-reset; rotating the developer key
+  only affects new activations. Lost signing keys only affect new tokens.
+
+## Packaging, VM images, factory reset
+
+* `eblocker-baseconfig/src/deb/control/control` adds `openssh-server` to
+  `Depends`, so regular APT updates install the already published OpenSSH
+  `1:10.7p2-1+deb12u0.eblocker1` packages. The service stays disabled by
+  default as described above.
+* `tools/vm/build-vm-image.sh` no longer purges `openssh-server`/
+  `openssh-sftp-server`. Finalization stops/disables `ssh.service` and
+  `ssh.socket`, asserts no listener on port 22, removes `/etc/ssh/ssh_host_*`
+  (generated per device on first enable), cloud-init/developer sshd drop-ins,
+  `/root/.ssh`, the build user, and locks root (`passwd -l root`,
+  `usermod -L root`). Offline disk checks assert the package is installed,
+  no SSH enable symlinks/host keys/developer artifacts exist, and root is
+  locked. A build-only marker `/run/eblocker-image-build` keeps the build SSH
+  connection alive while packages are installed.
+* `eblocker-icapserver/src/main/package/scripts/factory_reset` removes
+  `/opt/eblocker-icap/developer/` (token, `debug.json`, state), stops and
+  disables `ssh.service`/`ssh.socket`, removes
+  `/etc/ssh/sshd_config.d/10-eblocker-developer.conf` and
+  `/etc/ssh/eblocker-developer/`, removes the Unbound/TLS-forwarder/QUIC-proxy
+  debug drop-ins and empty drop-in directories, and runs
+  `systemctl daemon-reload`. Those paths are in the icapserver sandbox's
+  `ReadWritePaths`. A UI-triggered factory reset runs inside the
+  `icapserver.service` sandbox (`ProtectSystem=strict`, `ProtectHome=true`),
+  where `passwd -l root` cannot write `/etc` and `/root` is hidden. The reset
+  therefore delegates root locking and legacy `/root/.ssh/authorized_keys`
+  removal to `developer_root_lock`, which runs `passwd -l root` and
+  `rm -f /root/.ssh/authorized_keys` in transient `systemd-run --wait` root
+  units outside the sandbox, with a direct fallback in systemd-less contexts
+  such as the VM image finalization/RPi chroot. Failures abort the reset and
+  are logged to the console instead of being ignored. Device SSH host keys
+  are kept (they are device-specific and regenerated if missing); Squid debug
+  state is cleared with the developer state directory and the factory-reset
+  placeholder Squid configuration.
+* `tools/rpi/build-rpi-image.sh` likewise includes the OpenSSH 10.7p2 backport
+  packages in the local build repository in both modes, keeps
+  `openssh-server` installed in the default image but disables
+  `ssh.service`/`ssh.socket` (unmasked so Developer Mode can enable them),
+  removes baked host keys/root authorized keys, locks root and verifies this
+  state offline; root-SSH mode (`EBLOCKER_RPI_ROOT_PASSWORD`) remains an
+  explicit opt-in that enables root password login and first-boot host keys.
+
+## Verification commands
+
+```bash
+python3 tools/generate-config-reference.py --check
+bash tests/ci/test-developer-scripts.sh
+bash tests/ci/test-security-hardening.sh
+(cd tools/license-server && go test ./...)
+(cd eblocker-tls-forwarder && go test ./...)
+(cd eblocker-quic-proxy && go test ./...)
+bash tests/ci/test-release-assets.sh
+git diff --check
+```
+
+On the device (after activation/tools are implemented and packages installed):
+
+```bash
+# default locked-down state
+dpkg-query -W -f='${Status} ${Version}\n' openssh-server
+systemctl is-enabled ssh.service ssh.socket || true
+systemctl is-active ssh.service ssh.socket || true
+ss -ltn | grep -E '[:.]22[[:space:]]' || echo "no ssh listener"
+passwd -S root
+test ! -e /etc/ssh/sshd_config.d/10-eblocker-developer.conf && echo "no developer ssh drop-in"
+test ! -e /opt/eblocker-icap/developer/activation.json && echo "not activated"
+
+# license service health / admin (APT host or via ShieldPM)
+curl -fsS http://10.0.17.83:18091/license/healthz
+docker inspect --format '{{.State.Health.Status}}' eblocker-license-server
+systemctl is-enabled eblocker-license-firewall.service
+systemctl is-active eblocker-license-firewall.service
+sudo iptables -S DOCKER-USER | grep 18091
+# manual firewall re-apply:
+sudo systemctl restart eblocker-license-firewall.service
+```

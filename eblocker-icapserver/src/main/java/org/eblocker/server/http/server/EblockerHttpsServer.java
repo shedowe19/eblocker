@@ -41,6 +41,8 @@ import org.eblocker.server.http.controller.ControlBarController;
 import org.eblocker.server.http.controller.CustomDomainFilterConfigController;
 import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
+import org.eblocker.server.http.controller.DeveloperConsoleController;
+import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -81,6 +83,7 @@ import org.eblocker.server.http.controller.UserAgentController;
 import org.eblocker.server.http.controller.UserController;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
+import org.eblocker.server.http.service.DeveloperConsoleService;
 import org.eblocker.server.http.web.exception.ServiceNotAvailableServiceException;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
 import org.eblocker.server.http.security.SecurityProcessor;
@@ -96,6 +99,11 @@ import javax.net.ssl.SSLContext;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -138,6 +146,8 @@ public class EblockerHttpsServer implements Preprocessor {
     private final AnonymousController anonymousController;
     private final DomainWhiteListController domainWhiteListController;
     private final DeviceRegistrationController deviceRegistrationController;
+    private final DeveloperController developerController;
+    private final DeveloperConsoleController developerConsoleController;
     private final FactoryResetController factoryResetController;
     private final UpdateController updateController;
     private final SSLController sslController;
@@ -183,6 +193,19 @@ public class EblockerHttpsServer implements Preprocessor {
     private final FatalErrorHandler fatalErrorHandler;
     private final Set<LifeCycle> watchedLifeCycles = Collections.newSetFromMap(new IdentityHashMap<>());
 
+    /*
+     * Rebinding happens shortly after a certificate/CA change so the current
+     * HTTP response can be written before the HTTPS connector is closed.
+     */
+    static final long SSL_CONTEXT_UPDATE_DELAY_MS = 750;
+    private final ScheduledExecutorService sslContextUpdateExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "eblocker-https-ssl-context-update");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final Object sslContextLock = new Object();
+    private ScheduledFuture<?> pendingSslContextUpdate;
+
     private WebServer.BoundConnector httpChannel;
     private WebServer.BoundConnector httpsChannel;
     private volatile boolean stopping = false;
@@ -212,6 +235,9 @@ public class EblockerHttpsServer implements Preprocessor {
                                SplashController splashController,
                                DeviceController deviceController,
                                DeviceRegistrationController deviceRegistrationController,
+                               DeveloperController developerController,
+                               DeveloperConsoleController developerConsoleController,
+                               DeveloperConsoleService developerConsoleService,
                                DnsController dnsController,
                                DomainWhiteListController domainWhiteListController,
                                EventController eventController,
@@ -273,6 +299,9 @@ public class EblockerHttpsServer implements Preprocessor {
                 splashController,
                 deviceController,
                 deviceRegistrationController,
+                developerController,
+                developerConsoleController,
+                developerConsoleService,
                 dnsController,
                 domainWhiteListController,
                 eventController,
@@ -342,6 +371,9 @@ public class EblockerHttpsServer implements Preprocessor {
                                SplashController splashController,
                                DeviceController deviceController,
                                DeviceRegistrationController deviceRegistrationController,
+                               DeveloperController developerController,
+                               DeveloperConsoleController developerConsoleController,
+                               DeveloperConsoleService developerConsoleService,
                                DnsController dnsController,
                                DomainWhiteListController domainWhiteListController,
                                EventController eventController,
@@ -403,6 +435,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 .setExecutorThreadCount(2 * Runtime.getRuntime().availableProcessors())
                 .setMaxContentSize(maxContentSize)
                 .noCompression()
+                .setDeveloperConsoleService(developerConsoleService)
                 .mapException(ServiceNotAvailableException.class, ServiceNotAvailableServiceException.class);
 
         this.httpPort = httpPort;
@@ -423,6 +456,8 @@ public class EblockerHttpsServer implements Preprocessor {
         this.anonymousController = anonymousController;
         this.domainWhiteListController = domainWhiteListController;
         this.deviceRegistrationController = deviceRegistrationController;
+        this.developerController = developerController;
+        this.developerConsoleController = developerConsoleController;
         this.factoryResetController = factoryResetController;
         this.updateController = updateController;
         this.sslController = sslController;
@@ -483,11 +518,12 @@ public class EblockerHttpsServer implements Preprocessor {
         sslContextHandler.addContextChangeListener(new SSLContextHandler.SslContextChangeListener() {
             @Override
             public void onEnable() {
-                updateSSLContext();
+                scheduleSSLContextUpdate();
             }
 
             @Override
             public void onDisable() {
+                cancelPendingSSLContextUpdate();
                 unbindHttpsChannel();
             }
         });
@@ -513,8 +549,37 @@ public class EblockerHttpsServer implements Preprocessor {
     @SubSystemShutdown
     public void stop() {
         stopping = true;
+        cancelPendingSSLContextUpdate();
+        sslContextUpdateExecutor.shutdownNow();
         server.shutdown();
         STATUS.info("HTTP server stopped");
+    }
+
+    private synchronized void scheduleSSLContextUpdate() {
+        if (stopping) {
+            return;
+        }
+        cancelPendingSSLContextUpdate();
+        try {
+            pendingSslContextUpdate = sslContextUpdateExecutor.schedule(() -> {
+                synchronized (EblockerHttpsServer.this) {
+                    pendingSslContextUpdate = null;
+                    if (stopping) {
+                        return;
+                    }
+                }
+                updateSSLContext();
+            }, SSL_CONTEXT_UPDATE_DELAY_MS, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            log.debug("HTTPS server stopping, ignoring SSL context update");
+        }
+    }
+
+    private synchronized void cancelPendingSSLContextUpdate() {
+        if (pendingSslContextUpdate != null) {
+            pendingSslContextUpdate.cancel(false);
+            pendingSslContextUpdate = null;
+        }
     }
 
     /**
@@ -522,13 +587,22 @@ public class EblockerHttpsServer implements Preprocessor {
      * This will generate a new SSL certificate for the HTTPS server and use this from now on.
      */
     private void updateSSLContext() {
-        SSLContext newSSLContext = sslContextHandler.getSSLContext();
-        if (newSSLContext != null) {
+        synchronized (sslContextLock) {
+            if (stopping) {
+                return;
+            }
+            SSLContext newSSLContext = sslContextHandler.getSSLContext();
+            if (newSSLContext == null) {
+                return;
+            }
             log.info("Refreshing SSLContext of HTTPS server...and rebinding.");
             server.setSSLContext(newSSLContext);
             boolean httpsUpdate = httpsChannel != null;
             if (httpsUpdate) {
                 unbindHttpsChannel();
+            }
+            if (stopping) {
+                return;
             }
             log.info("Binding on https port {}", httpsPort);
             try {
@@ -548,18 +622,20 @@ public class EblockerHttpsServer implements Preprocessor {
     }
 
     private void unbindHttpsChannel() {
-        WebServer.BoundConnector channel = this.httpsChannel;
-        if (channel != null) {
-            log.info("Unbinding open HTTPS port");
-            expectedUnbindingChannel = channel;
-            try {
-                channel.close();
-            } finally {
-                if (expectedUnbindingChannel == channel) {
-                    expectedUnbindingChannel = null;
-                }
-                if (httpsChannel == channel) {
-                    httpsChannel = null;
+        synchronized (sslContextLock) {
+            WebServer.BoundConnector channel = this.httpsChannel;
+            if (channel != null) {
+                log.info("Unbinding open HTTPS port");
+                expectedUnbindingChannel = channel;
+                try {
+                    channel.close();
+                } finally {
+                    if (expectedUnbindingChannel == channel) {
+                        expectedUnbindingChannel = null;
+                    }
+                    if (httpsChannel == channel) {
+                        httpsChannel = null;
+                    }
                 }
             }
         }
@@ -1037,6 +1113,95 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/registration", deviceRegistrationController)
                 .action("resetRegistration", HttpMethod.DELETE)
                 .name("adminconsole.registration.reset.route");
+
+        // ** New Adminconsole: developer mode
+        server
+                .uri("/api/adminconsole/developer/status", developerController)
+                .action("status", HttpMethod.GET)
+                .name("adminconsole.developer.status.route");
+        server
+                .uri("/api/adminconsole/developer/activate", developerController)
+                .action("activate", HttpMethod.POST)
+                .name("adminconsole.developer.activate.route");
+        server
+                .uri("/api/adminconsole/developer/deactivate", developerController)
+                .action("deactivate", HttpMethod.POST)
+                .name("adminconsole.developer.deactivate.route");
+        server
+                .uri("/api/adminconsole/developer/root-password", developerController)
+                .action("setRootPassword", HttpMethod.POST)
+                .name("adminconsole.developer.rootPassword.route");
+        server
+                .uri("/api/adminconsole/developer/ssh", developerController)
+                .action("getSshState", HttpMethod.GET)
+                .name("adminconsole.developer.ssh.get.route");
+        server
+                .uri("/api/adminconsole/developer/ssh", developerController)
+                .action("setSshState", HttpMethod.PUT)
+                .name("adminconsole.developer.ssh.set.route");
+        server
+                .uri("/api/adminconsole/developer/ssh-keys", developerController)
+                .action("getSshKeys", HttpMethod.GET)
+                .name("adminconsole.developer.sshKeys.get.route");
+        server
+                .uri("/api/adminconsole/developer/ssh-keys", developerController)
+                .action("setSshKeys", HttpMethod.PUT)
+                .name("adminconsole.developer.sshKeys.set.route");
+        server
+                .uri("/api/adminconsole/developer/logs", developerController)
+                .action("getLogs", HttpMethod.GET)
+                .name("adminconsole.developer.logs.route");
+        server
+                .uri("/api/adminconsole/developer/debug-logging", developerController)
+                .action("getDebugLogging", HttpMethod.GET)
+                .name("adminconsole.developer.debug.get.route");
+        server
+                .uri("/api/adminconsole/developer/debug-logging", developerController)
+                .action("setDebugLogging", HttpMethod.PUT)
+                .name("adminconsole.developer.debug.set.route");
+        server
+                .uri("/api/adminconsole/developer/services", developerController)
+                .action("getServices", HttpMethod.GET)
+                .name("adminconsole.developer.services.route");
+        server
+                .uri("/api/adminconsole/developer/services/{unit}/restart", developerController)
+                .action("restartService", HttpMethod.POST)
+                .name("adminconsole.developer.serviceRestart.route");
+        server
+                .uri("/api/adminconsole/developer/certificates", developerController)
+                .action("getCertificates", HttpMethod.GET)
+                .name("adminconsole.developer.certificates.route");
+        server
+                .uri("/api/adminconsole/developer/certificates/ca", developerController)
+                .action("regenerateCa", HttpMethod.POST)
+                .name("adminconsole.developer.certificates.ca.route");
+        server
+                .uri("/api/adminconsole/developer/certificates/cache/clear", developerController)
+                .action("clearCertificateCache", HttpMethod.POST)
+                .name("adminconsole.developer.certificates.cacheClear.route");
+        server
+                .uri("/api/adminconsole/developer/tools/ping", developerController)
+                .action("ping", HttpMethod.POST)
+                .name("adminconsole.developer.tools.ping.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/tools/traceroute", developerController)
+                .action("traceroute", HttpMethod.POST)
+                .name("adminconsole.developer.tools.traceroute.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/tools/dns", developerController)
+                .action("dnsQuery", HttpMethod.POST)
+                .name("adminconsole.developer.tools.dns.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/system", developerController)
+                .action("getSystemInfo", HttpMethod.GET)
+                .name("adminconsole.developer.system.route");
+        server
+                .uri("/api/adminconsole/developer/console/ticket", developerConsoleController)
+                .action("issueTicket", HttpMethod.POST)
+                .name("adminconsole.developer.console.ticket.route");
 
         // ** New Adminconsole: upsell info
         server

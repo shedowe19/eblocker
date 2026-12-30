@@ -50,6 +50,7 @@ LOG_LABELS = {
     "c-network-tools": "C DHCP option parser",
     "go-eblocker-tls-forwarder": "Go eblocker-tls-forwarder",
     "go-eblocker-quic-proxy": "Go eblocker-quic-proxy",
+    "go-eblocker-license-server": "Go eblocker-license-server",
     "go-eblocker-coredns": "Go eblocker-coredns",
     "mvn-verify": "Maven verify",
 }

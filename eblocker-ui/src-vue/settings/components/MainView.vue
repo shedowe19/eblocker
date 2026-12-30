@@ -22,7 +22,7 @@ import { getNavbarStates, type StateDef } from '../states';
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
 
-const sections = computed(() => getNavbarStates());
+const sections = computed(() => getNavbarStates(ctx.router.dynamic.developerModeActive === true));
 const activeName = computed(() => ctx.router.activeStateName.value);
 const setupRequired = ref(false);
 const postRegistrationInfo = ref<Record<string, any> | undefined>(undefined);

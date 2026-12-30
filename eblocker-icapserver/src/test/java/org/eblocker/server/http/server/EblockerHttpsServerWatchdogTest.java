@@ -24,6 +24,7 @@ import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
 import org.eblocker.server.http.security.SecurityProcessor;
+import org.eblocker.server.http.service.DeveloperConsoleService;
 import org.eblocker.server.http.web.WebServer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -86,18 +87,51 @@ class EblockerHttpsServerWatchdogTest {
             server.run();
 
             listenerCaptor.getValue().onEnable();
-            assertNotNull(getChannel(server, "httpsChannel"));
+            assertNull(getChannel(server, "httpsChannel"),
+                    "HTTPS rebind must be deferred so the current response can be written");
+            assertNotNull(waitForChannel(server, "httpsChannel"));
 
             listenerCaptor.getValue().onDisable();
             assertNull(getChannel(server, "httpsChannel"));
 
             listenerCaptor.getValue().onEnable();
-            assertNotNull(getChannel(server, "httpsChannel"));
+            assertNull(getChannel(server, "httpsChannel"));
+            assertNotNull(waitForChannel(server, "httpsChannel"));
         } finally {
             server.stop();
         }
 
         Mockito.verifyNoInteractions(fatalErrorHandler);
+    }
+
+    @Test
+    void stopCancelsPendingDeferredHttpsRebind() throws Throwable {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        SSLContextHandler sslContextHandler = Mockito.mock(SSLContextHandler.class);
+        EblockerHttpsServer server = createServer(fatalErrorHandler, sslContextHandler);
+        ArgumentCaptor<SSLContextHandler.SslContextChangeListener> listenerCaptor =
+                ArgumentCaptor.forClass(SSLContextHandler.SslContextChangeListener.class);
+        Mockito.verify(sslContextHandler).addContextChangeListener(listenerCaptor.capture());
+        Mockito.when(sslContextHandler.getSSLContext()).thenReturn(serverSslContext());
+
+        server.run();
+        listenerCaptor.getValue().onEnable();
+        server.stop();
+        Thread.sleep(EblockerHttpsServer.SSL_CONTEXT_UPDATE_DELAY_MS + 200);
+
+        assertNull(getChannel(server, "httpsChannel"));
+        Mockito.verify(sslContextHandler, Mockito.never()).getSSLContext();
+        Mockito.verifyNoInteractions(fatalErrorHandler);
+    }
+
+    private WebServer.BoundConnector waitForChannel(EblockerHttpsServer server, String fieldName) throws Exception {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+        WebServer.BoundConnector channel = getChannel(server, fieldName);
+        while (channel == null && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+            channel = getChannel(server, fieldName);
+        }
+        return channel;
     }
 
     private EblockerHttpsServer createServer(FatalErrorHandler fatalErrorHandler,
@@ -122,6 +156,9 @@ class EblockerHttpsServerWatchdogTest {
                 Mockito.mock(SplashController.class),
                 Mockito.mock(DeviceController.class),
                 Mockito.mock(DeviceRegistrationController.class),
+                Mockito.mock(DeveloperController.class),
+                Mockito.mock(DeveloperConsoleController.class),
+                Mockito.mock(DeveloperConsoleService.class),
                 Mockito.mock(DnsController.class),
                 Mockito.mock(DomainWhiteListController.class),
                 Mockito.mock(EventController.class),

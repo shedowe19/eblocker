@@ -158,12 +158,44 @@ image 4.6.4, latest RPi image 4.6.8); see
 under `/var/lib/eblocker-vm/evidence/4.6.9/` and
 `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
+## Developer Mode and license service
+
+Developer Mode unlocks root access, SSH, a browser web console, debug/live
+logs, service restarts, certificate management and network/system tools from
+the admin UI after an online activation with a rotating developer key. The
+key is shown by the small Go license service in
+[`tools/license-server/`](tools/license-server/README.md) (container
+`eblocker-license-server`, host port `10.0.17.83:18091`, proxied by ShieldPM
+under `/license/`, admin page at `https://10.0.17.138/license/admin` or
+`https://apt-eblocker.clawsucht.eu/license/admin`). The standard local
+`FAMLFT` license remains unchanged and independent; the service keeps no
+device registry, statistics or heartbeat/deactivation state.
+
+The default security posture stays locked down: `openssh-server` is installed
+through the `eblocker-baseconfig` dependency but `ssh.service`/`ssh.socket`
+are disabled with no listener on port 22, root is locked and VM images ship
+without SSH host keys. Activation stores an Ed25519-signed, device-bound token
+(`/opt/eblocker-icap/developer/activation.json`, `0600`); after activation it
+works offline across reboots and package updates. Deactivation and factory
+reset remove the token, disable SSH, lock root, clear authorized keys and
+remove all debug drop-ins.
+
+Configuration keys `developer.license.server.url` and
+`developer.mode.state.dir` are documented in
+[`docs/configuration-reference.md`](docs/configuration-reference.md); full
+setup, admin page, activation, tools, security model, backup/key custody,
+reverse proxy, firewall, verification and factory-reset documentation is in
+[`docs/DEVELOPER_MODE.md`](docs/DEVELOPER_MODE.md). See also
+[`docs/APT_SERVER.md`](docs/APT_SERVER.md) and
+[`workflows/proxmox/README.md`](workflows/proxmox/README.md) for the server
+and ShieldPM deployment.
+
 ## Documentation
 
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components, ports, request flows, data stores.
 * [docs/DATA_FLOW.md](docs/DATA_FLOW.md) — external services, privacy/egress inventory, stored data.
 * [docs/RUNBOOK.md](docs/RUNBOOK.md) — services, logs, backup/restore, updates, troubleshooting.
-* [docs/configuration-reference.md](docs/configuration-reference.md) — all 417 settings from `configuration.properties` (credential-like values redacted; static keystore passwords removed).
+* [docs/configuration-reference.md](docs/configuration-reference.md) — all 426 keys from `configuration.properties` (credential-like values redacted; static keystore passwords removed).
 * [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) — overview of the 26 repositories in the eblocker organization.
 * [docs/GLOSSARY.md](docs/GLOSSARY.md) — English/German domain glossary with code identifiers.
 * [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) — fixed and remaining security risk items.

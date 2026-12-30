@@ -85,6 +85,10 @@
             <artifactId>jetty-util</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.eclipse.jetty.websocket</groupId>
+            <artifactId>jetty-websocket-jetty-server</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.strategicgains</groupId>
             <artifactId>Syntaxe</artifactId>
         </dependency>
@@ -95,6 +99,10 @@
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>
             <artifactId>log4j-slf4j2-impl</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.logging.log4j</groupId>
+            <artifactId>log4j-core</artifactId>
         </dependency>
         <dependency>
             <groupId>commons-io</groupId>
@@ -438,6 +446,22 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>copy-resources-tmpfiles</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/package/tmpfiles</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>src/main/package/tmpfiles</directory>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>filter-build-config</id>
                         <phase>package</phase>
                         <goals>
@@ -554,6 +578,17 @@
                                     </mapper>
                                 </data>
                                 <data>
+                                    <src>${project.build.directory}/package/tmpfiles/eblocker-developer.conf</src>
+                                    <type>file</type>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <prefix>/lib/tmpfiles.d</prefix>
+                                        <filemode>644</filemode>
+                                        <user>root</user>
+                                        <group>root</group>
+                                    </mapper>
+                                </data>
+                                <data>
                                     <type>template</type>
                                     <mapper>
                                         <type>perm</type>
@@ -621,6 +656,19 @@
                                     <paths>
                                         <path>/opt/eblocker-icap/keys/mobile</path>
                                         <path>/opt/eblocker-icap/keys/mobile/clients</path>
+                                    </paths>
+                                </data>
+                                <data>
+                                    <!-- Developer Mode state (activation.json, debug.json); tmpfiles recreates it at boot -->
+                                    <type>template</type>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <user>icapd</user>
+                                        <group>icapd</group>
+                                        <dirmode>700</dirmode>
+                                    </mapper>
+                                    <paths>
+                                        <path>/opt/eblocker-icap/developer</path>
                                     </paths>
                                 </data>
                                 <data>

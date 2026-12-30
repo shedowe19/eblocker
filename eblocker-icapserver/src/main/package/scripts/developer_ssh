@@ -1,0 +1,78 @@
+#!/bin/bash
+# Enables, disables or reports developer SSH access.
+set -u
+export LC_ALL=C
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: developer_ssh status|enable|disable" >&2
+    exit 2
+fi
+
+case "$1" in
+    status|enable|disable) ;;
+    *)
+        echo "invalid action" >&2
+        exit 2
+        ;;
+esac
+
+CONF=/etc/ssh/sshd_config.d/10-eblocker-developer.conf
+
+write_conf() {
+    local dir=/etc/ssh/sshd_config.d
+    local tmp
+    mkdir -p "$dir" || return 1
+    chmod 0755 /etc/ssh "$dir" 2>/dev/null || true
+    tmp=$(mktemp "$dir/.10-eblocker-developer.XXXXXX") || return 1
+    if ! printf '%s\n' 'PermitRootLogin yes' 'PasswordAuthentication yes' 'PubkeyAuthentication yes' \
+        'AuthorizedKeysFile /etc/ssh/eblocker-developer/authorized_keys' > "$tmp"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
+    if ! mv -f "$tmp" "$CONF"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    return 0
+}
+
+case "$1" in
+    status)
+        enabled=0
+        running=0
+        listening=0
+        root_password_set=0
+        if [ -f "$CONF" ] && systemctl is-enabled --quiet ssh.service 2>/dev/null; then
+            enabled=1
+        fi
+        if systemctl is-active --quiet ssh.service 2>/dev/null; then
+            running=1
+        fi
+        if command -v ss >/dev/null 2>&1 && ss -H -ltn 2>/dev/null | grep -Eq '[:.]22[[:space:]]'; then
+            listening=1
+        fi
+        if [ -r /etc/shadow ]; then
+            while IFS=: read -r user hash _rest; do
+                if [ "$user" = "root" ]; then
+                    if [ -n "$hash" ] && [[ "$hash" != \!* ]] && [[ "$hash" != \* ]]; then
+                        root_password_set=1
+                    fi
+                    break
+                fi
+            done < /etc/shadow
+        fi
+        printf 'enabled=%s\nrunning=%s\nlistening=%s\nrootPasswordSet=%s\n' \
+            "$enabled" "$running" "$listening" "$root_password_set"
+        exit 0
+        ;;
+    enable)
+        write_conf || { echo "could not write ssh configuration" >&2; exit 1; }
+        ssh-keygen -A >/dev/null 2>&1 || { echo "ssh-keygen failed" >&2; exit 1; }
+        exec systemctl enable --now ssh.service
+        ;;
+    disable)
+        rm -f "$CONF" || { echo "could not remove ssh configuration" >&2; exit 1; }
+        exec systemctl disable --now ssh.service ssh.socket
+        ;;
+esac

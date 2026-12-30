@@ -375,8 +375,12 @@ fi
 exit 0
 POLICY
 chmod 0755 /usr/sbin/policy-rc.d
+# Keep the build SSH connection alive while eblocker-baseconfig.postinst runs:
+# it disables openssh-server by default unless this build marker is present.
+touch /run/eblocker-image-build
 apt-get update -qq
 apt-get install -y ${PACKAGES[*]}
+rm -f /run/eblocker-image-build
 rm -f /usr/sbin/policy-rc.d
 systemctl daemon-reload
 systemctl start squid
@@ -691,10 +695,32 @@ chmod 0644 /etc/default/unbound
 systemctl disable --now unbound-resolvconf.service >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/unbound.service.wants/unbound-resolvconf.service
 
-# Remove SSH server/host keys/build user and lock root.
-systemctl disable --now ssh >/dev/null 2>&1 || true
-apt-get purge -y openssh-server openssh-sftp-server >/dev/null 2>&1 || true
-rm -rf /etc/ssh /root/.ssh /home/eblocker
+# Keep openssh-server/openssh-sftp-server installed (Developer Mode enables
+# SSH on demand) but disabled: no listener on port 22, no active sshd, no
+# per-device host keys (generated on the device by developer_ssh enable), no
+# cloud-init/developer sshd drop-in, no authorized keys, build user removed and
+# root locked.
+if ! command -v ss >/dev/null 2>&1; then
+    echo "ERROR: ss is not available; cannot verify that no SSH listener remains on port 22" >&2
+    exit 1
+fi
+systemctl disable --now ssh.service ssh.socket >/dev/null 2>&1 || true
+systemctl stop ssh.service ssh.socket >/dev/null 2>&1 || true
+pkill -x sshd >/dev/null 2>&1 || true
+for _ in $(seq 1 10); do
+    if ! ss -lnt 2>/dev/null | grep -Eq '[:.]22[[:space:]]'; then
+        break
+    fi
+    sleep 1
+done
+if ss -lnt 2>/dev/null | grep -Eq '[:.]22[[:space:]]'; then
+    echo "ERROR: SSH listener still active on port 22" >&2
+    exit 1
+fi
+rm -f /etc/ssh/ssh_host_*
+rm -f /etc/ssh/sshd_config.d/50-cloud-init.conf
+rm -f /etc/ssh/sshd_config.d/10-eblocker-developer.conf
+rm -rf /root/.ssh /home/eblocker
 loginctl terminate-user eblocker >/dev/null 2>&1 || true
 pkill -u eblocker >/dev/null 2>&1 || true
 sleep 1
@@ -811,6 +837,45 @@ fi
 if [[ "$(stat -c %s "$OFFLINE_MNT/etc/machine-id")" -ne 0 ]]; then
     die "/etc/machine-id is not empty in finalized disk"
 fi
+# OpenSSH is installed but disabled in the shipped image: no enabled service
+# links, no per-device host keys, no developer/cloud-init SSH configuration,
+# no Developer Mode state and root locked in /etc/shadow.
+awk 'BEGIN { RS=""; FS="\n" }
+    {
+        pkg = 0; installed = 0
+        for (i = 1; i <= NF; i++) {
+            if ($i == "Package: openssh-server") pkg = 1
+            if ($i == "Status: install ok installed") installed = 1
+        }
+        if (pkg && installed) found = 1
+    }
+    END { exit(found ? 0 : 1) }' "$OFFLINE_MNT/var/lib/dpkg/status" \
+    || die "openssh-server is not installed in finalized disk"
+for ssh_link in \
+    etc/systemd/system/multi-user.target.wants/ssh.service \
+    etc/systemd/system/sockets.target.wants/ssh.socket; do
+    if [[ -L "$OFFLINE_MNT/$ssh_link" ]]; then
+        die "SSH unit is enabled in finalized disk: /$ssh_link"
+    fi
+done
+if find "$OFFLINE_MNT/etc/ssh" -maxdepth 1 -name 'ssh_host_*' -print -quit 2>/dev/null | grep -q .; then
+    die "SSH host keys found in finalized disk"
+fi
+for ssh_artifact in \
+    etc/ssh/sshd_config.d/10-eblocker-developer.conf \
+    etc/ssh/sshd_config.d/50-cloud-init.conf \
+    etc/ssh/eblocker-developer \
+    opt/eblocker-icap/developer \
+    root/.ssh; do
+    if [[ -e "$OFFLINE_MNT/$ssh_artifact" ]]; then
+        die "unexpected SSH/developer artifact in finalized disk: /$ssh_artifact"
+    fi
+done
+root_shadow_hash="$(awk -F: '$1 == "root" { print $2; exit }' "$OFFLINE_MNT/etc/shadow")"
+case "$root_shadow_hash" in
+    '!'*|'*'*) ;;
+    *) die "root account is not locked in finalized disk" ;;
+esac
 for list_path in opt/eblocker-icap/conf/easylist/easylist.txt \
                  opt/eblocker-lists/lists/parentalcontrol-filter.json \
                  opt/eblocker-lists/lists/malware-urls.json \

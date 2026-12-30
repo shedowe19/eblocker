@@ -342,7 +342,13 @@ data. There is no undo.
   DHCP server config/leases, Squid ACL files, `/etc/squid/openvpn/*`,
   `/var/lib/ssl_db`, certvalidator CRL/OCSP caches, domain filter cache,
   `stats.db*`, customer-created filter lists, and OpenVPN CA/server files
-  under `/etc/openvpn/`.
+  under `/etc/openvpn/`. It also removes `/opt/eblocker-icap/developer/`,
+  disables/stops `ssh.service`/`ssh.socket`, removes the Developer Mode SSH
+  drop-in and `/etc/ssh/eblocker-developer/`, removes the Unbound/TLS-
+  forwarder/QUIC-proxy developer debug drop-ins, and locks root and removes
+  `/root/.ssh/authorized_keys` through `developer_root_lock` (transient
+  systemd units outside the icapserver sandbox, direct fallback in image
+  build chroots).
 * After reset, services start in the default automatic (plug-and-play)
   network mode; the device is unregistered and the admin password is gone.
 
@@ -827,6 +833,20 @@ Corefile is byte-identical to the previous configuration.
   for `start-up complete` or `Starting eBlocker Core failed`.
 * Appliance clock: `timedatectl`; timezone is set via `set_timezone` script.
 * Disk full: `df -h`, check `/var/log`, `/var/lib/redis`, `/opt/eblocker-icap/tmp`.
+* **License service firewall (APT host `10.0.17.83`, not the appliance):**
+  `tools/license-server/setup-server.sh` enforces the `DOCKER-USER` rule for
+  TCP `18091` (allow ShieldPM `10.0.17.138`, drop other sources) fail-closed
+  before starting `eblocker-license-server`, and persists it across reboots
+  through `eblocker-license-firewall.service` (runs
+  `/usr/local/lib/eblocker-license/firewall.sh` after `docker.service`).
+  Verify with `systemctl is-enabled eblocker-license-firewall.service`,
+  `systemctl is-active eblocker-license-firewall.service`,
+  `sudo iptables -S DOCKER-USER | grep 18091`, and
+  `docker inspect --format '{{.State.Health.Status}}' eblocker-license-server`.
+  Manual re-apply: `sudo systemctl restart eblocker-license-firewall.service`
+  (or run `/usr/local/lib/eblocker-license/firewall.sh` as root); re-run
+  `sudo bash tools/license-server/setup-server.sh` (without `--init`) to
+  reinstall units/container and verify end to end.
 
 ## 9. Security-sensitive files and permissions
 

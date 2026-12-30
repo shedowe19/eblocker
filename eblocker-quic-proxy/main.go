@@ -7,9 +7,24 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
+
+func envFlagEnabled(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func registerVerboseFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("verbose", envFlagEnabled("EBLOCKER_QUIC_PROXY_VERBOSE"),
+		"log each proxied request and accepted connection (default from EBLOCKER_QUIC_PROXY_VERBOSE=1)")
+}
 
 func main() {
 	cfg := DefaultConfig()
@@ -27,11 +42,13 @@ func main() {
 	flag.DurationVar(&cfg.TunnelIdleTimeout, "tunnel-idle-timeout", cfg.TunnelIdleTimeout, "idle timeout for WebSocket and WebTransport tunnels")
 	flag.Int64Var(&cfg.MaxTunnelStreams, "max-tunnel-streams", cfg.MaxTunnelStreams, "maximum concurrent relayed WebTransport streams per tunnel")
 	flag.IntVar(&cfg.MaxTunnelDatagramSize, "max-tunnel-datagram-size", cfg.MaxTunnelDatagramSize, "maximum relayed WebTransport datagram payload size in bytes")
+	verbose := registerVerboseFlag(flag.CommandLine)
 	flag.Parse()
 	if flag.NArg() != 0 {
 		fmt.Fprintf(os.Stderr, "unexpected arguments: %v\n", flag.Args())
 		os.Exit(2)
 	}
+	cfg.Verbose = *verbose
 
 	cfg.Logger = log.New(os.Stderr, "eblocker-quic-proxy: ", log.LstdFlags|log.LUTC)
 	proxy, err := NewProxy(cfg)

@@ -23,6 +23,7 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.developer.DeveloperDebugSettings;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.NetworkServices;
@@ -553,7 +554,8 @@ public class SquidConfigControllerTest {
                 openVpnServerService,
                 environment,
                 prefixMonitor,
-                featureServiceSubscriber);
+                featureServiceSubscriber,
+                Mockito.mock(DeveloperDebugSettings.class));
     }
 
 }

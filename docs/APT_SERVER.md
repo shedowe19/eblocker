@@ -597,14 +597,57 @@ consistency. Backport versions sort above Bookworm packages, so APT selects
 them as candidates once synced.
 
 The VM image installs from the signed local APT repository and verifies exact
-Unbound/Tor/Squid versions; the finalized VM image removes OpenSSH. The RPi
-image script includes the exact arm64/all backport packages in its temporary
-local repository, installs them with version pins (OpenSSH only in root-SSH
-mode), and verifies them in the finalized image. To roll back or stage
-manually, keep `tools/apt-server/publish.sh <source-dir>` and
-`EBLOCKER_APT_KEEP_OLD=1` in mind, check `apt-cache policy`, and recheck SSH
-login behavior (Bookworm sysusers/tmpfiles and wtmp handling differ for the
-OpenSSH backport).
+Unbound/Tor/Squid versions; the finalized VM image keeps OpenSSH installed but
+disabled (no port-22 listener, no host keys, root locked, units unmasked so
+Developer Mode can enable SSH on demand). The RPi image script includes the
+exact arm64/all backport packages in its temporary local repository in both
+modes, installs them with version pins (OpenSSH installed but disabled by
+default; root-SSH mode explicitly enables root password login), and verifies
+them in the finalized image. To roll back or stage manually, keep
+`tools/apt-server/publish.sh <source-dir>` and `EBLOCKER_APT_KEEP_OLD=1` in
+mind, check `apt-cache policy`, and recheck SSH login behavior (Bookworm
+sysusers/tmpfiles and wtmp handling differ for the OpenSSH backport).
+
+## Developer Mode license service
+
+The same host runs a small standalone Go service container for Developer Mode
+next to `eblocker-apt-server`: `eblocker-license-server` (image
+`eblocker-license-server:local`, built from `tools/license-server/`), bound to
+`10.0.17.83:18091 -> 8080`, restart policy `unless-stopped`, healthcheck
+`GET /license/healthz`. It does not serve packages and the APT container stays
+read-only; the license service keeps its own persistent state directory
+`/var/lib/eblocker-license/` (`0700`; `config.json`, Ed25519 signing key under
+`keys/`, public key PEM), its own password-protected admin page and its own
+fail-closed host firewall rule limiting TCP `18091` to ShieldPM
+(`10.0.17.138`). `setup-server.sh` installs and applies the `DOCKER-USER` rules
+before starting the container, refuses to continue if `iptables` or the
+`DOCKER-USER` chain is unavailable, and persists the rules across reboots with
+`eblocker-license-firewall.service` (`ExecStart=/usr/local/lib/eblocker-license/firewall.sh`).
+Re-run or verify with
+`sudo systemctl restart eblocker-license-firewall.service` and
+`sudo iptables -S DOCKER-USER`.
+
+```bash
+# on the APT host 10.0.17.83 (first setup, or without --init to keep state)
+sudo bash tools/license-server/setup-server.sh --init --admin-password-stdin < /path/to/password-file
+sudo bash tools/license-server/setup-server.sh
+
+# on the Proxmox host: expose /license/ via ShieldPM LXC 104 TLS vhosts
+bash workflows/proxmox/configure-shieldpm-license.sh
+```
+
+ShieldPM proxies `location /license/` to `http://10.0.17.83:18091` (no path
+rewrite) for both the LAN-IP vhost `10.0.17.138` and the
+`apt-eblocker.clawsucht.eu` hostname vhost, so the admin page is reachable at
+`https://10.0.17.138/license/admin` and
+`https://apt-eblocker.clawsucht.eu/license/admin`; activation uses
+`https://apt-eblocker.clawsucht.eu/license/api/v1/developer/activate` (or the
+LAN-IP equivalent via the device's local configuration override). The
+container is not exposed directly to the internet and direct LAN HTTP access
+to port `18091` is not intended. Full service, activation, key custody,
+backup and security documentation is in
+[`DEVELOPER_MODE.md`](DEVELOPER_MODE.md) and
+[`tools/license-server/README.md`](../tools/license-server/README.md).
 
 ## Publishing New Builds
 

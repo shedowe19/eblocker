@@ -1,0 +1,94 @@
+#!/bin/bash
+# Toggles developer debug logging for a single allowlisted service.
+set -u
+export LC_ALL=C
+
+if [ "$#" -ne 2 ]; then
+    echo "usage: developer_debug <service> <on|off>" >&2
+    exit 2
+fi
+
+service="$1"
+state="$2"
+
+case "$service" in
+    squid|unbound|tls-forwarder|quic-proxy) ;;
+    *)
+        echo "invalid service" >&2
+        exit 2
+        ;;
+esac
+case "$state" in
+    on|off) ;;
+    *)
+        echo "invalid state" >&2
+        exit 2
+        ;;
+esac
+
+UNBOUND_CONF=/etc/unbound/unbound.conf.d/90-eblocker-developer-debug.conf
+SYSTEMD_DIR=/etc/systemd/system
+TLS_DIR=$SYSTEMD_DIR/eblocker-tls-forwarder.service.d
+TLS_CONF=$TLS_DIR/90-eblocker-developer-debug.conf
+QUIC_DIR=$SYSTEMD_DIR/eblocker-quic-proxy.service.d
+QUIC_CONF=$QUIC_DIR/90-eblocker-developer-debug.conf
+
+write_atomic() {
+    local path="$1"
+    local content="$2"
+    local dir="${path%/*}"
+    local tmp
+    mkdir -p "$dir" || return 1
+    chmod 0755 "$dir" 2>/dev/null || true
+    tmp=$(mktemp "$dir/.developer-debug.XXXXXX") || return 1
+    if ! printf '%s' "$content" > "$tmp"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    chmod 0644 "$tmp" || { rm -f "$tmp"; return 1; }
+    if ! mv -f "$tmp" "$path"; then
+        rm -f "$tmp"
+        return 1
+    fi
+    return 0
+}
+
+case "$service" in
+    squid)
+        # Java rewrites the Squid configuration from the persisted debug flag
+        # before calling this helper; reload Squid to apply it.
+        if command -v squid_reconfigure >/dev/null 2>&1; then
+            exec squid_reconfigure
+        fi
+        exec /opt/eblocker-icap/scripts/squid_reconfigure
+        ;;
+    unbound)
+        if [ "$state" = "on" ]; then
+            write_atomic "$UNBOUND_CONF" $'server:\n  verbosity: 2\n' \
+                || { echo "could not write unbound debug drop-in" >&2; exit 1; }
+        else
+            rm -f "$UNBOUND_CONF" || { echo "could not remove unbound debug drop-in" >&2; exit 1; }
+        fi
+        exec timeout 30 systemctl restart unbound
+        ;;
+    tls-forwarder)
+        if [ "$state" = "on" ]; then
+            write_atomic "$TLS_CONF" $'[Service]\nEnvironment=EBLOCKER_TLS_FORWARDER_VERBOSE=1\n' \
+                || { echo "could not write tls-forwarder debug drop-in" >&2; exit 1; }
+        else
+            rm -f "$TLS_CONF" || { echo "could not remove tls-forwarder debug drop-in" >&2; exit 1; }
+        fi
+        timeout 30 systemctl daemon-reload || exit 1
+        exec timeout 30 systemctl restart eblocker-tls-forwarder
+        ;;
+    quic-proxy)
+        if [ "$state" = "on" ]; then
+            write_atomic "$QUIC_CONF" $'[Service]\nEnvironment=EBLOCKER_QUIC_PROXY_VERBOSE=1\n' \
+                || { echo "could not write quic-proxy debug drop-in" >&2; exit 1; }
+        else
+            rm -f "$QUIC_CONF" || { echo "could not remove quic-proxy debug drop-in" >&2; exit 1; }
+        fi
+        timeout 30 systemctl daemon-reload || exit 1
+        exec timeout 30 systemctl restart eblocker-quic-proxy
+        ;;
+esac

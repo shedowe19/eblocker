@@ -43,6 +43,22 @@ The previous hostname proxy remains untouched for other clients.
   local CA + server cert in ShieldPM LXC 104, replaces the dummy default
   cert/key (backups in `/root/shieldpm-apt-ip-backup-*`), adds the custom
   `http.conf` vhost for `10.0.17.138` and reloads nginx after `nginx -t`.
+* `configure-shieldpm-license.sh` — run on the Proxmox host (`pct` required):
+  makes ShieldPM (LXC 104) proxy `location /license/` to the Developer Mode
+  license service on the APT host (`http://10.0.17.83:18091`, no path
+  rewrite) for the TLS vhosts of `10.0.17.138` and
+  `apt-eblocker.clawsucht.eu`. It backs up the affected nginx vhost configs
+  under `/root/shieldpm-license-backup-*`, only edits TLS (`443`/`ssl`) server
+  blocks (skips plain HTTP redirect blocks and fails if no TLS vhost exists),
+  keeps an existing `location /license/` block idempotently, runs `nginx -t`
+  and reloads nginx, restoring the backups if the test fails. Environment
+  overrides: `SHIELDPM_CT` (`104`), `LICENSE_BACKEND`
+  (`10.0.17.83:18091`), `LICENSE_LAN_IP` (`10.0.17.138`), `LICENSE_HOSTNAME`
+  (`apt-eblocker.clawsucht.eu`). The admin page is then available at
+  `https://10.0.17.138/license/admin` and
+  `https://apt-eblocker.clawsucht.eu/license/admin`; see
+  [`docs/DEVELOPER_MODE.md`](../../docs/DEVELOPER_MODE.md) and
+  [`docs/APT_SERVER.md`](../../docs/APT_SERVER.md).
 * `qga-exec.py` — run guest commands through the QEMU guest-agent Unix
   socket (works with the local QEMU image verification as well as QGA on
   Proxmox when using `qm guest exec`).

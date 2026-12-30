@@ -36,6 +36,7 @@ import type {
     UpsellService
 } from './services/registration';
 import type { UpdateService } from './services/update';
+import type { DeveloperService } from './services/developer';
 import type {
     ConfigBackupService,
     DiagnosticsService,
@@ -133,6 +134,7 @@ export interface SettingsContext {
     vpnHome: VpnHomeService;
     upnp: UpnpService;
     doctor: DoctorService;
+    developer: DeveloperService;
     pageComponents: Record<string, Component>;
     navOpen: Ref<boolean>;
     activeViewState: Ref<string | undefined>;

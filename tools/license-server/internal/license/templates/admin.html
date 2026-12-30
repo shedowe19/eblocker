@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>eBlocker License Service Admin</title>
+<style nonce="{{.Nonce}}">
+  :root {
+    color-scheme: dark;
+    --bg: #0b1016;
+    --panel: #141b24;
+    --panel-2: #1b2532;
+    --border: #2c3a4b;
+    --text: #e8eef5;
+    --muted: #a7b4c4;
+    --accent: #7cd4ff;
+    --accent-strong: #b5e7ff;
+    --danger: #ff9b93;
+    --danger-bg: #3a1d1d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(circle at top, #162333 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+    display: flex;
+    justify-content: center;
+    padding: 2.5rem 1rem;
+  }
+  .shell { width: 100%; max-width: 44rem; }
+  .shell.narrow { max-width: 27rem; }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .eyebrow {
+    margin: 0 0 0.25rem;
+    color: var(--accent);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  h1 { margin: 0; font-size: 1.6rem; line-height: 1.25; }
+  h2 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; color: var(--muted); }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0.9rem;
+    padding: 1.25rem 1.4rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  }
+  .key-card {
+    background: linear-gradient(160deg, var(--panel-2), var(--panel));
+    border-color: #3c5670;
+    padding: 1.5rem 1.4rem 1.35rem;
+  }
+  .key-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .key-head h2 { margin: 0; }
+  .badge {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    padding: 0.15rem 0.6rem;
+    white-space: nowrap;
+  }
+  .key-value {
+    margin: 1.1rem 0 0.9rem;
+    color: var(--accent-strong);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: clamp(2.2rem, 9vw, 4.5rem);
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    line-height: 1.1;
+    text-align: center;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .countdown { margin: 0; color: var(--muted); text-align: center; }
+  .countdown strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.875rem; }
+  .previous-key {
+    display: inline-block;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 1.25rem;
+    letter-spacing: 0.14em;
+    padding: 0.5rem 0.8rem;
+    margin-top: 0.4rem;
+    user-select: all;
+  }
+  .license { margin: 0; display: grid; gap: 0.75rem; }
+  .license > div { display: grid; grid-template-columns: 7rem 1fr; gap: 0.75rem; align-items: baseline; }
+  .license dt { color: var(--muted); font-size: 0.875rem; }
+  .license dd { margin: 0; }
+  .license code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 0.35rem;
+    padding: 0.1rem 0.4rem;
+  }
+  .features { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .feature {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.8rem;
+    padding: 0.1rem 0.55rem;
+  }
+  .muted-card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+  .muted-card strong { color: var(--text); }
+  .error {
+    margin: 0 0 1rem;
+    background: var(--danger-bg);
+    border: 1px solid #7a3b36;
+    border-radius: 0.5rem;
+    color: var(--danger);
+    padding: 0.6rem 0.75rem;
+    font-size: 0.9rem;
+  }
+  .login-card { padding: 1.6rem 1.5rem; }
+  .login-form { display: grid; gap: 0.45rem; margin-top: 1.25rem; }
+  .login-form label { color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }
+  .login-form input {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    color: var(--text);
+    font: inherit;
+    padding: 0.65rem 0.75rem;
+    width: 100%;
+  }
+  .login-form input[readonly] { color: var(--muted); }
+  .login-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .button {
+    background: var(--accent);
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    color: #06131d;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+    padding: 0.6rem 1rem;
+    margin-top: 0.75rem;
+  }
+  .button:hover { background: var(--accent-strong); }
+  .button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+  .button.secondary {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--text);
+    margin-top: 0;
+  }
+  .button.secondary:hover { border-color: var(--muted); background: var(--panel-2); }
+  @media (max-width: 32rem) {
+    body { padding: 1.25rem 0.75rem; }
+    .license > div { grid-template-columns: 1fr; gap: 0.2rem; }
+    .key-value { letter-spacing: 0.1em; }
+  }
+</style>
+</head>
+<body data-base-path="{{.BasePath}}">
+{{if .Authenticated}}
+<main class="shell">
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">eBlocker License Service</p>
+      <h1>Developer Mode</h1>
+    </div>
+    <form method="post" action="{{.BasePath}}/admin/logout">
+      <button type="submit" class="button secondary">Log out</button>
+    </form>
+  </header>
+
+  <section class="card key-card" aria-labelledby="current-key-label">
+    <div class="key-head">
+      <h2 id="current-key-label">Current key</h2>
+      <span class="badge">rotates every {{.RotationSeconds}} s</span>
+    </div>
+    <div id="current-key" class="key-value" data-valid-until="{{.ValidUntil}}" role="status" aria-live="polite">{{.CurrentKey}}</div>
+    <p class="countdown">Next rotation in <strong id="countdown">{{.Remaining}}</strong> s</p>
+  </section>
+
+  <section class="card">
+    <h2>Previous key</h2>
+    <p class="hint">Still accepted during the current rotation window as a grace key.</p>
+    <code id="previous-key" class="previous-key">{{.PreviousKey}}</code>
+  </section>
+
+  <section class="card">
+    <h2>Standard license</h2>
+    <dl class="license">
+      <div><dt>Product</dt><dd>{{.License.ProductName}}</dd></div>
+      <div><dt>Product ID</dt><dd><code>{{.License.ProductID}}</code></dd></div>
+      <div><dt>Features</dt><dd class="features">{{range .License.Features}}<span class="feature">{{.}}</span>{{end}}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card muted-card">
+    <h2>How to activate</h2>
+    <p>Enter the current key in the eBlocker admin interface under <strong>License &rarr; Developer Mode</strong>. The device only needs to reach this license service once; afterwards Developer Mode stays unlocked on that device.</p>
+  </section>
+</main>
+{{else}}
+<main class="shell narrow">
+  <section class="card login-card">
+    <p class="eyebrow">eBlocker License Service</p>
+    <h1>Admin Login</h1>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <form method="post" action="{{.BasePath}}/admin/login" class="login-form">
+      <label for="username">User</label>
+      <input id="username" name="username" type="text" value="admin" readonly autocomplete="username">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+      <button type="submit" class="button">Log in</button>
+    </form>
+    <p class="hint">Shows the rotating developer key and the stored standard license.</p>
+  </section>
+</main>
+{{end}}
+<script nonce="{{.Nonce}}">
+(function () {
+  var base = document.body.getAttribute('data-base-path') || '';
+  var keyEl = document.getElementById('current-key');
+  var previousEl = document.getElementById('previous-key');
+  var countdownEl = document.getElementById('countdown');
+  if (!keyEl) { return; }
+
+  var validUntil = Number(keyEl.getAttribute('data-valid-until')) || 0;
+  var refreshTimer = null;
+  var inFlight = false;
+
+  function updateCountdown() {
+    if (!countdownEl || !validUntil) { return; }
+    var remaining = Math.ceil(validUntil - Date.now() / 1000);
+    if (remaining < 0) { remaining = 0; }
+    countdownEl.textContent = String(remaining);
+  }
+
+  function scheduleRollover() {
+    if (refreshTimer) { window.clearTimeout(refreshTimer); }
+    if (!validUntil) { return; }
+    var delay = validUntil * 1000 - Date.now() + 50;
+    if (delay < 100) { delay = 100; }
+    refreshTimer = window.setTimeout(refresh, delay);
+  }
+
+  function render(data) {
+    if (typeof data.key === 'string') { keyEl.textContent = data.key; }
+    if (typeof data.previousKey === 'string' && previousEl) { previousEl.textContent = data.previousKey; }
+    if (typeof data.validUntil === 'number') { validUntil = data.validUntil; }
+    updateCountdown();
+    scheduleRollover();
+  }
+
+  function refresh() {
+    if (inFlight) { return; }
+    inFlight = true;
+    window.fetch(base + '/admin/api/current-key', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (response) {
+        if (response.status === 401) {
+          window.location.reload();
+          throw new Error('unauthorized');
+        }
+        if (!response.ok) { throw new Error('request failed: ' + response.status); }
+        return response.json();
+      })
+      .then(render)
+      .catch(function () {})
+      .then(function () { inFlight = false; });
+  }
+
+  updateCountdown();
+  scheduleRollover();
+  window.setInterval(function () {
+    updateCountdown();
+    refresh();
+  }, 1000);
+  refresh();
+})();
+</script>
+</body>
+</html>

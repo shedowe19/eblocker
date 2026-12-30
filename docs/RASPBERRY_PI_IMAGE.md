@@ -692,10 +692,11 @@ The base image contains Raspberry Pi OS first-boot hooks
 `sshswitch.service`, `regenerate_ssh_host_keys.service`, the `pi` user with
 `NOPASSWD` sudo, no SSH host keys). The build removes/disables them, removes
 the `init=` hook from `cmdline.txt`, adds `net.ifnames=0`, and by default
-removes SSH and locks the root account. If `EBLOCKER_RPI_ROOT_PASSWORD` is set
-(non-empty), root SSH password login is enabled instead and SSH host keys are
-generated on each Pi's first boot (see section 5). The image also maps a USB
-Ethernet adapter to `eth0` at boot.
+keeps `openssh-server` installed but disabled (`ssh.service`/`ssh.socket`
+disabled and not masked, no port-22 units enabled, no host keys, root locked).
+If `EBLOCKER_RPI_ROOT_PASSWORD` is set (non-empty), root SSH password login is
+enabled instead and SSH host keys are generated on each Pi's first boot (see
+section 5). The image also maps a USB Ethernet adapter to `eth0` at boot.
 
 New images built from this branch (4.6.3, 4.6.4 and 4.6.8; no 4.6.5, 4.6.6
 or 4.6.7 images were built) install and enable the first-boot root
@@ -764,14 +765,16 @@ and `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION`.
 | `unbound`, `unbound-anchor`, `libunbound8` | `1.26.3-0+deb12u0.eblocker1` | `arm64` |
 | `tor` | `0.4.9.18-1+deb12u0.eblocker1` | `arm64` |
 | `tor-geoipdb` | `0.4.9.18-1+deb12u0.eblocker1` | `all` |
-| `openssh-client`, `openssh-common`, `openssh-server`, `openssh-sftp-server` | `1:10.7p2-1+deb12u0.eblocker1` | `arm64` (root-SSH mode only) |
+| `openssh-client`, `openssh-common`, `openssh-server`, `openssh-sftp-server` | `1:10.7p2-1+deb12u0.eblocker1` | `arm64` (both modes; disabled by default) |
 
 They can be overridden with `EBLOCKER_EXPECTED_UNBOUND_VERSION`,
 `EBLOCKER_EXPECTED_TOR_VERSION` and `EBLOCKER_EXPECTED_OPENSSH_VERSION`. All
 selected backport packages are copied into the temporary local build repository
-and installed with exact version pins (OpenSSH only when
-`EBLOCKER_RPI_ROOT_PASSWORD` enables root-SSH mode); their versions and
-architectures are verified before and after finalization.
+and installed with exact version pins in both modes: the default image needs
+`openssh-server` because `eblocker-baseconfig` depends on it and keeps it
+installed but disabled, while root-SSH mode additionally enables root password
+login. Their versions and architectures are verified before and after
+finalization.
 
 `eblocker-coredns` 0.9-12 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. With the backport local repository,
@@ -840,7 +843,8 @@ unset EBLOCKER_RPI_ROOT_PASSWORD
 ```
 
 Leave `EBLOCKER_RPI_ROOT_PASSWORD` unset or empty for the default secure image
-(root locked, SSH removed). If it is non-empty, treat the value as a temporary
+(root locked, OpenSSH installed but disabled with no port-22 listener and no
+baked host keys). If it is non-empty, treat the value as a temporary
 provisioning password and change it after the first SSH login.
 
 `--check`/`--dry-run` validates inputs, the APT LAN CA/keyring fingerprint and
@@ -868,13 +872,13 @@ reference.
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker4` | Expected `eblocker-squid-common` version |
 | `EBLOCKER_EXPECTED_UNBOUND_VERSION` | `1.26.3-0+deb12u0.eblocker1` | Expected Unbound backport version |
 | `EBLOCKER_EXPECTED_TOR_VERSION` | `0.4.9.18-1+deb12u0.eblocker1` | Expected Tor backport version |
-| `EBLOCKER_EXPECTED_OPENSSH_VERSION` | `1:10.7p2-1+deb12u0.eblocker1` | Expected OpenSSH backport version (root-SSH mode) |
+| `EBLOCKER_EXPECTED_OPENSSH_VERSION` | `1:10.7p2-1+deb12u0.eblocker1` | Expected OpenSSH backport version (both modes) |
 | `EBLOCKER_FINAL_APT_URL` | `https://10.0.17.138/eblocker` | Final eBlocker APT URL written to the image |
 | `EBLOCKER_APT_LAN_CA` | auto: `<script dir>/eblocker-apt-lan-ca.crt` or `<script dir>/../vm/eblocker-apt-lan-ca.crt` (`tools/vm/eblocker-apt-lan-ca.crt` in the repo) | Local APT LAN CA certificate trusted inside the image |
 | `EBLOCKER_APT_KEYRING` | empty | Optional local public keyring instead of downloading `<EBLOCKER_FINAL_APT_URL>/eblocker-apt.gpg` |
 | `EBLOCKER_RPI_APT_UPGRADE` | `none` | `none`, `upgrade` or `dist-upgrade` for Debian/RPi base packages; eBlocker and selected backport packages are held during the upgrade |
 | `EBLOCKER_RPI_VERIFY_FINAL_APT` | `1` | `1` = final `apt-get update` against the HTTPS repository (requires arm64 index); `0` = skip only that verification |
-| `EBLOCKER_RPI_ROOT_PASSWORD` | empty/unset | If non-empty, keep `openssh-server`, enable root SSH password login (`PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`, port 22), set the root password via `chpasswd` stdin after factory reset, remove build SSH host keys and generate fresh keys on first boot. Never logged/written; empty keeps root locked and SSH removed |
+| `EBLOCKER_RPI_ROOT_PASSWORD` | empty/unset | If non-empty, enable root SSH password login (`PermitRootLogin yes`, `PasswordAuthentication yes`, `UsePAM yes`, port 22), set the root password via `chpasswd` stdin after factory reset, remove build SSH host keys and generate fresh keys on first boot. Never logged/written; empty keeps root locked and `openssh-server` installed but disabled with no host keys |
 | `EBLOCKER_RPI_XZ_OPTIONS` | `-T0 -6` | xz options for final compression |
 | `EBLOCKER_RPI_EVIDENCE_DIR` | empty | Optional evidence directory for logs, `verification.txt`, `build-summary.txt` |
 | `EBLOCKER_KEEP_WORK` | `0` | `1` = keep the disposable work directory for debugging (cleanup still checks mounts/devices) |
@@ -915,19 +919,20 @@ inside the finalized image).
    `netcat-openbsd`, `traceroute`, `iputils-ping`, `procps`, `logrotate`,
    `libdbi-perl`, `libcap2-bin`, `ca-certificates`, `adduser`, `iproute2` and
    `firmware-realtek` with `--no-install-recommends` and noninteractive
-   conffile handling; in root SSH mode also `openssh-server`.
+   conffile handling; in root SSH mode also `openssh-server` from the base
+   repositories before configuring root login.
 4. **Network, SSH and root setup.** Purge `network-manager`,
-   `raspberrypi-net-mods`, `modemmanager` and `userconf-pi` (and in the
-   default no-SSH mode also `openssh-server`, `openssh-sftp-server` and `ssh`);
-   remove NetworkManager/netplan/cloud files; write the ifupdown
-   `/etc/network/interfaces` configuration (`lo`, `eth0` DHCP with
+   `raspberrypi-net-mods`, `modemmanager` and `userconf-pi` (OpenSSH packages
+   are kept in both modes); remove NetworkManager/netplan/cloud files; write
+   the ifupdown `/etc/network/interfaces` configuration (`lo`, `eth0` DHCP with
    `allow-hotplug`, `eth0:0` `169.254.94.109/16`, `eth0:1` `169.254.7.53/16`);
    keep `wpa_supplicant` installed but disabled and masked; enable `networking`;
    mask the Raspberry Pi `sshswitch`/`regenerate_ssh_host_keys` hooks; remove
    `firstrun.sh`/`userconf`/`custom.toml` from the boot partition; remove the
-   `pi` user/home/sudoers. In the default mode delete `/etc/ssh`, `/root/.ssh`
-   and `/var/lib/openssh` and lock root. With `EBLOCKER_RPI_ROOT_PASSWORD`
-   non-empty, keep `openssh-server`, write `/etc/ssh/sshd_config` and
+   `pi` user/home/sudoers. In the default mode remove `/root/.ssh`,
+   `/var/lib/openssh`, `/etc/ssh/ssh_host_*` and any root/developer/cloud-init
+   sshd drop-ins, keep `/etc/ssh` and the OpenSSH packages, and lock root. With
+   `EBLOCKER_RPI_ROOT_PASSWORD` non-empty, write `/etc/ssh/sshd_config` and
    `/etc/ssh/sshd_config.d/10-eblocker-root.conf` with `PermitRootLogin yes`,
    `PasswordAuthentication yes` and `UsePAM yes`, add
    `/etc/tmpfiles.d/eblocker-sshd.conf` for `/run/sshd` (`0755 root root`),
@@ -964,8 +969,8 @@ inside the finalized image).
    and disable `ssh.socket`; verify installed package versions and
    architectures (`eblocker-coredns`, `eblocker-network-tools`, `eblocker-squid`
    arm64; application/all packages `all`; selected backport versions and
-   architectures, including OpenSSH only in root-SSH mode; no amd64 eBlocker
-   package). When
+   architectures including OpenSSH in both modes; no amd64 eBlocker package).
+   When
    `EBLOCKER_RPI_VERIFY_FINAL_APT=1`, run `apt-get update` against the final
    repositories, show `apt-cache policy eblocker-ui`, optionally upgrade base
    packages (`EBLOCKER_RPI_APT_UPGRADE=none` by default; `upgrade` or
@@ -974,11 +979,15 @@ inside the finalized image).
 7. **Offline finalization.** Remove per-install keystore secrets, JWT key,
    SSL/Mobile key material and `pi`; reset `/etc/resolv.conf` to `127.0.0.1`;
    clear machine-id, history, logs, APT lists/caches, DHCP leases,
-   `/tmp`/`/var/tmp` and build policy/wrappers. In default mode remove SSH
-   material, lock root and mask SSH units; in root SSH mode keep
-   `openssh-server` and sshd config, remove any `/etc/ssh/ssh_host_*` build
-   keys, ensure `ssh.service`/`eblocker-firstboot-sshkeys.service` are enabled
-   and `ssh.socket` is disabled. Run the real eBlocker `factory_reset` inside
+   `/tmp`/`/var/tmp` and build policy/wrappers. In default mode keep
+   `openssh-server` installed and `/etc/ssh` config, remove any
+   `/etc/ssh/ssh_host_*` host keys and root/developer authorized keys, disable
+   `ssh.service`/`ssh.socket` (without masking them so Developer Mode can
+   enable SSH on demand), lock root and mask only the Raspberry Pi SSH hooks;
+   in root SSH mode keep `openssh-server` and sshd config, remove any
+   `/etc/ssh/ssh_host_*` build keys, ensure
+   `ssh.service`/`eblocker-firstboot-sshkeys.service` are enabled and
+   `ssh.socket` is disabled. Run the real eBlocker `factory_reset` inside
    the chroot with the safe **no-op poweroff wrapper** (the script verifies the
    start/completion markers and that the poweroff wrapper was invoked; no host
    power action is possible); remove residual files recreated by the reset
@@ -999,9 +1008,11 @@ inside the finalized image).
    `PathChanged` lines and both units enabled), mode-specific SSH state,
    enabled/masked units,
    cloud-init/`pi` absent, no secrets/SSL/Mobile/registration/filter/network/
-   Redis state, no logs/leases/APT caches/tmp). Default mode verifies no SSH
-   server / locked root / masked SSH units; root SSH mode verifies
-   `openssh-server` installed, `ssh.service` and
+   Redis state, no logs/leases/APT caches/tmp). Default mode verifies
+   `openssh-server` and `/usr/sbin/sshd` installed, `ssh.service`/`ssh.socket`
+   disabled and not masked, no enabled SSH symlinks, no host keys, no
+   developer/root/cloud-init SSH artifacts, locked root and masked RPi SSH
+   hooks; root SSH mode verifies `openssh-server` installed, `ssh.service` and
    `eblocker-firstboot-sshkeys.service` enabled, `sshd_config`/drop-in and
    `sshd -t`/`sshd -T` effective `PermitRootLogin yes`/
    `PasswordAuthentication yes`/`UsePAM yes`, an active root shadow hash and
@@ -1060,8 +1071,10 @@ final 4.6.8 release, the manifest contains **seven** entries (4.6.8, 4.6.4,
   rename/swap logic can be tested on the host with fake sysfs/mock `ip` using
   `EBLOCKER_SYSFS_ROOT`, `EBLOCKER_IP_CMD`, `EBLOCKER_UDEVADM_CMD` and
   `EBLOCKER_USB_ETH_WAIT_SECONDS`.
-* **Root SSH login (optional):** by default the image has no SSH server, root
-  is locked and `/etc/issue` says SSH is disabled. If
+* **Root SSH login (optional):** by default the image keeps `openssh-server`
+  installed but `ssh.service`/`ssh.socket` disabled (and unmasked so Developer
+  Mode can enable SSH after activation), has no SSH host keys or authorized
+  keys, locks root and `/etc/issue` says SSH is disabled. If
   `EBLOCKER_RPI_ROOT_PASSWORD` is non-empty at build time, `openssh-server`
   stays installed, `PermitRootLogin yes`, `PasswordAuthentication yes` and
   `UsePAM yes` are set in both `/etc/ssh/sshd_config` and
@@ -1117,11 +1130,12 @@ final 4.6.8 release, the manifest contains **seven** entries (4.6.8, 4.6.4,
 * **Factory reset offline:** `factory_reset` is executed inside the chroot
   during the build (not on first boot), with the poweroff wrapper intercepting
   its final shutdown. The resulting filesystem is already factory-reset and
-  contains no build user `pi`, no registration/license data and no build
-  logs/state. In default mode it contains no SSH and root is locked; in root
-  SSH mode `openssh-server` and the sshd config remain, the root password is
-  set only after the reset/cleanup, and SSH host keys are generated on first
-  boot.
+  contains no build user `pi`, no registration/license data, no developer
+  state and no build logs/state. In default mode `openssh-server` and the
+  sshd config remain installed but disabled with no host keys and locked root;
+  in root SSH mode `openssh-server` and the sshd config remain, the root
+  password is set only after the reset/cleanup, and SSH host keys are
+  generated on first boot.
 * **Raspberry Pi Imager:** flash the generated `.img.xz` as a custom OS image
   (verify the accompanying `SHA256SUMS` first). Do **not** enable Raspberry Pi
   Imager "OS Customisation" features that rely on `userconf`/`firstboot`/SSH:

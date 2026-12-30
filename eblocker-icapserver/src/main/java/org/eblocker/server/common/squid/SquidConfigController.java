@@ -30,6 +30,7 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
+import org.eblocker.server.common.developer.DeveloperDebugSettings;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.NetworkServices;
@@ -112,6 +113,7 @@ public class SquidConfigController {
     private final String controlBarHostFallbackIp;
     private final String cacheLog;
     private final Environment environment;
+    private final DeveloperDebugSettings developerDebugSettings;
 
     private final List<String> defaultMimeTypes = List.of("text/html", "text/xhtml");
     private final List<String> javascriptMimeTypes = List.of("text/javascript", "application/javascript", "application/x-javascript", "text/ecmascript", "application/ecmascript");
@@ -195,7 +197,8 @@ public class SquidConfigController {
                                  OpenVpnServerService openVpnServerService,
                                  Environment environment,
                                  Ip6PrefixMonitor prefixMonitor,
-                                 FeatureServiceSubscriber featureServiceSubscriber) {
+                                 FeatureServiceSubscriber featureServiceSubscriber,
+                                 DeveloperDebugSettings developerDebugSettings) {
 
         this.squidClearCertCacheScript = squidClearCertCacheScript;
         this.squidConfigFilePath = confFilePath;
@@ -235,6 +238,7 @@ public class SquidConfigController {
 
         this.prefixMonitor = prefixMonitor;
         this.featureService = featureServiceSubscriber;
+        this.developerDebugSettings = developerDebugSettings;
 
         if (!ResourceHandler.exists(squidConfigStaticFile)) {
             log.error("Squid static config filepart does not exist at {}", confStaticFilePath);
@@ -430,7 +434,14 @@ public class SquidConfigController {
      * This function will reconstruct the squid.conf and reload the squid.
      */
     public void updateSquidConfig() {
-        String squidConfigContent = constructSquidConfigString(sslService.isSslEnabled(), dataSource.getAll(OpenVpnClientState.class));
+        boolean sslEnabled;
+        try {
+            sslEnabled = sslService.isSslEnabled();
+        } catch (IllegalStateException e) {
+            // Developer Mode teardown can run before the SSL subsystem is initialized.
+            sslEnabled = dataSource.getSSLEnabledState();
+        }
+        String squidConfigContent = constructSquidConfigString(sslEnabled, dataSource.getAll(OpenVpnClientState.class));
         if (writeSquidConfig(squidConfigContent)) {
             reloadingService.tellSquidToReloadConfig();
         }
@@ -526,10 +537,17 @@ public class SquidConfigController {
     }
 
     private String createLogOptions() {
+        boolean sslRecordErrors = dataSource.getSslRecordErrors();
+        boolean developerDebug = developerDebugSettings != null
+                && developerDebugSettings.isEnabled(DeveloperDebugSettings.SQUID);
         String options = "ALL,0";
         String file = "/dev/null";
 
-        if (dataSource.getSslRecordErrors()) {
+        if (developerDebug) {
+            file = cacheLog;
+            // Keep the SSL record error section when both switches are active.
+            options = sslRecordErrors ? "ALL,1 22,3 83,1" : "ALL,1 22,3";
+        } else if (sslRecordErrors) {
             options = "83,1";
             file = cacheLog;
         }

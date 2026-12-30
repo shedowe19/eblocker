@@ -27,6 +27,8 @@ export const STATES = {
     BLACKLIST: 'blacklists',
     BOOTING: 'booting',
     DEFAULT: 'default',
+    DEVELOPER: 'developer',
+    DEVELOPER_CONSOLE: 'developerconsole',
     DEVICES: 'devices',
     DEVICES_STATE: 'devicesstate',
     DNS: 'dns',
@@ -732,6 +734,30 @@ const stateDefs: StateDef[] = [
         component: 'doctor'
     },
 
+    // Developer Mode (navigation entry is shown dynamically while active)
+    {
+        name: STATES.DEVELOPER,
+        parent: STATES.MAIN,
+        url: 'developer',
+        component: 'developer',
+        translationKey: 'ADMINCONSOLE.DEVELOPER.LABEL',
+        requiredLicense: req('WOL'),
+        showInNavbar: false,
+        allowActive: true,
+        iconUrl: '/img/icons/ic_build_black.svg',
+        navbarOrder: 12
+    },
+    {
+        name: STATES.DEVELOPER_CONSOLE,
+        parent: STATES.MAIN,
+        url: 'developer/console',
+        component: 'developerConsole',
+        translationKey: 'ADMINCONSOLE.DEVELOPER.CONSOLE.TITLE',
+        requiredLicense: req('WOL'),
+        showInNavbar: false,
+        allowActive: true
+    },
+
     // eBlocker Mobile
     {
         name: 'mobile',
@@ -1006,8 +1032,10 @@ export function getSubStates(stateName: string, license?: LicenseKey): StateDef[
         .sort((a, b) => (a.tabOrder || 0) - (b.tabOrder || 0));
 }
 
-export function getNavbarStates(): StateDef[] {
-    return stateDefs.filter((state) => state.showInNavbar).sort((a, b) => (a.navbarOrder || 0) - (b.navbarOrder || 0));
+export function getNavbarStates(developerModeActive: boolean = false): StateDef[] {
+    return stateDefs
+        .filter((state) => state.showInNavbar || (developerModeActive && state.name === STATES.DEVELOPER))
+        .sort((a, b) => (a.navbarOrder || 0) - (b.navbarOrder || 0));
 }
 
 /*

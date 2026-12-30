@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 424
+**Keys:** 426
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -441,6 +441,8 @@ generation time.
 | `tls.forwarder.enabled` | `true` | Forward eligible bumped HTTPS requests through the local uTLS/HTTP2 daemon. |
 | `tls.forwarder.url` | `http://127.0.0.1:3129/` |  |
 | `tls.forwarder.max.body.bytes` | `16777216` |  |
+| `developer.license.server.url` | `https://apt-eblocker.clawsucht.eu/license` | Developer Mode: base URL of the license service activation API (no trailing slash). |
+| `developer.mode.state.dir` | `/opt/eblocker-icap/developer` | Developer Mode: directory for the activation token (activation.json) and debug state. |
 
 ---
 

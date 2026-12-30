@@ -53,12 +53,14 @@ jobs:
         with:
           # Pin the patched Go toolchain explicitly instead of deriving the
           # minimum version from eblocker-tls-forwarder/go.mod,
-          # eblocker-quic-proxy/go.mod or subprojects/eblocker-coredns/go.mod;
-          # all three Go modules require 1.27.5.
+          # eblocker-quic-proxy/go.mod, tools/license-server/go.mod or
+          # subprojects/eblocker-coredns/go.mod; all four Go modules require
+          # 1.27.5.
           go-version: '1.27.5'
           cache-dependency-path: |
             eblocker-tls-forwarder/go.sum
             eblocker-quic-proxy/go.sum
+            tools/license-server/go.sum
             subprojects/eblocker-coredns/go.sum
 
       - name: Test DHCP option parser (C)
@@ -94,6 +96,17 @@ jobs:
           printf '%s\n' "$status" > /tmp/ci-reports/go-eblocker-quic-proxy.exit
           exit "$status"
 
+      - name: Test eblocker-license-server (Go)
+        working-directory: tools/license-server
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/ci-reports
+          status=0
+          go test ./... 2>&1 | tee /tmp/ci-reports/go-eblocker-license-server.log || status=$?
+          printf '%s\n' "$status" > /tmp/ci-reports/go-eblocker-license-server.exit
+          exit "$status"
+
       - name: Test eblocker-coredns (Go)
         working-directory: subprojects/eblocker-coredns
         shell: bash
@@ -114,6 +127,7 @@ jobs:
           bash tests/ci/test-squid-boot-race.sh
           bash tests/ci/test-quic-proxy-unit.sh
           bash tests/ci/test-security-hardening.sh
+          bash tests/ci/test-developer-scripts.sh
 
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
@@ -146,9 +160,15 @@ jobs:
             opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
             opt/eblocker-icap/bin/eblocker-quic-proxy-arm64 \
             lib/systemd/system/eblocker-quic-proxy.service \
-            lib/systemd/system/eblocker-quic-proxy.path; do
+            lib/systemd/system/eblocker-quic-proxy.path \
+            lib/tmpfiles.d/eblocker-developer.conf \
+            opt/eblocker-icap/developer/; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
+          grep -qE '^drwx------ icapd/icapd .* \./opt/eblocker-icap/developer/$' <<< "$contents" \
+            || { echo "::error::/opt/eblocker-icap/developer must be 0700 icapd:icapd in ${deb}"; exit 1; }
+          grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-developer\.conf$' <<< "$contents" \
+            || { echo "::error::/lib/tmpfiles.d/eblocker-developer.conf must be 0644 root:root in ${deb}"; exit 1; }
 
       - name: Compile eblocker-lists against the current icapserver
         run: |

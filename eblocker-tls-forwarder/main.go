@@ -357,6 +357,15 @@ func NewForwarderHandler(t *FingerprintTransport, dialTimeout time.Duration, ver
 	}
 }
 
+// loggableURL returns scheme://host/path without userinfo, query or fragment
+// so verbose logging never leaks query strings or credentials.
+func loggableURL(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + u.EscapedPath()
+}
+
 func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodConnect {
 		h.handleConnect(w, r)
@@ -402,7 +411,7 @@ func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.transport.RoundTrip(outReq)
 	if err != nil {
 		if h.verbose {
-			log.Printf("upstream error %s %s: %v", outReq.Method, outReq.URL.String(), err)
+			log.Printf("upstream error %s %s: %v", outReq.Method, loggableURL(outReq.URL), err)
 		}
 		w.Header().Set("X-eBlocker-Proxy-Error", "1")
 		http.Error(w, "Bad Gateway: "+err.Error(), http.StatusBadGateway)
@@ -420,7 +429,7 @@ func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if h.verbose {
-		log.Printf("%s %s -> %d (%s)", outReq.Method, outReq.URL.String(), resp.StatusCode, resp.Proto)
+		log.Printf("%s %s -> %d (%s)", outReq.Method, loggableURL(outReq.URL), resp.StatusCode, resp.Proto)
 	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
@@ -484,13 +493,27 @@ func cleanHeaders(hdr http.Header, drop map[string]bool) {
 	}
 }
 
+func envFlagEnabled(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func registerVerboseFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("verbose", envFlagEnabled("EBLOCKER_TLS_FORWARDER_VERBOSE"),
+		"log each forwarded request (default from EBLOCKER_TLS_FORWARDER_VERBOSE=1)")
+}
+
 func main() {
 	listenAddr := flag.String("listen", "127.0.0.1:3129", "listen address for Squid cache_peer HTTP proxy")
 	fingerprint := flag.String("fingerprint", "chrome", "uTLS ClientHello profile (chrome, firefox, safari, ios, random)")
 	dialTimeout := flag.Duration("dial-timeout", 10*time.Second, "upstream TCP+TLS handshake timeout")
 	headerTimeout := flag.Duration("header-timeout", 30*time.Second, "upstream response header timeout")
 	idleTimeout := flag.Duration("idle-timeout", 90*time.Second, "idle connection timeout")
-	verbose := flag.Bool("verbose", false, "log each forwarded request")
+	verbose := registerVerboseFlag(flag.CommandLine)
 	flag.Parse()
 
 	cfg := Config{

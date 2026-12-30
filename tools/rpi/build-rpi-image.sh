@@ -38,7 +38,7 @@ umask 022
 # non-exported shell variable and remove it from the environment immediately,
 # before any child process is started. The value is never logged, written to
 # files or passed on a command line; an empty value keeps the default
-# locked-root/no-SSH image.
+# locked-root image with OpenSSH installed but disabled.
 ROOT_SSH_PASSWORD="${EBLOCKER_RPI_ROOT_PASSWORD:-}"
 unset EBLOCKER_RPI_ROOT_PASSWORD
 ROOT_SSH_MODE=0
@@ -106,10 +106,10 @@ EBLOCKER_PACKAGES=("${ALL_PACKAGES[@]}" "${ARM64_PACKAGES[@]}")
 BACKPORTS_ARM64_PACKAGES=(unbound unbound-anchor libunbound8 tor)
 BACKPORTS_SSH_ARM64_PACKAGES=(openssh-client openssh-common openssh-server openssh-sftp-server)
 BACKPORTS_ALL_PACKAGES=(tor-geoipdb)
-BACKPORT_PACKAGES=("${BACKPORTS_ARM64_PACKAGES[@]}" "${BACKPORTS_ALL_PACKAGES[@]}")
-if [[ "$ROOT_SSH_MODE" == "1" ]]; then
-    BACKPORT_PACKAGES+=("${BACKPORTS_SSH_ARM64_PACKAGES[@]}")
-fi
+# OpenSSH is installed in both modes: eblocker-baseconfig depends on
+# openssh-server. The default image keeps it installed but disabled with no
+# host keys; root-SSH mode additionally enables root password login.
+BACKPORT_PACKAGES=("${BACKPORTS_ARM64_PACKAGES[@]}" "${BACKPORTS_SSH_ARM64_PACKAGES[@]}" "${BACKPORTS_ALL_PACKAGES[@]}")
 BASE_DEPENDENCIES=(
     ifupdown
     default-jre-headless
@@ -202,8 +202,7 @@ Environment:
   EBLOCKER_EXPECTED_SQUID_COMMON_VERSION  (default: $EXPECTED_SQUID_COMMON_VERSION)
   EBLOCKER_EXPECTED_UNBOUND_VERSION       (default: $EXPECTED_UNBOUND_VERSION)
   EBLOCKER_EXPECTED_TOR_VERSION           (default: $EXPECTED_TOR_VERSION)
-  EBLOCKER_EXPECTED_OPENSSH_VERSION       (default: $EXPECTED_OPENSSH_VERSION;
-                                          used only in root SSH mode)
+  EBLOCKER_EXPECTED_OPENSSH_VERSION       (default: $EXPECTED_OPENSSH_VERSION)
   EBLOCKER_FINAL_APT_URL           Final eBlockers APT URL
                                    (default: $FINAL_APT_URL)
   EBLOCKER_APT_LAN_CA              Local APT LAN CA certificate (default:
@@ -216,8 +215,8 @@ Environment:
                                    inside the image (default: $VERIFY_FINAL_APT;
                                    requires arm64 index in the repo)
   EBLOCKER_RPI_ROOT_PASSWORD       Optional root password for SSH password login.
-                                   Empty/unset (default) = root locked and SSH
-                                   removed. Non-empty = keep openssh-server,
+                                   Empty/unset (default) = root locked and
+                                   OpenSSH installed but disabled. Non-empty =
                                    enable root SSH password login (port 22) and
                                    write the password via stdin after factory
                                    reset; the value is never logged.
@@ -1120,7 +1119,12 @@ EOF
 
 lock_down_ssh_and_root_early() {
     run_chroot_script 01b-ssh-root-lockdown <<'EOS'
-rm -rf /etc/ssh /root/.ssh /var/lib/openssh
+# Keep /etc/ssh and the OpenSSH package installed (Developer Mode enables SSH
+# on demand), but remove host keys/root keys and lock root in the default image.
+rm -rf /root/.ssh /var/lib/openssh
+rm -f /etc/ssh/ssh_host_* /etc/ssh/sshd_config.d/10-eblocker-root.conf \
+      /etc/ssh/sshd_config.d/10-eblocker-developer.conf \
+      /etc/ssh/sshd_config.d/50-cloud-init.conf
 passwd -l root >/dev/null 2>&1 || true
 usermod -L root >/dev/null 2>&1 || true
 EOS
@@ -1128,13 +1132,10 @@ EOS
 
 configure_network_and_lockdown_early() {
     local -a purge_packages=("${PURGE_PACKAGES[@]}")
-    if [[ "$ROOT_SSH_MODE" != "1" ]]; then
-        purge_packages+=(openssh-server openssh-sftp-server ssh)
-    fi
     if [[ "$ROOT_SSH_MODE" == "1" ]]; then
         log "purging NetworkManager/ModemManager/userconf and switching to ifupdown eth0 (OpenSSH server kept for root SSH)"
     else
-        log "purging NetworkManager/ModemManager/SSH/userconf and switching to ifupdown eth0"
+        log "purging NetworkManager/ModemManager/userconf and switching to ifupdown eth0 (OpenSSH installed but disabled)"
     fi
     chroot_run apt-get purge -y "${purge_packages[@]}"
     # Remove any stale conffiles/directories left by the purged packages.
@@ -1709,19 +1710,27 @@ if [ "$ROOT_SSH_MODE" = "1" ]; then
     rm -f /etc/ssh/ssh_host_* /etc/ssh/ssh_host_*.pub
     rm -rf /root/.ssh
 else
-    # No SSH server, no build user, no Raspberry Pi first-boot user configuration.
-    for pkg in openssh-server openssh-sftp-server ssh userconf-pi; do
+    # Default mode: OpenSSH stays installed (eblocker-baseconfig depends on
+    # openssh-server) but disabled, with no host keys, no authorized keys and
+    # locked root, consistent with the VM image. ssh.service/ssh.socket are
+    # disabled but not masked so Developer Mode can enable them on demand.
+    for pkg in userconf-pi; do
         if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
             apt-get purge -y "$pkg" || true
         fi
     done
     systemctl disable ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service 2>/dev/null || true
     rm -f /etc/systemd/system/multi-user.target.wants/ssh.service \
+          /etc/systemd/system/sockets.target.wants/ssh.socket \
+          /etc/systemd/system/ssh.socket.wants/ssh.service \
           /etc/systemd/system/multi-user.target.wants/sshswitch.service \
-          /etc/systemd/system/multi-user.target.wants/regenerate_ssh_host_keys.service \
-          /etc/systemd/system/sshd.service /etc/init.d/ssh
-    systemctl mask ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service >/dev/null 2>&1 || true
-    rm -rf /etc/ssh /root/.ssh /var/lib/openssh /etc/ssh/ssh_host_*
+          /etc/systemd/system/multi-user.target.wants/regenerate_ssh_host_keys.service
+    systemctl mask sshswitch.service regenerate_ssh_host_keys.service >/dev/null 2>&1 || true
+    rm -rf /root/.ssh /var/lib/openssh
+    rm -f /etc/ssh/ssh_host_* /etc/ssh/ssh_host_*.pub \
+          /etc/ssh/sshd_config.d/10-eblocker-root.conf \
+          /etc/ssh/sshd_config.d/10-eblocker-developer.conf \
+          /etc/ssh/sshd_config.d/50-cloud-init.conf
     passwd -l root >/dev/null 2>&1 || true
     usermod -L root >/dev/null 2>&1 || true
 fi
@@ -2079,25 +2088,46 @@ EOS
         echo "root SSH enabled (password set)" >> "$report"
         echo "root SSH host keys: generated on first boot" >> "$report"
     else
-        # Default mode: no SSH server, root locked, no build user.
-        for pkg in openssh-server openssh-sftp-server ssh; do
-            if chroot_run dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
-                die "forbidden package still installed: $pkg"
-            fi
+        # Default mode: openssh-server installed but disabled, no host keys,
+        # root locked, no build user.
+        chroot_run dpkg-query -W -f='${Status}' openssh-server 2>/dev/null | grep -q 'install ok installed' \
+            || die "openssh-server is not installed in finalized image"
+        [[ -x "$ROOT/usr/sbin/sshd" ]] || die "/usr/sbin/sshd missing in finalized image"
+        if find "$ROOT/etc/ssh" -maxdepth 1 -name 'ssh_host_*' -print -quit 2>/dev/null | grep -q .; then
+            die "SSH host keys found in finalized image"
+        fi
+        for artifact in \
+            etc/ssh/sshd_config.d/10-eblocker-root.conf \
+            etc/ssh/sshd_config.d/10-eblocker-developer.conf \
+            etc/ssh/sshd_config.d/50-cloud-init.conf \
+            etc/ssh/eblocker-developer \
+            opt/eblocker-icap/developer \
+            root/.ssh; do
+            [[ ! -e "$ROOT/$artifact" ]] || die "unexpected SSH/developer artifact in finalized image: /$artifact"
         done
-        [[ ! -e "$ROOT/etc/ssh" && ! -e "$ROOT/usr/sbin/sshd" ]] || die "SSH material still present"
         root_hash="$(awk -F: '$1 == "root" { print $2 }' "$ROOT/etc/shadow")"
         case "$root_hash" in
             '!'*|'*'*) ;;
             *) die "root account is not locked in /etc/shadow" ;;
         esac
-        for unit in ssh.service ssh.socket sshswitch.service regenerate_ssh_host_keys.service; do
+        for unit in ssh.service ssh.socket; do
+            if [[ -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]]; then
+                die "$unit is masked in default mode (Developer Mode must be able to enable it)"
+            fi
+        done
+        for link in \
+            multi-user.target.wants/ssh.service \
+            sockets.target.wants/ssh.socket \
+            ssh.socket.wants/ssh.service; do
+            [[ ! -L "$ROOT/etc/systemd/system/$link" ]] || die "SSH unit is still enabled: $link"
+        done
+        for unit in sshswitch.service regenerate_ssh_host_keys.service; do
             [[ -L "$ROOT/etc/systemd/system/$unit" && "$(readlink "$ROOT/etc/systemd/system/$unit")" == "/dev/null" ]] \
                 || die "$unit is not masked"
             [[ ! -e "$ROOT/etc/systemd/system/multi-user.target.wants/$unit" ]] || die "$unit still enabled"
         done
         grep -q 'SSH is disabled' "$ROOT/etc/issue" || die "/etc/issue does not mention disabled SSH"
-        echo "root SSH: disabled (root locked, SSH removed)" >> "$report"
+        echo "root SSH: disabled (root locked, OpenSSH installed but disabled)" >> "$report"
     fi
 
     # Common checks: no build user, sudoers file, cloud-init or RPi SSH hooks.
@@ -2234,7 +2264,7 @@ main() {
     if [[ "$ROOT_SSH_MODE" == "1" ]]; then
         log "root SSH mode: enabled (password from environment; not logged)"
     else
-        log "root SSH mode: disabled (root locked, SSH removed)"
+        log "root SSH mode: disabled (root locked, OpenSSH installed but disabled)"
     fi
     BASE_SHA256_BEFORE="$(sha256sum "$BASE_IMAGE" | awk '{print $1}')"
     log "base image: $BASE_IMAGE"
@@ -2347,7 +2377,7 @@ main() {
             if [[ "$ROOT_SSH_MODE" == "1" ]]; then
                 echo "root SSH enabled (password set)"
             else
-                echo "root SSH disabled (root locked, SSH removed)"
+                echo "root SSH disabled (root locked, OpenSSH installed but disabled)"
             fi
             echo "usb ethernet: enabled (boot mapping to eth0)"
             echo "root auto-expand: enabled (first boot, p2 + ext4 to end of disk)"

@@ -86,6 +86,8 @@ systemctl stop redis-server
 systemctl stop eblocker-coredns
 systemctl stop squid
 systemctl stop certvalidator
+# Stop and disable Developer Mode SSH if it was enabled (tolerate missing units).
+systemctl disable --now ssh.service ssh.socket >/dev/null 2>&1 || true
 sleep 10
 
 # reset redis database and backups
@@ -113,6 +115,37 @@ rm -rf /opt/eblocker-icap/tmp/*
 
 # Removing registration...
 rm -f /opt/eblocker-icap/registration/registration.properties
+
+# Remove all Developer Mode state, access and debug artifacts. Keep the SSH
+# host keys: they are device-specific and regenerated on demand if missing.
+rm -rf /opt/eblocker-icap/developer
+rm -f /etc/ssh/sshd_config.d/10-eblocker-developer.conf
+rm -rf /etc/ssh/eblocker-developer
+# This script can run inside the icapserver.service sandbox (ProtectSystem=strict
+# and ProtectHome=true). Lock root and remove /root/.ssh/authorized_keys through
+# developer_root_lock, which uses transient systemd-run units outside the
+# sandbox (or executes directly in image build chroots without systemd).
+if [ -x /opt/eblocker-icap/scripts/developer_root_lock ]; then
+    if ! /opt/eblocker-icap/scripts/developer_root_lock; then
+        console_log "*** ERROR: could not lock root and remove root SSH keys ***"
+        exit 1
+    fi
+else
+    if ! passwd -l root >/dev/null; then
+        console_log "*** ERROR: could not lock root account ***"
+        exit 1
+    fi
+    if ! rm -f /root/.ssh/authorized_keys; then
+        console_log "*** ERROR: could not remove /root/.ssh/authorized_keys ***"
+        exit 1
+    fi
+fi
+rm -f /etc/unbound/unbound.conf.d/90-eblocker-developer-debug.conf
+rm -f /etc/systemd/system/eblocker-tls-forwarder.service.d/90-eblocker-developer-debug.conf
+rm -f /etc/systemd/system/eblocker-quic-proxy.service.d/90-eblocker-developer-debug.conf
+rmdir /etc/systemd/system/eblocker-tls-forwarder.service.d 2>/dev/null || true
+rmdir /etc/systemd/system/eblocker-quic-proxy.service.d 2>/dev/null || true
+systemctl daemon-reload >/dev/null 2>&1 || true
 
 # Disable DHCP server (eBlocker will start in auto mode)
 systemctl stop isc-dhcp-server
