@@ -115,6 +115,11 @@ public class EblockerHttpsServer implements Preprocessor {
     private static final Logger log = LoggerFactory.getLogger(EblockerHttpsServer.class);
     private static final Logger STATUS = LoggerFactory.getLogger("STATUS");
     static final String TRANSACTION_RECORDER_CSV_ROUTE = "adminconsole.transactionRecorder.getallascsv.route";
+    public static final String LOCAL_ZONES_GET_ROUTE = "adminconsole.dns.config.localzones.get";
+    public static final String LOCAL_ZONES_SET_ROUTE = "adminconsole.dns.config.localzones.set";
+    public static final String LOCAL_ZONES_TEST_ROUTE = "adminconsole.dns.config.localzones.test";
+    public static final String LOCAL_ZONES_STATS_ROUTE = "adminconsole.dns.config.localzones.stats";
+    public static final String LOCAL_ZONES_ROUTER_ROUTE = "adminconsole.dns.config.localzones.router";
 
     private WebServer server;
     private final int httpPort;
@@ -1343,6 +1348,26 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/dns/config/records", dnsController)
                 .action("setLocalDnsRecords", HttpMethod.PUT)
                 .name("adminconsole.dns.config.records.set");
+        server
+                .uri("/api/adminconsole/dns/config/local-zones", dnsController)
+                .action("getLocalDnsZones", HttpMethod.GET)
+                .name(LOCAL_ZONES_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/dns/config/local-zones", dnsController)
+                .action("setLocalDnsZones", HttpMethod.PUT)
+                .name(LOCAL_ZONES_SET_ROUTE);
+        server
+                .uri("/api/adminconsole/dns/config/local-zones/test", dnsController)
+                .action("testLocalDnsZone", HttpMethod.POST)
+                .name(LOCAL_ZONES_TEST_ROUTE);
+        server
+                .uri("/api/adminconsole/dns/config/local-zones/stats", dnsController)
+                .action("getLocalDnsZoneStats", HttpMethod.GET)
+                .name(LOCAL_ZONES_STATS_ROUTE);
+        server
+                .uri("/api/adminconsole/dns/config/local-zones/router", dnsController)
+                .action("getLocalDnsZoneRouter", HttpMethod.GET)
+                .name(LOCAL_ZONES_ROUTER_ROUTE);
         server
                 .uri("/api/adminconsole/dns/cache", dnsController)
                 .action("flushCache", HttpMethod.DELETE)

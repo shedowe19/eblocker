@@ -21,6 +21,14 @@ import com.google.inject.Singleton;
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
+import org.eblocker.server.common.data.dns.LocalDnsZone;
+import org.eblocker.server.common.data.dns.LocalDnsZoneRouterSuggestion;
+import org.eblocker.server.common.data.dns.LocalDnsZoneStats;
+import org.eblocker.server.common.data.dns.LocalDnsZoneTestRequest;
+import org.eblocker.server.common.data.dns.LocalDnsZoneTestResult;
+import org.eblocker.server.common.data.dns.LocalDnsZoneTestService;
+import org.eblocker.server.common.data.dns.LocalDnsZoneValidationException;
+import org.eblocker.server.common.data.dns.LocalDnsZoneValidator;
 import org.eblocker.server.common.data.dns.NameServerStats;
 import org.eblocker.server.common.network.NetworkServices;
 import org.eblocker.server.common.network.NetworkStateMachine;
@@ -28,8 +36,11 @@ import org.eblocker.server.common.network.unix.EblockerDnsServer;
 
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Singleton
@@ -38,14 +49,22 @@ public class DnsService {
     private final NetworkStateMachine networkStateMachine;
     private final EblockerDnsServer dnsServer;
     private final DnsStatisticsService dnsStatisticsService;
+    private final LocalDnsZoneTestService localDnsZoneTestService;
+
+    public DnsService(NetworkServices networkServices, NetworkStateMachine networkStateMachine,
+                      EblockerDnsServer dnsServer, DnsStatisticsService dnsStatisticsService) {
+        this(networkServices, networkStateMachine, dnsServer, dnsStatisticsService, new LocalDnsZoneTestService());
+    }
 
     @Inject
     public DnsService(NetworkServices networkServices, NetworkStateMachine networkStateMachine,
-                      EblockerDnsServer dnsServer, DnsStatisticsService dnsStatisticsService) {
+                      EblockerDnsServer dnsServer, DnsStatisticsService dnsStatisticsService,
+                      LocalDnsZoneTestService localDnsZoneTestService) {
         this.networkServices = networkServices;
         this.networkStateMachine = networkStateMachine;
         this.dnsServer = dnsServer;
         this.dnsStatisticsService = dnsStatisticsService;
+        this.localDnsZoneTestService = localDnsZoneTestService != null ? localDnsZoneTestService : new LocalDnsZoneTestService();
     }
 
     public boolean setStatus(boolean status) {
@@ -69,6 +88,119 @@ public class DnsService {
 
     public List<LocalDnsRecord> setLocalDnsRecords(List<LocalDnsRecord> localDnsRecords) {
         return dnsServer.setLocalDnsRecords(localDnsRecords).stream().filter(r -> !r.isHidden()).collect(Collectors.toList());
+    }
+
+    public List<LocalDnsZone> getLocalDnsZones() {
+        return dnsServer.getLocalDnsZones();
+    }
+
+    public List<LocalDnsZone> validateLocalDnsZones(List<LocalDnsZone> zones) {
+        return LocalDnsZoneValidator.validateAndNormalize(zones, dnsServer.getOwnIpAddresses());
+    }
+
+    public List<LocalDnsZone> setLocalDnsZones(List<LocalDnsZone> localDnsZones) {
+        List<LocalDnsZone> before = dnsServer.getLocalDnsZones();
+        List<LocalDnsZone> normalized = validateLocalDnsZones(localDnsZones);
+        List<LocalDnsZone> saved = dnsServer.setLocalDnsZones(normalized);
+        if (!Objects.equals(before, normalized)) {
+            dnsStatisticsService.clearLocalDnsZoneStats();
+        }
+        return saved;
+    }
+
+    public List<LocalDnsZoneStats> getLocalDnsZoneStats() {
+        List<LocalDnsZone> zones = dnsServer.getLocalDnsZones();
+        Map<String, LocalDnsZoneStats> stats = dnsStatisticsService.getLocalDnsZoneStats();
+        List<LocalDnsZoneStats> result = new ArrayList<>();
+        if (zones == null) {
+            return result;
+        }
+        for (LocalDnsZone zone : zones) {
+            String name = zone != null ? zone.getZone() : null;
+            if (name == null) {
+                continue;
+            }
+            LocalDnsZoneStats entry = stats != null ? stats.get(name) : null;
+            if (entry == null) {
+                entry = new LocalDnsZoneStats(name, 0, 0, 0, 0, 0.0, null, 0);
+            } else if (entry.getZone() == null) {
+                entry.setZone(name);
+            }
+            result.add(entry);
+        }
+        return result;
+    }
+
+    public LocalDnsZoneRouterSuggestion suggestLocalDnsZoneRouter() {
+        String gateway = dnsServer.getDhcpRouterAddress();
+        if (gateway == null || gateway.trim().isEmpty()) {
+            return new LocalDnsZoneRouterSuggestion(false, null, 53,
+                    "LOCAL_ZONE_ROUTER_UNAVAILABLE: no DHCP router address is known");
+        }
+        try {
+            LocalDnsZone draft = new LocalDnsZone(true, "fritz.box", gateway, 53,
+                    null, null, false, false);
+            LocalDnsZone normalized = LocalDnsZoneValidator.validateAndNormalize(draft, dnsServer.getOwnIpAddresses());
+            return new LocalDnsZoneRouterSuggestion(true, normalized.getTargetAddress(), normalized.getPort(), null);
+        } catch (IllegalArgumentException e) {
+            return new LocalDnsZoneRouterSuggestion(false, gateway.trim(), 53, e.getMessage());
+        }
+    }
+
+    public LocalDnsZoneTestResult testLocalDnsZone(LocalDnsZoneTestRequest request) {
+        if (request == null) {
+            throw new LocalDnsZoneValidationException(LocalDnsZoneValidator.ERROR_INVALID_REQUEST,
+                    "test request is required");
+        }
+        String zoneName = LocalDnsZoneValidator.normalizeZone(request.getZone());
+        LocalDnsZone rule;
+        if (request.getTargetAddress() != null && !request.getTargetAddress().trim().isEmpty()) {
+            LocalDnsZone draft = new LocalDnsZone(
+                    true,
+                    zoneName,
+                    request.getTargetAddress(),
+                    request.getPort(),
+                    null,
+                    request.getInterfaceName(),
+                    false,
+                    false);
+            rule = LocalDnsZoneValidator.validateAndNormalize(draft, dnsServer.getOwnIpAddresses());
+        } else {
+            List<LocalDnsZone> configured = dnsServer.getLocalDnsZones();
+            LocalDnsZone found = null;
+            if (configured != null) {
+                for (LocalDnsZone zone : configured) {
+                    if (zone == null || zone.getZone() == null) {
+                        continue;
+                    }
+                    String normalized;
+                    try {
+                        normalized = LocalDnsZoneValidator.normalizeZone(zone.getZone());
+                    } catch (IllegalArgumentException e) {
+                        continue;
+                    }
+                    if (normalized.equals(zoneName)) {
+                        found = zone;
+                        break;
+                    }
+                }
+            }
+            if (found == null) {
+                throw new LocalDnsZoneValidationException(LocalDnsZoneValidator.ERROR_NOT_FOUND,
+                        "no local DNS zone configured for " + zoneName);
+            }
+            rule = LocalDnsZoneValidator.validateAndNormalize(found, dnsServer.getOwnIpAddresses());
+        }
+        String queryName = LocalDnsZoneValidator.normalizeQueryName(request.getName());
+        if (!LocalDnsZoneValidator.isSubdomain(rule.getZone(), queryName)) {
+            throw new LocalDnsZoneValidationException(LocalDnsZoneValidator.ERROR_INVALID_QUERY_NAME,
+                    "query name " + queryName + " is not inside zone " + rule.getZone());
+        }
+        String type = request.getType();
+        if (type == null || type.trim().isEmpty()) {
+            type = "A";
+        }
+        return localDnsZoneTestService.test(rule, queryName, type);
     }
 
     public boolean isEnabled() {

@@ -18,6 +18,10 @@ package org.eblocker.server.http.controller;
 
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
+import org.eblocker.server.common.data.dns.LocalDnsZone;
+import org.eblocker.server.common.data.dns.LocalDnsZoneRouterSuggestion;
+import org.eblocker.server.common.data.dns.LocalDnsZoneStats;
+import org.eblocker.server.common.data.dns.LocalDnsZoneTestResult;
 import org.eblocker.server.common.data.dns.DnsServerTestResult;
 import org.eblocker.server.common.data.dns.NameServerStats;
 import org.eblocker.server.http.web.Request;
@@ -34,6 +38,16 @@ public interface DnsController {
     List<LocalDnsRecord> getLocalDnsRecords(Request request, Response response);
 
     List<LocalDnsRecord> setLocalDnsRecords(Request request, Response response);
+
+    List<LocalDnsZone> getLocalDnsZones(Request request, Response response);
+
+    List<LocalDnsZone> setLocalDnsZones(Request request, Response response);
+
+    List<LocalDnsZoneStats> getLocalDnsZoneStats(Request request, Response response);
+
+    LocalDnsZoneRouterSuggestion getLocalDnsZoneRouter(Request request, Response response);
+
+    LocalDnsZoneTestResult testLocalDnsZone(Request request, Response response);
 
     boolean getStatus(Request request, Response response);
 

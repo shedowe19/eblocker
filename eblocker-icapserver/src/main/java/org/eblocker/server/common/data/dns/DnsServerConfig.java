@@ -16,6 +16,7 @@
  */
 package org.eblocker.server.common.data.dns;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +27,7 @@ public class DnsServerConfig {
     private Map<String, ResolverConfig> resolverConfigs;
     private Map<String, String> resolverConfigNameByIp;
     private List<LocalDnsRecord> localDnsRecords;
+    private List<LocalDnsZone> localDnsZones = new ArrayList<>();
     private Set<String> filteredPeers;
     private Set<String> filteredPeersDefaultAllow;
     private String accessDeniedIp;
@@ -70,6 +72,14 @@ public class DnsServerConfig {
 
     public void setLocalDnsRecords(List<LocalDnsRecord> localDnsRecords) {
         this.localDnsRecords = localDnsRecords;
+    }
+
+    public List<LocalDnsZone> getLocalDnsZones() {
+        return localDnsZones;
+    }
+
+    public void setLocalDnsZones(List<LocalDnsZone> localDnsZones) {
+        this.localDnsZones = localDnsZones;
     }
 
     public Set<String> getFilteredPeers() {

@@ -23,6 +23,11 @@ import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerTestRequest;
 import org.eblocker.server.common.data.dns.DnsServerTestResult;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
+import org.eblocker.server.common.data.dns.LocalDnsZone;
+import org.eblocker.server.common.data.dns.LocalDnsZoneRouterSuggestion;
+import org.eblocker.server.common.data.dns.LocalDnsZoneStats;
+import org.eblocker.server.common.data.dns.LocalDnsZoneTestRequest;
+import org.eblocker.server.common.data.dns.LocalDnsZoneTestResult;
 import org.eblocker.server.common.data.dns.NameServerStats;
 import org.eblocker.server.http.controller.DnsController;
 import org.eblocker.server.http.service.DnsServerTestService;
@@ -80,6 +85,53 @@ public class DnsControllerImpl implements DnsController {
             return dnsService.setLocalDnsRecords(records);
         } catch (IOException e) {
             throw new BadRequestException("failed to parse body", e);
+        }
+    }
+
+    @Override
+    public List<LocalDnsZone> getLocalDnsZones(Request request, Response response) {
+        return dnsService.getLocalDnsZones();
+    }
+
+    @Override
+    public List<LocalDnsZone> setLocalDnsZones(Request request, Response response) {
+        try {
+            List<LocalDnsZone> zones = objectMapper.readValue(request.getBodyAsStream(),
+                    new TypeReference<List<LocalDnsZone>>() {
+                    });
+            return dnsService.setLocalDnsZones(zones);
+        } catch (IOException e) {
+            throw new BadRequestException("LOCAL_ZONE_INVALID_REQUEST: failed to parse body", e);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public List<LocalDnsZoneStats> getLocalDnsZoneStats(Request request, Response response) {
+        return dnsService.getLocalDnsZoneStats();
+    }
+
+    @Override
+    public LocalDnsZoneRouterSuggestion getLocalDnsZoneRouter(Request request, Response response) {
+        return dnsService.suggestLocalDnsZoneRouter();
+    }
+
+    @Override
+    public LocalDnsZoneTestResult testLocalDnsZone(Request request, Response response) {
+        LocalDnsZoneTestRequest testRequest;
+        try {
+            testRequest = request.getBodyAs(LocalDnsZoneTestRequest.class);
+        } catch (RuntimeException e) {
+            throw new BadRequestException("LOCAL_ZONE_INVALID_REQUEST: failed to parse body", e);
+        }
+        if (testRequest == null) {
+            throw new BadRequestException("LOCAL_ZONE_INVALID_REQUEST: test request is required");
+        }
+        try {
+            return dnsService.testLocalDnsZone(testRequest);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage(), e);
         }
     }
 

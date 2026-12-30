@@ -18,6 +18,7 @@ package org.eblocker.server.http.backup;
 
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
+import org.eblocker.server.common.data.dns.LocalDnsZone;
 
 import java.util.List;
 
@@ -25,6 +26,7 @@ public class DnsBackup {
     private boolean enabled;
     private DnsResolvers dnsResolvers;
     private List<LocalDnsRecord> localDnsRecords;
+    private List<LocalDnsZone> localDnsZones;
 
     public boolean isEnabled() {
         return enabled;
@@ -48,5 +50,13 @@ public class DnsBackup {
 
     public void setLocalDnsRecords(List<LocalDnsRecord> localDnsRecords) {
         this.localDnsRecords = localDnsRecords;
+    }
+
+    public List<LocalDnsZone> getLocalDnsZones() {
+        return localDnsZones;
+    }
+
+    public void setLocalDnsZones(List<LocalDnsZone> localDnsZones) {
+        this.localDnsZones = localDnsZones;
     }
 }
