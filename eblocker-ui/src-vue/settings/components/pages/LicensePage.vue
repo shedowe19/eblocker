@@ -3,9 +3,11 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
+import { developerErrorKey } from '../../services/developer';
 import { formatLocaleDate } from '../../services/utils';
+import { STATES } from '../../states';
 import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
@@ -27,6 +29,24 @@ const showValidTill = ref(true);
 const setupRequired = ref(false);
 const isEvaluation = ref(false);
 const showResetSection = ref(false);
+const developerKey = ref('');
+const activatingDeveloperMode = ref(false);
+const deactivatingDeveloperMode = ref(false);
+const activationError = ref('');
+const deactivationError = ref('');
+
+const developerModeActive = computed(() => ctx.developer.state.active === true);
+const developerActivatedAt = computed(() => formatLocaleDate(
+    ctx.developer.state.activatedAt,
+    'ADMINCONSOLE.DEVELOPER.CARD.DATE_FORMAT',
+    i18n
+) || '');
+const developerStatusText = computed(() => developerActivatedAt.value
+    ? i18n.t('ADMINCONSOLE.DEVELOPER.CARD.ACTIVE_SINCE', { date: developerActivatedAt.value })
+    : i18n.t('ADMINCONSOLE.DEVELOPER.CARD.ACTIVE'));
+const developerError = computed(() => developerModeActive.value
+    ? deactivationError.value
+    : activationError.value);
 
 function dateText(value: unknown, formatKey: string): string {
     if (value === undefined || value === null || value === '') {
@@ -118,8 +138,70 @@ function openResetDialog(): void {
     }).catch(() => undefined);
 }
 
+function onDeveloperKeyInput(event: Event): void {
+    const target = event.target as HTMLInputElement | null;
+    developerKey.value = target ? target.value.toUpperCase() : '';
+}
+
+async function activateDeveloperMode(): Promise<void> {
+    if (activatingDeveloperMode.value) {
+        return;
+    }
+    activationError.value = '';
+    const key = developerKey.value.trim().toUpperCase();
+    if (key.length === 0) {
+        activationError.value = developerErrorKey('adminconsole.developer.error.invalidKey');
+        return;
+    }
+    activatingDeveloperMode.value = true;
+    try {
+        await ctx.developer.activate(key);
+        developerKey.value = '';
+        activationError.value = '';
+    } catch (error) {
+        activationError.value = developerErrorKey(error);
+    } finally {
+        activatingDeveloperMode.value = false;
+    }
+}
+
+function openDeveloperPage(): void {
+    ctx.router.goToState(STATES.DEVELOPER);
+}
+
+async function deactivateDeveloperMode(): Promise<void> {
+    if (deactivatingDeveloperMode.value) {
+        return;
+    }
+    deactivationError.value = '';
+    try {
+        await ctx.dialogService.confirm({
+            titleKey: 'ADMINCONSOLE.DEVELOPER.CARD.DEACTIVATE_CONFIRM.TITLE',
+            textKey: 'ADMINCONSOLE.DEVELOPER.CARD.DEACTIVATE_CONFIRM.TEXT',
+            okKey: 'ADMINCONSOLE.DEVELOPER.CARD.DEACTIVATE_CONFIRM.OK',
+            cancelKey: 'ADMINCONSOLE.DEVELOPER.CARD.DEACTIVATE_CONFIRM.CANCEL',
+            danger: true
+        });
+    } catch (error) {
+        return;
+    }
+    deactivatingDeveloperMode.value = true;
+    try {
+        await ctx.developer.deactivate();
+        deactivationError.value = '';
+        ctx.notifications.info('ADMINCONSOLE.DEVELOPER.CARD.DEACTIVATED');
+    } catch (error) {
+        deactivationError.value = developerErrorKey(error);
+    } finally {
+        deactivatingDeveloperMode.value = false;
+    }
+}
+
 onMounted(() => {
     setValues();
+    if (!ctx.developer.state.statusLoaded) {
+        ctx.developer.getStatus().catch(() => undefined);
+    }
     ctx.setup.getInfo().then((response) => {
         const local = response.data ? response.data.localMode === true : false;
         setupRequired.value = !isLocalMode.value && !local && (response.data ? response.data.setupRequired === true : false);
@@ -184,6 +266,57 @@ onMounted(() => {
             <button type="button" class="eb-button eb-button-danger-outline" @click="openResetDialog">
                 {{ i18n.t('ADMINCONSOLE.RESET_ACTIVATION.ACTION.RESET') }}
             </button>
+        </div>
+        <div class="config-frame settings-license-developer-card">
+            <h4>{{ i18n.t('ADMINCONSOLE.DEVELOPER.CARD.TITLE') }}</h4>
+            <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.CARD.EXPLANATION') }}</p>
+            <template v-if="developerModeActive">
+                <p class="settings-developer-status" role="status">{{ developerStatusText }}</p>
+                <p v-if="developerError" class="settings-field-error" role="alert">{{ i18n.t(developerError) }}</p>
+                <div class="settings-inline-actions">
+                    <button type="button" class="eb-button eb-button-primary" @click="openDeveloperPage">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.CARD.OPEN') }}
+                    </button>
+                    <button
+                        type="button"
+                        class="eb-button eb-button-danger-outline"
+                        :disabled="deactivatingDeveloperMode"
+                        @click="deactivateDeveloperMode"
+                    >
+                        {{ deactivatingDeveloperMode
+                            ? i18n.t('ADMINCONSOLE.DEVELOPER.CARD.DEACTIVATING')
+                            : i18n.t('ADMINCONSOLE.DEVELOPER.CARD.DEACTIVATE') }}
+                    </button>
+                </div>
+            </template>
+            <form v-else class="settings-developer-form" novalidate @submit.prevent="activateDeveloperMode">
+                <label class="settings-field" for="developer-mode-key">
+                    <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.CARD.KEY_LABEL') }}</span>
+                    <input
+                        id="developer-mode-key"
+                        name="developerKey"
+                        class="settings-input settings-developer-key-input"
+                        type="text"
+                        maxlength="16"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        :value="developerKey"
+                        :aria-invalid="developerError !== ''"
+                        aria-describedby="developer-mode-key-hint"
+                        @input="onDeveloperKeyInput"
+                    >
+                    <span id="developer-mode-key-hint" class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.CARD.KEY_HINT') }}</span>
+                </label>
+                <p v-if="developerError" class="settings-field-error" role="alert">{{ i18n.t(developerError) }}</p>
+                <div class="settings-inline-actions">
+                    <button type="submit" class="eb-button eb-button-primary" :disabled="activatingDeveloperMode">
+                        {{ activatingDeveloperMode
+                            ? i18n.t('ADMINCONSOLE.DEVELOPER.CARD.ACTIVATING')
+                            : i18n.t('ADMINCONSOLE.DEVELOPER.CARD.ACTIVATE') }}
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </template>

@@ -43,6 +43,8 @@ export interface SettingsRouteOptions {
     localMode?: boolean;
     splash?: boolean;
     backupAvailable?: boolean;
+    developerActive?: boolean;
+    developerActivatedAt?: number;
     devices?: Array<Record<string, unknown>>;
     users?: Array<Record<string, unknown>>;
     profiles?: Array<Record<string, unknown>>;
@@ -142,6 +144,20 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
         'PUT /api/adminconsole/tasks/viewConfig': (request) => ({ body: request.body }),
         'GET /api/adminconsole/splash': { body: splash },
         'POST /api/adminconsole/splash': { body: {} },
+        'GET /api/adminconsole/developer/status': {
+            body: options.developerActive === true
+                ? {
+                    active: true,
+                    activatedAt: options.developerActivatedAt !== undefined ? options.developerActivatedAt : 1798622400000,
+                    deviceId: registration.deviceId,
+                    serverUrl: 'https://license.example',
+                    sshEnabled: false,
+                    sshRunning: false,
+                    rootPasswordSet: false,
+                    sshKeyCount: 0
+                }
+                : { active: false }
+        },
         'GET /api/adminconsole/setup/info': {
             body: {
                 setupRequired,

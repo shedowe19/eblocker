@@ -32,6 +32,7 @@ import {
     UpsellService
 } from './services/registration';
 import { UpdateService } from './services/update';
+import { DeveloperService } from './services/developer';
 import {
     ConfigBackupService,
     DiagnosticsService,
@@ -140,6 +141,7 @@ import NetworkWizardPage from './components/pages/NetworkWizardPage.vue';
 import MobileStatusPage from './components/pages/MobileStatusPage.vue';
 import MobileWizardPage from './components/pages/MobileWizardPage.vue';
 import DoctorPage from './components/pages/DoctorPage.vue';
+import DeveloperPage from './components/pages/DeveloperPage.vue';
 import OpenSourceLicensesView from './components/pages/OpenSourceLicensesView.vue';
 import LibsView from './components/pages/LibsView.vue';
 
@@ -208,6 +210,11 @@ const vpn = new VpnService(api, logger);
 const vpnHome = new VpnHomeService(api, notifications, logger, fileDownload);
 const upnp = new UpnpService(api, logger);
 const doctor = new DoctorService(api, logger);
+const developer = new DeveloperService(api, logger);
+
+watch(() => developer.state.active, (active) => {
+    router.setDynamicFlags({ developerModeActive: active === true });
+});
 
 const pageComponents: Record<string, Component> = {
     home: TabContainer,
@@ -264,6 +271,7 @@ const pageComponents: Record<string, Component> = {
     networkSettingsIp6: NetworkSettingsIp6Page,
     networkWizard: NetworkWizardPage,
     doctor: DoctorPage,
+    developer: DeveloperPage,
     mobile: MobileStatusPage,
     mobileWizard: MobileWizardPage,
     notLicensed: NotLicensedView,
@@ -449,6 +457,7 @@ const ctx: SettingsContext = {
     vpnHome,
     upnp,
     doctor,
+    developer,
     pageComponents,
     navOpen,
     activeViewState: router.activeStateName,
@@ -466,6 +475,9 @@ const ctx: SettingsContext = {
 provide(settingsContextKey, ctx);
 
 async function loadMainStateData(): Promise<void> {
+    const developerStatusPromise = developer.getStatus().catch((error) => {
+        logger.error('Unable to load developer status', error);
+    });
     try {
         await registration.loadRegistrationInfo();
     } catch (error) {
@@ -483,6 +495,8 @@ async function loadMainStateData(): Promise<void> {
     } catch (error) {
         logger.error('Unable to load splash setting', error);
     }
+    await developerStatusPromise;
+    router.setDynamicFlags({ developerModeActive: developer.isActive() });
     /*
      * Load route-guard flags before entering the workflow state so that deep
      * links to conditional tabs (DNS server/local, SSL sub-tabs) are allowed

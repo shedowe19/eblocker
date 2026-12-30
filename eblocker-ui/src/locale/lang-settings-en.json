@@ -453,6 +453,51 @@
         "DETAILS_VIEW" : {
             "NAV_BACK" : "Back to overview"
         },
+        "DEVELOPER": {
+            "LABEL": "Developer Mode",
+            "PAGE": {
+                "TITLE": "Developer Mode",
+                "PLACEHOLDER": "Developer tools are available while Developer Mode is active."
+            },
+            "CARD": {
+                "TITLE": "Developer Mode",
+                "EXPLANATION": "Developer Mode unlocks extended tools such as root access, SSH, the web console, live logs, service restarts, certificate management and system diagnostics. Activation requires an online connection to the license server and the current rotating developer key. Once activated, Developer Mode stays unlocked on this device, even offline and across reboots.",
+                "KEY_LABEL": "Developer key",
+                "KEY_HINT": "Enter the current key shown on the license server admin page. Letters are converted to uppercase automatically.",
+                "ACTIVATE": "Activate",
+                "ACTIVATING": "Activating...",
+                "ACTIVE": "Developer Mode is active.",
+                "ACTIVE_SINCE": "Developer Mode active since {date}",
+                "DATE_FORMAT": "MMM Do, YYYY",
+                "OPEN": "Open Developer Mode",
+                "DEACTIVATE": "Deactivate",
+                "DEACTIVATING": "Deactivating...",
+                "DEACTIVATED": "Developer Mode deactivated.",
+                "DEACTIVATE_CONFIRM": {
+                    "TITLE": "Deactivate Developer Mode?",
+                    "TEXT": "Deactivating Developer Mode disables SSH, locks the root password, removes authorized SSH keys and clears debug settings. You can reactivate it later with a new key.",
+                    "OK": "Deactivate",
+                    "CANCEL": "Cancel"
+                }
+            },
+            "ERROR": {
+                "INVALID_KEY": "The developer key is invalid or has expired.",
+                "RATE_LIMITED": "Too many failed activation attempts. Please wait a few minutes and try again.",
+                "SERVER_UNREACHABLE": "The license server is not reachable. Check the network connection and try again.",
+                "SERVER_ERROR": "The license server reported an error. Please try again later.",
+                "INVALID_RESPONSE": "The license server returned an unexpected response.",
+                "INVALID_TOKEN": "The activation token returned by the license server is invalid.",
+                "INACTIVE": "Developer Mode is not active.",
+                "INVALID_REQUEST": "The request is invalid.",
+                "INVALID_PASSWORD": "The root password is invalid.",
+                "INVALID_SSH_KEY": "The SSH key is invalid.",
+                "PASSWORD_TOO_SHORT": "The password is too short. Use at least 8 characters.",
+                "CREDENTIALS_REQUIRED": "Set a root password or add an SSH key first.",
+                "CA_GENERATION_FAILED": "The eBlocker CA could not be generated.",
+                "CACHE_CLEAR_FAILED": "The certificate cache could not be cleared.",
+                "UNKNOWN": "Developer Mode request failed. Please try again."
+            }
+        },
         "DEVICES" : {
             "LABEL" : "Devices"
         },

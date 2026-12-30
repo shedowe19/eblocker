@@ -295,6 +295,7 @@ export interface DynamicStateFlags {
     dnsCustom?: boolean;
     tasksEnabled?: boolean;
     sslSuggestions?: boolean;
+    developerModeActive?: boolean;
 }
 
 export interface TransitionResult {
@@ -317,7 +318,8 @@ export class NavigationController {
         dnsEnabled: false,
         dnsCustom: false,
         tasksEnabled: false,
-        sslSuggestions: false
+        sslSuggestions: false,
+        developerModeActive: false
     });
     readonly translationOverrides = reactive<Record<string, string>>({});
     readonly transitionCount = ref(0);
@@ -433,6 +435,9 @@ export class NavigationController {
         }
         if (state.name === 'tasks') {
             return this.dynamic.tasksEnabled !== true;
+        }
+        if (state.name === STATES.DEVELOPER) {
+            return this.dynamic.developerModeActive !== true;
         }
         return state.hide === true;
     }
