@@ -1718,7 +1718,7 @@
             "SAVE_ERROR" : "Could not save local DNS zones.",
             "STATS" : {
                 "ERRORS" : "Errors",
-                "HINT" : "Aggregated counters per zone from local CoreDNS processing. Only hits, errors and latencies are stored – no private device names or client addresses.",
+                "HINT" : "Aggregated counters per zone from local CoreDNS processing (localzones plugin). Only queries answered by the local zone module are counted; only hits, errors and latencies are stored – no private device names or client addresses. Connections rejected before CoreDNS (for example an unreachable DNS port or refused TCP connection) do not appear in these counters.",
                 "HITS" : "Hits",
                 "LAST_ERROR" : "Last error",
                 "LATENCY" : "Avg latency",

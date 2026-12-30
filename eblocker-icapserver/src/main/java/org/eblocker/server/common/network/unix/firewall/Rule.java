@@ -132,6 +132,10 @@ public class Rule {
         return udp().destinationPort(DNS_PORT);
     }
 
+    public Rule dnsTcp() {
+        return tcp().destinationPort(DNS_PORT);
+    }
+
     public Rule dot() {
         return tcp().destinationPort(DOT_PORT);
     }

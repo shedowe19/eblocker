@@ -11,7 +11,27 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-No unreleased changes.
+- **DNS over TCP/53 support for clients (local DNS zones field-test follow-up):**
+  - Firewall NAT rules now redirect client DNS over **TCP port 53** in
+    addition to UDP/53 to CoreDNS `:5300` (IPv4 and IPv6): direct queries to
+    the eBlocker IP are always answered, and with the DNS firewall enabled
+    LAN/mobile clients' TCP/53 queries to external servers are
+    redirected before the generic private-network/Tor rules. Loopback OUTPUT
+    `127.0.0.1:53 → 5300` covers TCP as well. Tor DNSPort (`9053`) stays
+    UDP-only when the DNS firewall is disabled; DoT/DoQ port 853 blocking is
+    unchanged. New `Rule.dnsTcp()` helper, firewall JUnit tests and updated
+    iptables golden files.
+  - CoreDNS already listens on TCP+UDP 5300 and handles `domainfilter`,
+    `hosts`, `localzones`, cache and forward over TCP; new Go integration
+    coverage exercises the filtered view (`domainfilter` + `localzones` +
+    cache) and upstream TCP fallback over TCP. Large UDP answers with TC can
+    now be retried by clients over TCP/53 instead of failing with connection
+    refused.
+  - Documentation distinguishes client DNS transport (UDP/TCP 53 → CoreDNS
+    5300) from upstream TCP fallback (CoreDNS/localzones → resolver) and
+    explains the diagnostics scope: `localzones` counters only include
+    queries answered by the plugin, not connections refused before CoreDNS.
+    UI diagnostics hint updated (DE/EN).
 
 ## [4.6.10] - 2026-12-30
 

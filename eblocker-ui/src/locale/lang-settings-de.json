@@ -1718,7 +1718,7 @@
             "SAVE_ERROR": "Lokale DNS-Zonen konnten nicht gespeichert werden.",
             "STATS": {
                 "ERRORS": "Fehler",
-                "HINT": "Aggregierte Zähler je Zone aus der lokalen CoreDNS-Auswertung. Gespeichert werden nur Treffer, Fehler und Latenzen – keine privaten Gerätenamen oder Client-Adressen.",
+                "HINT": "Aggregierte Zähler je Zone aus der lokalen CoreDNS-Auswertung (localzones-Plugin). Gezählt werden nur Anfragen, die das Zonenmodul beantwortet; gespeichert werden nur Treffer, Fehler und Latenzen – keine privaten Gerätenamen oder Client-Adressen. Verbindungen, die vor CoreDNS abgewiesen werden (z. B. nicht erreichbarer DNS-Port oder abgelehnte TCP-Verbindung), erscheinen nicht in diesen Zählern.",
                 "HITS": "Treffer",
                 "LAST_ERROR": "Letzter Fehler",
                 "LATENCY": "Ø Latenz",

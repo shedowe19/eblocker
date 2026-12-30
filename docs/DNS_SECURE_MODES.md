@@ -102,8 +102,12 @@ DNSSEC/DoT/DoH configuration and validation for all other names remain
 unchanged. The VM and
 Raspberry Pi image builders verify the three dependencies, the packaged Unbound
 configuration and the enabled/active Unbound service. Client devices must use
-eBlocker for DNS: CoreDNS answers the Firefox DoH canary domain
-`use-application-dns.net` and curated DoH/DoT provider domains with NXDOMAIN,
-and the IPv4/IPv6 firewall rejects client traffic to TCP/UDP port 853
-(DoT/DoQ). eBlocker's own IP-based Secure DNS upstream connections remain
-allowed in the OUTPUT chain.
+eBlocker for DNS: client DNS queries over UDP and TCP port 53 (direct to the
+eBlocker or, with the DNS firewall enabled, to external servers) are
+redirected to CoreDNS on port 5300; CoreDNS answers the Firefox DoH canary
+domain `use-application-dns.net` and curated DoH/DoT provider domains with
+NXDOMAIN, and the IPv4/IPv6 firewall rejects client traffic to TCP/UDP port
+853 (DoT/DoQ). eBlocker's own IP-based Secure DNS upstream connections remain
+allowed in the OUTPUT chain. Local DNS zones use plaintext UDP/TCP to their
+configured internal target; upstream TCP fallback (localzones on TC, or for
+TCP clients) is separate from the client TCP/53 listener path.

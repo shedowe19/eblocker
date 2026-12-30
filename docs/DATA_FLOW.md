@@ -499,12 +499,26 @@ unless exported via backup/diagnostics.
   precedence. `POST .../local-zones/test` sends one validated admin test
   query directly to the target (2 s timeout, UDP/TCP) and returns the result
   to the admin UI.
+* **Client transport and upstream fallback (4.6.10):** client DNS queries are
+  redirected to CoreDNS `:5300` over UDP **and TCP port 53** (IPv4 and IPv6;
+  direct queries to the eBlocker IP as well as, with DNS firewall enabled,
+  queries from enabled clients to external servers). CoreDNS listens on
+  UDP+TCP 5300; views, `domainfilter`/`filterstats`, `hosts`, `localzones`,
+  cache and forward apply equally to both transports. Large UDP answers carry
+  TC; the client's TCP/53 retry now reaches the same CoreDNS chain. Upstream
+  TCP fallback is independent: `localzones` uses TCP for TCP clients and
+  retries truncated UDP answers over TCP, while `forward` uses standard
+  UDP-with-TCP-fallback. Before 4.6.10 only UDP/53 was DNATed, so direct
+  client TCP/53 connections were refused.
 * **Stored metadata:** rules live in `DnsServerConfig.localDnsZones` in
   Redis and are included in `.eblcfg` backups (validated on verify/import;
   backups without the field restore an empty list). Aggregated per-zone
   counters (`hits`, `errors`, `latency`, generic `last_error`) are stored in
   Redis hash `dns_localzone_stats:<zone>` and cleared on rule changes; no
   query names, client addresses or device names are stored in these stats.
+  Counters only cover queries answered by the `localzones` plugin; connections
+  refused or dropped before CoreDNS (for example an unreachable port or TCP
+  reset) are not counted.
   The DHCP router suggestion endpoint returns only the freshly re-validated
   DHCP router address/port to the admin UI after explicit request
   (`GET .../local-zones/router`); it is never applied automatically.

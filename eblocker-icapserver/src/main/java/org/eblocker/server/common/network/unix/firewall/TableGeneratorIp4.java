@@ -88,11 +88,15 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         Chain output = natTable.chain("OUTPUT").accept();
         Chain postRouting = natTable.chain("POSTROUTING").accept();
 
-        // always answer dns queries directed at eblocker
-        preRouting.rule(new Rule(standardInput).dns().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort));
+        // always answer dns queries directed at eblocker (UDP and TCP)
+        preRouting
+                .rule(new Rule(standardInput).dns().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort))
+                .rule(new Rule(standardInput).dnsTcp().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort));
 
         if (mobileVpnServerActive()) {
-            preRouting.rule(new Rule(mobileVpnInput).dns().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort));
+            preRouting
+                    .rule(new Rule(mobileVpnInput).dns().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort))
+                    .rule(new Rule(mobileVpnInput).dnsTcp().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort));
         }
 
         // Redirect port 80 & 443 to icapserver backend for user friendly URLs if not running in server mode
@@ -119,15 +123,18 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
 
         if (dnsEnabled) {
             preRouting
-                    // redirect all dns traffic to dns-server
+                    // redirect all dns traffic (UDP and TCP) to dns-server
                     .rule(new Rule(standardInput).dns().redirectTo(ownIpAddress, localDnsPort))
+                    .rule(new Rule(standardInput).dnsTcp().redirectTo(ownIpAddress, localDnsPort))
                     // redirect blocked http / https traffic to redirect-service
                     .rule(new Rule().destinationIp(dnsAccessDeniedIp).http().redirectTo(dnsAccessDeniedIp, parentalControlRedirectHttpPort))
                     .rule(new Rule().destinationIp(dnsAccessDeniedIp).https().redirectTo(dnsAccessDeniedIp, parentalControlRedirectHttpsPort));
         }
 
         if (mobileVpnServerActive()) {
-            preRouting.rule(new Rule(mobileVpnInput).dns().redirectTo(mobileVpnIpAddress, localDnsPort));
+            preRouting
+                    .rule(new Rule(mobileVpnInput).dns().redirectTo(mobileVpnIpAddress, localDnsPort))
+                    .rule(new Rule(mobileVpnInput).dnsTcp().redirectTo(mobileVpnIpAddress, localDnsPort));
         }
 
         // no local traffic to be processed by squid and icap
@@ -213,15 +220,18 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         ipAddressFilter.getTorDevicesIps()
                 .forEach(ip -> {
                     if (!dnsEnabled) {
+                        // Tor's DNSPort is UDP-only; TCP/53 from Tor clients continues to use the Tor TransPort redirect below.
                         preRouting.rule(autoInputForSource(ip).dns().redirectTo(selectTargetIp(ip), torDnsPort));
                     }
                     preRouting.rule(autoInputForSource(ip).tcp().redirectTo(selectTargetIp(ip), torPort));
                 });
 
-        // nat local traffic to dns-server
+        // nat local traffic to dns-server (UDP and TCP)
         Rule loopback = new Rule().output("lo");
         String localhost = "127.0.0.1";
-        output.rule(new Rule(loopback).dns().sourceIp(localhost).destinationIp(localhost).redirectTo(localhost, localDnsPort));
+        output
+                .rule(new Rule(loopback).dns().sourceIp(localhost).destinationIp(localhost).redirectTo(localhost, localDnsPort))
+                .rule(new Rule(loopback).dnsTcp().sourceIp(localhost).destinationIp(localhost).redirectTo(localhost, localDnsPort));
 
         // nat local traffic to default ports
         output.rule(new Rule(loopback).http().redirectTo(localhost, httpPort));
