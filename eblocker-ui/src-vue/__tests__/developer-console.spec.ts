@@ -6,7 +6,9 @@ import { settingsMessages } from '../shared/i18n/locales';
 import { settingsContextKey, type SettingsContext } from '../settings/context';
 import { AdminApiClient } from '../settings/services/AdminApi';
 import {
+    DEVELOPER_CONSOLE_HEIGHT,
     DEVELOPER_CONSOLE_TICKET_PATH,
+    DEVELOPER_CONSOLE_WIDTH,
     DeveloperService,
     buildDeveloperConsoleWebSocketUrl
 } from '../settings/services/developer';
@@ -18,15 +20,23 @@ import { createMockFetch, settle } from './helpers';
 const xtermMock = vi.hoisted(() => {
     const state = {
         terminals: [] as FakeTerminal[],
+        fitAddons: [] as FakeFitAddon[],
         onDataCallbacks: [] as Array<(data: string) => void>
     };
     class FakeTerminal {
         options: Record<string, unknown> | undefined;
+        cols: number | undefined;
+        rows: number | undefined;
         written: string[] = [];
         disposed = false;
         focused = false;
         loadAddon = vi.fn();
         open = vi.fn();
+        resize = vi.fn((cols: number, rows: number) => {
+            this.cols = cols;
+            this.rows = rows;
+            this.options = { ...(this.options || {}), cols, rows };
+        });
         write = vi.fn((data: string) => {
             this.written.push(data);
         });
@@ -42,6 +52,8 @@ const xtermMock = vi.hoisted(() => {
         });
         constructor(options?: Record<string, unknown>) {
             this.options = options;
+            this.cols = typeof options?.cols === 'number' ? options.cols : undefined;
+            this.rows = typeof options?.rows === 'number' ? options.rows : undefined;
             state.terminals.push(this);
         }
     }
@@ -49,6 +61,9 @@ const xtermMock = vi.hoisted(() => {
         fit = vi.fn();
         activate = vi.fn();
         dispose = vi.fn();
+        constructor() {
+            state.fitAddons.push(this);
+        }
     }
     return { state, FakeTerminal, FakeFitAddon };
 });
@@ -184,6 +199,7 @@ let wrapper: VueWrapper | undefined;
 beforeEach(() => {
     FakeWebSocket.instances = [];
     xtermMock.state.terminals = [];
+    xtermMock.state.fitAddons = [];
     xtermMock.state.onDataCallbacks = [];
     vi.stubGlobal('WebSocket', FakeWebSocket);
 });
@@ -266,7 +282,9 @@ describe('DeveloperConsole component', () => {
         expect(xtermMock.state.terminals).toHaveLength(1);
         const terminal = xtermMock.state.terminals[0];
         expect(terminal.open).toHaveBeenCalledWith(wrapper.get('.settings-developer-console-terminal').element);
-        expect(terminal.loadAddon).toHaveBeenCalled();
+        expect(terminal.options?.cols).toBe(100);
+        expect(terminal.options?.rows).toBe(30);
+        expect(terminal.loadAddon).not.toHaveBeenCalled();
         expect(wrapper.get('.settings-developer-console-status').text())
             .toBe(i18n.t('ADMINCONSOLE.DEVELOPER.CONSOLE.STATUS_CONNECTING'));
 
@@ -275,6 +293,45 @@ describe('DeveloperConsole component', () => {
         expect(wrapper.get('.settings-developer-console-status').text())
             .toBe(i18n.t('ADMINCONSOLE.DEVELOPER.CONSOLE.STATUS_CONNECTED'));
         expect(terminal.focus).toHaveBeenCalled();
+    });
+
+    it('keeps terminal geometry fixed at 100x30 and never fit-resizes on container changes or unmount', async () => {
+        const developer = makeDeveloperStub();
+        const { ctx } = makeContext(developer);
+        wrapper = mountConsole(ctx);
+        await settle();
+
+        expect(DEVELOPER_CONSOLE_WIDTH).toBe(100);
+        expect(DEVELOPER_CONSOLE_HEIGHT).toBe(30);
+        const terminal = xtermMock.state.terminals[0];
+        expect(terminal.options).toEqual(expect.objectContaining({ cols: 100, rows: 30 }));
+        expect(terminal.cols).toBe(100);
+        expect(terminal.rows).toBe(30);
+        expect(terminal.loadAddon).not.toHaveBeenCalled();
+        expect(xtermMock.state.fitAddons).toHaveLength(0);
+
+        const host = wrapper.get('.settings-developer-console-terminal').element as HTMLElement;
+        Object.defineProperty(host, 'clientWidth', { configurable: true, value: 200 });
+        Object.defineProperty(host, 'clientHeight', { configurable: true, value: 120 });
+        window.dispatchEvent(new Event('resize'));
+        await settle();
+
+        expect(xtermMock.state.fitAddons).toHaveLength(0);
+        expect(terminal.resize).not.toHaveBeenCalled();
+        expect(terminal.options?.cols).toBe(100);
+        expect(terminal.options?.rows).toBe(30);
+
+        FakeWebSocket.instances[0].open();
+        await settle();
+        wrapper.unmount();
+        wrapper = undefined;
+
+        expect(xtermMock.state.fitAddons).toHaveLength(0);
+        expect(terminal.resize).not.toHaveBeenCalled();
+        expect(terminal.options?.cols).toBe(100);
+        expect(terminal.options?.rows).toBe(30);
+        expect(terminal.cols).toBe(100);
+        expect(terminal.rows).toBe(30);
     });
 
     it('forwards terminal input as binary and writes incoming binary frames', async () => {

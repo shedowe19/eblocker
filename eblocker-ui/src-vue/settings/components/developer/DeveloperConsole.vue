@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Terminal } from '@xterm/xterm';
-import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { settingsContextKey } from '../../context';
 import {
+    DEVELOPER_CONSOLE_HEIGHT,
+    DEVELOPER_CONSOLE_WIDTH,
     buildDeveloperConsoleWebSocketUrl,
     developerErrorKey,
     type DeveloperConsoleTicket
@@ -32,22 +33,10 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
 let terminal: Terminal | undefined;
-let fitAddon: FitAddon | undefined;
 let socket: WebSocket | undefined;
 let dataSubscription: { dispose(): void } | undefined;
 let sessionToken = 0;
 let unmounted = false;
-
-function safeFit(): void {
-    if (!fitAddon) {
-        return;
-    }
-    try {
-        fitAddon.fit();
-    } catch (error) {
-        // Fitting can fail while the terminal container is hidden or has no size.
-    }
-}
 
 function isSocketOpen(candidate: WebSocket): boolean {
     return candidate.readyState === undefined || candidate.readyState === 1;
@@ -85,7 +74,6 @@ function teardownConnection(): void {
         }
         terminal = undefined;
     }
-    fitAddon = undefined;
 }
 
 function createTerminal(): void {
@@ -94,20 +82,18 @@ function createTerminal(): void {
         return;
     }
     const term = new Terminal({
+        cols: DEVELOPER_CONSOLE_WIDTH,
+        rows: DEVELOPER_CONSOLE_HEIGHT,
         cursorBlink: true,
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
         fontSize: 14,
         scrollback: 1000
     });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
     term.open(host);
     terminal = term;
-    fitAddon = fit;
     dataSubscription = term.onData((data: string) => {
         sendTerminalInput(data);
     });
-    safeFit();
 }
 
 function sendTerminalInput(data: string): void {
@@ -181,7 +167,6 @@ function openSocket(ticket: string, attempt: number): void {
             return;
         }
         status.value = 'connected';
-        safeFit();
         try {
             terminal?.focus();
         } catch (error) {
@@ -262,15 +247,8 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
     event.returnValue = '';
 }
 
-function onWindowResize(): void {
-    if (terminal) {
-        safeFit();
-    }
-}
-
 onMounted(() => {
     window.addEventListener('beforeunload', onBeforeUnload);
-    window.addEventListener('resize', onWindowResize);
     void connect();
 });
 
@@ -279,7 +257,6 @@ onBeforeUnmount(() => {
     sessionToken++;
     teardownConnection();
     window.removeEventListener('beforeunload', onBeforeUnload);
-    window.removeEventListener('resize', onWindowResize);
 });
 </script>
 
@@ -398,15 +375,19 @@ onBeforeUnmount(() => {
 .settings-developer-console-terminal {
     flex: 1 1 auto;
     min-height: 420px;
+    max-width: 100%;
     padding: 8px;
-    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    overflow: auto;
     border: 1px solid var(--settings-border);
     border-radius: 4px;
     background-color: #0b0f14;
 }
 
 .settings-developer-console-terminal :deep(.xterm) {
-    height: 100%;
+    flex: 0 0 auto;
 }
 
 .settings-developer-console-terminal :deep(.xterm-viewport) {
