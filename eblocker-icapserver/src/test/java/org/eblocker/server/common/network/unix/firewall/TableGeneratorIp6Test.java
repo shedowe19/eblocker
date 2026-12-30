@@ -127,6 +127,8 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
                 natPre.tcpPacket(untrackedTemporaryIp, externalHost, 80, sslEnabledMac));
         Assertions.assertEquals(Action.redirectTo(localDnsPort),
                 natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, sslEnabledMac));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 53, sslEnabledMac));
 
         Assertions.assertTrue(natTable.chain("local-redirects").getRules().stream()
                 .map(Rule::toString)
@@ -204,6 +206,8 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
                 natPre.tcpPacket(untrackedTemporaryIp, externalHost, 80, enabledMac));
         Assertions.assertEquals(Action.redirectTo(localDnsPort),
                 natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, enabledMac));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 53, enabledMac));
         Assertions.assertEquals(Action.returnFromChain(),
                 natPre.tcpPacket(untrackedTemporaryIp, externalHost, 443, enabledMac));
         Assertions.assertEquals(Action.returnFromChain(),
@@ -220,6 +224,8 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
         for (String mac : List.of(disabledMac, "02:aa:bb:cc:dd:ee")) {
             Assertions.assertEquals(Action.returnFromChain(),
                     natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, mac));
+            Assertions.assertEquals(Action.returnFromChain(),
+                    natPre.tcpPacket(untrackedTemporaryIp, externalHost, 53, mac));
             Assertions.assertEquals(Action.returnFromChain(),
                     natPre.tcpPacket(untrackedTemporaryIp, externalHost, 80, mac));
             Assertions.assertEquals(Action.returnFromChain(),
@@ -240,6 +246,9 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
                 natPre.tcpPacket(untrackedTemporaryIp, externalHost, 1234, torClientMac));
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, torDnsPort),
                 natPre.udpPacket(untrackedTemporaryIp, externalHost, 53, torClientMac));
+        // Tor's DNSPort is UDP-only; TCP/53 continues to use the Tor TransPort redirect when the DNS firewall is disabled.
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, torPort),
+                natPre.tcpPacket(untrackedTemporaryIp, externalHost, 53, torClientMac));
         Assertions.assertEquals(Action.reject(),
                 filterForward.udpPacket(untrackedTemporaryIp, externalHost, 1234, torClientMac));
         Assertions.assertEquals(Action.reject(),
@@ -380,17 +389,23 @@ public class TableGeneratorIp6Test extends TableGeneratorTestBase {
         createTablesAndSimulators(generator);
         natPre.setInput(standardInterface);
 
-        // Enabled device DNS and HTTP are redirected
+        // Enabled device DNS (UDP and TCP) and HTTP are redirected
         Assertions.assertEquals(Action.redirectTo(localDnsPort), natPre.udpPacket(enabledDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort), natPre.tcpPacket(enabledDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort), natPre.tcpPacket(torClientDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(localDnsPort), natPre.tcpPacket(torClientDevice, externalHost, 53, torClientMac));
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, proxyPort), natPre.tcpPacket(enabledDevice, externalHost, 80));
 
-        // Disabled device external DNS and HTTP pass through, while explicit DNS to eBlocker works
+        // Disabled device external DNS and HTTP pass through, while explicit DNS to eBlocker works over UDP and TCP
         Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket(disabledDevice, externalHost, 53));
+        Assertions.assertEquals(Action.returnFromChain(), natPre.tcpPacket(disabledDevice, externalHost, 53));
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), natPre.udpPacket(disabledDevice, eBlockerIp, 53));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), natPre.tcpPacket(disabledDevice, eBlockerIp, 53));
         Assertions.assertEquals(Action.returnFromChain(), natPre.tcpPacket(disabledDevice, externalHost, 80));
 
         // Untracked temporary privacy IPv6 address is not redirected to eblocker-dns or Squid on port 80
         Assertions.assertEquals(Action.returnFromChain(), natPre.udpPacket("2a00:1111::dead:beef", externalHost, 53));
+        Assertions.assertEquals(Action.returnFromChain(), natPre.tcpPacket("2a00:1111::dead:beef", externalHost, 53));
         Assertions.assertEquals(Action.returnFromChain(), natPre.tcpPacket("2a00:1111::dead:beef", externalHost, 80));
     }
 

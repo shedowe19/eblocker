@@ -53,6 +53,13 @@ public class RuleTest {
                 .redirectTo(5300);
 
         Assertions.assertEquals("-i eth0 -p udp -m udp --dport 53 -j REDIRECT --to-ports 5300", rule.toString());
+
+        Rule tcpRule = new Rule()
+                .input("eth0")
+                .dnsTcp()
+                .redirectTo(5300);
+
+        Assertions.assertEquals("-i eth0 -p tcp -m tcp --dport 53 -j REDIRECT --to-ports 5300", tcpRule.toString());
     }
 
     @Test
@@ -133,6 +140,7 @@ public class RuleTest {
         Assertions.assertEquals("-p tcp -m tcp --dport 80 -j DROP", new Rule().http().drop().toString());
         Assertions.assertEquals("-p tcp -m tcp --dport 443 -j DROP", new Rule().https().drop().toString());
         Assertions.assertEquals("-p udp -m udp --dport 53 -j DROP", new Rule().dns().drop().toString());
+        Assertions.assertEquals("-p tcp -m tcp --dport 53 -j DROP", new Rule().dnsTcp().drop().toString());
     }
 
     @Test

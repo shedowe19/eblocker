@@ -125,14 +125,20 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
         // UDP:80 passes through
         Assertions.assertEquals(Action.returnFromChain(), sim.udpPacket(enabledDevice, externalHost, 80));
 
-        // DNS sent explicitly to eBlocker is redirected to eblocker-dns
+        // DNS sent explicitly to eBlocker is redirected to eblocker-dns (UDP and TCP)
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), sim.udpPacket(enabledDevice, eBlockerIp, 53));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), sim.tcpPacket(enabledDevice, eBlockerIp, 53));
 
-        // DNS from enabled devices to external servers is redirected to eblocker-dns
+        // DNS from enabled devices to external servers is redirected to eblocker-dns (UDP and TCP)
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), sim.udpPacket(enabledDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), sim.tcpPacket(enabledDevice, externalHost, 53));
+
+        // DNS over TCP to local devices (e.g. router) is intercepted before the private-network TCP RETURN rule
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), sim.tcpPacket(enabledDevice, otherLocalDevice, 53));
 
         // DNS from disabled devices also passes through
         Assertions.assertEquals(Action.returnFromChain(), sim.udpPacket(disabledDevice, externalHost, 53));
+        Assertions.assertEquals(Action.returnFromChain(), sim.tcpPacket(disabledDevice, externalHost, 53));
 
         // Local network traffic to other devices passes through
         Assertions.assertEquals(Action.returnFromChain(), sim.tcpPacket(enabledDevice, otherLocalDevice, 80));
@@ -261,6 +267,9 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
         // Unmarked packets are *not* redirected to Tor:
         Assertions.assertEquals(Action.returnFromChain(), natOutput.tcpPacket(eBlockerIp, externalHost, 443));
 
+        // With DNS firewall enabled, DNS over TCP is handled by eblocker-dns before the generic Tor TCP redirect:
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), natPre.tcpPacket(torClientDevice, externalHost, 53));
+
         // Other TCP traffic is directly routed to Tor:
         Assertions.assertEquals(Action.redirectTo(eBlockerIp, torPort), natPre.tcpPacket(torClientDevice, externalHost, 1234));
 
@@ -298,6 +307,28 @@ public class TableGeneratorIp4Test extends TableGeneratorTestBase {
 
         // HTTP/3 is redirected to the QUIC proxy on the mobile VPN target IP:
         Assertions.assertEquals(Action.redirectTo(mobileVpnIp, quicProxyPort), natPre.udpPacket(mobileVpnDevice, externalHost, 443));
+
+        // DNS to external servers is redirected over UDP and TCP to the local DNS firewall on the mobile VPN target IP:
+        Assertions.assertEquals(Action.redirectTo(mobileVpnIp, localDnsPort), natPre.udpPacket(mobileVpnDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(mobileVpnIp, localDnsPort), natPre.tcpPacket(mobileVpnDevice, externalHost, 53));
+        Assertions.assertEquals(Action.redirectTo(mobileVpnIp, localDnsPort), natPre.tcpPacket(mobileVpnDevice, mobileVpnIp, 53));
+    }
+
+    @Test
+    public void testDnsTcpRedirectWithDnsDisabledAndLoopbackOutput() {
+        generator.setDnsEnabled(false);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        natOutput.setOutput("lo");
+
+        // Direct DNS queries to the eBlocker are answered over TCP even if the DNS firewall is disabled:
+        Assertions.assertEquals(Action.redirectTo(eBlockerIp, localDnsPort), natPre.tcpPacket(enabledDevice, eBlockerIp, 53));
+
+        // External DNS over TCP is not intercepted if the DNS firewall is disabled:
+        Assertions.assertEquals(Action.returnFromChain(), natPre.tcpPacket(enabledDevice, externalHost, 53));
+
+        // Local DNS queries over TCP to 127.0.0.1:53 are redirected to CoreDNS on 5300:
+        Assertions.assertEquals(Action.redirectTo("127.0.0.1", localDnsPort), natOutput.tcpPacket("127.0.0.1", "127.0.0.1", 53));
     }
 
     @Test
