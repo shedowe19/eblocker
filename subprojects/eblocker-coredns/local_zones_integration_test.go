@@ -585,12 +585,13 @@ func TestCacheInvalidationOnRuleChangeTargetChangeAndDeactivation(t *testing.T) 
 }
 
 func TestProfileViewsTorDenyAndFilteredView(t *testing.T) {
-	local := startControlledResolver(t, func(w dns.ResponseWriter, r *dns.Msg) {
+	localHandler := func(w dns.ResponseWriter, r *dns.Msg) {
 		resp := new(dns.Msg)
 		resp.SetReply(r)
 		resp.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 30}, A: net.ParseIP("192.168.1.150").To4()}}
 		_ = w.WriteMsg(resp)
-	}, nil)
+	}
+	local := startControlledResolver(t, localHandler, localHandler)
 	external := startControlledResolver(t, func(w dns.ResponseWriter, r *dns.Msg) {
 		resp := new(dns.Msg)
 		resp.SetReply(r)
@@ -733,5 +734,32 @@ func TestProfileViewsTorDenyAndFilteredView(t *testing.T) {
 	}
 	if external.udpCount.Load() != beforeExternal {
 		t.Fatalf("blocked CNAME target was resolved externally")
+	}
+
+	// TCP client path through the filtered view: domainfilter + localzones + cache work over TCP,
+	// and localzones uses TCP towards the local upstream resolver.
+	beforeLocalTCP := local.tcpCount.Load()
+	resp = queryDNS(t, filteredServer, "tcpdevice.fritz.box.", dns.TypeA, true, true)
+	if resp.Rcode != dns.RcodeSuccess || len(resp.Answer) != 1 || resp.Answer[0].(*dns.A).A.String() != "192.168.1.150" {
+		t.Fatalf("filtered view local resolution over TCP failed: rcode=%s answers=%v", dns.RcodeToString[resp.Rcode], resp.Answer)
+	}
+	if local.tcpCount.Load() != beforeLocalTCP+1 {
+		t.Fatalf("filtered view TCP query did not reach local resolver over TCP: before=%d after=%d", beforeLocalTCP, local.tcpCount.Load())
+	}
+	// Repeated TCP query is served from the localzones cache without another upstream query.
+	resp = queryDNS(t, filteredServer, "tcpdevice.fritz.box.", dns.TypeA, true, true)
+	if resp.Rcode != dns.RcodeSuccess || len(resp.Answer) != 1 || resp.Answer[0].(*dns.A).A.String() != "192.168.1.150" {
+		t.Fatalf("cached TCP answer failed: rcode=%s answers=%v", dns.RcodeToString[resp.Rcode], resp.Answer)
+	}
+	if local.tcpCount.Load() != beforeLocalTCP+1 {
+		t.Fatalf("TCP cache hit contacted local resolver again: before=%d after=%d", beforeLocalTCP, local.tcpCount.Load())
+	}
+	beforeFilterCalls := filterCalls.Load()
+	resp = queryDNS(t, filteredServer, "blocked.fritz.box.", dns.TypeA, true, true)
+	if resp.Rcode != dns.RcodeSuccess || len(resp.Answer) != 1 || resp.Answer[0].(*dns.A).A.String() != "192.0.2.123" {
+		t.Fatalf("domainfilter block over TCP failed: rcode=%s answers=%v", dns.RcodeToString[resp.Rcode], resp.Answer)
+	}
+	if filterCalls.Load() <= beforeFilterCalls {
+		t.Fatalf("domainfilter was not consulted for the TCP query")
 	}
 }
