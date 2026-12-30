@@ -7,10 +7,12 @@ import (
 	"crypto/x509"
 	"flag"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -349,5 +351,115 @@ func TestVerboseEnvDefaultAndFlagOverride(t *testing.T) {
 	}
 	if !*verbose {
 		t.Fatalf("-verbose must override EBLOCKER_TLS_FORWARDER_VERBOSE=0")
+	}
+}
+
+func TestLoggableURLStripsQueryUserinfoAndFragment(t *testing.T) {
+	u, err := url.Parse("https://user:pass@example.com:8443/a/b%2Fc?token=secret-query#fragment-secret")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := loggableURL(u)
+	if got != "https://example.com:8443/a/b%2Fc" {
+		t.Fatalf("loggableURL = %q, want %q", got, "https://example.com:8443/a/b%2Fc")
+	}
+	for _, secret := range []string{"user", "pass", "secret-query", "token=", "fragment-secret"} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("loggableURL leaked %q: %q", secret, got)
+		}
+	}
+	if loggableURL(nil) != "" {
+		t.Fatalf("loggableURL(nil) must be empty")
+	}
+}
+
+func TestVerboseRequestLogOmitsQueryAndPayload(t *testing.T) {
+	var logBuf bytes.Buffer
+	previousWriter := log.Writer()
+	previousFlags := log.Flags()
+	log.SetOutput(&logBuf)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(previousWriter)
+		log.SetFlags(previousFlags)
+	})
+
+	// Normal response path.
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer origin.Close()
+
+	ft, err := NewFingerprintTransport(Config{
+		Fingerprint:   "chrome",
+		DialTimeout:   5 * time.Second,
+		HeaderTimeout: 5 * time.Second,
+		IdleTimeout:   30 * time.Second,
+		RootCAs:       buildTestPool(t, origin.Certificate()),
+	})
+	if err != nil {
+		t.Fatalf("NewFingerprintTransport: %v", err)
+	}
+	defer ft.CloseIdleConnections()
+	fwd := httptest.NewServer(NewForwarderHandler(ft, 5*time.Second, true))
+	defer fwd.Close()
+	fwdURL, _ := url.Parse(fwd.URL)
+
+	resp, _ := squidCachePeerDo(t, fwdURL.Host, http.MethodPost,
+		origin.URL+"/api/v1/schedule/newest?token=secret-query",
+		http.Header{"Content-Type": []string{"application/json"}}, []byte(`{"secret":"secret-body"}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+	logged := logBuf.String()
+	if !strings.Contains(logged, "POST") || !strings.Contains(logged, "/api/v1/schedule/newest") {
+		t.Fatalf("verbose log missing method/path: %q", logged)
+	}
+	for _, secret := range []string{"secret-query", "token=", "secret-body"} {
+		if strings.Contains(logged, secret) {
+			t.Fatalf("verbose response log leaked %q: %q", secret, logged)
+		}
+	}
+
+	// Upstream error path: untrusted origin certificate triggers a transport error.
+	logBuf.Reset()
+	untrustedOrigin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer untrustedOrigin.Close()
+	ftErr, err := NewFingerprintTransport(Config{
+		Fingerprint:   "chrome",
+		DialTimeout:   5 * time.Second,
+		HeaderTimeout: 5 * time.Second,
+		IdleTimeout:   30 * time.Second,
+		RootCAs:       x509.NewCertPool(),
+	})
+	if err != nil {
+		t.Fatalf("NewFingerprintTransport: %v", err)
+	}
+	defer ftErr.CloseIdleConnections()
+	fwdErr := httptest.NewServer(NewForwarderHandler(ftErr, 5*time.Second, true))
+	defer fwdErr.Close()
+	req, err := http.NewRequest(http.MethodPost, fwdErr.URL+"/ignored",
+		strings.NewReader(`{"secret":"secret-body"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-eBlocker-Forward-URL", untrustedOrigin.URL+"/api/v1/schedule/newest?token=secret-query")
+	badResp, err := (&http.Client{}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("expected 502 for untrusted origin, got %d", badResp.StatusCode)
+	}
+	logged = logBuf.String()
+	if !strings.Contains(logged, "upstream error POST") || !strings.Contains(logged, "/api/v1/schedule/newest") {
+		t.Fatalf("verbose error log missing method/path: %q", logged)
+	}
+	for _, secret := range []string{"secret-query", "token=", "secret-body"} {
+		if strings.Contains(logged, secret) {
+			t.Fatalf("verbose error log leaked %q: %q", secret, logged)
+		}
 	}
 }

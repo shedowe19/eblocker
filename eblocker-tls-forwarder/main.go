@@ -357,6 +357,15 @@ func NewForwarderHandler(t *FingerprintTransport, dialTimeout time.Duration, ver
 	}
 }
 
+// loggableURL returns scheme://host/path without userinfo, query or fragment
+// so verbose logging never leaks query strings or credentials.
+func loggableURL(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + u.EscapedPath()
+}
+
 func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodConnect {
 		h.handleConnect(w, r)
@@ -402,7 +411,7 @@ func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.transport.RoundTrip(outReq)
 	if err != nil {
 		if h.verbose {
-			log.Printf("upstream error %s %s: %v", outReq.Method, outReq.URL.String(), err)
+			log.Printf("upstream error %s %s: %v", outReq.Method, loggableURL(outReq.URL), err)
 		}
 		w.Header().Set("X-eBlocker-Proxy-Error", "1")
 		http.Error(w, "Bad Gateway: "+err.Error(), http.StatusBadGateway)
@@ -420,7 +429,7 @@ func (h *ForwarderHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if h.verbose {
-		log.Printf("%s %s -> %d (%s)", outReq.Method, outReq.URL.String(), resp.StatusCode, resp.Proto)
+		log.Printf("%s %s -> %d (%s)", outReq.Method, loggableURL(outReq.URL), resp.StatusCode, resp.Proto)
 	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
