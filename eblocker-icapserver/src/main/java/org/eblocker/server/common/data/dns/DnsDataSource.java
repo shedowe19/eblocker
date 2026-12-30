@@ -18,10 +18,15 @@ package org.eblocker.server.common.data.dns;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 public interface DnsDataSource {
 
     List<ResolverEvent> getEventsByResolver(String resolver);
 
     void deleteEventsBefore(Instant instant);
+
+    Map<String, LocalDnsZoneStats> getLocalDnsZoneStats();
+
+    void clearLocalDnsZoneStats();
 }

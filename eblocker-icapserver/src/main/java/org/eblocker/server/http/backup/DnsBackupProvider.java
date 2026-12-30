@@ -17,11 +17,14 @@
 package org.eblocker.server.http.backup;
 
 import com.google.inject.Inject;
+import org.eblocker.server.common.data.dns.LocalDnsZone;
 import org.eblocker.server.http.service.DnsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 import java.util.jar.JarInputStream;
 import java.util.jar.JarOutputStream;
 
@@ -51,6 +54,7 @@ public class DnsBackupProvider extends BackupProvider {
         backup.setEnabled(dnsService.isEnabled());
         backup.setDnsResolvers(dnsService.getDnsResolvers());
         backup.setLocalDnsRecords(dnsService.getLocalDnsRecords());
+        backup.setLocalDnsZones(dnsService.getLocalDnsZones());
         return backup;
     }
 
@@ -71,15 +75,33 @@ public class DnsBackupProvider extends BackupProvider {
         if (backup == null) {
             throw new CorruptedBackupException("Deserialized backup object is null");
         }
+        List<LocalDnsZone> zones = backup.getLocalDnsZones() != null
+                ? backup.getLocalDnsZones() : Collections.emptyList();
+        List<LocalDnsZone> normalizedZones;
+        try {
+            normalizedZones = dnsService.validateLocalDnsZones(zones);
+        } catch (IllegalArgumentException e) {
+            throw new CorruptedBackupException(e.getMessage());
+        }
+        if (normalizedZones == null) {
+            normalizedZones = zones;
+        }
 
         if (!dryRun) {
-            restoreBackup(backup);
+            restoreBackup(backup, normalizedZones);
         }
     }
 
-    private void restoreBackup(DnsBackup backup) {
-        dnsService.setStatus(backup.isEnabled());
+    private void restoreBackup(DnsBackup backup, List<LocalDnsZone> localDnsZones) {
+        // setStatus triggers NetworkStateMachine.updateConfiguration/applyNetworkConfiguration,
+        // which re-applies the network and closes active HTTP connections (e.g. the backup
+        // import request). Only do this when the enabled state actually changes; DNS config
+        // (resolvers, local records and local zones) is always restored below.
+        if (dnsService.isEnabled() != backup.isEnabled()) {
+            dnsService.setStatus(backup.isEnabled());
+        }
         dnsService.setDnsResolvers(backup.getDnsResolvers());
         dnsService.setLocalDnsRecords(backup.getLocalDnsRecords());
+        dnsService.setLocalDnsZones(localDnsZones);
     }
 }

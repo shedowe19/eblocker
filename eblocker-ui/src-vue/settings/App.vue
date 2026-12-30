@@ -63,6 +63,7 @@ import {
 } from './services/ssl';
 import { HttpsShieldService } from './services/httpsShield';
 import { DnsService, NetworkService } from './services/network';
+import { LocalDnsZonesService } from './services/localDnsZones';
 import {
     DoctorService,
     TorService,
@@ -129,6 +130,7 @@ import HttpsShieldPage from './components/pages/HttpsShieldPage.vue';
 import DnsStatusPage from './components/pages/DnsStatusPage.vue';
 import DnsServerPage from './components/pages/DnsServerPage.vue';
 import DnsLocalPage from './components/pages/DnsLocalPage.vue';
+import DnsLocalZonesPage from './components/pages/DnsLocalZonesPage.vue';
 import TorPage from './components/pages/TorPage.vue';
 import VpnConnectPage from './components/pages/VpnConnectPage.vue';
 import VpnConnectDetailsPage from './components/pages/VpnConnectDetailsPage.vue';
@@ -199,6 +201,7 @@ const trustedDomains = new TrustedDomainsService(api);
 const httpsShield = new HttpsShieldService(api, logger);
 const sslSuggestions = new SslSuggestionsService(trustedApps, device, ssl);
 const dns = new DnsService(api, i18n, logger);
+const localDnsZones = new LocalDnsZonesService(api);
 const network = new NetworkService(api, i18n);
 const tor = new TorService(api, logger);
 const vpn = new VpnService(api, logger);
@@ -253,6 +256,7 @@ const pageComponents: Record<string, Component> = {
     dnsStatus: DnsStatusPage,
     dnsServer: DnsServerPage,
     dnsLocal: DnsLocalPage,
+    dnsLocalZones: DnsLocalZonesPage,
     tor: TorPage,
     vpnConnect: VpnConnectPage,
     vpnConnectDetails: VpnConnectDetailsPage,
@@ -438,6 +442,7 @@ const ctx: SettingsContext = {
     trustedDomains,
     httpsShield,
     dns,
+    localDnsZones,
     network,
     tor,
     vpn,

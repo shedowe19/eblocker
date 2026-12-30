@@ -808,3 +808,34 @@ test('Admin console: /settings/#!/system/status loads the system status page', a
         assertNoBrowserErrors(errors, 'admin system/status');
     });
 });
+
+test('Admin console: /settings/#!/dns/localzones loads the local DNS zones page', async (t) => {
+    if (skipAdminIfUnavailable(t, 'BAS')) {
+        return;
+    }
+    await withObservedPage(HTTP_BASE, async (page, errors) => {
+        await loadAdminHash(page, '#!/dns/localzones');
+        const currentHash = await page.evaluate(() => window.location.hash);
+        if (!currentHash.includes('/dns/localzones')) {
+            t.skip(`DNS firewall is disabled; local DNS zones route redirected to ${currentHash}`);
+            return;
+        }
+        const view = page.locator('.settings-dns-local-zones');
+        try {
+            await view.waitFor({ state: 'visible', timeout: 5000 });
+        } catch {
+            t.skip('DNS firewall is disabled; local DNS zones tab is unavailable');
+            return;
+        }
+        await waitForAdminSettled(page);
+        assert.match(page.url(), /\/settings\/#!\/dns\/localzones$/);
+        assert.match(await page.title(), /^eBlocker (Settings|Einstellungen)$/);
+        const text = normalizeText(await view.innerText());
+        assert.match(text, /Lokale DNS-Zonen|Local DNS zones/i);
+        assert.match(text, /DNSSEC/i);
+        assert.match(text, /REFUSED/i);
+        assert.match(text, /DHCP-Router|DHCP router/i);
+        assert.ok(await view.locator('.settings-local-zones-empty, .settings-local-zone-card').count() >= 1);
+        assertNoBrowserErrors(errors, 'admin DNS local zones page');
+    });
+});

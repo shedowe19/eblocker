@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +44,8 @@ public class JedisDnsDataSource implements DnsDataSource {
 
     private static final String KEY_PREFIX_EVENTS = "dns_stats:";
     private static final String KEY_PATTERN_EVENTS = "dns_stats:[a-z]*";
+    private static final String KEY_PREFIX_LOCAL_ZONE_STATS = "dns_localzone_stats:";
+    private static final String KEY_PATTERN_LOCAL_ZONE_STATS = KEY_PREFIX_LOCAL_ZONE_STATS + "*";
 
     private final JedisPool jedisPool;
 
@@ -95,5 +98,57 @@ public class JedisDnsDataSource implements DnsDataSource {
             ++i;
         }
         return i - 1;
+    }
+
+    @Override
+    public Map<String, LocalDnsZoneStats> getLocalDnsZoneStats() {
+        Map<String, LocalDnsZoneStats> result = new HashMap<>();
+        try (Jedis jedis = jedisPool.getResource()) {
+            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_LOCAL_ZONE_STATS);
+            for (String key : keys) {
+                if (!key.startsWith(KEY_PREFIX_LOCAL_ZONE_STATS)) {
+                    continue;
+                }
+                String zone = key.substring(KEY_PREFIX_LOCAL_ZONE_STATS.length());
+                Map<String, String> values = jedis.hgetAll(key);
+                long hits = parseLong(values.get("hits"));
+                long errors = parseLong(values.get("errors"));
+                long latencyCount = parseLong(values.get("latency_count"));
+                long latencySum = parseLong(values.get("latency_ms_sum"));
+                double average = latencyCount > 0 ? (double) latencySum / latencyCount : 0.0;
+                result.put(zone, new LocalDnsZoneStats(
+                        zone,
+                        hits,
+                        errors,
+                        latencyCount,
+                        latencySum,
+                        average,
+                        values.get("last_error"),
+                        parseLong(values.get("last_error_unix"))
+                ));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public void clearLocalDnsZoneStats() {
+        try (Jedis jedis = jedisPool.getResource()) {
+            Set<String> keys = JedisUtils.scanKeys(jedis, KEY_PATTERN_LOCAL_ZONE_STATS);
+            if (!keys.isEmpty()) {
+                jedis.del(keys.toArray(new String[0]));
+            }
+        }
+    }
+
+    private static long parseLong(String value) {
+        if (value == null || value.isEmpty()) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }

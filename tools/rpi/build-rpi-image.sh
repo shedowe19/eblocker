@@ -65,7 +65,7 @@ APT_KEYRING_LOCAL="${EBLOCKER_APT_KEYRING:-}"
 # package directories (the four eBlockers application packages must still
 # share one version). Set EBLOCKER_EXPECTED_VERSION to pin an exact release.
 EXPECTED_VERSION="${EBLOCKER_EXPECTED_VERSION-}"
-EXPECTED_COREDNS_VERSION="${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-9}"
+EXPECTED_COREDNS_VERSION="${EBLOCKER_EXPECTED_COREDNS_VERSION-0.9-10}"
 EXPECTED_NETWORK_TOOLS_VERSION="${EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION-2.4.5}"
 EXPECTED_SQUID_VERSION="${EBLOCKER_EXPECTED_SQUID_VERSION-7.8-1+eblocker4}"
 EXPECTED_SQUID_COMMON_VERSION="${EBLOCKER_EXPECTED_SQUID_COMMON_VERSION-7.8-1+eblocker4}"
@@ -1330,7 +1330,7 @@ EOF
     grep -Fxq 'Unit=eblocker-quic-proxy.service' "$ROOT/lib/systemd/system/eblocker-quic-proxy.path" \
         || die "eblocker-quic-proxy.path Unit target mismatch"
 
-    # eblocker-coredns 0.9-9 validates DNSSEC through the local Unbound
+    # eblocker-coredns 0.9-10 validates DNSSEC through the local Unbound
     # validator. The image installs packages with --no-install-recommends, so
     # verify the declared runtime dependencies and packaged Unbound config.
     for dep in unbound unbound-anchor dns-root-data; do

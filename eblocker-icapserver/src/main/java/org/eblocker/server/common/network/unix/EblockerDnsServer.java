@@ -31,6 +31,8 @@ import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerConfig;
 import org.eblocker.server.common.data.dns.EblockerDnsServerState;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
+import org.eblocker.server.common.data.dns.LocalDnsZone;
+import org.eblocker.server.common.data.dns.LocalDnsZoneValidator;
 import org.eblocker.server.common.data.dns.NameServer;
 import org.eblocker.server.common.data.dns.ResolverConfig;
 import org.eblocker.server.common.data.dns.SecureDnsConfig;
@@ -600,6 +602,50 @@ public class EblockerDnsServer {
         setLocalDnsRecords(getConfig().getLocalDnsRecords());
     }
 
+    public List<LocalDnsZone> getLocalDnsZones() {
+        DnsServerConfig config = getConfig();
+        List<LocalDnsZone> zones = config.getLocalDnsZones();
+        if (zones == null) {
+            return Collections.emptyList();
+        }
+        return new ArrayList<>(zones);
+    }
+
+    public synchronized List<LocalDnsZone> setLocalDnsZones(List<LocalDnsZone> localDnsZones) {
+        DnsServerConfig config = getConfig();
+        List<LocalDnsZone> normalized = LocalDnsZoneValidator.validateAndNormalize(localDnsZones, getOwnIpAddresses());
+        config.setLocalDnsZones(new ArrayList<>(normalized));
+        saveConfig(config);
+        return normalized;
+    }
+
+    public String getDhcpRouterAddress() {
+        return dataSource != null ? dataSource.getGateway() : null;
+    }
+
+    public Set<String> getOwnIpAddresses() {
+        Set<String> addresses = new HashSet<>();
+        if (networkInterface != null) {
+            if (networkInterface.getAddresses() != null) {
+                networkInterface.getAddresses().forEach(ip -> {
+                    if (ip != null) {
+                        addresses.add(ip.toString());
+                    }
+                });
+            }
+            addIp(addresses, networkInterface.getFirstIPv4Address());
+            addIp(addresses, networkInterface.getIp6LinkLocalAddress());
+            addIp(addresses, networkInterface.getVpnIpv4Address());
+        }
+        return addresses;
+    }
+
+    private void addIp(Set<String> addresses, IpAddress address) {
+        if (address != null) {
+            addresses.add(address.toString());
+        }
+    }
+
     public void setFilteredPeers(Set<IpAddress> peerIps, Set<IpAddress> peerDefaultAllowIps) {
         Set<String> peers = mapIpAddressesToStrings(peerIps);
         Set<String> peersDefaultAllow = mapIpAddressesToStrings(peerDefaultAllowIps);
@@ -755,6 +801,7 @@ public class EblockerDnsServer {
                 createResolverConfig(splitter.splitToList(defaultTorNameServers)));
 
         config.setLocalDnsRecords(getBuiltinLocalDnsRecords());
+        config.setLocalDnsZones(new ArrayList<>());
         config.setFilteredPeers(Collections.emptySet());
         config.setVpnSubnetIp(vpnSubnetIp);
         config.setVpnSubnetNetmask(vpnSubnetNetmask);

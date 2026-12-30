@@ -17,19 +17,22 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/coredns/caddy"
 	log "github.com/coredns/coredns/plugin/pkg/log"
+	"github.com/eblocker/eblocker-coredns/localzones"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -105,12 +108,23 @@ type LocalDnsRecord struct {
 	VpnIpAddress  netip.Addr
 	VpnIp6Address netip.Addr
 }
+type LocalDnsZone struct {
+	Enabled       bool
+	Zone          string
+	TargetAddress string
+	Port          int
+	Description   string
+	InterfaceName string
+	AllowTor      bool
+	AllowVpn      bool
+}
 type DnsServerConfig struct {
 	DefaultResolver           string
 	ResolverConfigs           map[string]ResolverConfig
 	SecureDns                 *SecureDnsConfig
 	ResolverConfigNameByIp    map[string]string
 	LocalDnsRecords           []LocalDnsRecord
+	LocalDnsZones             []LocalDnsZone
 	FilteredPeers             []string
 	FilteredPeersDefaultAllow []string
 	AccessDeniedIp            netip.Addr
@@ -118,11 +132,74 @@ type DnsServerConfig struct {
 	VpnSubnetNetmask          netip.Addr
 }
 
+type compiledZone struct {
+	zone     string
+	target   localzones.Target
+	allowTor bool
+	allowVpn bool
+}
+
+// ownIPs collects eBlocker's own addresses from builtin local DNS records so
+// local zone rules cannot target an eBlocker listener/address.
+func ownIPs(config DnsServerConfig) []netip.Addr {
+	var ips []netip.Addr
+	for _, record := range config.LocalDnsRecords {
+		if !record.Builtin {
+			continue
+		}
+		for _, addr := range []netip.Addr{record.IpAddress, record.Ip6Address, record.VpnIpAddress, record.VpnIp6Address} {
+			if addr.IsValid() {
+				ips = append(ips, addr.Unmap())
+			}
+		}
+	}
+	return ips
+}
+
+// compileLocalZones validates every configured rule (including disabled rules,
+// mirroring API/backup validation) and returns normalized compiled zones.
+func compileLocalZones(config DnsServerConfig) ([]compiledZone, error) {
+	seen := make(map[string]bool, len(config.LocalDnsZones))
+	compiled := make([]compiledZone, 0, len(config.LocalDnsZones))
+	ips := ownIPs(config)
+	for _, rule := range config.LocalDnsZones {
+		zone, err := localzones.NormalizeZone(rule.Zone)
+		if err != nil {
+			return nil, fmt.Errorf("invalid local DNS zone %q: %w", rule.Zone, err)
+		}
+		if seen[zone] {
+			return nil, fmt.Errorf("duplicate local DNS zone %q", zone)
+		}
+		seen[zone] = true
+		port := rule.Port
+		if port == 0 {
+			port = localzones.DefaultPort
+		}
+		target, err := localzones.ValidateTarget(rule.TargetAddress, port, rule.InterfaceName, ips)
+		if err != nil {
+			return nil, fmt.Errorf("invalid target for local DNS zone %q: %w", zone, err)
+		}
+		if err := localzones.ValidDescription(rule.Description); err != nil {
+			return nil, fmt.Errorf("invalid description for local DNS zone %q: %w", zone, err)
+		}
+		if !rule.Enabled {
+			continue
+		}
+		compiled = append(compiled, compiledZone{
+			zone:     zone,
+			target:   target,
+			allowTor: rule.AllowTor,
+			allowVpn: rule.AllowVpn,
+		})
+	}
+	return compiled, nil
+}
+
 // Start makes sure that there is a configuration for CoreDNS.
 // It tries to subscribe to Redis for configuration updates.
 func (updater *ConfigUpdater) Start() error {
 	// try to get initial config from redis
-	if err := updater.reloadConfig(context.Background()); err != nil {
+	if err := updater.reloadInitialConfig(context.Background()); err != nil {
 		log.Errorf("Could not get initial config from redis: %v", err)
 
 		if regularFileExists(updater.corefile) {
@@ -233,9 +310,25 @@ func (updater *ConfigUpdater) reloadConfig(ctx context.Context) error {
 	return updater.updateConfig(configJson)
 }
 
+// reloadInitialConfig loads the configuration before CoreDNS has started. It
+// writes the generated files atomically but does not trigger a reload yet,
+// because CoreDNS reads the Corefile right after Start returns.
+func (updater *ConfigUpdater) reloadInitialConfig(ctx context.Context) error {
+	configJson, err := updater.db.Query(ctx, "DnsServerConfig")
+	if err != nil {
+		log.Error("Could not get DnsServerConfig from database")
+		return err
+	}
+	return updater.updateConfigWithReload(configJson, false)
+}
+
 // updateConfig writes the CoreDNS configuration files (if the given JSON has
-// changed since the last call) and notifies CoreDNS via the USR1 signal.
+// changed since the last call) and applies them to CoreDNS.
 func (updater *ConfigUpdater) updateConfig(configJson string) error {
+	return updater.updateConfigWithReload(configJson, true)
+}
+
+func (updater *ConfigUpdater) updateConfigWithReload(configJson string, reload bool) error {
 	if updater.lastConfigJson == configJson {
 		log.Debugf("Not updating config because JSON has not changed")
 		return nil
@@ -247,18 +340,35 @@ func (updater *ConfigUpdater) updateConfig(configJson string) error {
 		return err
 	}
 
-	if err := writeHostsFile(updater.hostsfile, dnsConfig.LocalDnsRecords); err != nil {
-		log.Errorf("Could not write %v: %v", updater.hostsfile, err)
-	}
-	if err := writeCorefile(updater.corefile, updater.hostsfile, dnsConfig); err != nil {
-		log.Errorf("Could not write %v: %v", updater.corefile, err)
+	// Generate and validate everything before touching the running files.
+	coreContent, err := generateCorefile(updater.hostsfile, dnsConfig)
+	if err != nil {
+		log.Errorf("Could not generate %v: %v", updater.corefile, err)
 		return err
+	}
+	hostsContent := generateHostsFile(dnsConfig.LocalDnsRecords)
+
+	oldCore := backupFile(updater.corefile)
+	oldHosts := backupFile(updater.hostsfile)
+	if err := writeFileAtomic(updater.hostsfile, hostsContent); err != nil {
+		log.Errorf("Could not write %v: %v", updater.hostsfile, err)
+		return err
+	}
+	if err := writeFileAtomic(updater.corefile, coreContent); err != nil {
+		log.Errorf("Could not write %v: %v", updater.corefile, err)
+		_ = restoreFile(oldHosts)
+		return err
+	}
+	if reload {
+		if err := reloadCoreDNSWithContent([]byte(coreContent), updater.corefile); err != nil {
+			log.Errorf("Could not apply CoreDNS configuration, rolling back: %v", err)
+			_ = restoreFile(oldCore)
+			_ = restoreFile(oldHosts)
+			return err
+		}
 	}
 	updater.lastConfigJson = configJson
 	log.Info("Successfully updated config. Notifying CoreDNS...")
-
-	reloadCoreDNS()
-
 	return nil
 }
 
@@ -267,6 +377,88 @@ func reloadCoreDNS() {
 	if err := syscall.Kill(syscall.Getpid(), syscall.SIGUSR1); err != nil {
 		log.Errorf("Could not send CoreDNS the USR1 signal: %v", err)
 	}
+}
+
+// reloadCoreDNSWithContent restarts the running CoreDNS instance
+// synchronously when one exists so that a failed apply can be rolled back
+// immediately (caddy keeps the old instance running when Restart fails). When
+// no instance is running yet (e.g. unit tests), fall back to SIGUSR1.
+func reloadCoreDNSWithContent(contents []byte, coreFile string) error {
+	instances := caddy.Instances()
+	if len(instances) == 0 {
+		reloadCoreDNS()
+		return nil
+	}
+	input := caddy.CaddyfileInput{
+		Contents:       contents,
+		Filepath:       coreFile,
+		ServerTypeName: "dns",
+	}
+	_, err := instances[len(instances)-1].Restart(input)
+	return err
+}
+
+type fileBackup struct {
+	path    string
+	existed bool
+	content []byte
+}
+
+func backupFile(path string) fileBackup {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fileBackup{path: path}
+	}
+	return fileBackup{path: path, existed: true, content: data}
+}
+
+func restoreFile(backup fileBackup) error {
+	if !backup.existed {
+		err := os.Remove(backup.path)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	return writeFileAtomic(backup.path, string(backup.content))
+}
+
+// writeFileAtomic writes content to a temporary file in the same directory and
+// renames it over filename, so readers never see a partially written file.
+func writeFileAtomic(filename, content string) error {
+	dir := filepath.Dir(filename)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(filename)+".tmp-")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() {
+		_ = os.Remove(tmpName)
+	}
+	if _, err := tmp.WriteString(content); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Chmod(0644); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(tmpName, filename); err != nil {
+		cleanup()
+		return err
+	}
+	return nil
 }
 
 // FilterConfig is used internally to configure the CoreDNS configurations for the view plugin
@@ -321,22 +513,28 @@ var dohBypassDomains = []string{
 	"dns.comss.one",
 }
 
-// writeCorefile writes the CoreDNS configuration file.
-func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig) error {
+// generateCorefile builds the CoreDNS configuration in memory. It validates
+// local zone rules and all other configurable fields before anything is
+// written, so invalid configurations never replace the active Corefile.
+func generateCorefile(hostsFile string, dnsConfig DnsServerConfig) (string, error) {
+	zones, err := compileLocalZones(dnsConfig)
+	if err != nil {
+		return "", err
+	}
 	secureUpstreams, secureName, err := secureDnsUpstreams(dnsConfig.SecureDns)
 	mode := dnsConfig.DefaultResolver
 	var plainServers []netip.Addr
 	if mode == "secure" && dnsConfig.SecureDns != nil && len(dnsConfig.SecureDns.PlainServers) > 0 {
 		plainServers, err = parsePlainServers(dnsConfig.SecureDns.PlainServers)
 		if err != nil {
-			return err
+			return "", err
 		}
 	}
 	if err != nil && mode == "secure" {
-		return err
+		return "", err
 	}
 	if (mode == "secure" || mode == "dot" || mode == "doh") && dnsConfig.SecureDns == nil {
-		return fmt.Errorf("encrypted DNS resolver selected without configuration")
+		return "", fmt.Errorf("encrypted DNS resolver selected without configuration")
 	}
 	var encrypted []encryptedServer
 	var bootstrap []string
@@ -347,40 +545,34 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 		}
 		encrypted, err = parseEncryptedServers(mode, raw)
 		if err != nil {
-			return err
+			return "", err
 		}
 		for _, server := range encrypted {
 			if server.hostname {
 				bootstrap = plainBootstrapResolvers(dnsConfig)
 				if len(bootstrap) == 0 {
-					return fmt.Errorf("hostname-based encrypted DNS server %q requires at least one plain resolver for bootstrap resolution", server.label)
+					return "", fmt.Errorf("hostname-based encrypted DNS server %q requires at least one plain resolver for bootstrap resolution", server.label)
 				}
 				break
 			}
 		}
 	}
-	file, err := os.OpenFile(coreFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		log.Errorf("Error opening file %s for writing: %v", coreFile, err)
-		logCurrentWorkingDirectory()
-		return err
-	}
-	defer file.Close()
-	fmt.Fprintf(file, "(shared_config) {\n")
-	fmt.Fprintf(file, "\ttemplate ANY ANY %s {\n\t\trcode NXDOMAIN\n\t}\n", dohCanaryDomain)
-	fmt.Fprintf(file, "\ttemplate ANY ANY %s {\n\t\trcode NXDOMAIN\n\t}\n", strings.Join(dohBypassDomains, " "))
-	fmt.Fprintf(file, "\ttemplate IN HTTPS {\n\t\trcode NOERROR\n\t}\n")
-	fmt.Fprintf(file, "\ttemplate IN SVCB {\n\t\trcode NOERROR\n\t}\n")
-	fmt.Fprintf(file, "\tcache %d\n", cacheTTL)
-	fmt.Fprintf(file, "\thosts \"%s\" {\n\t\tfallthrough\n\t}\n", hostsFile)
+	var buf strings.Builder
+	fmt.Fprintf(&buf, "(shared_config) {\n")
+	fmt.Fprintf(&buf, "\ttemplate ANY ANY %s {\n\t\trcode NXDOMAIN\n\t}\n", dohCanaryDomain)
+	fmt.Fprintf(&buf, "\ttemplate ANY ANY %s {\n\t\trcode NXDOMAIN\n\t}\n", strings.Join(dohBypassDomains, " "))
+	fmt.Fprintf(&buf, "\ttemplate IN HTTPS {\n\t\trcode NOERROR\n\t}\n")
+	fmt.Fprintf(&buf, "\ttemplate IN SVCB {\n\t\trcode NOERROR\n\t}\n")
+	fmt.Fprintf(&buf, "\tcache %d\n", cacheTTL)
+	fmt.Fprintf(&buf, "\thosts \"%s\" {\n\t\tfallthrough\n\t}\n", hostsFile)
 	if debugEnabled {
-		fmt.Fprintf(file, "\tlog\n")
-		fmt.Fprintf(file, "\tpprof\n")
-		fmt.Fprintf(file, "\tdebug\n")
+		fmt.Fprintf(&buf, "\tlog\n")
+		fmt.Fprintf(&buf, "\tpprof\n")
+		fmt.Fprintf(&buf, "\tdebug\n")
 	}
-	fmt.Fprintf(file, "\terrors\n")
-	fmt.Fprintf(file, "\tmetadata\n")
-	fmt.Fprintf(file, "}\n")
+	fmt.Fprintf(&buf, "\terrors\n")
+	fmt.Fprintf(&buf, "\tmetadata\n")
+	fmt.Fprintf(&buf, "}\n")
 	var resolverNames []string
 	for name := range dnsConfig.ResolverConfigs {
 		resolverNames = append(resolverNames, name)
@@ -392,26 +584,26 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 	for _, name := range resolverNames {
 		if name == "dot" || name == "doh" {
 			if dnsConfig.SecureDns.ValidateDnssec {
-				fmt.Fprintf(file, "(resolver_%s) {\n\tforward . 127.0.0.1:%d {\n\t\tpolicy sequential\n\t}\n}\n", name, secureDnsResolverPort)
+				fmt.Fprintf(&buf, "(resolver_%s) {\n\tforward . 127.0.0.1:%d {\n\t\tpolicy sequential\n\t}\n}\n", name, secureDnsResolverPort)
 			} else {
-				writeEncryptedAggregator(file, fmt.Sprintf("(resolver_%s)", name), name, len(encrypted), dnsConfig.SecureDns)
+				writeEncryptedAggregator(&buf, fmt.Sprintf("(resolver_%s)", name), name, len(encrypted), dnsConfig.SecureDns)
 			}
 			continue
 		}
 		if name == "secure" {
 			if dnsConfig.SecureDns.ValidateDnssec {
-				fmt.Fprintf(file, "(resolver_secure) {\n\tforward . 127.0.0.1:%d {\n\t\tpolicy sequential\n\t}\n\tresolverstats secure\n}\n", secureDnsResolverPort)
+				fmt.Fprintf(&buf, "(resolver_secure) {\n\tforward . 127.0.0.1:%d {\n\t\tpolicy sequential\n\t}\n\tresolverstats secure\n}\n", secureDnsResolverPort)
 			} else if len(plainServers) > 0 {
-				writePlainAggregator(file, "(resolver_secure)", plainServers, dnsConfig.SecureDns.PlainMode)
+				writePlainAggregator(&buf, "(resolver_secure)", plainServers, dnsConfig.SecureDns.PlainMode)
 			} else {
-				writeSecureForward(file, "(resolver_secure)", secureUpstreams, secureName, true)
+				writeSecureForward(&buf, "(resolver_secure)", secureUpstreams, secureName, true)
 			}
 			continue
 		}
 		resolver := dnsConfig.ResolverConfigs[name]
-		fmt.Fprintf(file, "(resolver_%s) {\n\tforward .", name)
+		fmt.Fprintf(&buf, "(resolver_%s) {\n\tforward .", name)
 		for _, server := range resolver.NameServers {
-			fmt.Fprintf(file, " %s", netip.AddrPortFrom(server.Address, server.Port))
+			fmt.Fprintf(&buf, " %s", netip.AddrPortFrom(server.Address, server.Port))
 		}
 		var policy string
 		switch resolver.Options["order"] {
@@ -422,38 +614,52 @@ func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig)
 		default:
 			policy = "sequential"
 		}
-		fmt.Fprintf(file, " {\n")
-		fmt.Fprintf(file, "\t\tpolicy %s\n\t}\n", policy)
+		fmt.Fprintf(&buf, " {\n")
+		fmt.Fprintf(&buf, "\t\tpolicy %s\n\t}\n", policy)
 		if resolver.Options[optionResolverStats] != omitResolverStats {
-			fmt.Fprintf(file, "\tresolverstats %s\n", name)
+			fmt.Fprintf(&buf, "\tresolverstats %s\n", name)
 		}
-		fmt.Fprintf(file, "}\n")
+		fmt.Fprintf(&buf, "}\n")
 	}
 	if dnsConfig.SecureDns != nil && dnsConfig.SecureDns.ValidateDnssec {
 		if mode == "secure" {
 			if len(plainServers) > 0 {
-				writePlainAggregator(file, fmt.Sprintf(".:%d", secureDnsUpstreamPort), plainServers, dnsConfig.SecureDns.PlainMode)
+				writePlainAggregator(&buf, fmt.Sprintf(".:%d", secureDnsUpstreamPort), plainServers, dnsConfig.SecureDns.PlainMode)
 			} else {
-				writeSecureForward(file, fmt.Sprintf(".:%d", secureDnsUpstreamPort), secureUpstreams, secureName, false)
+				writeSecureForward(&buf, fmt.Sprintf(".:%d", secureDnsUpstreamPort), secureUpstreams, secureName, false)
 			}
 		} else if mode == "dot" || mode == "doh" {
-			writeEncryptedAggregator(file, fmt.Sprintf(".:%d", secureDnsUpstreamPort), mode, len(encrypted), dnsConfig.SecureDns)
+			writeEncryptedAggregator(&buf, fmt.Sprintf(".:%d", secureDnsUpstreamPort), mode, len(encrypted), dnsConfig.SecureDns)
 		}
 	}
 	if mode == "dot" || mode == "doh" {
-		writeEncryptedListeners(file, mode, encrypted, bootstrap)
+		writeEncryptedListeners(&buf, mode, encrypted, bootstrap)
 	} else if mode == "secure" && len(plainServers) > 0 {
-		writePlainListeners(file, plainServers)
+		writePlainListeners(&buf, plainServers)
 	}
 	filterConfigs := getFilterConfigs(resolverNames, dnsConfig)
 	for _, cfg := range filterConfigs {
-		writeDnsServer(file, cfg)
+		writeDnsServer(&buf, cfg, zones)
 	}
 	global := FilterConfig{
 		resolverName: dnsConfig.DefaultResolver,
 		action:       "pass",
 	}
-	writeDnsServer(file, global)
+	writeDnsServer(&buf, global, zones)
+	return buf.String(), nil
+}
+
+// writeCorefile validates and atomically writes the CoreDNS configuration file.
+func writeCorefile(coreFile string, hostsFile string, dnsConfig DnsServerConfig) error {
+	content, err := generateCorefile(hostsFile, dnsConfig)
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(coreFile, content); err != nil {
+		log.Errorf("Error writing file %s: %v", coreFile, err)
+		logCurrentWorkingDirectory()
+		return err
+	}
 	return nil
 }
 
@@ -668,18 +874,18 @@ func parsePlainServers(raw []string) ([]netip.Addr, error) {
 	return servers, nil
 }
 
-func writePlainAggregator(file *os.File, block string, servers []netip.Addr, strategy string) {
+func writePlainAggregator(file io.Writer, block string, servers []netip.Addr, strategy string) {
 	writeAggregator(file, block, 5400, len(servers), strategy)
 }
 
-func writePlainListeners(file *os.File, servers []netip.Addr) {
+func writePlainListeners(file io.Writer, servers []netip.Addr) {
 	for i, ip := range servers {
 		upstream := netip.AddrPortFrom(ip, 53).String()
 		fmt.Fprintf(file, ".:%d {\n\tbind 127.0.0.1\n\tmetadata\n\tforward . %s {\n\t\tpolicy sequential\n\t}\n\tresolverstats secure %s\n\terrors\n}\n", 5400+i, upstream, ip.String())
 	}
 }
 
-func writeEncryptedAggregator(file *os.File, block, mode string, count int, config *SecureDnsConfig) {
+func writeEncryptedAggregator(file io.Writer, block, mode string, count int, config *SecureDnsConfig) {
 	strategy := config.DotMode
 	if mode == "doh" {
 		strategy = config.DohMode
@@ -687,7 +893,7 @@ func writeEncryptedAggregator(file *os.File, block, mode string, count int, conf
 	writeAggregator(file, block, encryptedPort(mode, 0), count, strategy)
 }
 
-func writeAggregator(file *os.File, block string, firstPort, count int, strategy string) {
+func writeAggregator(file io.Writer, block string, firstPort, count int, strategy string) {
 	loopback := strings.HasPrefix(block, ".:")
 	fmt.Fprintf(file, "%s {\n", block)
 	if loopback {
@@ -707,7 +913,7 @@ func writeAggregator(file *os.File, block string, firstPort, count int, strategy
 	fmt.Fprint(file, "}\n")
 }
 
-func writeEncryptedListeners(file *os.File, mode string, servers []encryptedServer, bootstrap []string) {
+func writeEncryptedListeners(file io.Writer, mode string, servers []encryptedServer, bootstrap []string) {
 	for index, server := range servers {
 		fmt.Fprintf(file, ".:%d {\n\tbind 127.0.0.1\n\tmetadata\n\tforward . %s {\n\t\tpolicy sequential\n\t\ttls_servername %s\n",
 			encryptedPort(mode, index), server.address, server.name)
@@ -755,7 +961,7 @@ func secureDnsUpstreams(config *SecureDnsConfig) ([]string, string, error) {
 	return upstreams, serverName, nil
 }
 
-func writeSecureForward(file *os.File, serverBlock string, upstreams []string, serverName string, stats bool) {
+func writeSecureForward(file io.Writer, serverBlock string, upstreams []string, serverName string, stats bool) {
 	fmt.Fprintf(file, "%s {\n", serverBlock)
 	if serverBlock == fmt.Sprintf(".:%d", secureDnsUpstreamPort) {
 		fmt.Fprint(file, "\tbind 127.0.0.1\n")
@@ -777,7 +983,10 @@ func getFilterConfigs(resolverNames []string, dnsConfig DnsServerConfig) []Filte
 	capacity := 3 * len(resolverNames)
 	cfgs := make([]FilterConfig, 0, capacity)
 	ip2action := make(map[string]string, len(dnsConfig.ResolverConfigNameByIp)+len(dnsConfig.FilteredPeers)+len(dnsConfig.FilteredPeersDefaultAllow))
-	ip2resolver := dnsConfig.ResolverConfigNameByIp
+	ip2resolver := make(map[string]string, len(dnsConfig.ResolverConfigNameByIp))
+	for ip, resolver := range dnsConfig.ResolverConfigNameByIp {
+		ip2resolver[ip] = resolver
+	}
 	for _, ip := range dnsConfig.FilteredPeers {
 		ip2action[ip] = "deny"
 	}
@@ -823,7 +1032,66 @@ func getFilterConfigs(resolverNames []string, dnsConfig DnsServerConfig) []Filte
 	return cfgs
 }
 
-func writeDnsServer(file *os.File, cfg FilterConfig) {
+func viewAllowsZone(cfg FilterConfig, zone compiledZone) bool {
+	switch {
+	case cfg.resolverName == "tor":
+		return zone.allowTor
+	case strings.HasPrefix(cfg.resolverName, "vpn-"):
+		return zone.allowVpn
+	default:
+		return true
+	}
+}
+
+func zoneNameOrder(a, b string) int {
+	labelsA := strings.Count(a, ".")
+	labelsB := strings.Count(b, ".")
+	if labelsA != labelsB {
+		return labelsB - labelsA
+	}
+	return strings.Compare(a, b)
+}
+
+func zoneOrder(a, b compiledZone) int {
+	return zoneNameOrder(a.zone, b.zone)
+}
+
+func writeLocalZones(file io.Writer, cfg FilterConfig, zones []compiledZone) {
+	if len(zones) == 0 {
+		return
+	}
+	var allowed []compiledZone
+	var denied []string
+	for _, zone := range zones {
+		if viewAllowsZone(cfg, zone) {
+			allowed = append(allowed, zone)
+		} else {
+			denied = append(denied, zone.zone)
+		}
+	}
+	if len(allowed) == 0 && len(denied) == 0 {
+		return
+	}
+	slices.SortFunc(allowed, zoneOrder)
+	slices.SortFunc(denied, zoneNameOrder)
+	fmt.Fprintf(file, "\tlocalzones {\n")
+	if cfg.action != "pass" {
+		fmt.Fprintf(file, "\t\tfilter %s %s\n", cfg.action, filterService)
+	}
+	for _, zone := range allowed {
+		if zone.target.Interface != "" {
+			fmt.Fprintf(file, "\t\trule %s %s %d %s\n", zone.zone, zone.target.Addr, zone.target.Port, zone.target.Interface)
+		} else {
+			fmt.Fprintf(file, "\t\trule %s %s %d\n", zone.zone, zone.target.Addr, zone.target.Port)
+		}
+	}
+	for _, zone := range denied {
+		fmt.Fprintf(file, "\t\tdeny %s\n", zone)
+	}
+	fmt.Fprintf(file, "\t}\n")
+}
+
+func writeDnsServer(file io.Writer, cfg FilterConfig, zones []compiledZone) {
 	fmt.Fprintf(file, ".:%d {\n", localPort)
 	if len(cfg.clientIPs) > 0 {
 		fmt.Fprintf(file, "\tview %s_%s {\n", cfg.resolverName, cfg.action)
@@ -835,15 +1103,15 @@ func writeDnsServer(file *os.File, cfg FilterConfig) {
 		fmt.Fprintf(file, "\tdomainfilter %s %s\n", filterService, cfg.action)
 		fmt.Fprintf(file, "\tfilterstats\n")
 	}
+	writeLocalZones(file, cfg, zones)
 	fmt.Fprintf(file, "\timport resolver_%s\n", cfg.resolverName)
 	fmt.Fprintf(file, "\timport shared_config\n")
 	fmt.Fprintf(file, "}\n")
 }
 
-// writeHostsFile writes the local DNS records to a file that can be read by the "hosts" plugin.
-func writeHostsFile(hostsFile string, records []LocalDnsRecord) error {
-	// Map IPs to (multiple) names
-	var ip2names = make(map[string]map[string]bool)
+// generateHostsFile builds the hosts file content for the "hosts" plugin.
+func generateHostsFile(records []LocalDnsRecord) string {
+	ip2names := make(map[string]map[string]bool)
 	for _, record := range records {
 		ips := []netip.Addr{record.IpAddress, record.Ip6Address}
 		for _, ip := range ips {
@@ -856,26 +1124,35 @@ func writeHostsFile(hostsFile string, records []LocalDnsRecord) error {
 			}
 		}
 	}
+	var buf strings.Builder
+	ips := make([]string, 0, len(ip2names))
+	for ip := range ip2names {
+		ips = append(ips, ip)
+	}
+	slices.Sort(ips)
+	for _, ip := range ips {
+		names := make([]string, 0, len(ip2names[ip]))
+		for name := range ip2names[ip] {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		buf.WriteString(ip)
+		for _, name := range names {
+			buf.WriteString(" ")
+			buf.WriteString(name)
+		}
+		buf.WriteString("\n")
+	}
+	return buf.String()
+}
 
-	// Write hosts file
-	file, err := os.OpenFile(hostsFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-	if err != nil {
-		log.Errorf("Error opening file %s for writing: %v", hostsFile, err)
+// writeHostsFile writes the local DNS records to a file that can be read by the "hosts" plugin.
+func writeHostsFile(hostsFile string, records []LocalDnsRecord) error {
+	if err := writeFileAtomic(hostsFile, generateHostsFile(records)); err != nil {
+		log.Errorf("Error writing file %s: %v", hostsFile, err)
 		logCurrentWorkingDirectory()
 		return err
 	}
-	defer file.Close()
-
-	writer := bufio.NewWriter(file)
-	for ip, names := range ip2names {
-		writer.WriteString(ip)
-		for name := range names {
-			writer.WriteString(" ")
-			writer.WriteString(name)
-		}
-		writer.WriteString("\n")
-	}
-	writer.Flush()
 	return nil
 }
 

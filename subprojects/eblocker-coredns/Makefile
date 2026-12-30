@@ -25,7 +25,7 @@ test:
 clean:
 	rm -f eblocker-coredns Corefile hosts
 
-eblocker-coredns: eblocker-coredns.go configupdater.go domainfilter/setup.go domainfilter/domainfilter.go resolverstats/setup.go resolverstats/resolverstats.go go.mod go.sum
+eblocker-coredns: eblocker-coredns.go configupdater.go domainfilter/setup.go domainfilter/domainfilter.go filterstats/setup.go filterstats/filterstats.go localzones/setup.go localzones/localzones.go localzones/cache.go localzones/stats.go localzones/validate.go resolverstats/setup.go resolverstats/resolverstats.go go.mod go.sum
 	GOARCH=$(GOARCH) CGO_ENABLED=0 $(GO) build $(GO_BUILD_FLAGS)
 
 install: eblocker-coredns

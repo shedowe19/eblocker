@@ -193,6 +193,33 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
         'POST /api/adminconsole/dns/config/resolvers/test': { body: { reachable: true, responseTimeMs: 1 } },
         'GET /api/adminconsole/dns/config/records': { body: [] },
         'PUT /api/adminconsole/dns/config/records': (request) => ({ body: request.body }),
+        'GET /api/adminconsole/dns/config/local-zones': { body: [] },
+        'PUT /api/adminconsole/dns/config/local-zones': (request) => ({ body: request.body }),
+        'POST /api/adminconsole/dns/config/local-zones/test': {
+            body: {
+                success: true,
+                zone: 'fritz.box.',
+                name: 'testgeraet.fritz.box.',
+                type: 'A',
+                rcode: 'NOERROR',
+                rcodeValue: 0,
+                status: 'ok',
+                answers: [],
+                latencyMs: 1,
+                target: '192.168.1.1:53',
+                protocol: 'udp',
+                error: null
+            }
+        },
+        'GET /api/adminconsole/dns/config/local-zones/stats': { body: [] },
+        'GET /api/adminconsole/dns/config/local-zones/router': {
+            body: {
+                available: false,
+                address: null,
+                port: 53,
+                error: 'LOCAL_ZONE_ROUTER_UNAVAILABLE: no DHCP router address is known'
+            }
+        },
         'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } },
         'DELETE /api/adminconsole/dns/cache': { body: {} },
         'GET /api/adminconsole/network': {
@@ -368,6 +395,8 @@ const ARRAY_PATHS = [
     '/api/adminconsole/tor/countries/selected',
     '/api/adminconsole/vpn/profiles',
     '/api/adminconsole/dns/config/records',
+    '/api/adminconsole/dns/config/local-zones',
+    '/api/adminconsole/dns/config/local-zones/stats',
     '/api/adminconsole/useragent/list',
     '/api/adminconsole/doctor/diagnosis',
     '/api/adminconsole/ssl/whitelist'
@@ -377,6 +406,34 @@ export function settingsFallback(request: { method: string; url: string }): Mock
     const path = request.url.split('?')[0];
     if (request.method === 'POST' && path === '/api/adminconsole/dns/config/resolvers/test') {
         return { body: { reachable: true, responseTimeMs: 1 } };
+    }
+    if (request.method === 'POST' && path === '/api/adminconsole/dns/config/local-zones/test') {
+        return {
+            body: {
+                success: true,
+                zone: 'fritz.box.',
+                name: 'testgeraet.fritz.box.',
+                type: 'A',
+                rcode: 'NOERROR',
+                rcodeValue: 0,
+                status: 'ok',
+                answers: [],
+                latencyMs: 1,
+                target: '192.168.1.1:53',
+                protocol: 'udp',
+                error: null
+            }
+        };
+    }
+    if (path === '/api/adminconsole/dns/config/local-zones/router') {
+        return {
+            body: {
+                available: false,
+                address: null,
+                port: 53,
+                error: 'LOCAL_ZONE_ROUTER_UNAVAILABLE: no DHCP router address is known'
+            }
+        };
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
         return { body: {} };

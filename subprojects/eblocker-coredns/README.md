@@ -26,6 +26,8 @@ Included plugins:
 
 * [domainfilter](domainfilter) filters domains via eBlocker's ICAP server;
 * [filterstats](filterstats) counts blocked domains;
+* [localzones](localzones) forwards explicitly configured local DNS zones to
+  internal resolvers before global forwarding and keeps per-zone diagnostics;
 * [resolverstats](resolverstats) collects response times of upstream
   servers.
 

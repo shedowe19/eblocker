@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 
 	"github.com/coredns/coredns/plugin"
 	"github.com/coredns/coredns/plugin/metadata"
@@ -42,6 +43,8 @@ type DomainFilter struct {
 	ServiceAddress string       // usually "localhost:7777"
 	ActionOnError  string       // "allow" or "deny" if filter service is not available
 	UDPAddr        *net.UDPAddr // resolved service address
+
+	addrMu sync.Mutex
 }
 
 // FilterResult represents the answer returned by the domain filter service.
@@ -50,6 +53,15 @@ type FilterResult struct {
 	accessDeniedIP string // IP to return to the client
 	listID         string // ID of the list responsible for blocking this domain
 }
+
+// IsBlocked reports whether the domain is blocked.
+func (r FilterResult) IsBlocked() bool { return r.isBlocked }
+
+// AccessDeniedIP returns the address used for a blocked A response.
+func (r FilterResult) AccessDeniedIP() string { return r.accessDeniedIP }
+
+// ListID returns the ID of the blocking list, if known.
+func (r FilterResult) ListID() string { return r.listID }
 
 // NewDomainFilter creates a DomainFilter.
 func NewDomainFilter(next plugin.Handler, serviceAddress string, actionOnError string) *DomainFilter {
@@ -66,23 +78,32 @@ func (df *DomainFilter) Name() string {
 	return "domainfilter"
 }
 
-// ServeDNS implements plugin.Handler.
-func (df *DomainFilter) ServeDNS(ctx context.Context, writer dns.ResponseWriter, req *dns.Msg) (int, error) {
+// Lookup checks a single domain for the given client IP using the filter
+// service. It is used by the localzones plugin to re-check external CNAME
+// targets against the same policy as regular queries.
+func (df *DomainFilter) Lookup(clientIP, domain string) (FilterResult, error) {
+	df.addrMu.Lock()
 	if df.UDPAddr == nil {
 		// Resolve service address
 		udpAddr, err := net.ResolveUDPAddr("udp4", df.ServiceAddress)
 		if err != nil {
-			log.Errorf("Could not resolve domain filter service address %s: %v", df.ServiceAddress, err)
-			return dns.RcodeServerFailure, nil
+			df.addrMu.Unlock()
+			return FilterResult{}, fmt.Errorf("could not resolve domain filter service address %s: %w", df.ServiceAddress, err)
 		}
 		log.Debugf("Resolved domain filter service to %v", udpAddr)
 		df.UDPAddr = udpAddr
 	}
+	udpAddr := df.UDPAddr
+	df.addrMu.Unlock()
+	return df.filterDomainTo(udpAddr, clientIP, domain)
+}
 
+// ServeDNS implements plugin.Handler.
+func (df *DomainFilter) ServeDNS(ctx context.Context, writer dns.ResponseWriter, req *dns.Msg) (int, error) {
 	state := request.Request{W: writer, Req: req}
 	domain := strings.TrimSuffix(state.Name(), ".")
 	log.Debugf("Domain '%s' requested by %s", domain, state.IP())
-	result, err := df.filterDomain(state.IP(), domain)
+	result, err := df.Lookup(state.IP(), domain)
 	if err != nil {
 		log.Errorf("Could not filter domain: %v", err)
 		if df.ActionOnError == "allow" {
@@ -113,11 +134,15 @@ func (df *DomainFilter) ServeDNS(ctx context.Context, writer dns.ResponseWriter,
 // Messages are defined by the Squid ACL helper API:
 // https://wiki.squid-cache.org/Features/AddonHelpers
 func (df *DomainFilter) filterDomain(clientIP, domain string) (FilterResult, error) {
+	return df.filterDomainTo(df.UDPAddr, clientIP, domain)
+}
+
+func (df *DomainFilter) filterDomainTo(udpAddr *net.UDPAddr, clientIP, domain string) (FilterResult, error) {
 	// Remove %eth0 from link-local IPv6 addresses
 	clientIP = strings.Split(clientIP, "%")[0]
 
 	// Create a UDP socket
-	conn, err := net.DialUDP("udp", nil, df.UDPAddr)
+	conn, err := net.DialUDP("udp", nil, udpAddr)
 	if err != nil {
 		return FilterResult{}, fmt.Errorf("could not connect to filter service: %w", err)
 	}
@@ -166,6 +191,13 @@ func (df *DomainFilter) filterDomain(clientIP, domain string) (FilterResult, err
 		return FilterResult{}, fmt.Errorf("got unexpected response from filter service: %s", response)
 	}
 
+}
+
+// BlockingResponse creates a response for a blocked domain.
+// Type A requests are answered with the given targetIP,
+// all other requests are answered with an empty answer section.
+func BlockingResponse(req *dns.Msg, targetIP string) *dns.Msg {
+	return blockingResponse(request.Request{Req: req}, targetIP)
 }
 
 // blockingResponse creates a response for a blocked domain.
