@@ -3,6 +3,7 @@ package org.eblocker.server.http.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.apache.logging.log4j.Level;
@@ -67,7 +68,7 @@ public class DeveloperModeService {
     private final DeviceRegistrationProperties deviceRegistrationProperties;
     private final DeveloperPrivilegedService privilegedService;
     private final DeveloperDebugSettings debugSettings;
-    private final SquidConfigController squidConfigController;
+    private final Provider<SquidConfigController> squidConfigControllerProvider;
     private final String serverUrl;
     private final Path stateDir;
     private final Path activationFile;
@@ -80,6 +81,7 @@ public class DeveloperModeService {
     private Long activatedAt;
     private String token;
     private boolean initialized;
+    private boolean teardownDuringLoad;
 
     @Inject
     public DeveloperModeService(DeveloperActivationClient activationClient,
@@ -87,7 +89,7 @@ public class DeveloperModeService {
                                 DeviceRegistrationProperties deviceRegistrationProperties,
                                 DeveloperPrivilegedService privilegedService,
                                 DeveloperDebugSettings debugSettings,
-                                SquidConfigController squidConfigController,
+                                Provider<SquidConfigController> squidConfigControllerProvider,
                                 @Named("developer.license.server.url") String serverUrl,
                                 @Named("developer.mode.state.dir") String stateDir,
                                 @Named("project.version") String appVersion) {
@@ -96,7 +98,7 @@ public class DeveloperModeService {
         this.deviceRegistrationProperties = deviceRegistrationProperties;
         this.privilegedService = privilegedService;
         this.debugSettings = debugSettings;
-        this.squidConfigController = squidConfigController;
+        this.squidConfigControllerProvider = squidConfigControllerProvider;
         this.serverUrl = serverUrl;
         this.stateDir = Paths.get(stateDir);
         this.activationFile = this.stateDir.resolve(ACTIVATION_FILE_NAME);
@@ -111,9 +113,19 @@ public class DeveloperModeService {
             }
             initialized = true;
         }
+        teardownDuringLoad = false;
         loadStoredActivation();
         if (isActive()) {
             applyPersistedDebug();
+        } else if (!teardownDuringLoad) {
+            // Inactive startup: drop any stale debug state so no debug switch
+            // can leak into Squid/other configs without a valid activation token.
+            try {
+                debugSettings.clear();
+            } catch (RuntimeException e) {
+                log.warn("Could not clear developer debug settings: {}", e.getClass().getSimpleName());
+            }
+            Configurator.setLevel("org.eclipse.jetty", Level.WARN);
         }
     }
 
@@ -164,6 +176,10 @@ public class DeveloperModeService {
         }
         runTeardown();
         return getStatus();
+    }
+
+    private SquidConfigController squidConfigController() {
+        return squidConfigControllerProvider.get();
     }
 
     private DeveloperModeStatus buildStatus() {
@@ -231,12 +247,14 @@ public class DeveloperModeService {
         activatedAt = null;
         active = false;
         runTeardown();
+        teardownDuringLoad = true;
     }
 
     private void applyPersistedDebug() {
         if (debugSettings.isEnabled(DeveloperDebugSettings.ICAPSERVER)) {
             try {
                 Configurator.setRootLevel(Level.DEBUG);
+                Configurator.setLevel("org.eclipse.jetty", Level.WARN);
             } catch (RuntimeException e) {
                 log.warn("Could not enable developer debug logging for icapserver: {}",
                         e.getClass().getSimpleName());
@@ -244,7 +262,7 @@ public class DeveloperModeService {
         }
         if (debugSettings.isEnabled(DeveloperDebugSettings.SQUID)) {
             try {
-                squidConfigController.updateSquidConfig();
+                squidConfigController().updateSquidConfig();
                 privilegedService.applyDebug(DeveloperDebugSettings.SQUID, true);
             } catch (RuntimeException e) {
                 log.warn("Could not enable developer debug logging for squid: {}",
@@ -283,13 +301,14 @@ public class DeveloperModeService {
         }
         try {
             Configurator.setRootLevel(Level.INFO);
+            Configurator.setLevel("org.eclipse.jetty", Level.WARN);
         } catch (RuntimeException e) {
             log.warn("Could not reset icapserver developer debug logging: {}", e.getClass().getSimpleName());
         }
         try {
             // Regenerate Squid config with the debug flag cleared before the
             // privileged teardown runs squid_reconfigure.
-            squidConfigController.updateSquidConfig();
+            squidConfigController().updateSquidConfig();
         } catch (RuntimeException e) {
             log.warn("Could not regenerate Squid config during developer teardown: {}",
                     e.getClass().getSimpleName());

@@ -236,6 +236,7 @@ public class DeveloperControllerImpl implements DeveloperController {
             debugSettings.setEnabled(service, on);
             if (DeveloperDebugSettings.ICAPSERVER.equals(service)) {
                 Configurator.setRootLevel(on ? Level.DEBUG : Level.INFO);
+                Configurator.setLevel("org.eclipse.jetty", Level.WARN);
             } else if (DeveloperDebugSettings.SQUID.equals(service)) {
                 squidConfigController.updateSquidConfig();
                 privilegedService.applyDebug(service, on);

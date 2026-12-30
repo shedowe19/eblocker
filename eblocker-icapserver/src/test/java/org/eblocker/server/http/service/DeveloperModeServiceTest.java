@@ -101,7 +101,7 @@ public class DeveloperModeServiceTest {
 
     private DeveloperModeService newService(Path dir) {
         return new DeveloperModeService(activationClient, tokenVerifier, registration, privilegedService,
-                debugSettings, squidConfigController, SERVER_URL, dir.toString(), APP_VERSION);
+                debugSettings, () -> squidConfigController, SERVER_URL, dir.toString(), APP_VERSION);
     }
 
     @AfterEach
@@ -133,6 +133,29 @@ public class DeveloperModeServiceTest {
         assertEquals(DEVICE_ID, status.getDeviceId());
         assertEquals(SERVER_URL, status.getServerUrl());
         verifyNoInteractions(privilegedService);
+    }
+
+    @Test
+    void squidConfigControllerProviderIsResolvedLazily() {
+        java.util.concurrent.atomic.AtomicBoolean resolved = new java.util.concurrent.atomic.AtomicBoolean(false);
+        DeveloperModeService lazy = new DeveloperModeService(activationClient, tokenVerifier, registration,
+                privilegedService, debugSettings, () -> {
+                    resolved.set(true);
+                    return squidConfigController;
+                }, SERVER_URL, tempDir.resolve("lazy").toString(), APP_VERSION);
+
+        assertFalse(lazy.isActive());
+        lazy.init();
+        assertFalse(resolved.get(), "inactive startup must not resolve SquidConfigController");
+
+        stubSuccessfulActivation();
+        lazy.activate(KEY);
+        assertTrue(lazy.isActive());
+        assertFalse(resolved.get(), "activation without squid debug must not resolve SquidConfigController");
+
+        lazy.deactivate();
+        assertTrue(resolved.get(), "teardown regenerates Squid config and resolves SquidConfigController");
+        verify(squidConfigController).updateSquidConfig();
     }
 
     @Test
@@ -274,7 +297,7 @@ public class DeveloperModeServiceTest {
             DeveloperDebugSettings localDebugSettings = mock(DeveloperDebugSettings.class);
             SquidConfigController localSquidConfigController = mock(SquidConfigController.class);
             DeveloperModeService localService = new DeveloperModeService(activationClient, tokenVerifier,
-                    registration, localPrivileged, localDebugSettings, localSquidConfigController,
+                    registration, localPrivileged, localDebugSettings, () -> localSquidConfigController,
                     SERVER_URL, dir.toString(), APP_VERSION);
 
             assertFalse(localService.isActive(), "expected inactive for content " + contents[i]);
@@ -391,10 +414,11 @@ public class DeveloperModeServiceTest {
     }
 
     @Test
-    void inactiveStartupDoesNotReapplyPersistedDebug() {
+    void inactiveStartupClearsPersistedDebugWithoutApplyingIt() {
         service.init();
 
-        verifyNoInteractions(debugSettings, squidConfigController, privilegedService);
+        verify(debugSettings).clear();
+        verifyNoInteractions(squidConfigController, privilegedService);
     }
 
     @Test
