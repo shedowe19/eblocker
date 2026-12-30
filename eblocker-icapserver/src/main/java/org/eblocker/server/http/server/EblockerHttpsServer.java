@@ -99,6 +99,11 @@ import javax.net.ssl.SSLContext;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -187,6 +192,19 @@ public class EblockerHttpsServer implements Preprocessor {
     private final DoctorController doctorController;
     private final FatalErrorHandler fatalErrorHandler;
     private final Set<LifeCycle> watchedLifeCycles = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /*
+     * Rebinding happens shortly after a certificate/CA change so the current
+     * HTTP response can be written before the HTTPS connector is closed.
+     */
+    static final long SSL_CONTEXT_UPDATE_DELAY_MS = 750;
+    private final ScheduledExecutorService sslContextUpdateExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "eblocker-https-ssl-context-update");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final Object sslContextLock = new Object();
+    private ScheduledFuture<?> pendingSslContextUpdate;
 
     private WebServer.BoundConnector httpChannel;
     private WebServer.BoundConnector httpsChannel;
@@ -500,11 +518,12 @@ public class EblockerHttpsServer implements Preprocessor {
         sslContextHandler.addContextChangeListener(new SSLContextHandler.SslContextChangeListener() {
             @Override
             public void onEnable() {
-                updateSSLContext();
+                scheduleSSLContextUpdate();
             }
 
             @Override
             public void onDisable() {
+                cancelPendingSSLContextUpdate();
                 unbindHttpsChannel();
             }
         });
@@ -530,8 +549,37 @@ public class EblockerHttpsServer implements Preprocessor {
     @SubSystemShutdown
     public void stop() {
         stopping = true;
+        cancelPendingSSLContextUpdate();
+        sslContextUpdateExecutor.shutdownNow();
         server.shutdown();
         STATUS.info("HTTP server stopped");
+    }
+
+    private synchronized void scheduleSSLContextUpdate() {
+        if (stopping) {
+            return;
+        }
+        cancelPendingSSLContextUpdate();
+        try {
+            pendingSslContextUpdate = sslContextUpdateExecutor.schedule(() -> {
+                synchronized (EblockerHttpsServer.this) {
+                    pendingSslContextUpdate = null;
+                    if (stopping) {
+                        return;
+                    }
+                }
+                updateSSLContext();
+            }, SSL_CONTEXT_UPDATE_DELAY_MS, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            log.debug("HTTPS server stopping, ignoring SSL context update");
+        }
+    }
+
+    private synchronized void cancelPendingSSLContextUpdate() {
+        if (pendingSslContextUpdate != null) {
+            pendingSslContextUpdate.cancel(false);
+            pendingSslContextUpdate = null;
+        }
     }
 
     /**
@@ -539,13 +587,22 @@ public class EblockerHttpsServer implements Preprocessor {
      * This will generate a new SSL certificate for the HTTPS server and use this from now on.
      */
     private void updateSSLContext() {
-        SSLContext newSSLContext = sslContextHandler.getSSLContext();
-        if (newSSLContext != null) {
+        synchronized (sslContextLock) {
+            if (stopping) {
+                return;
+            }
+            SSLContext newSSLContext = sslContextHandler.getSSLContext();
+            if (newSSLContext == null) {
+                return;
+            }
             log.info("Refreshing SSLContext of HTTPS server...and rebinding.");
             server.setSSLContext(newSSLContext);
             boolean httpsUpdate = httpsChannel != null;
             if (httpsUpdate) {
                 unbindHttpsChannel();
+            }
+            if (stopping) {
+                return;
             }
             log.info("Binding on https port {}", httpsPort);
             try {
@@ -565,18 +622,20 @@ public class EblockerHttpsServer implements Preprocessor {
     }
 
     private void unbindHttpsChannel() {
-        WebServer.BoundConnector channel = this.httpsChannel;
-        if (channel != null) {
-            log.info("Unbinding open HTTPS port");
-            expectedUnbindingChannel = channel;
-            try {
-                channel.close();
-            } finally {
-                if (expectedUnbindingChannel == channel) {
-                    expectedUnbindingChannel = null;
-                }
-                if (httpsChannel == channel) {
-                    httpsChannel = null;
+        synchronized (sslContextLock) {
+            WebServer.BoundConnector channel = this.httpsChannel;
+            if (channel != null) {
+                log.info("Unbinding open HTTPS port");
+                expectedUnbindingChannel = channel;
+                try {
+                    channel.close();
+                } finally {
+                    if (expectedUnbindingChannel == channel) {
+                        expectedUnbindingChannel = null;
+                    }
+                    if (httpsChannel == channel) {
+                        httpsChannel = null;
+                    }
                 }
             }
         }
