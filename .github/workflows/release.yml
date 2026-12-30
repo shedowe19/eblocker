@@ -110,9 +110,15 @@ jobs:
             opt/eblocker-icap/bin/eblocker-quic-proxy-amd64 \
             opt/eblocker-icap/bin/eblocker-quic-proxy-arm64 \
             lib/systemd/system/eblocker-quic-proxy.service \
-            lib/systemd/system/eblocker-quic-proxy.path; do
+            lib/systemd/system/eblocker-quic-proxy.path \
+            lib/tmpfiles.d/eblocker-developer.conf \
+            opt/eblocker-icap/developer/; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
+          grep -qE '^drwx------ icapd/icapd .* \./opt/eblocker-icap/developer/$' <<< "$contents" \
+            || { echo "::error::/opt/eblocker-icap/developer must be 0700 icapd:icapd in ${deb}"; exit 1; }
+          grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-developer\.conf$' <<< "$contents" \
+            || { echo "::error::/lib/tmpfiles.d/eblocker-developer.conf must be 0644 root:root in ${deb}"; exit 1; }
 
       - name: Build eblocker-lists package with fresh lists
         run: workflows/lists/build-eblocker-lists-deb.sh release-assets

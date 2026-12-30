@@ -143,6 +143,7 @@ SCRIPTS=(
     developer_services
     developer_debug
     developer_console
+    developer_console_stop
     developer_diag
 )
 
@@ -154,6 +155,12 @@ for script in "${SCRIPTS[@]}"; do
     if grep -Eiq 'copyright|SPDX-License|EUPL' "$file"; then
         fail "$file must not contain a copyright/license header"
     fi
+done
+for extra_script in \
+    "$REPO_ROOT/tools/license-server/setup-server.sh" \
+    "$REPO_ROOT/workflows/proxmox/configure-shieldpm-license.sh"; do
+    [[ -f "$extra_script" ]] || fail "missing script: $extra_script"
+    bash -n "$extra_script" || fail "syntax error in $extra_script"
 done
 grep -Fq 'AuthorizedKeysFile /etc/ssh/eblocker-developer/authorized_keys' \
     "$SCRIPTS_DIR/developer_ssh" || fail "developer_ssh drop-in must use /etc/ssh/eblocker-developer/authorized_keys"
@@ -428,6 +435,101 @@ grep -Fq 'run_privileged passwd -l root' "$SCRIPTS_DIR/developer_root_lock" \
 grep -Fq 'run_privileged rm -f /root/.ssh/authorized_keys' "$SCRIPTS_DIR/developer_root_lock" \
     || fail "developer_root_lock must remove root authorized_keys through the transient helper"
 pass "icapserver sandbox has narrow developer write paths and shadow/root helpers stay outside"
+
+# --- Developer state dir + tmpfiles packaging wiring ------------------------
+ICAP_POM="$REPO_ROOT/eblocker-icapserver/pom.xml"
+TMPFILES_CONF="$REPO_ROOT/eblocker-icapserver/src/main/package/tmpfiles/eblocker-developer.conf"
+[[ -f "$TMPFILES_CONF" ]] || fail "missing developer tmpfiles source: $TMPFILES_CONF"
+python3 - "$ICAP_POM" "$TMPFILES_CONF" <<'PY' || fail "eblocker-icapserver package is missing developer directory/tmpfiles wiring"
+import sys
+import xml.etree.ElementTree as ET
+
+pom_path, tmpfiles_path = sys.argv[1], sys.argv[2]
+ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
+root = ET.parse(pom_path).getroot()
+
+
+def child_text(elem, path):
+    node = elem.find(path, ns)
+    return None if node is None else (node.text or '').strip()
+
+
+def find_plugin(artifact_id):
+    for plugin in root.findall('.//m:plugin', ns):
+        if child_text(plugin, 'm:artifactId') == artifact_id:
+            return plugin
+    return None
+
+
+errors = []
+
+runs = []
+for line in open(tmpfiles_path, encoding='utf-8'):
+    line = line.strip()
+    if line and not line.startswith('#'):
+        runs.append(line)
+if runs != ['d /opt/eblocker-icap/developer 0700 icapd icapd -']:
+    errors.append('tmpfiles source must contain exactly: d /opt/eblocker-icap/developer 0700 icapd icapd -')
+
+resources = find_plugin('maven-resources-plugin')
+found_copy = False
+if resources is not None:
+    for execution in resources.findall('m:executions/m:execution', ns):
+        if child_text(execution, 'm:id') != 'copy-resources-tmpfiles':
+            continue
+        cfg = execution.find('m:configuration', ns)
+        if cfg is None:
+            continue
+        out_dir = child_text(cfg, 'm:outputDirectory') or ''
+        res = cfg.find('m:resources/m:resource', ns)
+        directory = child_text(res, 'm:directory') if res is not None else ''
+        filtering = child_text(res, 'm:filtering') if res is not None else ''
+        if out_dir.endswith('/package/tmpfiles') and directory == 'src/main/package/tmpfiles' and filtering == 'false':
+            found_copy = True
+if not found_copy:
+    errors.append('missing maven-resources-plugin copy-resources-tmpfiles execution')
+
+jdeb = find_plugin('jdeb')
+found_file = False
+found_dir = False
+if jdeb is not None:
+    for data in jdeb.findall('m:executions/m:execution/m:configuration/m:dataSet/m:data', ns):
+        data_type = child_text(data, 'm:type') or ''
+        mapper = data.find('m:mapper', ns)
+        if mapper is None:
+            continue
+        src = child_text(data, 'm:src') or ''
+        if (data_type == 'file'
+                and src.endswith('/package/tmpfiles/eblocker-developer.conf')
+                and child_text(mapper, 'm:type') == 'perm'
+                and child_text(mapper, 'm:prefix') == '/lib/tmpfiles.d'
+                and child_text(mapper, 'm:filemode') == '644'
+                and child_text(mapper, 'm:user') == 'root'
+                and child_text(mapper, 'm:group') == 'root'):
+            found_file = True
+        if data_type == 'template':
+            paths = [p.text.strip() for p in data.findall('m:paths/m:path', ns) if p.text]
+            if ('/opt/eblocker-icap/developer' in paths
+                    and child_text(mapper, 'm:type') == 'perm'
+                    and child_text(mapper, 'm:user') == 'icapd'
+                    and child_text(mapper, 'm:group') == 'icapd'
+                    and child_text(mapper, 'm:dirmode') == '700'):
+                found_dir = True
+if not found_file:
+    errors.append('missing jdeb file entry /lib/tmpfiles.d/eblocker-developer.conf (0644 root:root)')
+if not found_dir:
+    errors.append('missing jdeb template directory /opt/eblocker-icap/developer (0700 icapd:icapd)')
+
+if errors:
+    for error in errors:
+        print(error, file=sys.stderr)
+    sys.exit(1)
+PY
+grep -Fq 'lib/tmpfiles.d/eblocker-developer.conf' "$REPO_ROOT/.github/workflows/verify.yml" \
+    || fail "verify.yml must check packaged developer tmpfiles file"
+grep -Fq 'opt/eblocker-icap/developer/' "$REPO_ROOT/.github/workflows/verify.yml" \
+    || fail "verify.yml must check packaged developer state directory"
+pass "eblocker-icapserver packages developer state dir (0700 icapd) and tmpfiles file"
 
 CONTROL="$REPO_ROOT/eblocker-baseconfig/src/deb/control/control"
 grep -Eq '^Depends:.*openssh-server' "$CONTROL" || fail "eblocker-baseconfig must depend on openssh-server"
