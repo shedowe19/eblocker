@@ -25,6 +25,7 @@ import org.eblocker.server.http.controller.boot.SystemStatusController;
 import org.eblocker.server.http.security.AppContext;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
 import org.eblocker.server.http.security.SecurityProcessor;
+import org.eblocker.server.http.service.DeveloperConsoleService;
 import org.eblocker.server.http.web.Route;
 import org.eblocker.server.http.web.RouteMapping;
 import org.junit.jupiter.api.Test;
@@ -208,6 +209,8 @@ public class DashboardRouteAuthorizationTest {
                 Mockito.mock(DeviceController.class),
                 Mockito.mock(DeviceRegistrationController.class),
                 Mockito.mock(DeveloperController.class),
+                Mockito.mock(DeveloperConsoleController.class),
+                Mockito.mock(DeveloperConsoleService.class),
                 Mockito.mock(DnsController.class),
                 Mockito.mock(DomainWhiteListController.class),
                 Mockito.mock(EventController.class),

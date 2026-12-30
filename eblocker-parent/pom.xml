@@ -158,6 +158,12 @@
                 <artifactId>jetty-client</artifactId>
                 <version>${version.jetty}</version>
             </dependency>
+            <!-- Jetty native WebSocket server used by the developer web console -->
+            <dependency>
+                <groupId>org.eclipse.jetty.websocket</groupId>
+                <artifactId>jetty-websocket-jetty-server</artifactId>
+                <version>${version.jetty}</version>
+            </dependency>
 
             <!-- UPnP IGD port forwarding (jUPnP, Cling fork) -->
             <dependency>

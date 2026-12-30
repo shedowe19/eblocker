@@ -24,6 +24,7 @@ import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
 import org.eblocker.server.http.security.SecurityProcessor;
+import org.eblocker.server.http.service.DeveloperConsoleService;
 import org.eblocker.server.http.web.WebServer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -123,6 +124,8 @@ class EblockerHttpsServerWatchdogTest {
                 Mockito.mock(DeviceController.class),
                 Mockito.mock(DeviceRegistrationController.class),
                 Mockito.mock(DeveloperController.class),
+                Mockito.mock(DeveloperConsoleController.class),
+                Mockito.mock(DeveloperConsoleService.class),
                 Mockito.mock(DnsController.class),
                 Mockito.mock(DomainWhiteListController.class),
                 Mockito.mock(EventController.class),

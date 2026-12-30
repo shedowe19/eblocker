@@ -1,0 +1,312 @@
+package org.eblocker.server.http.service;
+
+import com.google.inject.Inject;
+import com.google.inject.Singleton;
+import com.google.inject.name.Named;
+import org.eblocker.server.common.developer.DeveloperConsoleTicket;
+import org.eblocker.server.http.security.AppContext;
+import org.eblocker.server.http.web.exception.ForbiddenException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
+
+/**
+ * Issues single-use tickets for the developer web console and manages the
+ * privileged console PTY processes. Tickets and console bytes are never logged.
+ */
+@Singleton
+public class DeveloperConsoleService {
+
+    private static final Logger log = LoggerFactory.getLogger(DeveloperConsoleService.class);
+
+    public static final String CONSOLE_PATH = "/api/adminconsole/developer/console";
+    public static final int TICKET_TTL_SECONDS = 30;
+    public static final Duration SESSION_IDLE_TIMEOUT = Duration.ofMinutes(15);
+
+    private static final String CONSOLE_SCRIPT = "developer-console";
+    private static final int TICKET_BYTES = 32;
+    private static final int READ_BUFFER_SIZE = 4096;
+    private static final long PROCESS_DESTROY_TIMEOUT_SECONDS = 1;
+
+    private final DeveloperModeService modeService;
+    private final List<String> command;
+    private final LongSupplier clockMillis;
+    private final long ticketTtlMillis;
+    private final SecureRandom secureRandom = new SecureRandom();
+    private final ConcurrentHashMap<String, TicketEntry> tickets = new ConcurrentHashMap<>();
+    private final Set<ConsoleSession> sessions = ConcurrentHashMap.newKeySet();
+
+    @Inject
+    public DeveloperConsoleService(DeveloperModeService modeService,
+                                   @Named("script.wrapper.path") String scriptWrapperPath) {
+        this(modeService, List.of(scriptWrapperPath, CONSOLE_SCRIPT),
+                System::currentTimeMillis, TICKET_TTL_SECONDS * 1000L);
+    }
+
+    public DeveloperConsoleService(DeveloperModeService modeService,
+                                   List<String> command,
+                                   LongSupplier clockMillis,
+                                   long ticketTtlMillis) {
+        if (modeService == null) {
+            throw new IllegalArgumentException("DeveloperModeService must not be null");
+        }
+        if (command == null || command.isEmpty()) {
+            throw new IllegalArgumentException("Console command must not be empty");
+        }
+        this.modeService = modeService;
+        this.command = List.copyOf(command);
+        this.clockMillis = clockMillis != null ? clockMillis : System::currentTimeMillis;
+        this.ticketTtlMillis = ticketTtlMillis > 0
+                ? ticketTtlMillis
+                : TICKET_TTL_SECONDS * 1000L;
+        modeService.addTeardownListener(this::terminateAllSessions);
+    }
+
+    public boolean isActive() {
+        return modeService.isActive();
+    }
+
+    public DeveloperConsoleTicket issueTicket(AppContext appContext) {
+        requireActive();
+        if (appContext != AppContext.ADMINCONSOLE) {
+            throw new ForbiddenException("error.token.invalidContext");
+        }
+        long now = clockMillis.getAsLong();
+        cleanupExpiredTickets(now);
+        byte[] random = new byte[TICKET_BYTES];
+        String value;
+        TicketEntry entry = new TicketEntry(appContext, now + ticketTtlMillis);
+        do {
+            secureRandom.nextBytes(random);
+            value = HexFormat.of().formatHex(random);
+        } while (tickets.putIfAbsent(value, entry) != null);
+        return new DeveloperConsoleTicket(value, (int) (ticketTtlMillis / 1000L));
+    }
+
+    public boolean consumeTicket(String ticket) {
+        if (ticket == null || ticket.isEmpty() || !modeService.isActive()) {
+            return false;
+        }
+        long now = clockMillis.getAsLong();
+        cleanupExpiredTickets(now);
+        TicketEntry entry = tickets.remove(ticket);
+        return entry != null
+                && entry.appContext == AppContext.ADMINCONSOLE
+                && now < entry.expiresAtMillis;
+    }
+
+    public int pendingTicketCount() {
+        cleanupExpiredTickets(clockMillis.getAsLong());
+        return tickets.size();
+    }
+
+    public ConsoleSession openSession(ConsoleClient client) {
+        requireActive();
+        if (client == null) {
+            throw new IllegalArgumentException("Console client must not be null");
+        }
+        Process process;
+        try {
+            ProcessBuilder builder = new ProcessBuilder(command);
+            builder.redirectErrorStream(true);
+            process = builder.start();
+        } catch (IOException e) {
+            log.warn("Could not start developer console process: {}", e.getClass().getSimpleName());
+            throw new IllegalStateException("Could not start developer console process", e);
+        }
+        ConsoleSession session = new ConsoleSession(process, client);
+        sessions.add(session);
+        session.start();
+        return session;
+    }
+
+    public int activeSessionCount() {
+        return sessions.size();
+    }
+
+    public void terminateAllSessions() {
+        for (ConsoleSession session : new ArrayList<>(sessions)) {
+            session.close();
+        }
+    }
+
+    private void requireActive() {
+        if (!modeService.isActive()) {
+            throw new ForbiddenException("adminconsole.developer.error.inactive");
+        }
+    }
+
+    private void cleanupExpiredTickets(long now) {
+        tickets.forEach((key, entry) -> {
+            if (now >= entry.expiresAtMillis) {
+                tickets.remove(key, entry);
+            }
+        });
+    }
+
+    private static final class TicketEntry {
+        private final AppContext appContext;
+        private final long expiresAtMillis;
+
+        private TicketEntry(AppContext appContext, long expiresAtMillis) {
+            this.appContext = appContext;
+            this.expiresAtMillis = expiresAtMillis;
+        }
+    }
+
+    public interface ConsoleClient {
+        void sendBinary(byte[] data);
+
+        void close();
+    }
+
+    public final class ConsoleSession implements AutoCloseable {
+        private final Process process;
+        private final ConsoleClient client;
+        private final OutputStream processInput;
+        private final Thread outputThread;
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+        private final Object writeLock = new Object();
+
+        private ConsoleSession(Process process, ConsoleClient client) {
+            this.process = process;
+            this.client = client;
+            this.processInput = process.getOutputStream();
+            this.outputThread = new Thread(this::pumpOutput, "developer-console-output");
+            this.outputThread.setDaemon(true);
+        }
+
+        private void start() {
+            outputThread.start();
+        }
+
+        private void pumpOutput() {
+            byte[] buffer = new byte[READ_BUFFER_SIZE];
+            try (InputStream output = process.getInputStream()) {
+                int read;
+                while (!closed.get() && (read = output.read(buffer)) >= 0) {
+                    if (read == 0) {
+                        continue;
+                    }
+                    byte[] chunk = new byte[read];
+                    System.arraycopy(buffer, 0, chunk, 0, read);
+                    try {
+                        client.sendBinary(chunk);
+                    } catch (RuntimeException e) {
+                        break;
+                    }
+                }
+            } catch (IOException e) {
+                // stream closed while the process is being stopped
+            }
+            if (!closed.get()) {
+                close();
+            }
+        }
+
+        public void write(byte[] data) {
+            if (data == null || data.length == 0 || closed.get()) {
+                return;
+            }
+            synchronized (writeLock) {
+                if (closed.get()) {
+                    return;
+                }
+                try {
+                    processInput.write(data);
+                    processInput.flush();
+                } catch (IOException e) {
+                    close();
+                }
+            }
+        }
+
+        public boolean isProcessAlive() {
+            return process.isAlive();
+        }
+
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            sessions.remove(this);
+            try {
+                processInput.close();
+            } catch (IOException ignored) {
+                // process is being stopped
+            }
+            destroyProcessTree();
+            try {
+                process.getInputStream().close();
+            } catch (IOException ignored) {
+                // stream already closed
+            }
+            try {
+                process.getErrorStream().close();
+            } catch (IOException ignored) {
+                // stream already closed
+            }
+            if (Thread.currentThread() != outputThread && outputThread.isAlive()) {
+                outputThread.interrupt();
+                try {
+                    outputThread.join(1000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            try {
+                client.close();
+            } catch (RuntimeException ignored) {
+                // transport already closed
+            }
+        }
+
+        private void destroyProcessTree() {
+            process.descendants().forEach(handle -> {
+                try {
+                    handle.destroy();
+                } catch (RuntimeException ignored) {
+                    // process already gone
+                }
+            });
+            process.destroy();
+            try {
+                if (!process.waitFor(PROCESS_DESTROY_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    process.descendants().forEach(handle -> {
+                        try {
+                            handle.destroyForcibly();
+                        } catch (RuntimeException ignored) {
+                            // process already gone
+                        }
+                    });
+                    process.destroyForcibly();
+                    process.waitFor(PROCESS_DESTROY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                process.descendants().forEach(handle -> {
+                    try {
+                        handle.destroyForcibly();
+                    } catch (RuntimeException ignored) {
+                        // process already gone
+                    }
+                });
+                process.destroyForcibly();
+            }
+        }
+    }
+}

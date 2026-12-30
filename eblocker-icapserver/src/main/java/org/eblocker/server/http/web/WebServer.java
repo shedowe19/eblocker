@@ -23,6 +23,7 @@ import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
+import org.eblocker.server.http.service.DeveloperConsoleService;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.NotAcceptableException;
 import org.eblocker.server.http.web.exception.ServiceException;
@@ -37,9 +38,13 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.Fields;
 import org.eclipse.jetty.util.component.LifeCycle;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
+import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.api.StatusCode;
+import org.eclipse.jetty.websocket.server.ServerWebSocketContainer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,6 +57,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Small HTTP API server built on embedded Jetty. It provides the routing, pipeline,
@@ -78,8 +84,10 @@ public class WebServer {
     private boolean compression = true;
     private String baseUrl;
     private SSLContext sslContext;
+    private DeveloperConsoleService developerConsoleService;
 
     private Server jettyServer;
+    private ServerWebSocketContainer webSocketContainer;
     private RouteResolver routeResolver;
     private boolean shutdown;
 
@@ -144,6 +152,11 @@ public class WebServer {
 
     public WebServer setSSLContext(SSLContext sslContext) {
         this.sslContext = sslContext;
+        return this;
+    }
+
+    public WebServer setDeveloperConsoleService(DeveloperConsoleService developerConsoleService) {
+        this.developerConsoleService = developerConsoleService;
         return this;
     }
 
@@ -221,7 +234,11 @@ public class WebServer {
         shutdown = true;
         Server server = jettyServer;
         jettyServer = null;
+        webSocketContainer = null;
         routeResolver = null;
+        if (developerConsoleService != null) {
+            developerConsoleService.terminateAllSessions();
+        }
         if (server != null) {
             try {
                 server.stop();
@@ -247,6 +264,9 @@ public class WebServer {
         QueuedThreadPool threadPool = new QueuedThreadPool(maxThreads, minThreads);
         threadPool.setName("eblocker-http");
         Server server = new Server(threadPool);
+        if (developerConsoleService != null) {
+            webSocketContainer = ServerWebSocketContainer.ensure(server);
+        }
         server.setHandler(new JettyRequestHandler());
         jettyServer = server;
     }
@@ -341,6 +361,9 @@ public class WebServer {
                               org.eclipse.jetty.server.Response jettyResponse,
                               Callback callback) {
             try {
+                if (handleDeveloperConsole(jettyRequest, jettyResponse, callback)) {
+                    return true;
+                }
                 handleRequest(jettyRequest, jettyResponse, callback);
             } catch (Throwable t) {
                 log.error("Unhandled error while processing HTTP request", t);
@@ -395,6 +418,154 @@ public class WebServer {
 
         processRequest(request, response);
         writeResponse(jettyRequest, jettyResponse, request, response, callback);
+    }
+
+    private boolean handleDeveloperConsole(org.eclipse.jetty.server.Request jettyRequest,
+                                           org.eclipse.jetty.server.Response jettyResponse,
+                                           Callback callback) {
+        if (developerConsoleService == null || webSocketContainer == null) {
+            return false;
+        }
+        String path = jettyRequest.getHttpURI().getCanonicalPath();
+        if (!DeveloperConsoleService.CONSOLE_PATH.equals(path)) {
+            return false;
+        }
+        if (!"GET".equalsIgnoreCase(jettyRequest.getMethod())) {
+            writeSimpleResponse(jettyRequest, jettyResponse, callback,
+                    HttpResponseStatus.METHOD_NOT_ALLOWED, null);
+            return true;
+        }
+        if (!developerConsoleService.isActive()) {
+            writeSimpleResponse(jettyRequest, jettyResponse, callback,
+                    HttpResponseStatus.FORBIDDEN, "adminconsole.developer.error.inactive");
+            return true;
+        }
+        String ticket = queryParameter(jettyRequest, "ticket");
+        if (ticket == null || ticket.isEmpty()) {
+            writeSimpleResponse(jettyRequest, jettyResponse, callback,
+                    HttpResponseStatus.UNAUTHORIZED, "Unauthorized");
+            return true;
+        }
+        String upgrade = jettyRequest.getHeaders().get("Upgrade");
+        if (upgrade == null || !"websocket".equalsIgnoreCase(upgrade.trim())) {
+            jettyResponse.getHeaders().put("Upgrade", "websocket");
+            writeSimpleResponse(jettyRequest, jettyResponse, callback,
+                    HttpResponseStatus.UPGRADE_REQUIRED, "WebSocket upgrade required");
+            return true;
+        }
+        if (!developerConsoleService.consumeTicket(ticket)) {
+            writeSimpleResponse(jettyRequest, jettyResponse, callback,
+                    HttpResponseStatus.UNAUTHORIZED, "Unauthorized");
+            return true;
+        }
+        boolean upgraded;
+        try {
+            upgraded = webSocketContainer.upgrade(
+                    (upgradeRequest, upgradeResponse, upgradeCallback) -> new DeveloperConsoleEndpoint(),
+                    jettyRequest, jettyResponse, callback);
+        } catch (RuntimeException e) {
+            log.debug("Developer console WebSocket upgrade failed: {}", e.getClass().getSimpleName());
+            upgraded = false;
+        }
+        if (!upgraded && !jettyResponse.isCommitted()) {
+            writeSimpleResponse(jettyRequest, jettyResponse, callback,
+                    HttpResponseStatus.BAD_REQUEST, "WebSocket upgrade failed");
+        }
+        return true;
+    }
+
+    private static String queryParameter(org.eclipse.jetty.server.Request request, String name) {
+        Fields parameters = org.eclipse.jetty.server.Request.extractQueryParameters(request);
+        return parameters == null ? null : parameters.getValue(name);
+    }
+
+    public final class DeveloperConsoleEndpoint extends Session.Listener.AbstractAutoDemanding {
+        private final AtomicReference<DeveloperConsoleService.ConsoleSession> consoleSession =
+                new AtomicReference<>();
+        private volatile Session webSocketSession;
+
+        @Override
+        public void onWebSocketOpen(Session session) {
+            super.onWebSocketOpen(session);
+            webSocketSession = session;
+            session.setIdleTimeout(DeveloperConsoleService.SESSION_IDLE_TIMEOUT);
+            session.setMaxBinaryMessageSize(64 * 1024);
+            session.setMaxTextMessageSize(64 * 1024);
+            session.addIdleTimeoutListener(timeout -> true);
+            DeveloperConsoleService.ConsoleClient client = new DeveloperConsoleService.ConsoleClient() {
+                @Override
+                public void sendBinary(byte[] data) {
+                    Session current = webSocketSession;
+                    if (current != null && current.isOpen()) {
+                        current.sendBinary(ByteBuffer.wrap(data),
+                                org.eclipse.jetty.websocket.api.Callback.NOOP);
+                    }
+                }
+
+                @Override
+                public void close() {
+                    Session current = webSocketSession;
+                    if (current != null && current.isOpen()) {
+                        current.close(StatusCode.NORMAL, null,
+                                org.eclipse.jetty.websocket.api.Callback.NOOP);
+                    }
+                }
+            };
+            try {
+                consoleSession.set(developerConsoleService.openSession(client));
+            } catch (RuntimeException e) {
+                log.warn("Could not open developer console session: {}", e.getClass().getSimpleName());
+                if (session.isOpen()) {
+                    session.close(StatusCode.SERVER_ERROR, "console unavailable",
+                            org.eclipse.jetty.websocket.api.Callback.NOOP);
+                }
+            }
+        }
+
+        @Override
+        public void onWebSocketBinary(ByteBuffer payload,
+                                      org.eclipse.jetty.websocket.api.Callback callback) {
+            try {
+                byte[] data = new byte[payload.remaining()];
+                payload.get(data);
+                DeveloperConsoleService.ConsoleSession session = consoleSession.get();
+                if (session != null) {
+                    session.write(data);
+                }
+                callback.succeed();
+            } catch (RuntimeException e) {
+                callback.fail(e);
+                closeConsoleSession();
+            }
+        }
+
+        @Override
+        public void onWebSocketText(String message) {
+            Session current = webSocketSession;
+            if (current != null && current.isOpen()) {
+                current.close(StatusCode.BAD_DATA, "binary frames only",
+                        org.eclipse.jetty.websocket.api.Callback.NOOP);
+            }
+        }
+
+        @Override
+        public void onWebSocketClose(int statusCode, String reason,
+                                     org.eclipse.jetty.websocket.api.Callback callback) {
+            closeConsoleSession();
+            callback.succeed();
+        }
+
+        @Override
+        public void onWebSocketError(Throwable cause) {
+            closeConsoleSession();
+        }
+
+        private void closeConsoleSession() {
+            DeveloperConsoleService.ConsoleSession session = consoleSession.getAndSet(null);
+            if (session != null) {
+                session.close();
+            }
+        }
     }
 
     private long contentLength(org.eclipse.jetty.server.Request request) {

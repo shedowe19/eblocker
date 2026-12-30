@@ -41,6 +41,7 @@ import org.eblocker.server.http.controller.ControlBarController;
 import org.eblocker.server.http.controller.CustomDomainFilterConfigController;
 import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
+import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
@@ -82,6 +83,7 @@ import org.eblocker.server.http.controller.UserAgentController;
 import org.eblocker.server.http.controller.UserController;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
 import org.eblocker.server.http.controller.boot.SystemStatusController;
+import org.eblocker.server.http.service.DeveloperConsoleService;
 import org.eblocker.server.http.web.exception.ServiceNotAvailableServiceException;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
 import org.eblocker.server.http.security.SecurityProcessor;
@@ -140,6 +142,7 @@ public class EblockerHttpsServer implements Preprocessor {
     private final DomainWhiteListController domainWhiteListController;
     private final DeviceRegistrationController deviceRegistrationController;
     private final DeveloperController developerController;
+    private final DeveloperConsoleController developerConsoleController;
     private final FactoryResetController factoryResetController;
     private final UpdateController updateController;
     private final SSLController sslController;
@@ -215,6 +218,8 @@ public class EblockerHttpsServer implements Preprocessor {
                                DeviceController deviceController,
                                DeviceRegistrationController deviceRegistrationController,
                                DeveloperController developerController,
+                               DeveloperConsoleController developerConsoleController,
+                               DeveloperConsoleService developerConsoleService,
                                DnsController dnsController,
                                DomainWhiteListController domainWhiteListController,
                                EventController eventController,
@@ -277,6 +282,8 @@ public class EblockerHttpsServer implements Preprocessor {
                 deviceController,
                 deviceRegistrationController,
                 developerController,
+                developerConsoleController,
+                developerConsoleService,
                 dnsController,
                 domainWhiteListController,
                 eventController,
@@ -347,6 +354,8 @@ public class EblockerHttpsServer implements Preprocessor {
                                DeviceController deviceController,
                                DeviceRegistrationController deviceRegistrationController,
                                DeveloperController developerController,
+                               DeveloperConsoleController developerConsoleController,
+                               DeveloperConsoleService developerConsoleService,
                                DnsController dnsController,
                                DomainWhiteListController domainWhiteListController,
                                EventController eventController,
@@ -408,6 +417,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 .setExecutorThreadCount(2 * Runtime.getRuntime().availableProcessors())
                 .setMaxContentSize(maxContentSize)
                 .noCompression()
+                .setDeveloperConsoleService(developerConsoleService)
                 .mapException(ServiceNotAvailableException.class, ServiceNotAvailableServiceException.class);
 
         this.httpPort = httpPort;
@@ -429,6 +439,7 @@ public class EblockerHttpsServer implements Preprocessor {
         this.domainWhiteListController = domainWhiteListController;
         this.deviceRegistrationController = deviceRegistrationController;
         this.developerController = developerController;
+        this.developerConsoleController = developerConsoleController;
         this.factoryResetController = factoryResetController;
         this.updateController = updateController;
         this.sslController = sslController;
@@ -1128,6 +1139,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/developer/system", developerController)
                 .action("getSystemInfo", HttpMethod.GET)
                 .name("adminconsole.developer.system.route");
+        server
+                .uri("/api/adminconsole/developer/console/ticket", developerConsoleController)
+                .action("issueTicket", HttpMethod.POST)
+                .name("adminconsole.developer.console.ticket.route");
 
         // ** New Adminconsole: upsell info
         server

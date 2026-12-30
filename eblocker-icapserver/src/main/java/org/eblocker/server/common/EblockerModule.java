@@ -107,6 +107,7 @@ import org.eblocker.server.http.controller.ControlBarController;
 import org.eblocker.server.http.controller.CustomDomainFilterConfigController;
 import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
+import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
@@ -544,6 +545,12 @@ public class EblockerModule extends BaseModule {
     @Singleton
     public DeveloperController developerController() {
         return ControllerWrapperFactory.wrap(DeveloperController.class);
+    }
+
+    @Provides
+    @Singleton
+    public DeveloperConsoleController developerConsoleController() {
+        return ControllerWrapperFactory.wrap(DeveloperConsoleController.class);
     }
 
     @Provides

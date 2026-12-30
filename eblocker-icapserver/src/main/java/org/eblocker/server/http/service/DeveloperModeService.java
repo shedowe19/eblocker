@@ -33,9 +33,11 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 /**
@@ -72,6 +74,7 @@ public class DeveloperModeService {
     private final String appVersion;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Object lock = new Object();
+    private final List<Runnable> teardownListeners = new CopyOnWriteArrayList<>();
 
     private boolean active;
     private Long activatedAt;
@@ -117,6 +120,12 @@ public class DeveloperModeService {
     public boolean isActive() {
         synchronized (lock) {
             return active;
+        }
+    }
+
+    public void addTeardownListener(Runnable listener) {
+        if (listener != null) {
+            teardownListeners.add(listener);
         }
     }
 
@@ -260,6 +269,13 @@ public class DeveloperModeService {
     }
 
     private void runTeardown() {
+        for (Runnable listener : teardownListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException e) {
+                log.warn("Could not run developer teardown listener: {}", e.getClass().getSimpleName());
+            }
+        }
         try {
             debugSettings.clear();
         } catch (RuntimeException e) {
