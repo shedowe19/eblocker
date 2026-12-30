@@ -436,7 +436,7 @@ export class NavigationController {
         if (state.name === 'tasks') {
             return this.dynamic.tasksEnabled !== true;
         }
-        if (state.name === STATES.DEVELOPER) {
+        if (state.name === STATES.DEVELOPER || state.name === STATES.DEVELOPER_CONSOLE) {
             return this.dynamic.developerModeActive !== true;
         }
         return state.hide === true;

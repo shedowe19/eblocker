@@ -19,6 +19,10 @@ export const DEVELOPER_TOOLS_PING_PATH = '/api/adminconsole/developer/tools/ping
 export const DEVELOPER_TOOLS_TRACEROUTE_PATH = '/api/adminconsole/developer/tools/traceroute';
 export const DEVELOPER_TOOLS_DNS_PATH = '/api/adminconsole/developer/tools/dns';
 export const DEVELOPER_SYSTEM_PATH = '/api/adminconsole/developer/system';
+export const DEVELOPER_CONSOLE_TICKET_PATH = '/api/adminconsole/developer/console/ticket';
+export const DEVELOPER_CONSOLE_WS_PATH = '/api/adminconsole/developer/console';
+export const DEVELOPER_CONSOLE_WIDTH = 100;
+export const DEVELOPER_CONSOLE_HEIGHT = 30;
 
 export const SSL_CA_DOWNLOAD_PATH = '/api/ssl/caCertificate.crt';
 export const SSL_CA_FIREFOX_DOWNLOAD_PATH = '/api/ssl/firefox/caCertificate.crt';
@@ -134,6 +138,11 @@ export interface DeveloperSystemInfo {
     diskUsableBytes: number;
     interfaces: DeveloperSystemInterface[];
     routes: DeveloperSystemRoute[];
+}
+
+export interface DeveloperConsoleTicket {
+    ticket: string;
+    expiresInSeconds: number;
 }
 
 export interface DeveloperState {
@@ -305,6 +314,19 @@ export function formatDeveloperBytes(bytes: number): string {
         unitIndex += 1;
     }
     return value.toFixed(1) + ' ' + units[unitIndex];
+}
+
+/*
+ * Builds the WebSocket URL for the developer console on the same origin.
+ * The ticket is only ever placed in the URL query, never in logs.
+ */
+export function buildDeveloperConsoleWebSocketUrl(
+    ticket: string,
+    locationLike: { protocol: string; host: string } = window.location
+): string {
+    const protocol = locationLike.protocol === 'https:' ? 'wss' : 'ws';
+    return protocol + '://' + locationLike.host + DEVELOPER_CONSOLE_WS_PATH
+        + '?ticket=' + encodeURIComponent(ticket);
 }
 
 const STATUS_TIMEOUT_MS = 5000;
@@ -568,6 +590,29 @@ export class DeveloperService {
     getSystemInfo(): Promise<ApiResponse<DeveloperSystemInfo>> {
         return this.api.get<DeveloperSystemInfo>(DEVELOPER_SYSTEM_PATH, { timeoutMs: ACTION_TIMEOUT_MS })
             .catch((error) => this.fail(error, 'Unable to load system information'));
+    }
+
+    getConsoleTicket(): Promise<ApiResponse<DeveloperConsoleTicket>> {
+        return this.api.post<DeveloperConsoleTicket>(
+            DEVELOPER_CONSOLE_TICKET_PATH,
+            {},
+            { timeoutMs: ACTION_TIMEOUT_MS }
+        ).then((response) => {
+            const raw = response.data;
+            const ticket = raw && typeof raw.ticket === 'string' ? raw.ticket : '';
+            if (ticket.length === 0) {
+                return Promise.reject(DEVELOPER_ERROR_PREFIX + 'INVALID_RESPONSE');
+            }
+            return {
+                ...response,
+                data: {
+                    ticket,
+                    expiresInSeconds: typeof raw.expiresInSeconds === 'number' && Number.isFinite(raw.expiresInSeconds)
+                        ? raw.expiresInSeconds
+                        : 30
+                }
+            };
+        }).catch((error) => this.fail(error, 'Unable to request console ticket'));
     }
 
     private runTool(path: string, body: Record<string, string>, message: string): Promise<ApiResponse<string>> {

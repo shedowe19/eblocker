@@ -142,6 +142,7 @@ import MobileStatusPage from './components/pages/MobileStatusPage.vue';
 import MobileWizardPage from './components/pages/MobileWizardPage.vue';
 import DoctorPage from './components/pages/DoctorPage.vue';
 import DeveloperPage from './components/pages/DeveloperPage.vue';
+import DeveloperConsole from './components/developer/DeveloperConsole.vue';
 import OpenSourceLicensesView from './components/pages/OpenSourceLicensesView.vue';
 import LibsView from './components/pages/LibsView.vue';
 
@@ -272,6 +273,7 @@ const pageComponents: Record<string, Component> = {
     networkWizard: NetworkWizardPage,
     doctor: DoctorPage,
     developer: DeveloperPage,
+    developerConsole: DeveloperConsole,
     mobile: MobileStatusPage,
     mobileWizard: MobileWizardPage,
     notLicensed: NotLicensedView,

@@ -672,6 +672,19 @@
                 "ROUTE_MASK": "Mask",
                 "ROUTE_METRIC": "Metric",
                 "NO_ROUTES": "No routes found."
+            },
+            "CONSOLE": {
+                "TITLE": "Web console",
+                "LOGIN_HINT": "Log in as root with your root password. The console starts at the /bin/login prompt.",
+                "LEAVE_WARNING": "Leaving this page ends the console session and closes the terminal on the device.",
+                "TERMINAL_LABEL": "Interactive web console terminal",
+                "STATUS_CONNECTING": "Connecting to console...",
+                "STATUS_CONNECTED": "Connected.",
+                "STATUS_CLOSED": "Connection closed.",
+                "STATUS_ERROR": "Connection error.",
+                "CONNECTION_ERROR": "Unable to connect to the console.",
+                "RECONNECT": "Reconnect",
+                "CLOSE": "Close console"
             }
         },
         "DEVICES" : {

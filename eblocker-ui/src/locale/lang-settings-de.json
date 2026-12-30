@@ -672,6 +672,19 @@
                 "ROUTE_MASK": "Maske",
                 "ROUTE_METRIC": "Metrik",
                 "NO_ROUTES": "Keine Routen gefunden."
+            },
+            "CONSOLE": {
+                "TITLE": "Webkonsole",
+                "LOGIN_HINT": "Melden Sie sich mit Ihrem Root-Passwort als Root an. Die Konsole startet an der /bin/login-Anmeldung.",
+                "LEAVE_WARNING": "Wenn Sie diese Seite verlassen, wird die Konsolensitzung beendet und das Terminal auf dem Gerät geschlossen.",
+                "TERMINAL_LABEL": "Interaktives Webkonsolen-Terminal",
+                "STATUS_CONNECTING": "Verbindung zur Konsole wird hergestellt...",
+                "STATUS_CONNECTED": "Verbunden.",
+                "STATUS_CLOSED": "Verbindung getrennt.",
+                "STATUS_ERROR": "Verbindungsfehler.",
+                "CONNECTION_ERROR": "Die Verbindung zur Konsole konnte nicht hergestellt werden.",
+                "RECONNECT": "Erneut verbinden",
+                "CLOSE": "Konsole schließen"
             }
         },
         "DEVICES": {

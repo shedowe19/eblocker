@@ -28,6 +28,7 @@ export const STATES = {
     BOOTING: 'booting',
     DEFAULT: 'default',
     DEVELOPER: 'developer',
+    DEVELOPER_CONSOLE: 'developerconsole',
     DEVICES: 'devices',
     DEVICES_STATE: 'devicesstate',
     DNS: 'dns',
@@ -745,6 +746,16 @@ const stateDefs: StateDef[] = [
         allowActive: true,
         iconUrl: '/img/icons/ic_build_black.svg',
         navbarOrder: 12
+    },
+    {
+        name: STATES.DEVELOPER_CONSOLE,
+        parent: STATES.MAIN,
+        url: 'developer/console',
+        component: 'developerConsole',
+        translationKey: 'ADMINCONSOLE.DEVELOPER.CONSOLE.TITLE',
+        requiredLicense: req('WOL'),
+        showInNavbar: false,
+        allowActive: true
     },
 
     // eBlocker Mobile

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inject, nextTick, ref } from 'vue';
 import { settingsContextKey } from '../../context';
+import { STATES } from '../../states';
 import DeveloperAccessTab from '../developer/DeveloperAccessTab.vue';
 import DeveloperCertificatesTab from '../developer/DeveloperCertificatesTab.vue';
 import DeveloperLogsTab from '../developer/DeveloperLogsTab.vue';
@@ -46,6 +47,7 @@ function onTabKeydown(event: KeyboardEvent, tab: DeveloperTab): void {
 
 function onOpenConsole(): void {
     emit('openDeveloperConsole');
+    ctx.router.goToState(STATES.DEVELOPER_CONSOLE);
 }
 </script>
 
