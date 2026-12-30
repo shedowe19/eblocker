@@ -93,7 +93,13 @@ public class DnsBackupProvider extends BackupProvider {
     }
 
     private void restoreBackup(DnsBackup backup, List<LocalDnsZone> localDnsZones) {
-        dnsService.setStatus(backup.isEnabled());
+        // setStatus triggers NetworkStateMachine.updateConfiguration/applyNetworkConfiguration,
+        // which re-applies the network and closes active HTTP connections (e.g. the backup
+        // import request). Only do this when the enabled state actually changes; DNS config
+        // (resolvers, local records and local zones) is always restored below.
+        if (dnsService.isEnabled() != backup.isEnabled()) {
+            dnsService.setStatus(backup.isEnabled());
+        }
         dnsService.setDnsResolvers(backup.getDnsResolvers());
         dnsService.setLocalDnsRecords(backup.getLocalDnsRecords());
         dnsService.setLocalDnsZones(localDnsZones);
