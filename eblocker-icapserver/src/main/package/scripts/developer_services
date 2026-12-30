@@ -1,0 +1,68 @@
+#!/bin/bash
+# Reports status of or restarts allowlisted eBlocker core services.
+set -u
+export LC_ALL=C
+
+UNITS="icapserver squid eblocker-coredns unbound certvalidator eblocker-tls-forwarder eblocker-quic-proxy"
+
+is_allowed_unit() {
+    case " $UNITS " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "usage: developer_services status [unit] | restart <unit>" >&2
+    exit 2
+fi
+
+case "$1" in
+    status)
+        if [ "$#" -eq 2 ]; then
+            is_allowed_unit "$2" || { echo "invalid unit" >&2; exit 2; }
+            selected="$2"
+        else
+            selected="$UNITS"
+        fi
+        for unit in $selected; do
+            out=$(timeout 10 systemctl show "$unit" -p Id -p ActiveState -p SubState -p NRestarts --no-pager 2>/dev/null || true)
+            id=""
+            active="unknown"
+            sub="unknown"
+            restarts="0"
+            while IFS='=' read -r key value; do
+                case "$key" in
+                    Id)
+                        [ -n "$value" ] && id="$value"
+                        ;;
+                    ActiveState)
+                        [ -n "$value" ] && active="$value"
+                        ;;
+                    SubState)
+                        [ -n "$value" ] && sub="$value"
+                        ;;
+                    NRestarts)
+                        [ -n "$value" ] && restarts="$value"
+                        ;;
+                esac
+            done <<< "$out"
+            [ -n "$id" ] || id="$unit"
+            printf '%s\t%s\t%s\t%s\n' "$id" "$active" "$sub" "$restarts"
+        done
+        exit 0
+        ;;
+    restart)
+        if [ "$#" -ne 2 ]; then
+            echo "usage: developer_services restart <unit>" >&2
+            exit 2
+        fi
+        unit="$2"
+        is_allowed_unit "$unit" || { echo "invalid unit" >&2; exit 2; }
+        exec timeout 30 systemctl restart "$unit"
+        ;;
+    *)
+        echo "invalid action" >&2
+        exit 2
+        ;;
+esac

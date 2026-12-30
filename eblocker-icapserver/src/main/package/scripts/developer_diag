@@ -1,0 +1,40 @@
+#!/bin/bash
+# Runs ping or traceroute against a strictly validated hostname or IPv4 address.
+set -u
+export LC_ALL=C
+
+if [ "$#" -ne 2 ]; then
+    echo "usage: developer_diag <ping|traceroute> <host>" >&2
+    exit 2
+fi
+
+kind="$1"
+host="$2"
+
+case "$kind" in
+    ping|traceroute) ;;
+    *)
+        echo "invalid diagnostic type" >&2
+        exit 2
+        ;;
+esac
+
+if ! [[ "$host" =~ ^[A-Za-z0-9.-]{1,253}$ ]]; then
+    echo "invalid host" >&2
+    exit 2
+fi
+case "$host" in
+    -*)
+        echo "invalid host" >&2
+        exit 2
+        ;;
+esac
+
+if [ "$kind" = "ping" ]; then
+    timeout 10 ping -c 4 -W 2 "$host" 2>&1 | head -c 65536
+    rc=${PIPESTATUS[0]}
+else
+    timeout 10 traceroute -n -w 1 -m 16 "$host" 2>&1 | head -c 65536
+    rc=${PIPESTATUS[0]}
+fi
+exit "$rc"

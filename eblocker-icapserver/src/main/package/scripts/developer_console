@@ -1,0 +1,11 @@
+#!/bin/bash
+# Starts the fixed-size 100x30 login PTY for the web console.
+set -u
+
+if [ "$#" -ne 0 ]; then
+    echo "usage: developer_console" >&2
+    exit 2
+fi
+
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin TERM=xterm
+exec /usr/bin/script -q -e -c 'stty rows 30 cols 100; exec /usr/bin/login' /dev/null

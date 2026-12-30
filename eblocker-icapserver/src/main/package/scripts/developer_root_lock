@@ -1,0 +1,10 @@
+#!/bin/bash
+# Locks the root password.
+set -u
+
+if [ "$#" -ne 0 ]; then
+    echo "usage: developer_root_lock" >&2
+    exit 2
+fi
+
+passwd -l root >/dev/null

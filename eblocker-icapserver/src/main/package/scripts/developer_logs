@@ -1,0 +1,78 @@
+#!/bin/bash
+# Returns recent log lines for an allowlisted source, capped at 64 KiB.
+set -u
+export LC_ALL=C
+
+if [ "$#" -ne 2 ]; then
+    echo "usage: developer_logs <source> <lines>" >&2
+    exit 2
+fi
+
+source="$1"
+raw_lines="$2"
+
+log_file=""
+unit=""
+case "$source" in
+    system)
+        log_file=/var/log/eblocker/eblocker-system.log
+        ;;
+    squid)
+        log_file=/var/log/squid/cache.log
+        ;;
+    coredns)
+        unit=eblocker-coredns
+        ;;
+    unbound)
+        unit=unbound
+        ;;
+    icapserver)
+        unit=icapserver
+        ;;
+    tls-forwarder)
+        unit=eblocker-tls-forwarder
+        ;;
+    quic-proxy)
+        unit=eblocker-quic-proxy
+        ;;
+    certvalidator)
+        unit=certvalidator
+        ;;
+    journal)
+        ;;
+    *)
+        echo "invalid log source" >&2
+        exit 2
+        ;;
+esac
+
+if ! [[ "$raw_lines" =~ ^[0-9]{1,6}$ ]]; then
+    echo "invalid line count" >&2
+    exit 2
+fi
+lines=$((10#$raw_lines))
+if [ "$lines" -lt 50 ]; then
+    lines=50
+fi
+if [ "$lines" -gt 500 ]; then
+    lines=500
+fi
+
+tmp=$(mktemp "${TMPDIR:-/tmp}/developer-logs.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+rc=0
+
+if [ -n "$log_file" ]; then
+    if [ -r "$log_file" ]; then
+        timeout 10 tail -n "$lines" -- "$log_file" > "$tmp" 2>/dev/null || rc=$?
+    fi
+elif [ -n "$unit" ]; then
+    timeout 10 journalctl -u "$unit" -n "$lines" --no-pager -o short-iso > "$tmp" 2>/dev/null || rc=$?
+else
+    timeout 10 journalctl -n "$lines" --no-pager -o short-iso > "$tmp" 2>/dev/null || rc=$?
+fi
+
+head -c 65536 "$tmp"
+rm -f "$tmp"
+trap - EXIT
+exit "$rc"
