@@ -218,13 +218,19 @@ and version via `hide-identity: yes` / `hide-version: yes`.
 * **CoreDNS 0.9-12:** 0.9-11 added the hardened CoreDNS unit, Unbound
   drop-in and DNSSEC version hiding; 0.9-12 is a clean rebuild for the
   VM106 retest without code changes. The local DNS zone `localzones` plugin
-  from 0.9-10/4.6.9 remains present. No new 4.6.10 VM/RPi images are built
-  (latest VM 4.6.4, latest RPi 4.6.8); Pi is off/not on site. Follow-ups not
-  part of 4.6.10: Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/
-  polkit fixes, RPi kernel 6.12.25 separately, long-term `script_wrapper`
-  helper split, CI timing flake `tests/ci/test-squid-boot-race.sh` (PR #56
-  Attempt 1, rerun green, test not weakened), H4 explicit forward proxy 3128
-  pre-existing intercept behavior.
+  from 0.9-10/4.6.9 remains present. The final 4.6.10 release `v4.6.10`
+  (merge `89321ba0`, Release ID `504233110`, 42 assets, canonical 41/41 OK,
+  APT 505 checks) was verified live on VM106 **285/285 PASS** + 20/20
+  read-only final check, including Hardening/OpenSSH/Version-Hiding 34/34
+  and DNS over TCP/53 + Localzones 22/22 (final baseline 16/18/8/19/14/7,
+  Corefile `0451fb70…fc9f` exact, 0 failed units). No new 4.6.10 VM/RPi
+  images are built (latest VM 4.6.4, latest RPi 4.6.8); Pi is off/not on
+  site (no Pi verification). Follow-ups not part of 4.6.10: Debian Bookworm
+  OpenSSL (announced 2026-01-26)/sudo/glibc/polkit fixes, RPi kernel
+  6.12.25 separately, long-term `script_wrapper` helper split, CI timing
+  flake `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun green,
+  test not weakened), H4 explicit forward proxy 3128 pre-existing intercept
+  behavior, F2/F3 backup-import follow-ups.
 
 ### Startup model (Guice + subsystems)
 
@@ -554,9 +560,15 @@ flowchart LR
   the DNS firewall is disabled) are unchanged; live VM106 coverage used direct
   eBlocker IP and generic `eth0` (IPv4 + IPv6 MAC/IP redirect). VM106 dev
   build verification passed **74/74 checks** with clean rollback to 4.6.9
-  (0 TCP/53 rules, TCP/53 refused again, baseline exact). Evidence:
+  (0 TCP/53 rules, TCP/53 refused again, baseline exact); the final release
+  verification on VM106 with the published 4.6.10 packages passed the DNS
+  over TCP/53 + Localzones category **22/22** (NAT IPv4 3/3 + IPv6 31/31,
+  UDP/TCP/DNSSEC, TC/client retry/upstream TCP, `/stats` scope, domain filter
+  over TCP, generic `eth0`). Evidence:
   `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`,
-  `ACCEPTANCE_TESTS.md`, `CONTRACT_ADDENDUM.md` and `live/live_results.json`.
+  `ACCEPTANCE_TESTS.md`, `CONTRACT_ADDENDUM.md`,
+  `live/live_results.json` and
+  `/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`.
 
 #### Local DNS zones (4.6.9, PR #54)
 
@@ -1077,7 +1089,7 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.10 preparation): backend **3028 icapserver tests**
+* Local runs (4.6.10 final): backend **3028 icapserver tests**
   (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
   Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/
   vet (CoreDNS 5 packages incl. Unbound hiding test, TLS-forwarder, QUIC
@@ -1085,7 +1097,12 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `tests/ci/test-security-hardening.sh`, TCP/53 firewall JUnit/golden tests
   and the Go TCP filtered-view integration test; VM106 dev evidence: hardening
   retest **140/140** (after H1–H3 fix `11a81e2d`) and OpenSSH 10.7p2
-  **41/41**, rollback to 4.6.9/10.6p2 PASS. 4.6.9 final (historical;
+  **41/41**, rollback to 4.6.9/10.6p2 PASS; final VM106 live verification
+  with released 4.6.10 packages **285/285 PASS** + 20/20 read-only final
+  check (8 version upgrades + 1 same-version Squid reinstall, 3 reboots, 0
+  failed units, 10 core services `NRestarts=0`, no sshd, baseline
+  16/18/8/19/14/7, 0 app/journal ERROR in the final boot); APT sync
+  **505 checks OK**, 41/41 byte-identical. 4.6.9 final (historical;
   VM106 final 245/245 PASS + 15/15 check): backend
   3016 icapserver tests (0 failures/errors, 7 skipped) + 86
   certificate-validator, UI 608 Vitest tests in 48 files,

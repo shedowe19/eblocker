@@ -236,10 +236,107 @@ No unreleased changes.
   110 CoreDNS PASS lines and build/race/vet, CI helper/APT/updater/shell/
   YAML/link checks, including security-hardening, OpenSSH 10.7p2 and DNS
   over TCP/53 fixtures/tests).
-- **No package/image build for 4.6.10 prep:** no packages, image, APT
+- **Preparation step (historical):** no package/image build, APT
   sync/publication, push, tag, GitHub release, VM106/Pi change or forced
-  push was performed. Evidence:
-  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
+  push was performed in the preparation step itself. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`. The final release,
+  APT sync and live verification followed as recorded below.
+- **Final 4.6.10 release (2026-12-30):** release `v4.6.10` uses annotated
+  tag object `186880e995b0bedd0ba700d608de80328b3cf588` (`eBlockerOS 4.6.10`)
+  dereferencing to merge commit `89321ba0993afc8ca6914d00a455ad256bb88589`
+  (parents `4335b3b1` + `35f2b235`; `main` = `89321ba0`). GitHub Release ID
+  `504233110` (`eBlocker v4.6.10`, latest, `draft=false`,
+  `prerelease=false`, published 2026-12-30T16:53:29Z) has **42 assets**
+  (41 `.deb` + `SHA256SUMS`, 248,829,532 B) and 5,900 B release notes
+  (Full Changelog `v4.6.9...v4.6.10`); `Release packages` run
+  `52794273972` completed `success` Attempt 1 (16:42:07Z–16:53:33Z, all
+  seven build/publish jobs green). Canonical package set
+  `/var/lib/eblocker-vm/final-release-4.6.10/` (41 `.deb` + `SHA256SUMS`
+  4,690 B, SHA-256
+  `9f7c4ebe659896a58ff47211c2f4f179598923fd65afed83d17e0ee42482959a`,
+  41/41 OK): app/UI/baseconfig/certificate-validator
+  `4.6.10.20261230164612`; `eblocker-lists 3.1.0~daily+20261230164949`;
+  `eblocker-coredns 0.9-12` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3,
+  static, `localzones` markers); 14 OpenSSH packages
+  `1:10.7p2-1+deb12u0.eblocker1` (no 10.6p2); `eblocker-squid`/`-common
+  7.8-1+eblocker4`; `eblocker-network-tools 2.4.5`; 29 backports. Content
+  checks confirmed UI 4.6.10 and the four highlights (security hardening,
+  OpenSSH 10.7p2, DNS over TCP/53, CoreDNS 0.9-12/verified) with 0 old
+  current 4.6.9 titles/links; JAR 4.6.10 with `Rule.dnsTcp`/
+  `TableGeneratorIp4`/`TableGeneratorIp6` and `icapBindAddress=127.0.0.1`;
+  hardening sysctl, Squid drop-in, systemd profiles, version hiding and
+  Squid ACL; OpenSSH 10.7p2 without 10.6p2 markers; CoreDNS 0.9-12 with
+  Unbound drop-in/`hide-identity`/`hide-version`/`localzones`; CI
+  `release-assets` 6/6, `coredns-version` 5/5, `squid-boot-race` 8/8,
+  `quic-proxy-unit` 6/6 and `security-hardening` 9/9.
+- **APT sync `v4.6.10`:** state `/var/lib/eblocker-apt/sync/last-sync.json`
+  has `tag=v4.6.10`, `requested_release=v4.6.10`, 42 assets and 41 packages
+  (`SHA256SUMS` asset ID `972879990`, hash `9f7c4ebe…`); source
+  `/var/lib/eblocker-vm/debs` and pool
+  `/var/lib/eblocker-apt/repo/pool/main` are 41/41 byte-identical to
+  `final-release-4.6.10` with 0 old packages/entries; 24 stanzas per
+  architecture, **505 checks OK / 0 failures**, `gpgv`/keyring and 13
+  production key/source files unchanged, LAN-CA and ZeroSSL endpoints 5/5
+  HTTP 200 `verify=0` and byte-identical, Docker `apt-get update`/install
+  simulation **24/24**. Sync attempt 1 succeeded
+  (16:54:45Z–16:55:07Z, 22 s, Exit 0); container `eblocker-apt-server`
+  was already healthy (no recreate/repair).
+- **Final VM106 live verification (released 4.6.10 packages):** VM 106
+  passed **285/285 checks, 0 FAIL**
+  (`/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`):
+  Upgrade/Baseline 21/21 (8 version upgrades: four app packages
+  `4.6.10.20261230164612`, CoreDNS `0.9-12`, lists
+  `3.1.0~daily+20261230164949`, `openssh-client`/`openssh-common`
+  `1:10.7p2-1+deb12u0.eblocker1`; 1 same-version reinstall
+  `eblocker-squid 7.8-1+eblocker4` = 9 APT entries; 0 new installs/
+  removals; reboots 24.2/24.2/24.0 s, final boot ID
+  `792c118c-5e6a-4065-82d9-5e9402175b53`), Hardening/OpenSSH/Version-Hiding
+  34/34 (ICAP only `127.0.0.1:1344` with `NoNewPrivs=0`, five units, sysctl
+  `1,1,1,2,0`, Squid/Unbound hiding, header audit, NAT mirroring IPv4 3/3 +
+  IPv6 31/31, OpenSSH 10.7p2, no sshd/port 22), DNS over TCP/53 + Localzones
+  22/22 (IPv4+IPv6 UDP/TCP/DNSSEC, localzones, TC/client TCP retry/upstream
+  TCP, `/stats` scope, domain filter over TCP, generic `eth0`), network
+  regression 57/57 (Squid/TLS/Brotli 26/26, HTTP/HTTPS ICAP 5/5, QUIC
+  Missing-CA 18/18, HTTP/3 smoke 6/6, cleanup 2/2), UI regression 120/120
+  (Splash 2/2, Message-Center 1/1, Branding/Legal/Help 14/14, badge
+  `6,34:1` 2/2, Dark 14/14, status filter 19/19 + fixture/cleanup 2/2, nav
+  42/42, update 2/2, E2E 22/22) and final cleanup/read-only check 31/31
+  (cleanup 11/11, read-only final check 20/20; baseline
+  16/18/8/19/14/7, Corefile `0451fb70…fc9f`, 0 failed units, 10 core
+  services `NRestarts=0`, `apt list --upgradable` empty, 0 app/journal
+  ERROR in the final boot). Transparent deviations: 9 APT entries are 8
+  version changes plus the Squid same-version reinstall; missing
+  baseconfig conffiles were restored with
+  `apt-get install --reinstall --force-confmiss eblocker-baseconfig`;
+  an earlier boot had 6 harness-caused app-404 ERROR lines (endpoints
+  corrected, final boot 0 ERROR). **No Pi verification** (Pi off/not on
+  site).
+- **Artefacts/images/context for 4.6.10:** no new 4.6.10 VM or RPi image
+  was built; the latest VM image remains `4.6.4.20261224160745` and the
+  latest RPi image remains
+  `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`. `images/SHA256SUMS`
+  12/12 OK, `rpi/SHA256SUMS` 7/7 OK, `artifacts/SHA256SUMS` remains
+  4 lines (3 VM 4.6.4 + 1 RPi 4.6.8) and the chat context folder
+  `SHA256SUMS` 4/4 OK with VM 4.6.4, legacy VM 4.2.0, RPi 4.6.8 and
+  legacy RPi 4.2.0; no 4.6.10 image entries; product images and context
+  files byte-identical before/after (read-only checked). Finalization
+  evidence: `/var/lib/eblocker-vm/evidence/4.6.10/docs-final/REPORT.md`.
+- **Post-release follow-ups (not 4.6.10 blockers):** Debian Bookworm
+  OpenSSL (upstream fix announced 2026-01-26)/sudo/glibc/polkit fixes; RPi
+  kernel 6.12.25 separately; long-term `script_wrapper` helper split; CI
+  timing flake `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun
+  green, not weakened); H4 explicit forward proxy 3128 pre-existing
+  intercept behavior; F2 backup import `includeKeys=true` SSL-context
+  rebind/HTTP-response loss and F3 `UsersBackupProvider`/`importDevices`
+  side effects; RPi kernel/base-OS manual update; global IPv6 E2E external;
+  Windows-PC test manual; Squid template expansion in
+  `icapserver`/`squid_reconfigure`; RPi hardware boot B8 deferred; QUIC
+  tunnel/WebTransport limits documented; Dependabot #71 (low, go-redis in
+  environment-simulator, rescan pending) and #121 (medium, `minimatch`);
+  npm 5 moderate dev-chain advisories (`npm audit --omit=dev`: 0);
+  trademark/legal review operator point; DNS over TCP/53 limits (dynamic
+  IPv6 host rules, `::1:53` loopback boundary, `tun33`/Tor/VPN views not
+  live-tested, Tor DNSPort 9053 UDP-only, `/stats` scope).
 
 ## [4.6.9] - 2026-12-30
 
