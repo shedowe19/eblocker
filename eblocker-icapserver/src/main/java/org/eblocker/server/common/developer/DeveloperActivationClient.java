@@ -96,8 +96,7 @@ public class DeveloperActivationClient {
             return token;
         }
 
-        String errorCode = parseErrorCode(responseBody);
-        throw new DeveloperActivationException(mapError(status, errorCode),
+        throw new DeveloperActivationException(mapError(status),
                 "Activation failed with status " + status);
     }
 
@@ -127,18 +126,6 @@ public class DeveloperActivationClient {
         return tokenNode.asText();
     }
 
-    private String parseErrorCode(String body) {
-        JsonNode root = readJson(body);
-        if (root == null || !root.isObject()) {
-            return null;
-        }
-        JsonNode errorNode = root.get("error");
-        if (errorNode == null || !errorNode.isTextual()) {
-            return null;
-        }
-        return errorNode.asText();
-    }
-
     private JsonNode readJson(String body) {
         if (body == null || body.isBlank()) {
             return null;
@@ -150,25 +137,13 @@ public class DeveloperActivationClient {
         }
     }
 
-    private static DeveloperActivationError mapError(int status, String errorCode) {
-        if ("invalid_key".equals(errorCode)) {
-            return DeveloperActivationError.INVALID_KEY;
-        }
-        if ("rate_limited".equals(errorCode)) {
-            return DeveloperActivationError.RATE_LIMITED;
-        }
-        if ("internal_error".equals(errorCode)) {
-            return DeveloperActivationError.SERVER_ERROR;
-        }
+    private static DeveloperActivationError mapError(int status) {
         if (status == 400) {
             return DeveloperActivationError.INVALID_KEY;
         }
         if (status == 429) {
             return DeveloperActivationError.RATE_LIMITED;
         }
-        if (status >= 500) {
-            return DeveloperActivationError.SERVER_ERROR;
-        }
-        return DeveloperActivationError.INVALID_RESPONSE;
+        return DeveloperActivationError.SERVER_ERROR;
     }
 }

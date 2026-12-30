@@ -98,25 +98,33 @@ public class DeveloperActivationClientTest {
     @Test
     void mapsInvalidKeyResponse() throws Exception {
         assertActivationError(DeveloperActivationError.INVALID_KEY, 400, "{\"error\":\"invalid_key\"}");
+        assertActivationError(DeveloperActivationError.INVALID_KEY, 400, "{\"error\":\"rate_limited\"}");
     }
 
     @Test
     void mapsRateLimitedResponse() throws Exception {
         assertActivationError(DeveloperActivationError.RATE_LIMITED, 429, "{\"error\":\"rate_limited\"}");
+        assertActivationError(DeveloperActivationError.RATE_LIMITED, 429, "{\"error\":\"invalid_key\"}");
     }
 
     @Test
     void mapsServerErrorResponses() throws Exception {
         assertActivationError(DeveloperActivationError.SERVER_ERROR, 500, "boom");
+        assertActivationError(DeveloperActivationError.SERVER_ERROR, 500, "{\"error\":\"invalid_key\"}");
         assertActivationError(DeveloperActivationError.SERVER_ERROR, 503, "{\"error\":\"internal_error\"}");
+        assertActivationError(DeveloperActivationError.SERVER_ERROR, 503, "{\"error\":\"invalid_key\"}");
+        assertActivationError(DeveloperActivationError.SERVER_ERROR, 401, "{\"error\":\"rate_limited\"}");
+        assertActivationError(DeveloperActivationError.SERVER_ERROR, 403, "{\"error\":\"invalid_key\"}");
+        assertActivationError(DeveloperActivationError.SERVER_ERROR, 404, "{\"error\":\"not_found\"}");
+        assertActivationError(DeveloperActivationError.SERVER_ERROR, 302, "{\"error\":\"invalid_key\"}");
     }
 
     @Test
-    void mapsInvalidResponses() throws Exception {
+    void mapsInvalidResponsesOnlyForStatus200() throws Exception {
         assertActivationError(DeveloperActivationError.INVALID_RESPONSE, 200, "not-json");
         assertActivationError(DeveloperActivationError.INVALID_RESPONSE, 200, "{}");
         assertActivationError(DeveloperActivationError.INVALID_RESPONSE, 200, "{\"token\":\"\"}");
-        assertActivationError(DeveloperActivationError.INVALID_RESPONSE, 404, "{\"error\":\"not_found\"}");
+        assertActivationError(DeveloperActivationError.INVALID_RESPONSE, 200, "{\"error\":\"invalid_key\"}");
     }
 
     @Test
