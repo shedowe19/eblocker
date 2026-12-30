@@ -127,8 +127,8 @@ No unreleased changes.
   images are built** (user decision): the latest VM image remains
   `4.6.4.20261224160745`, the latest RPi image remains
   `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`. Pi is not available for
-  live verification; VM106 verification with the final release packages
-  follows.
+  live verification; final VM106 live verification with the released 4.6.9
+  packages passed **245/245** checks plus a 15/15 read-only final check.
 - **Version, release notes, splash and message center:** application POMs
   (root, parent, baseconfig, certificate-validator, icapserver, ui),
   `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
@@ -154,8 +154,8 @@ No unreleased changes.
   `.github/workflows/release.yml`, `workflows/README.md`,
   `workflows/backports/README.md`, workflow build scripts,
   `subprojects/README.md`, `eblocker-icapserver/readme.md` and tool
-  defaults updated for 4.6.9 preparation; 4.6.8 final-release records and
-  4.6.7/4.6.6/4.6.5/4.6.4/4.6.3 history preserved.
+  defaults updated for 4.6.9 preparation and final release; 4.6.8
+  final-release records and 4.6.7/4.6.6/4.6.5/4.6.4/4.6.3 history preserved.
 - **CI flake note (follow-up, test not weakened):** main Verify run
   `52694464896` on `2d4c27b0` failed in Attempt 1 at the known timing flake
   `tests/ci/test-squid-boot-race.sh` (“wait helper timed out too early
@@ -166,10 +166,101 @@ No unreleased changes.
   commit results (UI 608/608 in 48 files, typecheck/build five SPAs, Maven
   3016 icapserver tests incl. 7 skipped + 86 certificate-validator, Go
   109/109 and build/race/vet, CI helper/APT/updater/shell/YAML/link checks).
-- **No package/image build for 4.6.9 prep:** no packages, image, APT
+- **Preparation step (historical):** no package/image build, APT
   sync/publication, push, tag, GitHub release, VM106/Pi change or forced
-  push was performed. Evidence:
-  `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md`.
+  push was performed in the preparation step itself. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md`. The final release,
+  APT sync and live verification followed as recorded below.
+- **Final 4.6.9 release (2026-12-30):** release `v4.6.9` uses annotated tag
+  object `3b0a461b41d2d6dfa26bf3dd583ec2b26420fb06` dereferencing to merge
+  commit `8faeb36a115d472677273efdb96063d7ca20d82e` (parents `dd572fe5` +
+  `9147994a`; `main` = `8faeb36a`); main Verify run `52702492857` passed
+  (`completed/success`, Attempt 1). GitHub Release ID `503581064`
+  (`eBlocker v4.6.9`, latest, `draft=false`, `prerelease=false`, published
+  2026-12-30T07:36:28Z) has **42 assets** (41 `.deb` + `SHA256SUMS`,
+  248,211,496 B) and 4,290 B release notes (Full Changelog
+  `v4.6.8...v4.6.9`); `Release packages` run `52702502351` completed
+  `success` Attempt 1 (07:23:13Z–07:36:31Z). Canonical package set
+  `/var/lib/eblocker-vm/final-release-4.6.9/` (41 `.deb` + `SHA256SUMS`
+  4,686 B, SHA-256
+  `a1bde57e8beb74ed4628340603dba520eb023832a8194236d6e39aa9c9d07c70`,
+  41/41 OK): app/UI/baseconfig/certificate-validator
+  `4.6.9.20261230072516`; `eblocker-lists 3.1.0~daily+20261230072917`;
+  `eblocker-coredns 0.9-10` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3,
+  static, `localzones` markers); `eblocker-squid`/`-common 7.8-1+eblocker4`;
+  `eblocker-network-tools 2.4.5`; 29 backports versions-equal. Content
+  checks confirmed UI/JAR 4.6.9 and local-zone markers, Dependabot #52
+  (Maven Wrapper 3.4.0/Maven 3.10.3, `xz-1.13.jar`, `xz-1.12` removed) and
+  #53 (`brotli v1.2.7` in TLS-forwarder binaries), plus CI scripts
+  `coredns-version` 5/5, `release-assets` 6/6, `squid-boot-race` 7/7 and
+  `quic-proxy-unit` 6/6.
+- **APT sync `v4.6.9`:** state `/var/lib/eblocker-apt/sync/last-sync.json`
+  has `tag=v4.6.9`, `requested_release=v4.6.9`, 42 assets and 41 packages;
+  source `/var/lib/eblocker-vm/debs` and pool
+  `/var/lib/eblocker-apt/repo/pool/main` are 41/41 byte-identical to
+  `final-release-4.6.9` with 0 old packages/entries; 24 stanzas per
+  architecture, **502 checks OK / 0 failures**, `gpgv`/keyring and 13
+  production key/source files unchanged, LAN-CA and ZeroSSL endpoints
+  5/5 HTTP 200 `verify=0` and byte-identical, Docker `apt-get update`/
+  install simulation **24/24**. Sync attempt 1 succeeded
+  (07:39:44Z–07:40:03Z, Exit 0). The APT server container had been stopped
+  since 2026-12-27 because its temporary `/tmp` nginx bind-mount source was
+  missing; it was recreated non-destructively with the persistent
+  `nginx.conf` path (healthy), without changing keys, sources, metadata or
+  signatures; the stopped legacy container
+  `eblocker-apt-server-broken-20261230` was removed on user request on
+  2026-12-30.
+- **Final VM106 live verification (released 4.6.9 packages):** VM 106
+  passed **245/245 checks, 0 FAIL** plus a 15/15 read-only final check
+  (`/var/lib/eblocker-vm/evidence/4.6.9/vm106-final/REPORT.md`):
+  6 upgrades (four app packages `4.6.9.20261230072516`, CoreDNS `0.9-10`,
+  lists `3.1.0~daily+20261230072917`), 0 new installs/removals, 2 reboots
+  (upgrade 25.8 s, persistence 24.2 s), 0 failed units, 10 core services
+  `NRestarts=0`, Squid `wait-for-certvalidator` status=0, CoreDNS live
+  binary equal to the release binary (`626a69ee…8929`) with `localzones`
+  markers, QUIC UDP 3140 and no sshd. Regression/baseline **191/191**
+  (DNS/filter 4/4, UI **118/118** including E2E 22/22 with 0 fail/0 skip,
+  network 52/52 incl. Squid/TLS/Brotli 26/26, QUIC Missing-CA 18/18 and
+  smoke 6/6) and local DNS zones **54/54** (UI **22/22** DE/EN, warnings,
+  dark/mobile/a11y, validation, inline A/AAAA/TXT/SRV/large/NODATA/NXDOMAIN/
+  timeout/unreachable tests, diagnostics, confirmed router suggestion,
+  disable/re-enable and target switch; E2E 8/8 exact answers/TTLs, apex,
+  counters 0, Tor/VPN REFUSED, blocklist `169.254.93.109`, AD=0; privacy
+  3/3; backup/reboot/F2/F3 14/14). Final baseline: 16 devices / 18 users /
+  8 profiles / 19 blockers / 14 filter lists / 7 patterns; Corefile
+  `0451fb70…fc9f` exact; `DnsServerConfig`/state/resolver/records exact
+  (only new optional `localDnsZones=[]`), hosts/CA/SSL exact, no residues/
+  dev packages. Only drift: user/profile IDs renumbered by the known F3
+  full import (counts, assignments and device-IP sets restored). Known F2
+  (`includeKeys=true`: `RemoteDisconnected` after 0.045 s, asynchronous
+  import completes; `includeKeys=false` HTTP 200 in 0.30 s) and F3
+  (`UsersBackupProvider`/`importDevices` side effects) remain platform-wide
+  follow-ups, not 4.6.9 regressions. **No Pi verification** (Pi off/not on
+  site).
+- **Artefacts/images/context for 4.6.9:** no new 4.6.9 VM or RPi image was
+  built (user decision); the latest VM image remains
+  `4.6.4.20261224160745` and the latest RPi image remains
+  `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`. `images/SHA256SUMS`
+  12/12 OK, `rpi/SHA256SUMS` 7/7 OK, `artifacts/SHA256SUMS` remains 4 lines
+  (3 VM 4.6.4 + 1 RPi 4.6.8) and the chat context folder `SHA256SUMS` 4/4
+  OK with VM 4.6.4, legacy VM 4.2.0, RPi 4.6.8 and legacy RPi 4.2.0; no
+  4.6.9 image entries; product images and context files byte-identical
+  before/after (read-only checked). Finalization evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.9/docs-final/REPORT.md`.
+- **Post-release follow-ups (not 4.6.9 blockers):** F2 backup import
+  `includeKeys=true` SSL-context rebind/HTTP-response loss; F3
+  `UsersBackupProvider`/`importDevices` side effects; CI timing flake
+  `tests/ci/test-squid-boot-race.sh` (main Verify `52694464896` Attempt 1,
+  rerun success); transient CoreDNS Go test port conflict (`:50234`, rerun
+  PASS); Dependabot open alerts #71 (low, go-redis in environment-simulator,
+  rescan pending, not dismissed) and #121 (medium, `minimatch` in
+  `eblocker-ui/package-lock.json`, CVE-2026-162207, opened 2026-12-30,
+  not dismissed; no open PRs at finalization); RPi kernel/base-OS manual
+  update; global IPv6 E2E external; Windows-PC test manual; Squid template
+  expansion remains in `icapserver`/`squid_reconfigure`; RPi hardware boot
+  B8 deferred; QUIC tunnel/WebTransport limits documented; npm 3 moderate
+  dev-chain advisories (`npm audit --omit=dev`: 0); trademark/legal review
+  remains an operator point.
 
 ## [4.6.8] - 2026-12-25
 

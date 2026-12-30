@@ -472,11 +472,22 @@ flowchart LR
   backend normal form is sent.
 * **Verification (4.6.9):** Go 109/109, JUnit 3016 icapserver tests (7
   skipped) + 86 certificate-validator, Vitest 608/608 in 48 files,
-  typecheck/five SPAs PASS; VM106 dev-build live backend/API/DNS 11/12 (only
-  the 403→401 contract alignment fixed to platform-consistent 401), UI live
+  typecheck/five SPAs PASS; dev-build live backend/API/DNS 11/12 (only the
+  403→401 contract alignment fixed to platform-consistent 401), UI live
   21/21, E2E via UI rule 8/8, reboot/update persistence PASS, rollback to
-  4.6.8 10/10. Evidence:
-  `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+  4.6.8 10/10. Final release `v4.6.9` (tag object `3b0a461b…`, merge
+  `8faeb36a…`, Release ID `503581064`, 42 assets, canonical set 41/41 OK,
+  APT sync 502 checks) verified live on VM106 **245/245 PASS** + 15/15
+  read-only final check: 6 upgrades, 0 new/removed, 2 reboots 25.8/24.2 s,
+  0 failed units, 10 core services `NRestarts=0`, CoreDNS live binary =
+  release `626a69ee…8929` with `localzones` markers, QUIC UDP 3140, no sshd;
+  regression 191/191 (UI 118/118 incl. E2E 22/22, network 52/52), local DNS
+  zones 54/54 (UI 22/22, E2E 8/8, privacy 3/3, backup/reboot/F2/F3 14/14);
+  baseline 16/18/8/19/14/7, Corefile `0451fb70…fc9f` exact, only new
+  optional `localDnsZones=[]`. No Pi verification (off/not on site); no new
+  4.6.9 images. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
+  and `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 * **Known platform-wide follow-ups (not 4.6.9 fixes):** full backup import
   with `includeKeys=true` loses the HTTP response through the pre-existing
   `HttpsKeysBackupProvider`/SSL-context rebind (import completes;
@@ -903,8 +914,9 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.9 prep): backend 3016 icapserver tests (0 failures/errors,
-  7 skipped) + 86 certificate-validator, UI 608 Vitest tests in 48 files,
+* Local runs (4.6.9 final; VM106 final 245/245 PASS + 15/15 check): backend
+  3016 icapserver tests (0 failures/errors, 7 skipped) + 86
+  certificate-validator, UI 608 Vitest tests in 48 files,
   `npm audit` 0 findings,
   Playwright smoke/E2E 21/21 tests against the test device and final main VM,
   v6-stage live backup-security clone 65/65 API + 37/37 UI checks and final

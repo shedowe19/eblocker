@@ -1,17 +1,30 @@
-# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.8 release verified without VM image)
+# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.9 release verified without VM image)
 
-Date: 2026-12-25. The current/latest built **VM image remains the final
+Date: 2026-12-30. The current/latest built **VM image remains the final
 release `v4.6.4` image `4.6.4.20261224160745`** (main checkout `5cbb403a`,
-tag `v4.6.4`). **No 4.6.8 VM image was built:** the build was stopped and
-deferred on explicit user instruction ("Bitte erstmal kein VM image build").
+tag `v4.6.4`). **No 4.6.9 VM image was built** (user decision "Keine neuen
+Images"); **no 4.6.8 VM image was built** either (deferred on explicit user
+instruction "Bitte erstmal kein VM image build").
 `/var/lib/eblocker-vm/images/SHA256SUMS` remains unchanged at 12 entries
-(VM 4.6.4 + retained 4.6.3 + 4.6.2 + 4.6.0), and no 4.6.8 VM entries exist
-in product manifests or `artifacts/SHA256SUMS`. The 4.6.8 release was
-verified live on VM106 and Pi 4 and via a new 4.6.8 RPi image; there is no
-4.6.8 VM fresh-overlay verification. Details below and in
-`/var/lib/eblocker-vm/evidence/4.6.8/`.
+(VM 4.6.4 + retained 4.6.3 + 4.6.2 + 4.6.0), and no 4.6.8/4.6.9 VM entries
+exist in product manifests or `artifacts/SHA256SUMS`. The final 4.6.9
+release was verified live on VM106 **245/245 PASS plus a 15/15 read-only
+final check**; there is no 4.6.9 VM fresh-overlay verification and no Pi
+verification (Pi off/not on site). Details below and in
+`/var/lib/eblocker-vm/evidence/4.6.9/`.
 
-## 4.6.8 release verification (no 4.6.8 VM image built; current VM image remains 4.6.4)
+## 4.6.9 release verification (no 4.6.9 VM image built; current VM image remains 4.6.4)
+
+| Item | 4.6.9 status |
+| --- | --- |
+| Release | `v4.6.9`, annotated tag object `3b0a461b41d2d6dfa26bf3dd583ec2b26420fb06` → merge commit `8faeb36a115d472677273efdb96063d7ca20d82e` (parents `dd572fe5` + `9147994a`, `main` = `8faeb36a`); Main Verify run `52702492857` `completed/success` Attempt 1; GitHub Release ID `503581064` (42 assets = 41 `.deb` + `SHA256SUMS`, total 248,211,496 B, notes 4,290 B, latest, `draft=false`, `prerelease=false`, published 2026-12-30T07:36:28Z); Release packages run `52702502351` `completed/success` Attempt 1 (07:23:13Z–07:36:31Z) |
+| Packages / APT | app/UI/baseconfig/certificate-validator `4.6.9.20261230072516`; lists `3.1.0~daily+20261230072917`; CoreDNS `0.9-10` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3, `localzones` markers); Squid/-common `7.8-1+eblocker4` (unchanged); network-tools `2.4.5`; 29 backports versions-equal. Canonical `/var/lib/eblocker-vm/final-release-4.6.9/` 41/41 OK, `SHA256SUMS` 4,686 B SHA-256 `a1bde57e8beb74ed4628340603dba520eb023832a8194236d6e39aa9c9d07c70`. APT sync state `tag=v4.6.9`, `requested_release=v4.6.9` (42 assets/41 packages); source/pool 41/41 byte-identical, 24 stanzas per arch, **502 checks OK**, 0 old entries; gpgv/keys 13/13 unchanged, LAN-CA/ZeroSSL 5/5 HTTP 200 `verify=0`, Docker simulation 24/24; APT server container healthy after non-destructive recreate with persistent `nginx.conf` path (legacy container removed on user request) |
+| Contents | PR #54 local DNS zones (backend/CoreDNS `localzones`/admin API/UI `#!/dns/localzones`, backup/validation), Dependabot #52 (Maven Wrapper 3.4.0/Maven 3.10.3, xz 1.13) and #53 (brotli 1.2.7); Go 109/109, JUnit 3016 icapserver + 86 certificate-validator, Vitest 608/608 in 48 files; content checks UI/JAR 4.6.9 + local-zone markers, CI coredns 5/5, release-assets 6/6, squid 7/7, quic 6/6 |
+| VM106 live | **245/245 PASS, 0 FAIL + 15/15 read-only final check** (`/var/lib/eblocker-vm/evidence/4.6.9/vm106-final/REPORT.md`): 6 upgrades (four app packages `4.6.9.20261230072516`, CoreDNS `0.9-10`, lists `3.1.0~daily+20261230072917`), 0 new installs/removals; 2 reboots (upgrade 25.8 s, persistence 24.2 s); 0 failed units, 10 core services `NRestarts=0`, Squid `wait-for-certvalidator` status=0, CoreDNS live binary = release `626a69ee…8929` with `localzones` markers, QUIC UDP 3140, no sshd; regression 191/191 (DNS/filter 4/4, UI 118/118 incl. E2E 22/22, network 52/52 incl. Squid/TLS/Brotli 26/26, QUIC Missing-CA 18/18, smoke 6/6) and local DNS zones 54/54 (UI 22/22, E2E 8/8, privacy 3/3, backup/reboot/F2/F3 14/14); baseline 16/18/8/19/14/7, Corefile `0451fb70b0ed87b8f4bf4c4f65ad2b506a4d0393a0280b7e76db84383d59fc9f` exact, only new optional `localDnsZones=[]`; only drift F3 ID renumbering restored |
+| Pi / images / context | **No Pi verification** (Pi off/not on site); **no new 4.6.9 VM/RPi image built** (user decision). Latest VM image remains `4.6.4.20261224160745` (765/765 fresh-overlay PASS); latest RPi image remains `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`. `images/SHA256SUMS` 12/12, `rpi/SHA256SUMS` 7/7, `artifacts/SHA256SUMS` 4 lines (3 VM 4.6.4 + 1 RPi 4.6.8); context folder 4/4 (`SHA256SUMS`) with VM 4.6.4/4.2.0 and RPi 4.6.8/4.2.0, read-only checked and byte-identical before/after; no 4.6.9 image entries |
+| Open follow-ups | F2 backup import `includeKeys=true` SSL-context rebind/HTTP-response loss; F3 `UsersBackupProvider`/`importDevices` side effects; CI timing flake `tests/ci/test-squid-boot-race.sh` (Main Verify `52694464896` Attempt 1, rerun success); transient CoreDNS Go test port conflict `:50234` (rerun PASS); Dependabot #71 low (rescan pending, not dismissed) and #121 medium (`minimatch`, opened 2026-12-30, not dismissed), no open PRs; RPi kernel/base-OS manual; global IPv6 E2E external; Windows-PC test manual; Squid template expansion stays in `icapserver`/`squid_reconfigure`; RPi hardware boot deferred (B8); QUIC tunnel/WebTransport limits documented; npm 3 moderate dev advisories; trademark/legal review operator point |
+
+## 4.6.8 release verification (historical; no 4.6.8 VM image built; current VM image remains 4.6.4)
 
 | Item | 4.6.8 status |
 | --- | --- |
@@ -32,7 +45,7 @@ its artifacts, the 4.6.4 changes since the superseded 4.6.3 VM build
 `4.6.3.20261224050112`, and the fresh-overlay verification result (**PASS,
 765/765 checks, 0 FAIL**, Run 2 canonical; evidence under
 `/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/`). This image remains
-current because no 4.6.8 VM image was built.
+current because no 4.6.8 or 4.6.9 VM image was built.
 
 ## Build and artifacts
 
