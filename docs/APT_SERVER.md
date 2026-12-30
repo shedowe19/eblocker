@@ -597,14 +597,16 @@ consistency. Backport versions sort above Bookworm packages, so APT selects
 them as candidates once synced.
 
 The VM image installs from the signed local APT repository and verifies exact
-Unbound/Tor/Squid versions; the finalized VM image removes OpenSSH. The RPi
-image script includes the exact arm64/all backport packages in its temporary
-local repository, installs them with version pins (OpenSSH only in root-SSH
-mode), and verifies them in the finalized image. To roll back or stage
-manually, keep `tools/apt-server/publish.sh <source-dir>` and
-`EBLOCKER_APT_KEEP_OLD=1` in mind, check `apt-cache policy`, and recheck SSH
-login behavior (Bookworm sysusers/tmpfiles and wtmp handling differ for the
-OpenSSH backport).
+Unbound/Tor/Squid versions; the finalized VM image keeps OpenSSH installed but
+disabled (no port-22 listener, no host keys, root locked, units unmasked so
+Developer Mode can enable SSH on demand). The RPi image script includes the
+exact arm64/all backport packages in its temporary local repository in both
+modes, installs them with version pins (OpenSSH installed but disabled by
+default; root-SSH mode explicitly enables root password login), and verifies
+them in the finalized image. To roll back or stage manually, keep
+`tools/apt-server/publish.sh <source-dir>` and `EBLOCKER_APT_KEEP_OLD=1` in
+mind, check `apt-cache policy`, and recheck SSH login behavior (Bookworm
+sysusers/tmpfiles and wtmp handling differ for the OpenSSH backport).
 
 ## Developer Mode license service
 

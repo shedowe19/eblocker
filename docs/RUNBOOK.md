@@ -342,7 +342,13 @@ data. There is no undo.
   DHCP server config/leases, Squid ACL files, `/etc/squid/openvpn/*`,
   `/var/lib/ssl_db`, certvalidator CRL/OCSP caches, domain filter cache,
   `stats.db*`, customer-created filter lists, and OpenVPN CA/server files
-  under `/etc/openvpn/`.
+  under `/etc/openvpn/`. It also removes `/opt/eblocker-icap/developer/`,
+  disables/stops `ssh.service`/`ssh.socket`, removes the Developer Mode SSH
+  drop-in and `/etc/ssh/eblocker-developer/`, removes the Unbound/TLS-
+  forwarder/QUIC-proxy developer debug drop-ins, and locks root and removes
+  `/root/.ssh/authorized_keys` through `developer_root_lock` (transient
+  systemd units outside the icapserver sandbox, direct fallback in image
+  build chroots).
 * After reset, services start in the default automatic (plug-and-play)
   network mode; the device is unregistered and the admin password is gone.
 

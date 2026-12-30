@@ -65,7 +65,17 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     `/opt/eblocker-icap/developer/`, disables/stops SSH, removes the developer
     drop-in, allowed-keys directory and `/root/.ssh/authorized_keys`, locks
     root, removes Unbound/TLS-forwarder/QUIC-proxy debug drop-ins and runs
-    `systemctl daemon-reload` while keeping device SSH host keys.
+    `systemctl daemon-reload` while keeping device SSH host keys. Because a
+    UI-triggered reset runs inside the `icapserver.service` sandbox
+    (`ProtectSystem=strict`, `ProtectHome=true`), root locking and legacy
+    `/root/.ssh/authorized_keys` removal go through `developer_root_lock`
+    (transient `systemd-run --wait` units outside the sandbox, direct fallback
+    in image-build chroots) and failures abort the reset instead of being
+    ignored. `tools/rpi/build-rpi-image.sh` now includes the pinned OpenSSH
+    backport packages in both modes and keeps the default RPi image consistent
+    with the VM image (`openssh-server` installed, `ssh.service`/`ssh.socket`
+    disabled and unmasked, no port-22 units enabled, no host keys, root locked;
+    root-SSH mode remains an explicit opt-in).
   - **CI and docs:** `.github/workflows/verify.yml` adds
     `tools/license-server` Go tests (Go 1.27.5) and
     `tests/ci/test-developer-scripts.sh` (extended with sandbox, packaging,

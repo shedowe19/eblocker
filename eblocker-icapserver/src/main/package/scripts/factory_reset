@@ -121,8 +121,25 @@ rm -f /opt/eblocker-icap/registration/registration.properties
 rm -rf /opt/eblocker-icap/developer
 rm -f /etc/ssh/sshd_config.d/10-eblocker-developer.conf
 rm -rf /etc/ssh/eblocker-developer
-rm -f /root/.ssh/authorized_keys
-passwd -l root >/dev/null 2>&1 || true
+# This script can run inside the icapserver.service sandbox (ProtectSystem=strict
+# and ProtectHome=true). Lock root and remove /root/.ssh/authorized_keys through
+# developer_root_lock, which uses transient systemd-run units outside the
+# sandbox (or executes directly in image build chroots without systemd).
+if [ -x /opt/eblocker-icap/scripts/developer_root_lock ]; then
+    if ! /opt/eblocker-icap/scripts/developer_root_lock; then
+        console_log "*** ERROR: could not lock root and remove root SSH keys ***"
+        exit 1
+    fi
+else
+    if ! passwd -l root >/dev/null; then
+        console_log "*** ERROR: could not lock root account ***"
+        exit 1
+    fi
+    if ! rm -f /root/.ssh/authorized_keys; then
+        console_log "*** ERROR: could not remove /root/.ssh/authorized_keys ***"
+        exit 1
+    fi
+fi
 rm -f /etc/unbound/unbound.conf.d/90-eblocker-developer-debug.conf
 rm -f /etc/systemd/system/eblocker-tls-forwarder.service.d/90-eblocker-developer-debug.conf
 rm -f /etc/systemd/system/eblocker-quic-proxy.service.d/90-eblocker-developer-debug.conf

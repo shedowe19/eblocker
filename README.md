@@ -195,7 +195,7 @@ and ShieldPM deployment.
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components, ports, request flows, data stores.
 * [docs/DATA_FLOW.md](docs/DATA_FLOW.md) — external services, privacy/egress inventory, stored data.
 * [docs/RUNBOOK.md](docs/RUNBOOK.md) — services, logs, backup/restore, updates, troubleshooting.
-* [docs/configuration-reference.md](docs/configuration-reference.md) — all 417 settings from `configuration.properties` (credential-like values redacted; static keystore passwords removed).
+* [docs/configuration-reference.md](docs/configuration-reference.md) — all 426 keys from `configuration.properties` (credential-like values redacted; static keystore passwords removed).
 * [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) — overview of the 26 repositories in the eblocker organization.
 * [docs/GLOSSARY.md](docs/GLOSSARY.md) — English/German domain glossary with code identifiers.
 * [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) — fixed and remaining security risk items.

@@ -376,13 +376,29 @@ clients must re-trust the new CA) and clear certificate cache (existing
 * `eblocker-icapserver/src/main/package/scripts/factory_reset` removes
   `/opt/eblocker-icap/developer/` (token, `debug.json`, state), stops and
   disables `ssh.service`/`ssh.socket`, removes
-  `/etc/ssh/sshd_config.d/10-eblocker-developer.conf`,
-  `/etc/ssh/eblocker-developer/` and `/root/.ssh/authorized_keys`, locks root
-  with `passwd -l root`, removes the Unbound/TLS-forwarder/QUIC-proxy debug
-  drop-ins and empty drop-in directories, and runs `systemctl daemon-reload`.
-  Device SSH host keys are kept (they are device-specific and regenerated if
-  missing); Squid debug state is cleared with the developer state directory
-  and the factory-reset placeholder Squid configuration.
+  `/etc/ssh/sshd_config.d/10-eblocker-developer.conf` and
+  `/etc/ssh/eblocker-developer/`, removes the Unbound/TLS-forwarder/QUIC-proxy
+  debug drop-ins and empty drop-in directories, and runs
+  `systemctl daemon-reload`. Those paths are in the icapserver sandbox's
+  `ReadWritePaths`. A UI-triggered factory reset runs inside the
+  `icapserver.service` sandbox (`ProtectSystem=strict`, `ProtectHome=true`),
+  where `passwd -l root` cannot write `/etc` and `/root` is hidden. The reset
+  therefore delegates root locking and legacy `/root/.ssh/authorized_keys`
+  removal to `developer_root_lock`, which runs `passwd -l root` and
+  `rm -f /root/.ssh/authorized_keys` in transient `systemd-run --wait` root
+  units outside the sandbox, with a direct fallback in systemd-less contexts
+  such as the VM image finalization/RPi chroot. Failures abort the reset and
+  are logged to the console instead of being ignored. Device SSH host keys
+  are kept (they are device-specific and regenerated if missing); Squid debug
+  state is cleared with the developer state directory and the factory-reset
+  placeholder Squid configuration.
+* `tools/rpi/build-rpi-image.sh` likewise includes the OpenSSH 10.7p2 backport
+  packages in the local build repository in both modes, keeps
+  `openssh-server` installed in the default image but disables
+  `ssh.service`/`ssh.socket` (unmasked so Developer Mode can enable them),
+  removes baked host keys/root authorized keys, locks root and verifies this
+  state offline; root-SSH mode (`EBLOCKER_RPI_ROOT_PASSWORD`) remains an
+  explicit opt-in that enables root password login and first-boot host keys.
 
 ## Verification commands
 

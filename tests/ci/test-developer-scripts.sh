@@ -55,6 +55,15 @@ write_fake() {
     chmod 0755 "$FAKEBIN/$name"
 }
 
+write_bin() {
+    local bin_dir="$1"
+    local name="$2"
+    local body="$3"
+    mkdir -p "$bin_dir"
+    printf '#!/bin/bash\n%s\n' "$body" > "$bin_dir/$name"
+    chmod 0755 "$bin_dir/$name"
+}
+
 write_fake chpasswd '
 : > "'"$FAKE_DIR"'/chpasswd.argv"
 for a in "$@"; do printf "%s\n" "$a" >> "'"$FAKE_DIR"'/chpasswd.argv"; done
@@ -192,12 +201,76 @@ expect_failure "console with arg" run_script developer_console extra
 expect_failure "root_password with arg" run_script developer_root_password extra
 pass "developer_root_lock/console/root_password reject unexpected arguments"
 
-# --- developer_root_lock: runs passwd outside the icapserver sandbox --------
+# --- developer_root_lock: transient systemd units and direct fallback -------
+# Use a dedicated fake bin so the fake systemd-run can only run fake passwd/rm
+# (never the host's passwd/rm or /root/.ssh/authorized_keys).
+LOCK_BIN_SANDBOX="$TMP_ROOT/lock-bin-sandbox"
+LOCK_BIN_DIRECT="$TMP_ROOT/lock-bin-direct"
+write_bin "$LOCK_BIN_SANDBOX" passwd '
+printf "%s\n" "$*" >> "'"$FAKE_DIR"'/passwd.calls"
+if [ "${FAKE_PASSWD_FAIL:-0}" = "1" ]; then exit 1; fi
+exit 0'
+write_bin "$LOCK_BIN_SANDBOX" rm '
+printf "%s\n" "$*" >> "'"$FAKE_DIR"'/rm.calls"
+if [ "${FAKE_RM_FAIL:-0}" = "1" ]; then exit 1; fi
+exit 0'
+write_bin "$LOCK_BIN_SANDBOX" systemd-run '
+printf "%s\n" "$*" >> "'"$FAKE_DIR"'/systemd-run.calls"
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --quiet|--wait|--collect|--pipe) shift ;;
+        --property=*) shift ;;
+        --) shift; break ;;
+        *) break ;;
+    esac
+done
+"$@"'
+write_bin "$LOCK_BIN_DIRECT" passwd '
+printf "%s\n" "$*" >> "'"$FAKE_DIR"'/passwd.calls"
+if [ "${FAKE_PASSWD_FAIL:-0}" = "1" ]; then exit 1; fi
+exit 0'
+write_bin "$LOCK_BIN_DIRECT" rm '
+printf "%s\n" "$*" >> "'"$FAKE_DIR"'/rm.calls"
+if [ "${FAKE_RM_FAIL:-0}" = "1" ]; then exit 1; fi
+exit 0'
+
 reset_fake
-run_script developer_root_lock >/dev/null || fail "developer_root_lock failed"
+PATH="$LOCK_BIN_SANDBOX" "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1 \
+    || fail "developer_root_lock (sandbox path) failed"
 grep -Fxq -- '-l root' "$FAKE_DIR/passwd.calls" || fail "developer_root_lock did not call passwd -l root"
-[[ -s "$FAKE_DIR/systemd-run.calls" ]] || fail "developer_root_lock did not use a transient systemd unit"
-pass "developer_root_lock locks root via transient systemd unit"
+grep -Fxq -- '-f /root/.ssh/authorized_keys' "$FAKE_DIR/rm.calls" \
+    || fail "developer_root_lock did not remove /root/.ssh/authorized_keys"
+grep -Fq -- '--quiet --wait --collect' "$FAKE_DIR/systemd-run.calls" \
+    || fail "developer_root_lock did not use transient systemd units"
+grep -Fq -- '/usr/bin/env passwd -l root' "$FAKE_DIR/systemd-run.calls" \
+    || fail "developer_root_lock did not run passwd via systemd-run"
+grep -Fq -- '/usr/bin/env rm -f /root/.ssh/authorized_keys' "$FAKE_DIR/systemd-run.calls" \
+    || fail "developer_root_lock did not remove root authorized keys via systemd-run"
+[[ "$(wc -l < "$FAKE_DIR/systemd-run.calls")" -eq 2 ]] \
+    || fail "developer_root_lock must run both privileged operations in transient units"
+
+reset_fake
+if PATH="$LOCK_BIN_SANDBOX" FAKE_PASSWD_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
+    fail "developer_root_lock ignored passwd failure in transient unit"
+fi
+if PATH="$LOCK_BIN_SANDBOX" FAKE_RM_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
+    fail "developer_root_lock ignored authorized_keys removal failure in transient unit"
+fi
+
+reset_fake
+PATH="$LOCK_BIN_DIRECT" "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1 \
+    || fail "developer_root_lock (direct fallback) failed"
+grep -Fxq -- '-l root' "$FAKE_DIR/passwd.calls" || fail "direct fallback did not call passwd -l root"
+grep -Fxq -- '-f /root/.ssh/authorized_keys' "$FAKE_DIR/rm.calls" \
+    || fail "direct fallback did not remove /root/.ssh/authorized_keys"
+[[ ! -e "$FAKE_DIR/systemd-run.calls" ]] || fail "direct fallback used systemd-run"
+if PATH="$LOCK_BIN_DIRECT" FAKE_PASSWD_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
+    fail "developer_root_lock ignored passwd failure in direct fallback"
+fi
+if PATH="$LOCK_BIN_DIRECT" FAKE_RM_FAIL=1 "$SCRIPTS_DIR/developer_root_lock" >/dev/null 2>&1; then
+    fail "developer_root_lock ignored authorized_keys removal failure in direct fallback"
+fi
+pass "developer_root_lock locks root and removes root keys via transient unit or direct fallback"
 
 # --- developer_root_password: validation before chpasswd, stdin only --------
 reset_fake
@@ -331,25 +404,30 @@ out="$(run_script developer_diag traceroute 192.168.1.1)" || fail "developer_dia
 grep -Fxq -- '-n -w 1 -m 16 192.168.1.1' "$FAKE_DIR/traceroute.calls" || fail "developer_diag traceroute arguments mismatch"
 pass "developer_diag runs fixed ping/traceroute commands with validated host"
 
-pass "all developer script tests passed (${PASS_COUNT} groups)"
-
 # --- Packaging, sandbox, factory reset, image build, CI and docs checks -----
 UNIT="$REPO_ROOT/eblocker-icapserver/src/main/package/systemd/icapserver.service"
 ICAP_RWP="$(awk -F= '/^ReadWritePaths=/{print $2}' "$UNIT")"
 for path in /etc/ssh /etc/unbound /etc/systemd/system; do
     [[ " $ICAP_RWP " == *" $path "* ]] || fail "icapserver.service ReadWritePaths missing $path"
 done
-if [[ " $ICAP_RWP " == *" /etc "* ]]; then
-    fail "icapserver.service must not make all of /etc writable"
+if [[ " $ICAP_RWP " == *" /etc "* || " $ICAP_RWP " == *" /etc/shadow "* || " $ICAP_RWP " == *" /root "* ]]; then
+    fail "icapserver.service must not make /etc, /etc/shadow or /root writable"
 fi
 grep -Fq 'ProtectSystem=strict' "$UNIT" || fail "icapserver.service ProtectSystem changed"
 grep -Fq 'ProtectHome=true' "$UNIT" || fail "icapserver.service ProtectHome changed"
 grep -Fq 'NoNewPrivileges=false' "$UNIT" || fail "icapserver.service NoNewPrivileges changed"
-grep -Fq 'systemd-run' "$UNIT" || fail "icapserver.service must document the shadow-helper transient unit"
-grep -Fq 'systemd-run' "$SCRIPTS_DIR/developer_root_password" || fail "developer_root_password must use transient systemd unit"
-grep -Fq 'StandardInput=file:' "$SCRIPTS_DIR/developer_root_password" || fail "developer_root_password must pass stdin via file"
-grep -Fq 'systemd-run' "$SCRIPTS_DIR/developer_root_lock" || fail "developer_root_lock must use transient systemd unit"
-pass "icapserver sandbox has narrow developer write paths and shadow helpers stay outside"
+grep -Fq '/etc/shadow' "$UNIT" || fail "icapserver.service must document why /etc/shadow stays read-only"
+grep -Fq 'systemd-run --quiet --wait --collect' "$SCRIPTS_DIR/developer_root_password" \
+    || fail "developer_root_password must use a waited transient systemd unit"
+grep -Fq 'StandardInput=file:' "$SCRIPTS_DIR/developer_root_password" \
+    || fail "developer_root_password must pass stdin via file"
+grep -Fq 'systemd-run --quiet --wait --collect' "$SCRIPTS_DIR/developer_root_lock" \
+    || fail "developer_root_lock must use a waited transient systemd unit"
+grep -Fq 'run_privileged passwd -l root' "$SCRIPTS_DIR/developer_root_lock" \
+    || fail "developer_root_lock must run passwd through the transient helper"
+grep -Fq 'run_privileged rm -f /root/.ssh/authorized_keys' "$SCRIPTS_DIR/developer_root_lock" \
+    || fail "developer_root_lock must remove root authorized_keys through the transient helper"
+pass "icapserver sandbox has narrow developer write paths and shadow/root helpers stay outside"
 
 CONTROL="$REPO_ROOT/eblocker-baseconfig/src/deb/control/control"
 grep -Eq '^Depends:.*openssh-server' "$CONTROL" || fail "eblocker-baseconfig must depend on openssh-server"
@@ -381,7 +459,15 @@ done
 if grep -Fq 'rm -f /etc/ssh/ssh_host_' "$FACTORY_RESET"; then
     fail "factory_reset must keep device SSH host keys"
 fi
-pass "factory_reset removes developer state, SSH access and debug artifacts"
+grep -Fq 'if ! /opt/eblocker-icap/scripts/developer_root_lock; then' "$FACTORY_RESET" \
+    || fail "factory_reset must lock root/remove root keys via developer_root_lock and abort on failure"
+if grep -Fq 'passwd -l root >/dev/null 2>&1 || true' "$FACTORY_RESET"; then
+    fail "factory_reset must not swallow passwd -l root failures"
+fi
+if grep -Fq '/root/.ssh/authorized_keys || true' "$FACTORY_RESET"; then
+    fail "factory_reset must not swallow authorized_keys cleanup failures"
+fi
+pass "factory_reset removes developer state and uses sandbox-safe root/key cleanup"
 
 IMAGE_BUILD="$REPO_ROOT/tools/vm/build-vm-image.sh"
 bash -n "$IMAGE_BUILD" || fail "build-vm-image.sh syntax error"
@@ -400,6 +486,30 @@ for needle in \
     grep -Fq -- "$needle" "$IMAGE_BUILD" || fail "build-vm-image.sh missing SSH image check: $needle"
 done
 pass "VM image build keeps openssh-server installed but disabled with no host keys"
+
+RPI_BUILD="$REPO_ROOT/tools/rpi/build-rpi-image.sh"
+bash -n "$RPI_BUILD" || fail "build-rpi-image.sh syntax error"
+if grep -Eq 'apt-get purge .*openssh-(server|sftp-server)' "$RPI_BUILD"; then
+    fail "build-rpi-image.sh must not purge openssh-server/openssh-sftp-server"
+fi
+if grep -Fq 'rm -rf /etc/ssh' "$RPI_BUILD"; then
+    fail "build-rpi-image.sh must keep /etc/ssh config in the default image"
+fi
+grep -Fq 'BACKPORT_PACKAGES=("${BACKPORTS_ARM64_PACKAGES[@]}" "${BACKPORTS_SSH_ARM64_PACKAGES[@]}" "${BACKPORTS_ALL_PACKAGES[@]}")' "$RPI_BUILD" \
+    || fail "build-rpi-image.sh must include OpenSSH backport packages in both modes"
+grep -Fq 'systemctl disable ssh.service ssh.socket' "$RPI_BUILD" \
+    || fail "build-rpi-image.sh must disable ssh.service/ssh.socket in the default image"
+if grep -Eq 'systemctl mask ssh\.service( |$)' "$RPI_BUILD"; then
+    fail "build-rpi-image.sh must not mask ssh.service (Developer Mode must be able to enable it)"
+fi
+for needle in \
+    'openssh-server is not installed in finalized image' \
+    'SSH host keys found in finalized image' \
+    'is masked in default mode (Developer Mode must be able to enable it)' \
+    'SSH unit is still enabled'; do
+    grep -Fq -- "$needle" "$RPI_BUILD" || fail "build-rpi-image.sh missing default SSH image check: $needle"
+done
+pass "RPi image build keeps openssh-server installed but disabled with no host keys in both modes"
 
 VERIFY_WORKFLOW="$REPO_ROOT/.github/workflows/verify.yml"
 grep -Fq 'working-directory: tools/license-server' "$VERIFY_WORKFLOW" \
@@ -423,3 +533,5 @@ grep -Fq 'Developer Mode' "$REPO_ROOT/CHANGELOG.md" || fail "CHANGELOG.md missin
 python3 "$REPO_ROOT/tools/generate-config-reference.py" --check >/dev/null \
     || fail "docs/configuration-reference.md is out of date"
 pass "developer documentation and configuration reference are present"
+
+printf 'All %d developer script test groups passed.\n' "$PASS_COUNT"
