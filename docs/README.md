@@ -16,24 +16,31 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the 4.6.9
-  preparation entry (2026-12-30, based on `main` `dd572fe5`): PR #54 local
-  DNS zones with per-zone forwarding (CoreDNS 0.9-10 `localzones` plugin,
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the final 4.6.9
+  release entry (2026-12-30): release `v4.6.9` (annotated tag object
+  `3b0a461b…` → merge `8faeb36a…`, main Verify `52702492857` success),
+  GitHub Release ID `503581064` (42 assets, 248,211,496 B, notes 4,290 B,
+  Release packages run `52702502351` success), canonical
+  `/var/lib/eblocker-vm/final-release-4.6.9/` 41/41 OK (`SHA256SUMS`
+  `a1bde57e…`), APT sync state `v4.6.9` with **502 checks OK** and 41/41
+  byte-identical, final VM106 live verification **245/245 PASS** + 15/15
+  final check (6 upgrades, 2 reboots, 0 failed units, regression 191/191,
+  local DNS zones 54/54; F2/F3 known platform-wide follow-ups), **no Pi
+  verification**, **no new 4.6.9 images** (latest VM 4.6.4, RPi 4.6.8;
+  manifests/context unchanged), contents PR #54 local DNS zones with
+  per-zone forwarding (CoreDNS 0.9-10 `localzones` plugin,
   `DnsServerConfig.localDnsZones`, validation/`LOCAL_ZONE_*` errors, admin
-  API GET/PUT `/api/adminconsole/dns/config/local-zones`, POST `.../test`,
-  GET `.../stats`, GET `.../router`, backup validation, UI tab
-  `#!/dns/localzones` with DE/EN, six warnings, diagnostics, 13-type inline
-  test and confirmed DHCP-router suggestion, AD-bit clearing, TTL cache,
-  Tor/VPN REFUSED, atomic Corefile rollback), Dependabot #52 (Maven Wrapper/
-  `org.tukaani:xz` 1.13) and #53 (brotli 1.2.7), CoreDNS package bump to
-  `0.9-10`, tests/verification (Go 109/109, JUnit 3016 icapserver + 86
-  certificate-validator, Vitest 608/608 in 48 files, VM106 dev-build live
-  11/12 with only 403→401 contract alignment fixed, UI 21/21, E2E 8/8,
-  persistence PASS, rollback 4.6.8 10/10), known platform-wide follow-ups
-  (full backup import with `includeKeys=true` HTTP-response loss via
-  SSL-context rebind; `UsersBackupProvider`/`importDevices` side effects),
-  **no new 4.6.9 images** (latest VM 4.6.4, RPi 4.6.8), and the historical
-  4.6.8 release entry: tag `v4.6.8`/GitHub Release `496842622` (42 assets),
+  API, backup validation, UI tab `#!/dns/localzones` with DE/EN, six
+  warnings, diagnostics, 13-type inline test and confirmed DHCP-router
+  suggestion, AD-bit clearing, TTL cache, Tor/VPN REFUSED, atomic Corefile
+  rollback), Dependabot #52 (Maven Wrapper 3.4.0/Maven 3.10.3,
+  `org.tukaani:xz` 1.13) and #53 (brotli 1.2.7), tests (Go 109/109, JUnit
+  3016 icapserver + 86 certificate-validator, Vitest 608/608 in 48 files),
+  post-release follow-ups (F2/F3, CI flake, CoreDNS test port conflict,
+  Dependabot #71 low and #121 medium, RPi kernel/manual, IPv6/Windows
+  external, Squid template, B8, QUIC limits, npm dev advisories,
+  trademark/legal), and the historical 4.6.8 release entry: tag
+  `v4.6.8`/GitHub Release `496842622` (42 assets),
   APT sync/verification **502/0 checks** (41/41 byte-identical), VM 106
   **42/42**, Pi 4 **304/304** + E2E 20/1/0, final RPi 4.6.8 image **556 OK /
   0 FAIL** + auto-expand loop PASS, **no 4.6.8 VM image built** (explicitly
@@ -177,7 +184,8 @@ depending on external repositories or concurrent work are marked
   37/37 v6 + 15/15 v7 live backup-flow checks).
 * [eblocker-ui/e2e/README.md](../eblocker-ui/e2e/README.md) — Playwright
   smoke/E2E suite for all five SPAs, headers/CSP/HSTS, auth and admin pages
-  (21 tests, passing on the test device and final main VM; `playwright-core`,
+  (22 tests in the 4.6.9 suite, 22 pass/0 fail/0 skip on final VM106; 21 on
+  the older test device/final main VM; `playwright-core`,
   no browser download).
 * [configuration-reference.md](configuration-reference.md) — generated
   reference for all **423** keys in

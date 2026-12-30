@@ -1,9 +1,9 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-30 (updated: 4.6.9 release preparation on `release/4.6.9`
-based on `main` `dd572fe5` with PR #54 and Dependabot #52/#53; no 4.6.9
-release/workflow run yet; 4.6.8 release remains the latest published
-release via Actions artifacts; 4.6.7, 4.6.6, 4.6.5 and 4.6.4 historical).
+Date: 2026-12-30 (updated: final 4.6.9 release `v4.6.9` published latest
+via Actions-artifact run `52702502351`; Main Verify run `52702492857`
+success; APT sync state `v4.6.9` with 502 checks OK; VM106 live 245/245;
+no new 4.6.9 images; 4.6.8, 4.6.7, 4.6.6, 4.6.5 and 4.6.4 historical).
 The eBlocker monorepo
 is hosted as a public GitHub repository:
 
@@ -98,11 +98,10 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages (the
-4.6.8 release set published as the latest release `v4.6.8`; the 4.6.9
-preparation targets the same 41-package set but has not been built, tagged or
-published; the 4.6.7 release set as `v4.6.7`, the 4.6.6 set as `v4.6.6`, the
-4.6.5 set as `v4.6.5`, the 4.6.4 set as `v4.6.4`, the 4.6.3 set as
-`v4.6.3`, each with 42 assets = 41 `.deb` + `SHA256SUMS`):
+4.6.9 release set published as the latest release `v4.6.9`, 42 assets =
+41 `.deb` + `SHA256SUMS`; the historical 4.6.8 release set as `v4.6.8`,
+4.6.7 as `v4.6.7`, 4.6.6 as `v4.6.6`, 4.6.5 as `v4.6.5`, 4.6.4 as `v4.6.4`,
+4.6.3 as `v4.6.3`, each with 42 assets):
 
 * `eblocker-baseconfig_<version>_all.deb`
 * `eblocker-certificate-validator_<version>_all.deb`
@@ -239,9 +238,48 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### 4.6.9 release preparation (current; local only, not published)
+#### Final 4.6.9 release (current; published 2026-12-30)
 
-The `release/4.6.9` preparation is based on `origin/main` `dd572fe5`
+Release `v4.6.9` (annotated tag object
+`3b0a461b41d2d6dfa26bf3dd583ec2b26420fb06` dereferencing to merge commit
+`8faeb36a115d472677273efdb96063d7ca20d82e`, parents `dd572fe5` +
+`9147994a`, `main` = `8faeb36a`; Main Verify run `52702492857`
+`completed/success` Attempt 1) is the latest published release: GitHub
+Release ID `503581064`, title `eBlocker v4.6.9`, published
+2026-12-30T07:36:28Z as latest, not draft/prerelease, **42 assets** (41
+`.deb` + `SHA256SUMS`, total 248,211,496 B; notes 4,290 B, Full Changelog
+`v4.6.8...v4.6.9`). The Actions-artifact `Release packages` workflow run
+`52702502351` (`completed/success`, Attempt 1, 2026-12-30T07:23:13Z–
+07:36:31Z) built and published it through all jobs including `Publish
+release assets`. Canonical package set
+`/var/lib/eblocker-vm/final-release-4.6.9/` (41 `.deb` + `SHA256SUMS`,
+4,686 B, SHA-256
+`a1bde57e8beb74ed4628340603dba520eb023832a8194236d6e39aa9c9d07c70`,
+41/41 OK): app/UI/baseconfig/certificate-validator
+`4.6.9.20261230072516`, lists `3.1.0~daily+20261230072917`, CoreDNS
+`0.9-10` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3, `localzones`
+markers), Squid/-common `7.8-1+eblocker4`, network-tools `2.4.5`, 29
+backports versions-equal. Content checks confirmed UI/JAR 4.6.9 and local
+DNS zone markers, Dependabot #52 (Maven Wrapper 3.4.0/Maven 3.10.3, xz
+1.13) and #53 (brotli 1.2.7 in TLS-forwarder binaries), and CI scripts
+`coredns-version` 5/5, `release-assets` 6/6, `squid-boot-race` 7/7,
+`quic-proxy-unit` 6/6. APT sync state `tag=v4.6.9`,
+`requested_release=v4.6.9` (42 assets, 41 packages): source/pool 41/41
+byte-identical, 0 old entries, 24 stanzas/arch, **502 checks OK**, gpgv/keys
+13/13 unchanged, LAN-CA/ZeroSSL 5/5 HTTP 200 `verify=0`, Docker simulation
+24/24; APT server container restored non-destructively with persistent
+`nginx.conf` path (legacy container removed on user request). Final VM106
+live verification with released packages: **245/245 PASS** + 15/15
+read-only final check (6 upgrades, 2 reboots 25.8/24.2 s, 0 failed units,
+10 services `NRestarts=0`, CoreDNS live binary = release
+`626a69ee…8929`, QUIC UDP 3140, no sshd; regression 191/191, local DNS
+zones 54/54; baseline 16/18/8/19/14/7; Corefile `0451fb70…fc9f` exact, only
+new optional `localDnsZones=[]`). **No Pi verification** (off/not on site)
+and **no new 4.6.9 VM/RPi images** (latest VM image 4.6.4, latest RPi
+image 4.6.8; manifests/context unchanged 12/12, 7/7, 4/4). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+
+The `release/4.6.9` preparation was based on `origin/main` `dd572fe5`
 (`Merge pull request #54 from shedowe19/feat/local-dns-zones-ui`; contains
 Dependabot PR #52 merge `93240c05`/commit `c8bf2dfe` and PR #53 merge
 `2d4c27b0`/commit `94c8fa38`). PR #54 contains `301faa92` (CoreDNS
@@ -279,17 +317,18 @@ platform-wide follow-ups (not 4.6.9 fixes): full backup import with
 SSL-context rebind (import completes; `includeKeys=false` HTTP 200) and
 `UsersBackupProvider`/`importDevices` side effects (duplicate system users,
 cleared device IPs). **No new 4.6.9 VM/RPi images** (latest VM image 4.6.4,
-latest RPi image 4.6.8); Pi is unavailable and VM106 verification with final
-release packages follows. CI note: main Verify run `52694464896` on
-`2d4c27b0` failed in Attempt 1 at the known timing flake
-`tests/ci/test-squid-boot-race.sh` (“wait helper timed out too early
+latest RPi image 4.6.8); Pi is unavailable and final VM106 live verification
+with released packages passed **245/245** + 15/15 final check. CI note: main
+Verify run `52694464896` on `2d4c27b0` failed in Attempt 1 at the known timing
+flake `tests/ci/test-squid-boot-race.sh` (“wait helper timed out too early
 489 ms”); Attempt 2 succeeded and PR #54 Verify `52698176498` succeeded (test
-not weakened). This prep performed no push/tag/GitHub release/package build/
-APT sync and changed no VM106/Pi; the latest published release remains
-`v4.6.8`. Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md`.
+not weakened). The preparation step itself performed no push/tag/GitHub
+release/package build/APT sync and changed no VM106/Pi; the final release
+`v4.6.9`, APT sync and live verification followed as recorded above.
+Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-#### Validated Actions-artifact release (4.6.8, 2026-12-25; historical latest published release)
+#### Validated Actions-artifact release (4.6.8, 2026-12-25; historical; superseded by 4.6.9)
 
 Release `v4.6.8` (annotated tag object
 `038d8a593943d21390bcff25b053cde9c670aceb` dereferencing to merge commit

@@ -6,20 +6,27 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.9 release preparation (current; no new RPi image built):** project
-version is `4.6.9`; the build script defaults to `eblocker-coredns 0.9-10`
+**4.6.9 final release (current; no new RPi image built):** project version
+is `4.6.9`; the build script defaults to `eblocker-coredns 0.9-10`
 (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3),
 `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`,
 `eblocker-network-tools 2.4.5` and the 29 bookworm security backports.
 PR #54 local DNS zones/CoreDNS `localzones` plugin, Dependabot #52/#53 and
-the 4.6.9 test/doc/version updates are included. **User decision: no new
-4.6.9 VM/RPi images are built**; the latest RPi image remains the 4.6.8
-image below, the latest VM image remains 4.6.4. Pi is off/not on site, so no
-Pi live verification; VM106 verification with final release packages follows.
-This prep built no packages/images and changed no VM106/Pi; current published
-release remains `v4.6.8`. Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
-`/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+the 4.6.9 test/doc/version updates are included. Release `v4.6.9`
+(annotated tag object `3b0a461b…` → merge `8faeb36a…`; Release ID
+`503581064`, 42 assets = 41 `.deb` + `SHA256SUMS`, total 248,211,496 B;
+`Release packages` run `52702502351` success; canonical
+`/var/lib/eblocker-vm/final-release-4.6.9/` 41/41 OK, `SHA256SUMS`
+`a1bde57e…07c70`; APT sync state `v4.6.9`, 502 checks OK, 41/41
+byte-identical) was verified live on VM106 **245/245 PASS** + 15/15 final
+check. **User decision: no new 4.6.9 VM/RPi images were built**; the latest
+RPi image remains the 4.6.8 image below, the latest VM image remains 4.6.4.
+Pi is off/not on site, so **no Pi live verification** for 4.6.9. The chat
+context folder and product image manifests are unchanged (`rpi/SHA256SUMS`
+7/7, `images/SHA256SUMS` 12/12, `artifacts/SHA256SUMS` 4 lines, context
+`SHA256SUMS` 4/4); no 4.6.9 image entries. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
 **4.6.8 final release (historical; latest built RPi image):** the build script defaulted to
 `eblocker-coredns 0.9-9` (unchanged version; go-redis 9.6.3; CoreDNS 1.15.0
@@ -675,8 +682,9 @@ The build needs nine eBlocker packages, split by architecture:
 
 The four application packages must share one coherent build-qualified version
 (`4.6.9.<14-digit timestamp>` for new builds; the current latest published
-RPi image remains `4.6.8.20261225021754`; no 4.6.9 image is built by the
-4.6.9 prep and no 4.6.5, 4.6.6 or 4.6.7 RPi image was built;
+RPi image remains `4.6.8.20261225021754`; no 4.6.9 image was built by the
+4.6.9 release (user decision; packages only) and no 4.6.5, 4.6.6 or 4.6.7
+RPi image was built;
 retained previous product images are `4.6.4.20261224160745`,
 `4.6.3.20261224050112`, `4.6.2.20261223222240`, `4.6.0.20261223171545`,
 `4.5.2.20261223155000` and `4.2.0.20261221103325`; earlier
@@ -1097,6 +1105,14 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
+* **4.6.9 (no image, no Pi verification):** the final 4.6.9 release
+  packages (`4.6.9.20261230072516`, CoreDNS `0.9-10`, lists
+  `3.1.0~daily+20261230072917`) were verified live on VM106 **245/245 PASS**
+  + 15/15 final check. No new 4.6.9 RPi image was built (user decision) and
+  Pi was off/not on site, so there is no Pi live verification for 4.6.9; the
+  latest built RPi image remains `4.6.8.20261225021754` and the latest VM
+  image remains 4.6.4. Context folder, `rpi/SHA256SUMS` 7/7,
+  `images/SHA256SUMS` 12/12 and `artifacts/SHA256SUMS` 4 lines unchanged.
 * **Hardware coverage:** the final `4.6.8.20261225021754` image passed
   build-time/offline checks (**556 OK, 0 FAIL** in the corrected second run;
   first run had 4 script expectation errors: duplicate closing period in the
@@ -1205,7 +1221,8 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   `/etc/initramfs-tools/conf.d`, no wrapper remnants and the base initramfs
   unchanged. `upgrade`/`dist-upgrade` should be tested separately before
   selecting them for a release.
-* **Image retention:** the final `4.6.8.20261225021754` image is current; the
+* **Image retention:** the final `4.6.8.20261225021754` image remains the
+  current/latest built RPi image (no new 4.6.9 image was built); the
   `4.6.4.20261224160745`, `4.6.3.20261224050112`,
   `4.6.2.20261223222240`, `4.6.0.20261223171545`,
   `4.5.2.20261223155000` and `4.2.0.20261221103325` images are retained and

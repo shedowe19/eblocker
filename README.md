@@ -75,11 +75,17 @@ reload/rollback, byte-identical Corefile without rules), admin API
 (DHCP router suggestion, re-validated), plus the Vue settings tab “Lokale
 DNS-Zonen” (`#!/dns/localzones`). Dependabot PR #52 updates the Maven
 Wrapper/`org.tukaani:xz` to 1.13 and #53 `github.com/andybalholm/brotli` to
-1.2.7. No new 4.6.9 VM/RPi images are built (latest VM image 4.6.4, latest
-RPi image 4.6.8); see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+1.2.7. Release `v4.6.9` was published on 2026-12-30 (tag object
+`3b0a461b…` → merge `8faeb36a…`, GitHub Release ID `503581064`, 42 assets =
+41 `.deb` + `SHA256SUMS`, canonical set 41/41 OK, APT sync 502 checks OK) and
+verified live on VM106 **245/245 PASS** + 15/15 final check; Pi was not
+verified (off/not on site). No new 4.6.9 VM/RPi images were built (latest VM
+image 4.6.4, latest RPi image 4.6.8); see
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/RUNBOOK.md](docs/RUNBOOK.md), [docs/VM_IMAGE.md](docs/VM_IMAGE.md),
 [docs/RASPBERRY_PI_IMAGE.md](docs/RASPBERRY_PI_IMAGE.md) and the evidence
-under `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+under `/var/lib/eblocker-vm/evidence/4.6.9/` and
+`/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
 ## Documentation
 
@@ -100,7 +106,7 @@ under `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 * [docs/APT_SERVER.md](docs/APT_SERVER.md) — self-hosted signed APT repository (port 18090, gpgv, container), jdeb build-qualified package versions, client configuration and APT upgrade verification.
 * [docs/VM_UPNP_VERIFICATION.md](docs/VM_UPNP_VERIFICATION.md) / [docs/VM_UPNP_FIXES.md](docs/VM_UPNP_FIXES.md) — router UPnP/real LAN-client lab verification and fixed delete-failure/listener-race defects.
 * [docs/VM_BROWSER_VERIFICATION.md](docs/VM_BROWSER_VERIFICATION.md) / [docs/VM_BROWSER_FIXES.md](docs/VM_BROWSER_FIXES.md) / [docs/VM_UI_F6_FIXES.md](docs/VM_UI_F6_FIXES.md) — visual browser, iframe/Pause and first-run wizard verification and fixes, plus UI-F6 mobile polish, local-license UI and backup-dialog alignment.
-* [eblocker-ui/e2e/README.md](eblocker-ui/e2e/README.md) — Playwright smoke/E2E suite for all five SPAs (21 tests; `playwright-core`, no browser download).
+* [eblocker-ui/e2e/README.md](eblocker-ui/e2e/README.md) — Playwright smoke/E2E suite for all five SPAs (22 tests in the 4.6.9 suite; `playwright-core`, no browser download).
 * [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md) — completed UI migration record (all five SPAs on Vue 3/Vite/TypeScript; AngularJS/Gulp/Karma removed).
 * [docs/adr/](docs/adr/) — architecture decision records.
 * [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md).
@@ -192,9 +198,13 @@ Run commands from the repository root unless stated otherwise.
 
 Packaging uses jdeb 1.15 in the target state and produces `.deb` files in
 the module `target` directories (see each `pom.xml`). Current verified test
-counts on this branch: **2314 backend tests** (0 failures, 6 skipped),
-**73 certificate-validator tests**, **462 UI Vitest tests in 35 files**,
-**21 Playwright smoke/E2E tests**, and `npm audit` 0 vulnerabilities. CI
+counts on this branch (4.6.9 final, see
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+`.../vm106-final/REPORT.md`): **3016 icapserver backend tests** (0 failures/
+errors, 7 skipped), **86 certificate-validator tests**, **608 UI Vitest
+tests in 48 files**, **22 Playwright smoke/E2E tests** (22 pass/0 fail/0
+skip on VM106), Go **109/109**; npm reports 3 moderate dev-chain advisories
+(`npm audit --omit=dev`: 0). CI
 (`.github/workflows/verify.yml`) runs `./mvnw -B -ntp verify` on JDK 21 and
 Node 24 with `settings.xml.example` and workflow-token authentication;
 release/security workflows (CodeQL, dependency review, OSV scanner,
