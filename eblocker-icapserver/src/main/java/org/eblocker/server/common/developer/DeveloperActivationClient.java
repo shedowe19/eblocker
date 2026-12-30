@@ -29,6 +29,7 @@ public class DeveloperActivationClient {
     private static final String ACTIVATE_PATH = "/api/v1/developer/activate";
 
     private final HttpClient httpClient;
+    private final boolean allowInsecureHttp;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Inject
@@ -37,11 +38,19 @@ public class DeveloperActivationClient {
                 .connectTimeout(CONNECT_TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .version(HttpClient.Version.HTTP_1_1)
-                .build());
+                .build(), false);
     }
 
     DeveloperActivationClient(HttpClient httpClient) {
+        this(httpClient, false);
+    }
+
+    /**
+     * Test-visible seam: plain HTTP is only accepted when explicitly enabled by tests.
+     */
+    DeveloperActivationClient(HttpClient httpClient, boolean allowInsecureHttp) {
         this.httpClient = httpClient;
+        this.allowInsecureHttp = allowInsecureHttp;
     }
 
     public String activate(String baseUrl, String key, String deviceId, String deviceName, String appVersion) {
@@ -100,7 +109,7 @@ public class DeveloperActivationClient {
                 "Activation failed with status " + status);
     }
 
-    private static String buildActivateUrl(String baseUrl) {
+    private String buildActivateUrl(String baseUrl) {
         if (baseUrl == null) {
             throw new IllegalArgumentException("Missing base URL");
         }
@@ -111,7 +120,24 @@ public class DeveloperActivationClient {
         if (normalized.isEmpty()) {
             throw new IllegalArgumentException("Missing base URL");
         }
-        return normalized + ACTIVATE_PATH;
+        String activateUrl = normalized + ACTIVATE_PATH;
+        URI uri;
+        try {
+            uri = URI.create(activateUrl);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid license server URL", e);
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (host == null || host.isEmpty()) {
+            throw new IllegalArgumentException("Invalid license server URL");
+        }
+        boolean https = "https".equalsIgnoreCase(scheme);
+        boolean testHttp = allowInsecureHttp && "http".equalsIgnoreCase(scheme);
+        if (!https && !testHttp) {
+            throw new IllegalArgumentException("License server URL must use https");
+        }
+        return activateUrl;
     }
 
     private String parseToken(String body) {

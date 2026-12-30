@@ -11,11 +11,14 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,7 +30,11 @@ public class DeveloperActivationClientTest {
     private static final String APP_VERSION = "4.6.10";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final DeveloperActivationClient client = new DeveloperActivationClient();
+    private final DeveloperActivationClient client = new DeveloperActivationClient(HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .version(HttpClient.Version.HTTP_1_1)
+            .build(), true);
 
     private HttpServer server;
     private volatile String recordedMethod;
@@ -137,6 +144,26 @@ public class DeveloperActivationClientTest {
 
         DeveloperActivationException exception = assertThrows(DeveloperActivationException.class,
                 () -> client.activate(baseUrl, KEY, DEVICE_ID, DEVICE_NAME, APP_VERSION));
+
+        assertEquals(DeveloperActivationError.SERVER_UNREACHABLE, exception.getError());
+    }
+
+    @Test
+    void productionClientRejectsPlainHttpServerUrl() throws Exception {
+        String baseUrl = startServer(200, "{\"token\":\"eb1.x.y\"}");
+
+        DeveloperActivationException exception = assertThrows(DeveloperActivationException.class,
+                () -> new DeveloperActivationClient().activate(baseUrl + "/license", KEY, DEVICE_ID, DEVICE_NAME, APP_VERSION));
+
+        assertEquals(DeveloperActivationError.SERVER_UNREACHABLE, exception.getError());
+        assertNull(recordedMethod);
+        assertFalse(String.valueOf(exception.getMessage()).contains(KEY));
+    }
+
+    @Test
+    void productionClientRejectsNonHttpsSchemes() throws Exception {
+        DeveloperActivationException exception = assertThrows(DeveloperActivationException.class,
+                () -> new DeveloperActivationClient().activate("file:///tmp/license", KEY, DEVICE_ID, DEVICE_NAME, APP_VERSION));
 
         assertEquals(DeveloperActivationError.SERVER_UNREACHABLE, exception.getError());
     }
