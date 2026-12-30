@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.8` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.9` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -394,9 +394,95 @@ flowchart LR
   `o2.box` are detected by `DnsGatewayNames`.
 * Filtered peers and local DNS records are pushed in `DnsServerConfig`.
 * DNS blocking also uses the shared domain-blocking service on port 7777;
-  the exact CoreDNS plugin behavior (blocked answer form, caching, plugin
-  ordering) lives in the separate `eblocker-coredns` repository and is
-  **[to verify]**.
+  the exact general CoreDNS plugin behavior beyond local zones (blocked
+  answer form, caching) is **[to verify]**; `eblocker-coredns` is now in
+  `subprojects/eblocker-coredns` and the local-zones chain below is verified
+  by Go unit/integration tests and VM106 live evidence.
+
+#### Local DNS zones (4.6.9, PR #54)
+
+* **Configuration:** `DnsServerConfig.localDnsZones` is an optional list
+  (default empty; old configs and backups without the field remain valid).
+  Each rule has `enabled`, `zone`, `targetAddress` (IPv4/IPv6), `port`
+  (default 53), optional `description`, `interfaceName` for IPv6 link-local
+  targets and `allowTor`/`allowVpn` (default false). Zones are normalized to
+  lowercase with one trailing dot; ports are 1–65535; descriptions are
+  limited to 200 characters without control characters.
+* **Validation (Java `LocalDnsZoneValidator`, mirrored in Go
+  `localzones/validate.go`):** LDH zones without root/wildcards, labels 1–63,
+  total length <=253, case-insensitive duplicate rejection (including
+  disabled rules). Targets are restricted to RFC1918 IPv4, IPv6 ULA
+  (`fc00::/7`), IPv6 link-local (`fe80::/10`, required interface
+  `[A-Za-z0-9_.-]{1,15}`) and loopback (`127/8`, `::1`) excluding reserved
+  eBlocker service ports (53, 80, 443, 1194, 1344, 3000–3004, 3128, 3130,
+  3132, 3140, 3443, 5300, 5354, 5355, 5360–5415, 6379, 7443, 7777, 9000,
+  9051, 9053, 12346). Public, documentation/CGNAT/multicast/broadcast/
+  unspecified, own eBlocker addresses, invalid ports/interfaces and control
+  characters are rejected with `LOCAL_ZONE_*` error codes. Descriptions
+  never enter the Corefile; the plugin validates tokens again.
+* **CoreDNS plugin chain:** `hosts → filterstats → domainfilter → template →
+  localzones → cache → resolverstats → forward`. `localzones` (new plugin in
+  `eblocker-coredns 0.9-10`) selects the longest matching zone for the apex
+  and real subdomains (`dns.IsSubDomain`, no lookalike match). Exact `hosts`
+  records keep precedence; blocklists, parental control and access rules run
+  before local zones. All query/record types are forwarded over UDP/TCP and
+  IPv4/IPv6; truncated UDP answers retry over TCP (TC fallback). NXDOMAIN/
+  NODATA are preserved. Timeouts/errors use bounded retries and end in
+  SERVFAIL without fallthrough to the global forwarder (no leak), including
+  after negative cache or timeout. The AD bit is cleared on every local
+  answer (positive, negative, cache, merged CNAME); external CNAME targets
+  are re-checked by the profile filter and resolved through the regular
+  downstream chain. Answers use a per-rule/profile TTL cache (positive:
+  smallest record TTL; negative: SOA TTL per RFC 2308; exact router TTL,
+  no 30 s cap); config/target/enable changes invalidate it through the
+  synchronous Corefile reload. Tor/VPN views get local `REFUSED` without
+  any upstream contact unless `allowTor`/`allowVpn` is enabled. Limits:
+  128 concurrent requests per rule, CNAME depth 4 and loop detection; direct
+  loops to own addresses/listeners are rejected by validation.
+* **Atomic apply/rollback:** the Go config updater validates and writes
+  `hosts` and Corefile via temp file+fsync+rename, restarts the Caddy
+  instance synchronously and restores previous files on failure; with no
+  active rules the Corefile is byte-identical to the previous output.
+* **Admin API and backup:** admin-console-only endpoints under
+  `/api/adminconsole/dns/config/local-zones`: `GET` (list), `PUT` (replace
+  full list), `POST .../test` (direct target query, UDP with TCP fallback,
+  2 s timeout, validated, no secrets), `GET .../stats` (per-zone Redis
+  counters `dns_localzone_stats:<zone>` with hits/errors/latency/last error,
+  no QName/client IP/device names; cleared on rule changes) and `GET
+  .../router` (DHCP router suggestion, re-read and re-validated per call).
+  Wrong app context is rejected platform-consistently with HTTP 401
+  `error.token.invalidContext` (existing admin routes behave identically).
+  `DnsBackup` includes `localDnsZones`; verify/import use the shared
+  validator and old backups restore an empty list. `DnsBackupProvider` calls
+  `dnsService.setStatus()` only on an actual enabled-state change, avoiding
+  the network re-apply that previously closed the HTTP import connection;
+  DNS config/records/zones are always restored and applied.
+* **UI:** Vue 3 tab “Lokale DNS-Zonen” / “Local DNS zones” under DNS firewall
+  (`#!/dns/localzones`, state `dnslocalzones`, admin-console auth, visible
+  with DNS firewall and BAS license). Rule editor with enabled/zone/target/
+  port/description/IPv6 link-local interface/allowTor/allowVpn, local
+  validation mirroring backend error codes, six warning notices, diagnostics
+  refresh, inline test function for 13 record types (A, AAAA, SOA, SRV, TXT,
+  CNAME, MX, NS, PTR, CAA, SVCB, HTTPS, ANY), DHCP-router takeover only after
+  explicit confirmation (creates an unsaved rule with target/port only,
+  empty zone), DE/EN localization including generic `lastError` reasons,
+  dark mode, mobile single-column layout (<760 px) and accessible labels/
+  ARIA (`aria-expanded`/`aria-controls`, `role=alert`/`status`/`region`,
+  Enter/Space). Zones are displayed without the trailing dot while the
+  backend normal form is sent.
+* **Verification (4.6.9):** Go 109/109, JUnit 3016 icapserver tests (7
+  skipped) + 86 certificate-validator, Vitest 608/608 in 48 files,
+  typecheck/five SPAs PASS; VM106 dev-build live backend/API/DNS 11/12 (only
+  the 403→401 contract alignment fixed to platform-consistent 401), UI live
+  21/21, E2E via UI rule 8/8, reboot/update persistence PASS, rollback to
+  4.6.8 10/10. Evidence:
+  `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+* **Known platform-wide follow-ups (not 4.6.9 fixes):** full backup import
+  with `includeKeys=true` loses the HTTP response through the pre-existing
+  `HttpsKeysBackupProvider`/SSL-context rebind (import completes;
+  `includeKeys=false` returns HTTP 200); `UsersBackupProvider`/`importDevices`
+  side effects (duplicate unused system users, cleared device IPs). The
+  dedicated DNS backup round-trip is unaffected.
 
 ### 4.3 REST API, JWT authentication and UI
 
@@ -817,8 +903,9 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs: backend 2314 tests (0 failures, 6 skipped), cert-validator 73
-  tests, UI 462 Vitest tests in 35 files and 0 `npm audit` findings,
+* Local runs (4.6.9 prep): backend 3016 icapserver tests (0 failures/errors,
+  7 skipped) + 86 certificate-validator, UI 608 Vitest tests in 48 files,
+  `npm audit` 0 findings,
   Playwright smoke/E2E 21/21 tests against the test device and final main VM,
   v6-stage live backup-security clone 65/65 API + 37/37 UI checks and final
   cloud-free local-license/v7/F4/APT clone checks (v7/F4 63/63 API + 15/15
@@ -857,9 +944,9 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
 
 **To verify (external or concurrent work)**
 
-* CoreDNS plugin internals and DNS block response details
-  (`eblocker-coredns`, not in this checkout; real binary/basic resolution
-  verified on the VM).
+* General CoreDNS plugin internals beyond local zones and DNS block response
+  details (`subprojects/eblocker-coredns` is in-tree; local-zones plugin
+  chain verified by unit/integration tests and VM106 live evidence).
 * `eblocker-squid` fork patch set and Debian packaging details (separate
   repository; real binary/interception verified on the VM).
 * `script_wrapper` implementation and allowed-command policy (ecosystem

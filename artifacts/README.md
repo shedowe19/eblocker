@@ -1,15 +1,41 @@
 # Release image artifacts
 
-The current release is eBlockerOS **4.6.8** (app build
+**4.6.9 release preparation (current; no new images, no package build):**
+project version `4.6.9`; PR #54 local DNS zones (backend, CoreDNS `0.9-10`
+`localzones` plugin, admin API, Vue tab `#!/dns/localzones`, backup/
+validation), Dependabot #52 (Maven Wrapper/`org.tukaani:xz` 1.13) and #53
+(`github.com/andybalholm/brotli` 1.2.7), DE/EN release notes (link `v4.6.9`)
+and documentation/tests for 4.6.9. **User decision: no new 4.6.9 VM/RPi
+images are built** — the latest VM image remains
+`eblocker-vm-4.6.4.20261224160745-amd64.{qcow2,vdi,vmdk}` (4.6.4 is the last
+VM image) and the latest RPi image remains
+`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (4.6.8 is the last RPi
+image). `artifacts/SHA256SUMS` (3 VM 4.6.4 lines + 1 RPi 4.6.8 line),
+`images/SHA256SUMS` (12 lines) and `rpi/SHA256SUMS` (7 lines) are unchanged;
+no 4.6.9 entries exist. This prep built no packages/images, synced/published
+no APT and pushed/tagged/released nothing; the current published release and
+package/image snapshot remain `v4.6.8` (below). Pi is off/not on site (no Pi
+live verification); VM106 verification with final 4.6.9 release packages
+follows. Known platform-wide follow-ups (not 4.6.9 fixes): full backup import
+with `includeKeys=true` loses the HTTP response through the pre-existing
+SSL-context rebind (import completes; `includeKeys=false` HTTP 200), and
+`UsersBackupProvider`/`importDevices` side effects (duplicate system users,
+cleared device IPs). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
+**Current published release / artifacts (4.6.8 final, historical for the
+4.6.9 preparation):** eBlockerOS **4.6.8** (app build
 `4.6.8.20261225021754`, lists `3.1.0~daily+20261225022134`,
 `eblocker-coredns` `0.9-9`, `eblocker-squid`/`-common` `7.8-1+eblocker4`,
 `eblocker-network-tools` `2.4.5`, 29 Debian Bookworm security backports
 versions-equal and byte-identical to 4.6.4). **A 4.6.8 RPi image was built;
 no 4.6.8 VM image was built** on explicit user instruction ("Bitte erstmal
 kein VM image build" – stopped/deferred). The current VM image therefore
-remains the final 4.6.4 VM image build `4.6.4.20261224160745`. No 4.6.8 VM
-entries exist in the product manifests or in `artifacts/SHA256SUMS`; 4.6.5,
-4.6.6 and 4.6.7 had neither VM nor RPi images. Binary images are **not
+remains the final 4.6.4 VM image build `4.6.4.20261224160745`. No 4.6.8 or
+4.6.9 VM entries exist in the product manifests or in
+`artifacts/SHA256SUMS`; 4.6.5, 4.6.6, 4.6.7 and 4.6.9 had/have neither VM
+nor RPi images. Binary images are **not
 committed to git**. They live in:
 
 * `/var/lib/eblocker-vm/images/`: VM images (`qcow2`, `vdi`, `vmdk`) and
@@ -17,8 +43,8 @@ committed to git**. They live in:
   4.6.2 + retained 4.6.0; `sha256sum -c` 12/12 OK). The legacy 4.2.0 VM
   images are retained in the same directory but not listed in the product
   manifest; the superseded 4.5.2 VM images were removed after the 4.6.0
-  build. **4.6.5–4.6.8 have no VM images** (4.6.8 VM image deferred by the
-  user).
+  build. **4.6.5–4.6.9 have no VM images** (4.6.8 VM image deferred by the
+  user; 4.6.9 builds no new images).
 * `/var/lib/eblocker-vm/images/rpi/`: Raspberry Pi ARM64 images and
   `SHA256SUMS` (**7 lines**, 791 B: 4.6.8 + retained 4.6.4 + 4.6.3 + 4.6.2 +
   4.6.0 + 4.5.2 + legacy 4.2.0; `sha256sum -c` 7/7 OK; base Raspberry Pi OS
@@ -46,7 +72,7 @@ details in [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)):
 
 | File | Location | Size | SHA-256 |
 | --- | --- | --- | --- |
-| `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` | `/var/lib/eblocker-vm/images/` (+ chat context copy; latest VM image, 4.6.8 VM image not built) | 1,427,724,800 B (1.33 GiB) | `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa` |
+| `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` | `/var/lib/eblocker-vm/images/` (+ chat context copy; latest VM image, no 4.6.8/4.6.9 VM image built) | 1,427,724,800 B (1.33 GiB) | `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa` |
 | `eblocker-vm-4.6.4.20261224160745-amd64.vdi` | `/var/lib/eblocker-vm/images/` | 3,405,812,224 B (3.17 GiB) | `d92069b64280f1693f8942557b7defe74163ec4febade622561b2dc2784efc00` |
 | `eblocker-vm-4.6.4.20261224160745-amd64.vmdk` | `/var/lib/eblocker-vm/images/` | 1,391,690,240 B (1.30 GiB) | `ec8e9087167c549edba864ca5a07c6ffb0d6c7685e3a31d5b0adfa26dc2e54d1` |
 | `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` | `/var/lib/eblocker-vm/images/rpi/` (+ chat context copy) | 1,070,427,660 B (1,020.8 MiB; raw 7,054,819,328 B / 6,728.0 MiB) | `2920f1a6c1965dd543aa23f4917a21be8a992b32767fcc4d4c79f74bf5463090` |
@@ -191,10 +217,11 @@ VM qcow2 + 4.6.8 RPi files are also in the context folder):
 | `eblocker-rpi-4.5.2.20261223155000-arm64.img.xz` | 1,056,824,680 B | `0b2db212c26fc2a3cfee78670e23fce4cdf06b2a924d40751c200ec1b81ed982` |
 | `eblocker-rpi-4.2.0.20261221103325-arm64.img.xz` | 1,047,816,224 B | `bc76e37136e9e461ecf025411dc476539e18e9aba4d24a3f7eac6e855e027d67` |
 
-(Retention: VM 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + legacy 4.2.0, **no 4.6.8 VM
-image**; RPi 4.6.8 + 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0; 4.6.5,
-4.6.6, 4.6.7 had no own images. `images/SHA256SUMS` has 12 lines, 12/12 OK;
-`rpi/SHA256SUMS` has 7 lines, 7/7 OK.)
+(Retention: VM 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + legacy 4.2.0, **no 4.6.8 or
+4.6.9 VM image**, latest VM image remains 4.6.4; RPi 4.6.8 + 4.6.4 + 4.6.3 +
+4.6.2 + 4.6.0 + 4.5.2 + 4.2.0, latest RPi image remains 4.6.8, no 4.6.9
+image; 4.6.5, 4.6.6 and 4.6.7 had no own images. `images/SHA256SUMS` has 12
+lines, 12/12 OK; `rpi/SHA256SUMS` has 7 lines, 7/7 OK.)
 
 Rebuild a RPi image with `tools/rpi/build-rpi-image.sh` using
 `EBLOCKER_EXPECTED_VERSION=4.6.8.20261225021754` and the canonical
@@ -206,6 +233,10 @@ remains deferred by the user; when resumed, use
 lines and append the new VM lines (see [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)).
 
 ## Post-release state and follow-ups (4.6.8)
+
+> The 4.6.9 preparation (see top) performs no package/image build and changes
+> no artifacts; 4.6.4 remains the latest VM image, 4.6.8 the latest RPi image,
+> and `v4.6.8` remains the latest published release.
 
 GitHub Dependabot API state: **1 open low-severity alert** (#71,
 `github.com/redis/go-redis/v9` in

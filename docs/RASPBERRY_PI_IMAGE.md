@@ -6,7 +6,22 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.8 final release (current):** the build script defaults to
+**4.6.9 release preparation (current; no new RPi image built):** project
+version is `4.6.9`; the build script defaults to `eblocker-coredns 0.9-10`
+(CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3),
+`eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`,
+`eblocker-network-tools 2.4.5` and the 29 bookworm security backports.
+PR #54 local DNS zones/CoreDNS `localzones` plugin, Dependabot #52/#53 and
+the 4.6.9 test/doc/version updates are included. **User decision: no new
+4.6.9 VM/RPi images are built**; the latest RPi image remains the 4.6.8
+image below, the latest VM image remains 4.6.4. Pi is off/not on site, so no
+Pi live verification; VM106 verification with final release packages follows.
+This prep built no packages/images and changed no VM106/Pi; current published
+release remains `v4.6.8`. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
+**4.6.8 final release (historical; latest built RPi image):** the build script defaulted to
 `eblocker-coredns 0.9-9` (unchanged version; go-redis 9.6.3; CoreDNS 1.15.0
 / Go 1.27.5), `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`
 (unchanged), `eblocker-network-tools 2.4.5` and includes the exact arm64/all
@@ -659,8 +674,9 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.8-1+eblocker4` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.6.8.<14-digit timestamp>` for new builds; the current final published RPi
-image is `4.6.8.20261225021754`; no 4.6.5, 4.6.6 or 4.6.7 RPi image was built;
+(`4.6.9.<14-digit timestamp>` for new builds; the current latest published
+RPi image remains `4.6.8.20261225021754`; no 4.6.9 image is built by the
+4.6.9 prep and no 4.6.5, 4.6.6 or 4.6.7 RPi image was built;
 retained previous product images are `4.6.4.20261224160745`,
 `4.6.3.20261224050112`, `4.6.2.20261223222240`, `4.6.0.20261223171545`,
 `4.5.2.20261223155000` and `4.2.0.20261221103325`; earlier
@@ -670,16 +686,17 @@ builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 `4.3.1.20261221225203` and `4.3.0.20261221195124`, and the historical baseline
 was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the script
 selects the newest coherent set and fails if the four versions differ; set
-`EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the current
-published image build `4.6.8.20261225021754`; the 4.6.7 package release
-baseline is `4.6.7.20261225003923`, and no 4.6.5/4.6.6/4.6.7 image was built).
+`EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the latest
+published image build `4.6.8.20261225021754`; a future 4.6.9 image build
+would use `4.6.9.<timestamp>`, the 4.6.7 package release baseline is
+`4.6.7.20261225003923`, and no 4.6.5/4.6.6/4.6.7/4.6.9 image is built).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
 `/var/lib/eblocker-vm/rpi-build/debs`):
 
 | Package | Default expected version |
 | --- | --- |
-| `eblocker-coredns` | `0.9-9` |
+| `eblocker-coredns` | `0.9-10` |
 | `eblocker-network-tools` | `2.4.5` |
 | `eblocker-squid` | `7.8-1+eblocker4` |
 
@@ -706,7 +723,7 @@ and installed with exact version pins (OpenSSH only when
 `EBLOCKER_RPI_ROOT_PASSWORD` enables root-SSH mode); their versions and
 architectures are verified before and after finalization.
 
-`eblocker-coredns` 0.9-9 declares runtime dependencies on `unbound`,
+`eblocker-coredns` 0.9-10 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. With the backport local repository,
 the exact backport packages above are installed even with
 `--no-install-recommends`; `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
@@ -755,8 +772,9 @@ Examples (run from the repository root):
 sudo tools/rpi/build-rpi-image.sh --check
 
 # Real build once all arm64 packages and the multiarch APT index are available
-sudo EBLOCKER_EXPECTED_VERSION=4.6.8.20261225021754 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.8/rpi-image-final/rpi \
+# No new 4.6.9 RPi image is built; for a future image use the real build version:
+sudo EBLOCKER_EXPECTED_VERSION=4.6.9.20261230000000 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.9/rpi-image-final/rpi \
   tools/rpi/build-rpi-image.sh
 
 # Optional intermediate test before the final APT index is published
@@ -794,7 +812,7 @@ reference.
 | `EBLOCKER_RPI_BACKPORTS_DEB_DIR` | `$ARM64_DEB_DIR:$ALL_DEB_DIRS` | Backport `.deb` directory or colon-separated list (Unbound, Tor, OpenSSH) |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
-| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-9` | Expected arm64 CoreDNS version |
+| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-10` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker4` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker4` | Expected `eblocker-squid-common` version |
@@ -1245,9 +1263,9 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 ## Root partition auto-expand on first boot (new images)
 
-**Scope:** this applies to eBlockerOS 4.6.3, 4.6.4 and later 4.6.8 images
+**Scope:** this applies to eBlockerOS 4.6.3, 4.6.4 and 4.6.8 images
 built with `tools/rpi/build-rpi-image.sh` (merged from
-`feat/rpi-auto-expand`; no 4.6.5/4.6.6/4.6.7 images were built). The
+`feat/rpi-auto-expand`; no 4.6.5/4.6.6/4.6.7/4.6.9 images were built). The
 existing `4.6.2` image (`eblocker-rpi-4.6.2.20261223222240-arm64.img.xz`) was
 built before this change and does **not** contain the auto-expand unit/script;
 the same is true for all older images. The standard Linux kernel remains

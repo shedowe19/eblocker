@@ -29,8 +29,8 @@ systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalid
 | `eblocker-network-config-import.service` | this repo | Network config import from USB backup before network starts. |
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
 | `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure`; `wait-for-certvalidator` waits up to 240 s and `TimeoutStartSec=300s` covers slow certvalidator cold starts (package `7.8-1+eblocker4`). |
-| `eblocker-coredns` | eblocker-coredns package | DNS on 5300 (see `docs/ARCHITECTURE.md`). |
-| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-9) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
+| `eblocker-coredns` | eblocker-coredns package `0.9-10` | DNS on 5300 including `localzones` for local DNS zones (see `docs/ARCHITECTURE.md`). |
+| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-10) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
 | `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
 | `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |
@@ -464,6 +464,88 @@ trusted support channels.
   nameservers; Tor `127.0.0.1:9053`; VPN pushed resolvers. If the router's
   DNS is broken, automatic mode may have no upstream nameservers; set custom
   resolvers in the UI.
+
+#### Diagnose local DNS zones (4.6.9)
+
+Local DNS zones (`DnsServerConfig.localDnsZones`, CoreDNS 0.9-10 `localzones`
+plugin, settings tab `#!/dns/localzones`) forward explicitly configured
+zones to an internal target resolver over UDP/TCP; with no active rules the
+Corefile is byte-identical to the previous configuration.
+
+1. **Configuration state:** `redis-cli get DnsServerConfig` must contain the
+   normalized `localDnsZones` list (zones lowercase with one trailing dot).
+   In the UI open DNS firewall → “Lokale DNS-Zonen”; the tab requires DNS
+   firewall and BAS license and uses the admin-console token. A wrong app
+   context returns HTTP 401 `error.token.invalidContext`; missing/corrupt
+   tokens also return 401.
+2. **Corefile check:** inspect `/run/eblocker-coredns/Corefile` (working
+   directory `/run/eblocker-coredns`):
+   `grep -n -A8 -B2 localzones /run/eblocker-coredns/Corefile`. Active rules
+   appear as `rule <zone> <target> <port> [iface]` inside `localzones { ... }`
+   (per view); Tor/VPN views without permission contain `deny <zone>`.
+   `fritz.box.` and real subdomains match, lookalikes such as
+   `fritz.box.example.org` do not; `hosts` entries and `domainfilter`/
+   `filterstats` run before `localzones`; all rules run before `cache` and
+   the global `forward`. An empty/disabled rule set must not add a
+   `localzones` block. Check `journalctl -u eblocker-coredns` for atomic
+   write/reload/rollback errors; `systemctl restart eblocker-coredns` re-reads
+   the persisted config.
+3. **Live resolution:** `dig @127.0.0.1 -p 5300 testgeraet.fritz.box A`,
+   `dig ... AAAA/TXT/SRV`, and `dig ... +tcp`; also test port 5300 over
+   IPv4/IPv6 loopback. Local answers have `AD=0`; NXDOMAIN/NODATA come from the
+   target; failures return SERVFAIL (bounded retries, no fallback to the
+   global resolver). Tor/VPN profiles without `allowTor`/`allowVpn` must
+   return `REFUSED` locally without upstream traffic.
+4. **Diagnostics `/stats`:** in the UI click “Diagnose aktualisieren” or call
+   `GET /api/adminconsole/dns/config/local-zones/stats` with an admin-console
+   Bearer token. Entries show per-zone `hits`, `errors`, `latencyMsAvg` and
+   generic `lastError`/`lastErrorUnix`; Redis hashes are
+   `dns_localzone_stats:<zone>` and contain no query names, client addresses
+   or device names. Counters reset when the rule list changes. A `lastError`
+   such as `upstream failure`, `timeout`, `unreachable`, `concurrency limit
+   exceeded` or a CNAME/filter/downstream reason is mapped to a localized
+   message in the UI.
+5. **Test query `/test`:** use the inline test in the tab or `POST
+   /api/adminconsole/dns/config/local-zones/test` with an admin-console token
+   and JSON `{zone,targetAddress?,port?,interfaceName?,name,type}` (names must
+   equal the zone or be a subdomain; types A, AAAA, NS, CNAME, SOA, PTR, MX,
+   TXT, SRV, SVCB, HTTPS, ANY, CAA). Without `targetAddress` the stored rule is
+   used (disabled rules can still be tested); with `targetAddress` an unsaved
+   target can be tested without changing config/cache. The query goes directly
+   to the target (UDP with TCP fallback, 2 s timeout) and does not exercise the
+   client-profile/blocklist chain.
+6. **DHCP router suggestion `/router`:** `GET
+   /api/adminconsole/dns/config/local-zones/router` re-reads and re-validates
+   the current DHCP router on every call and returns
+   `{available,address,port,error}`. The UI never applies it automatically;
+   “DHCP-Router übernehmen” asks for confirmation and creates an unsaved rule
+   with target/port only (zone still empty). If unavailable, configure a
+   manual internal target.
+7. **Common validation error codes (`"<CODE>: message"`, HTTP 400):**
+   `LOCAL_ZONE_INVALID_ZONE` (root/wildcard/empty label/non-LDH/too long),
+   `LOCAL_ZONE_DUPLICATE` (case-insensitive, also across disabled rules),
+   `LOCAL_ZONE_INVALID_TARGET` (not a bare IP/IPv4-mapped IPv6),
+   `LOCAL_ZONE_TARGET_NOT_ALLOWED` (public/documentation/CGNAT/multicast/
+   IPv4 link-local/unspecified), `LOCAL_ZONE_TARGET_OWN_ADDRESS` (eBlocker
+   interface address), `LOCAL_ZONE_TARGET_LOOPBACK_SERVICE` (reserved eBlocker
+   loopback service port), `LOCAL_ZONE_INTERFACE_REQUIRED` (IPv6 link-local
+   without interface), `LOCAL_ZONE_INTERFACE_NOT_ALLOWED` (interface on a
+   non-link-local target), `LOCAL_ZONE_INVALID_INTERFACE`,
+   `LOCAL_ZONE_INVALID_PORT` (outside 1–65535), `LOCAL_ZONE_INVALID_DESCRIPTION`
+   (>200 chars/control characters), `LOCAL_ZONE_INVALID_RULE` (null entry),
+   `LOCAL_ZONE_NOT_FOUND` (test without stored rule/target),
+   `LOCAL_ZONE_INVALID_QUERY_NAME` (name outside zone),
+   `LOCAL_ZONE_INVALID_QUERY_TYPE`, `LOCAL_ZONE_INVALID_REQUEST` (missing/
+   unparseable body) and `LOCAL_ZONE_ROUTER_UNAVAILABLE` (no DHCP router).
+8. **Backup/restore:** `.eblcfg` DNS backup (`eblocker-config/dns.json`)
+   includes `localDnsZones`; verify/import validate with the same validator
+   and reject invalid rules. Legacy backups without the field restore an empty
+   list. Note the platform-wide follow-ups in 4.6.9: full backup import with
+   `includeKeys=true` may drop the HTTP response through the pre-existing
+   SSL-context rebind (import still completes; `includeKeys=false` responds
+   200), and `UsersBackupProvider`/`importDevices` can duplicate system users
+   and clear device IPs. For a DNS-only check use the dedicated DNS backup
+   round-trip.
 
 ### Keystore secrets
 

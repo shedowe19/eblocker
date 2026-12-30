@@ -89,9 +89,14 @@ For the multi-server lists CoreDNS starts one loopback listener per endpoint
 `resolverstats <mode> <endpoint>` labels. The statistics endpoint therefore
 matches the full list entry strings shown in the settings tables.
 
-The CoreDNS package (0.9-9) depends on `unbound`, `unbound-anchor` and
-`dns-root-data`, installs `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`,
-and maintains the root trust anchor in `/var/lib/unbound/root.key`. The VM and
+The CoreDNS package (0.9-10; 4.6.9 adds the `localzones` plugin) depends on
+`unbound`, `unbound-anchor` and `dns-root-data`, installs
+`/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, and maintains the root
+trust anchor in `/var/lib/unbound/root.key`. Local DNS zones (4.6.9) are
+explicit administrator-configured exceptions forwarded over plaintext UDP/TCP
+to internal targets; their answers clear the DNSSEC AD bit, while global
+DNSSEC/DoT/DoH configuration and validation for all other names remain
+unchanged. The VM and
 Raspberry Pi image builders verify the three dependencies, the packaged Unbound
 configuration and the enabled/active Unbound service. Client devices must use
 eBlocker for DNS: CoreDNS answers the Firefox DoH canary domain
