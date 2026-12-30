@@ -17,7 +17,6 @@
 #
 #Tell squid to reconfigure with squid-eblocker.conf
 SQUID=squid
-SQUID_BINARY=/usr/sbin/$SQUID
 CERTVALIDATOR_SERVICE=certvalidator
 CONFDIR=/opt/eblocker-icap/network
 #first copy temp acl files (which are written by the icapserver) to the squid folder
@@ -152,7 +151,7 @@ then
     # wait until service is available
     while [ "$wait_seconds" -gt 0 ] && ! nc -z 127.0.0.1 7443; do
         echo "waiting for certvalidator ..." 1>&2
-        let wait_seconds--
+        wait_seconds=$((wait_seconds - 1))
         sleep 1
     done
     if [ "$wait_seconds" = 0 ];
@@ -162,12 +161,15 @@ then
 fi
 
 #make sure squid is running
-pidsquid=$(pidof $SQUID_BINARY)
-if [ "$pidsquid" = "" ]; # squid is not running
-then
+# Do not inspect /proc/<pid>/exe here: script_wrapper runs with a restricted
+# CapabilityBoundingSet without CAP_SYS_PTRACE, which breaks process matching
+# via procfs. Use systemd state or the Squid pidfile instead.
+if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet squid.service; then
+    #Tell squid to reconfigure with new configuration
+    systemctl reload squid.service
+elif [ -s /run/squid.pid ] && kill -0 "$(cat /run/squid.pid)" 2>/dev/null; then
+    service $SQUID reload
+else
     echo "Squid was not running...starting it" 1>&2
     service $SQUID start
-else
-   #Tell squid to reconfigure with new configuration
-   service $SQUID reload
 fi

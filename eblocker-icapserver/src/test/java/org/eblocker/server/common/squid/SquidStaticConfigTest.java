@@ -129,6 +129,8 @@ public class SquidStaticConfigTest {
 
         assertTrue(config.contains("\nhttpd_suppress_version_string on\n"),
                 "Squid must not disclose its version string");
+        assertTrue(config.contains("\nreply_header_access Server deny all\n"),
+                "Squid Server response header must be stripped (Squid 7.8 may keep the version there)");
     }
 
     @Test

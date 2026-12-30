@@ -23,22 +23,16 @@ KillMode=process
 # NoNewPrivileges must remain off for icapd: the backend invokes the setuid-root
 # /opt/eblocker-network/bin/script_wrapper for network/firewall, Squid, Tor,
 # OpenVPN, update and diagnostics helpers (scripts in /opt/eblocker-icap/scripts).
+# On systemd 252 (Debian 12) ProtectKernelTunables/Modules, ProtectClock,
+# ProtectHostname, RestrictAddressFamilies, RestrictNamespaces, RestrictRealtime,
+# RestrictSUIDSGID and LockPersonality implicitly apply PR_SET_NO_NEW_PRIVS
+# even with NoNewPrivileges=false; do not add these directives while the
+# setuid script_wrapper is required (NoNewPrivs must stay 0).
 NoNewPrivileges=false
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
 ProtectControlGroups=true
-ProtectClock=true
-ProtectHostname=true
-# AF_NETLINK is required by ip/netlink helpers; AF_PACKET by dhcp_discover,
-# tshark recording and raw packet helpers.
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET
-RestrictNamespaces=true
-RestrictRealtime=true
-RestrictSUIDSGID=true
-LockPersonality=true
 # Minimal capability set inherited by root helpers: file ownership/permissions,
 # network/firewall/raw sockets, DHCP low port, setuid/setgid drops and reboot.
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID CAP_KILL CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_SETGID CAP_SETUID CAP_SYS_BOOT

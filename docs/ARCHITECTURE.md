@@ -79,7 +79,7 @@ certificate validator properties unless noted.
 | 1344 | TCP ICAP loopback | `eblocker-icapserver` (`EblockerIcapServer`) | ICAP `reqmod_precache` and `respmod_precache` endpoint (`icapPort=1344`, `icapBindAddress=127.0.0.1`); binds `127.0.0.1` only; used by Squid as `icap://127.0.0.1:1344/request` and `/response` and by `eblocker-quic-proxy` as `-icap 127.0.0.1:1344`. The generated firewall rules have no explicit port-1344 allow rule; in non-server mode only the broad RFC1918 `eth0` accept could reach it, which is now unreachable because ICAP listens on loopback. **[verified by JUnit `EblockerIcapServerTest.bindsToLoopbackByDefault` and static config tests]** |
 | 3129 | TCP HTTP loopback | `eblocker-tls-forwarder` | Local upstream TLS/HTTP2 forwarder used by `UpstreamTlsForwarderProcessor` inside ICAP REQMOD (`tls.forwarder.url=http://127.0.0.1:3129/`); `systemd` pins `-listen 127.0.0.1:3129`. **[verified by unit/test; on-device smoke to verify]** |
 | 3140 | UDP dual-stack | `eblocker-quic-proxy` | Local QUIC/HTTP3 MITM proxy (`quic.proxy.port=3140`) for SSL-enabled devices; firewall NAT redirects UDP/443 to this port, proxy forwards HTTP/3 requests and WebSocket/WebTransport Extended CONNECT tunnels through ICAP `127.0.0.1:1344` (REQMOD/RESPMOD), rejects 0-RTT early data with `425`, supports ECH `retry_configs`, rejects generic CONNECT/MASQUE with `405`. **[verified by unit/E2E tests, 4.6.5 build checks, 4.6.6 live ICAP handshake checks, 4.6.7 live download-gating checks and 4.6.8 Squid ACL live checks]** |
-| 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static`. **[verified]** |
+| 3128 | TCP HTTP intercept | Squid | `http_port 3128 intercept` in `squid.static` (transparent interception; not a supported explicit forward-proxy client interface — explicit `curl -x` to 3128 is expected to time out, see `PROXMOX_VM_106_REPORT.md`). **[verified]** |
 | 3130 | TCP HTTPS ssl-bump intercept | Squid | `https_port 3130 ssl-bump intercept ...` in `squid.ssl.template` (SSL enabled; IP/mobile fallback). **[verified]** |
 | 3132 | TCP HTTPS MAC-bump intercept | Squid | `https_port 3132 ssl-bump intercept ... name=macssl` (`proxyHTTPSMacPort=3132`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 clients fall through to the default `ssl_bump bump` and are filtered (Squid ACL `ipv4clients src ipv4`, not legacy `0.0.0.0/0` which Squid treats as all including IPv6); only direct IPv4 connections on 3132 are spliced via `macsslport ipv4clients`. **[verified by unit/static-config test `SquidStaticConfigTest.macSslPortSplicesOnlyIpv4Clients`]** |
 | 8080 | TCP | Squid (exclusive mode config fragments) | `squid.ssl.exclusive` / `squid.no_ssl.exclusive` use `http_port 8080`; mode selection by `SquidConfigController`. **[verified config fragments; runtime selection to verify]** |
@@ -123,18 +123,23 @@ postinst), `isc-dhcp-server`, `openvpn`, `eblocker-network-tools`
 
 ### Systemd hardening and kernel sysctl (security hardening)
 
-The five core services run with `ProtectHome=true`, `PrivateTmp=true`,
+The four core services `eblocker-coredns`, `certvalidator`, `squid` and
+`unbound` run with `ProtectHome=true`, `PrivateTmp=true`,
 `ProtectKernelTunables=true`, `ProtectKernelModules=true`,
 `ProtectControlGroups=true`, `ProtectClock=true`, `ProtectHostname=true`,
 `RestrictNamespaces=true`, `RestrictRealtime=true`, `RestrictSUIDSGID=true`,
 `LockPersonality=true`, restricted `RestrictAddressFamilies` and minimal
-capability sets:
+capability sets. `icapserver` uses the NNP-neutral subset
+(`ProtectSystem=strict`, `ProtectHome=true`, `PrivateTmp=true`,
+`ProtectControlGroups=true`, minimal capabilities and `ReadWritePaths`)
+because systemd 252 implicitly sets `PR_SET_NO_NEW_PRIVS` for the remaining
+sandbox directives, which would break the setuid `script_wrapper` helpers:
 
 | Unit | `NoNewPrivileges` | `ProtectSystem` | Capabilities / address families / writable paths |
 | --- | --- | --- | --- |
 | `eblocker-coredns.service` | `true` | `strict` | empty capability set; `AF_INET AF_INET6 AF_UNIX`; `ReadWritePaths=/run/eblocker-coredns`. |
 | `certvalidator.service` | `true` | `strict` | empty capability set; `AF_INET AF_INET6 AF_UNIX`; `ReadWritePaths=/var/log/certvalidator /var/cache/certvalidator`. |
-| `icapserver.service` | `false` (documented exception: setuid-root `script_wrapper` helpers) | `strict` | minimal helper set (`CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`, `CAP_NET_ADMIN`, `CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SETGID`, `CAP_SETUID`, `CAP_SYS_BOOT`); `AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET`; explicit `ReadWritePaths` for `/etc/{network,dhcp,squid,openvpn,sysctl.d,iproute2,apt/preferences.d,tor,rc*.d}`, `/etc/resolv.conf`, `/etc/timezone`, `/opt/eblocker-icap`, `/var/lib`, `/var/log`, `/var/cache/{eblocker-icap,certvalidator,apt}` and `/run`. |
+| `icapserver.service` | `false` (documented exception: setuid-root `script_wrapper` helpers; on systemd 252 no NNP-enforcing directives such as `ProtectKernelTunables/Modules`, `RestrictAddressFamilies`, `RestrictNamespaces/Realtime/SUIDSGID`, `LockPersonality`, `ProtectClock/Hostname` are set — only NNP-neutral `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ProtectControlGroups`, caps and `ReadWritePaths`) | `strict` | minimal helper set (`CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_KILL`, `CAP_NET_ADMIN`, `CAP_NET_BIND_SERVICE`, `CAP_NET_RAW`, `CAP_SETGID`, `CAP_SETUID`, `CAP_SYS_BOOT`); explicit `ReadWritePaths` for `/etc/{network,dhcp,squid,openvpn,sysctl.d,iproute2,apt/preferences.d,tor,rc*.d}`, `/etc/resolv.conf`, `/etc/timezone`, `/opt/eblocker-icap`, `/var/lib`, `/var/log`, `/var/cache/{eblocker-icap,certvalidator,apt}` and `/run`. |
 | `squid.service` | `true` | `full` | `CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_KILL CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SETGID CAP_SETUID`; `AF_INET AF_INET6 AF_UNIX AF_NETLINK` (netfilter conntrack CONNMARK). |
 | `unbound.service` (drop-in shipped by `eblocker-coredns`) | `true` | `strict` | `CAP_SETGID CAP_SETUID` for privilege drop; `AF_INET AF_INET6 AF_UNIX AF_NETLINK`; `ReadWritePaths=/run /var/lib/unbound`. |
 

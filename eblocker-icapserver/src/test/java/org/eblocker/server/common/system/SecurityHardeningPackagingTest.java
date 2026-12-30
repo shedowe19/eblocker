@@ -77,12 +77,24 @@ public class SecurityHardeningPackagingTest {
     public void icapServerUnitIsHardenedWithDocumentedScriptWrapperException() throws IOException {
         String unit = readProjectFile("eblocker-icapserver/src/main/package/systemd/icapserver.service");
         Map<String, String> service = serviceDirectives(unit);
-        assertHardening(service, "false");
+        // Keep the NNP-neutral isolation options; on systemd 252 the other
+        // directives implicitly set PR_SET_NO_NEW_PRIVS and break setuid script_wrapper.
+        assertEquals("false", service.get("NoNewPrivileges"));
+        assertEquals("strict", service.get("ProtectSystem"));
+        assertEquals("true", service.get("ProtectHome"));
+        assertEquals("true", service.get("PrivateTmp"));
+        assertEquals("true", service.get("ProtectControlGroups"));
+        assertEquals("", service.get("AmbientCapabilities"));
+        for (String forbidden : new String[]{"ProtectKernelTunables", "ProtectKernelModules", "ProtectClock",
+                "ProtectHostname", "RestrictAddressFamilies", "RestrictNamespaces", "RestrictRealtime",
+                "RestrictSUIDSGID", "LockPersonality"}) {
+            assertFalse(service.containsKey(forbidden),
+                    "icapserver.service must not contain NNP-enforcing directive " + forbidden);
+        }
+        assertTrue(unit.contains("PR_SET_NO_NEW_PRIVS") && unit.contains("systemd 252"),
+                "unit must document why NNP-enforcing directives are excluded");
         assertTrue(unit.contains("setuid-root") && unit.contains("script_wrapper"),
                 "NoNewPrivileges=false must document the setuid script_wrapper requirement");
-        assertEquals("strict", service.get("ProtectSystem"));
-        assertTrue(service.get("RestrictAddressFamilies").contains("AF_NETLINK"));
-        assertTrue(service.get("RestrictAddressFamilies").contains("AF_PACKET"));
         assertTrue(service.get("CapabilityBoundingSet").contains("CAP_NET_ADMIN"));
         assertTrue(service.get("CapabilityBoundingSet").contains("CAP_SETUID"));
         assertFalse(service.get("CapabilityBoundingSet").contains("CAP_SYS_ADMIN"));
@@ -93,7 +105,6 @@ public class SecurityHardeningPackagingTest {
         assertTrue(service.get("ReadWritePaths").contains("/run"));
         assertTrue(service.get("ReadWritePaths").contains("/etc/squid"));
         assertTrue(service.get("ReadWritePaths").contains("/etc/network"));
-        assertEquals("", service.get("AmbientCapabilities"));
     }
 
     @Test
@@ -154,6 +165,16 @@ public class SecurityHardeningPackagingTest {
     }
 
     @Test
+    public void squidReconfigureReloadsWithoutPidof() throws IOException {
+        String script = readProjectFile("eblocker-icapserver/src/main/package/scripts/squid_reconfigure");
+        assertTrue(script.contains("systemctl is-active --quiet squid.service"));
+        assertTrue(script.contains("systemctl reload squid.service"));
+        assertTrue(script.contains("/run/squid.pid"));
+        assertFalse(script.contains("pidof"),
+                "squid_reconfigure must not depend on pidof/procfs matching under the restricted capability set");
+    }
+
+    @Test
     public void sysctlHardeningConfigAndPostinstAreWired() throws IOException {
         String sysctl = readProjectFile("eblocker-baseconfig/src/main/setup/etc/sysctl.d/90-eblocker-hardening.conf");
         assertTrue(sysctl.contains("\nkernel.kptr_restrict = 1\n"));
@@ -173,6 +194,7 @@ public class SecurityHardeningPackagingTest {
     public void versionStringsAreHiddenInGeneratedConfigs() throws IOException {
         String squid = readProjectFile("eblocker-icapserver/src/main/package/conf/squid.static");
         assertTrue(squid.contains("\nhttpd_suppress_version_string on\n"));
+        assertTrue(squid.contains("\nreply_header_access Server deny all\n"));
         String unbound = readProjectFile("subprojects/eblocker-coredns/debian/eblocker-dnssec.conf");
         assertTrue(unbound.lines().anyMatch(line -> line.trim().equals("hide-identity: yes")));
         assertTrue(unbound.lines().anyMatch(line -> line.trim().equals("hide-version: yes")));

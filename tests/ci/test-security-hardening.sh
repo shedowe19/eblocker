@@ -92,23 +92,40 @@ grep -Fq 'hide-identity: yes' "$REPO_ROOT/subprojects/eblocker-coredns/debian/eb
     || fail "unbound config does not hide identity"
 grep -Fq 'hide-version: yes' "$REPO_ROOT/subprojects/eblocker-coredns/debian/eblocker-dnssec.conf" \
     || fail "unbound config does not hide version"
+grep -Fq 'reply_header_access Server deny all' "$REPO_ROOT/eblocker-icapserver/src/main/package/conf/squid.static" \
+    || fail "squid.static does not deny the Server response header"
 pass "Squid and Unbound version hiding is configured"
 
-# icapserver.service (NoNewPrivileges exception for setuid script_wrapper)
-assert_common_hardening "$ICAP_UNIT" false strict
+# icapserver.service: NNP-neutral isolation only; systemd 252 implicitly sets
+# PR_SET_NO_NEW_PRIVS for the directives checked in require_absent below,
+# which breaks setuid-root script_wrapper.
+require_value "$ICAP_UNIT" Service NoNewPrivileges false
+require_value "$ICAP_UNIT" Service ProtectSystem strict
+require_value "$ICAP_UNIT" Service ProtectHome true
+require_value "$ICAP_UNIT" Service PrivateTmp true
+require_value "$ICAP_UNIT" Service ProtectControlGroups true
+require_value "$ICAP_UNIT" Service AmbientCapabilities ""
+require_absent() {
+    local file="$1" section="$2" key="$3"
+    if unit_value "$file" "$section" "$key" >/dev/null 2>&1; then
+        fail "$file: [$section] $key must not be present (implicitly sets PR_SET_NO_NEW_PRIVS on systemd 252)"
+    fi
+}
+for key in ProtectKernelTunables ProtectKernelModules ProtectClock ProtectHostname \
+    RestrictAddressFamilies RestrictNamespaces RestrictRealtime RestrictSUIDSGID LockPersonality; do
+    require_absent "$ICAP_UNIT" Service "$key"
+done
 grep -q 'script_wrapper' "$ICAP_UNIT" || fail "icapserver.service must document the script_wrapper NNP exception"
-require_contains "$ICAP_UNIT" Service RestrictAddressFamilies AF_NETLINK
-require_contains "$ICAP_UNIT" Service RestrictAddressFamilies AF_PACKET
+grep -q 'PR_SET_NO_NEW_PRIVS' "$ICAP_UNIT" || fail "icapserver.service must document the systemd 252 NNP trap"
 require_contains "$ICAP_UNIT" Service CapabilityBoundingSet CAP_NET_ADMIN
 require_contains "$ICAP_UNIT" Service CapabilityBoundingSet CAP_SETUID
 if unit_value "$ICAP_UNIT" Service CapabilityBoundingSet | grep -q 'CAP_SYS_ADMIN'; then
     fail "icapserver.service capability bounding set must not contain CAP_SYS_ADMIN"
 fi
-require_value "$ICAP_UNIT" Service AmbientCapabilities ""
 for path in /etc/network /etc/resolv.conf /etc/dhcp /etc/squid /etc/openvpn /etc/sysctl.d /etc/iproute2 /etc/apt/preferences.d /etc/tor /opt/eblocker-icap /var/lib /var/log /var/cache/eblocker-icap /var/cache/certvalidator /var/cache/apt /run; do
     require_contains "$ICAP_UNIT" Service ReadWritePaths "$path"
 done
-pass "icapserver.service is hardened with documented script_wrapper exception"
+pass "icapserver.service is hardened with NNP-neutral profile and documented script_wrapper exception"
 
 # certvalidator.service
 assert_common_hardening "$CERT_UNIT" true strict
@@ -155,6 +172,20 @@ grep -Fq "cp debian/unbound.service.d/eblocker-hardening.conf \$(UNBOUND_DROPIN_
     "$REPO_ROOT/subprojects/eblocker-coredns/Makefile" \
     || fail "eblocker-coredns Makefile does not install the Unbound hardening drop-in"
 pass "unbound hardening drop-in is wired into eblocker-coredns"
+
+# squid_reconfigure must not rely on procfs process matching (pidof) under the
+# restricted script_wrapper CapabilityBoundingSet; it must reload a running Squid.
+SQUID_RECONFIGURE="$REPO_ROOT/eblocker-icapserver/src/main/package/scripts/squid_reconfigure"
+grep -Fq 'systemctl is-active --quiet squid.service' "$SQUID_RECONFIGURE" \
+    || fail "squid_reconfigure does not check systemd Squid state"
+grep -Fq 'systemctl reload squid.service' "$SQUID_RECONFIGURE" \
+    || fail "squid_reconfigure does not reload the running Squid unit"
+grep -Fq '/run/squid.pid' "$SQUID_RECONFIGURE" \
+    || fail "squid_reconfigure has no pidfile fallback"
+if grep -q 'pidof' "$SQUID_RECONFIGURE"; then
+    fail "squid_reconfigure still depends on pidof/procfs process matching"
+fi
+pass "squid_reconfigure reloads Squid via systemd/pidfile without pidof"
 
 # sysctl
 grep -Fxq 'kernel.kptr_restrict = 1' "$SYSCTL_CONF" || fail "kernel.kptr_restrict missing"
