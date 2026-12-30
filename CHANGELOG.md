@@ -11,7 +11,70 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-No unreleased changes.
+- **Developer Mode and license service:**
+  - **License service on the APT host:** standalone Go module
+    `tools/license-server` (container `eblocker-license-server`, host port
+    `10.0.17.83:18091`, state `/var/lib/eblocker-license/`) holds the standard
+    license (`FAMLFT`, features `WOL,BAS,PRO,FAM`), shows a rotating
+    8-character developer key (HMAC-SHA256 current+previous 60 s time step,
+    unambiguous alphabet) on a bcrypt-protected, rate-limited admin page with
+    `HttpOnly; Secure; SameSite=Strict` session cookie and no external assets,
+    and issues Ed25519-signed, device-bound activation tokens without expiry
+    (`POST /license/api/v1/developer/activate`, `GET /license/healthz`).
+    `setup-server.sh --init` initializes state/keys without overwriting
+    existing files or silently regenerating a missing signing key, applies
+    idempotent `DOCKER-USER` rules allowing TCP `18091` only from ShieldPM
+    (`10.0.17.138`), and trusts forwarding headers only from that proxy. No
+    device registry, statistics, heartbeat or server-side deactivation exists.
+    `workflows/proxmox/configure-shieldpm-license.sh` adds TLS-only
+    `location /license/` proxying to both the `10.0.17.138` and
+    `apt-eblocker.clawsucht.eu` vhosts with backups, `nginx -t` rollback and
+    idempotent updates.
+  - **Device activation and tools:** config keys
+    `developer.license.server.url` (default
+    `https://apt-eblocker.clawsucht.eu/license`) and
+    `developer.mode.state.dir` (default `/opt/eblocker-icap/developer`);
+    `DeveloperModeService`/`DeveloperActivationClient` verify tokens offline
+    with the embedded Ed25519 public key and device UUID, persist activation in
+    `activation.json` (`0600` in `0700` dir; survives reboots/updates) and
+    tear down all privileged state on deactivate/invalid token/factory reset.
+    Admin console REST API and settings UI add activation/deactivation on the
+    License page plus a Developer page and xterm.js web console: root password
+    (stdin only, min 8), SSH toggle/status, authorized keys
+    (`/etc/ssh/eblocker-developer/authorized_keys`), live logs (allowlisted
+    sources, 50-500 lines), per-service debug switches (Squid, Unbound,
+    ICAP log4j2, TLS forwarder `EBLOCKER_TLS_FORWARDER_VERBOSE=1`/`-verbose`,
+    QUIC proxy `EBLOCKER_QUIC_PROXY_VERBOSE=1`/`-verbose` minimal
+    request/connection logs without payloads or query strings),
+    allowlisted service restarts, eBlocker CA details/download/regenerate/
+    cache clear, ping/traceroute/DNS/system tools, and a one-time-ticket
+    fixed 100x30 `/bin/login` web console (15 min idle timeout). Privileged
+    actions use strict allowlisted `developer_*` helper scripts via
+    `script_wrapper`; `icapserver.service` adds only `/etc/ssh`, `/etc/unbound`
+    and `/etc/systemd/system` to `ReadWritePaths`, keeping `/etc` and
+    `/etc/shadow` read-only by running `chpasswd`/`passwd -l root` in
+    transient `systemd-run` units outside the sandbox.
+  - **Packaging, images and factory reset:** `eblocker-baseconfig` depends on
+    `openssh-server` (10.7p2 from the eBlocker APT repo) and its postinst stops
+    and disables `ssh.service`/`ssh.socket` unless an active Developer Mode
+    drop-in or VM image build marker is present; `tools/vm/build-vm-image.sh`
+    keeps `openssh-server`/`openssh-sftp-server` installed but disabled, stops
+    any listener, removes `/etc/ssh/ssh_host_*` and cloud-init/developer
+    drop-ins, removes the build user, locks root and verifies installed/
+    disabled/no-host-keys/locked-root offline; `factory_reset` removes
+    `/opt/eblocker-icap/developer/`, disables/stops SSH, removes the developer
+    drop-in, allowed-keys directory and `/root/.ssh/authorized_keys`, locks
+    root, removes Unbound/TLS-forwarder/QUIC-proxy debug drop-ins and runs
+    `systemctl daemon-reload` while keeping device SSH host keys.
+  - **CI and docs:** `.github/workflows/verify.yml` adds
+    `tools/license-server` Go tests (Go 1.27.5) and
+    `tests/ci/test-developer-scripts.sh` (extended with sandbox, packaging,
+    factory-reset, image-build, CI and docs checks);
+    `docs/configuration-reference.md` regenerated with 426 keys; new
+    `docs/DEVELOPER_MODE.md`; `docs/APT_SERVER.md`,
+    `workflows/proxmox/README.md`, `README.md`, `docs/README.md` and
+    `docs/VM_IMAGE.md` updated. No release tag, image build or package build
+    was performed as part of this change.
 
 ## [4.6.10] - 2026-12-30
 

@@ -204,8 +204,16 @@ depending on external repositories or concurrent work are marked
   (ADR-0016).
 * [APT_SERVER.md](APT_SERVER.md) — local signed APT repository
   (`eblocker-apt-server`, 127.0.0.1:18090, gpgv-verified), jdeb
-  build-qualified control versions, client configuration and APT upgrade
-  verification on main VM/clone (ADR-0016).
+  build-qualified control versions, client configuration, APT upgrade
+  verification on main VM/clone (ADR-0016), and the Developer Mode license
+  service container/port/reverse proxy (`/license/`).
+* [DEVELOPER_MODE.md](DEVELOPER_MODE.md) — Developer Mode and license service:
+  APT-host container/state/admin page/activation API/key custody/backup,
+  ShieldPM reverse proxy and firewall, device activation/token persistence,
+  config keys (`developer.license.server.url`, `developer.mode.state.dir`),
+  developer tools (root password, SSH/keys, web console, logs/debug,
+  services, certificates, tools), security model/limits, packaging/VM
+  image/factory-reset behavior and verification commands.
 * [VM_LIFECYCLE_VERIFICATION.md](VM_LIFECYCLE_VERIFICATION.md) /
   [VM_LIFECYCLE_FIXES.md](VM_LIFECYCLE_FIXES.md) — backup/restore, factory
   reset, password reset and PBKDF2 verification on disposable KVM clones,
@@ -233,7 +241,7 @@ depending on external repositories or concurrent work are marked
   4.6.10 and 4.6.9; 21 on the older test device/final main VM;
   `playwright-core`, no browser download).
 * [configuration-reference.md](configuration-reference.md) — generated
-  reference for all **423** keys in
+  reference for all **426** keys in
   `eblocker-icapserver/src/main/resources/configuration.properties`
   (credential-like values redacted; includes `registration.cloud.enabled`).
 
@@ -320,7 +328,7 @@ depending on external repositories or concurrent work are marked
 
   The script attaches contiguous `#`/`!` comments directly above a key as
   the description and redacts values of credential keys ending in
-  `password`, `passwd`, `secret`, or `token`. Current count: **423 keys**.
+  `password`, `passwd`, `secret`, or `token`. Current count: **426 keys**.
 * **ADRs:** copy `docs/adr/0000-template.md`, number sequentially, set an
   honest status (e.g. proposed/accepted, implementation pending), and link
   from this index.

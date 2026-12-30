@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"flag"
 	"io"
 	"net"
 	"net/http"
@@ -300,5 +301,53 @@ func TestForwardHeaderUpgradeAndErrorMarker(t *testing.T) {
 	badResp.Body.Close()
 	if badResp.StatusCode != http.StatusBadGateway || badResp.Header.Get("X-eBlocker-Proxy-Error") != "1" {
 		t.Fatalf("expected 502 + X-eBlocker-Proxy-Error=1, got %d %v", badResp.StatusCode, badResp.Header)
+	}
+}
+
+func TestVerboseEnvDefaultAndFlagOverride(t *testing.T) {
+	cases := []struct {
+		name string
+		env  string
+		want bool
+	}{
+		{name: "one", env: "1", want: true},
+		{name: "true", env: "true", want: true},
+		{name: "on", env: "on", want: true},
+		{name: "zero", env: "0", want: false},
+		{name: "false", env: "false", want: false},
+		{name: "empty", env: "", want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("EBLOCKER_TLS_FORWARDER_VERBOSE", tc.env)
+			fs := flag.NewFlagSet("tls-forwarder-test", flag.ContinueOnError)
+			verbose := registerVerboseFlag(fs)
+			if err := fs.Parse(nil); err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if *verbose != tc.want {
+				t.Fatalf("EBLOCKER_TLS_FORWARDER_VERBOSE=%q: verbose=%v, want %v", tc.env, *verbose, tc.want)
+			}
+		})
+	}
+
+	t.Setenv("EBLOCKER_TLS_FORWARDER_VERBOSE", "1")
+	fs := flag.NewFlagSet("tls-forwarder-test", flag.ContinueOnError)
+	verbose := registerVerboseFlag(fs)
+	if err := fs.Parse([]string{"-verbose=false"}); err != nil {
+		t.Fatalf("parse override: %v", err)
+	}
+	if *verbose {
+		t.Fatalf("-verbose=false must override EBLOCKER_TLS_FORWARDER_VERBOSE=1")
+	}
+
+	t.Setenv("EBLOCKER_TLS_FORWARDER_VERBOSE", "0")
+	fs = flag.NewFlagSet("tls-forwarder-test", flag.ContinueOnError)
+	verbose = registerVerboseFlag(fs)
+	if err := fs.Parse([]string{"-verbose"}); err != nil {
+		t.Fatalf("parse override: %v", err)
+	}
+	if !*verbose {
+		t.Fatalf("-verbose must override EBLOCKER_TLS_FORWARDER_VERBOSE=0")
 	}
 }

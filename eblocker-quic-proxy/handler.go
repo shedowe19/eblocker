@@ -17,6 +17,23 @@ func (p *Proxy) logf(format string, args ...any) {
 	}
 }
 
+func (p *Proxy) verbosef(format string, args ...any) {
+	if p.cfg.Verbose {
+		p.logf(format, args...)
+	}
+}
+
+func requestPathForLog(r *http.Request) string {
+	if r == nil || r.URL == nil {
+		return ""
+	}
+	path := r.URL.Path
+	if !strings.HasPrefix(path, "/") {
+		return ""
+	}
+	return path
+}
+
 func writeHTTPError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Cache-Control", "no-store")
 	http.Error(w, message, status)
@@ -52,6 +69,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeHTTPError(w, http.StatusMisdirectedRequest, "Misdirected Request")
 		return
 	}
+	// Minimal verbose logging: method, validated SNI and path without query
+	// string, headers or payload.
+	p.verbosef("request method=%q host=%s path=%q", r.Method, sni, requestPathForLog(r))
 	// 0-RTT requests arrive before the TLS handshake is complete and are
 	// replayable. Reject them before any ICAP, upstream or tunnel side effect;
 	// the resumed connection stays usable once the handshake completes.

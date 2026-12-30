@@ -60,6 +60,26 @@ write_fake chpasswd '
 for a in "$@"; do printf "%s\n" "$a" >> "'"$FAKE_DIR"'/chpasswd.argv"; done
 cat > "'"$FAKE_DIR"'/chpasswd.stdin"'
 write_fake passwd 'printf "%s\n" "$*" >> "'"$FAKE_DIR"'/passwd.calls"'
+write_fake systemd-run '
+printf "%s\n" "$*" >> "'"$FAKE_DIR"'/systemd-run.calls"
+stdin_file=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --quiet|--wait|--collect|--pipe) shift ;;
+        --property=StandardInput=file:*)
+            stdin_file="${1#--property=StandardInput=file:}"
+            shift ;;
+        --property=*) shift ;;
+        --) shift; break ;;
+        *) break ;;
+    esac
+done
+if [ -n "$stdin_file" ]; then
+    [ -f "$stdin_file" ] || { echo "missing stdin file" >&2; exit 1; }
+    "$@" < "$stdin_file"
+else
+    "$@"
+fi'
 write_fake ssh-keygen '
 printf "%s\n" "$*" >> "'"$FAKE_DIR"'/ssh-keygen.calls"
 if [ "${FAKE_SSH_KEYGEN_FAIL:-0}" = "1" ]; then exit 1; fi
@@ -172,6 +192,13 @@ expect_failure "console with arg" run_script developer_console extra
 expect_failure "root_password with arg" run_script developer_root_password extra
 pass "developer_root_lock/console/root_password reject unexpected arguments"
 
+# --- developer_root_lock: runs passwd outside the icapserver sandbox --------
+reset_fake
+run_script developer_root_lock >/dev/null || fail "developer_root_lock failed"
+grep -Fxq -- '-l root' "$FAKE_DIR/passwd.calls" || fail "developer_root_lock did not call passwd -l root"
+[[ -s "$FAKE_DIR/systemd-run.calls" ]] || fail "developer_root_lock did not use a transient systemd unit"
+pass "developer_root_lock locks root via transient systemd unit"
+
 # --- developer_root_password: validation before chpasswd, stdin only --------
 reset_fake
 for bad in 'short' 'abcdefg' 'abcdefgh:ij'; do
@@ -202,6 +229,13 @@ cmp -s "$FAKE_DIR/expected.stdin" "$FAKE_DIR/chpasswd.stdin" || fail "chpasswd d
 if grep -Fq -- "$valid_password" "$FAKE_DIR/out" "$FAKE_DIR/err" "$FAKE_DIR/chpasswd.argv"; then
     fail "password leaked to output or argv"
 fi
+grep -Fq -- '--wait' "$FAKE_DIR/systemd-run.calls" || fail "developer_root_password did not wait for the transient unit"
+grep -Fq -- '--property=StandardInput=file:' "$FAKE_DIR/systemd-run.calls" || fail "developer_root_password did not pass the password via stdin file"
+if grep -Fq -- "$valid_password" "$FAKE_DIR/systemd-run.calls"; then
+    fail "password leaked to systemd-run arguments"
+fi
+pwfile="$(sed -n 's/.*StandardInput=file:\([^ ]*\).*/\1/p' "$FAKE_DIR/systemd-run.calls" | head -n1)"
+[[ -n "$pwfile" && ! -e "$pwfile" ]] || fail "temporary password file was not removed"
 pass "developer_root_password passes valid password via stdin only"
 
 # --- developer_ssh_keys: invalid lines never touch authorized_keys ----------
@@ -298,3 +332,94 @@ grep -Fxq -- '-n -w 1 -m 16 192.168.1.1' "$FAKE_DIR/traceroute.calls" || fail "d
 pass "developer_diag runs fixed ping/traceroute commands with validated host"
 
 pass "all developer script tests passed (${PASS_COUNT} groups)"
+
+# --- Packaging, sandbox, factory reset, image build, CI and docs checks -----
+UNIT="$REPO_ROOT/eblocker-icapserver/src/main/package/systemd/icapserver.service"
+ICAP_RWP="$(awk -F= '/^ReadWritePaths=/{print $2}' "$UNIT")"
+for path in /etc/ssh /etc/unbound /etc/systemd/system; do
+    [[ " $ICAP_RWP " == *" $path "* ]] || fail "icapserver.service ReadWritePaths missing $path"
+done
+if [[ " $ICAP_RWP " == *" /etc "* ]]; then
+    fail "icapserver.service must not make all of /etc writable"
+fi
+grep -Fq 'ProtectSystem=strict' "$UNIT" || fail "icapserver.service ProtectSystem changed"
+grep -Fq 'ProtectHome=true' "$UNIT" || fail "icapserver.service ProtectHome changed"
+grep -Fq 'NoNewPrivileges=false' "$UNIT" || fail "icapserver.service NoNewPrivileges changed"
+grep -Fq 'systemd-run' "$UNIT" || fail "icapserver.service must document the shadow-helper transient unit"
+grep -Fq 'systemd-run' "$SCRIPTS_DIR/developer_root_password" || fail "developer_root_password must use transient systemd unit"
+grep -Fq 'StandardInput=file:' "$SCRIPTS_DIR/developer_root_password" || fail "developer_root_password must pass stdin via file"
+grep -Fq 'systemd-run' "$SCRIPTS_DIR/developer_root_lock" || fail "developer_root_lock must use transient systemd unit"
+pass "icapserver sandbox has narrow developer write paths and shadow helpers stay outside"
+
+CONTROL="$REPO_ROOT/eblocker-baseconfig/src/deb/control/control"
+grep -Eq '^Depends:.*openssh-server' "$CONTROL" || fail "eblocker-baseconfig must depend on openssh-server"
+POSTINST="$REPO_ROOT/eblocker-baseconfig/src/deb/control/postinst"
+sh -n "$POSTINST" || fail "eblocker-baseconfig postinst syntax error"
+grep -Fq 'systemctl disable --now ssh.service ssh.socket' "$POSTINST" \
+    || fail "eblocker-baseconfig postinst must disable ssh.service/ssh.socket"
+grep -Fq '/run/eblocker-image-build' "$POSTINST" \
+    || fail "eblocker-baseconfig postinst must preserve build SSH via image build marker"
+grep -Fq '10-eblocker-developer.conf' "$POSTINST" \
+    || fail "eblocker-baseconfig postinst must preserve active developer SSH"
+pass "eblocker-baseconfig installs openssh-server and disables SSH by default"
+
+FACTORY_RESET="$SCRIPTS_DIR/factory_reset"
+bash -n "$FACTORY_RESET" || fail "factory_reset syntax error"
+for needle in \
+    'systemctl disable --now ssh.service ssh.socket' \
+    'rm -rf /opt/eblocker-icap/developer' \
+    '/etc/ssh/sshd_config.d/10-eblocker-developer.conf' \
+    'rm -rf /etc/ssh/eblocker-developer' \
+    '/root/.ssh/authorized_keys' \
+    'passwd -l root' \
+    '/etc/unbound/unbound.conf.d/90-eblocker-developer-debug.conf' \
+    '/etc/systemd/system/eblocker-tls-forwarder.service.d/90-eblocker-developer-debug.conf' \
+    '/etc/systemd/system/eblocker-quic-proxy.service.d/90-eblocker-developer-debug.conf' \
+    'systemctl daemon-reload'; do
+    grep -Fq -- "$needle" "$FACTORY_RESET" || fail "factory_reset missing developer cleanup: $needle"
+done
+if grep -Fq 'rm -f /etc/ssh/ssh_host_' "$FACTORY_RESET"; then
+    fail "factory_reset must keep device SSH host keys"
+fi
+pass "factory_reset removes developer state, SSH access and debug artifacts"
+
+IMAGE_BUILD="$REPO_ROOT/tools/vm/build-vm-image.sh"
+bash -n "$IMAGE_BUILD" || fail "build-vm-image.sh syntax error"
+if grep -Eq 'apt-get purge .*openssh-(server|sftp-server)' "$IMAGE_BUILD"; then
+    fail "build-vm-image.sh must not purge openssh-server/openssh-sftp-server"
+fi
+for needle in \
+    'systemctl disable --now ssh.service ssh.socket' \
+    'rm -f /etc/ssh/ssh_host_*' \
+    'passwd -l root' \
+    'usermod -L root' \
+    '/run/eblocker-image-build' \
+    'openssh-server is not installed in finalized disk' \
+    'SSH host keys found in finalized disk' \
+    'root account is not locked in finalized disk'; do
+    grep -Fq -- "$needle" "$IMAGE_BUILD" || fail "build-vm-image.sh missing SSH image check: $needle"
+done
+pass "VM image build keeps openssh-server installed but disabled with no host keys"
+
+VERIFY_WORKFLOW="$REPO_ROOT/.github/workflows/verify.yml"
+grep -Fq 'working-directory: tools/license-server' "$VERIFY_WORKFLOW" \
+    || fail "verify.yml missing license-server Go tests"
+grep -Fq 'go test ./...' "$VERIFY_WORKFLOW" || fail "verify.yml missing go test"
+grep -Fq 'bash tests/ci/test-developer-scripts.sh' "$VERIFY_WORKFLOW" \
+    || fail "verify.yml missing test-developer-scripts.sh"
+grep -Fq 'bash tests/ci/test-security-hardening.sh' "$VERIFY_WORKFLOW" \
+    || fail "verify.yml missing test-security-hardening.sh"
+pass "verify.yml runs license-server Go tests and developer script checks"
+
+DOCS_REF="$REPO_ROOT/docs/configuration-reference.md"
+grep -Fq 'developer.license.server.url' "$DOCS_REF" || fail "configuration reference missing developer.license.server.url"
+grep -Fq 'developer.mode.state.dir' "$DOCS_REF" || fail "configuration reference missing developer.mode.state.dir"
+[[ -f "$REPO_ROOT/docs/DEVELOPER_MODE.md" ]] || fail "missing docs/DEVELOPER_MODE.md"
+grep -Fq 'license' "$REPO_ROOT/docs/APT_SERVER.md" || fail "docs/APT_SERVER.md missing license service documentation"
+grep -Fq 'configure-shieldpm-license.sh' "$REPO_ROOT/workflows/proxmox/README.md" \
+    || fail "workflows/proxmox/README.md missing configure-shieldpm-license.sh"
+grep -Fq 'DEVELOPER_MODE.md' "$REPO_ROOT/README.md" || fail "README.md missing Developer Mode link"
+grep -Fq 'Developer Mode' "$REPO_ROOT/CHANGELOG.md" || fail "CHANGELOG.md missing Developer Mode entry"
+python3 "$REPO_ROOT/tools/generate-config-reference.py" --check >/dev/null \
+    || fail "docs/configuration-reference.md is out of date"
+pass "developer documentation and configuration reference are present"

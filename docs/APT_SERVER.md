@@ -606,6 +606,40 @@ manually, keep `tools/apt-server/publish.sh <source-dir>` and
 login behavior (Bookworm sysusers/tmpfiles and wtmp handling differ for the
 OpenSSH backport).
 
+## Developer Mode license service
+
+The same host runs a small standalone Go service container for Developer Mode
+next to `eblocker-apt-server`: `eblocker-license-server` (image
+`eblocker-license-server:local`, built from `tools/license-server/`), bound to
+`10.0.17.83:18091 -> 8080`, restart policy `unless-stopped`, healthcheck
+`GET /license/healthz`. It does not serve packages and the APT container stays
+read-only; the license service keeps its own persistent state directory
+`/var/lib/eblocker-license/` (`0700`; `config.json`, Ed25519 signing key under
+`keys/`, public key PEM), its own password-protected admin page and its own
+host firewall rule limiting TCP `18091` to ShieldPM (`10.0.17.138`).
+
+```bash
+# on the APT host 10.0.17.83 (first setup, or without --init to keep state)
+sudo bash tools/license-server/setup-server.sh --init --admin-password-stdin < /path/to/password-file
+sudo bash tools/license-server/setup-server.sh
+
+# on the Proxmox host: expose /license/ via ShieldPM LXC 104 TLS vhosts
+bash workflows/proxmox/configure-shieldpm-license.sh
+```
+
+ShieldPM proxies `location /license/` to `http://10.0.17.83:18091` (no path
+rewrite) for both the LAN-IP vhost `10.0.17.138` and the
+`apt-eblocker.clawsucht.eu` hostname vhost, so the admin page is reachable at
+`https://10.0.17.138/license/admin` and
+`https://apt-eblocker.clawsucht.eu/license/admin`; activation uses
+`https://apt-eblocker.clawsucht.eu/license/api/v1/developer/activate` (or the
+LAN-IP equivalent via the device's local configuration override). The
+container is not exposed directly to the internet and direct LAN HTTP access
+to port `18091` is not intended. Full service, activation, key custody,
+backup and security documentation is in
+[`DEVELOPER_MODE.md`](DEVELOPER_MODE.md) and
+[`tools/license-server/README.md`](../tools/license-server/README.md).
+
 ## Publishing New Builds
 
 After building new application packages and copying them (together with an updated

@@ -1,10 +1,22 @@
 #!/bin/bash
-# Locks the root password.
+# Locks the root password. shadow-utils needs write access to /etc (lock
+# /etc/.pwd.lock, temporary /etc/shadow+ and backup /etc/shadow-), which the
+# icapserver.service sandbox keeps read-only. The update runs in a transient
+# root systemd unit outside that sandbox with a direct fallback.
 set -u
 
 if [ "$#" -ne 0 ]; then
     echo "usage: developer_root_lock" >&2
     exit 2
+fi
+
+if command -v systemd-run >/dev/null 2>&1; then
+    if systemd-run --quiet --wait --collect \
+        --property="StandardOutput=null" \
+        --property="StandardError=journal" \
+        /usr/bin/env passwd -l root; then
+        exit 0
+    fi
 fi
 
 passwd -l root >/dev/null

@@ -32,6 +32,18 @@ if [ "$1" = configure ] ; then
         systemctl try-restart squid.service >/dev/null 2>&1 || true
     fi
 
+    # openssh-server is installed as a package dependency for Developer Mode but
+    # stays disabled by default: the Debian package enables/starts SSH on first
+    # install, so stop and disable both units unless an active Developer Mode
+    # SSH drop-in is present or a VM/disk image build is running (its build
+    # connection would be cut otherwise; image finalization disables SSH later).
+    if [ ! -e /run/eblocker-image-build ] \
+        && [ ! -f /etc/ssh/sshd_config.d/10-eblocker-developer.conf ] \
+        && [ -d /run/systemd/system ] \
+        && command -v systemctl >/dev/null 2>&1; then
+        systemctl disable --now ssh.service ssh.socket >/dev/null 2>&1 || true
+    fi
+
     # Network configuration
     echo '>>> Initializing IPv4 forwarding..'
     IFACE=eth0 /etc/network/if-up.d/ipforward
