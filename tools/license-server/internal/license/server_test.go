@@ -156,6 +156,22 @@ func TestActivateCurrentKeyReturnsTokenVerifiableWithDeviceID(t *testing.T) {
 	}
 }
 
+func TestActivateAcceptsDeviceHashFromEblockerOS(t *testing.T) {
+	_, pub, secret, clock, h := newActivationServer(t, nil)
+	deviceIDHash := "d35a7a5dd698ed5da649f787abab327c5c1adf5d6733c29071fe8532ac1e37c2"
+	key := CodeForStep(secret, StepAt(*clock, testRotationSeconds))
+
+	rec := postActivate(t, h, "192.0.2.13:4321", activationBody(key, deviceIDHash, "eBlocker VM", "4.6.10~dev20261230"), nil)
+	token := decodeToken(t, rec)
+	claims, err := VerifyToken(pub, token)
+	if err != nil {
+		t.Fatalf("VerifyToken: %v", err)
+	}
+	if claims.DeviceID != deviceIDHash {
+		t.Fatalf("claims.DeviceID = %q, want %q", claims.DeviceID, deviceIDHash)
+	}
+}
+
 func TestActivateAcceptsPreviousStepKey(t *testing.T) {
 	_, pub, secret, clock, h := newActivationServer(t, nil)
 	step := StepAt(*clock, testRotationSeconds)
