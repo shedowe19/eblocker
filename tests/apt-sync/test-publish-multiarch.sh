@@ -102,8 +102,8 @@ make_deb eblocker-coredns 0.9-5 amd64 "$SRC_MIX/eblocker-coredns_0.9-5_amd64.deb
 make_deb eblocker-coredns 0.9-5 arm64 "$SRC_MIX/eblocker-coredns_0.9-5_arm64.deb"
 make_deb eblocker-network-tools 2.4.4 arm64 "$SRC_MIX/eblocker-network-tools_2.4.4_arm64.deb"
 make_deb eblocker-squid 7.8-1+eblocker4 amd64 "$SRC_MIX/eblocker-squid_7.8-1+eblocker4_amd64.deb"
-make_deb openssh-client "1:10.6p2-1+deb12u0.eblocker1" amd64 "$SRC_MIX/openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb"
-make_deb openssh-client "1:10.6p2-1+deb12u0.eblocker1" arm64 "$SRC_MIX/openssh-client_10.6p2-1+deb12u0.eblocker1_arm64.deb"
+make_deb openssh-client "1:10.7p2-1+deb12u0.eblocker1" amd64 "$SRC_MIX/openssh-client_10.7p2-1+deb12u0.eblocker1_amd64.deb"
+make_deb openssh-client "1:10.7p2-1+deb12u0.eblocker1" arm64 "$SRC_MIX/openssh-client_10.7p2-1+deb12u0.eblocker1_arm64.deb"
 
 run_publish() {
     local log_file="$1" base="$2" repo="$3" source="$4"
@@ -246,18 +246,18 @@ check_pool_files "$REPO_DEFAULT" \
     eblocker-network-tools_2.4.4_arm64.deb \
     eblocker-squid_7.8-1+eblocker4_amd64.deb \
     eblocker-ui_1.0.0_all.deb \
-    openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb \
-    openssh-client_10.6p2-1+deb12u0.eblocker1_arm64.deb
+    openssh-client_10.7p2-1+deb12u0.eblocker1_amd64.deb \
+    openssh-client_10.7p2-1+deb12u0.eblocker1_arm64.deb
 check_index "$REPO_DEFAULT" amd64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
     "eblocker-coredns|0.9-5|amd64|eblocker-coredns_0.9-5_amd64.deb" \
     "eblocker-squid|7.8-1+eblocker4|amd64|eblocker-squid_7.8-1+eblocker4_amd64.deb" \
-    "openssh-client|1:10.6p2-1+deb12u0.eblocker1|amd64|openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb"
+    "openssh-client|1:10.7p2-1+deb12u0.eblocker1|amd64|openssh-client_10.7p2-1+deb12u0.eblocker1_amd64.deb"
 check_index "$REPO_DEFAULT" arm64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
     "eblocker-coredns|0.9-5|arm64|eblocker-coredns_0.9-5_arm64.deb" \
     "eblocker-network-tools|2.4.4|arm64|eblocker-network-tools_2.4.4_arm64.deb" \
-    "openssh-client|1:10.6p2-1+deb12u0.eblocker1|arm64|openssh-client_10.6p2-1+deb12u0.eblocker1_arm64.deb"
+    "openssh-client|1:10.7p2-1+deb12u0.eblocker1|arm64|openssh-client_10.7p2-1+deb12u0.eblocker1_arm64.deb"
 if grep -RIl "PRIVATE KEY" "$REPO_DEFAULT" >/dev/null 2>&1; then
     fail "published repository contains private key material"
 fi
@@ -342,20 +342,20 @@ check_pool_files "$REPO_DEFAULT" \
     eblocker-squid_7.8-1+eblocker4_amd64.deb \
     eblocker-squid-common_7.8-1+eblocker4_all.deb \
     eblocker-ui_1.0.0_all.deb \
-    openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb \
-    openssh-client_10.6p2-1+deb12u0.eblocker1_arm64.deb
+    openssh-client_10.7p2-1+deb12u0.eblocker1_amd64.deb \
+    openssh-client_10.7p2-1+deb12u0.eblocker1_arm64.deb
 check_index "$REPO_DEFAULT" amd64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
     "eblocker-squid-common|7.8-1+eblocker4|all|eblocker-squid-common_7.8-1+eblocker4_all.deb" \
     "eblocker-coredns|0.9-5|amd64|eblocker-coredns_0.9-5_amd64.deb" \
     "eblocker-squid|7.8-1+eblocker4|amd64|eblocker-squid_7.8-1+eblocker4_amd64.deb" \
-    "openssh-client|1:10.6p2-1+deb12u0.eblocker1|amd64|openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb"
+    "openssh-client|1:10.7p2-1+deb12u0.eblocker1|amd64|openssh-client_10.7p2-1+deb12u0.eblocker1_amd64.deb"
 check_index "$REPO_DEFAULT" arm64 \
     "eblocker-ui|1.0.0|all|eblocker-ui_1.0.0_all.deb" \
     "eblocker-squid-common|7.8-1+eblocker4|all|eblocker-squid-common_7.8-1+eblocker4_all.deb" \
     "eblocker-coredns|0.9-5|arm64|eblocker-coredns_0.9-5_arm64.deb" \
     "eblocker-network-tools|2.4.4|arm64|eblocker-network-tools_2.4.4_arm64.deb" \
-    "openssh-client|1:10.6p2-1+deb12u0.eblocker1|arm64|openssh-client_10.6p2-1+deb12u0.eblocker1_arm64.deb"
+    "openssh-client|1:10.7p2-1+deb12u0.eblocker1|arm64|openssh-client_10.7p2-1+deb12u0.eblocker1_arm64.deb"
 pass "KEEP_OLD=1 retains old multiarch packages and adds the new all package"
 
 echo

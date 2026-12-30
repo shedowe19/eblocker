@@ -15,6 +15,24 @@ WorkingDirectory=/run/eblocker-coredns
 RuntimeDirectory=eblocker-coredns
 RuntimeDirectoryPreserve=yes
 Restart=on-failure
+ReadWritePaths=/run/eblocker-coredns
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
 
 [Install]
 WantedBy=multi-user.target

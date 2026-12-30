@@ -35,6 +35,27 @@ KillMode=control-group
 Restart=on-failure
 RestartSec=5s
 NotifyAccess=all
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+# AF_NETLINK is required for libnetfilter_conntrack CONNMARK lookups used by
+# tcp_outgoing_mark for Tor/VPN routing.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# Squid starts as root to drop workers to proxy, writes logs/spool/pid and
+# uses CAP_NET_ADMIN for interception/CONNMARK and CAP_NET_BIND_SERVICE.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_KILL CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SETGID CAP_SETUID
+AmbientCapabilities=
 
 [Install]
 WantedBy=multi-user.target

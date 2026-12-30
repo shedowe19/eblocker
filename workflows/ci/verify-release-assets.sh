@@ -70,7 +70,7 @@ for file in "${entries[@]}"; do
         die "incomplete package control metadata in ${name}"
     fi
     # Debian package filenames omit the epoch (for example OpenSSH
-    # 1:10.6p2-1+deb12u0.eblocker1 is stored as ..._10.6p2-...deb) while the
+    # 1:10.7p2-1+deb12u0.eblocker1 is stored as ..._10.7p2-...deb) while the
     # control Version field keeps it. Restore the epoch-free filename.
     canonical="${pkg}_${version#*:}_${arch}.deb"
     alias="$(printf '%s' "$canonical" | tr '~' '.')"

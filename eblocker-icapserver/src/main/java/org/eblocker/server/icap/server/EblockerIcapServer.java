@@ -43,8 +43,10 @@ import java.net.SocketAddress;
 public class EblockerIcapServer {
     private static final Logger log = LoggerFactory.getLogger(EblockerIcapServer.class);
     private static final Logger STATUS = LoggerFactory.getLogger("STATUS");
+    private static final String DEFAULT_BIND_ADDRESS = "127.0.0.1";
 
     private final int serverPort;
+    private final String bindAddress;
     private final EblockerIcapServerChannelPipelineFactory pipelineFactory;
     private final EventLoopGroup bossGroup;
     private final EventLoopGroup workerGroup;
@@ -62,16 +64,30 @@ public class EblockerIcapServer {
         this(pipelineFactory, icapPort, bossGroup, workerGroup, FatalErrorHandler.noOp());
     }
 
+    public EblockerIcapServer(
+            EblockerIcapServerChannelPipelineFactory pipelineFactory,
+            int icapPort,
+            NioEventLoopGroup bossGroup,
+            NioEventLoopGroup workerGroup,
+            FatalErrorHandler fatalErrorHandler
+    ) {
+        this(pipelineFactory, icapPort, bossGroup, workerGroup, fatalErrorHandler, DEFAULT_BIND_ADDRESS);
+    }
+
     @Inject
     public EblockerIcapServer(
             EblockerIcapServerChannelPipelineFactory pipelineFactory,
             @Named("icapPort") int icapPort,
             @Named("nettyBossEventGroupLoop") NioEventLoopGroup bossGroup,
             @Named("nettyWorkerEventGroupLoop") NioEventLoopGroup workerGroup,
-            FatalErrorHandler fatalErrorHandler
+            FatalErrorHandler fatalErrorHandler,
+            @Named("icapBindAddress") String icapBindAddress
     ) {
         InternalLoggerFactory.setDefaultFactory(new Slf4JLoggerFactory());
         this.serverPort = icapPort;
+        this.bindAddress = icapBindAddress == null || icapBindAddress.isBlank()
+                ? DEFAULT_BIND_ADDRESS
+                : icapBindAddress.trim();
         this.pipelineFactory = pipelineFactory;
         this.bossGroup = bossGroup;
         this.workerGroup = workerGroup;
@@ -85,10 +101,9 @@ public class EblockerIcapServer {
         bootstrap
                 .group(bossGroup, workerGroup)
                 .channel(NioServerSocketChannel.class)
-                .localAddress(serverPort)
                 .childHandler(pipelineFactory);
 
-        SocketAddress address = new InetSocketAddress("0.0.0.0", serverPort);
+        SocketAddress address = new InetSocketAddress(bindAddress, serverPort);
         log.info("Binding ICAP server to address {}", address);
         channelFuture = bootstrap.bind(address).syncUninterruptibly();
         channelFuture.channel().closeFuture().addListener(future -> {

@@ -16,5 +16,16 @@
 # permissions and limitations under the License.
 #
 
-# tries to load ipset's kernel module as well as iptables extension module
-modprobe -a ip_set xt_set
+# Best-effort explicit module load. With ProtectKernelModules=yes in
+# icapserver.service, modprobe is denied; kernel autoload (netlink/nfnetlink)
+# is still allowed for the verification below.
+modprobe -a ip_set xt_set >/dev/null 2>&1 || true
+
+# Verify ipset support by creating and destroying a temporary set. This also
+# triggers kernel module autoload for ip_set if it is not loaded yet.
+TEST_SET="eblocker-check-$$"
+if ipset create "$TEST_SET" hash:ip -exist >/dev/null 2>&1; then
+    ipset destroy "$TEST_SET" >/dev/null 2>&1 || true
+    exit 0
+fi
+exit 1

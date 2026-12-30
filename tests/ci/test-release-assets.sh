@@ -67,13 +67,13 @@ EOF
 
 make_release_set() {
     local out_dir="$1"
-    local coredns_version="${2:-0.9-10}"
+    local coredns_version="${2:-0.9-12}"
     local app_version="4.6.9.20261230000000"
     local lists_version="3.1.0~daily+20261222000000"
     local squid_version="7.8-1+eblocker4"
     local unbound_version="1.26.3-0+deb12u0.eblocker1"
     local tor_version="0.4.9.18-1+deb12u0.eblocker1"
-    local openssh_version="1:10.6p2-1+deb12u0.eblocker1"
+    local openssh_version="1:10.7p2-1+deb12u0.eblocker1"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     for pkg in eblocker-baseconfig eblocker-certificate-validator eblocker-icapserver eblocker-ui; do
@@ -109,10 +109,10 @@ make_release_set "$VALID_DIR"
 "$VERIFY_SCRIPT" "$VALID_DIR" >"$LOG" 2>&1 || { cat "$LOG" >&2; fail "valid 41-package set was rejected"; }
 [[ -f "$VALID_DIR/eblocker-lists_3.1.0~daily+20261222000000_all.deb" ]] || fail "tilde alias was not restored to canonical filename"
 [[ ! -e "$VALID_DIR/eblocker-lists_3.1.0.daily+20261222000000_all.deb" ]] || fail "normalized alias filename still present"
-[[ -f "$VALID_DIR/openssh-server_10.6p2-1+deb12u0.eblocker1_amd64.deb" ]] || fail "epoch OpenSSH package filename was not preserved"
+[[ -f "$VALID_DIR/openssh-server_10.7p2-1+deb12u0.eblocker1_amd64.deb" ]] || fail "epoch OpenSSH package filename was not preserved"
 [[ "$(wc -l < "$VALID_DIR/SHA256SUMS")" -eq 41 ]] || fail "SHA256SUMS does not contain 41 entries"
 assert_contains "$VALID_DIR/SHA256SUMS" "eblocker-lists_3.1.0~daily+20261222000000_all.deb"
-assert_contains "$VALID_DIR/SHA256SUMS" "openssh-server_10.6p2-1+deb12u0.eblocker1_arm64.deb"
+assert_contains "$VALID_DIR/SHA256SUMS" "openssh-server_10.7p2-1+deb12u0.eblocker1_arm64.deb"
 (
     cd "$VALID_DIR"
     sha256sum -c SHA256SUMS >/dev/null
@@ -133,7 +133,7 @@ pass "unexpected non-.deb file is rejected"
 
 BAD_DIR="$TMP_ROOT/missing"
 make_release_set "$BAD_DIR"
-rm -f "$BAD_DIR/eblocker-coredns_0.9-10_arm64.deb"
+rm -f "$BAD_DIR/eblocker-coredns_0.9-12_arm64.deb"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "missing arm64 package was accepted"
 fi
@@ -142,7 +142,7 @@ pass "missing package is rejected"
 
 BAD_DIR="$TMP_ROOT/mismatch"
 make_release_set "$BAD_DIR"
-mv "$BAD_DIR/eblocker-coredns_0.9-10_amd64.deb" "$BAD_DIR/eblocker-coredns_0.9-11_amd64.deb"
+mv "$BAD_DIR/eblocker-coredns_0.9-12_amd64.deb" "$BAD_DIR/eblocker-coredns_0.9-13_amd64.deb"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "filename/control mismatch was accepted"
 fi
@@ -151,7 +151,7 @@ pass "filename/control mismatch is rejected"
 
 BAD_DIR="$TMP_ROOT/duplicate"
 make_release_set "$BAD_DIR"
-make_deb eblocker-coredns 0.9-11 amd64 "$BAD_DIR"
+make_deb eblocker-coredns 0.9-13 amd64 "$BAD_DIR"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
     fail "duplicate package/architecture was accepted"
 fi
@@ -159,11 +159,11 @@ assert_contains "$LOG" "expected exactly one asset matching"
 pass "duplicate package/architecture is rejected"
 
 BAD_DIR="$TMP_ROOT/stale-coredns"
-make_release_set "$BAD_DIR" "0.9-9"
+make_release_set "$BAD_DIR" "0.9-11"
 if "$VERIFY_SCRIPT" "$BAD_DIR" >"$LOG" 2>&1; then
-    fail "stale eblocker-coredns 0.9-9 package was accepted"
+    fail "stale eblocker-coredns 0.9-11 package was accepted"
 fi
-assert_contains "$LOG" "eblocker-coredns version 0.9-9 does not match Debian changelog"
-pass "stale eblocker-coredns 0.9-9 package is rejected"
+assert_contains "$LOG" "eblocker-coredns version 0.9-11 does not match Debian changelog"
+pass "stale eblocker-coredns 0.9-11 package is rejected"
 
 printf 'All %d release-assets tests passed.\n' "$PASS_COUNT"

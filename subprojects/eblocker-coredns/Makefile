@@ -7,6 +7,7 @@ export GOOS := linux
 ARCH ?= $(shell dpkg-architecture -qDEB_HOST_ARCH)
 DNS_HOME := $(DESTDIR)/opt/eblocker-coredns
 UNBOUND_CONF_DIR := $(DESTDIR)/etc/unbound/unbound.conf.d
+UNBOUND_DROPIN_DIR := $(DESTDIR)/usr/lib/systemd/system/unbound.service.d
 
 # Remove debug information and absolute build paths:
 GO_BUILD_FLAGS := -trimpath -ldflags="-s -w"
@@ -31,8 +32,9 @@ eblocker-coredns: eblocker-coredns.go configupdater.go domainfilter/setup.go dom
 install: eblocker-coredns
 	mkdir -p $(DNS_HOME) $(DNS_HOME)/bin
 	cp eblocker-coredns $(DNS_HOME)/bin
-	mkdir -p $(UNBOUND_CONF_DIR)
+	mkdir -p $(UNBOUND_CONF_DIR) $(UNBOUND_DROPIN_DIR)
 	cp debian/eblocker-dnssec.conf $(UNBOUND_CONF_DIR)/eblocker-dnssec.conf
+	cp debian/unbound.service.d/eblocker-hardening.conf $(UNBOUND_DROPIN_DIR)/eblocker-hardening.conf
 
 package:
 	dpkg-buildpackage -us -uc -b --host-arch=$(ARCH)

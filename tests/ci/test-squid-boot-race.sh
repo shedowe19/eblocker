@@ -145,6 +145,36 @@ grep -Fxq '/usr/sbin/squid --foreground -z' <<<"$exec_pre" || \
     fail "squid.service lost the squid -z ExecStartPre step"
 pass "Squid unit requires/orders certvalidator, waits for port readiness and restarts on failure"
 
+# Security hardening of the Squid unit and the baseconfig drop-in fallback.
+for directive in \
+    'NoNewPrivileges=true' \
+    'ProtectSystem=full' \
+    'ProtectHome=true' \
+    'PrivateTmp=true' \
+    'PrivateDevices=true' \
+    'ProtectKernelTunables=true' \
+    'ProtectKernelModules=true' \
+    'ProtectControlGroups=true' \
+    'ProtectClock=true' \
+    'ProtectHostname=true' \
+    'RestrictNamespaces=true' \
+    'RestrictRealtime=true' \
+    'RestrictSUIDSGID=true' \
+    'LockPersonality=true'; do
+    unit_has "$UNIT" Service "$directive" || fail "squid.service missing hardening directive: $directive"
+done
+after_families="$(unit_section "$UNIT" Service RestrictAddressFamilies)"
+for family in AF_INET AF_INET6 AF_UNIX AF_NETLINK; do
+    [[ " $after_families " == *" $family "* ]] || fail "squid.service RestrictAddressFamilies missing $family"
+done
+capabilities="$(unit_section "$UNIT" Service CapabilityBoundingSet)"
+for cap in CAP_NET_ADMIN CAP_SETUID CAP_SETGID CAP_CHOWN CAP_KILL; do
+    [[ " $capabilities " == *" $cap "* ]] || fail "squid.service CapabilityBoundingSet missing $cap"
+done
+grep -Fq 'ProtectSystem=full' "$REPO_ROOT/eblocker-baseconfig/src/main/setup/etc/systemd/system/squid.service.d/90-eblocker-hardening.conf" || \
+    fail "baseconfig squid drop-in missing ProtectSystem=full"
+pass "Squid unit and baseconfig drop-in include systemd hardening"
+
 # Slow cold starts of the Java certvalidator (observed ~68 s to bind 7443,
 # 70-120 s on slower hosts/VMs, plus test/overhead margin) must not make the
 # first Squid start attempt fail. The helper's bounded default timeout

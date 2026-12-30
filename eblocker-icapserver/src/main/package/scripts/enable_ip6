@@ -42,4 +42,10 @@ net.ipv6.conf.all.use_tempaddr=$PRIVACY_EXTENSIONS
 net.ipv6.conf.eth0.use_tempaddr=$PRIVACY_EXTENSIONS
 EOL
 
-sysctl -p $CONFFILE   
+# Apply through systemd-sysctl when available so icapserver.service can use
+# ProtectKernelTunables=yes (the unit sandbox mounts /proc/sys read-only).
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl restart systemd-sysctl.service
+else
+    sysctl -p "$CONFFILE"
+fi

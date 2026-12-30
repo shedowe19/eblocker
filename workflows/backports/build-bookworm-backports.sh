@@ -4,7 +4,7 @@
 #
 #   unbound  1.26.3-0+deb13u1 (trixie-security) -> 1.26.3-0+deb12u0.eblocker1
 #   tor      0.4.9.18-1 (sid)                  -> 0.4.9.18-1+deb12u0.eblocker1
-#   openssh  1:10.6p2-1 (sid)                  -> 1:10.6p2-1+deb12u0.eblocker1
+#   openssh  1:10.7p2-1 (sid)                  -> 1:10.7p2-1+deb12u0.eblocker1
 #
 # Each architecture is built in a disposable Debian bookworm Docker container.
 # arm64 builds require an arm64 host (native, as in CI) or Docker
@@ -108,15 +108,15 @@ prepare_tor() {
 
 prepare_openssh() {
     local base="https://deb.debian.org/debian/pool/main/o/openssh"
-    fetch "$base/openssh_10.6p2-1.dsc" \
-        "06bd15f83361804d3061732039b8117dfd53d209db2073356592d647b658fa49" "openssh_10.6p2-1.dsc"
-    fetch "$base/openssh_10.6p2.orig.tar.xz" \
-        "20e8db19f30863121a539f469012711ba9333cbcbc3bf6b3fd493308d77a7d61" "openssh_10.6p2.orig.tar.xz"
-    fetch "$base/openssh_10.6p2-1.debian.tar.xz" \
-        "81b5c5c9e17a1212b71427b4d8b0c0d49c0b6e91c9c1a18a3cf114585464faf8" "openssh_10.6p2-1.debian.tar.xz"
-    rm -rf "$SRC_CACHE/openssh-10.6p2"
-    (cd "$SRC_CACHE" && dpkg-source -x openssh_10.6p2-1.dsc)
-    apply_patch openssh "$SRC_CACHE/openssh-10.6p2"
+    fetch "$base/openssh_10.7p2-1.dsc" \
+        "495ba2acc79c2263eb879db30c0e17972c94a83033d6fb88b5344a78b078dd54" "openssh_10.7p2-1.dsc"
+    fetch "$base/openssh_10.7p2.orig.tar.xz" \
+        "f7c0939a49a64337bd70693cfa89303186e2f442dfdc41e882a3bc112dff8ca6" "openssh_10.7p2.orig.tar.xz"
+    fetch "$base/openssh_10.7p2-1.debian.tar.xz" \
+        "49c29ca2d7c671c29a370b8eb6dfd7ad4b02d922c3f2701057eaf9d963c36e9b" "openssh_10.7p2-1.debian.tar.xz"
+    rm -rf "$SRC_CACHE/openssh-10.7p2"
+    (cd "$SRC_CACHE" && dpkg-source -x openssh_10.7p2-1.dsc)
+    apply_patch openssh "$SRC_CACHE/openssh-10.7p2"
 }
 
 prepare_source() {
@@ -132,7 +132,7 @@ package_srcdir() {
     case "$1" in
         unbound) echo unbound-1.26.3 ;;
         tor) echo tor-0.4.9.18 ;;
-        openssh) echo openssh-10.6p2 ;;
+        openssh) echo openssh-10.7p2 ;;
     esac
 }
 

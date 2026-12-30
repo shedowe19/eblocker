@@ -8,7 +8,7 @@ amd64 and arm64**:
 | --- | --- | --- | --- |
 | `unbound` (plus `unbound-anchor`, `libunbound8`, ...) | `1.26.3-0+deb13u1` (trixie-security) | `1.26.3-0+deb12u0.eblocker1` | Changelog entry only; Build-Depends and `unbound-checkconf` configuration are compatible with Bookworm. |
 | `tor` (plus `tor-geoipdb`) | `0.4.9.18-1` (sid; newest stable, newer than 0.4.9.15) | `0.4.9.18-1+deb12u0.eblocker1` | Changelog entry only; Bookworm Build-Depends are sufficient. |
-| `openssh` (`openssh-client`, `openssh-server`, `openssh-common`, `openssh-sftp-server`, ...) | `1:10.6p2-1` (sid) | `1:10.6p2-1+deb12u0.eblocker1` | Use Bookworm's `libselinux1-dev` instead of `libselinux-dev`; drop the unavailable `libwtmpdb-dev` and `--with-wtmpdb` (classic wtmp/utmp fallback); install server units under `lib/systemd/system` as expected by Bookworm's `dh_installsystemd` (sid's `usr/lib/systemd/system` layout is handled by newer debhelper). `dh-sequence-installsysusers` is already provided by Bookworm's debhelper 13.11.4, so sysusers/tmpfiles integration remains active. Build with the `noudeb` profile. |
+| `openssh` (`openssh-client`, `openssh-server`, `openssh-common`, `openssh-sftp-server`, ...) | `1:10.7p2-1` (sid) | `1:10.7p2-1+deb12u0.eblocker1` | Use Bookworm's `libselinux1-dev` instead of `libselinux-dev`; drop the unavailable `libwtmpdb-dev` and `--with-wtmpdb` (classic wtmp/utmp fallback); install server units under `lib/systemd/system` as expected by Bookworm's `dh_installsystemd` (sid's `usr/lib/systemd/system` layout is handled by newer debhelper). `dh-sequence-installsysusers` is already provided by Bookworm's debhelper 13.11.4, so sysusers/tmpfiles integration remains active. Build with the `noudeb` profile. |
 
 The upstream source packages are fetched from `deb.debian.org` with pinned
 SHA-256 checksums by `build-bookworm-backports.sh`; the packaging deltas are
@@ -64,7 +64,7 @@ Checks performed when the packages are present:
 - **Tor:** `tor --version` is `0.4.9.18` and `tor --verify-config` accepts
   `eblocker-baseconfig/src/main/setup/etc/tor/torrc` (ControlPort 9051,
   cookie authentication, SocksPort 9050).
-- **OpenSSH:** `ssh -V` is `OpenSSH_10.6p2`, `_ssh` group and `sshd` user exist,
+- **OpenSSH:** `ssh -V` is `OpenSSH_10.7p2`, `_ssh` group and `sshd` user exist,
   `sshd -t`/`sshd -T` accept both the packaged default and the
   eBlocker-Raspberry-Pi root-SSH directives (`PermitRootLogin yes`,
   `PasswordAuthentication yes`, `UsePAM yes`,

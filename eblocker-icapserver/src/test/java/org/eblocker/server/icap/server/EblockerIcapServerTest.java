@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,6 +64,30 @@ class EblockerIcapServerTest {
                     + "Cookie: ff39fk3jur@4ii0e02i\r\n"
                     + "If-None-Match: \"xyzzy\", \"r2d2xxxx\"\r\n"
                     + "\r\n";
+
+    @Test
+    void bindsToLoopbackByDefault() throws Exception {
+        NioEventLoopGroup bossGroup = new NioEventLoopGroup(1);
+        NioEventLoopGroup workerGroup = new NioEventLoopGroup(1);
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        EblockerIcapServer server = new EblockerIcapServer(
+                Mockito.mock(EblockerIcapServerChannelPipelineFactory.class),
+                0,
+                bossGroup,
+                workerGroup,
+                fatalErrorHandler);
+        try {
+            server.run();
+            InetSocketAddress address = (InetSocketAddress) getChannelFuture(server).channel().localAddress();
+            assertTrue(address.getAddress().isLoopbackAddress(), "ICAP must bind to loopback only");
+            assertFalse(address.getAddress().isAnyLocalAddress(), "ICAP must not bind to wildcard 0.0.0.0");
+            assertEquals("127.0.0.1", address.getAddress().getHostAddress());
+        } finally {
+            server.shutdown();
+            stopGroup(bossGroup);
+            stopGroup(workerGroup);
+        }
+    }
 
     @Test
     void gracefulShutdownDoesNotEscalate() {
