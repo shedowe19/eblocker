@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -680,4 +681,48 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(buf[i:])
+}
+
+func TestRateLimiterBoundsEntriesUnderFreshIPBurst(t *testing.T) {
+	l := newRateLimiter(rateLimitFailures, rateLimitWindow)
+	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	ipFor := func(i int) string {
+		return fmt.Sprintf("10.%d.%d.%d", (i>>16)&0xff, (i>>8)&0xff, i&0xff)
+	}
+
+	for i := 0; i < rateLimitMaxEntries+250; i++ {
+		l.recordFailure(ipFor(i), base.Add(time.Duration(i)*time.Millisecond))
+	}
+	if len(l.windows) > rateLimitMaxEntries {
+		t.Fatalf("rate limiter retained %d entries, want <= %d", len(l.windows), rateLimitMaxEntries)
+	}
+	if _, ok := l.windows[ipFor(0)]; ok {
+		t.Fatal("oldest rate limit entry was not evicted")
+	}
+	last := ipFor(rateLimitMaxEntries + 249)
+	if _, ok := l.windows[last]; !ok {
+		t.Fatal("most recent rate limit entry was evicted")
+	}
+
+	// Expired entries are pruned before live entries are evicted.
+	later := base.Add(rateLimitWindow + time.Minute)
+	l.recordFailure("203.0.113.9", later)
+	if len(l.windows) != 1 {
+		t.Fatalf("expired entries were not pruned: len=%d, want 1", len(l.windows))
+	}
+
+	// A fresh burst after pruning stays bounded and keeps the newest bucket usable.
+	for i := 0; i < rateLimitMaxEntries+10; i++ {
+		l.recordFailure(ipFor(i+100000), later.Add(time.Duration(i)*time.Millisecond))
+	}
+	if len(l.windows) > rateLimitMaxEntries {
+		t.Fatalf("rate limiter retained %d entries after second burst, want <= %d", len(l.windows), rateLimitMaxEntries)
+	}
+	newest := ipFor(100000 + rateLimitMaxEntries + 9)
+	for i := 0; i < rateLimitFailures; i++ {
+		l.recordFailure(newest, later.Add(time.Duration(rateLimitMaxEntries+20+i)*time.Millisecond))
+	}
+	if !l.blocked(newest, later.Add(time.Duration(rateLimitMaxEntries+30)*time.Millisecond)) {
+		t.Fatal("newest bucket did not reach the rate limit")
+	}
 }

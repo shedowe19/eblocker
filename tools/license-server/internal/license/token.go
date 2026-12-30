@@ -65,9 +65,6 @@ func VerifyToken(pub ed25519.PublicKey, token string) (TokenClaims, error) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		return claims, ErrTokenFormat
 	}
-	if claims.V != 1 {
-		return claims, ErrTokenVersion
-	}
 	if len(pub) != ed25519.PublicKeySize {
 		return claims, ErrTokenSignature
 	}
@@ -77,6 +74,9 @@ func VerifyToken(pub ed25519.PublicKey, token string) (TokenClaims, error) {
 	signingInput := parts[0] + "." + parts[1]
 	if !ed25519.Verify(pub, []byte(signingInput), signature) {
 		return claims, ErrTokenSignature
+	}
+	if claims.V != 1 {
+		return claims, ErrTokenVersion
 	}
 	return claims, nil
 }

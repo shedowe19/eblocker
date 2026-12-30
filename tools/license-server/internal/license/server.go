@@ -23,6 +23,7 @@ const (
 	maxActivateBodyBytes   = 8 * 1024
 	rateLimitFailures      = 10
 	rateLimitWindow        = 5 * time.Minute
+	rateLimitMaxEntries    = 4096
 	defaultRotationSeconds = 60
 	tokenVersion           = 1
 	tokenKeyID             = "1"
@@ -356,8 +357,11 @@ func (l *rateLimiter) recordFailure(ip string, now time.Time) {
 		w.failures++
 	}
 
-	if len(l.windows) > 4096 {
+	if len(l.windows) > rateLimitMaxEntries {
 		l.pruneLocked(now)
+		for len(l.windows) > rateLimitMaxEntries {
+			l.evictOldestLocked(ip)
+		}
 	}
 }
 
@@ -366,5 +370,33 @@ func (l *rateLimiter) pruneLocked(now time.Time) {
 		if !now.Before(w.start.Add(l.window)) {
 			delete(l.windows, ip)
 		}
+	}
+}
+
+func (l *rateLimiter) evictOldestLocked(keepIP string) {
+	var oldestIP string
+	var oldestStart time.Time
+	found := false
+	for ip, w := range l.windows {
+		if ip == keepIP {
+			continue
+		}
+		if !found || w.start.Before(oldestStart) {
+			oldestIP = ip
+			oldestStart = w.start
+			found = true
+		}
+	}
+	if !found {
+		for ip, w := range l.windows {
+			if !found || w.start.Before(oldestStart) {
+				oldestIP = ip
+				oldestStart = w.start
+				found = true
+			}
+		}
+	}
+	if found {
+		delete(l.windows, oldestIP)
 	}
 }

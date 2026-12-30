@@ -188,6 +188,34 @@ func TestVerifyRejectsBadFormatAndVersion(t *testing.T) {
 		}
 	})
 
+	t.Run("forged version with bad signature is rejected as signature error before version", func(t *testing.T) {
+		v2Parts := strings.Split(version2Token, ".")
+		v2Payload, err := base64.RawURLEncoding.DecodeString(v2Parts[1])
+		if err != nil {
+			t.Fatalf("decode v2 payload: %v", err)
+		}
+		var forged TokenClaims
+		if err := json.Unmarshal(v2Payload, &forged); err != nil {
+			t.Fatalf("unmarshal v2 payload: %v", err)
+		}
+		forged.Kid = "forged"
+		newPayload, err := json.Marshal(forged)
+		if err != nil {
+			t.Fatalf("marshal forged payload: %v", err)
+		}
+		forgedToken := TokenPrefix + "." + base64.RawURLEncoding.EncodeToString(newPayload) + "." + v2Parts[2]
+		if _, err := VerifyToken(pub, forgedToken); !errors.Is(err, ErrTokenSignature) {
+			t.Fatalf("VerifyToken(forged v2) error = %v, want ErrTokenSignature", err)
+		}
+	})
+
+	t.Run("wrong key with unsupported version is rejected as signature error", func(t *testing.T) {
+		otherPub, _ := newTestKeyPair(t)
+		if _, err := VerifyToken(otherPub, version2Token); !errors.Is(err, ErrTokenSignature) {
+			t.Fatalf("VerifyToken(v2 wrong key) error = %v, want ErrTokenSignature", err)
+		}
+	})
+
 	t.Run("invalid public key length", func(t *testing.T) {
 		if _, err := VerifyToken(ed25519.PublicKey([]byte("short")), valid); err == nil {
 			t.Fatal("VerifyToken with invalid public key length succeeded, want error")
