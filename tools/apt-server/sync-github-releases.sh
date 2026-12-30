@@ -659,7 +659,7 @@ while IFS=$'\t' read -r asset_id name _rest; do
         *) die "unsupported architecture '$ctl_arch' in $name (expected all, amd64 or arm64)" ;;
     esac
     # The canonical Debian filename uses the control metadata without an epoch
-    # (OpenSSH backports use Version 1:10.6p2-... but filename 10.6p2-...).
+    # (OpenSSH backports use Version 1:10.7p2-... but filename 10.7p2-...).
     # GitHub release asset uploads replace '~' in filenames with '.', so accept
     # the asset name when it equals the canonical name or the '~' -> '.' alias
     # (eblocker-lists uses 3.1.0~daily+<timestamp>).

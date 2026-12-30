@@ -73,7 +73,7 @@ make_release_set() {
     local squid_version="7.8-1+eblocker4"
     local unbound_version="1.26.3-0+deb12u0.eblocker1"
     local tor_version="0.4.9.18-1+deb12u0.eblocker1"
-    local openssh_version="1:10.6p2-1+deb12u0.eblocker1"
+    local openssh_version="1:10.7p2-1+deb12u0.eblocker1"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     for pkg in eblocker-baseconfig eblocker-certificate-validator eblocker-icapserver eblocker-ui; do
@@ -109,10 +109,10 @@ make_release_set "$VALID_DIR"
 "$VERIFY_SCRIPT" "$VALID_DIR" >"$LOG" 2>&1 || { cat "$LOG" >&2; fail "valid 41-package set was rejected"; }
 [[ -f "$VALID_DIR/eblocker-lists_3.1.0~daily+20261222000000_all.deb" ]] || fail "tilde alias was not restored to canonical filename"
 [[ ! -e "$VALID_DIR/eblocker-lists_3.1.0.daily+20261222000000_all.deb" ]] || fail "normalized alias filename still present"
-[[ -f "$VALID_DIR/openssh-server_10.6p2-1+deb12u0.eblocker1_amd64.deb" ]] || fail "epoch OpenSSH package filename was not preserved"
+[[ -f "$VALID_DIR/openssh-server_10.7p2-1+deb12u0.eblocker1_amd64.deb" ]] || fail "epoch OpenSSH package filename was not preserved"
 [[ "$(wc -l < "$VALID_DIR/SHA256SUMS")" -eq 41 ]] || fail "SHA256SUMS does not contain 41 entries"
 assert_contains "$VALID_DIR/SHA256SUMS" "eblocker-lists_3.1.0~daily+20261222000000_all.deb"
-assert_contains "$VALID_DIR/SHA256SUMS" "openssh-server_10.6p2-1+deb12u0.eblocker1_arm64.deb"
+assert_contains "$VALID_DIR/SHA256SUMS" "openssh-server_10.7p2-1+deb12u0.eblocker1_arm64.deb"
 (
     cd "$VALID_DIR"
     sha256sum -c SHA256SUMS >/dev/null
