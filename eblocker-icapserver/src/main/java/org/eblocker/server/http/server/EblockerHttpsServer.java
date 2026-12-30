@@ -41,6 +41,7 @@ import org.eblocker.server.http.controller.ControlBarController;
 import org.eblocker.server.http.controller.CustomDomainFilterConfigController;
 import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
+import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -138,6 +139,7 @@ public class EblockerHttpsServer implements Preprocessor {
     private final AnonymousController anonymousController;
     private final DomainWhiteListController domainWhiteListController;
     private final DeviceRegistrationController deviceRegistrationController;
+    private final DeveloperController developerController;
     private final FactoryResetController factoryResetController;
     private final UpdateController updateController;
     private final SSLController sslController;
@@ -212,6 +214,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                SplashController splashController,
                                DeviceController deviceController,
                                DeviceRegistrationController deviceRegistrationController,
+                               DeveloperController developerController,
                                DnsController dnsController,
                                DomainWhiteListController domainWhiteListController,
                                EventController eventController,
@@ -273,6 +276,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 splashController,
                 deviceController,
                 deviceRegistrationController,
+                developerController,
                 dnsController,
                 domainWhiteListController,
                 eventController,
@@ -342,6 +346,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                SplashController splashController,
                                DeviceController deviceController,
                                DeviceRegistrationController deviceRegistrationController,
+                               DeveloperController developerController,
                                DnsController dnsController,
                                DomainWhiteListController domainWhiteListController,
                                EventController eventController,
@@ -423,6 +428,7 @@ public class EblockerHttpsServer implements Preprocessor {
         this.anonymousController = anonymousController;
         this.domainWhiteListController = domainWhiteListController;
         this.deviceRegistrationController = deviceRegistrationController;
+        this.developerController = developerController;
         this.factoryResetController = factoryResetController;
         this.updateController = updateController;
         this.sslController = sslController;
@@ -1037,6 +1043,40 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/registration", deviceRegistrationController)
                 .action("resetRegistration", HttpMethod.DELETE)
                 .name("adminconsole.registration.reset.route");
+
+        // ** New Adminconsole: developer mode
+        server
+                .uri("/api/adminconsole/developer/status", developerController)
+                .action("status", HttpMethod.GET)
+                .name("adminconsole.developer.status.route");
+        server
+                .uri("/api/adminconsole/developer/activate", developerController)
+                .action("activate", HttpMethod.POST)
+                .name("adminconsole.developer.activate.route");
+        server
+                .uri("/api/adminconsole/developer/deactivate", developerController)
+                .action("deactivate", HttpMethod.POST)
+                .name("adminconsole.developer.deactivate.route");
+        server
+                .uri("/api/adminconsole/developer/root-password", developerController)
+                .action("setRootPassword", HttpMethod.POST)
+                .name("adminconsole.developer.rootPassword.route");
+        server
+                .uri("/api/adminconsole/developer/ssh", developerController)
+                .action("getSshState", HttpMethod.GET)
+                .name("adminconsole.developer.ssh.get.route");
+        server
+                .uri("/api/adminconsole/developer/ssh", developerController)
+                .action("setSshState", HttpMethod.PUT)
+                .name("adminconsole.developer.ssh.set.route");
+        server
+                .uri("/api/adminconsole/developer/ssh-keys", developerController)
+                .action("getSshKeys", HttpMethod.GET)
+                .name("adminconsole.developer.sshKeys.get.route");
+        server
+                .uri("/api/adminconsole/developer/ssh-keys", developerController)
+                .action("setSshKeys", HttpMethod.PUT)
+                .name("adminconsole.developer.sshKeys.set.route");
 
         // ** New Adminconsole: upsell info
         server

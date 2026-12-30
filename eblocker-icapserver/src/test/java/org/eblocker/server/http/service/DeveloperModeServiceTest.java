@@ -10,7 +10,10 @@ import org.eblocker.server.common.developer.DeveloperPrivilegedService;
 import org.eblocker.server.common.developer.DeveloperTokenClaims;
 import org.eblocker.server.common.developer.DeveloperTokenException;
 import org.eblocker.server.common.developer.DeveloperTokenVerifier;
+import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.registration.DeviceRegistrationProperties;
+import org.eblocker.server.common.startup.SubSystemInit;
+import org.eblocker.server.common.startup.SubSystemService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -151,11 +154,15 @@ public class DeveloperModeServiceTest {
     }
 
     @Test
-    void newServiceInstanceLoadsStoredActivation() throws Exception {
+    void newServiceInstanceLoadsStoredActivationOnInit() throws Exception {
         stubSuccessfulActivation();
         DeveloperModeStatus activated = service.activate(KEY);
 
         DeveloperModeService restarted = newService();
+        assertFalse(restarted.isActive());
+        verify(privilegedService, never()).teardown();
+
+        restarted.init();
 
         assertTrue(restarted.isActive());
         DeveloperModeStatus status = restarted.getStatus();
@@ -168,10 +175,43 @@ public class DeveloperModeServiceTest {
     }
 
     @Test
-    void invalidStoredTokenAtStartupTriggersTeardown() throws Exception {
+    void initWithoutActivationFileStaysInactive() {
+        service.init();
+
+        assertFalse(service.isActive());
+        verifyNoInteractions(privilegedService);
+    }
+
+    @Test
+    void initIsIdempotent() throws Exception {
+        writeActivationFile("{\"token\":\"corrupt-token\",\"activatedAt\":1767225600000}");
+        DeveloperModeService restarted = newService();
+
+        restarted.init();
+        restarted.init();
+
+        assertFalse(restarted.isActive());
+        verify(privilegedService, times(1)).teardown();
+    }
+
+    @Test
+    void startupInitIsRegisteredAsSubSystemInit() throws Exception {
+        SubSystemService annotation = DeveloperModeService.class.getAnnotation(SubSystemService.class);
+        assertNotNull(annotation);
+        assertEquals(SubSystem.EVENT_LISTENER, annotation.value());
+        assertNotNull(DeveloperModeService.class.getMethod("init").getAnnotation(SubSystemInit.class));
+    }
+
+    @Test
+    void invalidStoredTokenAtStartupTriggersTeardownOnInit() throws Exception {
         writeActivationFile("{\"token\":\"corrupt-token\",\"activatedAt\":1767225600000}");
 
         DeveloperModeService restarted = newService();
+        assertFalse(restarted.isActive());
+        assertTrue(Files.exists(activationFile()));
+        verifyNoInteractions(privilegedService);
+
+        restarted.init();
 
         assertFalse(restarted.isActive());
         assertFalse(Files.exists(activationFile()));
@@ -182,12 +222,17 @@ public class DeveloperModeServiceTest {
     }
 
     @Test
-    void storedTokenForDifferentDeviceTriggersTeardown() throws Exception {
+    void storedTokenForDifferentDeviceTriggersTeardownOnInit() throws Exception {
         when(tokenVerifier.verify(VALID_TOKEN, DEVICE_ID))
                 .thenThrow(new DeveloperTokenException("Token device mismatch"));
         writeActivationFile("{\"token\":\"" + VALID_TOKEN + "\",\"activatedAt\":1767225600000}");
 
         DeveloperModeService restarted = newService();
+        assertFalse(restarted.isActive());
+        assertTrue(Files.exists(activationFile()));
+        verifyNoInteractions(privilegedService);
+
+        restarted.init();
 
         assertFalse(restarted.isActive());
         assertFalse(Files.exists(activationFile()));
@@ -195,7 +240,7 @@ public class DeveloperModeServiceTest {
     }
 
     @Test
-    void corruptActivationFileAtStartupTriggersTeardown() throws Exception {
+    void corruptActivationFileAtStartupTriggersTeardownOnInit() throws Exception {
         String[] contents = {
                 "not json",
                 "[]",
@@ -212,6 +257,12 @@ public class DeveloperModeServiceTest {
             DeveloperPrivilegedService localPrivileged = mock(DeveloperPrivilegedService.class);
             DeveloperModeService localService = new DeveloperModeService(activationClient, tokenVerifier,
                     registration, localPrivileged, SERVER_URL, dir.toString(), APP_VERSION);
+
+            assertFalse(localService.isActive(), "expected inactive for content " + contents[i]);
+            assertTrue(Files.exists(dir.resolve("activation.json")));
+            verifyNoInteractions(localPrivileged);
+
+            localService.init();
 
             assertFalse(localService.isActive(), "expected inactive for content " + contents[i]);
             assertFalse(Files.exists(dir.resolve("activation.json")));
@@ -237,6 +288,7 @@ public class DeveloperModeServiceTest {
         verify(privilegedService).teardown();
 
         DeveloperModeService restarted = newService();
+        restarted.init();
         assertFalse(restarted.isActive());
         verify(privilegedService, times(1)).teardown();
     }

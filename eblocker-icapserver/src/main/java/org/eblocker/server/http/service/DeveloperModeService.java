@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.developer.DeveloperActivationClient;
 import org.eblocker.server.common.developer.DeveloperActivationError;
 import org.eblocker.server.common.developer.DeveloperActivationException;
@@ -13,6 +14,8 @@ import org.eblocker.server.common.developer.DeveloperPrivilegedService;
 import org.eblocker.server.common.developer.DeveloperTokenException;
 import org.eblocker.server.common.developer.DeveloperTokenVerifier;
 import org.eblocker.server.common.registration.DeviceRegistrationProperties;
+import org.eblocker.server.common.startup.SubSystemInit;
+import org.eblocker.server.common.startup.SubSystemService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +43,7 @@ import java.util.regex.Pattern;
  * content are never logged.
  */
 @Singleton
+@SubSystemService(value = SubSystem.EVENT_LISTENER, initPriority = 10)
 public class DeveloperModeService {
 
     private static final Logger log = LoggerFactory.getLogger(DeveloperModeService.class);
@@ -66,6 +70,7 @@ public class DeveloperModeService {
     private boolean active;
     private Long activatedAt;
     private String token;
+    private boolean initialized;
 
     @Inject
     public DeveloperModeService(DeveloperActivationClient activationClient,
@@ -83,6 +88,16 @@ public class DeveloperModeService {
         this.stateDir = Paths.get(stateDir);
         this.activationFile = this.stateDir.resolve(ACTIVATION_FILE_NAME);
         this.appVersion = appVersion;
+    }
+
+    @SubSystemInit
+    public void init() {
+        synchronized (lock) {
+            if (initialized) {
+                return;
+            }
+            initialized = true;
+        }
         loadStoredActivation();
     }
 

@@ -122,6 +122,7 @@ class EblockerHttpsServerWatchdogTest {
                 Mockito.mock(SplashController.class),
                 Mockito.mock(DeviceController.class),
                 Mockito.mock(DeviceRegistrationController.class),
+                Mockito.mock(DeveloperController.class),
                 Mockito.mock(DnsController.class),
                 Mockito.mock(DomainWhiteListController.class),
                 Mockito.mock(EventController.class),

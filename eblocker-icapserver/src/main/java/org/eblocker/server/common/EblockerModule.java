@@ -107,6 +107,7 @@ import org.eblocker.server.http.controller.ControlBarController;
 import org.eblocker.server.http.controller.CustomDomainFilterConfigController;
 import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
+import org.eblocker.server.http.controller.DeveloperController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -155,6 +156,7 @@ import org.eblocker.server.http.service.AnonymousService;
 import org.eblocker.server.http.service.AppModuleService;
 import org.eblocker.server.http.service.AutoTrustAppService;
 import org.eblocker.server.http.service.DashboardCardService;
+import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.LocalLicenseService;
 import org.eblocker.server.http.service.MessageCenterService;
@@ -263,6 +265,7 @@ public class EblockerModule extends BaseModule {
         bind(BpjmFilterService.class);
         bind(DashboardCardService.class);
         bind(DashboardAuthorizationProcessor.class);
+        bind(DeveloperModeService.class);
         bind(DeviceService.class);
         bind(DhcpBindListener.class);
         bind(DomainBlockingNetworkService.class);
@@ -535,6 +538,12 @@ public class EblockerModule extends BaseModule {
     @Singleton
     public ControlBarController controlBarController() {
         return ControllerWrapperFactory.wrap(ControlBarController.class);
+    }
+
+    @Provides
+    @Singleton
+    public DeveloperController developerController() {
+        return ControllerWrapperFactory.wrap(DeveloperController.class);
     }
 
     @Provides
