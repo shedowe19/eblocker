@@ -155,7 +155,8 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.9.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.10.<timestamp>` for the current preparation; the published
+  APT snapshot remains `4.6.9.<timestamp>`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -498,12 +499,33 @@ unless exported via backup/diagnostics.
   precedence. `POST .../local-zones/test` sends one validated admin test
   query directly to the target (2 s timeout, UDP/TCP) and returns the result
   to the admin UI.
+* **Client transport and upstream fallback (4.6.10):** client DNS queries are
+  redirected to CoreDNS `:5300` over UDP **and TCP port 53** (IPv4 and IPv6;
+  direct queries to the eBlocker IP as well as, with DNS firewall enabled,
+  queries from enabled clients to external servers). CoreDNS listens on
+  UDP+TCP 5300; views, `domainfilter`/`filterstats`, `hosts`, `localzones`,
+  cache and forward apply equally to both transports. Large UDP answers carry
+  TC; the client's TCP/53 retry now reaches the same CoreDNS chain. Upstream
+  TCP fallback is independent: `localzones` uses TCP for TCP clients and
+  retries truncated UDP answers over TCP, while `forward` uses standard
+  UDP-with-TCP-fallback. Before 4.6.10 only UDP/53 was DNATed, so direct
+  client TCP/53 connections were refused. Limits (4.6.10): IPv6 host rules
+  are added dynamically when IPv6 addresses appear; `::1:53` has no IPv6
+  loopback OUTPUT rule (existing boundary; `::1:5300` works); `tun33` and
+  Tor/VPN views are covered by unit/golden/Go tests but were not live-tested;
+  `tun33` is inactive on VM106, and live tests used direct eBlocker IP and
+  generic `eth0`. VM106 dev build passed 74/74 checks with clean rollback to
+  4.6.9; evidence
+  `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`.
 * **Stored metadata:** rules live in `DnsServerConfig.localDnsZones` in
   Redis and are included in `.eblcfg` backups (validated on verify/import;
   backups without the field restore an empty list). Aggregated per-zone
   counters (`hits`, `errors`, `latency`, generic `last_error`) are stored in
   Redis hash `dns_localzone_stats:<zone>` and cleared on rule changes; no
   query names, client addresses or device names are stored in these stats.
+  Counters only cover queries answered by the `localzones` plugin; connections
+  refused or dropped before CoreDNS (for example an unreachable port or TCP
+  reset) are not counted.
   The DHCP router suggestion endpoint returns only the freshly re-validated
   DHCP router address/port to the admin UI after explicit request
   (`GET .../local-zones/router`); it is never applied automatically.
@@ -511,6 +533,40 @@ unless exported via backup/diagnostics.
   warnings, diagnostics and inline test results; layout supports dark mode,
   mobile and accessible keyboard/ARIA behavior. Evidence:
   `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
+### Security hardening and package updates (4.6.10) **[verified]**
+
+* **ICAP loopback:** `icapBindAddress` defaults to `127.0.0.1` and
+  `EblockerIcapServer` binds `127.0.0.1:1344` only; Squid, the QUIC proxy and
+  the TLS forwarder are local consumers. There is no external ICAP client
+  and no new network listener/egress; port 1344 is unreachable from `eth0`
+  (firewall rules unchanged, no port-1344 allow rule). `configuration.properties`
+  remains locally overridable, but changing the bind address is an explicit
+  operator action.
+* **Systemd/kernel hardening:** `NoNewPrivileges=true`/`Protect*` profiles
+  for `eblocker-coredns`, `certvalidator`, `squid` and `unbound`, an
+  NNP-neutral profile for `icapserver` (setuid `script_wrapper` helpers
+  remain root-capable inside its sandbox), and
+  `/etc/sysctl.d/90-eblocker-hardening.conf` (`kptr_restrict=1`,
+  `ptrace_scope=1`, `kexec_load_disabled=1`, `bpf_jit_harden=2`;
+  `rp_filter` remains 0). These change local process isolation/kernel
+  exposure only, not data destinations. `squid_reconfigure` uses systemd
+  reload/pidfile fallback instead of procfs matching.
+* **Version hiding:** Squid suppresses the version string and denies the
+  `Server` response header; Unbound hides identity/version. No new outbound
+  requests are introduced.
+* **Package updates:** OpenSSH backport moves to
+  `1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64 packages built from pinned
+  Debian-sid sources); VM106 installed only `openssh-client`/`openssh-common`
+  and introduced no `sshd`/port 22. `eblocker-coredns` `0.9-12` is a clean
+  rebuild (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3) with the hardened
+  unit and Unbound drop-in. **No new 4.6.10 VM/RPi images** (latest VM 4.6.4,
+  latest RPi 4.6.8); Pi is off/not on site. Debian Bookworm fixes (OpenSSL
+  announced 2026-01-26, sudo/glibc/polkit) and RPi kernel 6.12.25 remain
+  separate follow-ups; H4 explicit forward proxy 3128 is pre-existing
+  intercept behavior. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/` and
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
 
 ### Configuration backup (`.eblcfg`)
 

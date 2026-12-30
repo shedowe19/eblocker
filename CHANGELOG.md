@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.9`; the historical `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.10`; the historical `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
@@ -12,6 +12,234 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 ## [Unreleased]
 
 No unreleased changes.
+
+## [4.6.10] - 2026-12-30
+
+- **Security hardening and OpenSSH 10.7p2 backport (PR #56, merge `4335b3b1`;
+  parents `5d2980d5` + `c9cf88a1`; commits `0098e03d` security hardening,
+  `11a81e2d` VM106 fix round H1–H3, `0c0fd626` OpenSSH 10.7p2 backport,
+  merge `c9cf88a1`):**
+  - **ICAP loopback binding (H1-related):**
+    `eblocker-icapserver/src/main/resources/configuration.properties` adds
+    `icapBindAddress = 127.0.0.1`; `EblockerIcapServer` injects the property,
+    falls back to `127.0.0.1` for null/blank values and binds explicitly to
+    `new InetSocketAddress(bindAddress, port)` instead of the wildcard
+    address. There are no external ICAP clients: Squid, `eblocker-quic-proxy`
+    and `eblocker-tls-forwarder` consume ICAP locally. The generated firewall
+    has no port-1344 allow rule and loopback binding makes 1344 unreachable
+    from `eth0`. JUnit `EblockerIcapServerTest.bindsToLoopbackByDefault` and
+    `SecurityHardeningPackagingTest` guard property/fallback behavior and the
+    absence of a `0.0.0.0` default; `docs/configuration-reference.md` is
+    regenerated (424 keys) and `docs/ARCHITECTURE.md` documents the loopback
+    endpoint.
+  - **Systemd hardening of the five core services:** `eblocker-coredns`,
+    `certvalidator`, `squid` (source unit plus an `eblocker-baseconfig`
+    drop-in at `/etc/systemd/system/squid.service.d/90-eblocker-hardening.conf`)
+    and `unbound` (drop-in `/usr/lib/systemd/system/unbound.service.d/eblocker-hardening.conf`
+    shipped by `eblocker-coredns`) run with `NoNewPrivileges=true`,
+    `ProtectSystem=strict` (`squid`: `full`), `ProtectHome=true`,
+    `PrivateTmp=true`, `ProtectKernelTunables/Modules=true`,
+    `ProtectControlGroups/Clock/Hostname=true`,
+    `RestrictNamespaces/Realtime/SUIDSGID=true`, `LockPersonality=true`,
+    restricted `RestrictAddressFamilies`, minimal `CapabilityBoundingSet`,
+    empty `AmbientCapabilities` and explicit `ReadWritePaths`.
+    `icapserver` uses the documented NNP-neutral profile
+    (`NoNewPrivileges=false`, `ProtectSystem=strict`, `ProtectHome=true`,
+    `PrivateTmp=true`, `ProtectControlGroups=true`, 12 minimal capabilities
+    and explicit `ReadWritePaths`) because the backend invokes setuid-root
+    `/opt/eblocker-network/bin/script_wrapper` helpers and systemd 252
+    implicitly applies `PR_SET_NO_NEW_PRIVS` for the stricter directives
+    (`ProtectKernelTunables/Modules`, `ProtectClock`, `ProtectHostname`,
+    `RestrictAddressFamilies`, `RestrictNamespaces`, `RestrictRealtime`,
+    `RestrictSUIDSGID`, `LockPersonality`); those nine directives are
+    intentionally absent from `icapserver.service` and guarded by tests.
+    Helper-script compatibility: `enable_ip6` restarts `systemd-sysctl.service`
+    (host unit) with `sysctl -p` fallback, `ipset-check-support` treats
+    `modprobe` as best-effort and verifies autoload via a temporary ipset, and
+    `updates-recovery-start` launches `dpkg --configure -a` in a transient
+    `systemd-run` unit outside the ICAP sandbox with direct fallback. JUnit
+    `SecurityHardeningPackagingTest` (9 tests) and
+    `tests/ci/test-security-hardening.sh` (9 checks, wired into
+    `.github/workflows/verify.yml`) guard the units/drop-ins/scripts; Squid
+    parsing (`squid -k parse`), Unbound `unbound-checkconf`/start/CHAOS
+    hiding, `systemd-analyze verify` (all five units) and systemd-run
+    NNP/setuid behavior were verified in throwaway Bookworm containers.
+  - **Squid reload under restricted capabilities (H2-related):**
+    `squid_reconfigure` no longer uses `pidof`/procfs process matching;
+    it checks `systemctl is-active --quiet squid.service` and reloads via
+    `systemctl reload squid.service`, with `/run/squid.pid` + `service squid
+    reload` as fallback and `service squid start` if not running. Mode-switch
+    reloads (download gate STANDARD↔OFF) reload Squid without restart under
+    the restricted capability set.
+  - **Version hiding (H3-related):** `squid.static` enables
+    `httpd_suppress_version_string on` and `reply_header_access Server deny
+    all` (`via off` remains; `X-Cache`/`Via`/`X-Squid-Error` etc. remain
+    denied); `eblocker-dnssec.conf` enables Unbound `hide-identity: yes` and
+    `hide-version: yes`. Guarded by `SquidStaticConfigTest`,
+    `TestUnboundConfigHidesIdentityAndVersion`, JUnit and CI checks.
+  - **sysctl hardening:** `eblocker-baseconfig` installs
+    `/etc/sysctl.d/90-eblocker-hardening.conf` with
+    `kernel.kptr_restrict = 1`, `kernel.yama.ptrace_scope = 1`,
+    `kernel.kexec_load_disabled = 1`, `net.core.bpf_jit_harden = 2` and a
+    documented comment only for `net.ipv4.conf.all.rp_filter` (remains `0`
+    for the transparent proxy/router). `postinst` applies the file with
+    `sysctl -p` (`|| true`), runs `systemctl daemon-reload` and
+    `systemctl try-restart squid.service` for the drop-in.
+  - **Dev-build verification (including fix round):** the first hardening dev
+    build failed on VM106 in H1 (`icapserver` did not start), H2 (Squid
+    reload) and H3 (Server header); commit `11a81e2d` fixed all three and is
+    part of this release, not an open issue. The final Build2 retest passed
+    **140/140 checks**: H1 7/7 (`NoNewPrivs: 0`, listener only
+    `127.0.0.1:1344`, Admin/UI 200, no override), H2 4/4 (download
+    STANDARD↔OFF reload increments, PID unchanged, gate effective, 10/10
+    EICAR fallback cases blocked, network smoke 26/26), H3 5/5 + header audit
+    2/2 (403 and normal traffic without Server/Via/version), ICAP bind 4/4,
+    systemd units 10/10, sysctl 2/2, consumers 26/26 + 5/5 + 18/18 + 6/6,
+    DNS/local-zones/UI/DoT regression PASS and rollback to 4.6.9 PASS
+    (baseline restored, no residues). Evidence:
+    `/var/lib/eblocker-vm/evidence/security-hardening-4610/vm106-hardening-retest/REPORT.md`
+    and `.../REPORT-hardening.md`; security audit basis
+    `/var/lib/eblocker-vm/evidence/security-check-2026-12/`.
+  - **OpenSSH 10.7p2 Bookworm backport:** `workflows/backports/build-bookworm-backports.sh`
+    pins Debian-sid `openssh_10.7p2-1.dsc`, `openssh_10.7p2.orig.tar.xz` and
+    `openssh_10.7p2-1.debian.tar.xz` SHA-256 checksums; the Bookworm patch
+    updates the changelog/control lines (`libselinux1-dev`, no
+    `libwtmpdb-dev`/`--with-wtmpdb`, `/lib/systemd/system`), verification
+    expects `OpenSSH_10.7p2`, and README/CI/release-asset/APT-sync/image/
+    publish references are updated. 14 `.deb` packages (7 amd64 + 7 arm64:
+    client, common, server, sftp-server, tests, ssh, askpass-gnome) carry
+    version **`1:10.7p2-1+deb12u0.eblocker1`**. Container verification
+    passed on both architectures and VM106 verified **41/41 checks** (only
+    `openssh-client`/`openssh-common`, no sshd/port 22, `ssh -V` =
+    `OpenSSH_10.7p2 Debian-1+deb12u0.eblocker1, OpenSSL 3.0.22 25 Aug 2026`,
+    eBlocker smoke 4/4, rollback to 10.6p2 13/13 + final 13/13 PASS). Evidence:
+    `/var/lib/eblocker-vm/evidence/security-hardening-4610/REPORT-openssh107.md`
+    and `.../vm106-openssh107/REPORT.md`.
+  - **CoreDNS 0.9-12:** `0.9-11` added the hardened `eblocker-coredns.service`,
+    the Unbound hardening drop-in and `hide-identity`/`hide-version`;
+    `0.9-12` is a clean package rebuild for the VM106 retest without code
+    changes (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3). The `localzones`
+    plugin from 4.6.9 is retained; `tests/ci/test-coredns-version.sh`,
+    `test-release-assets.sh`, `tools/rpi/build-rpi-image.sh` and
+    `workflows/eblocker/build-external-packages.sh` expect 0.9-12 and its
+    packaged unit/drop-in/DNSSEC config.
+- **DNS over TCP/53 for clients (field-test feedback 4.6.9; commits
+  `d471cc9f`, `636c7869`, `aa645d9a`):**
+  - **Firewall/NAT:** `Rule.dnsTcp()` and `TableGeneratorIp4`/
+    `TableGeneratorIp6` now mirror every UDP/53 DNS redirect to **TCP/53** in
+    addition to UDP/53 to CoreDNS `:5300` (IPv4 and IPv6): direct queries to
+    the eBlocker IP, generic `eth0`/mobile VPN clients when the DNS firewall
+    is enabled, loopback OUTPUT `127.0.0.1:53 → 5300` and IPv6 MAC/IP
+    redirects. Previously the generated NAT matched only UDP/53
+    (pre-existing UDP-only DNAT, not a 4.6.9 regression; `Rule.dns()` was
+    `udp().destinationPort(53)`), so direct client TCP/53 was refused and
+    clients could not retry truncated answers over TCP. Tor DNSPort (`9053`)
+    stays UDP-only when the DNS firewall is disabled; DoT/DoQ port 853
+    blocking and the filter tables remain unchanged. `RuleTest`,
+    `TableGeneratorIp4/6Test` and iptables golden files were updated.
+  - **CoreDNS behavior:** CoreDNS already listens on TCP+UDP 5300; views,
+    `domainfilter`/`filterstats`, `hosts`, blocklists, `localzones`, cache
+    and `forward` apply over TCP. Direct client TCP/53 queries and the
+    client's TC-bit retry after a large UDP answer work again. **Upstream TCP
+    fallback** (`localzones` on TC or for TCP clients; `forward`
+    UDP-with-TCP fallback) already existed before 4.6.10 and is separate from
+    the client TCP/53 path. New Go integration test `636c7869` covers the
+    filtered view (`domainfilter` + `localzones` + cache) and upstream TCP
+    over TCP.
+  - **Diagnostics, docs and UI:** `localzones` `/stats` counters only include
+    queries answered by the plugin; connections refused before CoreDNS (for
+    example an unreachable DNS port or refused TCP connection) are not counted
+    as hits or errors (unchanged error counters do not prove transport
+    reachability). `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md`,
+    `docs/DNS_SECURE_MODES.md` and `docs/RUNBOOK.md` distinguish client
+    TCP/53 transport from upstream TCP fallback; the DE/EN localzones
+    diagnostics hint was updated (`aa645d9a`).
+  - **Verification and limits:** VM106 dev build
+    (`4.6.10~dev20261230...`) passed **74/74 checks** (NAT IPv4 +3 / IPv6 +30
+    TCP/53 rules, UDP/TCP parity, direct/generic IPv6 MAC/IP redirects, TCP/53
+    UDP parity, TC-bit/client TCP retry/upstream TCP, filter/blocklist over
+    TCP, `/stats` refused-connection scope, UI hint) with clean rollback to
+    4.6.9 (0 TCP/53 rules, TCP/53 refused again, baseline exact). Evidence:
+    `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`,
+    `ACCEPTANCE_TESTS.md`, `CONTRACT_ADDENDUM.md`, `live/live_results.json`.
+    Limits: IPv6 host rules are added dynamically by eBlocker (observed
+    31/31 UDP/TCP after IPv6 tests); `::1:53` still has no IPv6 loopback
+    OUTPUT rule (existing UDP boundary; `::1:5300` works); `tun33` and
+    Tor/VPN views were not live-tested (covered by unit/golden/Go tests);
+    live VM106 coverage used direct eBlocker IP and generic `eth0`.
+    Tests: Java **3028 tests (0 failures/errors, 7 skipped)** + 86
+    certificate-validator, Go **110 PASS**, UI **608/608 in 48 files**.
+- **Known follow-ups / out of scope (not 4.6.10 blockers):** Debian Bookworm
+  fixes for OpenSSL (upstream fix announced for 2026-01-26), sudo,
+  glibc and polkit remain pending; the RPi image stays on kernel 6.12.25
+  and is tracked separately; a long-term split of the `script_wrapper`
+  helpers to allow stricter `icapserver` sandboxing remains future work;
+  the known timing flake `tests/ci/test-squid-boot-race.sh` failed PR #56
+  CI Attempt 1 (“wait helper timed out too early (456 ms)”), Attempt 2/rerun
+  was green and the test was not weakened; H4 (explicit forward proxy on
+  port 3128) is pre-existing intercept behavior and was not changed. DNS
+  over TCP/53 limits: dynamic IPv6 host rules, existing `::1:53` IPv6
+  loopback boundary, `tun33`/Tor/VPN views covered by unit/golden/Go tests
+  but not live-tested.
+- **History note and package versions:** all 4.6.9 contents (local DNS
+  zones with per-zone forwarding, CoreDNS `localzones` plugin, admin API,
+  backup validation, diagnostics and “Lokale DNS-Zonen” UI tab), 4.6.8
+  (Controlbar readable/decoded/masked blocked URLs, Squid
+  `missing_content_type` ACL fix), 4.6.7 (download gate through Squid
+  RESPMOD/QUIC, Controlbar blocked-request details), 4.6.6
+  (WebSocket/WebTransport handshake fix) and 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1
+  contents remain included. `eblocker-squid`/`eblocker-squid-common` stay
+  `7.8-1+eblocker4`, `eblocker-network-tools` stays `2.4.5`, the 29 Debian
+  Bookworm security backports keep their count with the OpenSSH version
+  updated to 10.7p2, and `eblocker-lists` stays
+  `3.1.0~daily+…`. **No new 4.6.10 VM/RPi images are built**
+  (user decision carried forward): the latest VM image remains
+  `4.6.4.20261224160745`, the latest RPi image remains
+  `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`; Pi is off/not on site.
+- **Version, release notes, splash and message center:** application POMs
+  (root, parent, baseconfig, certificate-validator, icapserver, ui),
+  `eblocker-ui/package.json`/`package-lock.json`, the `eblocker-lists`
+  dependency on `eblocker-icapserver:4.6.10` and current-version
+  docs/scripts/CI fixtures are bumped to **`4.6.10`** (`eblocker-parent`
+  `java-jwt` remains `4.6.2`). DE/EN splash, release-notes menu/toolbar and
+  controlbar release/patch messages target eBlockerOS `4.6.10` (link
+  `v4.6.10`) with the four highlights (security hardening/ICAP
+  loopback/systemd/Squid reload/header hiding/sysctl including the H1–H3
+  fix round; OpenSSH 10.7p2 backport; DNS over TCP/53 for clients incl.
+  client TCP/53/TC-bit retry, filter over TCP, separate upstream TCP
+  fallback and diagnostics scope; CoreDNS 0.9-12, verification and retained
+  history/no new images/follow-ups) and the history note preserving
+  4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents.
+  Full-Changelog: `v4.6.9...v4.6.10`
+  (`https://github.com/shedowe19/eblocker/compare/v4.6.9...v4.6.10`).
+  UI tests/fixtures (`controlbar-helpers`, `controlbar-messages-pause`,
+  `settings-app-auth`, `settings-i18n`, `ui-style-regressions`) expect
+  `4.6.10`/`v4.6.10` and the new contents; old 4.6.9 titles/links are no
+  longer expected as current; assertions were extended, none removed.
+- **Documentation:** `README.md`, `CHANGELOG.md`, `SECURITY.md`,
+  `docs/MONOREPO.md`, `docs/VM_IMAGE.md`, `docs/RASPBERRY_PI_IMAGE.md`,
+  `docs/APT_SERVER.md`, `docs/GITHUB_ACTIONS.md`, `docs/ARCHITECTURE.md`,
+  `docs/DATA_FLOW.md`, `docs/UI_MIGRATION.md`, `docs/RUNBOOK.md`,
+  `docs/ECOSYSTEM.md`, `docs/DNS_SECURE_MODES.md`, `docs/README.md`,
+  `artifacts/README.md`, `.github/ISSUE_TEMPLATE/bug_report.yml`,
+  `.github/workflows/release.yml`, `workflows/README.md`,
+  `workflows/backports/README.md`, workflow build scripts,
+  `subprojects/README.md`, `eblocker-icapserver/readme.md` and tool
+  defaults updated for 4.6.10 preparation; DNS over TCP/53 merged from
+  `feat/dns-tcp-53-4610` with ARCHITECTURE/DATA_FLOW/DNS_SECURE_MODES/
+  RUNBOOK/UI hint updates; 4.6.9 final-release records and
+  4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3 history preserved.
+- **Tests/checks after bump:** see
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` for final prep
+  commit results (UI 608/608 in 48 files, typecheck/build five SPAs, Maven
+  3028 icapserver tests incl. 7 skipped + 86 certificate-validator, Go
+  110 CoreDNS PASS lines and build/race/vet, CI helper/APT/updater/shell/
+  YAML/link checks, including security-hardening, OpenSSH 10.7p2 and DNS
+  over TCP/53 fixtures/tests).
+- **No package/image build for 4.6.10 prep:** no packages, image, APT
+  sync/publication, push, tag, GitHub release, VM106/Pi change or forced
+  push was performed. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
 
 ## [4.6.9] - 2026-12-30
 

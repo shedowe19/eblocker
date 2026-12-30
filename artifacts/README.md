@@ -1,6 +1,39 @@
 # Release image artifacts
 
-**4.6.9 final release (current; no new images):** eBlockerOS **4.6.9**
+**4.6.10 preparation (local; no new images, no artifacts built):**
+eBlockerOS **4.6.10** is prepared on branch `release/4.6.10` based on
+`origin/main` `4335b3b1` (Merge PR #56; project version `4.6.10`,
+`eblocker-coredns` `0.9-12`, OpenSSH backport
+`1:10.7p2-1+deb12u0.eblocker1`, Squid/-common `7.8-1+eblocker4`,
+network-tools `2.4.5`, 29 backports, lists
+`3.1.0~daily+…`). Contents: PR #56 security hardening
+(ICAP loopback `127.0.0.1:1344`, systemd hardening incl. NNP-neutral
+`icapserver` exception, `squid_reconfigure` systemd reload, Squid/Unbound
+version hiding, sysctl; H1–H3 fix `11a81e2d`, VM106 retest 140/140) and
+OpenSSH 10.7p2 (VM106 41/41, no sshd/port 22, rollback 10.6p2 PASS) and
+DNS over TCP/53 for clients (`feat/dns-tcp-53-4610`, commits
+`d471cc9f`/`636c7869`/`aa645d9a`; VM106 dev 74/74 PASS, rollback 4.6.9
+clean; limits dynamic IPv6 host rules, `::1:53`, tun33/Tor/VPN views not
+live-tested). **User
+decision continued: no new 4.6.10 VM/RPi images are built** — the latest VM
+image remains `eblocker-vm-4.6.4.20261224160745-amd64.{qcow2,vdi,vmdk}`
+(qcow2 SHA-256 `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa`)
+and the latest RPi image remains
+`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (SHA-256
+`2920f1a6c1965dd543aa23f4917a21be8a992b32767fcc4d4c79f74bf5463090`); Pi is
+off/not on site (no Pi verification). `artifacts/SHA256SUMS` (3 VM 4.6.4
+lines + 1 RPi 4.6.8 line, 4/4), `images/SHA256SUMS` (12 lines, 12/12),
+`rpi/SHA256SUMS` (7 lines, 7/7) and the chat context `SHA256SUMS` (4/4)
+remain unchanged; no 4.6.10 image entries exist and no image/package/APT/
+release build was performed in the prep step. Out of scope/follow-ups:
+Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit fixes,
+RPi kernel 6.12.25 separately, long-term `script_wrapper` helper split, CI
+timing flake `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun
+green, not weakened), H4 explicit forward proxy 3128 pre-existing intercept
+behavior. Evidence: `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/security-hardening-4610/`.
+
+**4.6.9 final release (historical; no new images):** eBlockerOS **4.6.9**
 (tag `v4.6.9`, annotated tag object `3b0a461b…`, merge commit `8faeb36a…`;
 `main` = `8faeb36a`; Main Verify run `52702492857` success) was published
 as GitHub Release ID `503581064` (`eBlocker v4.6.9`, latest, 42 assets =
@@ -52,8 +85,8 @@ no 4.6.8 VM image was built** on explicit user instruction ("Bitte erstmal
 kein VM image build" – stopped/deferred). The current VM image therefore
 remains the final 4.6.4 VM image build `4.6.4.20261224160745`. No 4.6.8 or
 4.6.9 VM entries exist in the product manifests or in
-`artifacts/SHA256SUMS`; 4.6.5, 4.6.6, 4.6.7 and 4.6.9 had/have neither VM
-nor RPi images. Binary images are **not
+`artifacts/SHA256SUMS`; 4.6.5, 4.6.6, 4.6.7, 4.6.9 and 4.6.10 (prep) have
+neither VM nor RPi images. Binary images are **not
 committed to git**. They live in:
 
 * `/var/lib/eblocker-vm/images/`: VM images (`qcow2`, `vdi`, `vmdk`) and
@@ -61,8 +94,8 @@ committed to git**. They live in:
   4.6.2 + retained 4.6.0; `sha256sum -c` 12/12 OK). The legacy 4.2.0 VM
   images are retained in the same directory but not listed in the product
   manifest; the superseded 4.5.2 VM images were removed after the 4.6.0
-  build. **4.6.5–4.6.9 have no VM images** (4.6.8 VM image deferred by the
-  user; 4.6.9 builds no new images).
+  build. **4.6.5–4.6.10 have no VM images** (4.6.8 VM image deferred by the
+  user; 4.6.9 and 4.6.10 prep build no new images).
 * `/var/lib/eblocker-vm/images/rpi/`: Raspberry Pi ARM64 images and
   `SHA256SUMS` (**7 lines**, 791 B: 4.6.8 + retained 4.6.4 + 4.6.3 + 4.6.2 +
   4.6.0 + 4.5.2 + legacy 4.2.0; `sha256sum -c` 7/7 OK; base Raspberry Pi OS
@@ -90,7 +123,7 @@ details in [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)):
 
 | File | Location | Size | SHA-256 |
 | --- | --- | --- | --- |
-| `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` | `/var/lib/eblocker-vm/images/` (+ chat context copy; latest VM image, no 4.6.8/4.6.9 VM image built) | 1,427,724,800 B (1.33 GiB) | `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa` |
+| `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` | `/var/lib/eblocker-vm/images/` (+ chat context copy; latest VM image, no 4.6.8/4.6.9/4.6.10 VM image built) | 1,427,724,800 B (1.33 GiB) | `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa` |
 | `eblocker-vm-4.6.4.20261224160745-amd64.vdi` | `/var/lib/eblocker-vm/images/` | 3,405,812,224 B (3.17 GiB) | `d92069b64280f1693f8942557b7defe74163ec4febade622561b2dc2784efc00` |
 | `eblocker-vm-4.6.4.20261224160745-amd64.vmdk` | `/var/lib/eblocker-vm/images/` | 1,391,690,240 B (1.30 GiB) | `ec8e9087167c549edba864ca5a07c6ffb0d6c7685e3a31d5b0adfa26dc2e54d1` |
 | `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` | `/var/lib/eblocker-vm/images/rpi/` (+ chat context copy) | 1,070,427,660 B (1,020.8 MiB; raw 7,054,819,328 B / 6,728.0 MiB) | `2920f1a6c1965dd543aa23f4917a21be8a992b32767fcc4d4c79f74bf5463090` |
@@ -235,11 +268,12 @@ VM qcow2 + 4.6.8 RPi files are also in the context folder):
 | `eblocker-rpi-4.5.2.20261223155000-arm64.img.xz` | 1,056,824,680 B | `0b2db212c26fc2a3cfee78670e23fce4cdf06b2a924d40751c200ec1b81ed982` |
 | `eblocker-rpi-4.2.0.20261221103325-arm64.img.xz` | 1,047,816,224 B | `bc76e37136e9e461ecf025411dc476539e18e9aba4d24a3f7eac6e855e027d67` |
 
-(Retention: VM 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + legacy 4.2.0, **no 4.6.8 or
-4.6.9 VM image**, latest VM image remains 4.6.4; RPi 4.6.8 + 4.6.4 + 4.6.3 +
-4.6.2 + 4.6.0 + 4.5.2 + 4.2.0, latest RPi image remains 4.6.8, no 4.6.9
-image; 4.6.5, 4.6.6 and 4.6.7 had no own images. `images/SHA256SUMS` has 12
-lines, 12/12 OK; `rpi/SHA256SUMS` has 7 lines, 7/7 OK.)
+(Retention: VM 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + legacy 4.2.0, **no 4.6.8,
+4.6.9 or 4.6.10 VM image**, latest VM image remains 4.6.4; RPi 4.6.8 + 4.6.4
++ 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0, latest RPi image remains 4.6.8, no
+4.6.9 or 4.6.10 image; 4.6.5, 4.6.6 and 4.6.7 had no own images.
+`images/SHA256SUMS` has 12 lines, 12/12 OK; `rpi/SHA256SUMS` has 7 lines,
+7/7 OK.)
 
 Rebuild a RPi image with `tools/rpi/build-rpi-image.sh` using
 `EBLOCKER_EXPECTED_VERSION=4.6.8.20261225021754` and the canonical
@@ -249,6 +283,22 @@ remains deferred by the user; when resumed, use
 `tools/vm/build-vm-image.sh` with `EBLOCKER_EXPECTED_VERSION=4.6.8.<timestamp>`,
 `TMPDIR=/var/lib/eblocker-vm/tmp`, preserve the retained `images/SHA256SUMS`
 lines and append the new VM lines (see [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)).
+
+## Preparation state and follow-ups (4.6.10)
+
+Local release preparation on `release/4.6.10` (base `origin/main`
+`4335b3b1`, PR #56 hardening + OpenSSH 10.7p2, CoreDNS `0.9-12`, no new
+images, no package/image/APT/release build; prep checks and logs:
+`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`). Open follow-ups (not
+4.6.10 blockers): Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/
+polkit fixes; RPi kernel 6.12.25 separately; long-term `script_wrapper`
+helper split; CI timing flake `tests/ci/test-squid-boot-race.sh` (PR #56
+Attempt 1, rerun green, not weakened); H4 explicit forward proxy 3128
+pre-existing intercept behavior; previously documented F2/F3 backup-import
+follow-ups, RPi `dist-upgrade`, external IPv6/Windows tests, QUIC limits and
+trademark/legal review remain open. Evidence for hardening/OpenSSH:
+`/var/lib/eblocker-vm/evidence/security-hardening-4610/`; security audit:
+`/var/lib/eblocker-vm/evidence/security-check-2026-12/`.
 
 ## Post-release state and follow-ups (4.6.9)
 

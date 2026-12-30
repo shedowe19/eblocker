@@ -3,8 +3,8 @@
 ## Supported versions
 
 The current release line in this repository is **4.6.x** (POM version
-`4.6.9`; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
-modernized Vue 3/Jetty 12 codebase).
+`4.6.10` in the local release preparation; JDK 21 build toolchain, Java 17
+runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12 codebase).
 
 | Version | Supported |
 | --- | --- |
@@ -59,6 +59,45 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
+* **4.6.10 security hardening (PR #56):** ICAP binds loopback-only
+  `127.0.0.1:1344` by default (`icapBindAddress`, configurable; no external
+  ICAP clients; Squid/QUIC proxy/TLS forwarder local); systemd hardening for
+  `eblocker-coredns`, `certvalidator`, `squid` and `unbound`
+  (`NoNewPrivileges=true`, `ProtectSystem`/`ProtectHome`/`PrivateTmp`/
+  `ProtectKernel*`/restricted address families/minimal capabilities/
+  `ReadWritePaths`) and a documented NNP-neutral `icapserver` profile
+  (`NoNewPrivileges=false`, `ProtectSystem=strict`, `ProtectHome`,
+  `PrivateTmp`, `ProtectControlGroups`, minimal capabilities/`ReadWritePaths`)
+  because systemd 252 implicitly forces `PR_SET_NO_NEW_PRIVS` for stricter
+  directives and the setuid-root `script_wrapper` helpers would fail;
+  `squid_reconfigure` reloads via systemctl/pidfile instead of `pidof`/procfs;
+  Squid hides its version and denies the `Server` header, Unbound hides
+  identity/version; `/etc/sysctl.d/90-eblocker-hardening.conf` sets
+  `kernel.kptr_restrict=1`, `kernel.yama.ptrace_scope=1`,
+  `kernel.kexec_load_disabled=1`, `net.core.bpf_jit_harden=2` (with
+  `rp_filter` unchanged/documented). Guarded by JUnit
+  `SecurityHardeningPackagingTest` and `tests/ci/test-security-hardening.sh`;
+  VM106 dev retest **140/140 PASS** after H1–H3 fix `11a81e2d`.
+* **4.6.10 OpenSSH 10.7p2 backport:** Bookworm packages
+  `1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64 `.deb`, pinned Debian-sid
+  `openssh_10.7p2-1` sources); eBlocker installs only `openssh-client`/
+  `openssh-common` (no sshd/port 22). VM106 verification **41/41 PASS**,
+  rollback to 10.6p2 PASS. DNS over TCP/53 for clients (merged from
+  `feat/dns-tcp-53-4610`, commits `d471cc9f`/`636c7869`/`aa645d9a`) mirrors
+  every UDP/53 DNS firewall redirect to TCP/53 (IPv4+IPv6), so the DNS
+  firewall/filter now also covers TCP/53 instead of allowing a TCP bypass;
+  TC-bit/client retries work, `localzones` `/stats` only counts plugin
+  answers, and upstream TCP fallback stays separate. VM106 dev **74/74
+  PASS**, rollback 4.6.9 clean; limits: dynamic IPv6 host rules, `::1:53`
+  boundary, tun33/Tor/VPN views not live-tested (unit/golden/Go tests),
+  DoT/DoQ 853 blocked, Tor DNSPort 9053 UDP-only when DNS firewall is off.
+  `eblocker-coredns` is rebuilt as `0.9-12`
+  (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3). Out of scope/follow-ups:
+  Debian Bookworm OpenSSL (announced 2026-01-26), sudo/glibc/polkit fixes,
+  RPi kernel 6.12.25 separately, long-term `script_wrapper` helper split, and
+  H4 explicit forward proxy 3128 pre-existing intercept behavior. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/` and
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
 * committed Maven `settings.xml`/PAT removed and CI switched to
   `GITHUB_TOKEN`/`settings.xml.example` (old PAT must still be revoked);
 * reboot-gated password reset (`BootIdProvider` + token boot ID);
@@ -193,8 +232,10 @@ npm (UI), Debian packages/scripts, and ecosystem repositories.
   development/test, the signed local APT repository is documented in
   `docs/APT_SERVER.md` (localhost/QEMU only; use TLS/access control and a
   protected signing key in production).
-* Restrict the admin UI/API (ports 3000/3443) and ICAP (1344, localhost
-  bound by Squid usage) to trusted networks; set an admin password.
+* Restrict the admin UI/API (ports 3000/3443) to trusted networks; set an
+  admin password. ICAP listens on `127.0.0.1:1344` by default (4.6.10) and
+  should not be exposed externally (`icapBindAddress` is intended for local
+  configuration only).
 * Use a unique admin password and PINs; protect physical/USB access to the
   appliance (USB restore and reset triggers require physical presence).
 * On a development machine, bind Redis to `127.0.0.1` (the Docker example

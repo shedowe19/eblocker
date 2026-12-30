@@ -6,7 +6,39 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.9 final release (current; no new RPi image built):** project version
+**4.6.10 preparation (local; no new RPi image built):** project version is
+`4.6.10`; the build script defaults are `eblocker-coredns 0.9-12` (CoreDNS
+1.15.0 / Go 1.27.5 / go-redis 9.6.3; hardened unit/Unbound drop-in from
+0.9-11, clean rebuild 0.9-12), `eblocker-squid`/`eblocker-squid-common
+7.8-1+eblocker4`, `eblocker-network-tools 2.4.5`, 29 bookworm backports
+with OpenSSH default `1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64
+packages, pinned Debian-sid `openssh_10.7p2-1`) and lists
+`3.1.0~daily+…`. PR #56 security hardening (ICAP loopback
+`icapBindAddress=127.0.0.1`, systemd profiles incl. NNP-neutral
+`icapserver`/`script_wrapper` exception, `squid_reconfigure` systemd
+reload, Squid/Unbound version hiding, sysctl hardening; H1–H3 fix round
+`11a81e2d`, VM106 retest 140/140), OpenSSH 10.7p2 (VM106 41/41, only
+client/common, no sshd/port 22, rollback 10.6p2 PASS) and DNS over TCP/53
+for clients (`feat/dns-tcp-53-4610`, commits `d471cc9f`/`636c7869`/`aa645d9a`;
+VM106 dev 74/74 PASS, rollback 4.6.9 clean; limits dynamic IPv6 host rules,
+`::1:53`, tun33/Tor/VPN views not live-tested) are included; prep checks UI
+608/608 in 48 files, Maven 3028 icapserver (7 skipped) + 86
+certificate-validator, Go 110 PASS/build/race/vet, CI/APT/updater/shell/YAML/
+link checks. **User decision continued: no new 4.6.10 RPi/VM images are
+built.** Latest built RPi image remains
+`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (SHA-256 `2920f1a6…`),
+latest VM image remains `4.6.4.20261224160745` (qcow2 `dcb7f348…`); Pi is
+off/not on site (no Pi verification). `rpi/SHA256SUMS` 7/7,
+`images/SHA256SUMS` 12/12, `artifacts/SHA256SUMS` 4 lines and context
+`SHA256SUMS` 4/4 are unchanged; no 4.6.10 image entries. Out of scope:
+Debian Bookworm fixes (OpenSSL 2026-01-26, sudo/glibc/polkit), RPi kernel
+6.12.25 separately, long-term `script_wrapper` helper split, CI timing
+flake `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun green,
+not weakened), H4 explicit forward proxy 3128 pre-existing intercept
+behavior. Evidence: `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/security-hardening-4610/`.
+
+**4.6.9 final release (historical; no new RPi image built):** project version
 is `4.6.9`; the build script defaults to `eblocker-coredns 0.9-10`
 (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3),
 `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`,
@@ -681,9 +713,10 @@ The build needs nine eBlocker packages, split by architecture:
 * `eblocker-squid-common` (`7.8-1+eblocker4` by default)
 
 The four application packages must share one coherent build-qualified version
-(`4.6.9.<14-digit timestamp>` for new builds; the current latest published
-RPi image remains `4.6.8.20261225021754`; no 4.6.9 image was built by the
-4.6.9 release (user decision; packages only) and no 4.6.5, 4.6.6 or 4.6.7
+(`4.6.10.<14-digit timestamp>` for new builds; the current latest published
+RPi image remains `4.6.8.20261225021754`; no 4.6.9 or 4.6.10 image was built
+(the 4.6.9 release used packages only and 4.6.10 preparation builds no
+images, user decision) and no 4.6.5, 4.6.6 or 4.6.7
 RPi image was built;
 retained previous product images are `4.6.4.20261224160745`,
 `4.6.3.20261224050112`, `4.6.2.20261223222240`, `4.6.0.20261223171545`,
@@ -695,16 +728,17 @@ builds included `4.5.1.20261223032248`, `4.5.0.20261222192856`,
 was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the script
 selects the newest coherent set and fails if the four versions differ; set
 `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the latest
-published image build `4.6.8.20261225021754`; a future 4.6.9 image build
-would use `4.6.9.<timestamp>`, the 4.6.7 package release baseline is
-`4.6.7.20261225003923`, and no 4.6.5/4.6.6/4.6.7/4.6.9 image is built).
+published image build `4.6.8.20261225021754`; a future 4.6.10 image build
+would use `4.6.10.<timestamp>`, the 4.6.9/4.6.7 package release baselines are
+`4.6.9.20261230072516`/`4.6.7.20261225003923`, and no
+4.6.5/4.6.6/4.6.7/4.6.9/4.6.10 image is built).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
 `/var/lib/eblocker-vm/rpi-build/debs`):
 
 | Package | Default expected version |
 | --- | --- |
-| `eblocker-coredns` | `0.9-10` |
+| `eblocker-coredns` | `0.9-12` |
 | `eblocker-network-tools` | `2.4.5` |
 | `eblocker-squid` | `7.8-1+eblocker4` |
 
@@ -722,7 +756,7 @@ and `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION`.
 | `unbound`, `unbound-anchor`, `libunbound8` | `1.26.3-0+deb12u0.eblocker1` | `arm64` |
 | `tor` | `0.4.9.18-1+deb12u0.eblocker1` | `arm64` |
 | `tor-geoipdb` | `0.4.9.18-1+deb12u0.eblocker1` | `all` |
-| `openssh-client`, `openssh-common`, `openssh-server`, `openssh-sftp-server` | `1:10.6p2-1+deb12u0.eblocker1` | `arm64` (root-SSH mode only) |
+| `openssh-client`, `openssh-common`, `openssh-server`, `openssh-sftp-server` | `1:10.7p2-1+deb12u0.eblocker1` | `arm64` (root-SSH mode only) |
 
 They can be overridden with `EBLOCKER_EXPECTED_UNBOUND_VERSION`,
 `EBLOCKER_EXPECTED_TOR_VERSION` and `EBLOCKER_EXPECTED_OPENSSH_VERSION`. All
@@ -731,7 +765,7 @@ and installed with exact version pins (OpenSSH only when
 `EBLOCKER_RPI_ROOT_PASSWORD` enables root-SSH mode); their versions and
 architectures are verified before and after finalization.
 
-`eblocker-coredns` 0.9-10 declares runtime dependencies on `unbound`,
+`eblocker-coredns` 0.9-12 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. With the backport local repository,
 the exact backport packages above are installed even with
 `--no-install-recommends`; `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
@@ -780,9 +814,9 @@ Examples (run from the repository root):
 sudo tools/rpi/build-rpi-image.sh --check
 
 # Real build once all arm64 packages and the multiarch APT index are available
-# No new 4.6.9 RPi image is built; for a future image use the real build version:
-sudo EBLOCKER_EXPECTED_VERSION=4.6.9.20261230000000 \
-  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.9/rpi-image-final/rpi \
+# No new 4.6.10 RPi image is built; for a future image use the real build version:
+sudo EBLOCKER_EXPECTED_VERSION=4.6.10.20261230000000 \
+  EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.10/rpi-image-final/rpi \
   tools/rpi/build-rpi-image.sh
 
 # Optional intermediate test before the final APT index is published
@@ -820,13 +854,13 @@ reference.
 | `EBLOCKER_RPI_BACKPORTS_DEB_DIR` | `$ARM64_DEB_DIR:$ALL_DEB_DIRS` | Backport `.deb` directory or colon-separated list (Unbound, Tor, OpenSSH) |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
-| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-10` | Expected arm64 CoreDNS version |
+| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-12` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker4` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker4` | Expected `eblocker-squid-common` version |
 | `EBLOCKER_EXPECTED_UNBOUND_VERSION` | `1.26.3-0+deb12u0.eblocker1` | Expected Unbound backport version |
 | `EBLOCKER_EXPECTED_TOR_VERSION` | `0.4.9.18-1+deb12u0.eblocker1` | Expected Tor backport version |
-| `EBLOCKER_EXPECTED_OPENSSH_VERSION` | `1:10.6p2-1+deb12u0.eblocker1` | Expected OpenSSH backport version (root-SSH mode) |
+| `EBLOCKER_EXPECTED_OPENSSH_VERSION` | `1:10.7p2-1+deb12u0.eblocker1` | Expected OpenSSH backport version (root-SSH mode) |
 | `EBLOCKER_FINAL_APT_URL` | `https://10.0.17.138/eblocker` | Final eBlocker APT URL written to the image |
 | `EBLOCKER_APT_LAN_CA` | auto: `<script dir>/eblocker-apt-lan-ca.crt` or `<script dir>/../vm/eblocker-apt-lan-ca.crt` (`tools/vm/eblocker-apt-lan-ca.crt` in the repo) | Local APT LAN CA certificate trusted inside the image |
 | `EBLOCKER_APT_KEYRING` | empty | Optional local public keyring instead of downloading `<EBLOCKER_FINAL_APT_URL>/eblocker-apt.gpg` |
@@ -1105,6 +1139,12 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
+* **4.6.10 prep (no image, no Pi verification):** local preparation only;
+  version `4.6.10`, CoreDNS `0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1`,
+  PR #56 hardening/OpenSSH 10.7p2; no new 4.6.10 RPi/VM images, no Pi
+  verification, latest RPi image remains `4.6.8.20261225021754`, latest VM
+  image remains 4.6.4. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
 * **4.6.9 (no image, no Pi verification):** the final 4.6.9 release
   packages (`4.6.9.20261230072516`, CoreDNS `0.9-10`, lists
   `3.1.0~daily+20261230072917`) were verified live on VM106 **245/245 PASS**

@@ -48,7 +48,7 @@ packages, build/bootstrap tooling) lives in the
 | Module | Purpose |
 | --- | --- |
 | [`eblocker-parent`](eblocker-parent/pom.xml) | Parent POM and dependency/plugin management (JDK 21 build toolchain, Java 17 bytecode target, jdeb 1.15, repositories). |
-| [`eblocker-icapserver`](eblocker-icapserver/pom.xml) | Main backend: HTTP(S) UI/API on ports 3000/3443, ICAP server on 1344, domain-blocking service on 7777, network integration, Redis persistence, registration/updates/backup. See [`eblocker-icapserver/readme.md`](eblocker-icapserver/readme.md). |
+| [`eblocker-icapserver`](eblocker-icapserver/pom.xml) | Main backend: HTTP(S) UI/API on ports 3000/3443, ICAP server on loopback `127.0.0.1:1344` (`icapBindAddress`, default `127.0.0.1`), domain-blocking service on 7777, network integration, Redis persistence, registration/updates/backup. See [`eblocker-icapserver/readme.md`](eblocker-icapserver/readme.md). |
 | [`eblocker-certificate-validator`](eblocker-certificate-validator/pom.xml) | External Squid TLS certificate validator (port 7443) with certificate pinning, OCSP and CRL caches. |
 | [`eblocker-baseconfig`](eblocker-baseconfig/pom.xml) | Debian base configuration package: eBlocker Tor instance, DHCP hooks, Squid error pages, sysctl/network helpers. |
 | [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). The Controlbar Tracker/Ads menus expand each domain to show blocked request URLs (accessible buttons, keyboard, dark/light; PR #48, UI-only), rendered readable/decoded/structured with nested `ddforward` values up to two levels, truncation over 120 characters with full masked title, and masking of sensitive parameter names, JWT-like/long hex/Base64 tokens, path tokens, credentials and fragments as `••••` before rendering (raw tokens never reach DOM/title/aria; PR #49, no new i18n keys). PR #54 adds the DNS firewall tab “Lokale DNS-Zonen” / “Local DNS zones” (`#!/dns/localzones`) with per-zone forwarding rules, validation, six warnings, diagnostics, inline 13-type test and confirmed DHCP-router suggestion (UI 608 tests in 48 files). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
@@ -61,7 +61,54 @@ and let responses without `Content-Type` bypass the download gate on the
 Squid RESPMOD fallback path. `download_response any-of` and the dynamic
 `STANDARD`/`STRICT` gate remain unchanged (`OFF` stays HTML-only).
 
-4.6.9 adds **local DNS zones with per-zone forwarding** (PR #54):
+4.6.10 preparation adds **security hardening, OpenSSH 10.7p2 and DNS over TCP/53** (PR #56,
+merge `4335b3b1`, commits `0098e03d`, `11a81e2d`, `0c0fd626`): ICAP binds
+`127.0.0.1:1344` by default via `icapBindAddress` (configurable; Squid, QUIC
+proxy and TLS forwarder are local consumers); systemd hardening for
+`eblocker-coredns`, `certvalidator`, `squid` (Baseconfig drop-in) and
+`unbound` (drop-in in the eblocker-coredns package) with
+`NoNewPrivileges=true`, `ProtectSystem`/`ProtectHome`/`PrivateTmp`/
+`ProtectKernel*`/restricted address families/minimal capabilities/
+`ReadWritePaths`, and an NNP-neutral profile for `icapserver`
+(`NoNewPrivileges=false`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`,
+`ProtectControlGroups`, capabilities/`ReadWritePaths`) because systemd 252
+implicitly sets `PR_SET_NO_NEW_PRIVS` and the setuid-root `script_wrapper`
+helpers would fail; `squid_reconfigure` uses
+`systemctl is-active/reload` plus `/run/squid.pid`/service fallback instead
+of `pidof`/procfs; Squid enables `httpd_suppress_version_string on` and
+`reply_header_access Server deny all` (`via off` remains), Unbound enables
+`hide-identity`/`hide-version`; `/etc/sysctl.d/90-eblocker-hardening.conf`
+sets `kernel.kptr_restrict=1`, `kernel.yama.ptrace_scope=1`,
+`kernel.kexec_load_disabled=1`, `net.core.bpf_jit_harden=2` while
+`rp_filter` stays 0 (documented). The OpenSSH Bookworm backport is updated to
+10.7p2 (`1:10.7p2-1+deb12u0.eblocker1`, 14 amd64/arm64 packages, pinned
+Debian-sid sources), CoreDNS is rebuilt as `0.9-12` (hardened unit/Unbound
+drop-in from 0.9-11, clean rebuild 0.9-12; localzones retained), and
+`eblocker-lists` depends on `eblocker-icapserver:4.6.10`. Verification: first
+hardening dev build failed VM106 H1/H2/H3, fixed by `11a81e2d`, retest
+**140/140**; OpenSSH 10.7p2 **41/41** (only client/common, no sshd/port 22;
+rollback 10.6p2 PASS); DNS over TCP/53 merged from `feat/dns-tcp-53-4610`
+(commits `d471cc9f`, `636c7869`, `aa645d9a`): firewall NAT mirrors UDP/53
+to TCP/53 IPv4+IPv6, direct client TCP/53 and TC-bit retries work again,
+filter/domainfilter/localzones/cache run over TCP, upstream TCP fallback is
+separate and `/stats` covers only localzones-plugin answers; VM106 dev
+**74/74 PASS**, rollback 4.6.9 clean (limits: dynamic IPv6 host rules,
+`::1:53` boundary, `tun33`/Tor/VPN views covered by unit/golden/Go tests
+but not live-tested); VM106/container evidence under
+`/var/lib/eblocker-vm/evidence/security-hardening-4610/`; prep tests/report
+under `/var/lib/eblocker-vm/evidence/4.6.10/prep/`. **No new 4.6.10 VM/RPi
+images** (latest VM image 4.6.4, latest RPi image 4.6.8; Pi off/not on
+site). Debian Bookworm OpenSSL/sudo/glibc/polkit fixes, RPi kernel 6.12.25,
+a long-term `script_wrapper` helper split, the known CI timing flake
+`tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun green, test not
+weakened) and H4 explicit forward proxy 3128 (pre-existing intercept
+behavior) remain separate follow-ups. See
+[CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md),
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RUNBOOK.md](docs/RUNBOOK.md),
+[docs/VM_IMAGE.md](docs/VM_IMAGE.md) and
+[docs/RASPBERRY_PI_IMAGE.md](docs/RASPBERRY_PI_IMAGE.md).
+
+4.6.9 added **local DNS zones with per-zone forwarding** (PR #54):
 `DnsServerConfig.localDnsZones` (empty by default, old configs/backups
 compatible), internal-target validation with `LOCAL_ZONE_*` codes, the
 CoreDNS **0.9-10** `localzones` plugin (longest zone, hosts precedence,
@@ -106,7 +153,7 @@ under `/var/lib/eblocker-vm/evidence/4.6.9/` and
 * [docs/APT_SERVER.md](docs/APT_SERVER.md) — self-hosted signed APT repository (port 18090, gpgv, container), jdeb build-qualified package versions, client configuration and APT upgrade verification.
 * [docs/VM_UPNP_VERIFICATION.md](docs/VM_UPNP_VERIFICATION.md) / [docs/VM_UPNP_FIXES.md](docs/VM_UPNP_FIXES.md) — router UPnP/real LAN-client lab verification and fixed delete-failure/listener-race defects.
 * [docs/VM_BROWSER_VERIFICATION.md](docs/VM_BROWSER_VERIFICATION.md) / [docs/VM_BROWSER_FIXES.md](docs/VM_BROWSER_FIXES.md) / [docs/VM_UI_F6_FIXES.md](docs/VM_UI_F6_FIXES.md) — visual browser, iframe/Pause and first-run wizard verification and fixes, plus UI-F6 mobile polish, local-license UI and backup-dialog alignment.
-* [eblocker-ui/e2e/README.md](eblocker-ui/e2e/README.md) — Playwright smoke/E2E suite for all five SPAs (22 tests in the 4.6.9 suite; `playwright-core`, no browser download).
+* [eblocker-ui/e2e/README.md](eblocker-ui/e2e/README.md) — Playwright smoke/E2E suite for all five SPAs (22 tests in the 4.6.9 suite, retained for 4.6.10; `playwright-core`, no browser download).
 * [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md) — completed UI migration record (all five SPAs on Vue 3/Vite/TypeScript; AngularJS/Gulp/Karma removed).
 * [docs/adr/](docs/adr/) — architecture decision records.
 * [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md).
@@ -198,13 +245,16 @@ Run commands from the repository root unless stated otherwise.
 
 Packaging uses jdeb 1.15 in the target state and produces `.deb` files in
 the module `target` directories (see each `pom.xml`). Current verified test
-counts on this branch (4.6.9 final, see
-`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
-`.../vm106-final/REPORT.md`): **3016 icapserver backend tests** (0 failures/
+counts on this branch (4.6.10 integration, see
+`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`; 4.6.9 final
+historical `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+`.../vm106-final/REPORT.md`): **3028 icapserver backend tests** (0 failures/
 errors, 7 skipped), **86 certificate-validator tests**, **608 UI Vitest
 tests in 48 files**, **22 Playwright smoke/E2E tests** (22 pass/0 fail/0
-skip on VM106), Go **109/109**; npm reports 3 moderate dev-chain advisories
-(`npm audit --omit=dev`: 0). CI
+skip on VM106 for 4.6.9), Go **110 PASS** (CoreDNS 5 packages incl. new TCP
+filtered-view and Unbound hiding tests; TLS-forwarder, QUIC proxy incl.
+race/vet; 4.6.9 final: 109/109);
+npm reports 3 moderate dev-chain advisories (`npm audit --omit=dev`: 0). CI
 (`.github/workflows/verify.yml`) runs `./mvnw -B -ntp verify` on JDK 21 and
 Node 24 with `settings.xml.example` and workflow-token authentication;
 release/security workflows (CodeQL, dependency review, OSV scanner,

@@ -72,8 +72,10 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
             LOG.warn("IPv6 link-local address not (yet) available. Unable to set up NAT table.");
             return natTable;
         }
-        // always answer dns queries directed at eblocker
-        preRouting.rule(new Rule(standardInput).dns().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort));
+        // always answer dns queries directed at eblocker (UDP and TCP)
+        preRouting
+                .rule(new Rule(standardInput).dns().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort))
+                .rule(new Rule(standardInput).dnsTcp().destinationIp(ownIpAddress).redirectTo(ownIpAddress, localDnsPort));
 
         // Redirect port 80 & 443 to icapserver backend for user friendly URLs if not running in server mode
         if (serverEnvironment) {
@@ -108,9 +110,14 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
             // IP-based rules remain as fallback for interfaces without a usable Ethernet MAC (mobile/VPN).
             ipAddressFilter.getEnabledDevicesMacs()
                     .forEach(mac -> preRouting.rule(new Rule(standardInput).macSource(mac).dns().redirectTo(localDnsPort)));
+            ipAddressFilter.getEnabledDevicesMacs()
+                    .forEach(mac -> preRouting.rule(new Rule(standardInput).macSource(mac).dnsTcp().redirectTo(localDnsPort)));
             ipAddressFilter.getEnabledDevicesIps().stream()
                     .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
                     .forEach(ip -> preRouting.rule(autoInputForSource(ip).dns().redirectTo(localDnsPort)));
+            ipAddressFilter.getEnabledDevicesIps().stream()
+                    .filter(ip -> !isMobileClient(ip) || mobileVpnServerActive())
+                    .forEach(ip -> preRouting.rule(autoInputForSource(ip).dnsTcp().redirectTo(localDnsPort)));
         }
 
         List<String> sslEnabledDevices = sslEnabled
@@ -191,6 +198,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         ipAddressFilter.getTorDevicesMacs()
                 .forEach(mac -> {
                     if (!dnsEnabled) {
+                        // Tor's DNSPort is UDP-only; TCP/53 from Tor clients continues to use the Tor TransPort redirect below.
                         preRouting.rule(new Rule(standardInput).macSource(mac).dns().redirectTo(selectTargetIp(), torDnsPort));
                     }
                     preRouting.rule(new Rule(standardInput).macSource(mac).tcp().redirectTo(selectTargetIp(), torPort));
@@ -198,6 +206,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         ipAddressFilter.getTorDevicesIps()
                 .forEach(ip -> {
                     if (!dnsEnabled) {
+                        // Tor's DNSPort is UDP-only; TCP/53 from Tor clients continues to use the Tor TransPort redirect below.
                         preRouting.rule(autoInputForSource(ip).dns().redirectTo(selectTargetIp(ip), torDnsPort));
                     }
                     preRouting.rule(autoInputForSource(ip).tcp().redirectTo(selectTargetIp(ip), torPort));

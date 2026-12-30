@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.9` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.10` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -84,7 +84,8 @@ certificate validator properties unless noted.
 | 3132 | TCP HTTPS MAC-bump intercept | Squid | `https_port 3132 ssl-bump intercept ... name=macssl` (`proxyHTTPSMacPort=3132`) for IPv6 MAC-redirected SSL-enabled LAN devices; IPv6 clients fall through to the default `ssl_bump bump` and are filtered (Squid ACL `ipv4clients src ipv4`, not legacy `0.0.0.0/0` which Squid treats as all including IPv6); only direct IPv4 connections on 3132 are spliced via `macsslport ipv4clients`. **[verified by unit/static-config test `SquidStaticConfigTest.macSslPortSplicesOnlyIpv4Clients`]** |
 | 8080 | TCP | Squid (exclusive mode config fragments) | `squid.ssl.exclusive` / `squid.no_ssl.exclusive` use `http_port 8080`; mode selection by `SquidConfigController`. **[verified config fragments; runtime selection to verify]** |
 | 7443 | TCP | `eblocker-certificate-validator` | Squid `sslcrtvalidator_program ttl=600 nc -q0 127.0.0.1 7443`; validator `server.port=7443`. **[verified]** |
-| 5300 | TCP/UDP DNS | CoreDNS (`eblocker-coredns` package) | `dns.server.port=5300`; firewall redirects DNS traffic to local port; dyndns CoreDNS plugin listens on 5300; backend publishes config/update commands via Redis channel `dns_config`. **[verified in config/code; CoreDNS internals in separate repo to verify]** |
+| 53 | TCP/UDP DNS redirect | eBlocker DNS firewall (`iptables`/`nf_tables` NAT) | No listener on port 53: client DNS queries to the eBlocker IP and, when the DNS firewall is enabled, DNS queries from enabled LAN/mobile clients to external servers are DNATed/REDIRECTed to CoreDNS on 5300 for **both UDP and TCP** (IPv4 `TableGeneratorIp4`, IPv6 `TableGeneratorIp6`, `Rule.dns()`/`Rule.dnsTcp()`). Loopback OUTPUT `127.0.0.1:53 → 127.0.0.1:5300` exists for UDP and TCP as well. DoT/DoQ on port 853 stays rejected for clients. **[verified by JUnit firewall rule tests and VM106 live evidence]** |
+| 5300 | TCP/UDP DNS | CoreDNS (`eblocker-coredns` package) | `dns.server.port=5300`; firewall redirects client DNS traffic over UDP and TCP (port 53) to this local port; CoreDNS listens on UDP and TCP; dyndns CoreDNS plugin listens on 5300; backend publishes config/update commands via Redis channel `dns_config`. **[verified in config/code, Go tests and VM106 live evidence]** |
 | 6379 | TCP | Redis (`redis-server`) | `jedis.port=6379`; persistence and pub/sub backbone. **[verified]** |
 | 7777 | TCP + UDP | `eblocker-icapserver` (`DomainBlockingNetworkService`) | Line-based source ACL/domain check protocol in `RequestHandler`; Squid external ACL helper calls TCP 7777; service binds TCP and UDP on `127.0.0.1:7777`. CoreDNS call path is not in this repo. **[verified service; CoreDNS usage to verify]** |
 | 3001, 3002 | TCP HTTP | `eblocker-icapserver` (`SslTestListeners`) | Test endpoints for current/renewal eBlocker CA certificate, spliced by Squid (`SSL_test_ports`). **[verified]** |
@@ -154,6 +155,76 @@ transparent proxy and is only documented). Its postinst applies the sysctl
 file (`sysctl -p`), reloads systemd and restarts an active Squid. Squid hides
 its version via `httpd_suppress_version_string on`; Unbound hides identity
 and version via `hide-identity: yes` / `hide-version: yes`.
+
+#### Security hardening verification and OpenSSH 10.7p2 (4.6.10, PR #56)
+
+* **ICAP loopback (H1-related):** `icapBindAddress` (default `127.0.0.1`,
+  configurable) is injected into `EblockerIcapServer`; blank/null falls back
+  to `127.0.0.1`. There are no external ICAP clients: Squid, the QUIC proxy
+  and the TLS forwarder consume ICAP locally. On VM106 the listener is only
+  `[::ffff:127.0.0.1]:1344`, external connects are refused, and the firewall
+  has no port-1344 allow rule (no firewall change was needed).
+* **Systemd profiles:** the table above is implemented in
+  `eblocker-coredns.service`, `certvalidator.service`,
+  `icapserver.service`, the Squid source unit/baseconfig drop-in and the
+  Unbound drop-in. `icapserver.service` intentionally keeps
+  `NoNewPrivileges=false` and omits the nine NNP-enforcing directives
+  (`ProtectKernelTunables`, `ProtectKernelModules`, `ProtectClock`,
+  `ProtectHostname`, `RestrictAddressFamilies`, `RestrictNamespaces`,
+  `RestrictRealtime`, `RestrictSUIDSGID`, `LockPersonality`) because
+  systemd 252 implicitly sets `PR_SET_NO_NEW_PRIVS` for them and the
+  setuid-root `script_wrapper` helpers would fail. Compatibility changes in
+  `enable_ip6` (systemctl restart of `systemd-sysctl.service` with fallback),
+  `ipset-check-support` (best-effort `modprobe`, temporary ipset creation)
+  and `updates-recovery-start` (transient `systemd-run` unit for
+  `dpkg --configure -a`) keep helpers working inside the sandbox.
+* **Squid reload (H2-related):** `squid_reconfigure` no longer uses
+  `pidof`/procfs. It checks `systemctl is-active --quiet squid.service` and
+  calls `systemctl reload squid.service`; a `/run/squid.pid` + `service squid
+  reload` fallback and `service squid start` cover non-systemd/running states.
+  Mode switches (download gate STANDARD↔OFF) reload without restarting Squid.
+* **Version hiding (H3-related):** Squid sets
+  `httpd_suppress_version_string on` and `reply_header_access Server deny
+  all` (with `via off` and the existing cache-header denials); Unbound sets
+  `hide-identity: yes` and `hide-version: yes`. Live 403 and normal-proxy
+  response audits contain no `Server`, `Via` or `squid/7.8` string; CHAOS
+  `version.bind`/`id.server` are REFUSED/empty.
+* **sysctl:** `/etc/sysctl.d/90-eblocker-hardening.conf` is shipped by
+  `eblocker-baseconfig` and applied by `postinst`; `rp_filter` remains 0
+  (documented for asymmetric transparent-proxy routing). Live VM106 values:
+  `1,1,1,2,0`.
+* **Verification and fix round:** the first hardening dev build failed on
+  VM106 in H1 (`icapserver` did not start), H2 (Squid reload) and H3
+  (Server header). Commit `11a81e2d` fixed all three; the Build2 retest
+  passed **140/140 checks** (H1 7/7, H2 4/4, H3 5/5 + header audit 2/2,
+  ICAP bind 4/4, units 10/10, sysctl 2/2, consumers 26/26 + 5/5 + 18/18 +
+  6/6, DNS/local-zones/UI/DoT regression PASS, rollback to 4.6.9 PASS).
+  JUnit `SecurityHardeningPackagingTest` (9 tests) and
+  `tests/ci/test-security-hardening.sh` (9 checks, in `verify.yml`) guard
+  the configuration; `systemd-analyze verify`, `squid -k parse` and
+  `unbound-checkconf`/start/CHAOS tests passed in disposable Bookworm
+  containers. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/{REPORT-hardening.md,vm106-hardening-retest/REPORT.md}`.
+* **OpenSSH 10.7p2 Bookworm backport:** `workflows/backports` builds
+  1:10.7p2-1+deb12u0.eblocker1 from pinned Debian-sid `openssh_10.7p2-1`
+  sources (14 amd64/arm64 `.deb`: client/common/server/sftp-server/tests/ssh/
+  askpass-gnome). VM106 verification passed **41/41** (only
+  `openssh-client`/`openssh-common` installed; no sshd/port 22; `ssh -V` =
+  `OpenSSH_10.7p2 Debian-1+deb12u0.eblocker1, OpenSSL 3.0.22`; eBlocker
+  smoke 4/4; rollback to 10.6p2 13/13 + final 13/13 PASS). The VM image
+  purges OpenSSH; root-SSH RPi images use the updated backport. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/REPORT-openssh107.md`
+  and `.../vm106-openssh107/REPORT.md`.
+* **CoreDNS 0.9-12:** 0.9-11 added the hardened CoreDNS unit, Unbound
+  drop-in and DNSSEC version hiding; 0.9-12 is a clean rebuild for the
+  VM106 retest without code changes. The local DNS zone `localzones` plugin
+  from 0.9-10/4.6.9 remains present. No new 4.6.10 VM/RPi images are built
+  (latest VM 4.6.4, latest RPi 4.6.8); Pi is off/not on site. Follow-ups not
+  part of 4.6.10: Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/
+  polkit fixes, RPi kernel 6.12.25 separately, long-term `script_wrapper`
+  helper split, CI timing flake `tests/ci/test-squid-boot-race.sh` (PR #56
+  Attempt 1, rerun green, test not weakened), H4 explicit forward proxy 3128
+  pre-existing intercept behavior.
 
 ### Startup model (Guice + subsystems)
 
@@ -433,6 +504,60 @@ flowchart LR
   `subprojects/eblocker-coredns` and the local-zones chain below is verified
   by Go unit/integration tests and VM106 live evidence.
 
+#### Client DNS transport (UDP/TCP 53) and upstream TCP fallback (4.6.10)
+
+* **Client → eBlocker (LAN, port 53):** eBlocker does not run a DNS listener on
+  port 53. `TableGeneratorIp4` and `TableGeneratorIp6` install NAT
+  redirect rules for **UDP and TCP port 53**:
+  - DNS queries directed at the eBlocker IP are always answered (redirected to
+    `ownIpAddress:5300` / local port 5300), even when the DNS firewall is
+    disabled; on IPv4 loopback, OUTPUT traffic `127.0.0.1:53` is redirected for
+    UDP and TCP as well.
+  - When the DNS firewall (`dnsEnabled`) is on, all UDP/53 and TCP/53 from
+    enabled clients on `eth0` (and the mobile VPN interface) is redirected to
+    local CoreDNS `:5300` — including queries to external DNS servers
+    (IPv4 `DNAT --to-destination <eBlocker>:5300`, IPv6 `DNAT`/`REDIRECT
+    --to-ports 5300`; MAC-based IPv6 rules cover rotating privacy addresses).
+    Disabled devices are not intercepted for external DNS; direct queries to
+    the eBlocker IP are still answered.
+  - Tor devices with DNS firewall disabled keep UDP/53 on Tor's DNSPort
+    (`9053`, UDP-only); TCP/53 continues to use the Tor TransPort redirect.
+    DoT/DoQ on TCP/UDP port 853 is rejected for clients in INPUT/FORWARD;
+    eBlocker's own OUTPUT DNS upstream traffic is unaffected.
+* **CoreDNS `:5300` (UDP + TCP):** every `.:5300` server block listens on UDP
+  and TCP (default CoreDNS behaviour, no `bind` restriction); views,
+  `hosts`, `filterstats`, `domainfilter`, `template`, `localzones`, `cache`,
+  `resolverstats` and `forward` handle both client transports. A large answer
+  that CoreDNS cannot fit into the client's UDP EDNS payload size is returned
+  truncated with TC; the client's subsequent TCP/53 query reaches the same
+  CoreDNS chain instead of being refused.
+* **Upstream direction (eBlocker → resolver):** `localzones` forwards over the
+  client's transport (TCP client → TCP upstream) and retries over TCP when a
+  UDP upstream answer has TC set; the configured `forward` plugins use
+  CoreDNS's standard UDP-with-TCP-fallback behaviour. Client TCP/53 support and
+  upstream TCP fallback are separate directions: before 4.6.10 only the
+  upstream fallback existed, while direct client TCP/53 to the eBlocker was
+  refused because DNAT matched UDP only.
+* **Diagnostics scope:** `localzones` counters (`/stats`, Redis
+  `dns_localzone_stats:<zone>`) are incremented only inside the `localzones`
+  plugin, i.e. for queries that reach CoreDNS and match an active local zone.
+  Connections refused or dropped before CoreDNS (unreachable port, firewall
+  reject, TCP reset) are not counted as hits or errors.
+* **Limits and evidence (4.6.10):** IPv6 host rules are added dynamically by
+  eBlocker when host IPv6 addresses appear (VM106 dev ended at 31/31 UDP/TCP
+  mirrored rules after IPv6 tests; IPv4 remained 3/3); `::1:53` still has no
+  IPv6 loopback OUTPUT rule (existing UDP-only boundary; `::1:5300` works over
+  TCP and UDP); the mobile-VPN `tun33` path is covered by unit/golden tests
+  only because the VM106 Mobile-VPN server was inactive; Tor/VPN client views
+  over TCP/53 are covered by the Go integration test and were not separately
+  live-tested; DoT/DoQ port 853 blocking and Tor DNSPort 9053 (UDP-only when
+  the DNS firewall is disabled) are unchanged; live VM106 coverage used direct
+  eBlocker IP and generic `eth0` (IPv4 + IPv6 MAC/IP redirect). VM106 dev
+  build verification passed **74/74 checks** with clean rollback to 4.6.9
+  (0 TCP/53 rules, TCP/53 refused again, baseline exact). Evidence:
+  `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`,
+  `ACCEPTANCE_TESTS.md`, `CONTRACT_ADDENDUM.md` and `live/live_results.json`.
+
 #### Local DNS zones (4.6.9, PR #54)
 
 * **Configuration:** `DnsServerConfig.localDnsZones` is an optional list
@@ -460,7 +585,9 @@ flowchart LR
   and real subdomains (`dns.IsSubDomain`, no lookalike match). Exact `hosts`
   records keep precedence; blocklists, parental control and access rules run
   before local zones. All query/record types are forwarded over UDP/TCP and
-  IPv4/IPv6; truncated UDP answers retry over TCP (TC fallback). NXDOMAIN/
+  IPv4/IPv6; client queries may arrive over UDP or TCP port 53 (see client DNS
+  transport above; 4.6.10), TCP clients are forwarded upstream via TCP, and
+  truncated UDP answers retry over TCP (TC fallback). NXDOMAIN/
   NODATA are preserved. Timeouts/errors use bounded retries and end in
   SERVFAIL without fallthrough to the global forwarder (no leak), including
   after negative cache or timeout. The AD bit is cleared on every local
@@ -481,8 +608,10 @@ flowchart LR
   `/api/adminconsole/dns/config/local-zones`: `GET` (list), `PUT` (replace
   full list), `POST .../test` (direct target query, UDP with TCP fallback,
   2 s timeout, validated, no secrets), `GET .../stats` (per-zone Redis
-  counters `dns_localzone_stats:<zone>` with hits/errors/latency/last error,
-  no QName/client IP/device names; cleared on rule changes) and `GET
+  counters `dns_localzone_stats:<zone>` with hits/errors/latency/last error
+  for queries answered by the localzones plugin; no QName/client IP/device
+  names; cleared on rule changes; refused connections that never reach
+  CoreDNS are not counted) and `GET
   .../router` (DHCP router suggestion, re-read and re-validated per call).
   Wrong app context is rejected platform-consistently with HTTP 401
   `error.token.invalidContext` (existing admin routes behave identically).
@@ -948,7 +1077,16 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.9 final; VM106 final 245/245 PASS + 15/15 check): backend
+* Local runs (4.6.10 preparation): backend **3028 icapserver tests**
+  (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
+  Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/
+  vet (CoreDNS 5 packages incl. Unbound hiding test, TLS-forwarder, QUIC
+  proxy), including new `SecurityHardeningPackagingTest`,
+  `tests/ci/test-security-hardening.sh`, TCP/53 firewall JUnit/golden tests
+  and the Go TCP filtered-view integration test; VM106 dev evidence: hardening
+  retest **140/140** (after H1–H3 fix `11a81e2d`) and OpenSSH 10.7p2
+  **41/41**, rollback to 4.6.9/10.6p2 PASS. 4.6.9 final (historical;
+  VM106 final 245/245 PASS + 15/15 check): backend
   3016 icapserver tests (0 failures/errors, 7 skipped) + 86
   certificate-validator, UI 608 Vitest tests in 48 files,
   `npm audit` 0 findings,

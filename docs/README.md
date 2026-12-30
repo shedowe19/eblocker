@@ -16,7 +16,30 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the final 4.6.9
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.10
+  preparation entry** (2026-12-30, local `release/4.6.10` on base
+  `4335b3b1`/PR #56): security hardening (ICAP loopback
+  `icapBindAddress=127.0.0.1`, systemd profiles incl. NNP-neutral
+  `icapserver`/`script_wrapper` exception, `squid_reconfigure` systemctl
+  reload, Squid/Unbound version hiding, sysctl; first dev build failed
+  VM106 H1–H3 and was fixed by `11a81e2d`, retest 140/140), OpenSSH 10.7p2
+  backport (`1:10.7p2-1+deb12u0.eblocker1`, 14 amd64/arm64 packages, VM106
+  41/41, rollback 10.6p2 PASS), DNS over TCP/53 for clients merged from
+  `feat/dns-tcp-53-4610` (commits `d471cc9f`/`636c7869`/`aa645d9a`; UDP→TCP
+  NAT mirror IPv4+IPv6, TC-bit/client retry, filter over TCP, upstream TCP
+  fallback separate, `/stats` scope; VM106 dev **74/74 PASS**, rollback 4.6.9
+  clean; limits dynamic IPv6 host rules/`::1:53`/tun33/Tor/VPN views not
+  live-tested), CoreDNS `0.9-12` (hardened unit/Unbound
+  drop-in from 0.9-11, clean rebuild 0.9-12, localzones retained), no new
+  4.6.10 images (latest VM 4.6.4, RPi 4.6.8), history
+  4.6.9/4.6.8/…/4.6.1 retained, follow-ups (Debian OpenSSL/sudo/glibc/polkit,
+  RPi kernel 6.12.25, `script_wrapper` helper split, CI timing flake
+  `test-squid-boot-race.sh` PR #56 Attempt 1/rerun green, H4 explicit
+  forward proxy 3128 pre-existing intercept behavior), tests (UI 608/608 in
+  48 files, Maven 3028 icapserver (7 skipped) + 86 certificate-validator, Go
+  110 PASS/build/race/vet), 4 release-note highlights, no push/tag/release/APT/package/image build; prep
+  report `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`. The
+  historical final 4.6.9
   release entry (2026-12-30): release `v4.6.9` (annotated tag object
   `3b0a461b…` → merge `8faeb36a…`, main Verify `52702492857` success),
   GitHub Release ID `503581064` (42 assets, 248,211,496 B, notes 4,290 B,
@@ -117,20 +140,25 @@ depending on external repositories or concurrent work are marked
 ## Architecture and operations
 
 * [ARCHITECTURE.md](ARCHITECTURE.md) — repository modules, runtime
-  components/ports (Java 3000/3443, ICAP 1344, Squid 3128/3130,
-  cert-validator 7443, CoreDNS 5300, Redis 6379, blocking service 7777),
-  five request flows, local DNS zones (4.6.9: config/validation/plugin chain/
-  DNSSEC-AD/cache/Tor-VPN/API/UI), data stores, root scripts via
-  `script_wrapper`, external services/egress, verified-vs-to-verify summary.
+  components/ports (Java 3000/3443, ICAP loopback `127.0.0.1:1344`,
+  Squid 3128/3130, cert-validator 7443, CoreDNS 5300, Redis 6379, blocking
+  service 7777), five request flows, local DNS zones (4.6.9:
+  config/validation/plugin chain/DNSSEC-AD/cache/Tor-VPN/API/UI), 4.6.10
+  security hardening/OpenSSH 10.7p2 verification incl. H1–H3 fix round,
+  data stores, root scripts via `script_wrapper`, external services/egress,
+  verified-vs-to-verify summary.
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
   fallback, `setup.eblocker.org`, doctor/connection-test probes, OCSP/CRL,
-  stored data, backups, diagnostics bundle, code-verified vs inferred.
+  stored data, backups, diagnostics bundle, 4.6.10 security hardening
+  (ICAP loopback/package updates, no new egress), code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
   troubleshooting (including 4.6.9 local DNS zones diagnosis: `/stats`,
-  `/test`, `/router`, Corefile check and common error codes),
+  `/test`, `/router`, Corefile check and common error codes; 4.6.10
+  security hardening/OpenSSH diagnostics: ICAP loopback, systemd profiles,
+  Squid reload, sysctl, version hiding),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation
