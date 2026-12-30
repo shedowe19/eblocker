@@ -155,7 +155,8 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.9.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.10.<timestamp>` for the current preparation; the published
+  APT snapshot remains `4.6.9.<timestamp>`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -511,6 +512,40 @@ unless exported via backup/diagnostics.
   warnings, diagnostics and inline test results; layout supports dark mode,
   mobile and accessible keyboard/ARIA behavior. Evidence:
   `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
+### Security hardening and package updates (4.6.10) **[verified]**
+
+* **ICAP loopback:** `icapBindAddress` defaults to `127.0.0.1` and
+  `EblockerIcapServer` binds `127.0.0.1:1344` only; Squid, the QUIC proxy and
+  the TLS forwarder are local consumers. There is no external ICAP client
+  and no new network listener/egress; port 1344 is unreachable from `eth0`
+  (firewall rules unchanged, no port-1344 allow rule). `configuration.properties`
+  remains locally overridable, but changing the bind address is an explicit
+  operator action.
+* **Systemd/kernel hardening:** `NoNewPrivileges=true`/`Protect*` profiles
+  for `eblocker-coredns`, `certvalidator`, `squid` and `unbound`, an
+  NNP-neutral profile for `icapserver` (setuid `script_wrapper` helpers
+  remain root-capable inside its sandbox), and
+  `/etc/sysctl.d/90-eblocker-hardening.conf` (`kptr_restrict=1`,
+  `ptrace_scope=1`, `kexec_load_disabled=1`, `bpf_jit_harden=2`;
+  `rp_filter` remains 0). These change local process isolation/kernel
+  exposure only, not data destinations. `squid_reconfigure` uses systemd
+  reload/pidfile fallback instead of procfs matching.
+* **Version hiding:** Squid suppresses the version string and denies the
+  `Server` response header; Unbound hides identity/version. No new outbound
+  requests are introduced.
+* **Package updates:** OpenSSH backport moves to
+  `1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64 packages built from pinned
+  Debian-sid sources); VM106 installed only `openssh-client`/`openssh-common`
+  and introduced no `sshd`/port 22. `eblocker-coredns` `0.9-12` is a clean
+  rebuild (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3) with the hardened
+  unit and Unbound drop-in. **No new 4.6.10 VM/RPi images** (latest VM 4.6.4,
+  latest RPi 4.6.8); Pi is off/not on site. Debian Bookworm fixes (OpenSSL
+  announced 2026-01-26, sudo/glibc/polkit) and RPi kernel 6.12.25 remain
+  separate follow-ups; H4 explicit forward proxy 3128 is pre-existing
+  intercept behavior. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/` and
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
 
 ### Configuration backup (`.eblcfg`)
 

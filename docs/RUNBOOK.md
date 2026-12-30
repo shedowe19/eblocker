@@ -28,9 +28,9 @@ systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalid
 | `eblocker-reset.service` | this repo | Oneshot USB reset/recovery/status handler (`eblocker-reset.sh`). |
 | `eblocker-network-config-import.service` | this repo | Network config import from USB backup before network starts. |
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
-| `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure`; `wait-for-certvalidator` waits up to 240 s and `TimeoutStartSec=300s` covers slow certvalidator cold starts (package `7.8-1+eblocker4`). |
-| `eblocker-coredns` | eblocker-coredns package `0.9-10` | DNS on 5300 including `localzones` for local DNS zones (see `docs/ARCHITECTURE.md`). |
-| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-10) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
+| `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure` (uses `systemctl is-active/reload` + pidfile/service fallback since 4.6.10, no `pidof`/procfs); `NoNewPrivileges=true`/sandbox via source unit and baseconfig drop-in, version-hiding enabled; `wait-for-certvalidator` waits up to 240 s and `TimeoutStartSec=300s` covers slow certvalidator cold starts (package `7.8-1+eblocker4`). |
+| `eblocker-coredns` | eblocker-coredns package `0.9-12` | DNS on 5300 including `localzones` for local DNS zones (see `docs/ARCHITECTURE.md`); hardened unit (`NoNewPrivileges=true`, `ProtectSystem=strict`). |
+| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-12) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf` (`hide-identity`/`hide-version` yes), hardened drop-in from `eblocker-coredns`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
 | `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
 | `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |
@@ -547,6 +547,74 @@ Corefile is byte-identical to the previous configuration.
    and clear device IPs. For a DNS-only check use the dedicated DNS backup
    round-trip.
 
+#### Diagnose security hardening and OpenSSH 10.7p2 (4.6.10, PR #56)
+
+1. **ICAP loopback check:** `ss -lntp | grep 1344` must show only
+   `127.0.0.1:1344` (often `[::ffff:127.0.0.1]:1344`), not `*:1344` or
+   `0.0.0.0:1344`. Locally `nc -z 127.0.0.1 1344` and an ICAP
+   `OPTIONS icap://127.0.0.1:1344/` must succeed; a connect to the LAN
+   interface address on 1344 must be refused. `icapBindAddress` in
+   `configuration.properties` defaults to `127.0.0.1`; there are no external
+   ICAP clients (Squid, QUIC proxy, TLS forwarder use loopback). Check
+   `journalctl -u icapserver` for `Starting eBlocker Core failed`/`setuid(0)`
+   errors and `/var/log/eblocker/eblocker-system.log` for `Core start-up
+   complete!` and `ICAP_SERVER=OK`.
+2. **Systemd profiles:** `systemctl show -p NoNewPrivileges -p ProtectSystem
+   -p ProtectHome -p PrivateTmp -p ProtectKernelTunables
+   -p RestrictAddressFamilies -p CapabilityBoundingSet <unit>` for
+   `eblocker-coredns`, `certvalidator`, `squid` and `unbound`; expect
+   `NoNewPrivileges=yes`. For `icapserver` expect `NoNewPrivileges=no`,
+   `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`,
+   `ProtectControlGroups=yes`, empty `AmbientCapabilities` and the 12-capability
+   set — **intentional** because setuid-root `script_wrapper` helpers need
+   `PR_SET_NO_NEW_PRIVS` not forced by systemd 252. Do not re-add
+   `ProtectKernelTunables/Modules`, `ProtectClock`, `ProtectHostname`,
+   `RestrictAddressFamilies`, `RestrictNamespaces`, `RestrictRealtime`,
+   `RestrictSUIDSGID` or `LockPersonality` to `icapserver.service` while
+   `script_wrapper` is used. `/proc/<icapserver-mainpid>/status` must show
+   `NoNewPrivs: 0`; `script_wrapper` remains `4750 root icapd`. Check
+   `systemctl --failed` and `journalctl -u <unit>` for mount/namespace
+   errors; `systemd-analyze verify` on the unit files.
+3. **Squid reload under restricted caps:** in mode switches (download
+   STANDARD↔OFF) expect `journalctl -u squid` to show `Reloaded squid.service`
+   and `Reconfiguring...` while `MainPID`/`ExecMainStartTimestamp` stay
+   unchanged (`NRestarts=0`). `squid_reconfigure` must not use `pidof`/procfs:
+   it checks `systemctl is-active --quiet squid.service` and reloads via
+   `systemctl reload squid.service` with `/run/squid.pid` + `service squid
+   reload` fallback; if Squid is down it starts it. A successful reload leaves
+   no `Squid was not running` or `squid_reconfigure` error in the app log.
+4. **Version hiding:** `grep -E 'httpd_suppress_version_string|reply_header_access
+   Server|via off' /etc/squid/squid.conf /opt/eblocker-icap/conf/squid.static`
+   and `grep -E 'hide-identity|hide-version' /etc/unbound/unbound.conf.d/eblocker-dnssec.conf`.
+   A blocked HTTP request (403) and normal proxy responses must have no
+   `Server` or `Via` header and no `squid/7.8` string; `dig @127.0.0.1 -p
+   5354 CH TXT version.bind` and `id.server` must return REFUSED/empty.
+5. **sysctl:** `sysctl kernel.kptr_restrict kernel.yama.ptrace_scope
+   kernel.kexec_load_disabled net.core.bpf_jit_harden
+   net.ipv4.conf.all.rp_filter` on VM106 should report `1 1 1 2 0`;
+   `/etc/sysctl.d/90-eblocker-hardening.conf` is shipped by
+   `eblocker-baseconfig` and applied by `postinst` (boot via
+   systemd-sysctl). `rp_filter` remains 0 for asymmetric transparent-proxy
+   routing; do not set it in this file. `kexec_load_disabled=1` persists until
+   reboot.
+6. **OpenSSH 10.7p2 backport:** `dpkg-query -W openssh-client openssh-common`
+   should show `1:10.7p2-1+deb12u0.eblocker1`; `ssh -V` reports
+   `OpenSSH_10.7p2 Debian-1+deb12u0.eblocker1, OpenSSL 3.0.22 ...`. eBlocker
+   installs only client/common, not `openssh-server`/`sshd`; `ss -lntp | grep
+   :22` must be empty and no `ssh.service`/`sshd.service` exists. If a
+   connection problem appears, check `ldd /usr/bin/ssh`, `ssh -G example.com`
+   and `apt-cache policy openssh-client`; rollback to 10.6p2 was verified on
+   VM106 (13/13 + final 13/13 PASS).
+7. **Evidence and fixes:** the first 4.6.10 hardening dev build failed on
+   VM106 H1 (`icapserver` start), H2 (Squid reload) and H3 (Server header);
+   `11a81e2d` fixed all three and the Build2 retest passed 140/140. Reports:
+   `/var/lib/eblocker-vm/evidence/security-hardening-4610/{REPORT-hardening.md,REPORT-openssh107.md,vm106-hardening-retest/REPORT.md,vm106-openssh107/REPORT.md}`.
+   Known separate follow-ups: Debian Bookworm OpenSSL (announced
+   2026-01-26)/sudo/glibc/polkit fixes, RPi kernel 6.12.25, long-term
+   `script_wrapper` helper split, CI timing flake
+   `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun green, not
+   weakened), H4 explicit forward proxy 3128 pre-existing intercept behavior.
+
 ### Keystore secrets
 
 * Startup fails with an actionable error if
@@ -580,7 +648,8 @@ Corefile is byte-identical to the previous configuration.
   `squid_reconfigure`. If Squid rejects config, run `squid -k parse`
   (after copying/generating as needed) and check file existence.
 * ICAP: `/opt/eblocker-icap/conf/icapserver-log4j2.xml` logs; verify port
-  1344 (`nc -z 127.0.0.1 1344`); Squid config expects
+  1344 (`nc -z 127.0.0.1 1344`, listener only on `127.0.0.1`, see 4.6.10
+  diagnostics above); Squid config expects
   `icap://127.0.0.1:1344/request` and `/response`. If ICAP is down, Squid
   may fail closed/open per its error handling; restart `icapserver` and
   look at startup status in `/var/log/eblocker/eblocker-system.log`.

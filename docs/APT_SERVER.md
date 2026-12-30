@@ -532,12 +532,44 @@ below). Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
 and `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
+For the 4.6.10 release preparation the project version was bumped to
+`4.6.10` (POMs root/parent/baseconfig/certificate-validator/icapserver/ui,
+`eblocker-ui/package.json`/`package-lock.json`, `eblocker-lists` dependency
+on `eblocker-icapserver:4.6.10`), `eblocker-coredns` is **`0.9-12`**
+(CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3; 0.9-11 added the hardened
+unit and Unbound drop-in/hide-identity/version, 0.9-12 is a clean rebuild
+without code changes), and the OpenSSH Bookworm backport is
+**`1:10.7p2-1+deb12u0.eblocker1`** (14 amd64/arm64 packages, pinned
+Debian-sid `openssh_10.7p2-1` sources); Squid/-common remain
+`7.8-1+eblocker4`, network-tools `2.4.5`, and the 29 backports keep their
+count with the OpenSSH version updated. PR #56 (`4335b3b1`, commits
+`0098e03d`, `11a81e2d`, `0c0fd626`, merge `c9cf88a1`) contains security
+hardening (ICAP loopback `icapBindAddress=127.0.0.1`, systemd profiles with
+NNP-neutral `icapserver`/`script_wrapper` exception, `squid_reconfigure`
+systemctl reload, Squid/Unbound version hiding, sysctl hardening; first
+dev build failed H1/H2/H3 on VM106, fixed by `11a81e2d`, retest 140/140)
+and OpenSSH 10.7p2 (VM106 41/41, only client/common, no sshd/port 22,
+rollback to 10.6p2 PASS). DE/EN release notes link `v4.6.10`
+(`v4.6.9...v4.6.10`) and retain 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/
+4.6.3/4.6.2/4.6.1 contents. Verification: UI 608/608 in 48 files,
+typecheck/five SPAs, Maven 3027 icapserver (7 skipped) + 86
+certificate-validator, Go PASS/build/race/vet, CI security-hardening/
+OpenSSH/CoreDNS/Squid/QUIC and APT/updater/shell/YAML/link checks. **No new
+4.6.10 VM/RPi images** (latest VM image 4.6.4, latest RPi image 4.6.8); Pi
+off/not on site; Debian Bookworm OpenSSL/sudo/glibc/polkit fixes and RPi
+kernel 6.12.25 remain separate follow-ups. **The current published APT
+snapshot remains `v4.6.9` (`0.9-10`, OpenSSH `10.6p2`) as documented above;
+no package build, APT sync/publish, tag, release or image build was
+performed in this prep step.** Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/security-hardening-4610/`.
+
 `tools/apt-server/sync-github-releases.sh` ingests all 41 `.deb` assets from a
 release and merges them by `(package, architecture)` into
 `/var/lib/eblocker-vm/debs`; `publish.sh` then rebuilds the signed multiarch
 repository. Debian filenames omit the epoch while the control `Version` keeps
-it (for example `openssh-client_10.6p2-1+deb12u0.eblocker1_amd64.deb` with
-`Version: 1:10.6p2-1+deb12u0.eblocker1`); release validation, sync state and
+it (for example `openssh-client_10.7p2-1+deb12u0.eblocker1_amd64.deb` with
+`Version: 1:10.7p2-1+deb12u0.eblocker1`); release validation, sync state and
 `publish.sh` accept that convention while still enforcing package/architecture
 consistency. Backport versions sort above Bookworm packages, so APT selects
 them as candidates once synced.

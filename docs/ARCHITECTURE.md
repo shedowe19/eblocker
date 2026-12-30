@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.9` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.10` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -154,6 +154,76 @@ transparent proxy and is only documented). Its postinst applies the sysctl
 file (`sysctl -p`), reloads systemd and restarts an active Squid. Squid hides
 its version via `httpd_suppress_version_string on`; Unbound hides identity
 and version via `hide-identity: yes` / `hide-version: yes`.
+
+#### Security hardening verification and OpenSSH 10.7p2 (4.6.10, PR #56)
+
+* **ICAP loopback (H1-related):** `icapBindAddress` (default `127.0.0.1`,
+  configurable) is injected into `EblockerIcapServer`; blank/null falls back
+  to `127.0.0.1`. There are no external ICAP clients: Squid, the QUIC proxy
+  and the TLS forwarder consume ICAP locally. On VM106 the listener is only
+  `[::ffff:127.0.0.1]:1344`, external connects are refused, and the firewall
+  has no port-1344 allow rule (no firewall change was needed).
+* **Systemd profiles:** the table above is implemented in
+  `eblocker-coredns.service`, `certvalidator.service`,
+  `icapserver.service`, the Squid source unit/baseconfig drop-in and the
+  Unbound drop-in. `icapserver.service` intentionally keeps
+  `NoNewPrivileges=false` and omits the nine NNP-enforcing directives
+  (`ProtectKernelTunables`, `ProtectKernelModules`, `ProtectClock`,
+  `ProtectHostname`, `RestrictAddressFamilies`, `RestrictNamespaces`,
+  `RestrictRealtime`, `RestrictSUIDSGID`, `LockPersonality`) because
+  systemd 252 implicitly sets `PR_SET_NO_NEW_PRIVS` for them and the
+  setuid-root `script_wrapper` helpers would fail. Compatibility changes in
+  `enable_ip6` (systemctl restart of `systemd-sysctl.service` with fallback),
+  `ipset-check-support` (best-effort `modprobe`, temporary ipset creation)
+  and `updates-recovery-start` (transient `systemd-run` unit for
+  `dpkg --configure -a`) keep helpers working inside the sandbox.
+* **Squid reload (H2-related):** `squid_reconfigure` no longer uses
+  `pidof`/procfs. It checks `systemctl is-active --quiet squid.service` and
+  calls `systemctl reload squid.service`; a `/run/squid.pid` + `service squid
+  reload` fallback and `service squid start` cover non-systemd/running states.
+  Mode switches (download gate STANDARD↔OFF) reload without restarting Squid.
+* **Version hiding (H3-related):** Squid sets
+  `httpd_suppress_version_string on` and `reply_header_access Server deny
+  all` (with `via off` and the existing cache-header denials); Unbound sets
+  `hide-identity: yes` and `hide-version: yes`. Live 403 and normal-proxy
+  response audits contain no `Server`, `Via` or `squid/7.8` string; CHAOS
+  `version.bind`/`id.server` are REFUSED/empty.
+* **sysctl:** `/etc/sysctl.d/90-eblocker-hardening.conf` is shipped by
+  `eblocker-baseconfig` and applied by `postinst`; `rp_filter` remains 0
+  (documented for asymmetric transparent-proxy routing). Live VM106 values:
+  `1,1,1,2,0`.
+* **Verification and fix round:** the first hardening dev build failed on
+  VM106 in H1 (`icapserver` did not start), H2 (Squid reload) and H3
+  (Server header). Commit `11a81e2d` fixed all three; the Build2 retest
+  passed **140/140 checks** (H1 7/7, H2 4/4, H3 5/5 + header audit 2/2,
+  ICAP bind 4/4, units 10/10, sysctl 2/2, consumers 26/26 + 5/5 + 18/18 +
+  6/6, DNS/local-zones/UI/DoT regression PASS, rollback to 4.6.9 PASS).
+  JUnit `SecurityHardeningPackagingTest` (9 tests) and
+  `tests/ci/test-security-hardening.sh` (9 checks, in `verify.yml`) guard
+  the configuration; `systemd-analyze verify`, `squid -k parse` and
+  `unbound-checkconf`/start/CHAOS tests passed in disposable Bookworm
+  containers. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/{REPORT-hardening.md,vm106-hardening-retest/REPORT.md}`.
+* **OpenSSH 10.7p2 Bookworm backport:** `workflows/backports` builds
+  1:10.7p2-1+deb12u0.eblocker1 from pinned Debian-sid `openssh_10.7p2-1`
+  sources (14 amd64/arm64 `.deb`: client/common/server/sftp-server/tests/ssh/
+  askpass-gnome). VM106 verification passed **41/41** (only
+  `openssh-client`/`openssh-common` installed; no sshd/port 22; `ssh -V` =
+  `OpenSSH_10.7p2 Debian-1+deb12u0.eblocker1, OpenSSL 3.0.22`; eBlocker
+  smoke 4/4; rollback to 10.6p2 13/13 + final 13/13 PASS). The VM image
+  purges OpenSSH; root-SSH RPi images use the updated backport. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/REPORT-openssh107.md`
+  and `.../vm106-openssh107/REPORT.md`.
+* **CoreDNS 0.9-12:** 0.9-11 added the hardened CoreDNS unit, Unbound
+  drop-in and DNSSEC version hiding; 0.9-12 is a clean rebuild for the
+  VM106 retest without code changes. The local DNS zone `localzones` plugin
+  from 0.9-10/4.6.9 remains present. No new 4.6.10 VM/RPi images are built
+  (latest VM 4.6.4, latest RPi 4.6.8); Pi is off/not on site. Follow-ups not
+  part of 4.6.10: Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/
+  polkit fixes, RPi kernel 6.12.25 separately, long-term `script_wrapper`
+  helper split, CI timing flake `tests/ci/test-squid-boot-race.sh` (PR #56
+  Attempt 1, rerun green, test not weakened), H4 explicit forward proxy 3128
+  pre-existing intercept behavior.
 
 ### Startup model (Guice + subsystems)
 
@@ -948,7 +1018,15 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.9 final; VM106 final 245/245 PASS + 15/15 check): backend
+* Local runs (4.6.10 preparation): backend **3027 icapserver tests**
+  (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
+  Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/
+  vet (CoreDNS 5 packages incl. Unbound hiding test, TLS-forwarder, QUIC
+  proxy), including new `SecurityHardeningPackagingTest` and
+  `tests/ci/test-security-hardening.sh`; VM106 dev evidence: hardening
+  retest **140/140** (after H1–H3 fix `11a81e2d`) and OpenSSH 10.7p2
+  **41/41**, rollback to 4.6.9/10.6p2 PASS. 4.6.9 final (historical;
+  VM106 final 245/245 PASS + 15/15 check): backend
   3016 icapserver tests (0 failures/errors, 7 skipped) + 86
   certificate-validator, UI 608 Vitest tests in 48 files,
   `npm audit` 0 findings,

@@ -1,7 +1,7 @@
 # eBlocker ICAP and HTTP(S) server
 
 This is the main eBlocker backend module (`org.eblocker:eblocker-icapserver`,
-Maven version `4.6.9` in the modernization branch). It provides:
+Maven version `4.6.10` in the modernization branch). It provides:
 
 * an HTTP(S) REST server and static-file server for the UI
   (HTTP 3000, HTTPS 3443),
@@ -37,6 +37,16 @@ runtime paths:
 The service runs as user `icapd` via `/opt/eblocker-icap/bin/eblocker-icapserver.sh`
 with `-XX:+ExitOnOutOfMemoryError`, a base heap of 500 MB (scaled above 2 GB
 system RAM), and log4j2 config `/opt/eblocker-icap/conf/icapserver-log4j2.xml`.
+Since 4.6.10 (PR #56) `icapserver.service` uses the NNP-neutral systemd
+hardening profile (`NoNewPrivileges=false`, `ProtectSystem=strict`,
+`ProtectHome=true`, `PrivateTmp=true`, `ProtectControlGroups=true`, minimal
+capabilities and `ReadWritePaths`); `NoNewPrivileges` must remain off while
+the setuid-root `script_wrapper` helpers are invoked, and systemd-252
+directives that implicitly set `PR_SET_NO_NEW_PRIVS` are intentionally
+omitted. The ICAP listener binds only `127.0.0.1:1344` by default; Squid
+sets `httpd_suppress_version_string on`/`reply_header_access Server deny
+all` and Unbound hides identity/version. See `../docs/ARCHITECTURE.md` and
+`../docs/RUNBOOK.md`.
 
 The `eblocker-icapserver` package is `Architecture: all`; the Maven build
 therefore cross-builds static `linux/amd64` and `linux/arm64` binaries of

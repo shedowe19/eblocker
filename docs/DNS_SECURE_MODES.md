@@ -89,10 +89,13 @@ For the multi-server lists CoreDNS starts one loopback listener per endpoint
 `resolverstats <mode> <endpoint>` labels. The statistics endpoint therefore
 matches the full list entry strings shown in the settings tables.
 
-The CoreDNS package (0.9-10; 4.6.9 adds the `localzones` plugin) depends on
+The CoreDNS package (0.9-12; 4.6.9 added the `localzones` plugin; 4.6.10
+adds the hardened CoreDNS service, Unbound hardening drop-in and Unbound
+`hide-identity: yes`/`hide-version: yes`) depends on
 `unbound`, `unbound-anchor` and `dns-root-data`, installs
-`/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`, and maintains the root
-trust anchor in `/var/lib/unbound/root.key`. Local DNS zones (4.6.9) are
+`/etc/unbound/unbound.conf.d/eblocker-dnssec.conf` plus
+`/usr/lib/systemd/system/unbound.service.d/eblocker-hardening.conf`, and
+maintains the root trust anchor in `/var/lib/unbound/root.key`. Local DNS zones (4.6.9) are
 explicit administrator-configured exceptions forwarded over plaintext UDP/TCP
 to internal targets; their answers clear the DNSSEC AD bit, while global
 DNSSEC/DoT/DoH configuration and validation for all other names remain

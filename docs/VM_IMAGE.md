@@ -1,8 +1,40 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-30 (updated: final 4.6.9 release; **no new 4.6.9 VM/RPi images**, latest VM image remains 4.6.4 and latest RPi image remains 4.6.8; 4.6.8 final release/Pi verification and 4.6.7/4.6.6/4.6.5/4.6.4 historical).
+Date: 2026-12-30 (updated: 4.6.10 local release preparation; **no new 4.6.10 or 4.6.9 VM/RPi images**, latest VM image remains 4.6.4 and latest RPi image remains 4.6.8; 4.6.9 final release, 4.6.8 final release/Pi verification and 4.6.7/4.6.6/4.6.5/4.6.4 historical).
 
-**Final 4.6.9 release (current; no new VM/RPi image built):** eBlockerOS
+**4.6.10 preparation (local; no VM/RPi image built):** project version
+`4.6.10` (app/UI/baseconfig/certificate-validator `4.6.10`; POMs/package
+metadata only, no 4.6.10 packages or images built), `eblocker-coredns
+0.9-12` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3; hardened unit and
+Unbound drop-in from 0.9-11, clean rebuild 0.9-12), OpenSSH backport
+`1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64 packages, pinned
+Debian-sid `openssh_10.7p2-1`), Squid/-common `7.8-1+eblocker4` and
+network-tools `2.4.5` unchanged, 29 backports (OpenSSH version new). PR #56
+security hardening (ICAP loopback `icapBindAddress=127.0.0.1`, systemd
+profiles including NNP-neutral `icapserver`/`script_wrapper` exception,
+`squid_reconfigure` systemd reload, Squid/Unbound version hiding, sysctl
+hardening; fix round `11a81e2d`, VM106 retest 140/140) and OpenSSH 10.7p2
+(VM106 41/41, no sshd/port 22) are included; prep checks: UI 608/608 in 48
+files, Maven 3027 icapserver (7 skipped) + 86 certificate-validator, Go
+PASS/build/race/vet, CI security-hardening/OpenSSH/CoreDNS/Squid/QUIC and
+APT/updater/shell/YAML/link checks. **User decision continued: no new
+4.6.10 VM/RPi images are built**; latest built VM image remains
+`eblocker-vm-4.6.4.20261224160745-amd64.qcow2` (SHA-256
+`dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa`), latest
+RPi image remains `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (SHA-256
+`2920f1a6c1965dd543aa23f4917a21be8a992b32767fcc4d4c79f74bf5463090`); Pi is
+off/not on site (no Pi verification). `images/SHA256SUMS` (12 lines),
+`rpi/SHA256SUMS` (7 lines), `artifacts/SHA256SUMS` (4 lines) and context
+`SHA256SUMS` (4/4) are unchanged; no 4.6.10 image entries exist. Out of
+scope/follow-ups: Debian Bookworm fixes (OpenSSL 2026-01-26, sudo/glibc/
+polkit), RPi kernel 6.12.25 separately, long-term `script_wrapper` helper
+split, CI timing flake `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1,
+rerun green, not weakened), H4 explicit forward proxy 3128 pre-existing
+intercept behavior. No push/tag/release/APT/package/image build; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/security-hardening-4610/`.
+
+**Final 4.6.9 release (historical; superseded by 4.6.10 preparation; no new VM/RPi image built):** eBlockerOS
 **4.6.9** was published as release `v4.6.9` (annotated tag object
 `3b0a461b41d2d6dfa26bf3dd583ec2b26420fb06` → merge commit
 `8faeb36a115d472677273efdb96063d7ca20d82e`, parents `dd572fe5` +
@@ -326,7 +358,16 @@ repository (24 stanzas per architecture index = 7 `all` + 17 arch-specific,
 41 unique pool `.deb` files including `eblocker-lists` and the 29 security
 backports), and the local APT LAN CA certificate.
 
-**4.6.9 final release (current; no VM image built, packages released):**
+**4.6.10 preparation (current, local; no VM image built, no packages built):**
+app version `4.6.10`; `eblocker-coredns 0.9-12` (CoreDNS 1.15.0 /
+Go 1.27.5 / go-redis 9.6.3), OpenSSH backport `1:10.7p2-1+deb12u0.eblocker1`,
+Squid/-common `7.8-1+eblocker4` and network-tools `2.4.5` unchanged, 29
+backports unchanged in count; PR #56 hardening + OpenSSH 10.7p2; DE/EN
+notes link `v4.6.10`; no 4.6.10 VM/RPi images, no Pi verification; prep
+evidence `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`. Full details
+in the top block and `CHANGELOG.md`.
+
+**4.6.9 final release (historical; no VM image built, packages released):**
 app version `4.6.9`; `eblocker-coredns 0.9-10` (CoreDNS 1.15.0 /
 Go 1.27.5 / go-redis 9.6.3), `eblocker-squid`/`-common 7.8-1+eblocker4`,
 network-tools `2.4.5` and the 29 backports unchanged; PR #54 local DNS zones
@@ -470,8 +511,8 @@ EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.l
 Note: the 4.4.1 release (`3082f6fd`) still had the stale `^4\.4\.0\.` guard
 and was built with a temporary copy updated to `^4\.4\.1\.`. This is fixed in
 4.5.0: `tools/vm/build-vm-image.sh` derives the accepted version pattern
-from the project version in `eblocker-parent/pom.xml` (`^4\.6\.9\.[0-9]{14}$`
-for 4.6.9; 4.6.8 used `^4\.6\.8\.[0-9]{14}$`; 4.6.7 used `^4\.6\.7\.[0-9]{14}$`; 4.6.6 used `^4\.6\.6\.[0-9]{14}$`; 4.6.5 used `^4\.6\.5\.[0-9]{14}$`; 4.6.4 used
+from the project version in `eblocker-parent/pom.xml` (`^4\.6\.10\.[0-9]{14}$`
+for 4.6.10; 4.6.9 used `^4\.6\.9\.[0-9]{14}$`; 4.6.8 used `^4\.6\.8\.[0-9]{14}$`; 4.6.7 used `^4\.6\.7\.[0-9]{14}$`; 4.6.6 used `^4\.6\.6\.[0-9]{14}$`; 4.6.5 used `^4\.6\.5\.[0-9]{14}$`; 4.6.4 used
 `^4\.6\.4\.[0-9]{14}$`; 4.6.3 used `^4\.6\.3\.[0-9]{14}$`; 4.5.2 used
 `^4\.5\.2\.[0-9]{14}$`) and reports the expected pattern on mismatch. The
 final 4.6.3 image build (historical) used a temporary external copy of the
@@ -516,7 +557,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.9.<timestamp>`, latest verified application package build: `4.6.9.20261230072516`, latest/current built VM image: `4.6.4.20261224160745`; no 4.6.8 or 4.6.9 VM image build – 4.6.8 deferred by user, 4.6.9 no new images by user decision) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.10.<timestamp>`, latest verified application package build: `4.6.9.20261230072516`, latest/current built VM image: `4.6.4.20261224160745`; no 4.6.8, 4.6.9 or 4.6.10 VM image build – 4.6.8 deferred by user, 4.6.9/4.6.10 no new images by user decision) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -1969,6 +2010,17 @@ packages and 553 checks OK. VM 106 (43/43 PASS), Pi 4 (258/258 PASS + E2E
 under `/var/lib/eblocker-vm/evidence/4.6.3/`; earlier
 4.6.2/4.6.0/4.5.2/4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0 verification
 remains in the corresponding `evidence/<version>/` directories.
+
+**4.6.10 note:** **no new 4.6.10 VM or RPi images were built** (user decision
+continued; local preparation only): project version `4.6.10`, CoreDNS
+`0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, PR #56 hardening and
+OpenSSH 10.7p2; latest VM image remains `4.6.4.20261224160745` and latest
+RPi image `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`; no Pi
+verification; `images/SHA256SUMS` 12/12, `rpi/SHA256SUMS` 7/7,
+`artifacts/SHA256SUMS` 4 lines and context `SHA256SUMS` 4/4 unchanged
+(no 4.6.10 image entries). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/security-hardening-4610/`.
 
 **4.6.9 note:** **no new 4.6.9 VM or RPi images were built** (user decision);
 the latest VM image remains `4.6.4.20261224160745` and the latest RPi image
