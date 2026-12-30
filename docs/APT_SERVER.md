@@ -638,14 +638,20 @@ bash workflows/proxmox/configure-shieldpm-license.sh
 
 ShieldPM proxies `location /license/` to `http://10.0.17.83:18091` (no path
 rewrite) for both the LAN-IP vhost `10.0.17.138` and the
-`apt-eblocker.clawsucht.eu` hostname vhost, so the admin page is reachable at
-`https://10.0.17.138/license/admin` and
-`https://apt-eblocker.clawsucht.eu/license/admin`; activation uses
-`https://apt-eblocker.clawsucht.eu/license/api/v1/developer/activate` (or the
-LAN-IP equivalent via the device's local configuration override). The
-container is not exposed directly to the internet and direct LAN HTTP access
-to port `18091` is not intended. Full service, activation, key custody,
-backup and security documentation is in
+`apt-eblocker.clawsucht.eu` hostname vhost. External access is canonical,
+like APT updates: `https://apt-eblocker.clawsucht.eu/license/` redirects
+(`302`) to `https://apt-eblocker.clawsucht.eu/license/admin`, health is
+`https://apt-eblocker.clawsucht.eu/license/healthz`, and activation uses
+`https://apt-eblocker.clawsucht.eu/license/api/v1/developer/activate`.
+The LAN-IP URLs (`https://10.0.17.138/license/admin`,
+`https://10.0.17.138/license/healthz`) are internal test/diagnostic
+fallbacks only. Where OPNsense does not resolve or hairpin the domain
+internally, tests temporarily add `10.0.17.138 apt-eblocker.clawsucht.eu` to
+`/etc/hosts` on the test device and restore it afterwards; overriding
+`developer.license.server.url` to the LAN IP is only a last-resort isolated
+diagnostic. The container is not exposed directly to the internet and direct
+LAN HTTP access to port `18091` is not intended. Full service, activation,
+key custody, backup and security documentation is in
 [`DEVELOPER_MODE.md`](DEVELOPER_MODE.md) and
 [`tools/license-server/README.md`](../tools/license-server/README.md).
 

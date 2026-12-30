@@ -87,12 +87,25 @@ State directory `/var/lib/eblocker-license` (`0700`):
 
 ## Admin URLs and routes
 
-- Admin page (LAN via ShieldPM): `https://10.0.17.138/license/admin`
-- Admin page (hostname via ShieldPM): `https://apt-eblocker.clawsucht.eu/license/admin`
-- Health: `GET https://10.0.17.138/license/healthz` → `200 {"status":"ok"}`
+- Admin page (external, canonical, same domain as APT updates):
+  `https://apt-eblocker.clawsucht.eu/license/` redirects (`302`) to
+  `https://apt-eblocker.clawsucht.eu/license/admin`
+- Health (external): `GET https://apt-eblocker.clawsucht.eu/license/healthz`
+  → `200 {"status":"ok"}`
+- LAN IP (internal test/diagnostic fallback only):
+  `https://10.0.17.138/license/admin` and
+  `https://10.0.17.138/license/healthz`
 - Activation API: `POST /license/api/v1/developer/activate`
-- Admin routes: `GET /license/admin`, `POST /license/admin/login`,
+- Admin routes: `GET /license/` (redirects to `/license/admin`),
+  `GET /license/admin`, `POST /license/admin/login`,
   `POST /license/admin/logout`, `GET /license/admin/api/current-key`
+
+The canonical external URL is the default (`developer.license.server.url =
+https://apt-eblocker.clawsucht.eu/license`). For internal tests where
+OPNsense does not resolve or hairpin the domain, temporarily add
+`10.0.17.138 apt-eblocker.clawsucht.eu` to `/etc/hosts` on the test device
+and restore `/etc/hosts` afterwards; overriding the URL to the LAN IP is only
+a last-resort isolated LAN diagnostic, not for normal VM or test setups.
 
 The admin page shows the current rotating key (large, with countdown), the
 previous grace key, and the stored standard license. Sessions use an

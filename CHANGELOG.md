@@ -29,7 +29,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     `workflows/proxmox/configure-shieldpm-license.sh` adds TLS-only
     `location /license/` proxying to both the `10.0.17.138` and
     `apt-eblocker.clawsucht.eu` vhosts with backups, `nginx -t` rollback and
-    idempotent updates.
+    idempotent updates. `GET /license/` redirects (`302`) to
+    `/license/admin`; canonical external access is
+    `https://apt-eblocker.clawsucht.eu/license/` (same domain as APT
+    updates), while LAN-IP URLs are internal test/diagnostic fallbacks only.
+    Internal tests where OPNsense does not resolve or hairpin the domain use
+    a temporary `/etc/hosts` entry (`10.0.17.138 apt-eblocker.clawsucht.eu`)
+    and restore it afterwards.
   - **Device activation and tools:** config keys
     `developer.license.server.url` (default
     `https://apt-eblocker.clawsucht.eu/license`) and

@@ -632,6 +632,31 @@ grep -Fq 'configure-shieldpm-license.sh' "$REPO_ROOT/workflows/proxmox/README.md
     || fail "workflows/proxmox/README.md missing configure-shieldpm-license.sh"
 grep -Fq 'DEVELOPER_MODE.md' "$REPO_ROOT/README.md" || fail "README.md missing Developer Mode link"
 grep -Fq 'Developer Mode' "$REPO_ROOT/CHANGELOG.md" || fail "CHANGELOG.md missing Developer Mode entry"
+for doc in \
+    "$REPO_ROOT/README.md" \
+    "$REPO_ROOT/docs/DEVELOPER_MODE.md" \
+    "$REPO_ROOT/docs/APT_SERVER.md" \
+    "$REPO_ROOT/docs/RUNBOOK.md" \
+    "$REPO_ROOT/workflows/proxmox/README.md" \
+    "$REPO_ROOT/tools/license-server/README.md" \
+    "$REPO_ROOT/CHANGELOG.md"; do
+    grep -Fq 'https://apt-eblocker.clawsucht.eu/license/' "$doc" \
+        || fail "$doc missing canonical external license URL"
+    grep -Fq '/license/admin' "$doc" \
+        || fail "$doc missing license admin redirect target"
+    grep -Fq '/etc/hosts' "$doc" \
+        || fail "$doc missing internal /etc/hosts test note"
+done
+grep -Fq '10.0.17.138 apt-eblocker.clawsucht.eu' "$REPO_ROOT/docs/DEVELOPER_MODE.md" \
+    || fail "DEVELOPER_MODE.md missing temporary hosts entry example"
+grep -Fq 'https://apt-eblocker.clawsucht.eu/license/admin' "$REPO_ROOT/tools/license-server/setup-server.sh" \
+    || fail "setup-server.sh must print the external admin URL first"
+grep -Fq '/license/ redirects here' "$REPO_ROOT/tools/license-server/setup-server.sh" \
+    || fail "setup-server.sh must mention the /license/ redirect"
+grep -Fq '302' "$REPO_ROOT/tools/license-server/README.md" \
+    || fail "tools/license-server/README.md must document the /license/ 302 redirect"
+grep -Fq 'redirect' "$REPO_ROOT/tools/license-server/README.md" \
+    || fail "tools/license-server/README.md must document the /license/ redirect"
 python3 "$REPO_ROOT/tools/generate-config-reference.py" --check >/dev/null \
     || fail "docs/configuration-reference.md is out of date"
 pass "developer documentation and configuration reference are present"

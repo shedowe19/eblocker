@@ -54,11 +54,16 @@ The previous hostname proxy remains untouched for other clients.
   and reloads nginx, restoring the backups if the test fails. Environment
   overrides: `SHIELDPM_CT` (`104`), `LICENSE_BACKEND`
   (`10.0.17.83:18091`), `LICENSE_LAN_IP` (`10.0.17.138`), `LICENSE_HOSTNAME`
-  (`apt-eblocker.clawsucht.eu`). The admin page is then available at
-  `https://10.0.17.138/license/admin` and
-  `https://apt-eblocker.clawsucht.eu/license/admin`; see
-  [`docs/DEVELOPER_MODE.md`](../../docs/DEVELOPER_MODE.md) and
-  [`docs/APT_SERVER.md`](../../docs/APT_SERVER.md).
+  (`apt-eblocker.clawsucht.eu`). External access is canonical:
+  `https://apt-eblocker.clawsucht.eu/license/` redirects to
+  `https://apt-eblocker.clawsucht.eu/license/admin` and
+  `https://apt-eblocker.clawsucht.eu/license/healthz` returns
+  `{"status":"ok"}`. The LAN-IP URLs (`https://10.0.17.138/license/...`) are
+  internal test/diagnostic fallbacks only; where OPNsense does not resolve
+  or hairpin the domain internally, tests temporarily add
+  `10.0.17.138 apt-eblocker.clawsucht.eu` to `/etc/hosts` and restore it
+  afterwards. See [`docs/DEVELOPER_MODE.md`](../../docs/DEVELOPER_MODE.md)
+  and [`docs/APT_SERVER.md`](../../docs/APT_SERVER.md).
 * `qga-exec.py` — run guest commands through the QEMU guest-agent Unix
   socket (works with the local QEMU image verification as well as QGA on
   Proxmox when using `qm guest exec`).

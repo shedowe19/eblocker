@@ -42,7 +42,8 @@ for the full service reference.
   `X-Forwarded-For` are only honored from trusted peers, otherwise the socket
   address is used for rate limiting).
 * Health check: `GET /license/healthz` -> `200 {"status":"ok"}` inside the
-  container; from the host `curl -fsS http://10.0.17.83:18091/license/healthz`.
+  container; external `https://apt-eblocker.clawsucht.eu/license/healthz`,
+  from the host `curl -fsS http://10.0.17.83:18091/license/healthz`.
 * State directory: `/var/lib/eblocker-license/` (`0700`, owned by container
   UID/GID `10001`, mounted at the same path):
   * `config.json` (`0600`): bcrypt admin password hash, base64 32-byte
@@ -78,8 +79,12 @@ lost key is never regenerated silently.
 
 ### Admin page and key rotation
 
-* LAN URL: `https://10.0.17.138/license/admin`
-* Hostname URL: `https://apt-eblocker.clawsucht.eu/license/admin`
+* External URL (canonical, same domain as APT updates):
+  `https://apt-eblocker.clawsucht.eu/license/` redirects (`302`) to
+  `https://apt-eblocker.clawsucht.eu/license/admin`
+* Health (external): `https://apt-eblocker.clawsucht.eu/license/healthz`
+* LAN URL (internal test/diagnostic fallback only):
+  `https://10.0.17.138/license/admin`
 * Login form: user `admin` and the admin password (bcrypt verified). Sessions
   use an `HttpOnly; Secure; SameSite=Strict` cookie with a random 32-byte
   session id, in-memory idle expiry and login rate limiting (5 failures per
@@ -125,8 +130,11 @@ factory-reset.
 
 ### Reverse proxy and firewall
 
-On the Proxmox host, add `location /license/` to the TLS vhosts for
-`10.0.17.138` and `apt-eblocker.clawsucht.eu` (no path rewrite, proxying to
+External routing uses the same path as APT updates: public DNS
+`apt-eblocker.clawsucht.eu` (public IP `37.221.92.10`) -> OPNsense/port 443
+-> ShieldPM `10.0.17.138` -> `10.0.17.83:18091`. On the Proxmox host, add
+`location /license/` to the TLS vhosts for `10.0.17.138` and
+`apt-eblocker.clawsucht.eu` (no path rewrite, proxying to
 `http://10.0.17.83:18091`):
 
 ```bash
@@ -141,6 +149,13 @@ only on success. Plain HTTP redirect blocks are skipped; the script fails if
 no matching TLS server block exists. Environment overrides: `SHIELDPM_CT`,
 `LICENSE_BACKEND`, `LICENSE_LAN_IP`, `LICENSE_HOSTNAME`; see
 [`workflows/proxmox/README.md`](../workflows/proxmox/README.md).
+
+Internal test note: where OPNsense does not resolve or hairpin
+`apt-eblocker.clawsucht.eu` internally, temporarily add
+`10.0.17.138 apt-eblocker.clawsucht.eu` to `/etc/hosts` on the test device,
+run the tests against the domain default
+(`https://apt-eblocker.clawsucht.eu/license/`), and restore `/etc/hosts`
+afterwards.
 
 The license container is never exposed directly to the internet; ShieldPM
 serves HTTPS with the existing CA-signed certificate. `setup-server.sh`
@@ -239,8 +254,19 @@ and the generated [`configuration-reference.md`](configuration-reference.md):
 | `developer.license.server.url` | `https://apt-eblocker.clawsucht.eu/license` | Base URL of the license service (no trailing slash) |
 | `developer.mode.state.dir` | `/opt/eblocker-icap/developer` | Directory for `activation.json` and debug state (`debug.json`) |
 
-For local/VM setups that use the LAN IP, override the URL in
-`/opt/eblocker-icap/conf/configuration.properties`:
+The domain default is canonical and stays unchanged for production and
+normal VM/test setups (same external domain as APT updates). Where OPNsense
+does not resolve or hairpin `apt-eblocker.clawsucht.eu` internally, add the
+ShieldPM address temporarily to `/etc/hosts` on the test device and restore
+it afterwards:
+
+```text
+10.0.17.138 apt-eblocker.clawsucht.eu
+```
+
+Overriding `developer.license.server.url` in
+`/opt/eblocker-icap/conf/configuration.properties` to the LAN IP is only a
+last-resort isolated LAN diagnostic, not for normal VM or test setups:
 
 ```properties
 developer.license.server.url = https://10.0.17.138/license

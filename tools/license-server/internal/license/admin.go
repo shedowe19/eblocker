@@ -125,6 +125,10 @@ func (a *AdminServer) Register(mux *http.ServeMux) {
 		return
 	}
 	prefix := a.basePath
+	if prefix != "" {
+		mux.HandleFunc("GET "+prefix+"/{$}", a.withSecurityHeaders(a.handleAdminRedirect))
+		mux.HandleFunc("GET "+prefix, a.withSecurityHeaders(a.handleAdminRedirect))
+	}
 	mux.HandleFunc("GET "+prefix+"/admin", a.withSecurityHeaders(a.handleAdminPage))
 	mux.HandleFunc("POST "+prefix+"/admin/login", a.withSecurityHeaders(a.handleLogin))
 	mux.HandleFunc("POST "+prefix+"/admin/logout", a.withSecurityHeaders(a.handleLogout))
@@ -149,6 +153,10 @@ func (a *AdminServer) withSecurityHeaders(next http.HandlerFunc) http.HandlerFun
 		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		next(w, r.WithContext(context.WithValue(r.Context(), adminNonceContextKey{}, nonce)))
 	}
+}
+
+func (a *AdminServer) handleAdminRedirect(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, a.basePath+"/admin", http.StatusFound)
 }
 
 func (a *AdminServer) handleAdminPage(w http.ResponseWriter, r *http.Request) {

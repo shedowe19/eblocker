@@ -576,6 +576,54 @@ func TestAdminLoginRateLimitUsesClientIPAndTrustedProxies(t *testing.T) {
 	}
 }
 
+func TestAdminBasePathRedirectsToAdmin(t *testing.T) {
+	cfg := DefaultConfig()
+	cases := []struct {
+		name      string
+		basePath  string
+		request   string
+		location  string
+		wantFound bool
+	}{
+		{"default prefix trailing slash", "/license", "/license/", "/license/admin", true},
+		{"default prefix bare", "/license", "/license", "/license/admin", true},
+		{"custom prefix trailing slash", "/custom", "/custom/", "/custom/admin", true},
+		{"custom prefix bare", "/custom", "/custom", "/custom/admin", true},
+		{"empty prefix root", "", "/", "", false},
+		{"root prefix root", "/", "/", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := NewAdminServer(cfg, nil, tc.basePath)
+			mux := http.NewServeMux()
+			admin.Register(mux)
+
+			req := httptest.NewRequest(http.MethodGet, tc.request, nil)
+			req.RemoteAddr = testAdminIP
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if !tc.wantFound {
+				if rec.Code == http.StatusFound {
+					t.Fatalf("GET %s status = %d, want no admin redirect", tc.request, rec.Code)
+				}
+				return
+			}
+			if rec.Code != http.StatusFound {
+				t.Fatalf("GET %s status = %d, want 302 (body %q)", tc.request, rec.Code, rec.Body.String())
+			}
+			if location := rec.Header().Get("Location"); location != tc.location {
+				t.Fatalf("GET %s Location = %q, want %q", tc.request, location, tc.location)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("GET %s Cache-Control = %q, want no-store", tc.request, got)
+			}
+			if got := rec.Header().Get("X-Frame-Options"); got != "DENY" {
+				t.Fatalf("GET %s X-Frame-Options = %q, want DENY", tc.request, got)
+			}
+		})
+	}
+}
+
 func TestAdminBasePath(t *testing.T) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(testAdminPassword), bcrypt.MinCost)
 	if err != nil {
