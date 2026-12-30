@@ -34,7 +34,15 @@ for value in "$LICENSE_BACKEND" "$LICENSE_LAN_IP" "$LICENSE_HOSTNAME"; do
   fi
 done
 
-cat > /tmp/setup-shieldpm-license.sh <<'SCRIPT'
+LOCAL_SCRIPT="$(mktemp "${TMPDIR:-/tmp}/setup-shieldpm-license.XXXXXX.sh")"
+REMOTE_SCRIPT="/tmp/setup-shieldpm-license-$$-${RANDOM}.sh"
+cleanup() {
+  pct exec "$SHIELDPM_CT" -- rm -f -- "$REMOTE_SCRIPT" >/dev/null 2>&1 || true
+  rm -f -- "$LOCAL_SCRIPT"
+}
+trap cleanup EXIT
+
+cat > "$LOCAL_SCRIPT" <<'SCRIPT'
 #!/bin/bash
 set -euo pipefail
 
@@ -301,9 +309,7 @@ for f in "${UPDATED_FILES[@]}"; do
 done
 SCRIPT
 
-sed -i "s|__LICENSE_BACKEND__|$LICENSE_BACKEND|g; s|__LICENSE_LAN_IP__|$LICENSE_LAN_IP|g; s|__LICENSE_HOSTNAME__|$LICENSE_HOSTNAME|g" /tmp/setup-shieldpm-license.sh
-pct push "$SHIELDPM_CT" /tmp/setup-shieldpm-license.sh /tmp/setup-shieldpm-license.sh
-pct exec "$SHIELDPM_CT" -- bash /tmp/setup-shieldpm-license.sh
-pct exec "$SHIELDPM_CT" -- rm -f /tmp/setup-shieldpm-license.sh
-rm -f /tmp/setup-shieldpm-license.sh
+sed -i "s|__LICENSE_BACKEND__|$LICENSE_BACKEND|g; s|__LICENSE_LAN_IP__|$LICENSE_LAN_IP|g; s|__LICENSE_HOSTNAME__|$LICENSE_HOSTNAME|g" "$LOCAL_SCRIPT"
+pct push "$SHIELDPM_CT" "$LOCAL_SCRIPT" "$REMOTE_SCRIPT"
+pct exec "$SHIELDPM_CT" -- bash "$REMOTE_SCRIPT"
 pct exec "$SHIELDPM_CT" -- sh -c 'ls -dt /root/shieldpm-license-backup-* | head -1'

@@ -700,6 +700,10 @@ rm -f /etc/systemd/system/unbound.service.wants/unbound-resolvconf.service
 # per-device host keys (generated on the device by developer_ssh enable), no
 # cloud-init/developer sshd drop-in, no authorized keys, build user removed and
 # root locked.
+if ! command -v ss >/dev/null 2>&1; then
+    echo "ERROR: ss is not available; cannot verify that no SSH listener remains on port 22" >&2
+    exit 1
+fi
 systemctl disable --now ssh.service ssh.socket >/dev/null 2>&1 || true
 systemctl stop ssh.service ssh.socket >/dev/null 2>&1 || true
 pkill -x sshd >/dev/null 2>&1 || true
