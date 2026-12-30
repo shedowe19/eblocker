@@ -342,8 +342,9 @@ heartbeats and does not track devices.
     server debug is applied in Java via log4j2 dynamic level (no helper).
     State persisted under `/opt/eblocker-icap/developer/debug.json` and
     re-applied on boot/activation.
-  - `developer_console` — allocates a PTY with `/usr/bin/script` and runs
-    `/usr/bin/login` as root; streams the login mask/shell over stdin/stdout.
+  - `developer_console` — allocates a fixed 100×30 PTY with `/usr/bin/script`
+    (`stty rows 30 cols 100`) and runs `/usr/bin/login` as root; streams the
+    login mask/shell over stdin/stdout.
   - `developer_diag <ping|traceroute|dns> ...` — strict argument validation
     (hostname/IP/label regex, fixed counts/timeouts; DNS query types A/AAAA/
     CNAME/MX/TXT/NS against the device resolver), no shell, 10 s timeout,
@@ -383,9 +384,9 @@ heartbeats and does not track devices.
   - Web console: `POST /api/adminconsole/developer/console/ticket` → one-time
     ticket (30 s TTL, bound to admin session/app context); `WS
     /api/adminconsole/developer/console?ticket=...` upgraded by Jetty
-    WebSocket; streams PTY bytes; JSON control frames for resize; closes and
-    kills the PTY on disconnect/idle timeout (15 min); only when Developer
-    Mode is active.
+    WebSocket; streams PTY bytes as binary frames (fixed 100×30 PTY for v1, no
+    resize protocol); closes and kills the PTY on disconnect/idle timeout
+    (15 min); only when Developer Mode is active.
 - **Packaging:**
   - Add `openssh-server` to the package dependencies (`eblocker-baseconfig`
     control `Depends`, or `eblocker-icapserver` jdeb control) so normal APT
@@ -534,7 +535,7 @@ heartbeats and does not track devices.
 - Concrete debug option values per service (Squid `debug_options` sections/
   levels, Unbound verbosity, QUIC proxy verbose implementation) and final
   allowlist of log sources/services.
-- Details of the `/usr/bin/script` PTY wrapper (terminal resize, cleanup,
+- Details of the `/usr/bin/script` PTY wrapper (fixed 100×30 size, cleanup,
   quoting) and Jetty WebSocket wiring; use xterm.js version compatible with
   the existing bundle.
 - Exact UI layout/copy and how the navigation entry is conditionally shown
