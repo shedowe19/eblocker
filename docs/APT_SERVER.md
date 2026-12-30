@@ -618,7 +618,14 @@ next to `eblocker-apt-server`: `eblocker-license-server` (image
 read-only; the license service keeps its own persistent state directory
 `/var/lib/eblocker-license/` (`0700`; `config.json`, Ed25519 signing key under
 `keys/`, public key PEM), its own password-protected admin page and its own
-host firewall rule limiting TCP `18091` to ShieldPM (`10.0.17.138`).
+fail-closed host firewall rule limiting TCP `18091` to ShieldPM
+(`10.0.17.138`). `setup-server.sh` installs and applies the `DOCKER-USER` rules
+before starting the container, refuses to continue if `iptables` or the
+`DOCKER-USER` chain is unavailable, and persists the rules across reboots with
+`eblocker-license-firewall.service` (`ExecStart=/usr/local/lib/eblocker-license/firewall.sh`).
+Re-run or verify with
+`sudo systemctl restart eblocker-license-firewall.service` and
+`sudo iptables -S DOCKER-USER`.
 
 ```bash
 # on the APT host 10.0.17.83 (first setup, or without --init to keep state)

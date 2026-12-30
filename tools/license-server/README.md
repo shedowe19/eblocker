@@ -63,12 +63,17 @@ silently (`setup-server.sh --init` is required).
 
 ## Container and state
 
-`setup-server.sh` replaces any existing container of the same name and starts:
+`setup-server.sh` applies and verifies the firewall rules fail-closed before
+starting any container, then replaces any existing container of the same name
+and starts:
 
 - name: `eblocker-license-server`, image: `eblocker-license-server:local`
 - restart policy: `unless-stopped`
+- hardening: `--read-only`, `--cap-drop=ALL`,
+  `--security-opt no-new-privileges:true`, tmpfs `/tmp`
+  (`rw,noexec,nosuid,nodev,size=16m`), non-root image user `10001:10001`
 - bind: `10.0.17.83:18091:8080`
-- volume: `/var/lib/eblocker-license:/var/lib/eblocker-license`
+- volume: `/var/lib/eblocker-license:/var/lib/eblocker-license` (only writable path)
 - healthcheck: `wget -qO- http://127.0.0.1:8080/license/healthz`
 - flags: `--listen :8080 --base-path /license --state-dir /var/lib/eblocker-license --trusted-proxies 10.0.17.138`
 
@@ -166,18 +171,41 @@ Environment overrides: `SHIELDPM_CT` (default `104`), `LICENSE_BACKEND`
 
 ## Host firewall
 
-`setup-server.sh` applies idempotent `DOCKER-USER` rules matched on the
-original destination port so only ShieldPM (`10.0.17.138`) reaches TCP `18091`:
+`setup-server.sh` installs and applies idempotent `DOCKER-USER` rules matched
+on the original destination port so only ShieldPM (`10.0.17.138`) reaches TCP
+`18091`:
 
 ```bash
 iptables -I DOCKER-USER 1 -p tcp -m conntrack --ctorigdstport 18091 --ctdir ORIGINAL -s 10.0.17.138/32 -j RETURN
 iptables -I DOCKER-USER 2 -p tcp -m conntrack --ctorigdstport 18091 --ctdir ORIGINAL -j DROP
 ```
 
-The script prints the effective rules (or the commands, if `iptables` or the
-`DOCKER-USER` chain is unavailable). Loopback health checks are not affected.
-If the host does not persist iptables rules across reboots, either configure
-persistence or re-run `setup-server.sh` after a reboot.
+The rules are installed and verified **before** the container is started and
+fail closed: if `iptables` is missing, the `DOCKER-USER` chain is unavailable,
+or applying/verifying the rules fails, the script exits non-zero instead of
+leaving a newly started container reachable without the rules. `BIND_ADDR` and
+`SHIELDPM_IP` are strictly validated as IPv4 addresses.
+
+Persistence across host reboots is handled by the generated script
+`/usr/local/lib/eblocker-license/firewall.sh` and systemd unit
+`eblocker-license-firewall.service` (`Type=oneshot`, `RemainAfterExit=yes`,
+`After=/Wants=docker.service`, waits up to 20 s for `DOCKER-USER`). The setup
+script runs `systemctl daemon-reload`, `systemctl enable --now
+eblocker-license-firewall.service` and restarts the unit to apply/verify the
+rules. The firewall script detects rules already present in the correct order
+and replaces them if missing, duplicated or wrong.
+
+Manual re-apply and verification on the APT host:
+
+```bash
+sudo systemctl restart eblocker-license-firewall.service
+sudo /usr/local/lib/eblocker-license/firewall.sh
+systemctl is-enabled eblocker-license-firewall.service
+systemctl is-active eblocker-license-firewall.service
+sudo iptables -S DOCKER-USER | grep 18091
+```
+
+Loopback health checks are not affected.
 
 ## Useful checks
 

@@ -33,7 +33,9 @@ for the full service reference.
 ### Container and state
 
 * Container: `eblocker-license-server` (image `eblocker-license-server:local`,
-  restart policy `unless-stopped`).
+  restart policy `unless-stopped`, `--read-only`, `--cap-drop=ALL`,
+  `--security-opt no-new-privileges:true`, tmpfs `/tmp`, non-root UID/GID
+  `10001` from the image). Only the bind-mounted state directory is writable.
 * Host port: `10.0.17.83:18091` -> container `:8080`; not intended for direct
   LAN access. Only ShieldPM (`10.0.17.138`) and local health checks reach it.
 * Trusted proxy: `--trusted-proxies 10.0.17.138` (`X-Real-IP` /
@@ -64,10 +66,13 @@ sudo bash tools/license-server/setup-server.sh --init --admin-password-stdin < /
 sudo bash tools/license-server/setup-server.sh --init
 ```
 
-`setup-server.sh` builds the image, creates the state directory and state
-files when absent (an existing config or signing key is never overwritten;
-re-running with `--init` keeps existing state), starts/replaces the container
-and applies the host firewall rules. Running it without `--init` refuses to
+`setup-server.sh` builds the image, installs and applies the persistent host
+firewall rules fail-closed, creates the state directory and state files when
+absent (an existing config or signing key is never overwritten; re-running
+with `--init` keeps existing state), and starts/replaces the hardened
+container. The script requires `iptables` with the `DOCKER-USER` chain and a
+running systemd; it exits non-zero instead of leaving a freshly started
+container without the firewall rules. Running it without `--init` refuses to
 start when `config.json` or `keys/developer-signing.key` is missing, so a
 lost key is never regenerated silently.
 
@@ -139,16 +144,33 @@ no matching TLS server block exists. Environment overrides: `SHIELDPM_CT`,
 
 The license container is never exposed directly to the internet; ShieldPM
 serves HTTPS with the existing CA-signed certificate. `setup-server.sh`
-applies idempotent `DOCKER-USER` rules matched on original destination port
-`18091` that allow only `10.0.17.138/32` and drop all other sources:
+installs an idempotent firewall script
+`/usr/local/lib/eblocker-license/firewall.sh` and the systemd unit
+`eblocker-license-firewall.service` (`Type=oneshot`, `RemainAfterExit=yes`,
+`After=/Wants=docker.service`, waits up to 20 s for `DOCKER-USER`, runs the
+script). The unit is enabled and applied/verified **before** the container is
+started and re-applied automatically after host reboots. The rules match on
+original destination port `18091` and allow only `10.0.17.138/32`, then drop
+all other sources:
 
 ```bash
 iptables -I DOCKER-USER 1 -p tcp -m conntrack --ctorigdstport 18091 --ctdir ORIGINAL -s 10.0.17.138/32 -j RETURN
 iptables -I DOCKER-USER 2 -p tcp -m conntrack --ctorigdstport 18091 --ctdir ORIGINAL -j DROP
 ```
 
-Loopback health checks are unaffected. If the host does not persist iptables
-rules across reboots, configure persistence or re-run `setup-server.sh`.
+The script re-checks the rules in order and replaces them when they are
+missing or wrong. If `iptables` or `DOCKER-USER` is unavailable, or applying or
+verifying the rules fails, `setup-server.sh` aborts (non-zero) instead of
+starting the container. Loopback health checks are unaffected. Manual
+re-apply and verification:
+
+```bash
+sudo systemctl restart eblocker-license-firewall.service
+sudo /usr/local/lib/eblocker-license/firewall.sh
+sudo iptables -S DOCKER-USER | grep 18091
+systemctl is-enabled eblocker-license-firewall.service
+systemctl is-active eblocker-license-firewall.service
+```
 
 ### Signing key custody and rotation
 
@@ -333,6 +355,11 @@ clients must re-trust the new CA) and clear certificate cache (existing
 * **Privileged actions**: fixed allowlisted root helper scripts with strict
   input validation (regex/clamps, stdin for secrets, no shell interpolation),
   invoked through the setuid-root `script_wrapper`.
+* **script_wrapper is not gated**: `script_wrapper` executes the
+  `developer_*` helpers regardless of the Java activation gate; any code
+  execution as `icapd` is already equivalent to Developer Mode access, so the
+  activation gate is an application-level control rather than a privilege
+  boundary against a compromised `icapd` process.
 * **Sandbox**: `icapserver.service` keeps `ProtectSystem=strict`,
   `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=false` (required for
   the setuid `script_wrapper`), the minimal capability set without
@@ -353,8 +380,10 @@ clients must re-trust the new CA) and clear certificate cache (existing
   per connection, login handled by `/bin/login`/PAM.
 * **Admin page**: no default password, bcrypt hash, secure session cookie,
   login rate limit, no external assets, no directory listing; container not
-  exposed directly; state/key files `0600`/directory `0700`; host firewall
-  allows `18091` only from ShieldPM.
+  exposed directly, runs read-only with all capabilities dropped and
+  no-new-privileges; state/key files `0600`/directory `0700`; host firewall
+  allows `18091` only from ShieldPM and is applied fail-closed before container
+  start and persisted across reboots via `eblocker-license-firewall.service`.
 * **Not provided**: raw configuration editors (ICAP/Squid/Unbound/Corefile/
   filter rules), beta update channel, mobile app/Pi-specific changes,
   arbitrary command execution API, packet capture.
@@ -432,5 +461,9 @@ test ! -e /opt/eblocker-icap/developer/activation.json && echo "not activated"
 # license service health / admin (APT host or via ShieldPM)
 curl -fsS http://10.0.17.83:18091/license/healthz
 docker inspect --format '{{.State.Health.Status}}' eblocker-license-server
+systemctl is-enabled eblocker-license-firewall.service
+systemctl is-active eblocker-license-firewall.service
 sudo iptables -S DOCKER-USER | grep 18091
+# manual firewall re-apply:
+sudo systemctl restart eblocker-license-firewall.service
 ```

@@ -833,6 +833,20 @@ Corefile is byte-identical to the previous configuration.
   for `start-up complete` or `Starting eBlocker Core failed`.
 * Appliance clock: `timedatectl`; timezone is set via `set_timezone` script.
 * Disk full: `df -h`, check `/var/log`, `/var/lib/redis`, `/opt/eblocker-icap/tmp`.
+* **License service firewall (APT host `10.0.17.83`, not the appliance):**
+  `tools/license-server/setup-server.sh` enforces the `DOCKER-USER` rule for
+  TCP `18091` (allow ShieldPM `10.0.17.138`, drop other sources) fail-closed
+  before starting `eblocker-license-server`, and persists it across reboots
+  through `eblocker-license-firewall.service` (runs
+  `/usr/local/lib/eblocker-license/firewall.sh` after `docker.service`).
+  Verify with `systemctl is-enabled eblocker-license-firewall.service`,
+  `systemctl is-active eblocker-license-firewall.service`,
+  `sudo iptables -S DOCKER-USER | grep 18091`, and
+  `docker inspect --format '{{.State.Health.Status}}' eblocker-license-server`.
+  Manual re-apply: `sudo systemctl restart eblocker-license-firewall.service`
+  (or run `/usr/local/lib/eblocker-license/firewall.sh` as root); re-run
+  `sudo bash tools/license-server/setup-server.sh` (without `--init`) to
+  reinstall units/container and verify end to end.
 
 ## 9. Security-sensitive files and permissions
 
