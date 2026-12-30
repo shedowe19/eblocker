@@ -100,7 +100,7 @@ and tokens are never logged.
 `POST /license/api/v1/developer/activate` with JSON:
 
 ```json
-{"key":"ABCD2345","deviceId":"<uuid>","deviceName":"eblocker-vm","appVersion":"4.6.10.20261230164612"}
+{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.10.20261230164612"}
 ```
 
 Success returns `200 {"token":"eb1.<base64url(payload)>.<base64url(sig)>"}`.
@@ -108,12 +108,12 @@ Errors:
 
 | HTTP status | JSON `error` | Meaning |
 | --- | --- | --- |
-| `400` | `invalid_request` | Malformed body, missing key or invalid device UUID |
+| `400` | `invalid_request` | Malformed body, missing key or invalid device id (UUID or 64-character SHA-256 hex device id) |
 | `400` | `invalid_key` | Key not valid for the current/previous rotation step |
 | `429` | `rate_limited` | Too many failures from the client IP |
 | `503` | `internal_error` | Internal signing/random failure |
 
-Token payload: `{v:1, kid:"1", deviceId:<uuid>, iat:<unix>, jti:<random>}`.
+Token payload: `{v:1, kid:"1", deviceId:<device-id>, iat:<unix>, jti:<random>}`.
 The signature is Ed25519 over `"eb1." + base64url(payload)`. Tokens have no
 expiry: an activated device stays activated until it is deactivated locally or
 factory-reset.
@@ -224,6 +224,10 @@ For local/VM setups that use the LAN IP, override the URL in
 developer.license.server.url = https://10.0.17.138/license
 ```
 
+The package ships the empty state directory `/opt/eblocker-icap/developer`
+(`0700 icapd:icapd`) and `/lib/tmpfiles.d/eblocker-developer.conf`, so the
+directory is also recreated at boot after a factory reset removes it.
+
 ## Developer features (only while active)
 
 All `/api/adminconsole/developer/*` routes except `status` and `activate`
@@ -323,7 +327,7 @@ clients must re-trust the new CA) and clear certificate cache (existing
 * **No server-side tracking**: no device registry, heartbeats, usage
   statistics, server-side deactivation or lock state. Deactivation is local
   and permanent for that token; re-activation requires a current key.
-* **Token**: Ed25519-signed, bound to the device UUID, stored `0600` in a
+* **Token**: Ed25519-signed, bound to the device id, stored `0600` in a
   `0700` directory on the device; verification uses the embedded public key.
   Tokens do not expire.
 * **Privileged actions**: fixed allowlisted root helper scripts with strict
