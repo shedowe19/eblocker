@@ -439,7 +439,7 @@ describe('Settings routing - guards, redirects and transitions', () => {
         const { router } = createRouter({ authenticated: true });
         router.bootToShell();
         expect(getSubStates('dnsstate').map((state) => state.name)).toEqual([
-            'dnsstatus', 'dnsserver', 'dnssecserver', 'dnsdotserver', 'dnsdohserver', 'dnslocal'
+            'dnsstatus', 'dnsserver', 'dnssecserver', 'dnsdotserver', 'dnsdohserver', 'dnslocal', 'dnslocalzones'
         ]);
         expect(getFullUrlPattern(STATES.DNS_SECURE_LIST)).toBe('/dns/dnssecserver');
         expect(getFullUrlPattern(STATES.DNS_DOT_LIST)).toBe('/dns/dotserver');

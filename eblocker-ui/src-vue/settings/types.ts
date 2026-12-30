@@ -239,6 +239,66 @@ export interface DnsRecord {
     [key: string]: unknown;
 }
 
+export interface LocalDnsZone {
+    enabled: boolean;
+    zone: string;
+    targetAddress: string;
+    port: number;
+    description?: string | null;
+    interfaceName?: string | null;
+    allowTor: boolean;
+    allowVpn: boolean;
+}
+
+export interface LocalDnsZoneAnswer {
+    name?: string;
+    type?: string;
+    ttl?: number;
+    data?: string;
+}
+
+export interface LocalDnsZoneTestRequest {
+    zone: string;
+    targetAddress?: string;
+    port?: number;
+    interfaceName?: string | null;
+    name: string;
+    type: string;
+}
+
+export interface LocalDnsZoneTestResult {
+    success: boolean;
+    zone?: string;
+    name?: string;
+    type?: string;
+    rcode?: string | null;
+    rcodeValue?: number | null;
+    status?: string;
+    answers?: LocalDnsZoneAnswer[];
+    latencyMs?: number;
+    target?: string | null;
+    protocol?: string | null;
+    error?: string | null;
+}
+
+export interface LocalDnsZoneStats {
+    zone: string;
+    hits: number;
+    errors: number;
+    latencyCount: number;
+    latencyMsSum: number;
+    latencyMsAvg: number;
+    lastError?: string | null;
+    lastErrorUnix?: number;
+}
+
+export interface LocalDnsZoneRouterSuggestion {
+    available: boolean;
+    address?: string | null;
+    port?: number;
+    error?: string | null;
+}
+
 export interface SecureDnsConfiguration {
     transport?: string;
     provider?: string;

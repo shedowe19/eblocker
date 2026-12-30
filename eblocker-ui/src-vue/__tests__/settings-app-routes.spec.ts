@@ -57,6 +57,7 @@ const ROUTE_CASES: RouteCase[] = [
     { name: 'mobile/status', hash: '#!/mobile', expectedHash: '#!/mobile', selector: '.settings-mobile-status', toolbarTitle: 'eBlocker Mobile' },
     { name: 'mobile/wizard', hash: '#!/mobile/assistent', expectedHash: '#!/mobile/assistent', selector: '.settings-wizard-panel', toolbarTitle: 'eBlocker Mobile' },
     { name: 'dns/status', hash: '#!/dns', expectedHash: '#!/dns/status', selector: '.settings-dns-status', toolbarTitle: 'DNS Firewall' },
+    { name: 'dns/localzones', hash: '#!/dns/localzones', expectedHash: '#!/dns/localzones', selector: '.settings-dns-local-zones', toolbarTitle: 'DNS Firewall' },
     { name: 'filter/overview', hash: '#!/filter', expectedHash: '#!/filter/overview', selector: '.settings-filter-overview', toolbarTitle: 'Blocker' },
     { name: 'filter/advanced', hash: '#!/filter/advanced', expectedHash: '#!/filter/advanced', selector: '.settings-advanced-filter', toolbarTitle: 'Blocker' },
     { name: 'filter/analysis', hash: '#!/filter/analysis', expectedHash: '#!/filter/analysis', selector: '.settings-analysis-view', toolbarTitle: 'Blocker' },

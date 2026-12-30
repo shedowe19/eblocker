@@ -517,6 +517,16 @@ const stateDefs: StateDef[] = [
         translationKey: 'ADMINCONSOLE.DNS_LOCAL.LABEL',
         component: 'dnsLocal'
     },
+    {
+        name: 'dnslocalzones',
+        url: '/localzones',
+        parent: 'dnsstate',
+        disabledWhenNoDns: true,
+        tabOrder: 7,
+        requiredLicense: req('BAS'),
+        translationKey: 'ADMINCONSOLE.DNS_LOCAL_ZONES.LABEL',
+        component: 'dnsLocalZones'
+    },
 
     // Filter
     {
