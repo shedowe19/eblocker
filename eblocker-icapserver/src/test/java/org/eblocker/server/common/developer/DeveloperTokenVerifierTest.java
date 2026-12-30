@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class DeveloperTokenVerifierTest {
@@ -139,8 +140,16 @@ public class DeveloperTokenVerifierTest {
         String paddedSignatureToken = sign(keyPair.getPrivate(), payloadPart, true);
         String wrongPrefixToken = "eb2." + payloadPart + "." + parts[2];
         String nonJsonToken = sign(keyPair.getPrivate(), base64Url("not json".getBytes(StandardCharsets.UTF_8)), false);
-        String standardBase64Token = sign(keyPair.getPrivate(), payloadPart, false)
-                .replace('-', '+').replace('_', '/');
+        String standardBase64Token = null;
+        for (int i = 0; i < 128 && standardBase64Token == null; i++) {
+            String variedJti = JTI.substring(0, JTI.length() - 2) + String.format("%02x", i);
+            String token = sign(keyPair.getPrivate(), payloadJson(1, KID, DEVICE_ID, IAT, variedJti));
+            String mutated = token.replace('-', '+').replace('_', '/');
+            if (!mutated.equals(token)) {
+                standardBase64Token = mutated;
+            }
+        }
+        assertNotNull(standardBase64Token, "could not generate a token containing base64url-specific characters");
 
         String[] badTokens = {
                 null,
