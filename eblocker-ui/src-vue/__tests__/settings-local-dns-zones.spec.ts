@@ -9,6 +9,7 @@ import { AdminApiClient } from '../settings/services/AdminApi';
 import {
     buildLocalDnsZonePayload,
     defaultTestQueryName,
+    displayLocalDnsZoneName,
     formatLocalDnsZoneLatency,
     isIpv6LinkLocalTarget,
     LOCAL_DNS_ZONE_ERROR_CODES,
@@ -136,6 +137,10 @@ describe('Local DNS zones service and validation helpers', () => {
         expect(normalizeLocalDnsZoneName('..')).toBeNull();
         expect(localDnsZoneLookupKey('FRITZ.BOX')).toBe('fritz.box.');
         expect(localDnsZoneLookupKey('fritz.box.')).toBe('fritz.box.');
+        expect(displayLocalDnsZoneName('fritz.box.')).toBe('fritz.box');
+        expect(displayLocalDnsZoneName('fritz.box')).toBe('fritz.box');
+        expect(displayLocalDnsZoneName(' . ')).toBe('.');
+        expect(displayLocalDnsZoneName(null)).toBe('');
 
         expect(isIpv6LinkLocalTarget('fe80::1')).toBe(true);
         expect(isIpv6LinkLocalTarget('FE80::abcd')).toBe(true);
@@ -152,7 +157,7 @@ describe('Local DNS zones service and validation helpers', () => {
         expect(payload).toEqual([
             {
                 enabled: true,
-                zone: 'Fritz.Box.',
+                zone: 'fritz.box.',
                 targetAddress: '192.168.1.1',
                 port: 53,
                 description: null,
@@ -162,7 +167,7 @@ describe('Local DNS zones service and validation helpers', () => {
             },
             {
                 enabled: true,
-                zone: 'local.test',
+                zone: 'local.test.',
                 targetAddress: 'fe80::1',
                 port: 53,
                 description: null,
@@ -172,7 +177,7 @@ describe('Local DNS zones service and validation helpers', () => {
             },
             {
                 enabled: true,
-                zone: 'ula.test',
+                zone: 'ula.test.',
                 targetAddress: 'fd00::1',
                 port: 53,
                 description: 'ULA',
@@ -185,7 +190,7 @@ describe('Local DNS zones service and validation helpers', () => {
         const draft = toLocalDnsZoneDraft(makeZone({ description: null, interfaceName: null, port: 5353, allowTor: true }));
         expect(draft).toEqual({
             enabled: true,
-            zone: 'fritz.box.',
+            zone: 'fritz.box',
             targetAddress: '192.168.1.1',
             port: '5353',
             description: '',
@@ -193,6 +198,7 @@ describe('Local DNS zones service and validation helpers', () => {
             allowTor: true,
             allowVpn: false
         });
+        expect(buildLocalDnsZonePayload([draft])[0].zone).toBe('fritz.box.');
         expect(JSON.stringify(buildLocalDnsZonePayload([draft]))).toBe(JSON.stringify(buildLocalDnsZonePayload([makeDraft(draft)])));
     });
 
@@ -223,7 +229,6 @@ describe('Local DNS zones service and validation helpers', () => {
 
         expect(localDnsZoneTestErrorText(en, 'timeout')).toContain('Timeout');
         expect(localDnsZoneTestErrorText(de, 'timeout')).toContain('Zeitüberschreitung');
-        expect(localDnsZoneTestErrorText(en, 'unexpected_code')).toContain('unexpected_code');
         expect(localDnsZoneTestErrorText(en, '')).toBe('');
         expect(localDnsZoneTestStatusText(en, 'ok')).toBe('OK');
         expect(localDnsZoneTestStatusText(en, 'nxdomain')).toContain('NXDOMAIN');
@@ -232,6 +237,67 @@ describe('Local DNS zones service and validation helpers', () => {
         expect(formatLocalDnsZoneLatency(3.25, 'de')).toBe('3,3 ms');
         expect(formatLocalDnsZoneLatency(3.25, 'en')).toBe('3.3 ms');
         expect(formatLocalDnsZoneLatency(Number.NaN, 'en')).toBe('-');
+    });
+
+    it('maps every generic CoreDNS lastError reason in DE and EN with unknown fallback', () => {
+        const en = makeI18n('en');
+        const de = makeI18n('de');
+        expect(localDnsZoneTestErrorText(en, 'upstream failure'))
+            .toBe('The target resolver did not respond or failed (upstream failure).');
+        expect(localDnsZoneTestErrorText(de, 'upstream failure'))
+            .toBe('Der Ziel-Resolver hat nicht geantwortet oder ist ausgefallen (Upstream-Fehler).');
+
+        const lastErrorCases: Array<[string, string]> = [
+            ['upstream failure', 'target resolver'],
+            ['filter failure', 'filter check failed'],
+            ['invalid response', 'invalid DNS response'],
+            ['invalid_response', 'invalid DNS response'],
+            ['timeout', 'Timeout'],
+            ['unreachable', 'unreachable'],
+            ['interface_not_found', 'interface was not found'],
+            ['servfail', 'server failure'],
+            ['refused', 'refused'],
+            ['concurrency limit exceeded', 'Too many concurrent queries'],
+            ['response write failed', 'could not be written'],
+            ['CNAME chain too long', 'CNAME chain is too long'],
+            ['CNAME loop detected', 'contains a loop'],
+            ['CNAME target denied in current profile', 'denied by a rule'],
+            ['domain filter unavailable', 'domain filter is unavailable'],
+            ['no downstream resolver configured', 'No downstream resolver'],
+            ['downstream resolver produced no response', 'produced no response']
+        ];
+        for (const [reason, expected] of lastErrorCases) {
+            const enText = localDnsZoneTestErrorText(en, reason);
+            const deText = localDnsZoneTestErrorText(de, reason);
+            expect(enText.toLowerCase()).toContain(expected.toLowerCase());
+            expect(enText).not.toContain('Unknown error');
+            expect(deText).not.toContain('Unbekannter Fehler');
+            expect(deText).not.toBe(enText);
+        }
+
+        expect(localDnsZoneTestErrorText(en, 'external CNAME target resolution returned SERVFAIL'))
+            .toBe('Resolving the external CNAME target failed (SERVFAIL).');
+        expect(localDnsZoneTestErrorText(de, 'external CNAME target resolution returned SERVFAIL'))
+            .toBe('Die Auflösung des externen CNAME-Ziels ist fehlgeschlagen (SERVFAIL).');
+        expect(localDnsZoneTestErrorText(en, 'downstream resolver returned REFUSED'))
+            .toBe('The downstream resolver returned REFUSED.');
+        expect(localDnsZoneTestErrorText(de, 'downstream resolver returned REFUSED'))
+            .toBe('Der Downstream-Resolver hat REFUSED zurückgegeben.');
+        expect(localDnsZoneTestErrorText(en, 'unexpected_code')).toContain('Unknown error (unexpected_code)');
+        expect(localDnsZoneTestErrorText(de, 'unexpected_code')).toContain('Unbekannter Fehler (unexpected_code)');
+
+        const keyNames = [
+            'UPSTREAM_FAILURE', 'FILTER_FAILURE', 'INVALID_RESPONSE', 'TIMEOUT', 'UNREACHABLE',
+            'INTERFACE_NOT_FOUND', 'SERVFAIL', 'REFUSED', 'CONCURRENCY_LIMIT_EXCEEDED',
+            'RESPONSE_WRITE_FAILED', 'CNAME_CHAIN_TOO_LONG', 'CNAME_LOOP_DETECTED', 'CNAME_TARGET_DENIED',
+            'EXTERNAL_CNAME_RESOLUTION', 'DOMAIN_FILTER_UNAVAILABLE', 'NO_DOWNSTREAM_RESOLVER',
+            'DOWNSTREAM_RESOLVER_NO_RESPONSE', 'DOWNSTREAM_RESOLVER_RETURNED', 'UNKNOWN'
+        ];
+        for (const keyName of keyNames) {
+            const key = 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.' + keyName;
+            expect(en.has(key)).toBe(true);
+            expect(de.has(key)).toBe(true);
+        }
     });
 
     it('calls all local zone admin endpoints with the admin token and expected bodies', async () => {
@@ -398,7 +464,7 @@ describe('Settings Vue app - Local DNS zones page', () => {
         expect(putBodies).toHaveLength(1);
         expect(putBodies[0]).toEqual([{
             enabled: true,
-            zone: 'Fritz.Box.',
+            zone: 'fritz.box.',
             targetAddress: '192.168.1.1',
             port: 53,
             description: 'Router',
@@ -407,7 +473,8 @@ describe('Settings Vue app - Local DNS zones page', () => {
             allowVpn: false
         }]);
         expect(mock.find('PUT', LOCAL_ZONES_URL)[0].headers.get('Authorization')).toBe('Bearer admin-jwt');
-        expect(view().text()).toContain('Rule 1: fritz.box.');
+        expect(view().text()).toContain('Rule 1: fritz.box');
+        expect((card().get('[data-field="zone"]').element as HTMLInputElement).value).toBe('fritz.box');
         expect(view().text()).toContain('Local DNS zones saved');
         expect(wrapper!.find('.settings-notification').text()).toContain('Local DNS zones saved');
         expect(saveButton().attributes('disabled')).toBeDefined();
@@ -435,7 +502,7 @@ describe('Settings Vue app - Local DNS zones page', () => {
         expect(putBodies[1][0]).toMatchObject({ zone: 'fritz.box.', targetAddress: '192.168.1.1', description: 'Router', interfaceName: null });
         expect(putBodies[1][1]).toMatchObject({
             enabled: true,
-            zone: 'lan.home',
+            zone: 'lan.home.',
             targetAddress: 'fe80::1',
             port: 53,
             description: 'IPv6',
@@ -449,7 +516,7 @@ describe('Settings Vue app - Local DNS zones page', () => {
         expect(view().text()).toContain('Unsaved changes');
         await clickButton('Discard changes');
         expect((view().findAll('.settings-local-zone-card')[0].get('[data-field="zone"]').element as HTMLInputElement).value)
-            .toBe('fritz.box.');
+            .toBe('fritz.box');
         expect(view().text()).not.toContain('Unsaved changes');
 
         // Removing a rule is applied through the full-list PUT.
@@ -483,7 +550,7 @@ describe('Settings Vue app - Local DNS zones page', () => {
             latencyCount: 13,
             latencyMsSum: 42,
             latencyMsAvg: 3.230769230769231,
-            lastError: 'timeout',
+            lastError: 'upstream failure',
             lastErrorUnix: 1767070000
         }];
         let testResult: LocalDnsZoneTestResult = {
@@ -519,7 +586,9 @@ describe('Settings Vue app - Local DNS zones page', () => {
         expect(card().text()).toContain('Hits: 12');
         expect(card().text()).toContain('Errors: 1');
         expect(card().text()).toContain('Avg latency: 3.2 ms');
-        expect(card().text()).toContain('Last error: Timeout while waiting for the target.');
+        expect(card().text()).toContain('Last error: The target resolver did not respond or failed (upstream failure).');
+        expect(card().text()).not.toContain('Unknown error');
+        expect((card().get('[data-field="zone"]').element as HTMLInputElement).value).toBe('fritz.box');
         expect(view().text()).toContain('no private device names or client addresses');
 
         stats = [{

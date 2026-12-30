@@ -227,6 +227,14 @@ export function localDnsZoneLookupKey(zone: string | null | undefined): string {
     return raw.trim().toLowerCase().replace(/\.$/, '');
 }
 
+export function displayLocalDnsZoneName(zone: string | null | undefined): string {
+    const text = String(zone ?? '').trim();
+    if (text.length > 1 && text.endsWith('.')) {
+        return text.slice(0, -1);
+    }
+    return text;
+}
+
 export function parseLocalDnsZonePort(value: string | number | null | undefined): number | null {
     const text = typeof value === 'number' ? String(value) : String(value ?? '').trim();
     if (!/^\d+$/.test(text)) {
@@ -306,7 +314,7 @@ export function buildLocalDnsZonePayload(rules: LocalDnsZoneDraft[]): LocalDnsZo
         const interfaceName = rawInterface && isIpv6LinkLocalTarget(rule.targetAddress) ? rawInterface : null;
         return {
             enabled: rule.enabled === true,
-            zone: String(rule.zone ?? '').trim(),
+            zone: normalizeLocalDnsZoneName(String(rule.zone ?? '')) ?? String(rule.zone ?? '').trim(),
             targetAddress: String(rule.targetAddress ?? '').trim(),
             port: parseLocalDnsZonePort(rule.port) ?? 0,
             description,
@@ -320,7 +328,7 @@ export function buildLocalDnsZonePayload(rules: LocalDnsZoneDraft[]): LocalDnsZo
 export function toLocalDnsZoneDraft(zone: LocalDnsZone): LocalDnsZoneDraft {
     return {
         enabled: zone.enabled === true,
-        zone: zone.zone ?? '',
+        zone: displayLocalDnsZoneName(zone.zone),
         targetAddress: zone.targetAddress ?? '',
         port: typeof zone.port === 'number' && Number.isFinite(zone.port) ? String(zone.port) : '53',
         description: zone.description ?? '',
@@ -408,19 +416,46 @@ const TEST_ERROR_KEYS: Record<string, string> = {
     timeout: 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.TIMEOUT',
     unreachable: 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.UNREACHABLE',
     invalid_response: 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.INVALID_RESPONSE',
+    'invalid response': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.INVALID_RESPONSE',
     interface_not_found: 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.INTERFACE_NOT_FOUND',
     servfail: 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.SERVFAIL',
-    refused: 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.REFUSED'
+    refused: 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.REFUSED',
+    'upstream failure': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.UPSTREAM_FAILURE',
+    'filter failure': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.FILTER_FAILURE',
+    'concurrency limit exceeded': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.CONCURRENCY_LIMIT_EXCEEDED',
+    'response write failed': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.RESPONSE_WRITE_FAILED',
+    'cname chain too long': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.CNAME_CHAIN_TOO_LONG',
+    'cname loop detected': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.CNAME_LOOP_DETECTED',
+    'cname target denied in current profile': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.CNAME_TARGET_DENIED',
+    'domain filter unavailable': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.DOMAIN_FILTER_UNAVAILABLE',
+    'no downstream resolver configured': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.NO_DOWNSTREAM_RESOLVER',
+    'downstream resolver produced no response': 'ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.DOWNSTREAM_RESOLVER_NO_RESPONSE'
 };
+
+const EXTERNAL_CNAME_RESOLUTION_PATTERN = /^external cname target resolution returned\s+(.+)$/i;
+const DOWNSTREAM_RESOLVER_RETURNED_PATTERN = /^downstream resolver returned\s+(.+)$/i;
 
 export function localDnsZoneTestErrorText(i18n: I18n, code: string | null | undefined): string {
     const value = String(code ?? '').trim();
     if (!value) {
         return '';
     }
-    const key = TEST_ERROR_KEYS[value.toLowerCase()];
+    const normalized = value.toLowerCase();
+    const key = TEST_ERROR_KEYS[normalized];
     if (key && i18n.has(key)) {
         return i18n.t(key);
+    }
+    const externalCname = EXTERNAL_CNAME_RESOLUTION_PATTERN.exec(value);
+    if (externalCname) {
+        return i18n.t('ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.EXTERNAL_CNAME_RESOLUTION', {
+            rcode: externalCname[1].trim()
+        });
+    }
+    const downstream = DOWNSTREAM_RESOLVER_RETURNED_PATTERN.exec(value);
+    if (downstream) {
+        return i18n.t('ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.DOWNSTREAM_RESOLVER_RETURNED', {
+            rcode: downstream[1].trim()
+        });
     }
     return i18n.t('ADMINCONSOLE.DNS_LOCAL_ZONES.TEST.ERROR_CODES.UNKNOWN', { code: value });
 }

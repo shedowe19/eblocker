@@ -432,8 +432,8 @@ async function runTest(rule: RuleDraft): Promise<void> {
     }
     state.error = '';
     state.result = null;
-    const zone = rule.zone.trim();
-    if (!normalizeLocalDnsZoneName(zone)) {
+    const zone = normalizeLocalDnsZoneName(rule.zone);
+    if (!zone) {
         state.error = localDnsZoneErrorTextFromCode(i18n, 'LOCAL_ZONE_INVALID_ZONE');
         return;
     }
