@@ -1077,6 +1077,57 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/developer/ssh-keys", developerController)
                 .action("setSshKeys", HttpMethod.PUT)
                 .name("adminconsole.developer.sshKeys.set.route");
+        server
+                .uri("/api/adminconsole/developer/logs", developerController)
+                .action("getLogs", HttpMethod.GET)
+                .name("adminconsole.developer.logs.route");
+        server
+                .uri("/api/adminconsole/developer/debug-logging", developerController)
+                .action("getDebugLogging", HttpMethod.GET)
+                .name("adminconsole.developer.debug.get.route");
+        server
+                .uri("/api/adminconsole/developer/debug-logging", developerController)
+                .action("setDebugLogging", HttpMethod.PUT)
+                .name("adminconsole.developer.debug.set.route");
+        server
+                .uri("/api/adminconsole/developer/services", developerController)
+                .action("getServices", HttpMethod.GET)
+                .name("adminconsole.developer.services.route");
+        server
+                .uri("/api/adminconsole/developer/services/{unit}/restart", developerController)
+                .action("restartService", HttpMethod.POST)
+                .name("adminconsole.developer.serviceRestart.route");
+        server
+                .uri("/api/adminconsole/developer/certificates", developerController)
+                .action("getCertificates", HttpMethod.GET)
+                .name("adminconsole.developer.certificates.route");
+        server
+                .uri("/api/adminconsole/developer/certificates/ca", developerController)
+                .action("regenerateCa", HttpMethod.POST)
+                .name("adminconsole.developer.certificates.ca.route");
+        server
+                .uri("/api/adminconsole/developer/certificates/cache/clear", developerController)
+                .action("clearCertificateCache", HttpMethod.POST)
+                .name("adminconsole.developer.certificates.cacheClear.route");
+        server
+                .uri("/api/adminconsole/developer/tools/ping", developerController)
+                .action("ping", HttpMethod.POST)
+                .name("adminconsole.developer.tools.ping.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/tools/traceroute", developerController)
+                .action("traceroute", HttpMethod.POST)
+                .name("adminconsole.developer.tools.traceroute.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/tools/dns", developerController)
+                .action("dnsQuery", HttpMethod.POST)
+                .name("adminconsole.developer.tools.dns.route")
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/system", developerController)
+                .action("getSystemInfo", HttpMethod.GET)
+                .name("adminconsole.developer.system.route");
 
         // ** New Adminconsole: upsell info
         server

@@ -5,15 +5,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.config.Configurator;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.developer.DeveloperActivationClient;
 import org.eblocker.server.common.developer.DeveloperActivationError;
 import org.eblocker.server.common.developer.DeveloperActivationException;
+import org.eblocker.server.common.developer.DeveloperDebugSettings;
 import org.eblocker.server.common.developer.DeveloperModeStatus;
 import org.eblocker.server.common.developer.DeveloperPrivilegedService;
 import org.eblocker.server.common.developer.DeveloperTokenException;
 import org.eblocker.server.common.developer.DeveloperTokenVerifier;
 import org.eblocker.server.common.registration.DeviceRegistrationProperties;
+import org.eblocker.server.common.squid.SquidConfigController;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
 import org.slf4j.Logger;
@@ -60,6 +64,8 @@ public class DeveloperModeService {
     private final DeveloperTokenVerifier tokenVerifier;
     private final DeviceRegistrationProperties deviceRegistrationProperties;
     private final DeveloperPrivilegedService privilegedService;
+    private final DeveloperDebugSettings debugSettings;
+    private final SquidConfigController squidConfigController;
     private final String serverUrl;
     private final Path stateDir;
     private final Path activationFile;
@@ -77,6 +83,8 @@ public class DeveloperModeService {
                                 DeveloperTokenVerifier tokenVerifier,
                                 DeviceRegistrationProperties deviceRegistrationProperties,
                                 DeveloperPrivilegedService privilegedService,
+                                DeveloperDebugSettings debugSettings,
+                                SquidConfigController squidConfigController,
                                 @Named("developer.license.server.url") String serverUrl,
                                 @Named("developer.mode.state.dir") String stateDir,
                                 @Named("project.version") String appVersion) {
@@ -84,6 +92,8 @@ public class DeveloperModeService {
         this.tokenVerifier = tokenVerifier;
         this.deviceRegistrationProperties = deviceRegistrationProperties;
         this.privilegedService = privilegedService;
+        this.debugSettings = debugSettings;
+        this.squidConfigController = squidConfigController;
         this.serverUrl = serverUrl;
         this.stateDir = Paths.get(stateDir);
         this.activationFile = this.stateDir.resolve(ACTIVATION_FILE_NAME);
@@ -99,6 +109,9 @@ public class DeveloperModeService {
             initialized = true;
         }
         loadStoredActivation();
+        if (isActive()) {
+            applyPersistedDebug();
+        }
     }
 
     public boolean isActive() {
@@ -128,8 +141,9 @@ public class DeveloperModeService {
             token = issuedToken;
             activatedAt = now;
             active = true;
-            return buildStatus();
         }
+        applyPersistedDebug();
+        return getStatus();
     }
 
     public DeveloperModeStatus deactivate() {
@@ -210,7 +224,60 @@ public class DeveloperModeService {
         runTeardown();
     }
 
+    private void applyPersistedDebug() {
+        if (debugSettings.isEnabled(DeveloperDebugSettings.ICAPSERVER)) {
+            try {
+                Configurator.setRootLevel(Level.DEBUG);
+            } catch (RuntimeException e) {
+                log.warn("Could not enable developer debug logging for icapserver: {}",
+                        e.getClass().getSimpleName());
+            }
+        }
+        if (debugSettings.isEnabled(DeveloperDebugSettings.SQUID)) {
+            try {
+                squidConfigController.updateSquidConfig();
+                privilegedService.applyDebug(DeveloperDebugSettings.SQUID, true);
+            } catch (RuntimeException e) {
+                log.warn("Could not enable developer debug logging for squid: {}",
+                        e.getClass().getSimpleName());
+            }
+        }
+        applyHelperDebug(DeveloperDebugSettings.UNBOUND, "unbound");
+        applyHelperDebug(DeveloperDebugSettings.TLS_FORWARDER, "tls-forwarder");
+        applyHelperDebug(DeveloperDebugSettings.QUIC_PROXY, "quic-proxy");
+    }
+
+    private void applyHelperDebug(String settingKey, String helperService) {
+        if (!debugSettings.isEnabled(settingKey)) {
+            return;
+        }
+        try {
+            privilegedService.applyDebug(helperService, true);
+        } catch (RuntimeException e) {
+            log.warn("Could not enable developer debug logging for {}: {}",
+                    settingKey, e.getClass().getSimpleName());
+        }
+    }
+
     private void runTeardown() {
+        try {
+            debugSettings.clear();
+        } catch (RuntimeException e) {
+            log.warn("Could not clear developer debug settings: {}", e.getClass().getSimpleName());
+        }
+        try {
+            Configurator.setRootLevel(Level.INFO);
+        } catch (RuntimeException e) {
+            log.warn("Could not reset icapserver developer debug logging: {}", e.getClass().getSimpleName());
+        }
+        try {
+            // Regenerate Squid config with the debug flag cleared before the
+            // privileged teardown runs squid_reconfigure.
+            squidConfigController.updateSquidConfig();
+        } catch (RuntimeException e) {
+            log.warn("Could not regenerate Squid config during developer teardown: {}",
+                    e.getClass().getSimpleName());
+        }
         try {
             privilegedService.teardown();
         } catch (RuntimeException e) {

@@ -6,11 +6,16 @@ import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.server.common.developer.DeveloperActivationError;
 import org.eblocker.server.common.developer.DeveloperActivationException;
+import org.eblocker.server.common.developer.DeveloperDebugSettings;
+import org.eblocker.server.common.developer.DeveloperDnsQueryService;
 import org.eblocker.server.common.developer.DeveloperModeStatus;
 import org.eblocker.server.common.developer.DeveloperPrivilegedService;
 import org.eblocker.server.common.developer.DeveloperSshKey;
 import org.eblocker.server.common.developer.DeveloperStatus;
 import org.eblocker.server.common.developer.DeveloperTokenException;
+import org.eblocker.server.common.squid.SquidConfigController;
+import org.eblocker.server.common.ssl.SslService;
+import org.eblocker.server.common.system.ScriptRunner;
 import org.eblocker.server.http.service.DeveloperModeService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -57,7 +62,12 @@ public class DeveloperControllerImplTest {
     void setUp() {
         modeService = Mockito.mock(DeveloperModeService.class);
         privilegedService = Mockito.mock(DeveloperPrivilegedService.class);
-        controller = new DeveloperControllerImpl(modeService, privilegedService);
+        controller = new DeveloperControllerImpl(modeService, privilegedService,
+                Mockito.mock(DeveloperDebugSettings.class),
+                Mockito.mock(SquidConfigController.class),
+                Mockito.mock(SslService.class),
+                Mockito.mock(ScriptRunner.class),
+                Mockito.mock(DeveloperDnsQueryService.class));
     }
 
     private static Request request(HttpMethod method, String body) {

@@ -2,9 +2,13 @@ package org.eblocker.server.http.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.config.Configurator;
 import org.eblocker.server.common.developer.DeveloperActivationClient;
 import org.eblocker.server.common.developer.DeveloperActivationError;
 import org.eblocker.server.common.developer.DeveloperActivationException;
+import org.eblocker.server.common.developer.DeveloperDebugSettings;
 import org.eblocker.server.common.developer.DeveloperModeStatus;
 import org.eblocker.server.common.developer.DeveloperPrivilegedService;
 import org.eblocker.server.common.developer.DeveloperTokenClaims;
@@ -12,11 +16,14 @@ import org.eblocker.server.common.developer.DeveloperTokenException;
 import org.eblocker.server.common.developer.DeveloperTokenVerifier;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.registration.DeviceRegistrationProperties;
+import org.eblocker.server.common.squid.SquidConfigController;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.io.IOException;
@@ -59,6 +66,8 @@ public class DeveloperModeServiceTest {
     private DeveloperTokenVerifier tokenVerifier;
     private DeviceRegistrationProperties registration;
     private DeveloperPrivilegedService privilegedService;
+    private DeveloperDebugSettings debugSettings;
+    private SquidConfigController squidConfigController;
     private DeveloperModeService service;
 
     @BeforeEach
@@ -68,6 +77,8 @@ public class DeveloperModeServiceTest {
         tokenVerifier = mock(DeveloperTokenVerifier.class);
         registration = mock(DeviceRegistrationProperties.class);
         privilegedService = mock(DeveloperPrivilegedService.class);
+        debugSettings = mock(DeveloperDebugSettings.class);
+        squidConfigController = mock(SquidConfigController.class);
         when(registration.getDeviceId()).thenReturn(DEVICE_ID);
         when(registration.getDeviceName()).thenReturn(DEVICE_NAME);
         when(tokenVerifier.verify(anyString(), anyString())).thenAnswer(invocation -> {
@@ -90,7 +101,12 @@ public class DeveloperModeServiceTest {
 
     private DeveloperModeService newService(Path dir) {
         return new DeveloperModeService(activationClient, tokenVerifier, registration, privilegedService,
-                SERVER_URL, dir.toString(), APP_VERSION);
+                debugSettings, squidConfigController, SERVER_URL, dir.toString(), APP_VERSION);
+    }
+
+    @AfterEach
+    void resetLogLevel() {
+        Configurator.setRootLevel(Level.INFO);
     }
 
     private Path activationFile() {
@@ -255,8 +271,11 @@ public class DeveloperModeServiceTest {
             Files.createDirectories(dir);
             Files.writeString(dir.resolve("activation.json"), contents[i], StandardCharsets.UTF_8);
             DeveloperPrivilegedService localPrivileged = mock(DeveloperPrivilegedService.class);
+            DeveloperDebugSettings localDebugSettings = mock(DeveloperDebugSettings.class);
+            SquidConfigController localSquidConfigController = mock(SquidConfigController.class);
             DeveloperModeService localService = new DeveloperModeService(activationClient, tokenVerifier,
-                    registration, localPrivileged, SERVER_URL, dir.toString(), APP_VERSION);
+                    registration, localPrivileged, localDebugSettings, localSquidConfigController,
+                    SERVER_URL, dir.toString(), APP_VERSION);
 
             assertFalse(localService.isActive(), "expected inactive for content " + contents[i]);
             assertTrue(Files.exists(dir.resolve("activation.json")));
@@ -341,5 +360,87 @@ public class DeveloperModeServiceTest {
         assertFalse(service.isActive());
         assertFalse(Files.exists(activationFile()));
         verifyNoInteractions(privilegedService);
+    }
+
+    @Test
+    void deactivateClearsDebugAndRegeneratesSquidConfigBeforeTeardown() throws Exception {
+        stubSuccessfulActivation();
+        service.activate(KEY);
+        Mockito.clearInvocations(debugSettings, squidConfigController, privilegedService);
+
+        service.deactivate();
+
+        InOrder order = Mockito.inOrder(debugSettings, squidConfigController, privilegedService);
+        order.verify(debugSettings).clear();
+        order.verify(squidConfigController).updateSquidConfig();
+        order.verify(privilegedService).teardown();
+    }
+
+    @Test
+    void invalidStoredTokenAtStartupClearsDebugAndRegeneratesSquidConfigBeforeTeardown() throws Exception {
+        writeActivationFile("{\"token\":\"corrupt-token\",\"activatedAt\":1767225600000}");
+
+        DeveloperModeService restarted = newService();
+        restarted.init();
+
+        assertFalse(restarted.isActive());
+        InOrder order = Mockito.inOrder(debugSettings, squidConfigController, privilegedService);
+        order.verify(debugSettings).clear();
+        order.verify(squidConfigController).updateSquidConfig();
+        order.verify(privilegedService).teardown();
+    }
+
+    @Test
+    void inactiveStartupDoesNotReapplyPersistedDebug() {
+        service.init();
+
+        verifyNoInteractions(debugSettings, squidConfigController, privilegedService);
+    }
+
+    @Test
+    void startupWithValidTokenReappliesPersistedDebugFlags() throws Exception {
+        when(debugSettings.isEnabled(DeveloperDebugSettings.ICAPSERVER)).thenReturn(true);
+        when(debugSettings.isEnabled(DeveloperDebugSettings.SQUID)).thenReturn(true);
+        when(debugSettings.isEnabled(DeveloperDebugSettings.UNBOUND)).thenReturn(true);
+        when(debugSettings.isEnabled(DeveloperDebugSettings.TLS_FORWARDER)).thenReturn(true);
+        when(debugSettings.isEnabled(DeveloperDebugSettings.QUIC_PROXY)).thenReturn(true);
+        writeActivationFile("{\"token\":\"" + VALID_TOKEN + "\",\"activatedAt\":1767225600000}");
+
+        DeveloperModeService restarted = newService();
+        restarted.init();
+
+        assertTrue(restarted.isActive());
+        assertEquals(Level.DEBUG, LogManager.getRootLogger().getLevel());
+        InOrder order = Mockito.inOrder(squidConfigController, privilegedService);
+        order.verify(squidConfigController).updateSquidConfig();
+        order.verify(privilegedService).applyDebug("squid", true);
+        verify(privilegedService).applyDebug("unbound", true);
+        verify(privilegedService).applyDebug("tls-forwarder", true);
+        verify(privilegedService).applyDebug("quic-proxy", true);
+    }
+
+    @Test
+    void activationReappliesPersistedDebugFlags() throws Exception {
+        when(debugSettings.isEnabled(DeveloperDebugSettings.SQUID)).thenReturn(true);
+        stubSuccessfulActivation();
+
+        service.activate(KEY);
+
+        verify(squidConfigController).updateSquidConfig();
+        verify(privilegedService).applyDebug("squid", true);
+    }
+
+    @Test
+    void teardownResetsIcapserverLogLevelToInfo() throws Exception {
+        when(debugSettings.isEnabled(DeveloperDebugSettings.ICAPSERVER)).thenReturn(true);
+        stubSuccessfulActivation();
+        service.activate(KEY);
+        assertEquals(Level.DEBUG, LogManager.getRootLogger().getLevel());
+
+        service.deactivate();
+
+        assertEquals(Level.INFO, LogManager.getRootLogger().getLevel());
+        verify(debugSettings).clear();
+        verify(privilegedService).teardown();
     }
 }
