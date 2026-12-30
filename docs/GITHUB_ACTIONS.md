@@ -1,12 +1,11 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-30 (updated: local 4.6.10 release preparation on
-`release/4.6.10` based on `origin/main` `4335b3b1`; project version `4.6.10`,
-CoreDNS `0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, no new 4.6.10
-images; published snapshot remains final 4.6.9 release `v4.6.9` via
-Actions-artifact run `52702502351`; Main Verify run `52702492857` success;
-APT sync state `v4.6.9` with 502 checks OK; VM106 live 245/245; 4.6.9/4.6.8/
-4.6.7/4.6.6/4.6.5/4.6.4 historical).
+Date: 2026-12-30 (updated: final 4.6.10 release `v4.6.10`, merge
+`89321ba0`; project version `4.6.10`, CoreDNS `0.9-12`, OpenSSH
+`1:10.7p2-1+deb12u0.eblocker1`, no new 4.6.10 images; release published via
+Actions-artifact `Release packages` run `52794273972` success (Release ID
+`504233110`, 42 assets); APT sync state `v4.6.10` with 505 checks OK;
+VM106 live 285/285; 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4 historical).
 The eBlocker monorepo
 is hosted as a public GitHub repository:
 
@@ -100,14 +99,15 @@ programmatic API).
 ### Release assets
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
-eBlocker packages and 29 Debian Bookworm security backport packages (the
-4.6.10 preparation expects the same 41-package layout with CoreDNS `0.9-12`,
-OpenSSH `1:10.7p2-1+deb12u0.eblocker1` and app packages `4.6.10.<timestamp>`;
-no 4.6.10 release/assets were built yet. The latest published 4.6.9 release
-set is `v4.6.9`, 42 assets = 41 `.deb` + `SHA256SUMS`; the historical 4.6.8
-release set as `v4.6.8`,
-4.6.7 as `v4.6.7`, 4.6.6 as `v4.6.6`, 4.6.5 as `v4.6.5`, 4.6.4 as `v4.6.4`,
-4.6.3 as `v4.6.3`, each with 42 assets):
+eBlocker packages and 29 Debian Bookworm security backport packages. The
+current 4.6.10 release uses the same 41-package layout with CoreDNS `0.9-12`,
+OpenSSH `1:10.7p2-1+deb12u0.eblocker1` and app packages
+`4.6.10.20261230164612`; the latest published release set is `v4.6.10`,
+42 assets = 41 `.deb` + `SHA256SUMS` (248,829,532 B, `SHA256SUMS`
+`9f7c4ebe…2959a`, 41/41 OK); the historical 4.6.9
+release set as `v4.6.9`,
+4.6.8 as `v4.6.8`, 4.6.7 as `v4.6.7`, 4.6.6 as `v4.6.6`, 4.6.5 as `v4.6.5`,
+4.6.4 as `v4.6.4`, 4.6.3 as `v4.6.3`, each with 42 assets):
 
 * `eblocker-baseconfig_<version>_all.deb`
 * `eblocker-certificate-validator_<version>_all.deb`
@@ -244,7 +244,43 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### 4.6.10 preparation (local; not yet released)
+#### Final 4.6.10 release (current; published 2026-12-30)
+
+Release `v4.6.10` (annotated tag object
+`186880e995b0bedd0ba700d608de80328b3cf588` dereferencing to merge commit
+`89321ba0993afc8ca6914d00a455ad256bb88589`, parents `4335b3b1` +
+`35f2b235`, `main` = `89321ba0`) is the latest published release: GitHub
+Release ID `504233110`, title `eBlocker v4.6.10`, published
+2026-12-30T16:53:29Z as latest, not draft/prerelease, **42 assets** (41
+`.deb` + `SHA256SUMS`, total 248,829,532 B; `SHA256SUMS` 4,690 B SHA-256
+`9f7c4ebe659896a58ff47211c2f4f179598923fd65afed83d17e0ee42482959a`,
+41/41 OK; notes 5,900 B, Full Changelog `v4.6.9...v4.6.10`). The
+Actions-artifact `Release packages` workflow run `52794273972`
+(`completed/success`, Attempt 1, 2026-12-30T16:42:07Z–16:53:33Z) built and
+published it through all seven jobs including `Publish release assets`.
+Canonical package set `/var/lib/eblocker-vm/final-release-4.6.10/` (41
+`.deb` + `SHA256SUMS`, 41/41 OK): app/UI/baseconfig/certificate-validator
+`4.6.10.20261230164612`, lists `3.1.0~daily+20261230164949`, CoreDNS
+`0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid
+`7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports. APT sync state
+`tag=v4.6.10`/`requested_release=v4.6.10` (42 assets, 41 packages):
+source/pool 41/41 byte-identical, 0 old entries, 24 stanzas/arch, **505
+checks OK**, attempt 1 in 22 s, gpgv/keys/sources and TLS/simulation
+green. Final VM106 live verification with released packages: **285/285
+PASS, 0 FAIL** + 20/20 read-only final check (8 version upgrades + 1
+same-version Squid reinstall = 9 APT entries, 0 new/removed, 3 reboots
+24.2/24.2/24.0 s, 0 failed units, 10 core services `NRestarts=0`, CoreDNS
+live binary equal to release, no sshd/port 22; categories: Upgrade/Baseline
+21/21, Hardening/OpenSSH/Version-Hiding 34/34, DNS over TCP/53 + Localzones
+22/22, network 57/57, UI 120/120 incl. E2E 22/22, cleanup/read-only 31/31;
+baseline 16/18/8/19/14/7, Corefile `0451fb70…fc9f` exact, 0 app/journal
+ERROR in final boot). **No new 4.6.10 VM/RPi images** (latest VM image
+4.6.4, latest RPi image 4.6.8; Pi off/not on site, no Pi verification;
+`images/SHA256SUMS` 12/12, `rpi/SHA256SUMS` 7/7, `artifacts/SHA256SUMS`
+4 lines, context `SHA256SUMS` 4/4 unchanged; no 4.6.10 image entries).
+Historical prep detail follows; evidence:
+`/var/lib/eblocker-vm/evidence/4.6.10/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/security-hardening-4610/`.
 
 The `release/4.6.10` preparation is based on `origin/main` `4335b3b1`
 (Merge PR #56 `feat/security-hardening-4610`; parents `5d2980d5` +
@@ -285,13 +321,13 @@ release-assets/CoreDNS/Squid/QUIC, APT/updater/shell/YAML/link checks.
 4.6.8; Pi off/not on site); out of scope: Debian Bookworm OpenSSL
 (2026-01-26)/sudo/glibc/polkit fixes, RPi kernel 6.12.25 separately,
 long-term `script_wrapper` helper split, H4 explicit forward proxy 3128
-pre-existing intercept behavior. This prep step performs no push/tag/GitHub
-release/package build/APT sync/VM106/Pi change; the published snapshot
-remains `v4.6.9`. Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+pre-existing intercept behavior. The preparation step itself performed no
+push/tag/GitHub release/package build/APT sync/VM106/Pi change; the final
+release, APT sync and VM106 verification followed as recorded above.
+Evidence: `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
 `/var/lib/eblocker-vm/evidence/security-hardening-4610/`.
 
-#### Final 4.6.9 release (historical; published 2026-12-30; superseded by 4.6.10 preparation)
+#### Final 4.6.9 release (historical; published 2026-12-30; superseded by final 4.6.10 release)
 
 Release `v4.6.9` (annotated tag object
 `3b0a461b41d2d6dfa26bf3dd583ec2b26420fb06` dereferencing to merge commit

@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-The current release line in this repository is **4.6.x** (POM version
-`4.6.10` in the local release preparation; JDK 21 build toolchain, Java 17
+The current release line in this repository is **4.6.x** (final 4.6.10
+release `v4.6.10`, POM version `4.6.10`; JDK 21 build toolchain, Java 17
 runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12 codebase).
 
 | Version | Supported |
@@ -95,9 +95,17 @@ before relying on a release):
   (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3). Out of scope/follow-ups:
   Debian Bookworm OpenSSL (announced 2026-01-26), sudo/glibc/polkit fixes,
   RPi kernel 6.12.25 separately, long-term `script_wrapper` helper split, and
-  H4 explicit forward proxy 3128 pre-existing intercept behavior. Evidence:
-  `/var/lib/eblocker-vm/evidence/security-hardening-4610/` and
-  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
+  H4 explicit forward proxy 3128 pre-existing intercept behavior. Final
+  4.6.10 release (`v4.6.10`, Release ID `504233110`, 42 assets, canonical
+  41/41 OK, APT 505 checks) was verified live on VM106 with the published
+  packages: **285/285 PASS, 0 FAIL** + 20/20 read-only final check
+  (Hardening/OpenSSH/Version-Hiding 34/34, DNS over TCP/53 + Localzones
+  22/22, 0 failed units, 10 core services `NRestarts=0`, no sshd/port 22,
+  0 app/journal ERROR in final boot). Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/`,
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`,
+  `/var/lib/eblocker-vm/evidence/4.6.10/release-apt/REPORT.md` and
+  `/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`.
 * committed Maven `settings.xml`/PAT removed and CI switched to
   `GITHUB_TOKEN`/`settings.xml.example` (old PAT must still be revoked);
 * reboot-gated password reset (`BootIdProvider` + token boot ID);

@@ -16,30 +16,45 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.10
-  preparation entry** (2026-12-30, local `release/4.6.10` on base
-  `4335b3b1`/PR #56): security hardening (ICAP loopback
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **final 4.6.10
+  release entry** (2026-12-30): release `v4.6.10` (annotated tag object
+  `186880e9…` → merge `89321ba0…`, parents `4335b3b1` + `35f2b235`;
+  Release ID `504233110`, 42 assets = 41 `.deb` + `SHA256SUMS`,
+  248,829,532 B, notes 5,900 B, `Release packages` run `52794273972`
+  success Attempt 1), canonical
+  `/var/lib/eblocker-vm/final-release-4.6.10/` 41/41 OK (`SHA256SUMS`
+  `9f7c4ebe…2959a`), app/UI/baseconfig/certificate-validator
+  `4.6.10.20261230164612`, lists `3.1.0~daily+20261230164949`, CoreDNS
+  `0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid
+  `7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports; APT sync state
+  `v4.6.10` with **505 checks OK** and 41/41 byte-identical (attempt 1 in
+  22 s, container healthy); final VM106 live verification **285/285 PASS,
+  0 FAIL** + 20/20 read-only final check (8 version upgrades + 1
+  same-version Squid reinstall, 3 reboots, 0 failed units, 10 core services
+  `NRestarts=0`, CoreDNS live binary equal to release, no sshd/port 22;
+  Upgrade/Baseline 21/21, Hardening/OpenSSH/Version-Hiding 34/34, DNS over
+  TCP/53 + Localzones 22/22, network 57/57, UI 120/120 incl. E2E 22/22,
+  cleanup/read-only 31/31; baseline 16/18/8/19/14/7, Corefile
+  `0451fb70…fc9f` exact, 0 app/journal ERROR in final boot), **no Pi
+  verification**; contents PR #56 security hardening (ICAP loopback
   `icapBindAddress=127.0.0.1`, systemd profiles incl. NNP-neutral
   `icapserver`/`script_wrapper` exception, `squid_reconfigure` systemctl
-  reload, Squid/Unbound version hiding, sysctl; first dev build failed
-  VM106 H1–H3 and was fixed by `11a81e2d`, retest 140/140), OpenSSH 10.7p2
-  backport (`1:10.7p2-1+deb12u0.eblocker1`, 14 amd64/arm64 packages, VM106
-  41/41, rollback 10.6p2 PASS), DNS over TCP/53 for clients merged from
-  `feat/dns-tcp-53-4610` (commits `d471cc9f`/`636c7869`/`aa645d9a`; UDP→TCP
+  reload, Squid/Unbound version hiding, sysctl; H1–H3 fix `11a81e2d`, dev
+  retest 140/140), OpenSSH 10.7p2 (dev 41/41, rollback 10.6p2 PASS) and
+  DNS over TCP/53 for clients (`d471cc9f`/`636c7869`/`aa645d9a`; UDP→TCP
   NAT mirror IPv4+IPv6, TC-bit/client retry, filter over TCP, upstream TCP
-  fallback separate, `/stats` scope; VM106 dev **74/74 PASS**, rollback 4.6.9
+  fallback separate, `/stats` scope; dev **74/74 PASS**, rollback 4.6.9
   clean; limits dynamic IPv6 host rules/`::1:53`/tun33/Tor/VPN views not
-  live-tested), CoreDNS `0.9-12` (hardened unit/Unbound
-  drop-in from 0.9-11, clean rebuild 0.9-12, localzones retained), no new
-  4.6.10 images (latest VM 4.6.4, RPi 4.6.8), history
-  4.6.9/4.6.8/…/4.6.1 retained, follow-ups (Debian OpenSSL/sudo/glibc/polkit,
-  RPi kernel 6.12.25, `script_wrapper` helper split, CI timing flake
-  `test-squid-boot-race.sh` PR #56 Attempt 1/rerun green, H4 explicit
-  forward proxy 3128 pre-existing intercept behavior), tests (UI 608/608 in
-  48 files, Maven 3028 icapserver (7 skipped) + 86 certificate-validator, Go
-  110 PASS/build/race/vet), 4 release-note highlights, no push/tag/release/APT/package/image build; prep
-  report `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`. The
-  historical final 4.6.9
+  live-tested), 4 release-note highlights, tests (UI 608/608 in 48 files,
+  Maven 3028 icapserver (7 skipped) + 86 certificate-validator, Go 110
+  PASS/build/race/vet), **no new 4.6.10 images** (latest VM 4.6.4, RPi
+  4.6.8; manifests/context unchanged), history 4.6.9/4.6.8/…/4.6.1
+  retained, follow-ups (Debian OpenSSL/sudo/glibc/polkit, RPi kernel
+  6.12.25, `script_wrapper` helper split, CI timing flake
+  `test-squid-boot-race.sh` PR #56 Attempt 1/rerun green, H4 3128, F2/F3,
+  Dependabot #71/#121, npm 5 moderate dev advisories); evidence
+  `/var/lib/eblocker-vm/evidence/4.6.10/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+  The historical final 4.6.9
   release entry (2026-12-30): release `v4.6.9` (annotated tag object
   `3b0a461b…` → merge `8faeb36a…`, main Verify `52702492857` success),
   GitHub Release ID `503581064` (42 assets, 248,211,496 B, notes 4,290 B,
@@ -144,14 +159,16 @@ depending on external repositories or concurrent work are marked
   Squid 3128/3130, cert-validator 7443, CoreDNS 5300, Redis 6379, blocking
   service 7777), five request flows, local DNS zones (4.6.9:
   config/validation/plugin chain/DNSSEC-AD/cache/Tor-VPN/API/UI), 4.6.10
-  security hardening/OpenSSH 10.7p2 verification incl. H1–H3 fix round,
-  data stores, root scripts via `script_wrapper`, external services/egress,
-  verified-vs-to-verify summary.
+  security hardening/OpenSSH 10.7p2 verification incl. H1–H3 fix round and
+  DNS over TCP/53 client transport/fallback, data stores, root scripts via
+  `script_wrapper`, external services/egress, verified-vs-to-verify
+  summary (final 4.6.10 VM106 285/285).
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
   fallback, `setup.eblocker.org`, doctor/connection-test probes, OCSP/CRL,
   stored data, backups, diagnostics bundle, 4.6.10 security hardening
-  (ICAP loopback/package updates, no new egress), code-verified vs inferred.
+  (ICAP loopback/package updates, no new egress) and DNS over TCP/53 client
+  transport, code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
@@ -212,9 +229,9 @@ depending on external repositories or concurrent work are marked
   37/37 v6 + 15/15 v7 live backup-flow checks).
 * [eblocker-ui/e2e/README.md](../eblocker-ui/e2e/README.md) — Playwright
   smoke/E2E suite for all five SPAs, headers/CSP/HSTS, auth and admin pages
-  (22 tests in the 4.6.9 suite, 22 pass/0 fail/0 skip on final VM106; 21 on
-  the older test device/final main VM; `playwright-core`,
-  no browser download).
+  (22 tests in the 4.6.10 suite, 22 pass/0 fail/0 skip on final VM106 for
+  4.6.10 and 4.6.9; 21 on the older test device/final main VM;
+  `playwright-core`, no browser download).
 * [configuration-reference.md](configuration-reference.md) — generated
   reference for all **423** keys in
   `eblocker-icapserver/src/main/resources/configuration.properties`

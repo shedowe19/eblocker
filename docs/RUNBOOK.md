@@ -465,7 +465,11 @@ trusted support channels.
   (existing boundary; `::1:5300` works); `tun33` and Tor/VPN views are covered
   by unit/golden/Go tests but were not live-tested; DoT/DoQ 853 stays blocked
   and Tor DNSPort 9053 stays UDP-only when DNS firewall is disabled. VM106
-  dev verification: 74/74 checks PASS, rollback 4.6.9 clean; evidence
+  dev verification: 74/74 checks PASS, rollback 4.6.9 clean; final VM106
+  release verification with the published 4.6.10 packages passed **22/22**
+  DNS over TCP/53 + Localzones checks (NAT IPv4 3/3 + IPv6 31/31) and
+  **285/285** overall (`/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`).
+  Dev evidence:
   `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`
   and `CONTRACT_ADDENDUM.md`.
   Verify the packaged Unbound config with
@@ -649,13 +653,19 @@ Corefile is byte-identical to the previous configuration.
    VM106 (13/13 + final 13/13 PASS).
 7. **Evidence and fixes:** the first 4.6.10 hardening dev build failed on
    VM106 H1 (`icapserver` start), H2 (Squid reload) and H3 (Server header);
-   `11a81e2d` fixed all three and the Build2 retest passed 140/140. Reports:
+   `11a81e2d` fixed all three and the Build2 retest passed 140/140. Final
+   4.6.10 release verification on VM106 with the published packages passed
+   **285/285 PASS, 0 FAIL** + 20/20 read-only final check (Hardening/
+   OpenSSH/Version-Hiding 34/34, DNS over TCP/53 + Localzones 22/22, 0
+   failed units, 10 core services `NRestarts=0`, no sshd/port 22; report
+   `/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`). Reports:
    `/var/lib/eblocker-vm/evidence/security-hardening-4610/{REPORT-hardening.md,REPORT-openssh107.md,vm106-hardening-retest/REPORT.md,vm106-openssh107/REPORT.md}`.
    Known separate follow-ups: Debian Bookworm OpenSSL (announced
    2026-01-26)/sudo/glibc/polkit fixes, RPi kernel 6.12.25, long-term
    `script_wrapper` helper split, CI timing flake
    `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun green, not
-   weakened), H4 explicit forward proxy 3128 pre-existing intercept behavior.
+   weakened), H4 explicit forward proxy 3128 pre-existing intercept behavior,
+   F2/F3 backup-import follow-ups.
 
 ### Keystore secrets
 

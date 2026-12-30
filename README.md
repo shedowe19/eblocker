@@ -61,8 +61,11 @@ and let responses without `Content-Type` bypass the download gate on the
 Squid RESPMOD fallback path. `download_response any-of` and the dynamic
 `STANDARD`/`STRICT` gate remain unchanged (`OFF` stays HTML-only).
 
-4.6.10 preparation adds **security hardening, OpenSSH 10.7p2 and DNS over TCP/53** (PR #56,
-merge `4335b3b1`, commits `0098e03d`, `11a81e2d`, `0c0fd626`): ICAP binds
+4.6.10 (final release 2026-12-30, tag `v4.6.10` → merge `89321ba0`, GitHub
+Release ID `504233110`, 42 assets = 41 `.deb` + `SHA256SUMS`, 248,829,532 B,
+`Release packages` run `52794273972` success Attempt 1) adds **security
+hardening, OpenSSH 10.7p2 and DNS over TCP/53** (PR #56, merge `4335b3b1`,
+commits `0098e03d`, `11a81e2d`, `0c0fd626`): ICAP binds
 `127.0.0.1:1344` by default via `icapBindAddress` (configurable; Squid, QUIC
 proxy and TLS forwarder are local consumers); systemd hardening for
 `eblocker-coredns`, `certvalidator`, `squid` (Baseconfig drop-in) and
@@ -94,15 +97,36 @@ filter/domainfilter/localzones/cache run over TCP, upstream TCP fallback is
 separate and `/stats` covers only localzones-plugin answers; VM106 dev
 **74/74 PASS**, rollback 4.6.9 clean (limits: dynamic IPv6 host rules,
 `::1:53` boundary, `tun33`/Tor/VPN views covered by unit/golden/Go tests
-but not live-tested); VM106/container evidence under
-`/var/lib/eblocker-vm/evidence/security-hardening-4610/`; prep tests/report
-under `/var/lib/eblocker-vm/evidence/4.6.10/prep/`. **No new 4.6.10 VM/RPi
-images** (latest VM image 4.6.4, latest RPi image 4.6.8; Pi off/not on
-site). Debian Bookworm OpenSSL/sudo/glibc/polkit fixes, RPi kernel 6.12.25,
+but not live-tested). Final release assets: canonical
+`/var/lib/eblocker-vm/final-release-4.6.10/` 41/41 OK (`SHA256SUMS`
+4,690 B, SHA-256
+`9f7c4ebe659896a58ff47211c2f4f179598923fd65afed83d17e0ee42482959a`);
+app/UI/baseconfig/certificate-validator `4.6.10.20261230164612`, lists
+`3.1.0~daily+20261230164949`, CoreDNS `0.9-12`, OpenSSH
+`1:10.7p2-1+deb12u0.eblocker1`, Squid `7.8-1+eblocker4`, network-tools
+`2.4.5`, 29 backports. APT sync `v4.6.10` (state `tag=v4.6.10`,
+`requested=v4.6.10`, 42 assets/41 packages, 41/41 byte-identical, 0 old
+entries, 24 stanzas/arch, **505 checks OK**, attempt 1 in 22 s, container
+healthy, gpgv/TLS/simulation green). Final live verification on VM106 with
+released packages: **285/285 PASS, 0 FAIL** + 20/20 read-only final check
+(8 version upgrades + 1 same-version Squid reinstall = 9 APT entries, 0
+new/removed, 3 reboots, 0 failed units, 10 core services `NRestarts=0`,
+CoreDNS live binary equal to release, no sshd/port 22; Upgrade/Baseline
+21/21, Hardening/OpenSSH/Version-Hiding 34/34, DNS over TCP/53 + Localzones
+22/22, network 57/57, UI 120/120 incl. E2E 22/22, cleanup/read-only 31/31;
+baseline 16/18/8/19/14/7, Corefile `0451fb70…fc9f` exact, 0 app/journal
+ERROR in the final boot). **No new 4.6.10 VM/RPi images** (latest VM
+image 4.6.4, latest RPi image 4.6.8; Pi off/not on site; manifests and
+context unchanged with no 4.6.10 entries). Evidence under
+`/var/lib/eblocker-vm/evidence/4.6.10/{prep,release-apt,vm106-final,docs-final}/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/security-hardening-4610/` and
+`/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`.
+Debian Bookworm OpenSSL/sudo/glibc/polkit fixes, RPi kernel 6.12.25,
 a long-term `script_wrapper` helper split, the known CI timing flake
 `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun green, test not
-weakened) and H4 explicit forward proxy 3128 (pre-existing intercept
-behavior) remain separate follow-ups. See
+weakened), H4 explicit forward proxy 3128 (pre-existing intercept
+behavior), F2/F3 backup-import follow-ups and DNS over TCP/53 limits remain
+separate follow-ups. See
 [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md),
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RUNBOOK.md](docs/RUNBOOK.md),
 [docs/VM_IMAGE.md](docs/VM_IMAGE.md) and
@@ -153,7 +177,7 @@ under `/var/lib/eblocker-vm/evidence/4.6.9/` and
 * [docs/APT_SERVER.md](docs/APT_SERVER.md) — self-hosted signed APT repository (port 18090, gpgv, container), jdeb build-qualified package versions, client configuration and APT upgrade verification.
 * [docs/VM_UPNP_VERIFICATION.md](docs/VM_UPNP_VERIFICATION.md) / [docs/VM_UPNP_FIXES.md](docs/VM_UPNP_FIXES.md) — router UPnP/real LAN-client lab verification and fixed delete-failure/listener-race defects.
 * [docs/VM_BROWSER_VERIFICATION.md](docs/VM_BROWSER_VERIFICATION.md) / [docs/VM_BROWSER_FIXES.md](docs/VM_BROWSER_FIXES.md) / [docs/VM_UI_F6_FIXES.md](docs/VM_UI_F6_FIXES.md) — visual browser, iframe/Pause and first-run wizard verification and fixes, plus UI-F6 mobile polish, local-license UI and backup-dialog alignment.
-* [eblocker-ui/e2e/README.md](eblocker-ui/e2e/README.md) — Playwright smoke/E2E suite for all five SPAs (22 tests in the 4.6.9 suite, retained for 4.6.10; `playwright-core`, no browser download).
+* [eblocker-ui/e2e/README.md](eblocker-ui/e2e/README.md) — Playwright smoke/E2E suite for all five SPAs (22 tests in the 4.6.10 suite, 22 pass/0 fail/0 skip on final VM106 for 4.6.10; `playwright-core`, no browser download).
 * [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md) — completed UI migration record (all five SPAs on Vue 3/Vite/TypeScript; AngularJS/Gulp/Karma removed).
 * [docs/adr/](docs/adr/) — architecture decision records.
 * [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md).
@@ -245,15 +269,16 @@ Run commands from the repository root unless stated otherwise.
 
 Packaging uses jdeb 1.15 in the target state and produces `.deb` files in
 the module `target` directories (see each `pom.xml`). Current verified test
-counts on this branch (4.6.10 integration, see
-`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`; 4.6.9 final
-historical `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
+counts on this branch (4.6.10 final, see
+`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+`.../vm106-final/REPORT.md`; 4.6.9 final historical
+`/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
 `.../vm106-final/REPORT.md`): **3028 icapserver backend tests** (0 failures/
 errors, 7 skipped), **86 certificate-validator tests**, **608 UI Vitest
 tests in 48 files**, **22 Playwright smoke/E2E tests** (22 pass/0 fail/0
-skip on VM106 for 4.6.9), Go **110 PASS** (CoreDNS 5 packages incl. new TCP
-filtered-view and Unbound hiding tests; TLS-forwarder, QUIC proxy incl.
-race/vet; 4.6.9 final: 109/109);
+skip on VM106 for 4.6.10 and 4.6.9), Go **110 PASS** (CoreDNS 5 packages
+incl. new TCP filtered-view and Unbound hiding tests; TLS-forwarder, QUIC
+proxy incl. race/vet; 4.6.9 final: 109/109);
 npm reports 3 moderate dev-chain advisories (`npm audit --omit=dev`: 0). CI
 (`.github/workflows/verify.yml`) runs `./mvnw -B -ntp verify` on JDK 21 and
 Node 24 with `settings.xml.example` and workflow-token authentication;

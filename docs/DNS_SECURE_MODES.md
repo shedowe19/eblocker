@@ -89,9 +89,9 @@ For the multi-server lists CoreDNS starts one loopback listener per endpoint
 `resolverstats <mode> <endpoint>` labels. The statistics endpoint therefore
 matches the full list entry strings shown in the settings tables.
 
-The CoreDNS package (0.9-12; 4.6.9 added the `localzones` plugin; 4.6.10
-adds the hardened CoreDNS service, Unbound hardening drop-in and Unbound
-`hide-identity: yes`/`hide-version: yes`) depends on
+The CoreDNS package (0.9-12; 4.6.9 added the `localzones` plugin; final
+4.6.10 release includes the hardened CoreDNS service, Unbound hardening
+drop-in and Unbound `hide-identity: yes`/`hide-version: yes`) depends on
 `unbound`, `unbound-anchor` and `dns-root-data`, installs
 `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf` plus
 `/usr/lib/systemd/system/unbound.service.d/eblocker-hardening.conf`, and
@@ -116,6 +116,9 @@ loopback OUTPUT rule (existing boundary; `::1:5300` works); `tun33` and
 Tor/VPN views are covered by unit/golden/Go tests but were not live-tested;
 DoT/DoQ 853 remains blocked and Tor DNSPort 9053 stays UDP-only when the DNS
 firewall is disabled. VM106 dev verification passed 74/74 checks with clean
-rollback to 4.6.9; evidence
-`/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`
-and `CONTRACT_ADDENDUM.md`.
+rollback to 4.6.9; final 4.6.10 release verification on VM106 passed
+**285/285** checks (DNS over TCP/53 + Localzones **22/22**, NAT IPv4 3/3 +
+IPv6 31/31, CoreDNS `0.9-12` live binary equal to release); evidence
+`/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`,
+`CONTRACT_ADDENDUM.md` and
+`/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`.

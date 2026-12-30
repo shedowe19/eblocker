@@ -155,8 +155,8 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.10.<timestamp>` for the current preparation; the published
-  APT snapshot remains `4.6.9.<timestamp>`) and `publish.sh` rejects mismatches. See
+  version (`4.6.10.<timestamp>`; final 4.6.10 build `4.6.10.20261230164612`
+  and APT snapshot `v4.6.10`) and `publish.sh` rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -515,8 +515,10 @@ unless exported via backup/diagnostics.
   Tor/VPN views are covered by unit/golden/Go tests but were not live-tested;
   `tun33` is inactive on VM106, and live tests used direct eBlocker IP and
   generic `eth0`. VM106 dev build passed 74/74 checks with clean rollback to
-  4.6.9; evidence
-  `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`.
+  4.6.9; final VM106 release verification passed the DNS over TCP/53 +
+  Localzones category **22/22** (NAT IPv4 3/3 + IPv6 31/31). Evidence:
+  `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`
+  and `/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`.
 * **Stored metadata:** rules live in `DnsServerConfig.localDnsZones` in
   Redis and are included in `.eblcfg` backups (validated on verify/import;
   backups without the field restore an empty list). Aggregated per-zone
@@ -560,13 +562,20 @@ unless exported via backup/diagnostics.
   Debian-sid sources); VM106 installed only `openssh-client`/`openssh-common`
   and introduced no `sshd`/port 22. `eblocker-coredns` `0.9-12` is a clean
   rebuild (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3) with the hardened
-  unit and Unbound drop-in. **No new 4.6.10 VM/RPi images** (latest VM 4.6.4,
-  latest RPi 4.6.8); Pi is off/not on site. Debian Bookworm fixes (OpenSSL
-  announced 2026-01-26, sudo/glibc/polkit) and RPi kernel 6.12.25 remain
-  separate follow-ups; H4 explicit forward proxy 3128 is pre-existing
-  intercept behavior. Evidence:
-  `/var/lib/eblocker-vm/evidence/security-hardening-4610/` and
-  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md`.
+  unit and Unbound drop-in. The final 4.6.10 release (`v4.6.10`, merge
+  `89321ba0`, Release ID `504233110`, 42 assets, canonical 41/41 OK, APT
+  505 checks) was verified live on VM106 **285/285 PASS** + 20/20 read-only
+  final check (Hardening/OpenSSH/Version-Hiding 34/34, DNS over TCP/53 +
+  Localzones 22/22, 0 failed units, 10 core services `NRestarts=0`, no
+  sshd/port 22, baseline 16/18/8/19/14/7). **No new 4.6.10 VM/RPi images**
+  (latest VM 4.6.4, latest RPi 4.6.8); Pi is off/not on site (no Pi
+  verification). Debian Bookworm fixes (OpenSSL announced 2026-01-26,
+  sudo/glibc/polkit) and RPi kernel 6.12.25 remain separate follow-ups; H4
+  explicit forward proxy 3128 is pre-existing intercept behavior; F2/F3
+  backup-import follow-ups remain documented. Evidence:
+  `/var/lib/eblocker-vm/evidence/security-hardening-4610/`,
+  `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+  `/var/lib/eblocker-vm/evidence/4.6.10/vm106-final/REPORT.md`.
 
 ### Configuration backup (`.eblcfg`)
 
