@@ -166,7 +166,7 @@ done
 
 # The Debian control Package, Version and Architecture must match the values in
 # the .deb filename (<package>_<version>_<architecture>.deb). Debian omits a
-# version epoch (for example "1:10.6p2...") from filenames while keeping it in
+# version epoch (for example "1:10.7p2...") from filenames while keeping it in
 # the control Version field, so accept either the full control version or the
 # epoch-free version in the filename. Packages files are generated directly by
 # dpkg-scanpackages from the control metadata; reject mismatches instead of

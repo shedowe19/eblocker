@@ -72,7 +72,7 @@ if have_deb openssh-server && have_deb openssh-client; then
     )
     apt-get install -y --no-install-recommends "${ssh_debs[@]}"
     ssh -V 2>&1
-    ssh -V 2>&1 | grep -q 'OpenSSH_10.6p2'
+    ssh -V 2>&1 | grep -q 'OpenSSH_10.7p2'
     echo "installed: $(dpkg-query -W -f='${Package}=${Version} ' openssh-client openssh-server openssh-common openssh-sftp-server)"
     getent group _ssh
     getent passwd sshd

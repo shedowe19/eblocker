@@ -1,21 +1,21 @@
 --- a/debian/changelog
 +++ b/debian/changelog
 @@ -0,0 +1,9 @@
-+openssh (1:10.6p2-1+deb12u0.eblocker1) bookworm; urgency=medium
++openssh (1:10.7p2-1+deb12u0.eblocker1) bookworm; urgency=medium
 +
-+  * Rebuild Debian sid 1:10.6p2-1 for Debian 12 (bookworm) amd64/arm64;
++  * Rebuild Debian sid 1:10.7p2-1 for Debian 12 (bookworm) amd64/arm64;
 +    use bookworm libselinux1-dev, drop unavailable libwtmpdb-dev and
 +    --with-wtmpdb, and install server systemd units under
 +    lib/systemd/system for bookworm's debhelper dh_installsystemd.
 +
-+ -- eBlocker Backports <backports@eblocker.local>  Wed, 23 Dec 2026 16:24:22 +0100
++ -- eBlocker Backports <backports@eblocker.local>  Wed, 30 Dec 2026 10:10:26 +0100
 +
 --- a/debian/control
 +++ b/debian/control
-@@ -17 +17 @@
+@@ -16 +16 @@
 - libselinux-dev [linux-any],
 + libselinux1-dev [linux-any],
-@@ -20 +19,0 @@
+@@ -19 +18,0 @@
 - libwtmpdb-dev,
 --- a/debian/rules
 +++ b/debian/rules
