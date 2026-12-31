@@ -359,6 +359,11 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   filter/pagination, embedded IPv6 section, 25 quick-help answers,
   `settings/utils/tableSort.ts` numeric IPv6 sorting/full-cell headers, sticky
   sidebar at >=1280 px, action-specific errors and accessibility labels.
+* **CoreDNS package `0.9-13`:** `eblocker-coredns` is bumped from `0.9-12` to
+  `0.9-13` (Debian changelog, CI version fixtures, RPi expected version) and
+  rebuilt with the `cachestats` plugin (`Redis dns_cache_stats`, Corefile
+  always emits `cachestats`), so `apt upgrade` from 4.6.12 installs the new
+  binary.
 
 #### Developer Mode boot-time guard and final release (4.6.12, PR #62; published snapshot; historical for 4.6.13 preparation)
 

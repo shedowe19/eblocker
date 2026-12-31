@@ -11,7 +11,8 @@ project version `4.6.13` on `release/4.6.13` based on `origin/main` `c16376ee`
 (CalimerO76 backlog PRs #65/merge `68139679`, #67/merge `5b619518`, #69/merge
 `c425cc9c`, #70/merge `d0fa43ab`, #72/merge `4bd0e0ca`, #74/merge `c16376ee`;
 docs PR #71/merge `0a01c286`; README rewrite PR #73/merge `4401dddc`; all
-4.6.12 contents retained). Prep checks: Maven 3247 icapserver tests (0
+4.6.12 contents retained; `eblocker-coredns` bumped `0.9-12` -> `0.9-13` and
+rebuilt with `cachestats`). Prep checks: Maven 3247 icapserver tests (0
 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0;
 Vitest 760/760 in 60 files; typecheck + five SPAs; Go license-server 129
 PASS lines/`go vet`; CoreDNS Go tests 6 packages; CI release-assets 7/7,
@@ -854,7 +855,7 @@ release baselines are `4.6.11.20261231043649`/`4.6.10.20261230164612`/
 
 | Package | Default expected version |
 | --- | --- |
-| `eblocker-coredns` | `0.9-12` |
+| `eblocker-coredns` | `0.9-13` |
 | `eblocker-network-tools` | `2.4.5` |
 | `eblocker-squid` | `7.8-1+eblocker4` |
 
@@ -883,7 +884,7 @@ installed but disabled, while root-SSH mode additionally enables root password
 login. Their versions and architectures are verified before and after
 finalization.
 
-`eblocker-coredns` 0.9-12 declares runtime dependencies on `unbound`,
+`eblocker-coredns` 0.9-13 declares runtime dependencies on `unbound`,
 `unbound-anchor` and `dns-root-data`. With the backport local repository,
 the exact backport packages above are installed even with
 `--no-install-recommends`; `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf`
@@ -973,7 +974,7 @@ reference.
 | `EBLOCKER_RPI_BACKPORTS_DEB_DIR` | `$ARM64_DEB_DIR:$ALL_DEB_DIRS` | Backport `.deb` directory or colon-separated list (Unbound, Tor, OpenSSH) |
 | `EBLOCKER_RPI_ROOT_EXTRA_MB` | `4096` | Extra root partition size in MiB (> 0) |
 | `EBLOCKER_EXPECTED_VERSION` | empty (auto) | Pin the four application packages to an exact version |
-| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-12` | Expected arm64 CoreDNS version |
+| `EBLOCKER_EXPECTED_COREDNS_VERSION` | `0.9-13` | Expected arm64 CoreDNS version |
 | `EBLOCKER_EXPECTED_NETWORK_TOOLS_VERSION` | `2.4.5` | Expected arm64 network-tools version |
 | `EBLOCKER_EXPECTED_SQUID_VERSION` | `7.8-1+eblocker4` | Expected arm64 Squid version |
 | `EBLOCKER_EXPECTED_SQUID_COMMON_VERSION` | `7.8-1+eblocker4` | Expected `eblocker-squid-common` version |
@@ -1273,7 +1274,8 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   device-switch, backend data quality, backup/restore/reset security incl.
   reset gating REST-01/02/03, UI features, central domain rules, UI/table/
   navigation/a11y fixes), README rewrite PR #73 and 4.6.12 docs finalization
-  PR #71; all 4.6.12 contents retained; no package/image build, release
+  PR #71; all 4.6.12 contents retained; `eblocker-coredns` 0.9-13 rebuild
+  with `cachestats`; no package/image build, release
   workflow, tag, GitHub release, APT sync or VM106 live verification in prep;
   published snapshot remains `v4.6.12`; prep checks Maven 3247 icapserver
   tests (0 failures/errors, 7 skipped) + 86 certificate-validator +

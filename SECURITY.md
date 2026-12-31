@@ -100,6 +100,10 @@ before relying on a release):
     `/api/adminconsole/restore/status` preserve USB restore completion across
     re-login; absent CA/renewal CA downloads return 404 instead of 500; Squid
     boot guard avoids pre-init reconfigure failures.
+  - **CoreDNS package:** `eblocker-coredns` is bumped `0.9-12` -> `0.9-13`
+    (Debian changelog, CI fixtures, RPi expected version) and rebuilt with
+    the `cachestats` plugin (Redis `dns_cache_stats`), so `apt upgrade` from
+    4.6.12 installs the new binary.
   - **UI/API features (PR #70, merge `d0fa43ab`; PR #74, merge `c16376ee`):**
     admin-only device export CSV/TSV/XLSX with XML/CSV escaping, device
     recording view not auto-starting when opened and distinguishing 403,

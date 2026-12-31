@@ -23,7 +23,8 @@ depending on external repositories or concurrent work are marked
   quality (PR #67/merge `5b619518`), backup/restore/factory-reset security
   incl. reset gating and REST-01/02/03 (PR #69/merge `c425cc9c`), UI features
   (PR #70/merge `d0fa43ab`), central domain rules (PR #72/merge `4bd0e0ca`),
-  UI/table/navigation/a11y fixes (PR #74/merge `c16376ee`), 4.6.12 docs
+  UI/table/navigation/a11y fixes (PR #74/merge `c16376ee`), `eblocker-coredns`
+  `0.9-13` package bump/rebuild with `cachestats` (from `0.9-12`), 4.6.12 docs
   finalization PR #71/merge `0a01c286` and README rewrite PR #73/merge
   `4401dddc`; all 4.6.12 contents retained (boot-time guard PR #62/merge
   `750bec2c`, Developer Mode/license service PR #58/merge `2fbe6af4`,
