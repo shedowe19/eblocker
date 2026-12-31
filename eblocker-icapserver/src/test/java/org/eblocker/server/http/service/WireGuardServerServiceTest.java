@@ -1074,6 +1074,21 @@ class WireGuardServerServiceTest {
         assertEquals("AUS", status.getMode());
     }
 
+    @Test
+    void providerCheckFailureFailsClosedAndBlocksServerActivation() {
+        WireGuardProviderService provider = Mockito.mock(WireGuardProviderService.class);
+        Mockito.when(provider.isAnyProfileEnabledOrActive()).thenThrow(new IllegalStateException("provider check failed"));
+        WireGuardServerService withProvider = new WireGuardServerService(dataSource, peerService,
+                controlService, networkStateMachine, developerModeService, preflightService,
+                new ObjectMapper(), tempDir.toString(), () -> provider);
+
+        assertThrows(IllegalStateException.class,
+                () -> withProvider.applyMode(WireGuardExperimentMode.LITE, true));
+        assertEquals(WireGuardExperimentMode.AUS, withProvider.getMode());
+        Mockito.verify(controlService, Mockito.never()).init(Mockito.anyBoolean());
+        Mockito.verify(controlService, Mockito.never()).start(Mockito.anyBoolean());
+    }
+
     private void writeModeFile(String mode) throws Exception {
         Files.writeString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME),
                 "{\"mode\":\"" + mode + "\"}", StandardCharsets.UTF_8);

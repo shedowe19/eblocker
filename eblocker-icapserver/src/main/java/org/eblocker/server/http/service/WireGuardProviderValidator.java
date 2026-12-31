@@ -304,7 +304,15 @@ public final class WireGuardProviderValidator {
                 } else {
                     String psk = pskNode.asText();
                     if (SECRET_MASK.equals(psk)) {
-                        peer.setPresharedKey(clear ? null : existingPsk);
+                        if (clear) {
+                            peer.setPresharedKey(null);
+                        } else if (existingPsk == null) {
+                            errors.add(new WireGuardProviderFieldError(prefix + ".presharedKey", null,
+                                    "masked_secret_without_existing",
+                                    "Preshared key placeholder is only valid when the peer already has a preshared key."));
+                        } else {
+                            peer.setPresharedKey(existingPsk);
+                        }
                     } else {
                         if (clear) {
                             errors.add(new WireGuardProviderFieldError(prefix + ".presharedKey", null,

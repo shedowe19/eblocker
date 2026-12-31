@@ -110,6 +110,7 @@ public class SquidConfigController {
     private final Map<Integer, ConfigurableDeviceFilterAcl> vpnAcls = new HashMap<>();
     private final Map<Integer, ConfigurableDeviceFilterAcl> providerAcls = new HashMap<>();
     private final String vpnAclDirectoryPath;
+    private String installedProviderAclDirectoryPath = "/etc/squid";
     private final String sslKeyFilePath;
     private final String sslCertFilePath;
     private final String squidWorkers;
@@ -386,6 +387,18 @@ public class SquidConfigController {
             log.warn("Could not remove WireGuard provider ACL file for profile {}: {}",
                     profileId, e.getClass().getSimpleName());
         }
+        try {
+            Files.deleteIfExists(installedProviderAclPath(profileId));
+        } catch (IOException e) {
+            log.warn("Could not remove installed WireGuard provider ACL file for profile {}: {}",
+                    profileId, e.getClass().getSimpleName());
+        }
+    }
+
+    // Package-private test seam; production uses the /etc/squid directory
+    // referenced by the generated squid.conf ACL line.
+    void setInstalledProviderAclDirectoryPath(String path) {
+        this.installedProviderAclDirectoryPath = path;
     }
 
     /**
@@ -397,10 +410,16 @@ public class SquidConfigController {
         synchronized (providerAcls) {
             providerAcls.keySet().removeIf(id -> !validProfileIds.contains(id));
         }
-        Path directory = Paths.get(vpnAclDirectoryPath);
+        removed |= removeOrphanProviderAclFiles(Paths.get(vpnAclDirectoryPath), validProfileIds);
+        removed |= removeOrphanProviderAclFiles(Paths.get(installedProviderAclDirectoryPath), validProfileIds);
+        return removed;
+    }
+
+    private boolean removeOrphanProviderAclFiles(Path directory, Set<Integer> validProfileIds) {
         if (!Files.isDirectory(directory)) {
             return false;
         }
+        boolean removed = false;
         try (var stream = Files.list(directory)) {
             List<Path> files = stream.collect(Collectors.toList());
             for (Path file : files) {
@@ -427,6 +446,10 @@ public class SquidConfigController {
 
     private String providerAclPath(int profileId) {
         return vpnAclDirectoryPath + "/wireguard-provider-" + profileId + ".acl";
+    }
+
+    private Path installedProviderAclPath(int profileId) {
+        return Paths.get(installedProviderAclDirectoryPath, "wireguard-provider-" + profileId + ".acl");
     }
 
     private synchronized void updateAcl(ConfigurableDeviceFilterAcl acl, Set<Device> devices) {
@@ -688,8 +711,8 @@ public class SquidConfigController {
         sb.append("# WireGuard provider support\n");
         sb.append("#------------------------------------------------------------------------------\n");
         sb.append("# WireGuard provider ").append(id).append("\n");
-        sb.append(String.format("acl outbound_wgprovider_%d src \"/etc/squid/wireguard-provider-%d.acl\"",
-                id, id)).append("\n");
+        sb.append(String.format("acl outbound_wgprovider_%d src \"%s/wireguard-provider-%d.acl\"",
+                id, installedProviderAclDirectoryPath, id)).append("\n");
         sb.append(String.format("tcp_outgoing_mark 0x%x outbound_wgprovider_%d !disabledClients",
                 runtime.getRoute(), id)).append("\n");
         sb.append("\n");

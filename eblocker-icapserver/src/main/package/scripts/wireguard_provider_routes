@@ -82,6 +82,13 @@ cleanup_routes() {
             fi
         done < <(grep -E '^[0-9]+[[:space:]]+wireguard[0-9]+$' "$RT_TABLES_FILE" || true)
     fi
+    # Also sweep the bounded shared id pool so stale provider tables are
+    # flushed even after RoutingController rewrote rt_tables without old
+    # wireguard<id> names at startup.
+    local id
+    for id in $(seq 1 254); do
+        "$IP_COMMAND" route flush table "${TABLE_PREFIX}${id}" 2>/dev/null || true
+    done
 }
 
 MODE="${1:-}"

@@ -349,6 +349,12 @@ public final class WireGuardProviderConfParser {
 
         if (firstAllowed != null) {
             inferRouting(profile, firstAllowed, firstAllowedLine, errors);
+            if (errors.isEmpty() && profile.getRoutingMode() == WireGuardProviderRoutingMode.FULL_TUNNEL
+                    && firstAllowed.contains("::/0") && !WireGuardProviderValidator.hasIpv6Address(profile)) {
+                errors.add(new WireGuardProviderFieldError("peers[0].AllowedIPs", firstAllowedLine,
+                        "ipv6_runtime_deferred",
+                        "::/0 requires an IPv6 tunnel address; IPv6 provider runtime is deferred to Phase 3b."));
+            }
         }
 
         if (errors.isEmpty()) {

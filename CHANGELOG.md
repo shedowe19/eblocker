@@ -11,6 +11,26 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3a provider review fixes (PR #138):** fixes independent
+  review findings: `squid_reconfigure` now copies `wireguard-provider-*.acl`
+  alongside `vpn*.acl` into `/etc/squid` (and Java/factory reset clean the
+  installed copy on disable/reset/teardown) so the provider ACL and
+  `tcp_outgoing_mark` actually load; server mode is read as a volatile
+  snapshot (server→provider lock order only, server provider-active check
+  fails closed) removing the ABBA deadlock; disabling an inactive provider
+  profile no longer tears down the active tunnel/route/ACL; provider→provider
+  `force` device reassignment refreshes the source active profile's Squid
+  ACL; deleting the last provider route and boot restore clean stale
+  `wireguard<id>` policy rules/tables (cleanup sweeps the shared id pool);
+  a failed double restart keeps the previous profile's device ids/CIDRs in
+  `ERROR` so `guardActive=true` is truthful (documented: 3a guard covers only
+  IPv4 `FORWARD`, Squid HTTP(S) and eBlocker DNS still use WAN); masked
+  `presharedKey` without an existing PSK is rejected; importing `::/0`
+  without an IPv6 `Address` is rejected (`ipv6_runtime_deferred`); helper
+  validates args before installing its cleanup trap and transfer files are
+  created 0600 before writing secrets; active renames update status. Adds
+  regression tests and docs/RUNBOOK caveats; still Phase 3a scope only.
+
 - **WireGuard Phase 3a outgoing provider core (IPv4, backend):** adds
   developer-gated provider profiles (`WireGuardProviderProfile`/`Peer`,
   DataSource persistence with `@JsonEncrypt` keys, strict 64 KiB JSON model

@@ -396,15 +396,18 @@ up_provider() {
     local provider_id="${1:-}"
     local route_id="${2:-}"
     local mtu="${3:-}"
+    # Validate all arguments before building/registering any path in the EXIT
+    # trap, so a malicious id can never make the root helper rm an arbitrary
+    # file outside the provider transfer directory.
+    validate_provider_id "$provider_id" || return $?
+    validate_route_id "$route_id" || return $?
+    validate_mtu "$mtu" || return $?
+    ensure_tools || return $?
     TRANSFER_FILE="${WG_TRANSFER_DIR}/${TRANSFER_CONF_PREFIX}${provider_id}.conf"
     TMP_CONF=""
     local tmp_conf=""
     trap 'rm -f "${TMP_CONF:-}" "${TRANSFER_FILE:-}"' EXIT INT TERM
 
-    validate_provider_id "$provider_id"
-    validate_route_id "$route_id"
-    validate_mtu "$mtu"
-    ensure_tools
     validate_transfer_file "$TRANSFER_FILE" "conf" "WireGuard provider config"
 
     install -d -m 700 "$WG_DIR"
@@ -457,13 +460,13 @@ up_provider() {
 
 sync_provider_conf() {
     local provider_id="${1:-}"
+    validate_provider_id "$provider_id" || return $?
+    ensure_tools || return $?
     TRANSFER_FILE="${WG_TRANSFER_DIR}/${TRANSFER_CONF_PREFIX}${provider_id}.conf"
     TMP_CONF=""
     local tmp_conf=""
     trap 'rm -f "${TMP_CONF:-}" "${TRANSFER_FILE:-}"' EXIT INT TERM
 
-    validate_provider_id "$provider_id"
-    ensure_tools
     validate_transfer_file "$TRANSFER_FILE" "conf" "WireGuard provider config"
     if ! "$WG_COMMAND" show "$WG_IF" >/dev/null 2>&1; then
         echo "WireGuard provider interface ${WG_IF} is not up" >&2

@@ -182,6 +182,7 @@ rm -f /etc/squid/parentalcontrolfilter
 touch /etc/squid/parentalcontrolfilter
 
 rm -f /etc/squid/openvpn/*
+rm -f /etc/squid/wireguard-provider-*.acl
 
 # Replace the generated squid configuration with a minimal valid placeholder.
 # The previous configuration references SSL certificates removed above; without

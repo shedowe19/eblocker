@@ -129,6 +129,21 @@ class RoutingControllerWireGuardProviderTest {
     }
 
     @Test
+    void deletingLastProviderRouteCleansWireguardPrefixPolicyRules() throws Exception {
+        Integer providerRoute = routingController.createWireGuardProviderRoute();
+        assertEquals(1, providerRoute);
+        Mockito.clearInvocations(scriptRunner);
+
+        routingController.deleteWireGuardProviderRoute(providerRoute);
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"clear", "1"});
+        verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-4", "wireguard", "100");
+        verify(scriptRunner).runScript(RECONFIGURE_POLICY, "-6", "wireguard", "100");
+        assertEquals(List.of(), routingController.getAllocatedProviderRoutes());
+        String tables = Files.readString(rtTablesResult, StandardCharsets.UTF_8);
+        assertFalse(tables.contains("wireguard"), tables);
+    }
+
+    @Test
     void scriptFailuresForProviderRoutesAreReported() throws Exception {
         routingController.createWireGuardProviderRoute();
         when(scriptRunner.runScript(eq(PROVIDER_ROUTES), any(String[].class))).thenReturn(3);

@@ -322,6 +322,57 @@ class WireGuardProviderValidatorTest {
     }
 
     @Test
+    void maskedPresharedKeyWithoutExistingPskIsRejectedOnCreateAndNewPeer() {
+        String createMaskedPsk = "{\"name\":\"Work\",\"addresses\":[\"10.0.0.2/32\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_PUBLIC_KEY + "\",\"presharedKey\":\"************\","
+                + "\"endpoint\":\"a.example\",\"port\":51820}]}";
+        assertTrue(errorCodes(errorsFor(createMaskedPsk, null)).contains("masked_secret_without_existing"));
+
+        WireGuardProviderProfile existing = new WireGuardProviderProfile();
+        existing.setId(5);
+        existing.setName("Old");
+        existing.setPrivateKey(PRIVATE_KEY);
+        existing.setPublicKey(PUBLIC_KEY);
+        existing.setAddresses(List.of("10.0.0.2/32"));
+        existing.setDnsMode(WireGuardProviderDnsMode.DEFAULT);
+        existing.setRoutingMode(WireGuardProviderRoutingMode.FULL_TUNNEL);
+        WireGuardProviderPeer existingPeer = new WireGuardProviderPeer();
+        existingPeer.setPublicKey(PEER_PUBLIC_KEY);
+        existingPeer.setPresharedKey(PRESHARED_KEY);
+        existingPeer.setEndpoint("a.example");
+        existingPeer.setPort(51820);
+        existingPeer.setPersistentKeepalive(25);
+        existing.setPeers(List.of(existingPeer));
+
+        String changedKey = "E".repeat(43) + "=";
+        String changedPeerMaskedPsk = "{\"name\":\"Old\",\"addresses\":[\"10.0.0.2/32\"],"
+                + "\"peers\":[{\"publicKey\":\"" + changedKey + "\","
+                + "\"presharedKey\":\"************\",\"endpoint\":\"a.example\",\"port\":51820}]}";
+        assertTrue(errorCodes(errorsFor(changedPeerMaskedPsk, existing))
+                .contains("masked_secret_without_existing"));
+
+        WireGuardProviderProfile existingNoPsk = new WireGuardProviderProfile();
+        existingNoPsk.setId(6);
+        existingNoPsk.setName("Old");
+        existingNoPsk.setPrivateKey(PRIVATE_KEY);
+        existingNoPsk.setPublicKey(PUBLIC_KEY);
+        existingNoPsk.setAddresses(List.of("10.0.0.2/32"));
+        existingNoPsk.setDnsMode(WireGuardProviderDnsMode.DEFAULT);
+        existingNoPsk.setRoutingMode(WireGuardProviderRoutingMode.FULL_TUNNEL);
+        WireGuardProviderPeer noPskPeer = new WireGuardProviderPeer();
+        noPskPeer.setPublicKey(PEER_PUBLIC_KEY);
+        noPskPeer.setEndpoint("a.example");
+        noPskPeer.setPort(51820);
+        noPskPeer.setPersistentKeepalive(25);
+        existingNoPsk.setPeers(List.of(noPskPeer));
+        String maskedOnNoPsk = "{\"name\":\"Old\",\"addresses\":[\"10.0.0.2/32\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_PUBLIC_KEY + "\",\"presharedKey\":\"************\","
+                + "\"endpoint\":\"a.example\",\"port\":51820}]}";
+        assertTrue(errorCodes(errorsFor(maskedOnNoPsk, existingNoPsk))
+                .contains("masked_secret_without_existing"));
+    }
+
+    @Test
     void effectiveRoutingModesAndDeviceIdsValidation() {
         WireGuardProviderProfile profile = new WireGuardProviderProfile();
         profile.setAddresses(List.of("10.0.0.2/32"));

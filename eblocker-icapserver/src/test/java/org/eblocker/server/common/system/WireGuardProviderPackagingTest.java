@@ -101,6 +101,63 @@ class WireGuardProviderPackagingTest {
         assertTrue(script.contains("rm -f /etc/wireguard/wg1.conf"));
         assertTrue(script.contains("eblocker-wireguard-provider-*.conf"));
         assertTrue(script.contains("eblocker-wireguard-provider-key-*.key"));
+        assertTrue(script.contains("rm -f /etc/squid/wireguard-provider-*.acl"));
+    }
+
+    @Test
+    void squidReconfigureCopiesVpnAndProviderAclsIntoEtcSquid() throws Exception {
+        String script = readProjectFile("eblocker-icapserver/src/main/package/scripts/squid_reconfigure");
+        assertTrue(script.contains("wireguard-provider-*.acl"));
+        assertTrue(script.contains("vpn*.acl"));
+        assertTrue(script.contains("copy_vpn_acls"));
+        Path tempDir = Files.createTempDirectory("squid-reconfigure-copy-test");
+        try {
+            Path src = Files.createDirectory(tempDir.resolve("openvpn"));
+            Path dst = Files.createDirectory(tempDir.resolve("etc-squid"));
+            Files.writeString(src.resolve("vpn-2.acl"), "10.0.0.2/32\n", StandardCharsets.UTF_8);
+            Files.writeString(src.resolve("wireguard-provider-3.acl"), "10.0.0.3/32\n", StandardCharsets.UTF_8);
+            Files.writeString(src.resolve("unrelated.txt"), "ignore\n", StandardCharsets.UTF_8);
+            String shell = "source <(sed -n '/^copy_vpn_acls()/,/^}/p' " + script("squid_reconfigure") + "); "
+                    + "VPN_ACL_SRC=\"$1\"; VPN_ACL_DST=\"$2\"; copy_vpn_acls";
+            Result result = run("bash", "-c", shell, "wgtest", src.toString(), dst.toString());
+            assertEquals(0, result.exitCode, result.output);
+            assertTrue(Files.exists(dst.resolve("vpn-2.acl")));
+            assertTrue(Files.exists(dst.resolve("wireguard-provider-3.acl")));
+            assertFalse(Files.exists(dst.resolve("unrelated.txt")));
+            assertEquals("10.0.0.3/32\n",
+                    Files.readString(dst.resolve("wireguard-provider-3.acl"), StandardCharsets.UTF_8));
+        } finally {
+            for (String name : new String[]{"openvpn/vpn-2.acl", "openvpn/wireguard-provider-3.acl",
+                    "openvpn/unrelated.txt", "etc-squid/vpn-2.acl", "etc-squid/wireguard-provider-3.acl"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir.resolve("openvpn"));
+            Files.deleteIfExists(tempDir.resolve("etc-squid"));
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperRejectsMaliciousProviderIdBeforeInstallingCleanupTrap() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-trap-test");
+        try {
+            Path transferDir = Files.createDirectories(tempDir.resolve("tmp"));
+            Files.createDirectories(transferDir.resolve("eblocker-wireguard-provider-x"));
+            Path sentinel = tempDir.resolve("victim.conf");
+            Files.writeString(sentinel, "do-not-delete\n", StandardCharsets.UTF_8);
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard-provider-control") + "); "
+                    + "WG_TRANSFER_DIR=\"$1\"; WG_DIR=\"$2\"; rc=0; "
+                    + "( up_provider 'x/../../victim' 7 1420 ) 2>/dev/null || rc=$?; echo \"rc=$rc\"";
+            Result result = run("bash", "-c", shell, "wgtest", transferDir.toString(), tempDir.toString());
+            assertEquals(0, result.exitCode, result.output);
+            assertTrue(result.output.contains("rc=2"), result.output);
+            assertTrue(Files.exists(sentinel), "malicious id must not trigger rm of a file outside the transfer dir");
+        } finally {
+            Files.deleteIfExists(tempDir.resolve("victim.conf"));
+            Files.deleteIfExists(tempDir.resolve("tmp/eblocker-wireguard-provider-x"));
+            Files.deleteIfExists(tempDir.resolve("tmp"));
+            Files.deleteIfExists(tempDir);
+        }
     }
 
     @Test
@@ -303,13 +360,15 @@ class WireGuardProviderPackagingTest {
             Files.setPosixFilePermissions(fakeIp, PosixFilePermissions.fromString("rwx------"));
             String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard_provider_routes") + "); "
                     + "IP_COMMAND=\"$1/ip\"; RT_TABLES_FILE=\"$1/rt_tables\"; "
-                    + "set_routes 7 wg1 0.0.0.0/0 10.0.0.0/8; clear_routes 7";
+                    + "set_routes 7 wg1 0.0.0.0/0 10.0.0.0/8; clear_routes 7; cleanup_routes";
             Result valid = run("bash", "-c", shell, "wgtest", tempDir.toString());
             assertEquals(0, valid.exitCode, valid.output);
             String log = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
             assertTrue(log.contains("route flush table wireguard7"), log);
             assertTrue(log.contains("route replace 0.0.0.0/0 dev wg1 table wireguard7"), log);
             assertTrue(log.contains("route replace 10.0.0.0/8 dev wg1 table wireguard7"), log);
+            assertTrue(log.contains("route flush table wireguard1"), log);
+            assertTrue(log.contains("route flush table wireguard254"), log);
 
             for (String[] args : new String[][]{
                     {"set", "0", "wg1", "0.0.0.0/0"},

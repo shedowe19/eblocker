@@ -547,6 +547,42 @@ public class SquidConfigControllerTest {
     }
 
     @Test
+    public void testWireGuardProviderInstalledAclCleanupAndOrphanRemoval() throws Exception {
+        java.nio.file.Path installed = Files.createTempDirectory("squid-installed-provider-acl");
+        try {
+            controller.setInstalledProviderAclDirectoryPath(installed.toString());
+            java.nio.file.Path acl3 = installed.resolve("wireguard-provider-3.acl");
+            Files.writeString(acl3, "10.0.0.1\n");
+            controller.clearWireGuardProviderDevicesAcl(3);
+            Assertions.assertFalse(Files.exists(acl3));
+
+            WireGuardProviderRuntimeState state = new WireGuardProviderRuntimeState();
+            state.setState("CONNECTED");
+            state.setActiveProfileId(3);
+            state.setRoute(7);
+            state.setMarksActive(true);
+            when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(state);
+            controller.updateSquidConfig();
+            String config = Files.readString(Paths.get(outputConfigFile));
+            Assertions.assertTrue(config.contains("src \"" + installed + "/wireguard-provider-3.acl\""), config);
+            when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(null);
+
+            java.nio.file.Path acl9 = installed.resolve("wireguard-provider-9.acl");
+            Files.writeString(acl9, "10.0.0.2\n");
+            java.nio.file.Path other = installed.resolve("vpn-9.acl");
+            Files.writeString(other, "10.0.0.3\n");
+            Assertions.assertTrue(controller.removeOrphanWireGuardProviderAcls(Set.of(3)));
+            Assertions.assertFalse(Files.exists(acl9));
+            Assertions.assertTrue(Files.exists(other));
+            Files.deleteIfExists(other);
+        } finally {
+            Files.deleteIfExists(installed.resolve("wireguard-provider-3.acl"));
+            Files.deleteIfExists(installed.resolve("wireguard-provider-9.acl"));
+            Files.deleteIfExists(installed);
+        }
+    }
+
+    @Test
     public void testWireGuardProviderOptionsAbsentWhenInactive() throws Exception {
         when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(null);
         controller.updateSquidConfig();

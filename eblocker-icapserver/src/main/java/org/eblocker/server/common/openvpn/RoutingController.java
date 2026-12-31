@@ -65,6 +65,10 @@ public class RoutingController {
     private SortedSet<Integer> availableRoutes;
     private SortedSet<Integer> allocatedRoutes;
     private final SortedSet<Integer> providerRoutes = new TreeSet<>();
+    // True while provider policy rules may exist in the kernel, so removing
+    // the last provider route still reconciles the wireguard prefix with an
+    // empty id list instead of silently leaving stale rules behind.
+    private boolean providerRulesConfigured;
 
     @Inject
     public RoutingController(@Named("vpn.iproute2.rttables.file.path") String ipRouteRtTablesFile,
@@ -155,6 +159,7 @@ public class RoutingController {
 
         allocatedRoutes.add(route);
         providerRoutes.add(route);
+        providerRulesConfigured = true;
         updateRoutes();
         return route;
     }
@@ -185,11 +190,13 @@ public class RoutingController {
      * policy rules. OpenVPN allocations/rules are left untouched.
      */
     public synchronized void releaseAllWireGuardProviderRoutes() {
+        boolean hadProviderRules = providerRulesConfigured || !providerRoutes.isEmpty();
         for (Integer id : new ArrayList<>(providerRoutes)) {
             allocatedRoutes.remove(id);
             availableRoutes.add(id);
         }
         providerRoutes.clear();
+        providerRulesConfigured = hadProviderRules;
         updateRoutes();
         cleanupStaleWireGuardProviderRoutes();
     }
@@ -253,6 +260,9 @@ public class RoutingController {
                 logger.warn("Could not clean stale WireGuard provider policy rules ({}): {}",
                         ipVersionFlag, e.getClass().getSimpleName());
             }
+        }
+        if (providerRoutes.isEmpty()) {
+            providerRulesConfigured = false;
         }
     }
 
@@ -374,12 +384,14 @@ public class RoutingController {
     }
 
     private void setupPolicyBasedRoutes() {
-        setupPolicyBasedRoutes("-4");
-        setupPolicyBasedRoutes("-6");
+        boolean includeProviderPrefix = !providerRoutes.isEmpty() || providerRulesConfigured;
+        setupPolicyBasedRoutes("-4", includeProviderPrefix);
+        setupPolicyBasedRoutes("-6", includeProviderPrefix);
+        providerRulesConfigured = !providerRoutes.isEmpty();
     }
 
-    private void setupPolicyBasedRoutes(String ipVersionFlag) {
-        if (providerRoutes.isEmpty()) {
+    private void setupPolicyBasedRoutes(String ipVersionFlag, boolean includeProviderPrefix) {
+        if (!includeProviderPrefix) {
             runPolicyScript(ipVersionFlag, ipRouteRtTablesTableNamePrefix, allocatedRoutes);
             return;
         }

@@ -73,7 +73,11 @@ public class WireGuardServerService {
     private final Provider<WireGuardProviderService> providerServiceProvider;
     private final Object lock = new Object();
 
-    private WireGuardExperimentMode mode = WireGuardExperimentMode.AUS;
+    // Volatile so the provider service can read the server mode while holding
+    // its own lock without acquiring the server monitor. Lock ordering is
+    // strictly server -> provider; provider code must never block on server
+    // locks (prevents an ABBA deadlock between mode switch and provider enable).
+    private volatile WireGuardExperimentMode mode = WireGuardExperimentMode.AUS;
     private String lastError;
 
     @Inject
@@ -178,9 +182,7 @@ public class WireGuardServerService {
     }
 
     public WireGuardExperimentMode getMode() {
-        synchronized (lock) {
-            return mode;
-        }
+        return mode;
     }
 
     public boolean isEnabled() {
@@ -493,12 +495,11 @@ public class WireGuardServerService {
         if (providerServiceProvider == null) {
             return false;
         }
-        try {
-            WireGuardProviderService providerService = providerServiceProvider.get();
-            return providerService != null && providerService.isAnyProfileEnabledOrActive();
-        } catch (RuntimeException e) {
-            return false;
-        }
+        // Fail closed: do not swallow provider lookup/check failures, because
+        // returning false would allow the server experiment to start while the
+        // provider might still be active (shared firewall/routing state).
+        WireGuardProviderService providerService = providerServiceProvider.get();
+        return providerService != null && providerService.isAnyProfileEnabledOrActive();
     }
 
     public void wipeForRestore() {

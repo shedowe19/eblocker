@@ -122,6 +122,21 @@ class TableGeneratorIp4WireGuardProviderTest extends TableGeneratorTestBase {
     }
 
     @Test
+    void errorStateGuardWithPreservedInputsStillDropsSelectedDevices() {
+        Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IP));
+        WireGuardProviderRuntimeState state = state(false, true, "FULL_TUNNEL", List.of("0.0.0.0/0"));
+        state.setState("ERROR");
+        generator.setWireGuardProviderState(state);
+        createTablesAndSimulators(generator);
+        filterForward.addSubChain(filterTable.chain("provider-guard"));
+        filterForward.setInput(standardInterface);
+
+        assertEquals(Action.drop(), filterForward.tcpPacket(DEVICE_IP, EXTERNAL, 443));
+        assertEquals(Action.returnFromChain(), filterForward.tcpPacket(DEVICE_IP, "192.168.1.23", 443));
+        assertEquals(Action.returnFromChain(), filterForward.tcpPacket("192.168.1.99", EXTERNAL, 443));
+    }
+
+    @Test
     void guardForCustomModeDropsOnlyListedCidrs() {
         Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IP));
         generator.setWireGuardProviderState(state(false, true, "CUSTOM", List.of("10.0.0.0/8")));

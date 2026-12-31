@@ -15,7 +15,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -216,14 +218,26 @@ public class WireGuardProviderControlService {
         return conf.toString();
     }
 
-    private Path writeTransferConf(WireGuardProviderProfile profile) {
+    /**
+     * Creates the owner-only transfer file with 0600 permissions before any
+     * secret content is written, so the private/preshared keys never exist in
+     * a group/world-readable window. Package-private for unit tests.
+     */
+    Path writeTransferConf(WireGuardProviderProfile profile) {
         try {
             Files.createDirectories(transferDirectory);
             Path file = transferDirectory.resolve(
                     TRANSFER_CONF_PREFIX + profile.getId() + TRANSFER_CONF_SUFFIX);
             Files.deleteIfExists(file);
-            Files.writeString(file, renderTransferConf(profile), StandardCharsets.UTF_8);
-            setOwnerOnly(file);
+            try {
+                Files.createFile(file, PosixFilePermissions.asFileAttribute(
+                        EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)));
+            } catch (UnsupportedOperationException e) {
+                Files.createFile(file);
+                setOwnerOnly(file);
+            }
+            Files.writeString(file, renderTransferConf(profile), StandardCharsets.UTF_8,
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
             return file;
         } catch (IOException e) {
             throw new IllegalStateException("Could not write WireGuard provider transfer configuration.", e);

@@ -79,6 +79,18 @@ class WireGuardProviderControlServiceTest {
     }
 
     @Test
+    void transferConfFileIsCreatedWithOwnerOnlyPermissionsBeforeContentIsWritten() throws Exception {
+        WireGuardProviderControlService service = service(Mockito.mock(ScriptRunner.class));
+        Path file = service.writeTransferConf(profile());
+        assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(file)));
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        assertTrue(content.contains("PrivateKey = " + PRIVATE_KEY));
+        assertTrue(content.contains("PresharedKey = " + PSK));
+        Files.deleteIfExists(file);
+    }
+
+    @Test
     void transferConfContainsOnlyWgKeysAndNoDnsOrAddressInFileBody() {
         WireGuardProviderControlService service = service(Mockito.mock(ScriptRunner.class));
         String conf = service.renderTransferConf(profile());

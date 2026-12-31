@@ -858,19 +858,35 @@ before sharing; share only through trusted support channels. Secrets
   root`, removed on disable/teardown); provider tables `wireguard<id>` and
   rules prio `100+id` are managed via `wireguard_provider_routes` and
   `vpn_policy_reconfigure` (never deletes `openvpn<id>` rules). Squid ACLs
-  live in `/opt/eblocker-icap/network/openvpn/wireguard-provider-<id>.acl`.
-* Phase 3a is IPv4-only: IPv6 profiles are rejected at enable, DNS resolver
-  attachment (profile DNS via tunnel) and `DEGRADED`/retry/kill-switch policy
-  are deferred to Phase 3b. Selected devices keep the eBlocker default
-  resolver via WAN in 3a and must not be assigned to Tor or VPN Connect
-  (force reassignment via `PUT .../devices {force:true}`).
+  live in `/opt/eblocker-icap/network/openvpn/wireguard-provider-<id>.acl`;
+  `squid_reconfigure` copies both `vpn*.acl` and `wireguard-provider-*.acl`
+  into `/etc/squid/` where the generated squid.conf references them, and
+  disable/reset/teardown/factory reset remove the installed
+  `/etc/squid/wireguard-provider-<id>.acl` copy as well. Verify both files
+  exist after enable and `squid -k parse` / reload succeeds.
+* Phase 3a is IPv4-only: IPv6 profiles are rejected at enable, importing
+  `::/0` without an IPv6 tunnel `Address` is rejected (`ipv6_runtime_deferred`),
+  DNS resolver attachment (profile DNS via tunnel) and
+  `DEGRADED`/retry/kill-switch policy are deferred to Phase 3b. Selected
+  devices keep the eBlocker default resolver via WAN in 3a and must not be
+  assigned to Tor or VPN Connect (force reassignment via
+  `PUT .../devices {force:true}`).
+* Guard caveat: in 3a `provider-guard` only drops IPv4 `FORWARD` traffic of
+  selected devices. While `guardActive=true` (STARTING hold-down or ERROR
+  after a failed double restart), Squid-proxied HTTP(S) and
+  eBlocker-originated DNS are not part of the guard and still use WAN; it is
+  not yet a complete kill switch (3b). Stale provider policy rules/tables are
+  cleaned when the last provider route is deleted and on boot restore/init
+  (`wireguard_provider_routes cleanup` sweeps the shared id pool).
 * Check routing: `ip rule | grep wireguard`, `ip route show table
   wireguard<id>`, `iptables -t mangle -S vpn-router`, `iptables -t nat -S |
   grep wg1`, `iptables -S provider-guard`, `ip link show wg1`.
 * Teardown: `POST .../provider/reset`, Developer Mode deactivation, factory
   reset or backup restore stop `wg1`, delete `/etc/wireguard/wg1.conf` and
   transfer files, remove `wireguard<id>` tables/rules, provider Squid ACLs
-  and refresh the firewall. Server `PUT /mode` is blocked with
+  (source and `/etc/squid/` copy) and refresh the firewall. Disabling an
+  inactive provider profile never tears down the active profile's tunnel.
+  Server `PUT /mode` is blocked with
   `409 wireguard_provider_active` while a provider profile is enabled, and
   provider enable is blocked with `409 wireguard_server_active` while the
   server experiment is Lite/Full.

@@ -68,7 +68,7 @@ class WireGuardProviderConfParserTest {
 
     @Test
     void parsesCanonicalConfWithListenPortWarningAndSecretSafeDraft() {
-        WireGuardProviderConfParser.ParsedConf parsed = parse(validConf("0.0.0.0/0, ::/0"));
+        WireGuardProviderConfParser.ParsedConf parsed = parse(validConf("0.0.0.0/0"));
         assertTrue(parsed.isValid(), parsed.getErrors().stream().map(WireGuardProviderFieldError::getCode).toList().toString());
         WireGuardProviderProfile profile = parsed.getProfile();
         assertNotNull(profile);
@@ -189,6 +189,26 @@ class WireGuardProviderConfParserTest {
         assertTrue(errorCodes(parse("").getErrors()).contains("body_empty"));
         assertTrue(errorCodes(parse("[Interface]\nPrivateKey = bad\nAddress = 10.0.0.2/32\n").getErrors())
                 .contains("invalid_key@2"));
+    }
+
+    @Test
+    void rejectsIpv4OnlyAddressWithIpv6DefaultRouteAndAcceptsDualStackImport() {
+        WireGuardProviderConfParser.ParsedConf rejected = parse(validConf("0.0.0.0/0, ::/0"));
+        assertFalse(rejected.isValid());
+        assertTrue(errorCodes(rejected.getErrors()).contains("ipv6_runtime_deferred@13"),
+                errorCodes(rejected.getErrors()));
+
+        String dualStack = "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                + "\nAddress = 10.99.0.2/32, fd00::2/128\n"
+                + "[Peer]\nPublicKey = " + PEER_KEY + "\nEndpoint = vpn.example.com:51820\n"
+                + "AllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 25\n";
+        WireGuardProviderConfParser.ParsedConf parsed = parse(dualStack);
+        assertTrue(parsed.isValid(), parsed.getErrors().stream()
+                .map(WireGuardProviderFieldError::getCode).toList().toString());
+        assertEquals(WireGuardProviderRoutingMode.FULL_TUNNEL, parsed.getProfile().getRoutingMode());
+        assertEquals(List.of("0.0.0.0/0", "::/0"),
+                WireGuardProviderValidator.effectiveAllowedIps(parsed.getProfile()));
+        assertTrue(WireGuardProviderValidator.hasIpv6RuntimeRequirement(parsed.getProfile()));
     }
 
     @Test

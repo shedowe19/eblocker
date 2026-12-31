@@ -187,6 +187,16 @@ public class WireGuardProviderService {
                 persistRuntime();
                 return;
             }
+            // RoutingController's constructor has already dropped stale
+            // wireguard<id> names from rt_tables, so explicitly flush any
+            // stale provider tables/rules before allocating a fresh route for
+            // the restored profile.
+            try {
+                routingController.cleanupStaleWireGuardProviderRoutes();
+            } catch (RuntimeException e) {
+                LOG.warn("Could not clean stale WireGuard provider routes before boot restore: {}",
+                        e.getClass().getSimpleName());
+            }
             try {
                 startFreshInternal(enabled, null);
             } catch (RuntimeException e) {
@@ -347,6 +357,10 @@ public class WireGuardProviderService {
                 throw new ServiceException("adminconsole.developer.error.wireguardProviderSaveFailed");
             }
             boolean active = isActiveProfile(id);
+            if (active) {
+                runtime.setActiveProfileName(candidate.getName());
+                persistRuntime();
+            }
             if (active && (identityChanged || keyChanged)) {
                 restartActiveProfile(previous, candidate);
             } else if (active && peersChanged) {
@@ -607,8 +621,16 @@ public class WireGuardProviderService {
             if (profile == null) {
                 throw new NotFoundException("adminconsole.developer.error.wireguardProviderNotFound");
             }
-            if (!profile.isEnabled() && !isActiveProfile(id)
-                    && runtime.stateEnum() == WireGuardProviderState.DISABLED) {
+            if (!isRuntimeProfile(id)) {
+                // Inactive profile (or a non-active profile while another one
+                // is CONNECTED/STARTING): only persist enabled=false and clear
+                // this profile's own Squid ACL. Never touch the active tunnel,
+                // runtime state, route/table/rules or the active profile's ACL.
+                if (profile.isEnabled()) {
+                    profile.setEnabled(false);
+                    dataSource.save(profile, id);
+                }
+                squidConfigController.clearWireGuardProviderDevicesAcl(id);
                 return buildStatus();
             }
             disableInternal(profile);
@@ -1069,14 +1091,31 @@ public class WireGuardProviderService {
         } catch (RuntimeException restoreException) {
             LOG.warn("Could not restore previous provider profile after failed change: {}",
                     restoreException.getClass().getSimpleName());
-            runtime = new WireGuardProviderRuntimeState();
-            runtime.setState(WireGuardProviderState.ERROR.name());
-            runtime.setActiveProfileId(previous.getId());
-            runtime.setActiveProfileName(previous.getName());
-            runtime.setRoute(route);
-            runtime.setGuardActive(previous.isKillSwitch());
-            runtime.setKillSwitch(previous.isKillSwitch());
-            runtime.setLastError("profile_restart_failed");
+            boolean guardActive = previous.isKillSwitch() && !previous.getDeviceIds().isEmpty();
+            WireGuardProviderRuntimeState failed = new WireGuardProviderRuntimeState();
+            failed.setState(WireGuardProviderState.ERROR.name());
+            failed.setActiveProfileId(previous.getId());
+            failed.setActiveProfileName(previous.getName());
+            failed.setRoute(route);
+            failed.setInterfaceName(PROVIDER_INTERFACE);
+            failed.setMarksActive(false);
+            failed.setGuardActive(guardActive);
+            failed.setIpv6Blocked(false);
+            failed.setKillSwitch(previous.isKillSwitch());
+            failed.setRoutingMode(previous.getRoutingMode().name());
+            failed.setDeviceIds(new ArrayList<>(previous.getDeviceIds()));
+            failed.setEffectiveIpv4Cidrs(WireGuardProviderValidator.effectiveIpv4AllowedIps(previous));
+            failed.setTunnelIpv4Addresses(ipv4TunnelAddresses(previous));
+            failed.setDnsResolverAttached(false);
+            WireGuardProviderPeer firstPeer = previous.getPeers().isEmpty()
+                    ? null : previous.getPeers().get(0);
+            if (firstPeer != null) {
+                failed.setEndpointHost(firstPeer.getEndpoint());
+                failed.setEndpointPort(firstPeer.getPort());
+                failed.setEndpointResolvedIp(resolveFirstEndpoint(firstPeer));
+            }
+            failed.setLastError("profile_restart_failed");
+            runtime = failed;
             safeSave(previous);
             persistRuntime();
             refreshFirewallSafe();
@@ -1265,6 +1304,12 @@ public class WireGuardProviderService {
                         if (isActiveProfile(updated.getId())) {
                             runtime.setDeviceIds(new ArrayList<>(updated.getDeviceIds()));
                             persistRuntime();
+                            try {
+                                refreshSquidAcl(updated);
+                            } catch (RuntimeException e) {
+                                LOG.warn("Could not refresh Squid ACL of source provider profile {}: {}",
+                                        updated.getId(), e.getClass().getSimpleName());
+                            }
                             refreshFirewallSafe();
                         }
                     }
@@ -1626,6 +1671,17 @@ public class WireGuardProviderService {
         return Integer.valueOf(id).equals(runtime.getActiveProfileId())
                 && (runtime.stateEnum() == WireGuardProviderState.CONNECTED
                 || runtime.stateEnum() == WireGuardProviderState.STARTING);
+    }
+
+    /**
+     * True when the runtime state belongs to this profile in any non-DISABLED
+     * state (CONNECTED/STARTING, transient STOPPING/SWITCHING, DEGRADED or a
+     * failed-restart ERROR holding a route/guard). Used so disabling an
+     * unrelated inactive profile never tears down the active tunnel.
+     */
+    private boolean isRuntimeProfile(int id) {
+        return Integer.valueOf(id).equals(runtime.getActiveProfileId())
+                && runtime.stateEnum() != WireGuardProviderState.DISABLED;
     }
 
     private boolean hasOtherActiveProfile(int id) {

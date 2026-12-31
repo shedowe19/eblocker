@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -379,6 +380,145 @@ class WireGuardProviderServiceTest {
     }
 
     @Test
+    void disablingInactiveProfileLeavesActiveTunnelIntact() {
+        storeProfile(profile(1));
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setDeviceIds(new java.util.LinkedHashSet<>());
+        storeProfile(second);
+        service.enableProfile(1);
+        Mockito.clearInvocations(controlService, routingController, squidConfigController, networkStateMachine);
+
+        WireGuardProviderStatusView status = service.disableProfile(2);
+        assertEquals("CONNECTED", status.getState());
+        assertEquals(1, status.getActiveProfileId());
+        assertTrue(storedProfile(1).isEnabled());
+        assertFalse(storedProfile(2).isEnabled());
+        assertEquals("CONNECTED", runtimeState().getState());
+        assertEquals(7, runtimeState().getRoute());
+        verify(controlService, never()).down();
+        verify(routingController, never()).deleteWireGuardProviderRoute(anyInt());
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(2);
+        verify(squidConfigController, never()).clearWireGuardProviderDevicesAcl(1);
+        verify(networkStateMachine, never()).updateFirewall();
+
+        WireGuardProviderStatusView disabled = service.disableProfile(1);
+        assertEquals("DISABLED", disabled.getState());
+        assertFalse(storedProfile(1).isEnabled());
+        verify(controlService).down();
+        verify(routingController).deleteWireGuardProviderRoute(7);
+    }
+
+    @Test
+    void forceReassignBetweenProviderProfilesRefreshesSourceActiveAcl() {
+        Device dev2 = new Device();
+        dev2.setId("dev2");
+        dev2.setName("Phone");
+        devices.add(dev2);
+        WireGuardProviderProfile first = profile(1);
+        first.setDeviceIds(new java.util.LinkedHashSet<>(List.of("dev1", "dev2")));
+        storeProfile(first);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setDeviceIds(new java.util.LinkedHashSet<>());
+        storeProfile(second);
+        service.enableProfile(1);
+        Mockito.clearInvocations(squidConfigController, networkStateMachine);
+
+        WireGuardProviderProfileView view = (WireGuardProviderProfileView) service.setDevices(
+                2, List.of("dev1"), true);
+        assertEquals(Set.of("dev1"), view.getDeviceIds());
+        assertEquals(Set.of("dev2"), storedProfile(1).getDeviceIds());
+        assertEquals(List.of("dev2"), runtimeState().getDeviceIds());
+        assertEquals("CONNECTED", runtimeState().getState());
+        assertEquals(7, runtimeState().getRoute());
+
+        ArgumentCaptor<Set<Device>> devicesCaptor = ArgumentCaptor.forClass(Set.class);
+        verify(squidConfigController).updateWireGuardProviderDevicesAcl(eq(1), devicesCaptor.capture());
+        assertEquals(Set.of("dev2"), devicesCaptor.getValue().stream()
+                .map(Device::getId).collect(Collectors.toSet()));
+        verify(squidConfigController).updateSquidConfig();
+        verify(networkStateMachine).updateFirewall();
+    }
+
+    @Test
+    void restartDoubleFailureKeepsGuardInputsAndDisableCleansRuntime() {
+        storeProfile(profile(1));
+        service.enableProfile(1);
+        Mockito.clearInvocations(controlService, routingController, networkStateMachine);
+        Mockito.doThrow(new IllegalStateException("up failed")).when(controlService).up(any(), anyInt(), anyInt());
+        WireGuardProviderRoutingRequest routing = new WireGuardProviderRoutingRequest();
+        routing.setRoutingMode("LAN_ONLY");
+        routing.setCustomAllowedIps(List.of());
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.updateRouting(1, routing));
+        assertEquals("handshake_failed", exception.getResponse().getError());
+        assertEquals("profile_restart_failed", exception.getResponse().getReason());
+        verify(controlService, times(2)).up(any(), anyInt(), anyInt());
+        verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+
+        WireGuardProviderRuntimeState runtime = runtimeState();
+        assertEquals("ERROR", runtime.getState());
+        assertEquals(1, runtime.getActiveProfileId());
+        assertEquals("Work", runtime.getActiveProfileName());
+        assertEquals(7, runtime.getRoute());
+        assertTrue(runtime.isGuardActive());
+        assertTrue(runtime.isKillSwitch());
+        assertFalse(runtime.isMarksActive());
+        assertEquals(List.of("dev1"), runtime.getDeviceIds());
+        assertEquals(List.of("0.0.0.0/0"), runtime.getEffectiveIpv4Cidrs());
+        assertEquals("FULL_TUNNEL", runtime.getRoutingMode());
+        assertEquals("profile_restart_failed", runtime.getLastError());
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("ERROR", status.getState());
+        assertTrue(status.isGuardActive());
+        assertTrue(status.isKillSwitchActive());
+        assertEquals(List.of("dev1"), status.getAssignedDeviceIds());
+
+        Mockito.clearInvocations(controlService, routingController, networkStateMachine);
+        WireGuardProviderStatusView disabled = service.disableProfile(1);
+        assertEquals("DISABLED", disabled.getState());
+        verify(controlService).down();
+        verify(routingController).deleteWireGuardProviderRoute(7);
+        assertEquals("DISABLED", runtimeState().getState());
+        assertNull(runtimeState().getRoute());
+        assertFalse(runtimeState().isGuardActive());
+    }
+
+    @Test
+    void enableRejectsIpv4OnlyProfileWithIpv6CustomDefaultRoute() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setRoutingMode(WireGuardProviderRoutingMode.CUSTOM);
+        profile.setCustomAllowedIps(List.of("::/0"));
+        storeProfile(profile);
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(1));
+        assertEquals("profile_invalid", exception.getResponse().getError());
+        assertEquals("ipv6_runtime_deferred", exception.getResponse().getReason());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+        assertFalse(storedProfile(1).isEnabled());
+    }
+
+    @Test
+    void renamingActiveProfileUpdatesRuntimeStatusName() {
+        storeProfile(profile(1));
+        service.enableProfile(1);
+        Mockito.clearInvocations(controlService);
+        String rename = "{\"name\":\"Renamed\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"routingMode\":\"FULL_TUNNEL\",\"deviceIds\":[\"dev1\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY
+                + "\",\"endpoint\":\"vpn.example.com\",\"port\":51820,\"persistentKeepalive\":25}]}";
+        WireGuardProviderProfileView view = (WireGuardProviderProfileView) service.updateProfile(
+                1, rename.getBytes(StandardCharsets.UTF_8), false);
+        assertEquals("Renamed", view.getName());
+        assertEquals("Renamed", runtimeState().getActiveProfileName());
+        assertEquals("Renamed", service.getStatus().getActiveProfileName());
+        assertEquals("CONNECTED", runtimeState().getState());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+        verify(controlService, never()).syncConf(any());
+    }
+
+    @Test
     void deleteActiveProfileStopsFirstThenDeletes() {
         storeProfile(profile(1));
         service.enableProfile(1);
@@ -454,7 +594,10 @@ class WireGuardProviderServiceTest {
         WireGuardProviderProfile profile = profile(1);
         profile.setEnabled(true);
         storeProfile(profile);
+        org.mockito.InOrder order = Mockito.inOrder(routingController);
         service.init();
+        order.verify(routingController).cleanupStaleWireGuardProviderRoutes();
+        order.verify(routingController).createWireGuardProviderRoute();
         verify(controlService).up(eq(profile), eq(7), eq(1420));
         assertEquals("CONNECTED", runtimeState().getState());
         assertEquals("CONNECTED", service.getStatus().getState());
