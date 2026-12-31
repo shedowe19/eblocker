@@ -42,7 +42,7 @@ const DEFAULT_COLUMNS: Record<DeviceColumnKey, boolean> = {
 const COLUMN_DEFINITIONS: Array<{ key: DeviceColumnKey; labelKey: string; identifier?: boolean }> = [
     { key: 'ipv4', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.IPV4', identifier: true },
     { key: 'ipv6', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.IPV6', identifier: true },
-    { key: 'name', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.NAME' },
+    { key: 'name', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.NAME', identifier: true },
     { key: 'hostname', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.HOSTNAME' },
     { key: 'manufacturer', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.MANUFACTURER' },
     { key: 'user', labelKey: 'ADMINCONSOLE.DEVICES_LIST.COLUMNS.USER' },
@@ -61,8 +61,8 @@ function normalizeColumns(input: unknown): Record<DeviceColumnKey, boolean> {
             }
         });
     }
-    if (!result.ipv4 && !result.ipv6) {
-        result.ipv4 = true;
+    if (!result.name && !result.ipv4 && !result.ipv6) {
+        result.name = true;
     }
     return result;
 }
@@ -93,10 +93,12 @@ function saveColumns(): void {
 
 function isLastVisibleIdentifier(key: DeviceColumnKey): boolean {
     const definition = COLUMN_DEFINITIONS.find((entry) => entry.key === key);
-    if (!definition || !definition.identifier) {
+    if (!definition || !definition.identifier || !columns.value[key]) {
         return false;
     }
-    return key === 'ipv4' ? columns.value.ipv4 && !columns.value.ipv6 : columns.value.ipv6 && !columns.value.ipv4;
+    return COLUMN_DEFINITIONS
+        .filter((entry) => entry.identifier && entry.key !== key)
+        .every((entry) => !columns.value[entry.key]);
 }
 
 function toggleColumn(key: DeviceColumnKey, visible: boolean): void {
@@ -211,6 +213,28 @@ function tableLabel(device: DeviceData): string {
     return getDeviceDisplayName(device) || device.displayName || String(device.id || '');
 }
 
+function mobileIdentifier(device: DeviceData): string {
+    const displayName = getDeviceDisplayName(device);
+    if (displayName) {
+        return displayName;
+    }
+    const address = ipv4Addresses(device) || ipv6Addresses(device);
+    if (address) {
+        return address;
+    }
+    const hostname = deviceHostname(device);
+    if (hostname) {
+        return hostname;
+    }
+    if (device.hardwareAddress) {
+        return String(device.hardwareAddress);
+    }
+    if (typeof device.displayName === 'string' && device.displayName !== '' && device.displayName !== '-') {
+        return device.displayName;
+    }
+    return '#' + String(device.id || '');
+}
+
 function sortValue(device: DeviceData, key: DeviceListSortKey): unknown {
     switch (key) {
         case 'sortingKeyIpAddress':
@@ -299,7 +323,7 @@ function ipv6Addresses(device: DeviceData): string {
 }
 
 function columnCount(): number {
-    let count = 3; // edit checkbox, device type icon, current-device star
+    let count = 2; // device type icon, current-device star
     if (editMode.value) {
         count += 1;
     }
@@ -308,6 +332,9 @@ function columnCount(): number {
             count += 1;
         }
     });
+    if (!columns.value.name) {
+        count += 1; // mobile fallback identifier column
+    }
     count += 1; // Last online
     return count;
 }
@@ -567,6 +594,9 @@ onMounted(async () => {
                         <th v-if="columns.ipv6" data-column="ipv6" class="hide-sm column-ipv6">
                             {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.IPV6') }}
                         </th>
+                        <th v-if="!columns.name" data-column="mobile-identifier" class="show-sm settings-devices-mobile-identifier-header">
+                            {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.IDENTIFIER') }}
+                        </th>
                         <th v-if="columns.name" data-column="name" @click.self="changeOrder('name')" class="settings-sort-header" :aria-sort="ariaSort('name')">
                             <button type="button" class="settings-sort-button" @click="changeOrder('name')">
                                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.NAME') }}
@@ -648,7 +678,8 @@ onMounted(async () => {
                             <span v-if="ipv6Addresses(device)">{{ ipv6Addresses(device) }}</span>
                             <span v-else class="settings-muted">–</span>
                         </td>
-                        <td v-if="columns.name">{{ tableLabel(device) }}</td>
+                        <td v-if="!columns.name" data-column="mobile-identifier" class="show-sm settings-devices-mobile-identifier">{{ mobileIdentifier(device) }}</td>
+                        <td v-if="columns.name" data-column="name">{{ tableLabel(device) }}</td>
                         <td v-if="columns.hostname" class="hide-sm column-hostname">{{ deviceHostname(device) || '–' }}</td>
                         <td v-if="columns.manufacturer" class="hide-sm column-manufacturer">{{ device.vendor || device.manufacturer || '–' }}</td>
                         <td @click.stop>

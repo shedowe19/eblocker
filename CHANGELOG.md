@@ -11,6 +11,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device list: mobile identifier and independent IP columns (#88):** the name
+  column now counts as a device identifier, so both IP columns can be hidden
+  on desktop while the name stays visible; hiding the last remaining of name,
+  IPv4 and IPv6 is still prevented and selections without any identifier fall
+  back to showing the name. On small screens the name is always visible, or a
+  readable fallback identifier (name, vendor with address, hostname, MAC or
+  device id) is shown when the name column is hidden.
 - **HTTPS communication failures: paginated, sortable tables (#100):** both the
   suggested trusted apps and suggested trusted websites tables filter and sort
   across all recorded entries before showing 15 rows per page by default, with

@@ -515,6 +515,10 @@ textarea.settings-input {
     box-shadow: var(--eb-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.12));
 }
 
+.show-sm {
+    display: none !important;
+}
+
 .settings-table {
     width: 100%;
     border-collapse: collapse;
@@ -1859,6 +1863,10 @@ pre.settings-eula-text {
 
     .hide-sm {
         display: none !important;
+    }
+
+    .show-sm {
+        display: table-cell !important;
     }
 
     .settings-dns-server-table {
