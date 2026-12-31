@@ -14,7 +14,7 @@
  * implied. See the License for the specific language governing
  * permissions and limitations under the License.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { createI18n, formatMessage, translateMessage } from '../shared/i18n';
@@ -348,33 +348,44 @@ describe('Settings i18n, safe rich text and static content', () => {
         host.unmount();
     });
 
-    it('filters missing legacy help keys and opens valid rich-text help dialogs', async () => {
+    it('opens contextual help for mapped templates and keeps filtered rich-text dialogs as unmapped fallback', async () => {
         const i18n = createI18n(settingsMessages, 'en');
         const dialog = new DialogController();
         const dialogService = new DialogService(dialog);
-        const ctx = { i18n, dialog, dialogService } as unknown as SettingsContext;
+        const openHelp = vi.fn();
+        const ctx = { i18n, dialog, dialogService, openHelp } as unknown as SettingsContext;
+
         const wrapper = mount(HelpIcon, {
             props: { template: 'app/components/system/diagnostics/help-diagnostics.template.html' },
             global: { provide: { [settingsContextKey]: ctx } }
         });
         await wrapper.get('button').trigger('click');
-        expect(dialog.entries).toHaveLength(1);
-        const props = dialog.entries[0].props;
-        expect(props.titleKey).toBe('HELP_ICON.SYSTEM.DIAGNOSTICS.OVERVIEW.TITLE');
-        expect(Array.isArray(props.textKeys)).toBe(true);
-        expect(props.textKeys).not.toContain('HELP_ICON.SYSTEM.DIAGNOSTICS.OVERVIEW.P2');
-        expect(props.textKeys.every((key: string) => i18n.has(key))).toBe(true);
-        expect(props.richText).toBe(true);
-        dialog.cancelAll();
+        expect(openHelp).toHaveBeenCalledWith({ topic: 'troubleshooting' });
+        expect(dialog.entries).toHaveLength(0);
 
         const inline = mount(HelpInline, {
             props: { template: 'app/components/filters/advanced/help-filters-web-rtc.template.html' },
             global: { provide: { [settingsContextKey]: ctx } }
         });
         await inline.get('button').trigger('click');
+        expect(openHelp).toHaveBeenCalledWith({ topic: 'blocker' });
+        expect(openHelp).toHaveBeenCalledTimes(2);
+        expect(dialog.entries).toHaveLength(0);
+
+        // Unmapped templates keep the legacy dialog with only keys present in the locale.
+        const fallback = mount(HelpIcon, {
+            props: { template: 'app/components/help/help-icon.component.html' },
+            global: { provide: { [settingsContextKey]: ctx } }
+        });
+        await fallback.get('button').trigger('click');
+        expect(openHelp).toHaveBeenCalledTimes(2);
         expect(dialog.entries).toHaveLength(1);
-        expect(dialog.entries[0].props.textKeys.every((key: string) => i18n.has(key))).toBe(true);
-        expect(dialog.entries[0].props.richText).toBe(true);
+        const props = dialog.entries[0].props;
+        expect(props.titleKey).toBe('HELP_ICON.ICON');
+        expect(props.textKeys).toEqual(['HELP_ICON.ICON', 'HELP_ICON.BUTTON.CLOSE']);
+        expect(props.textKeys.every((key: string) => i18n.has(key))).toBe(true);
+        expect(props.richText).toBe(true);
+        dialog.cancelAll();
     });
 
     it('ships generated help and open source license data', () => {
