@@ -11,6 +11,20 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Backup restore: system users with custom profiles (issue #129):** importing a
+  v7 backup no longer fails with HTTP 500 `adminconsole.config_backup.error.import_failure`
+  when a system/built-in user (e.g. `Parent/Eltern`) is assigned to a custom
+  profile, or when a non-system user is still assigned to an online device.
+  Restore now detaches non-system users from remaining devices before deleting
+  users, resets system users referencing custom profiles to a built-in profile
+  before deleting those profiles, restores system users with their backed-up
+  profile mapping (including built-in default profile updates), and removes
+  obsolete system users after devices reference the restored users. Backup
+  contents are validated before any mutation and devices are only updated or
+  deleted after users and profiles have been restored, so the previous
+  half-deleted state (devices already deleted before the failure) is avoided.
+  Adds regression tests for the online-device/user case, the system-user custom
+  profile roundtrip with built-in profile updates, and invalid-backup safety.
 - **WireGuard Developer API controller injection fix:** `WireGuardServerController`
   is now injected into its proxy controller at startup like the other REST
   controllers, so all `/api/adminconsole/developer/wireguard/*` routes (Phase 1

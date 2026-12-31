@@ -36,6 +36,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -128,7 +129,7 @@ public class ParentalControlService {
 
         // Check no device uses this profile
         for (UserModule user : userService.getUsers(false)) {
-            if (user.getAssociatedProfileId() == profileId) {
+            if (Objects.equals(user.getAssociatedProfileId(), profileId)) {
                 throw new ConflictException("Cannot delete user profile " + profileId + ", because it is assigned to user " + user.getName());
             }
         }
