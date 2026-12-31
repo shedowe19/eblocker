@@ -74,8 +74,8 @@ Notes:
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
 | `.github/workflows/verify.yml` | push/PR to `main`/`master`/`develop`/`release/**` | pins Go 1.27.5 via `actions/setup-go` (explicit `go-version`, matching the `go 1.27.5` directive in all three Go modules), runs the C DHCP parser tests, `go test ./...` for `eblocker-tls-forwarder`, `eblocker-quic-proxy` and `tools/license-server` and `go test ./... -count=1` for `eblocker-coredns`, runs the shell CI helper tests (`tests/ci/test-release-assets.sh`, `test-coredns-version.sh`, `test-squid-boot-race.sh`, `test-quic-proxy-unit.sh`, `test-security-hardening.sh`, `test-developer-scripts.sh`), builds the subproject Maven dependencies, runs `mvn verify` (backend/UI tests, cross-builds amd64+arm64 TLS forwarder and QUIC proxy binaries into the icapserver package), verifies the package contents, compiles `eblocker-lists` against the current icapserver, and writes a compact test summary to the job summary (no workflow artifacts are uploaded) |
-| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`/`eblocker-squid` (`7.8-1+eblocker4`) for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`) in a Debian 12 container with cached native `.deb` results, plus the 29 Debian Bookworm security backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.7p2, amd64+arm64) built/verified in disposable containers on native runners (`amd64` on `ubuntu-latest`, `arm64` on `ubuntu-24.04-arm`, no QEMU); transfers each build leg's `.deb` files via GitHub Actions artifacts (`app-lists`, `coredns`, `backports-amd64`/`arm64`, `native-amd64`/`arm64`, 7-day retention), downloads all artifacts in `publish`, verifies 41 `.deb` assets (7 `all` / 17 `amd64` / 17 `arm64`), creates `SHA256SUMS`, writes a release summary, and creates/updates the target GitHub release when a tag is set (otherwise dry run); no staging release/tag or cleanup job is used |
-| `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists and publishes a `lists-<UTC timestamp>` release marked as latest |
+| `.github/workflows/release.yml` | push of tags `v*`, manual `workflow_dispatch` | builds amd64+arm64 release assets: the four app packages, `eblocker-lists` with fresh lists and `eblocker-squid-common` (`all`), `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`/`eblocker-squid` (`7.8-1+eblocker4`) for `amd64` (native `ubuntu-latest`) and `arm64` (native `ubuntu-24.04-arm`) in a Debian 12 container with cached native `.deb` results, plus the 29 Debian Bookworm security backport packages (Unbound 1.26.3, Tor 0.4.9.18, OpenSSH 10.7p2, amd64+arm64) built/verified in disposable containers on native runners (`amd64` on `ubuntu-latest`, `arm64` on `ubuntu-24.04-arm`, no QEMU); transfers each build leg's `.deb` files via GitHub Actions artifacts (`app-lists`, `coredns`, `backports-amd64`/`arm64`, `native-amd64`/`arm64`, 7-day retention), downloads all artifacts in `publish`, verifies 41 `.deb` assets (7 `all` / 17 `amd64` / 17 `arm64`), creates `SHA256SUMS`, writes a release summary, creates/updates the target GitHub release when a tag is set (otherwise dry run), and then deletes all remaining `lists-*` releases and tags; no staging release/tag or separate cleanup job is used |
+| `.github/workflows/lists-release.yml` | daily `00:00 UTC` schedule, manual `workflow_dispatch` | builds `eblocker-lists` with fresh upstream lists, publishes a `lists-<UTC timestamp>` release marked as latest, then deletes all older `lists-*` releases and tags so only the new release remains |
 
 The former `deployPackage.yml` (which expected a manually published release
 with a tag equal to the POM version and deployed Maven artifacts to GitHub
@@ -240,11 +240,15 @@ retention) to transfer the built packages from parallel build jobs to
 * If `target_tag` is set, `publish` creates or updates that release as before:
   existing `*.deb`/`SHA256SUMS` assets are removed on update, the complete
   41-package bundle plus `SHA256SUMS` is uploaded, and `--latest` is set (on
-  update via `gh release edit --latest`, on create via `--latest`). If
+  update via `gh release edit --latest`, on create via `--latest`). After
+  successful publication/update, the job deletes all remaining `lists-*`
+  releases and tags (`gh release delete --yes --cleanup-tag`); the target
+  release and all non-`lists-*` (`v*`) releases are left untouched. If
   `target_tag` is empty (manual dispatch with empty `release_tag`), it skips
-  publication: the dry run still builds all packages, transfers them via the
-  Actions artifacts, strictly verifies the 41-package set and prints the
-  checksums in the job log; it creates no release and no tag.
+  publication and the lists cleanup: the dry run still builds all packages,
+  transfers them via the Actions artifacts, strictly verifies the 41-package
+  set and prints the checksums in the job log; it creates no release and no
+  tag.
 * The Actions artifacts are kept for 7 days (short retention) and can be
   downloaded from the workflow run page; GitHub Release assets remain separate
   and are unaffected by artifact retention. The workflow never publishes a
@@ -1290,7 +1294,14 @@ Cleanup); earlier local verification covered the ARM64 packages and the QEMU
 fallback script.
 
 `lists-release.yml` publishes only `eblocker-lists_3.1.0~daily+<timestamp>_all.deb`
-plus `SHA256SUMS`.
+plus `SHA256SUMS`. **Lists release retention:** each run keeps only its new
+`lists-*` release: after publishing it deletes every older `lists-*` release
+and tag (`gh release delete --yes --cleanup-tag`), never touching non-`lists-*`
+releases. A product release (`release.yml`) includes a fresh `eblocker-lists`
+package in its own asset set, so its `publish` job deletes all remaining
+`lists-*` releases and tags after creating/updating the product release; `v*`
+releases, including the target release, are never touched. Cleanup failures
+fail the publish job visibly after the new release has been published.
 
 ### Building the arm64 native packages locally
 

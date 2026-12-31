@@ -1,7 +1,8 @@
 name: Lists release
 
 # Daily build of the eblocker-lists package with fresh upstream filter lists.
-# Publishes a GitHub release tagged lists-<UTC timestamp> and marks it latest;
+# Publishes a GitHub release tagged lists-<UTC timestamp>, marks it latest, and
+# deletes all older lists-* releases and tags so only the new release remains;
 # the APT server sync downloads it and republishes the signed APT repository.
 # The local Maven list refresh cron is no longer needed once this workflow and
 # the APT GitHub release sync are active.
@@ -59,9 +60,11 @@ jobs:
           ls -l
 
       - name: Publish lists release
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           tag="lists-$(date -u +%Y%m%d-%H%M%S)"
@@ -71,3 +74,34 @@ jobs:
             --latest \
             --generate-notes
           echo "published release ${tag}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Delete older lists releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_TAG: ${{ steps.publish.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The new release is already published and marked latest. Never
+          # delete CURRENT_TAG or any non-lists-* release (such as v4.6.x).
+          # Cleanup failures fail this step visibly; the new release stays.
+          if [[ -z "${CURRENT_TAG}" || "${CURRENT_TAG}" != lists-* ]]; then
+            echo "::error::unexpected current lists release tag: '${CURRENT_TAG}'"
+            exit 1
+          fi
+          echo "keeping current lists release ${CURRENT_TAG}"
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' > /tmp/releases.txt
+          while IFS= read -r tag; do
+            [[ -n "${tag}" ]] || continue
+            case "${tag}" in
+              lists-*) ;;
+              *) continue ;;
+            esac
+            if [[ "${tag}" == "${CURRENT_TAG}" ]]; then
+              continue
+            fi
+            echo "deleting old lists release ${tag} (with tag)"
+            gh release delete "${tag}" --yes --cleanup-tag
+          done < /tmp/releases.txt
