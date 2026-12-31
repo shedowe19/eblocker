@@ -147,6 +147,43 @@ public class AutoTrustAppService implements SquidWarningService.FailedConnection
         }
     }
 
+    public static final String CATEGORY_CERT_ERROR = "CERT_ERROR";
+    public static final String CATEGORY_TLS_RESET = "TLS_RESET";
+    public static final String CATEGORY_OTHER = "OTHER";
+
+    public static List<String> errorCategories(List<String> errors) {
+        if (errors == null || errors.isEmpty()) {
+            return Collections.emptyList();
+        }
+        boolean cert = false;
+        boolean reset = false;
+        boolean other = false;
+        for (String error : errors) {
+            if (error == null) {
+                continue;
+            }
+            if (KnownError.certErrors.stream().anyMatch(ke -> ke.matchesError(error))) {
+                cert = true;
+            } else if (KnownError.CONNECTION_RESET.matchesError(error)
+                    || KnownError.SSL_ERROR_SYSCALL.matchesError(error)) {
+                reset = true;
+            } else {
+                other = true;
+            }
+        }
+        List<String> categories = new ArrayList<>();
+        if (cert) {
+            categories.add(CATEGORY_CERT_ERROR);
+        }
+        if (reset) {
+            categories.add(CATEGORY_TLS_RESET);
+        }
+        if (other) {
+            categories.add(CATEGORY_OTHER);
+        }
+        return categories;
+    }
+
     private static final Logger log = LoggerFactory.getLogger(AutoTrustAppService.class);
 
     static final Duration FAILED_CONECTIONS_CUT_OFF_DURATION = Duration.ofMinutes(30);

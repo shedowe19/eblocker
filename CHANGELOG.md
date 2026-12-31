@@ -11,6 +11,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **HTTPS suggested exceptions backend (#101 P4–P6):**
+  `GET /api/adminconsole/ssl/errors` keeps the legacy `domains`/`modules` maps
+  and adds per-domain/module suggestion metadata (normalized host/IP kind,
+  structured devices, mapped `errors` (`CERT_ERROR`/`TLS_RESET`/`OTHER`) plus
+  `rawErrors`, occurrence list/count/first/last with 7-day window,
+  `existingRules` for `HTTPS_EXACT`, `HTTPS_TRUSTED_WEBSITE`, `HTTPS_APP`,
+  `DNS_CENTRAL_ALLOW`, `DNS_LOCAL_ALLOW`, active temp test, server-side
+  dismissals); `FailedConnection` gains `totalCount`/`firstOccurrence` with
+  backwards-compatible JSON defaults and occurrence-preserving merges.
+  Adds DataSource-backed stores and adminconsole endpoints under
+  `/api/adminconsole/ssl/exceptions` (temporary per-device/all-device test
+  exceptions 1–60 min default 10, max 20 active; idempotent exact-host/IP
+  exceptions; suggestion dismiss/undismiss; 24h/last-50 audit with
+  conflict-checked undo; preview including CentralDomainRuleService DNS-allow
+  preview). `SslExceptionService` sweeps expiry at startup and every 10s,
+  revokes active temp exceptions with `RECORDING_DISABLED` audit when
+  recording is turned off, refreshes per-device addresses on device changes,
+  and writes anchored exact-host/IP and temp include ACL artifacts atomically.
+  `squid.ssl.template` adds exact-host/IP splice ACLs after the legacy
+  whitelist pairs before `ssl_bump bump` and includes
+  `/etc/squid/ssl-temp-exceptions.conf`; `squid_reconfigure` copies/prunes
+  the new artifacts and `factory_reset` cleans them. No UI changes; Vue
+  follow-up consumes `api-contract.md`.
+
 - **WireGuard Phase 4 UI: peer device binding, authorization display and device/user grant panel (Developer → WireGuard → Server):**
   adds an optional device binding selector to the server peer create form
   (`POST /peers {name, deviceId}`; unbound create unchanged) and **Bound
