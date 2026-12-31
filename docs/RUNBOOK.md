@@ -892,8 +892,15 @@ before sharing; share only through trusted support channels. Secrets
   by destination policy rules `ip -4 rule to <dns>/32 lookup <numeric table>`
   / `ip -6 rule to <dns>/128 lookup <numeric table>` (priorities
   `1000+id*8+slot`) installed/refreshed via `wireguard_provider_routes
-  dns-set` and removed by `dns-clear`/`clear`/`cleanup` (disable, fail-open,
-  switch, teardown). The default resolver is restored on disable/fail-open.
+  dns-set` and removed for the stopped profile's route by `dns-clear`/
+  `clear`/`cleanup` (disable, fail-open, switch cleanup, teardown);
+  `vpn_policy_reconfigure` deletes only fwmark rules, so target/held
+  destination rules survive A→B switch route reconciliation and VPN Connect
+  route changes. Only IPv6 DNS servers may appear in ip6tables guard rules
+  (IPv4 literals are filtered out; mixed dual-stack DNS lists are valid);
+  guard OUTPUT drops profile DNS destinations only for UDP/TCP 53. Stale
+  cleanup matches only `lookup wireguard<id>` rules in the priority range.
+  The default resolver is restored on disable/fail-open.
   `dnsMode=DEFAULT` in `FULL_TUNNEL` with `killSwitch=true` requires explicit
   `acceptDnsLeak=true` (`dns_leak_risk` hard fail otherwise); CUSTOM/LAN_ONLY
   profile DNS outside tunnel CIDRs warns `dns_server_not_routed`.
@@ -901,13 +908,16 @@ before sharing; share only through trusted support channels. Secrets
 * QUIC/HTTP3: the local QUIC proxy does not mark upstream sockets. For
   provider-selected devices in tunnel/guard/`ipv6Blocked` states (IPv4 and
   IPv6, including selected device MACs for IPv6 privacy addresses), the NAT
-  HTTP/3 redirect to the QUIC proxy is skipped and UDP/443 is rejected in
-  FORWARD so clients fall back to TCP/Squid (marked/tunneled); unselected
-  devices keep existing QUIC proxy behavior. Verify with
+  HTTP/3 redirect to the QUIC proxy is skipped and external UDP/443 is
+  rejected in FORWARD so clients fall back to TCP/Squid (marked/tunneled);
+  local/LAN/ULA/link-local QUIC stays accepted for selected devices in both
+  families; unselected devices keep existing QUIC proxy behavior. Verify with
   `iptables -t nat -S | grep 3140` / `ip6tables -t nat -S | grep 3140` and
   `iptables -S FORWARD | grep 'udp dpt:443'`; check `ip -4/-6 rule | grep
   'lookup 10[0-9]'` for DNS destination rules (prefs 1008–3039) and
-  `ip -4/-6 rule | grep 'to .*lookup'`.
+  `ip -4/-6 rule | grep 'to .*lookup'` (DNS rules survive route add/remove
+  and VPN Connect reconciliation; only old/disabled routes' dns-clear removes
+  them).
 * Kill switch / DEGRADED: health polls `status-json` every 5 s
   (`wireguard.provider.status.interval.seconds`); keepalive > 0 handshake
   older than 180 s (`wireguard.provider.handshake.timeout.seconds`) or a

@@ -192,8 +192,11 @@ class TableGeneratorIp4WireGuardProviderTest extends TableGeneratorTestBase {
 
         assertEquals(Action.drop(), filterOutput.tcpPacket(EBLOCKER_IP, EXTERNAL, 443,
                 Rule.State.NEW, ROUTE));
-        // Unmarked CoreDNS queries routed by destination policy rules fail closed.
+        // Unmarked CoreDNS queries routed by destination policy rules fail closed on UDP/TCP 53 only.
         assertEquals(Action.drop(), filterOutput.tcpPacket(EBLOCKER_IP, "10.99.0.53", 53));
+        assertEquals(Action.drop(), filterOutput.udpPacket(EBLOCKER_IP, "10.99.0.53", 53));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, "10.99.0.53", 443));
+        assertEquals(Action.returnFromChain(), filterOutput.udpPacket(EBLOCKER_IP, "10.99.0.53", 123));
         assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, OTHER_LOCAL, 443,
                 Rule.State.NEW, ROUTE));
         assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, "192.168.1.1", 53,
@@ -229,6 +232,8 @@ class TableGeneratorIp4WireGuardProviderTest extends TableGeneratorTestBase {
                 natPre.udpPacket("192.168.1.60", EXTERNAL, 443));
         assertEquals(Action.reject(), filterForward.udpPacket(DEVICE_IP, EXTERNAL, 443));
         assertEquals(Action.returnFromChain(), filterForward.udpPacket("192.168.1.60", EXTERNAL, 443));
+        // LAN/private QUIC remains accepted (matches IPv6 local/LAN QUIC returns).
+        assertEquals(Action.accept(), filterForward.udpPacket(DEVICE_IP, "192.168.1.9", 443));
 
         // DEGRADED killSwitch=true keeps blocking QUIC (guard + marks active).
         WireGuardProviderRuntimeState guarded = state(true, true, "FULL_TUNNEL", List.of("0.0.0.0/0"));

@@ -629,7 +629,8 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         // policy rules (unmarked); fail them closed while the kill-switch
         // guard is active so a missing tunnel cannot leak DNS over WAN.
         for (String dnsServer : providerGuardDnsServers()) {
-            output.rule(new Rule().destinationIp(dnsServer).drop());
+            output.rule(new Rule().destinationIp(dnsServer).dns().drop());
+            output.rule(new Rule().destinationIp(dnsServer).dnsTcp().drop());
         }
         if (providerGuardFullTunnel()) {
             output.rule(new Rule(marked).drop());

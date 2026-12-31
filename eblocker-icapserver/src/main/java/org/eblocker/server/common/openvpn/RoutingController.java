@@ -337,6 +337,14 @@ public class RoutingController {
         } catch (Exception e) {
             logger.warn("Could not clean stale WireGuard provider routes: {}", e.getClass().getSimpleName());
         }
+        for (Integer id : explicitIds) {
+            try {
+                clearWireGuardProviderDnsRules(id);
+            } catch (RuntimeException e) {
+                logger.warn("Could not clean stale provider DNS rules for id {}: {}",
+                        id, e.getClass().getSimpleName());
+            }
+        }
         for (String ipVersionFlag : List.of("-4", "-6")) {
             try {
                 scriptRunner.runScript(reconfigurePolicyScript, ipVersionFlag,

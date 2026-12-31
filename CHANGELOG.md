@@ -11,6 +11,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3b provider round-2 review fixes (PR #141):** fixes
+  N1–N6. IPv6 guard OUTPUT now filters out IPv4 DNS literals (IPv6 generator
+  emits only IPv6 DNS destinations; mixed v4/v6 PROFILE DNS no longer renders
+  invalid ip6tables rules/firewall_failed/stale IPv6 rules) and guard DNS
+  drops are scoped to UDP/TCP port 53 in both families so non-DNS eBlocker
+  traffic to the same IP stays reachable. `vpn_policy_reconfigure` now
+  deletes only fwmark rules for the table prefix, preserving provider DNS
+  destination rules across route reconciliation (A→B switch cleanup/start and
+  VPN Connect route changes); `RoutingController` also clears stale DNS rules
+  by explicit route id and `wireguard_provider_routes cleanup_dns_rules`
+  restricts deletion to `lookup wireguard<id>` rules in the provider
+  priority range. IPv6 QUIC rejection now returns local/on-link/LAN/ULA/
+  link-local destinations before rejecting external UDP/443 (parity with
+  IPv4 LAN QUIC). `killSwitchConfigured` is derived from the active profile
+  (not the A/B guard-needed OR in SWITCHING/double-failure ERROR);
+  `guardActive`/`killSwitchActive` still report enforced guard.
+  `validate_ipv6_literal` rejects unspecified/loopback DNS literals (`::`/
+  `::1`). Adds regression tests: mixed-DNS IPv6 guard render/no-IPv4 rule
+  and port-scope tests, real-script `wireguard_provider_routes` +
+  `vpn_policy_reconfigure` fake-ip stateful integration sequence covering
+  route create/delete, switch-like clear and VPN Connect changes, IPv6 LAN
+  QUIC acceptance, N5 status derivation, N6 cleanup table restriction and
+  script `::` rejection; docs/RUNBOOK/CHANGELOG/PR body/REPORT corrected.
+
 - **WireGuard Phase 3b provider review fixes (PR #141):** fixes independent
   review B1/H1–H3/M1–M3 and nits. DNS `PROFILE` tunnel routing no longer
   relies on CoreDNS-ignored `bind_host`: destination policy rules

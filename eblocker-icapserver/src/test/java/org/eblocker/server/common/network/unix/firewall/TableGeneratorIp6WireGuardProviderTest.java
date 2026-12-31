@@ -54,6 +54,12 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         generator.setWireGuardServerEnabled(false);
     }
 
+    private String renderedRules(Table table) {
+        return table.getChains().stream()
+                .flatMap(chain -> chain.getRulesAsStrings().stream())
+                .collect(Collectors.joining("\n"));
+    }
+
     private WireGuardProviderRuntimeState state(boolean marks, boolean guard, String mode,
                                                 List<String> v6Cidrs, List<String> v6Tunnel,
                                                 boolean ipv6Blocked) {
@@ -112,7 +118,7 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IPV6));
         WireGuardProviderRuntimeState guardState = state(false, true, "FULL_TUNNEL",
                 List.of("::/0"), List.of(TUNNEL_IPV6), false);
-        guardState.setDnsServerAddresses(List.of("2001:db8::53"));
+        guardState.setDnsServerAddresses(List.of("10.99.0.53", "2001:db8::53"));
         generator.setWireGuardProviderState(guardState);
         createTablesAndSimulators(generator);
         filterForward.addSubChain(filterTable.chain("provider-guard"));
@@ -136,8 +142,18 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("2001:db8:1::2", "2a00:1111::5", 443,
                 Rule.State.NEW, ROUTE));
         assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("2001:db8:1::2", EXTERNAL_IPV6, 443));
-        // Unmarked CoreDNS query to the profile v6 DNS resolver fails closed in guard state.
+        // Unmarked CoreDNS query to the profile v6 DNS resolver fails closed on UDP/TCP 53.
         assertEquals(Action.drop(), filterOutput.udpPacket("fe80::eb10", "2001:db8::53", 53));
+        assertEquals(Action.drop(), filterOutput.tcpPacket("fe80::eb10", "2001:db8::53", 53));
+        // Non-DNS traffic to the same resolver IP is not dropped by the guard DNS rule.
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("fe80::eb10", "2001:db8::53", 443));
+        assertEquals(Action.returnFromChain(), filterOutput.udpPacket("fe80::eb10", "2001:db8::53", 123));
+        // IPv4 DNS literals must never appear in IPv6 filter output rules.
+        String renderedFilter = renderedRules(filterTable);
+        assertFalse(renderedFilter.contains("10.99.0.53"), renderedFilter);
+        assertFalse(renderedFilter.matches("(?s).*-d [0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+.*"), renderedFilter);
+        assertTrue(renderedFilter.contains("-d 2001:db8::53 -p udp -m udp --dport 53 -j DROP"), renderedFilter);
+        assertTrue(renderedFilter.contains("-d 2001:db8::53 -p tcp -m tcp --dport 53 -j DROP"), renderedFilter);
     }
 
     @Test
@@ -228,6 +244,15 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         assertEquals(Action.reject(),
                 filterForward.udpPacket("2001:db8:1::99", EXTERNAL_IPV6, 443, selectedMac));
         assertEquals(Action.returnFromChain(), filterForward.udpPacket(unselectedIp, EXTERNAL_IPV6, 443));
+        // N3: LAN/on-link/ULA/link-local QUIC remains accepted for selected devices.
+        assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket(DEVICE_IPV6, "2a00:1111::5", 443));
+        assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket(DEVICE_IPV6, "fd12:3456:789a:1::5", 443));
+        assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket(DEVICE_IPV6, "fe80::5", 443));
+        assertEquals(Action.returnFromChain(),
+                filterForward.udpPacket("2001:db8:1::99", "2a00:1111::5", 443, selectedMac));
 
         // DEGRADED killSwitch=false falls back to WAN and does not rewrite QUIC.
         WireGuardProviderRuntimeState fallenOpen = state(false, false, "FULL_TUNNEL",
@@ -237,6 +262,27 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         natPre.setInput(standardInterface);
         assertEquals(Action.redirectTo("fe80::eb10", quicProxyPort),
                 natPre.udpPacket(DEVICE_IPV6, EXTERNAL_IPV6, 443));
+    }
+
+    @Test
+    void mixedIpv4Ipv6DnsGuardRendersOnlyIpv6DnsRulesOnPort53() {
+        Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IPV6));
+        WireGuardProviderRuntimeState guardState = state(true, true, "FULL_TUNNEL",
+                List.of("::/0"), List.of(TUNNEL_IPV6), false);
+        guardState.setDnsServerAddresses(List.of("10.99.0.53", "2001:db8::53"));
+        generator.setWireGuardProviderState(guardState);
+        createTablesAndSimulators(generator);
+        filterForward.addSubChain(filterTable.chain("provider-guard"));
+        filterInput.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+
+        String renderedFilter = renderedRules(filterTable);
+        assertFalse(renderedFilter.contains("10.99.0.53"), renderedFilter);
+        assertFalse(renderedFilter.matches("(?s).*-d [0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+.*"), renderedFilter);
+        assertEquals(Action.drop(), filterOutput.udpPacket("fe80::eb10", "2001:db8::53", 53));
+        assertEquals(Action.drop(), filterOutput.tcpPacket("fe80::eb10", "2001:db8::53", 53));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("fe80::eb10", "2001:db8::53", 443));
+        assertEquals(Action.returnFromChain(), filterOutput.udpPacket("fe80::eb10", "2001:db8::53", 123));
     }
 
     @Test

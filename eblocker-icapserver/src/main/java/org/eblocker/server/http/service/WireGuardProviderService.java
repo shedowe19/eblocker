@@ -2765,7 +2765,6 @@ public class WireGuardProviderService {
             view.setRoute(runtime.getRoute());
             view.setGuardActive(runtime.isGuardActive());
             view.setKillSwitchActive(runtime.isGuardActive());
-            view.setKillSwitchConfigured(runtime.isKillSwitch());
             view.setIpv6Blocked(runtime.isIpv6Blocked());
             view.setAssignedDeviceIds(runtime.getDeviceIds());
             view.setDnsResolverAttached(runtime.isDnsResolverAttached());
@@ -2789,6 +2788,7 @@ public class WireGuardProviderService {
             if (runtime.getActiveProfileId() != null) {
                 activeProfile = dataSource.get(WireGuardProviderProfile.class, runtime.getActiveProfileId());
             }
+            view.setKillSwitchConfigured(activeProfile != null && activeProfile.isKillSwitch());
             if (activeProfile != null) {
                 view.setAddresses(activeProfile.getAddresses());
                 view.setDnsMode(activeProfile.getDnsMode() == null

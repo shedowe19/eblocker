@@ -333,12 +333,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
             addProviderIpv6BlockOutputRules(output);
         }
         if (providerQuicBlockActive()) {
-            for (String mac : providerQuicBlockedMacs(ipAddressFilter)) {
-                forward.rule(new Rule(standardInput).macSource(mac).http3().reject());
-            }
-            for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
-                forward.rule(new Rule(standardInput).sourceIp(ip).http3().reject());
-            }
+            addProviderQuicBlockRules(forward, ipAddressFilter, anonVpnClients);
         }
 
         // WireGuard is UDP only: allow UDP/51820 on the uplink while the
@@ -527,21 +522,56 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                 continue;
             }
             String value = raw.trim();
-            if (value.isEmpty()) {
+            // IPv6 firewall rules must never contain IPv4 literals (invalid
+            // ip6tables config). IPv4 DNS servers are handled by the IPv4
+            // generator only.
+            if (value.isEmpty() || value.indexOf(':') < 0) {
                 continue;
             }
             try {
-                if (value.indexOf(':') >= 0) {
-                    result.add(Ipv6Cidr.parse(value + "/128").getNetworkAddress());
-                } else {
-                    result.add(org.eblocker.server.common.data.wireguard.Ipv4Cidr
-                            .parse(value + "/32").getNetworkAddress());
-                }
+                result.add(Ipv6Cidr.parse(value + "/128").getNetworkAddress());
             } catch (IllegalArgumentException ignored) {
                 // Ignore malformed runtime entries; the service validates them.
             }
         }
         return result;
+    }
+
+    /**
+     * Rejects provider-selected devices' external HTTP/3 while returning
+     * local/on-link/LAN/ULA/link-local destinations (mirroring IPv4 LAN QUIC
+     * acceptance) so LAN HTTP/3 stays reachable and external QUIC falls back
+     * to TCP/Squid (marked/tunneled).
+     */
+    private void addProviderQuicBlockRules(Chain forward, IpAddressFilter ipAddressFilter,
+                                           Set<OpenVpnClientState> anonVpnClients) {
+        List<String> localDestinations = new ArrayList<>();
+        localDestinations.add("::1");
+        if (ownIpAddress != null) {
+            localDestinations.add(ownIpAddress);
+        }
+        localDestinations.add("fe80::/10");
+        localDestinations.add("fc00::/7");
+        localDestinations.add("ff00::/8");
+        for (String prefix : prefixes) {
+            if (prefix != null && !prefix.trim().isEmpty()) {
+                localDestinations.add(prefix.trim());
+            }
+        }
+        for (String mac : providerQuicBlockedMacs(ipAddressFilter)) {
+            Rule template = new Rule(standardInput).macSource(mac).http3();
+            for (String destination : localDestinations) {
+                forward.rule(new Rule(template).destinationIp(destination).returnFromChain());
+            }
+            forward.rule(new Rule(template).reject());
+        }
+        for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
+            Rule template = new Rule(standardInput).sourceIp(ip).http3();
+            for (String destination : localDestinations) {
+                forward.rule(new Rule(template).destinationIp(destination).returnFromChain());
+            }
+            forward.rule(new Rule(template).reject());
+        }
     }
 
     private boolean providerIpv6BlockedActive() {
@@ -582,7 +612,8 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         // CoreDNS queries to profile DNS resolvers are routed by destination
         // policy rules (unmarked); fail them closed while the guard is active.
         for (String dnsServer : providerGuardDnsServers()) {
-            output.rule(new Rule().destinationIp(dnsServer).drop());
+            output.rule(new Rule().destinationIp(dnsServer).dns().drop());
+            output.rule(new Rule().destinationIp(dnsServer).dnsTcp().drop());
         }
         if (providerGuardFullTunnel()) {
             output.rule(new Rule(marked).drop());

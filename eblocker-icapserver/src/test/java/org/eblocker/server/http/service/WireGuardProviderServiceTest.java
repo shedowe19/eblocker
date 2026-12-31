@@ -1867,6 +1867,51 @@ class WireGuardProviderServiceTest {
         verify(networkStateMachine).updateFirewall();
     }
 
+    @Test
+    void doubleFailureSwitchStatusDerivesKillSwitchConfiguredFromActiveProfile() {
+        WireGuardProviderProfile first = profile(1);
+        first.setKillSwitch(false);
+        first.setAcceptDnsLeak(true);
+        storeProfile(first);
+        Device secondDevice = new Device();
+        secondDevice.setId("dev2");
+        secondDevice.setName("Phone");
+        devices.add(secondDevice);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setKillSwitch(true);
+        second.setAcceptDnsLeak(true);
+        second.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev2")));
+        storeProfile(second);
+        service.enableProfile(1);
+        WireGuardProviderStatusView connected = service.getStatus();
+        assertFalse(connected.isKillSwitchConfigured());
+        assertFalse(connected.isKillSwitchActive());
+
+        AtomicBoolean firstUp = new AtomicBoolean(true);
+        Mockito.doAnswer(inv -> {
+            if (firstUp.getAndSet(false)) {
+                throw new IllegalStateException("target up failed");
+            }
+            throw new IllegalStateException("restore up failed");
+        }).when(controlService).up(any(), anyInt(), anyInt());
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(2));
+        assertEquals("profile_switch_failed", exception.getResponse().getReason());
+
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("ERROR", status.getState());
+        assertEquals(1, status.getActiveProfileId());
+        // Guard is enforced because target B has killSwitch=true, but the
+        // configured flag must reflect active profile A (killSwitch=false).
+        assertTrue(status.isGuardActive());
+        assertTrue(status.isKillSwitchActive());
+        assertFalse(status.isKillSwitchConfigured());
+        assertEquals("ERROR", runtimeState().getState());
+        assertTrue(runtimeState().isGuardActive());
+        assertTrue(runtimeState().isKillSwitch());
+    }
+
     private WireGuardPreflightCheck check(WireGuardProviderPreflightReport report, String id) {
         return report.getChecks().stream().filter(c -> id.equals(c.getId())).findFirst().orElseThrow();
     }

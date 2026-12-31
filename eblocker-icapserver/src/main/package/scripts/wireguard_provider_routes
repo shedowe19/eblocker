@@ -67,37 +67,50 @@ validate_ipv6_literal() {
     if [[ ! "$address" =~ ^[0-9a-fA-F:]+$ ]]; then
         return 1
     fi
-    local groups=0 part
+    local -a values=()
+    local part value
     if [[ "$address" == *"::"* ]]; then
         local left="${address%%::*}"
         local right="${address#*::}"
         [[ "$right" == *"::"* ]] && return 1
-        if [ -n "$left" ]; then
-            local IFS=':'
-            local left_groups=()
-            read -r -a left_groups <<< "$left"
-            for part in "${left_groups[@]}"; do
-                [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
-                groups=$((groups + 1))
-            done
-        fi
-        if [ -n "$right" ]; then
-            local right_groups=()
-            read -r -a right_groups <<< "$right"
-            for part in "${right_groups[@]}"; do
-                [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
-                groups=$((groups + 1))
-            done
-        fi
-        [ "$groups" -le 7 ] || return 1
-    else
-        local all_groups=()
-        local IFS=':'
-        read -r -a all_groups <<< "$address"
-        [ "${#all_groups[@]}" -eq 8 ] || return 1
-        for part in "${all_groups[@]}"; do
+        local -a lg=() rg=()
+        if [ -n "$left" ]; then IFS=':' read -r -a lg <<< "$left"; fi
+        if [ -n "$right" ]; then IFS=':' read -r -a rg <<< "$right"; fi
+        for part in "${lg[@]}"; do
             [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
         done
+        for part in "${rg[@]}"; do
+            [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+        done
+        local zero_count=$((8 - ${#lg[@]} - ${#rg[@]}))
+        [ "$zero_count" -ge 1 ] || return 1
+        for part in "${lg[@]}"; do values+=("$((16#$part))"); done
+        local i
+        for ((i = 0; i < zero_count; i++)); do values+=(0); done
+        for part in "${rg[@]}"; do values+=("$((16#$part))"); done
+    else
+        local -a groups=()
+        IFS=':' read -r -a groups <<< "$address"
+        [ "${#groups[@]}" -eq 8 ] || return 1
+        for part in "${groups[@]}"; do
+            [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+            values+=("$((16#$part))")
+        done
+    fi
+    if [ "${#values[@]}" -ne 8 ]; then
+        return 1
+    fi
+    local nonzero=0
+    for value in "${values[@]}"; do
+        if [ "$value" -ne 0 ]; then
+            nonzero=$((nonzero + 1))
+        fi
+    done
+    if [ "$nonzero" -eq 0 ]; then
+        return 1
+    fi
+    if [ "$nonzero" -eq 1 ] && [ "${values[7]}" -eq 1 ]; then
+        return 1
     fi
     return 0
 }
@@ -177,7 +190,8 @@ cleanup_dns_rules() {
             [ -n "$pref" ] || continue
             "$IP_COMMAND" "$family" rule del pref "$pref" 2>/dev/null || true
         done < <("$IP_COMMAND" "$family" rule show 2>/dev/null | awk -v min="$DNS_PRIORITY_MIN" -v max="$DNS_PRIORITY_MAX" '
-            { line=$0; sub(/:.*/, "", line); if (line ~ /^[0-9]+$/ && line+0 >= min && line+0 <= max) print line }')
+            { pref=$0; sub(/:.*/, "", pref);
+              if (pref ~ /^[0-9]+$/ && pref+0 >= min && pref+0 <= max && $0 ~ /(lookup|table) wireguard[0-9]/) print pref }')
     done
 }
 
