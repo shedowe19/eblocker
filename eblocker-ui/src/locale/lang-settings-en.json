@@ -720,6 +720,26 @@
                 "REFRESH" : "Refresh",
                 "REMOVE" : "{num, select, 0{Remove Device} 1{Remove {num} Device} other{Remove {num} Devices}}"
             },
+            "COLUMNS" : {
+                "LABEL" : "Visible columns",
+                "IPV4" : "IPv4",
+                "IPV6" : "IPv6",
+                "NAME" : "Device name",
+                "HOSTNAME" : "Hostname",
+                "MANUFACTURER" : "Manufacturer",
+                "USER" : "User",
+                "PROFILE" : "Profile",
+                "ACTIVATION" : "Activation",
+                "ONLINE" : "Online status",
+                "RESTORE_DEFAULTS" : "Restore defaults"
+            },
+            "EXPORT" : {
+                "LABEL" : "Export all devices:",
+                "CSV" : "Export all devices as CSV",
+                "TSV" : "Export all devices as TSV",
+                "XLSX" : "Export all devices as XLSX"
+            },
+            "EXPORT_ERROR" : "Could not export the device list.",
             "DETAILS" : {
                 "ANON" : {
                     "ACTION" : {
@@ -842,6 +862,36 @@
                     "LABEL_USER_SELECTION" : "This device belongs to",
                     "LABEL_USER_SELECTOR_SYSTEM_USER" : "Not assigned to a user",
                     "TAB_LABEL" : "Users"
+                },
+                "PERSONAL_FIREWALL" : {
+                    "TAB_LABEL" : "Personal firewall",
+                    "TITLE" : "Personal firewall recording",
+                    "RECORDING" : "Record domain requests for this device",
+                    "RECORDING_ON" : "Recording is switched on",
+                    "RECORDING_OFF" : "Recording is switched off",
+                    "RECORDING_OFF_HINT" : "No domain requests are recorded while recording is switched off. Switching it on does not start automatically.",
+                    "PERIOD" : "Recording period",
+                    "PERIOD_VALUE" : "{{ from }} – {{ to }}",
+                    "REFRESH" : "Refresh",
+                    "SEARCH" : "Filter domains",
+                    "DOMAIN" : "Domain",
+                    "STATUS" : "Status",
+                    "DNS_COUNT" : "DNS queries",
+                    "PATTERN_BLOCKED" : "Pattern blocked",
+                    "PATTERN_PASSED" : "Pattern allowed",
+                    "STATUS_ALLOWED" : "Allowed",
+                    "STATUS_BLOCKED" : "Blocked",
+                    "STATUS_PARTIAL" : "Partially blocked",
+                    "FILTER_ALL" : "All",
+                    "EMPTY" : "No domain requests recorded yet.",
+                    "NO_MATCH" : "No domains match the current search or filter.",
+                    "FORBIDDEN" : "You do not have permission to view this recording.",
+                    "LOAD_ERROR" : "The recording could not be loaded.",
+                    "LAST_DNS_STATUS" : "Last DNS status: {{ status }}",
+                    "LAST_DNS_ALLOWED" : "allowed",
+                    "LAST_DNS_BLOCKED" : "blocked",
+                    "PARTIAL_HELP" : "Partially blocked means a domain was not blocked as a whole: the recording contains both blocked and allowed requests. Example: 10 DNS queries and 8 pattern decisions – 3 blocked and 5 allowed. DNS queries and pattern decisions are not added together.",
+                    "NO_DATA" : "No data"
                 }
             },
             "DEVICE_NOT_CONNECTED" : "(not connected)",
@@ -853,6 +903,7 @@
             },
             "TABLE" : {
                 "COLUMN" : {
+                    "ACTIVATION" : "Activation",
                     "IP" : "IP Address",
                     "IP_ANON" : "IP-Anon",
                     "NAME" : "Name",
@@ -2141,6 +2192,29 @@
                 "TRANSPORT_PLAIN" : "Unencrypted (DNS)",
                 "VALIDATE_DNSSEC" : "Validate DNSSEC locally"
             },
+            "CACHE" : {
+                "TITLE" : "DNS cache information",
+                "HITS" : "Cache hits",
+                "MISSES" : "Unsuccessful lookups (misses)",
+                "HIT_RATE" : "Hit rate",
+                "WINDOW" : "Time window",
+                "LAST_FLUSH" : "Last confirmed flush",
+                "RESTARTS" : "Restarts",
+                "RESTARTS_VALUE" : "{{ count }} (last: {{ last }})",
+                "NO_DATA" : "No data",
+                "RESOLVER_STATS" : "Resolver response times, reliability, errors and timeouts",
+                "RESPONSE_TIMES" : "Response times (median)",
+                "RELIABILITY" : "Reliability",
+                "ERRORS" : "Errors",
+                "TIMEOUTS" : "Timeouts",
+                "LOCAL_ZONES" : "Local zones (separate from cache)",
+                "LOCAL_ZONES_VALUE" : "Zones: {{ zones }}, hits: {{ hits }}, errors: {{ errors }}",
+                "UPSTREAM" : "Upstream resolvers and filters (separate from local zones)",
+                "UPSTREAM_VALUE" : "Resolvers: {{ count }}, valid responses: {{ valid }}",
+                "OPEN_RESOLVER_STATS" : "Open resolver statistics",
+                "OPEN_LOCAL_ZONES" : "Open local zones",
+                "TIME_UNIT" : "ms"
+            },
             "LABEL" : "Status",
             "LABEL_EMPTY_CACHE" : "The eBlocker uses an internal cache for DNS requests. In rare cases, clearing the cache can resolve problems if changes have been made to the settings.",
             "NOTIFICATION" : {
@@ -2238,6 +2312,13 @@
             }
         },
         "EVENTS" : {
+            "PAGE_SIZE" : "Entries per page",
+            "SEARCH" : "Search events",
+            "PREV" : "Previous",
+            "NEXT" : "Next",
+            "NO_MATCH" : "No matching events.",
+            "REMOVE_SCOPE" : "Removal applies to all pages in the selected period. Clear the search first.",
+            "RANGE" : "{{ start }}–{{ end }} of {{ count }}",
             "ACTION" : {
                 "RELOAD" : "Refresh",
                 "REMOVE" : "Remove"

@@ -652,6 +652,34 @@ public class DeviceControllerImplTest {
     }
 
     @Test
+    public void testExportDevicesSupportsFormatsAndHeaders() {
+        Request request = Mockito.mock(Request.class);
+        Mockito.when(request.getHeader("format")).thenReturn("xlsx");
+        Response exportResponse = new Response();
+        io.netty.buffer.ByteBuf xlsx = controller.exportDevices(request, exportResponse);
+        byte[] bytes = new byte[xlsx.readableBytes()];
+        xlsx.readBytes(bytes);
+        assertTrue(bytes.length > 4);
+        assertEquals('P', bytes[0]);
+        assertEquals('K', bytes[1]);
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                exportResponse.getContentType());
+        assertEquals("attachment; filename=\"devices.xlsx\"",
+                exportResponse.getHeader("Content-Disposition"));
+
+        Mockito.when(request.getHeader("format")).thenReturn("csv");
+        Response csvResponse = new Response();
+        io.netty.buffer.ByteBuf csv = controller.exportDevices(request, csvResponse);
+        byte[] csvBytes = new byte[csv.readableBytes()];
+        csv.readBytes(csvBytes);
+        String content = new String(csvBytes, java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(content.contains("Device name"));
+        assertTrue(content.contains("device:0123456789ab"));
+        assertEquals("attachment; filename=\"devices.csv\"",
+                csvResponse.getHeader("Content-Disposition"));
+    }
+
+    @Test
     public void testDnsFilterStatusUpdatesValidateDeviceAndValue() {
         Request request = Mockito.mock(Request.class);
         Mockito.when(request.getHeader("deviceId")).thenReturn("device:missing");

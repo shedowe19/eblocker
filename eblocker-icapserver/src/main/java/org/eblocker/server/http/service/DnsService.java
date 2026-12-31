@@ -20,7 +20,9 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.dns.DnsCacheFlushResult;
+import org.eblocker.server.common.data.dns.DnsCacheInfo;
 import org.eblocker.server.common.data.dns.DnsResolvers;
+import org.eblocker.server.common.data.dns.ResolverStats;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
 import org.eblocker.server.common.data.dns.LocalDnsZone;
 import org.eblocker.server.common.data.dns.LocalDnsZoneRouterSuggestion;
@@ -211,6 +213,68 @@ public class DnsService {
     public DnsCacheFlushResult flushCache() {
         dnsServer.flushCache();
         return DnsCacheFlushResult.requested();
+    }
+
+    public DnsCacheInfo getCacheInfo() {
+        List<LocalDnsZoneStats> localZones;
+        try {
+            localZones = getLocalDnsZoneStats();
+        } catch (RuntimeException e) {
+            localZones = new ArrayList<>();
+        }
+        ResolverStats upstream = null;
+        try {
+            String resolver = getDnsResolvers() != null ? getDnsResolvers().getDefaultResolver() : null;
+            if (resolver != null) {
+                Object stats = getResolverStats(resolver, 24, null);
+                if (stats instanceof ResolverStats) {
+                    upstream = (ResolverStats) stats;
+                }
+            }
+        } catch (RuntimeException e) {
+            upstream = null;
+        }
+        java.util.Map<String, String> raw = dnsStatisticsService.getCacheStats();
+        if (raw == null || raw.isEmpty()) {
+            return DnsCacheInfo.unavailable(localZones, upstream);
+        }
+        long hits = parseLong(raw.get("hits"));
+        long misses = parseLong(raw.get("misses"));
+        long total = hits + misses;
+        Double hitRate = total > 0 ? (hits * 100.0) / total : null;
+        return new DnsCacheInfo(
+                true,
+                hits,
+                misses,
+                hitRate,
+                parseTimestamp(raw.get("window_start")),
+                parseTimestamp(raw.get("window_end")),
+                parseTimestamp(raw.get("last_flush")),
+                parseTimestamp(raw.get("last_restart")),
+                parseLong(raw.get("restarts")),
+                parseLong(raw.get("flushes")),
+                localZones,
+                upstream
+        );
+    }
+
+    private static long parseLong(String value) {
+        if (value == null || value.isEmpty()) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static Long parseTimestamp(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        long parsed = parseLong(value);
+        return parsed > 0 ? parsed : null;
     }
 
     public Object getResolverStats(String resolver, int hours, String lengthValue) {

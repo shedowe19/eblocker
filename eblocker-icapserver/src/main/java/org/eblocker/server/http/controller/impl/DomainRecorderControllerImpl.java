@@ -17,10 +17,13 @@
 package org.eblocker.server.http.controller.impl;
 
 import com.google.inject.Inject;
+import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.DeviceRecording;
 import org.eblocker.server.common.recorder.DomainRequestRecorder;
 import org.eblocker.server.common.recorder.RecordedDomainCounter;
 import org.eblocker.server.http.controller.DomainRecorderController;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
+import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 import org.eblocker.server.http.web.exception.NotFoundException;
@@ -32,10 +35,38 @@ import java.util.Map;
 public class DomainRecorderControllerImpl implements DomainRecorderController {
     private static final Logger LOG = LoggerFactory.getLogger(DomainRecorderControllerImpl.class);
     private final DomainRequestRecorder domainRequestRecorder;
+    private final DeviceService deviceService;
+
+    public DomainRecorderControllerImpl(DomainRequestRecorder domainRequestRecorder) {
+        this(domainRequestRecorder, null);
+    }
 
     @Inject
-    public DomainRecorderControllerImpl(DomainRequestRecorder domainRequestRecorder) {
+    public DomainRecorderControllerImpl(DomainRequestRecorder domainRequestRecorder, DeviceService deviceService) {
         this.domainRequestRecorder = domainRequestRecorder;
+        this.deviceService = deviceService;
+    }
+
+    @Override
+    public DeviceRecording getAdminRecording(Request request, Response response) {
+        String deviceId = request.getHeader(DashboardAuthorizationProcessor.DEVICE_ID_KEY);
+        if (deviceId == null) {
+            deviceId = request.getHeader("deviceId");
+        }
+        if (deviceId == null) {
+            throw new NotFoundException("Could not find required parameter 'deviceId' in request");
+        }
+        Device device = deviceService != null ? deviceService.getDeviceById(deviceId) : null;
+        if (deviceService != null && device == null) {
+            throw new NotFoundException("Device " + deviceId + " not found");
+        }
+        return new DeviceRecording(
+                deviceId,
+                device == null || device.isDomainRecordingEnabled(),
+                domainRequestRecorder.getRecordingStart(deviceId),
+                domainRequestRecorder.getRecordingEnd(deviceId),
+                domainRequestRecorder.getRecordedDomainRequests(deviceId)
+        );
     }
 
     @Override

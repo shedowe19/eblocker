@@ -47,7 +47,7 @@ import type {
     TasksService,
     TimezoneService
 } from './services/system';
-import type { CloakingService, DeviceService, PauseService } from './services/devices';
+import type { CloakingService, DeviceRecorderService, DeviceService, PauseService } from './services/devices';
 import type { FilterService, UserProfileService, UserService } from './services/parentalControl';
 import type {
     AnalysisToolService,
@@ -107,6 +107,7 @@ export interface SettingsContext {
     featureToggle: FeatureToggleService;
     timezone: TimezoneService;
     device: DeviceService;
+    deviceRecorder: DeviceRecorderService;
     cloaking: CloakingService;
     pause: PauseService;
     users: UserService;

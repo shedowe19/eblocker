@@ -205,6 +205,11 @@ export class DnsService {
         return data.confirmed === true || data.status === 'confirmed';
     }
 
+    loadDnsCacheInfo(): Promise<Record<string, any>> {
+        return this.api.get<Record<string, any>>(PATH_CACHE + '/info')
+            .then((response) => response.data || {});
+    }
+
     loadDnsConfiguration(): Promise<DnsConfiguration> {
         return this.api.get<Record<string, any>>(PATH_CONFIG_RESOLVE).then((response) => {
             this.dnsConfig = this.normalizeConfiguration(response.data);

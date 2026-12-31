@@ -194,7 +194,19 @@
             "LEGEND": {
                 "BLOCK": "Alle Anfragen wurden blockiert.",
                 "FILTER": "Einige Anfragen wurden vom Pattern Blocker blockiert.",
+                "PARTIAL_HINT": "Teilweise blockiert ist keine Prozentangabe, und die beiden Zählerarten werden nicht addiert.",
                 "PASS": "Alle Anfragen an diese Domain wurden erlaubt."
+            },
+            "PARTIAL_HELP": {
+                "TITLE": "Was bedeutet „Teilweise blockiert“?",
+                "TEXT": "Die Domain ist nicht als Ganzes blockiert. Beispiel: 10 DNS-Anfragen und 8 Musterentscheidungen – 3 blockiert und 5 durchgelassen. DNS-Anfragen und Musterentscheidungen werden nicht addiert. Der letzte DNS-Status wird gesondert angezeigt; einzelne Ursachen nur, wenn die Aufzeichnung diese Daten enthält."
+            },
+            "ROW": {
+                "DNS_COUNT": "DNS-Anfragen",
+                "LAST_DNS_ALLOWED": "erlaubt",
+                "LAST_DNS_BLOCKED": "blockiert",
+                "LAST_DNS_STATUS": "Letzter DNS-Status: {{status}}",
+                "PATTERN_COUNTS": "Muster: {{blocked}} blockiert, {{passed}} durchgelassen"
             },
             "MESSAGE": {
                 "BLOCK": "{{numberOfDomains}} Domain(s) zur Blockierliste hinzugefügt",

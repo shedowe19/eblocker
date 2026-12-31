@@ -237,6 +237,7 @@ export function makeSettingsRoutes(options: SettingsRouteOptions = {}): Record<s
             }
         },
         'GET /api/adminconsole/dns/stats?hours=24': { body: { nameServerStats: [] } },
+        'GET /api/adminconsole/dns/cache/info': { body: {} },
         'DELETE /api/adminconsole/dns/cache': { body: {} },
         'GET /api/adminconsole/network': {
             body: {

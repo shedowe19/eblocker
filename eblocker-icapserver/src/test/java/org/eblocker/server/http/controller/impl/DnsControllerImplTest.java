@@ -18,6 +18,7 @@ package org.eblocker.server.http.controller.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eblocker.server.common.data.dns.DnsCacheFlushResult;
+import org.eblocker.server.common.data.dns.DnsCacheInfo;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerTestRequest;
 import org.eblocker.server.common.data.dns.DnsServerTestResult;
@@ -117,6 +118,13 @@ class DnsControllerImplTest {
         assertTrue(result.isRequested());
         assertEquals(false, result.isConfirmed());
         verify(dnsService).flushCache();
+    }
+
+    @Test
+    void getCacheInfoDelegatesToService() {
+        DnsCacheInfo info = DnsCacheInfo.unavailable(java.util.Collections.emptyList(), null);
+        when(dnsService.getCacheInfo()).thenReturn(info);
+        assertSame(info, controller.getCacheInfo(request, response));
     }
 
     @Test

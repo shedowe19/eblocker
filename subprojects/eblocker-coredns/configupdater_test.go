@@ -304,11 +304,12 @@ func TestCorefileContainsDohCanaryAndProviderTemplates(t *testing.T) {
 	httpsIndex := strings.Index(got, "template IN HTTPS")
 	svcbIndex := strings.Index(got, "template IN SVCB")
 	cacheIndex := strings.Index(got, "cache 30")
-	if canaryIndex < 0 || providerTemplateIndex < 0 || httpsIndex < 0 || svcbIndex < 0 || cacheIndex < 0 {
+	cacheStatsIndex := strings.Index(got, "cachestats")
+	if canaryIndex < 0 || providerTemplateIndex < 0 || httpsIndex < 0 || svcbIndex < 0 || cacheIndex < 0 || cacheStatsIndex < 0 {
 		t.Fatalf("missing expected Corefile directives:\n%s", got)
 	}
-	if !(canaryIndex < httpsIndex && providerTemplateIndex < httpsIndex && httpsIndex < svcbIndex && svcbIndex < cacheIndex) {
-		t.Errorf("NXDOMAIN templates must precede HTTPS/SVCB templates and cache:\n%s", got)
+	if !(canaryIndex < httpsIndex && providerTemplateIndex < httpsIndex && httpsIndex < svcbIndex && svcbIndex < cacheStatsIndex && cacheStatsIndex < cacheIndex) {
+		t.Errorf("NXDOMAIN templates must precede HTTPS/SVCB templates, cachestats and cache:\n%s", got)
 	}
 }
 

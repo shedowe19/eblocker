@@ -30,6 +30,8 @@ public interface DeviceController {
 
     List<Device> getAllDevices(Request request, Response response);
 
+    io.netty.buffer.ByteBuf exportDevices(Request request, Response response);
+
     List<Device> getOperatingUserDevices(Request request, Response response);
 
     Device getDeviceById(Request request, Response response);

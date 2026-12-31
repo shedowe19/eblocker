@@ -29,4 +29,6 @@ public interface DnsDataSource {
     Map<String, LocalDnsZoneStats> getLocalDnsZoneStats();
 
     void clearLocalDnsZoneStats();
+
+    Map<String, String> getCacheStats();
 }
