@@ -26,4 +26,32 @@ public interface WireGuardProviderSystemProbe {
     boolean isKernelModuleAvailable();
 
     boolean areToolsAvailable();
+
+    /**
+     * IPv6 forwarding sysctl ({@code net.ipv6.conf.all.forwarding}).
+     */
+    default boolean isIpv6ForwardingEnabled() {
+        return false;
+    }
+
+    /**
+     * True when ip6tables exposes the nat table (NAT66 support).
+     */
+    default boolean isIp6TablesNatAvailable() {
+        return false;
+    }
+
+    /**
+     * True when eBlocker's DNS listener on port 5300 accepts TCP connections.
+     */
+    default boolean isLocalDnsListenerReachable() {
+        return false;
+    }
+
+    /**
+     * True when the standard LAN interface currently has a global IPv6 address.
+     */
+    default boolean hasGlobalIpv6Address() {
+        return false;
+    }
 }

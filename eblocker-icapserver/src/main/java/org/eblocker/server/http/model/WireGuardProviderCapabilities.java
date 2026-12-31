@@ -4,33 +4,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Truthful capability flags of the provider backend. Phase 3a activates the
- * IPv4 tunnel core only; fields for IPv6 runtime, DNS resolver attachment,
- * degraded retry/kill-switch policy and profile switching remain false until
- * Phase 3b implements them.
+ * Truthful capability flags of the provider backend. Phase 3b activates the
+ * dual-stack tunnel, DNS resolver attachment/leak validation, kill-switch
+ * policy with degraded retry and profile switching.
  */
 public class WireGuardProviderCapabilities {
 
-    private String phase = "3a";
+    private String phase = "3b";
     private boolean ipv4Tunnel = true;
-    private boolean ipv6Tunnel;
-    private boolean dnsResolver;
-    private boolean dnsLeakValidation;
-    private boolean killSwitchPolicy;
-    private boolean degradedRetry;
-    private boolean profileSwitching;
+    private boolean ipv6Tunnel = true;
+    private boolean dnsResolver = true;
+    private boolean dnsLeakValidation = true;
+    private boolean killSwitchPolicy = true;
+    private boolean degradedRetry = true;
+    private boolean profileSwitching = true;
     private boolean deviceAssignment = true;
     private boolean clientConfigExport = true;
     private List<String> deferred = new ArrayList<>();
-
-    public WireGuardProviderCapabilities() {
-        deferred.add("ipv6_tunnel");
-        deferred.add("dns_resolver");
-        deferred.add("dns_leak_validation");
-        deferred.add("kill_switch_degraded");
-        deferred.add("degraded_retry");
-        deferred.add("profile_switching");
-    }
 
     public String getPhase() {
         return phase;

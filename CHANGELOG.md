@@ -11,6 +11,50 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3b outgoing provider backend (dual-stack, DNS, kill switch, profile switching):**
+  completes the developer provider backend (no Vue UI). **Dual-stack IPv6:**
+  profile IPv6 addresses/`::/0`/LAN_ONLY/CUSTOM routes are applied via the
+  helper (`ip address add` `/32`/`/128`, mixed `AllowedIPs`) and
+  `wireguard_provider_routes` (`ip -4`/`ip -6` numeric tables), with
+  `TableGeneratorIp6` provider marks, NAT66 `MASQUERADE -o wg1`, `nat OUTPUT
+  -o wg1 -j ACCEPT`, IPv6 `provider-guard` and IPv6 preflight gates
+  (`ipv6_feature`, `ipv6_forwarding`, `ipv6_nat66`, `ipv6_dns`,
+  `ipv6_readiness`); IPv4-only `FULL_TUNNEL` on IPv6-capable networks drops
+  selected devices' public IPv6 in ip6tables INPUT/FORWARD and reports
+  `ipv6Blocked=true`; enable-time `ipv6_runtime_deferred` and import parser
+  code became `ipv6_address_required` where IPv6 AllowedIPs lack an IPv6
+  tunnel address. **DNS modes/leak validation:** `EblockerDnsServer` gains
+  `wgprovider-<id>` (+ `wgprovider-<id>-v6` for mixed dual-stack DNS) bound
+  to the wg1 tunnel address(es), per-device resolver mapping, default
+  resolver restoration on disable/fail-open/teardown, resolver attachment
+  only after `CONNECTED`, `dns_leak_risk` preflight semantics
+  (`FULL_TUNNEL`+`killSwitch`+`DEFAULT` without `acceptDnsLeak=true` hard
+  fail; CUSTOM/LAN_ONLY DNS outside CIDRs warn `dns_server_not_routed`) and
+  truthful `dnsResolverAttached`/`dnsMode` status. **Health/kill switch:**
+  injectable-clock/scheduler health monitor marks `DEGRADED` on stale
+  keepalive handshake (>180 s) or missing `wg1`, retries with 5→10→20→40→60 s
+  backoff while enabled, keeps guard FORWARD + marked OUTPUT drop
+  (Squid HTTP(S) and tunnel-bound DNS fail closed) and tunnel resolver when
+  `killSwitch=true`, removes marks/routes/guard/Squid ACL and restores the
+  default resolver when `killSwitch=false`, recovers to `CONNECTED` on a
+  fresh handshake and reports `guardActive`/`killSwitchActive`/retry
+  fields truthfully; explicit disable stays intentional fail-open.
+  **Profile switching:** enabling B while A is active enters `SWITCHING`
+  with guard for A/B devices when either killSwitch applies, verifies B
+  handshake before installing B marks/routes/firewall/Squid/DNS, removes A
+  runtime/route/ACL/resolver, and restores A on failure (`profile_switch_failed`)
+  or keeps ERROR guard if restore fails; `409 profile_active` is removed.
+  Server↔provider race-safe mutual exclusion retained. Adds config keys
+  `wireguard.provider.start.timeout.seconds`,
+  `wireguard.provider.handshake.timeout.seconds`,
+  `wireguard.provider.status.interval.seconds` (config reference 439 keys),
+  EN/DE check copy, docs/RUNBOOK updates, and JUnit/shell tests for IPv6
+  firewall/NAT66/guard/block, DNS resolver modes/bind hosts, DEGRADED/retry/
+  kill-switch, A→B switch/rollback and helper dual-stack validation.
+  Capabilities report `phase: "3b"` with all provider backend flags true and
+  `deferred: []`. Out of scope/deferred: Provider Vue UI, Phase 3c (#94
+  backup contract + VM106 E2E/live drill), Phase 4; no live VM106 run.
+
 - **WireGuard Phase 3a provider round-2 review fixes (PR #138):** restores
   race-safe server↔provider mutual exclusion without reintroducing the ABBA
   deadlock: the server publishes a volatile transition reservation before

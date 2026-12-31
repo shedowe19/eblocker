@@ -244,6 +244,7 @@ public class NetworkServicesUnix extends NetworkServicesBase {
         // (Lite and AUS never add WG rules to ip6tables).
         boolean ipv6Applied = false;
         try {
+            firewallConfigurationIp6.setWireGuardProviderState(getWireGuardProviderRuntimeState());
             ipv6Applied = firewallConfigurationIp6.enable(allDevices, vpnClients, wireGuardPeers,
                     masquerade, enableSSL, enableEblockerDns, enableEblockerMobile,
                     enableWireGuardServer, enableWireGuardIpv6, wireGuardIpv6Prefix, enableMalwareSet,

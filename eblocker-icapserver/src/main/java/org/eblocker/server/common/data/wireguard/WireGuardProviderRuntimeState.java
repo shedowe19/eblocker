@@ -23,12 +23,26 @@ public class WireGuardProviderRuntimeState {
     private String routingMode;
     private List<String> deviceIds = new ArrayList<>();
     private List<String> effectiveIpv4Cidrs = new ArrayList<>();
+    private List<String> effectiveIpv6Cidrs = new ArrayList<>();
     private List<String> tunnelIpv4Addresses = new ArrayList<>();
+    private List<String> tunnelIpv6Addresses = new ArrayList<>();
     private boolean dnsResolverAttached;
     private String endpointHost;
     private String endpointResolvedIp;
     private Integer endpointPort;
     private String lastError;
+    // Phase 3b: health/retry scheduling metadata (non-secret).
+    private int retryAttempt;
+    private Long nextRetryEpochMillis;
+    private Long connectedSinceEpochMillis;
+    // SWITCHING guard overrides: guard the union of source/target devices
+    // while the source profile's marks remain active. Empty/null falls back
+    // to the regular deviceIds/effective*Cidrs/routingMode fields.
+    private List<String> guardDeviceIds = new ArrayList<>();
+    private List<String> guardEffectiveIpv4Cidrs = new ArrayList<>();
+    private List<String> guardEffectiveIpv6Cidrs = new ArrayList<>();
+    private Boolean guardFullTunnel;
+    private List<String> ipv6BlockedDeviceIds = new ArrayList<>();
 
     public String getState() {
         return state;
@@ -138,6 +152,22 @@ public class WireGuardProviderRuntimeState {
         this.tunnelIpv4Addresses = tunnelIpv4Addresses == null ? new ArrayList<>() : new ArrayList<>(tunnelIpv4Addresses);
     }
 
+    public List<String> getEffectiveIpv6Cidrs() {
+        return effectiveIpv6Cidrs == null ? new ArrayList<>() : new ArrayList<>(effectiveIpv6Cidrs);
+    }
+
+    public void setEffectiveIpv6Cidrs(List<String> effectiveIpv6Cidrs) {
+        this.effectiveIpv6Cidrs = effectiveIpv6Cidrs == null ? new ArrayList<>() : new ArrayList<>(effectiveIpv6Cidrs);
+    }
+
+    public List<String> getTunnelIpv6Addresses() {
+        return tunnelIpv6Addresses == null ? new ArrayList<>() : new ArrayList<>(tunnelIpv6Addresses);
+    }
+
+    public void setTunnelIpv6Addresses(List<String> tunnelIpv6Addresses) {
+        this.tunnelIpv6Addresses = tunnelIpv6Addresses == null ? new ArrayList<>() : new ArrayList<>(tunnelIpv6Addresses);
+    }
+
     public boolean isDnsResolverAttached() {
         return dnsResolverAttached;
     }
@@ -176,5 +206,69 @@ public class WireGuardProviderRuntimeState {
 
     public void setLastError(String lastError) {
         this.lastError = lastError;
+    }
+
+    public int getRetryAttempt() {
+        return retryAttempt;
+    }
+
+    public void setRetryAttempt(int retryAttempt) {
+        this.retryAttempt = retryAttempt;
+    }
+
+    public Long getNextRetryEpochMillis() {
+        return nextRetryEpochMillis;
+    }
+
+    public void setNextRetryEpochMillis(Long nextRetryEpochMillis) {
+        this.nextRetryEpochMillis = nextRetryEpochMillis;
+    }
+
+    public Long getConnectedSinceEpochMillis() {
+        return connectedSinceEpochMillis;
+    }
+
+    public void setConnectedSinceEpochMillis(Long connectedSinceEpochMillis) {
+        this.connectedSinceEpochMillis = connectedSinceEpochMillis;
+    }
+
+    public List<String> getGuardDeviceIds() {
+        return guardDeviceIds == null ? new ArrayList<>() : new ArrayList<>(guardDeviceIds);
+    }
+
+    public void setGuardDeviceIds(List<String> guardDeviceIds) {
+        this.guardDeviceIds = guardDeviceIds == null ? new ArrayList<>() : new ArrayList<>(guardDeviceIds);
+    }
+
+    public List<String> getGuardEffectiveIpv4Cidrs() {
+        return guardEffectiveIpv4Cidrs == null ? new ArrayList<>() : new ArrayList<>(guardEffectiveIpv4Cidrs);
+    }
+
+    public void setGuardEffectiveIpv4Cidrs(List<String> guardEffectiveIpv4Cidrs) {
+        this.guardEffectiveIpv4Cidrs = guardEffectiveIpv4Cidrs == null ? new ArrayList<>() : new ArrayList<>(guardEffectiveIpv4Cidrs);
+    }
+
+    public List<String> getGuardEffectiveIpv6Cidrs() {
+        return guardEffectiveIpv6Cidrs == null ? new ArrayList<>() : new ArrayList<>(guardEffectiveIpv6Cidrs);
+    }
+
+    public void setGuardEffectiveIpv6Cidrs(List<String> guardEffectiveIpv6Cidrs) {
+        this.guardEffectiveIpv6Cidrs = guardEffectiveIpv6Cidrs == null ? new ArrayList<>() : new ArrayList<>(guardEffectiveIpv6Cidrs);
+    }
+
+    public Boolean getGuardFullTunnel() {
+        return guardFullTunnel;
+    }
+
+    public void setGuardFullTunnel(Boolean guardFullTunnel) {
+        this.guardFullTunnel = guardFullTunnel;
+    }
+
+    public List<String> getIpv6BlockedDeviceIds() {
+        return ipv6BlockedDeviceIds == null ? new ArrayList<>() : new ArrayList<>(ipv6BlockedDeviceIds);
+    }
+
+    public void setIpv6BlockedDeviceIds(List<String> ipv6BlockedDeviceIds) {
+        this.ipv6BlockedDeviceIds = ipv6BlockedDeviceIds == null ? new ArrayList<>() : new ArrayList<>(ipv6BlockedDeviceIds);
     }
 }

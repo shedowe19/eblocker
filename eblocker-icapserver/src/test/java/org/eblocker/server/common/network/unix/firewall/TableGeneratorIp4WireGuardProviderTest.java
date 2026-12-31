@@ -181,6 +181,34 @@ class TableGeneratorIp4WireGuardProviderTest extends TableGeneratorTestBase {
     }
 
     @Test
+    void guardOutputDropsMarkedSquidAndDnsTrafficButAllowsLocalGatewayAndUnmarked() {
+        Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IP));
+        generator.setWireGuardProviderState(state(true, true, "FULL_TUNNEL", List.of("0.0.0.0/0")));
+        createTablesAndSimulators(generator);
+        filterForward.addSubChain(filterTable.chain("provider-guard"));
+        filterForward.setInput(standardInterface);
+
+        assertEquals(Action.drop(), filterOutput.tcpPacket(EBLOCKER_IP, EXTERNAL, 443,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, OTHER_LOCAL, 443,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, "192.168.1.1", 53,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, "127.0.0.1", 53,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, EXTERNAL, 443));
+
+        generator.setWireGuardProviderState(state(true, true, "CUSTOM", List.of("10.0.0.0/8")));
+        createTablesAndSimulators(generator);
+        filterForward.addSubChain(filterTable.chain("provider-guard"));
+        filterForward.setInput(standardInterface);
+        assertEquals(Action.drop(), filterOutput.tcpPacket(EBLOCKER_IP, "10.20.30.40", 443,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, EXTERNAL, 443,
+                Rule.State.NEW, ROUTE));
+    }
+
+    @Test
     void disabledProviderGeneratesNoProviderRules() {
         generator.setWireGuardProviderState(new WireGuardProviderRuntimeState());
         createTablesAndSimulators(generator);

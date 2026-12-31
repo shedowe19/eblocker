@@ -107,6 +107,20 @@ class WireGuardProviderControlServiceTest {
     }
 
     @Test
+    void transferConfIncludesDualStackAddressesAndAllowedIps() {
+        WireGuardProviderControlService service = service(Mockito.mock(ScriptRunner.class));
+        WireGuardProviderProfile profile = profile();
+        profile.setAddresses(List.of("10.99.0.2/32", "fd00::2/128"));
+        profile.setRoutingMode(WireGuardProviderRoutingMode.FULL_TUNNEL);
+        profile.setCustomAllowedIps(List.of());
+        String conf = service.renderTransferConf(profile);
+        assertTrue(conf.contains("Address = 10.99.0.2/32, fd00::2/128\n"), conf);
+        assertTrue(conf.contains("AllowedIPs = 0.0.0.0/0, ::/0\n"), conf);
+        assertFalse(conf.contains("DNS"));
+        assertFalse(conf.contains("MTU"));
+    }
+
+    @Test
     void helperFailureMessageDoesNotLeakKeysAndTransferRemoved() throws Exception {
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
         Mockito.when(scriptRunner.runScript(COMMAND, "up", "5", "7", "1420")).thenReturn(4);

@@ -260,6 +260,42 @@ class WireGuardProviderPackagingTest {
     }
 
     @Test
+    void helperBuildsDualStackWg1ConfWithIpv6AddressAndAllowedIps() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-dualstack-conf-test");
+        try {
+            Path valid = tempDir.resolve("valid.conf");
+            Files.writeString(valid, "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                    + "\nAddress = 10.99.0.2/32, fd00::2/128\n\n[Peer]\nPublicKey = " + PEER_KEY
+                    + "\nEndpoint = vpn.example.com:51820"
+                    + "\nAllowedIPs = 0.0.0.0/0, ::/0\nPersistentKeepalive = 25\n", StandardCharsets.UTF_8);
+            Path badPrefix = tempDir.resolve("bad-prefix.conf");
+            Files.writeString(badPrefix, "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                    + "\nAddress = fd00::2/64\n\n[Peer]\nPublicKey = " + PEER_KEY
+                    + "\nEndpoint = vpn.example.com:51820"
+                    + "\nAllowedIPs = ::/0\nPersistentKeepalive = 25\n", StandardCharsets.UTF_8);
+            Path out = tempDir.resolve("wg1.conf");
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard-provider-control") + "); "
+                    + "if build_wg_conf \"$1\" \"$3\"; then rc=0; else rc=$?; fi; "
+                    + "printf 'ADDRS=%s\\n' \"${PARSED_ADDRESSES[*]:-}\"; exit $rc";
+            Result ok = run("bash", "-c", shell, "wgtest", valid.toString(), "", out.toString());
+            assertEquals(0, ok.exitCode, ok.output);
+            String conf = Files.readString(out, StandardCharsets.UTF_8);
+            assertTrue(conf.contains("AllowedIPs = 0.0.0.0/0, ::/0"), conf);
+            assertTrue(ok.output.contains("ADDRS=10.99.0.2/32 fd00::2/128"), ok.output);
+            assertFalse(ok.output.contains(PRIVATE_KEY));
+            assertFalse(ok.output.contains(PEER_KEY));
+
+            Result bad = run("bash", "-c", shell, "wgtest", badPrefix.toString(), "", out.toString());
+            assertEquals(8, bad.exitCode, bad.output);
+        } finally {
+            for (String name : new String[]{"valid.conf", "bad-prefix.conf", "wg1.conf"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
     void helperUpFailureRemovesTransferFileAndLeavesNoConf() throws Exception {
         Path tempDir = Files.createTempDirectory("wg-provider-up-fail-test");
         try {
@@ -358,6 +394,10 @@ class WireGuardProviderPackagingTest {
             // Fake iproute2 that emulates real iproute2 behavior: flushing a
             // table by name fails when the name is not registered in rt_tables.
             Files.writeString(fakeIp, "#!/bin/bash\n"
+                    + "family=\"\"\n"
+                    + "if [ \"$1\" = \"-4\" ] || [ \"$1\" = \"-6\" ]; then\n"
+                    + "  family=\"$1\"; shift\n"
+                    + "fi\n"
                     + "if [ \"$1\" = \"route\" ] && [ \"$2\" = \"flush\" ] && [ \"$3\" = \"table\" ]; then\n"
                     + "  table=\"$4\"\n"
                     + "  if [[ ! \"$table\" =~ ^[0-9]+$ ]]; then\n"
@@ -367,7 +407,7 @@ class WireGuardProviderPackagingTest {
                     + "    fi\n"
                     + "  fi\n"
                     + "fi\n"
-                    + "echo \"$*\" >> \"" + tempDir.resolve("ip.log") + "\"\n",
+                    + "echo \"${family:+$family }$*\" >> \"" + tempDir.resolve("ip.log") + "\"\n",
                     StandardCharsets.UTF_8);
             Files.setPosixFilePermissions(fakeIp, PosixFilePermissions.fromString("rwx------"));
             Path rtTables = tempDir.resolve("rt_tables");
@@ -375,21 +415,27 @@ class WireGuardProviderPackagingTest {
             String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard_provider_routes") + "); "
                     + "IP_COMMAND=\"$1/ip\"; RT_TABLES_FILE=\"$1/rt_tables\"; "
                     + "export FAKE_RT_TABLES=\"$1/rt_tables\"; "
-                    + "set_routes 7 wg1 0.0.0.0/0 10.0.0.0/8; clear_routes 7; cleanup_routes";
+                    + "set_routes 7 wg1 0.0.0.0/0 10.0.0.0/8 ::/0; clear_routes 7; cleanup_routes";
             Result valid = run("bash", "-c", shell, "wgtest", tempDir.toString());
             assertEquals(0, valid.exitCode, valid.output);
             String log = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
             // Numeric table ids (offset 100 + route id) are used for set/clear/cleanup.
-            assertTrue(log.contains("route flush table 107"), log);
-            assertTrue(log.contains("route replace 0.0.0.0/0 dev wg1 table 107"), log);
-            assertTrue(log.contains("route replace 10.0.0.0/8 dev wg1 table 107"), log);
-            // cleanup flushes registered wireguard name and numeric unmapped pool ids;
-            // mapped openvpn (101) and wireguard (103) ids are not flushed numerically.
-            assertTrue(log.contains("route flush table wireguard3"), log);
-            assertTrue(log.contains("route flush table 102"), log);
-            assertTrue(log.contains("route flush table 354"), log);
+            assertTrue(log.contains("-4 route flush table 107"), log);
+            assertTrue(log.contains("-6 route flush table 107"), log);
+            assertTrue(log.contains("-4 route replace 0.0.0.0/0 dev wg1 table 107"), log);
+            assertTrue(log.contains("-4 route replace 10.0.0.0/8 dev wg1 table 107"), log);
+            assertTrue(log.contains("-6 route replace ::/0 dev wg1 table 107"), log);
+            // cleanup flushes registered wireguard name (both families) and numeric
+            // unmapped pool ids; mapped openvpn (101) and wireguard (103) ids are not flushed numerically.
+            assertTrue(log.contains("-4 route flush table wireguard3"), log);
+            assertTrue(log.contains("-6 route flush table wireguard3"), log);
+            assertTrue(log.contains("-4 route flush table 102"), log);
+            assertTrue(log.contains("-6 route flush table 102"), log);
+            assertTrue(log.contains("-4 route flush table 354"), log);
             assertFalse(log.contains("route flush table 101\n"), log);
             assertFalse(log.contains("route flush table 103\n"), log);
+            assertFalse(log.contains("route flush table 253"), log);
+            assertFalse(log.contains("route flush table 254"), log);
 
             // Simulate RoutingController having rewritten rt_tables without the
             // stale wireguard5 name: numeric sweep still flushes table 105 while
@@ -403,7 +449,8 @@ class WireGuardProviderPackagingTest {
                     "wgtest", tempDir.toString());
             assertEquals(0, sweep.exitCode, sweep.output);
             String sweepLog = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
-            assertTrue(sweepLog.contains("route flush table 105"), sweepLog);
+            assertTrue(sweepLog.contains("-4 route flush table 105"), sweepLog);
+            assertTrue(sweepLog.contains("-6 route flush table 105"), sweepLog);
             assertFalse(sweepLog.contains("route flush table 101\n"), sweepLog);
 
             for (String[] args : new String[][]{

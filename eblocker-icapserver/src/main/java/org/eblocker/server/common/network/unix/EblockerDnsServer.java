@@ -90,6 +90,8 @@ public class EblockerDnsServer {
     static final String RESOLVER_DOH = "doh";
     static final String RESOLVER_TOR = "tor";
     private static final String RESOLVER_VPN_PREFIX = "vpn-";
+    static final String RESOLVER_WG_PROVIDER_PREFIX = "wgprovider-";
+    private static final String RESOLVER_WG_PROVIDER_V6_SUFFIX = "-v6";
 
     private static final String RESOLVER_MODE_DEFAULT = "default";
     private static final String RESOLVER_MODE_ROUND_ROBIN = "round_robin";
@@ -769,6 +771,141 @@ public class EblockerDnsServer {
 
     public synchronized void useVpnResolver(Device device, int id) {
         setClientResolverConfig(device, RESOLVER_VPN_PREFIX + id);
+    }
+
+    /**
+     * Registers the outgoing WireGuard provider resolver {@code wgprovider-<id>}
+     * bound to the wg1 tunnel address. IPv4 DNS servers use the IPv4 tunnel
+     * address as bind host (primary resolver), IPv6 DNS servers use the IPv6
+     * tunnel address (registered as {@code wgprovider-<id>-v6} when both
+     * families are present, or as primary when only IPv6 servers exist).
+     * ResolverConfig supports a single bind_host, so mixed server lists are
+     * split by family instead of leaking one family via WAN.
+     */
+    public synchronized boolean addWireGuardProviderResolver(int id, List<String> nameServers,
+                                                             String ipv4BindHost, String ipv6BindHost) {
+        if (nameServers == null) {
+            return false;
+        }
+        List<String> ipv4Servers = new ArrayList<>();
+        List<String> ipv6Servers = new ArrayList<>();
+        for (String server : nameServers) {
+            if (server == null || server.trim().isEmpty()) {
+                continue;
+            }
+            String trimmed = server.trim();
+            if (trimmed.indexOf(':') >= 0) {
+                ipv6Servers.add(trimmed);
+            } else {
+                ipv4Servers.add(trimmed);
+            }
+        }
+        String v4Host = ipv4BindHost == null || ipv4BindHost.trim().isEmpty() ? null : ipv4BindHost.trim();
+        String v6Host = ipv6BindHost == null || ipv6BindHost.trim().isEmpty() ? null : ipv6BindHost.trim();
+        String primaryKey = RESOLVER_WG_PROVIDER_PREFIX + id;
+        String v6Key = primaryKey + RESOLVER_WG_PROVIDER_V6_SUFFIX;
+        DnsServerConfig serverConfig = getConfig();
+        if (serverConfig.getResolverConfigs() == null) {
+            serverConfig.setResolverConfigs(new HashMap<>());
+        }
+        Map<String, ResolverConfig> configs = serverConfig.getResolverConfigs();
+        configs.remove(primaryKey);
+        configs.remove(v6Key);
+        boolean primaryRegistered = false;
+        if (!ipv4Servers.isEmpty() && v4Host != null) {
+            ResolverConfig resolverConfig = createResolverConfig(ipv4Servers);
+            resolverConfig.getOptions().put(ResolverConfig.OPTION_KEY_BIND_HOST, v4Host);
+            configs.put(primaryKey, resolverConfig);
+            primaryRegistered = true;
+            if (!ipv6Servers.isEmpty() && v6Host != null) {
+                ResolverConfig v6Config = createResolverConfig(ipv6Servers);
+                v6Config.getOptions().put(ResolverConfig.OPTION_KEY_BIND_HOST, v6Host);
+                configs.put(v6Key, v6Config);
+            }
+        } else if (ipv4Servers.isEmpty() && !ipv6Servers.isEmpty() && v6Host != null) {
+            ResolverConfig resolverConfig = createResolverConfig(ipv6Servers);
+            resolverConfig.getOptions().put(ResolverConfig.OPTION_KEY_BIND_HOST, v6Host);
+            configs.put(primaryKey, resolverConfig);
+            primaryRegistered = true;
+        }
+        saveConfig(serverConfig);
+        return primaryRegistered;
+    }
+
+    public synchronized void removeWireGuardProviderResolver(int id) {
+        removeWireGuardProviderResolverKeys(Set.of(RESOLVER_WG_PROVIDER_PREFIX + id,
+                RESOLVER_WG_PROVIDER_PREFIX + id + RESOLVER_WG_PROVIDER_V6_SUFFIX));
+    }
+
+    /**
+     * Removes provider resolver configs/mappings whose profile no longer
+     * exists (wipe/teardown/init cleanup). Returns true when anything changed.
+     */
+    public synchronized boolean removeOrphanWireGuardProviderResolvers(Set<Integer> validProfileIds) {
+        DnsServerConfig config = getConfig();
+        if (config.getResolverConfigs() == null) {
+            return false;
+        }
+        Set<String> orphanKeys = new HashSet<>();
+        for (String key : new ArrayList<>(config.getResolverConfigs().keySet())) {
+            if (key == null || !key.startsWith(RESOLVER_WG_PROVIDER_PREFIX)) {
+                continue;
+            }
+            String rest = key.substring(RESOLVER_WG_PROVIDER_PREFIX.length());
+            if (rest.endsWith(RESOLVER_WG_PROVIDER_V6_SUFFIX)) {
+                rest = rest.substring(0, rest.length() - RESOLVER_WG_PROVIDER_V6_SUFFIX.length());
+            }
+            Integer id = null;
+            try {
+                id = Integer.valueOf(rest);
+            } catch (NumberFormatException ignored) {
+                // Malformed provider resolver key is an orphan as well.
+            }
+            if (id == null || validProfileIds == null || !validProfileIds.contains(id)) {
+                orphanKeys.add(key);
+            }
+        }
+        if (orphanKeys.isEmpty()) {
+            return false;
+        }
+        return removeWireGuardProviderResolverKeys(orphanKeys);
+    }
+
+    private boolean removeWireGuardProviderResolverKeys(Set<String> keys) {
+        DnsServerConfig config = getConfig();
+        boolean changed = false;
+        if (config.getResolverConfigs() != null) {
+            for (String key : keys) {
+                if (config.getResolverConfigs().remove(key) != null) {
+                    changed = true;
+                }
+            }
+        }
+        if (config.getResolverConfigNameByIp() != null) {
+            Map<String, String> mapping = config.getResolverConfigNameByIp();
+            int before = mapping.size();
+            mapping.entrySet().removeIf(e -> keys.contains(e.getValue()));
+            if (mapping.size() != before) {
+                changed = true;
+            }
+        }
+        if (state != null && state.getResolverByDeviceId() != null) {
+            Map<String, String> resolverByDeviceId = state.getResolverByDeviceId();
+            int before = resolverByDeviceId.size();
+            resolverByDeviceId.entrySet().removeIf(e -> keys.contains(e.getValue()));
+            if (resolverByDeviceId.size() != before) {
+                dataSource.save(state);
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveConfig(config);
+        }
+        return changed;
+    }
+
+    public synchronized void useWireGuardProviderResolver(Device device, int id) {
+        setClientResolverConfig(device, RESOLVER_WG_PROVIDER_PREFIX + id);
     }
 
     public synchronized void useTorResolver(Device device) {
