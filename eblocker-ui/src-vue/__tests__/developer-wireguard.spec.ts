@@ -968,7 +968,8 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
         expect(peers.get('table caption').text()).toBe('WireGuard peers (1)');
         const peerHeaders = peers.findAll('thead th');
         expect(peerHeaders.map((header) => header.text())).toEqual([
-            'Name', 'IPv4 address', 'Public key', 'Latest handshake', 'RX / TX', 'LAN access', 'Actions'
+            'Name', 'IPv4 address', 'Public key', 'Latest handshake', 'RX / TX',
+            'Bound device', 'Authorization', 'LAN access', 'Actions'
         ]);
         expect(peerHeaders.every((header) => header.attributes('scope') === 'col')).toBe(true);
         const peerRow = peers.get('tbody tr');
@@ -1042,9 +1043,22 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
 
 describe('DeveloperWireGuardTab mode switch and preflight', () => {
     it('requires preflight and confirmation before applying LITE and keeps AUS on cancel', async () => {
+        let mode: 'AUS' | 'LITE' = 'AUS';
         const h = setup({
             developerOverrides: {
-                getWireGuardStatus: vi.fn(async () => ({ data: makeStatus({ mode: 'AUS', enabled: false }) })),
+                getWireGuardStatus: vi.fn(async () => ({
+                    data: makeStatus({ mode, enabled: mode === 'LITE' })
+                })),
+                setWireGuardMode: vi.fn(async (target: string) => {
+                    mode = target === 'LITE' ? 'LITE' : 'AUS';
+                    return {
+                        data: makeStatus({
+                            mode,
+                            enabled: mode === 'LITE',
+                            runtime: { service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down' }
+                        })
+                    };
+                }),
                 getWireGuardPreflight: vi.fn(async () => ({
                     data: makeReport({ warnings: 1, requiresConfirmation: true })
                 }))
@@ -1178,15 +1192,26 @@ describe('DeveloperWireGuardTab mode switch and preflight', () => {
     });
 
     it('confirms switching LITE back to AUS with a danger dialog and does not fetch preflight', async () => {
+        let mode: 'LITE' | 'AUS' = 'LITE';
         const h = setup({
             developerOverrides: {
                 getWireGuardStatus: vi.fn(async () => ({
                     data: makeStatus({
-                        mode: 'LITE',
-                        enabled: true,
-                        runtime: { service: 'active', wg: 'up' }
+                        mode,
+                        enabled: mode === 'LITE',
+                        runtime: { service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down' }
                     })
                 })),
+                setWireGuardMode: vi.fn(async (target: string) => {
+                    mode = target === 'AUS' ? 'AUS' : 'LITE';
+                    return {
+                        data: makeStatus({
+                            mode,
+                            enabled: mode === 'LITE',
+                            runtime: { service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down' }
+                        })
+                    };
+                }),
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
             }
         });
@@ -1328,7 +1353,18 @@ describe('DeveloperWireGuardTab endpoint', () => {
 
 describe('DeveloperWireGuardTab peers, client config and QR', () => {
     it('validates peer names, creates a peer and refreshes status without logging secrets', async () => {
-        const h = setup({ mode: 'LITE' });
+        const peerList: any[] = [];
+        const h = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: peerList.map((peer) => ({ ...peer })) })),
+                createWireGuardPeer: vi.fn(async (name: string) => {
+                    const created = { ...PEER_2, name };
+                    peerList.push(created);
+                    return { data: { ...created } };
+                })
+            }
+        });
         await flush();
         const peers = h.wrapper.get('.settings-wireguard-peers');
         expect(peers.text()).toContain('No peers yet');
@@ -1378,18 +1414,23 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
             allowedIp6: 'fd12:3456:789a:1::5/128',
             resolvedAllowedIps: ['0.0.0.0/0', '::/0']
         };
+        const peerList: any[] = [PEER_FULL_1, PEER_FULL_LAN];
         const h = setup({
             mode: 'FULL',
             developerOverrides: {
-                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_FULL_1, PEER_FULL_LAN] })),
-                createWireGuardPeer: vi.fn(async () => ({ data: createdPeer }))
+                getWireGuardPeers: vi.fn(async () => ({ data: peerList.map((peer) => ({ ...peer })) })),
+                createWireGuardPeer: vi.fn(async () => {
+                    peerList.push(createdPeer);
+                    return { data: createdPeer };
+                })
             }
         });
         await flush();
         const peers = h.wrapper.get('.settings-wireguard-peers');
         expect(peers.text()).toContain('dual-stack with IPv6 address');
         expect(peers.findAll('thead th').map((header) => header.text())).toEqual([
-            'Name', 'IPv4 address', 'IPv6 address', 'Public key', 'Latest handshake', 'RX / TX', 'LAN access', 'Actions'
+            'Name', 'IPv4 address', 'IPv6 address', 'Public key', 'Latest handshake', 'RX / TX',
+            'Bound device', 'Authorization', 'LAN access', 'Actions'
         ]);
         const rows = peers.findAll('tbody tr');
         expect(rows[0].get('[data-testid="wireguard-peer-ipv6-1"]').text()).toBe('fd12:3456:789a:1::2/128');
@@ -1412,10 +1453,18 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
     });
 
     it('deletes a peer only after confirmation and keeps the row on failure', async () => {
+        const peerList: any[] = [{ ...PEER_1 }];
         const h = setup({
             mode: 'LITE',
             developerOverrides: {
-                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
+                getWireGuardPeers: vi.fn(async () => ({ data: peerList.map((peer) => ({ ...peer })) })),
+                deleteWireGuardPeer: vi.fn(async (id: number) => {
+                    const index = peerList.findIndex((entry) => entry.id === id);
+                    if (index >= 0) {
+                        peerList.splice(index, 1);
+                    }
+                    return { data: true };
+                })
             },
             confirm: vi.fn()
                 .mockRejectedValueOnce('cancel')
@@ -1460,10 +1509,15 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
     });
 
     it('toggles LAN access through the API and reverts the checkbox on failure', async () => {
+        const lanPeer: any = { ...PEER_1 };
         const h = setup({
             mode: 'LITE',
             developerOverrides: {
-                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
+                getWireGuardPeers: vi.fn(async () => ({ data: [{ ...lanPeer }] })),
+                setWireGuardPeerLanAccess: vi.fn(async (id: number, allowLanAccess: boolean) => {
+                    lanPeer.allowLanAccess = allowLanAccess;
+                    return { data: { ...lanPeer } };
+                })
             }
         });
         await flush();
@@ -1597,17 +1651,22 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
 
 describe('DeveloperWireGuardTab reset and German localization', () => {
     it('resets WireGuard data only after confirmation, clears QR and resets local state', async () => {
+        let mode: 'LITE' | 'AUS' = 'LITE';
         const h = setup({
             mode: 'LITE',
             developerOverrides: {
                 getWireGuardStatus: vi.fn(async () => ({
                     data: makeStatus({
-                        mode: 'LITE',
-                        enabled: true,
-                        runtime: { service: 'active', wg: 'up', peers: 1 },
-                        peerCount: 1
+                        mode,
+                        enabled: mode === 'LITE',
+                        runtime: { service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down', peers: mode === 'LITE' ? 1 : 0 },
+                        peerCount: mode === 'LITE' ? 1 : 0
                     })
                 })),
+                resetWireGuard: vi.fn(async () => {
+                    mode = 'AUS';
+                    return { data: makeStatus({ mode: 'AUS', enabled: false }) };
+                }),
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
             },
             confirm: vi.fn()
@@ -3230,16 +3289,18 @@ describe('DeveloperWireGuardTab review-130 edge states', () => {
     });
 
     it('uses the generic AUS confirmation when persisted FULL is not running', async () => {
+        let mode: 'FULL' | 'AUS' = 'FULL';
         const h = setup({
             mode: 'AUS',
             developerOverrides: {
                 getWireGuardStatus: vi.fn(async () => ({
-                    data: makeStatus({ mode: 'FULL', enabled: false, runtime: { service: 'inactive', wg: 'down' } })
+                    data: makeStatus({ mode, enabled: false, runtime: { service: 'inactive', wg: 'down' } })
                 })),
                 getWireGuardPeers: vi.fn(async () => ({ data: [] })),
-                setWireGuardMode: vi.fn(async (target: string) => ({
-                    data: makeStatus({ mode: target, enabled: false })
-                }))
+                setWireGuardMode: vi.fn(async (target: string) => {
+                    mode = target === 'AUS' ? 'AUS' : 'FULL';
+                    return { data: makeStatus({ mode, enabled: false }) };
+                })
             }
         });
         await flush();

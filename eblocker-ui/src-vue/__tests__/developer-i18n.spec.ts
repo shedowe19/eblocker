@@ -38,6 +38,12 @@ const REQUIRED_ERROR_KEYS = [
     'WIREGUARD_INVALID_MODE',
     'WIREGUARD_INVALID_ENDPOINT',
     'WIREGUARD_INVALID_PEER_NAME',
+    'WIREGUARD_INVALID_DEVICE',
+    'WIREGUARD_DEVICE_NOT_FOUND',
+    'WIREGUARD_INVALID_AUTHORIZATION',
+    'WIREGUARD_USER_NOT_FOUND',
+    'WIREGUARD_USER_SYSTEM_NOT_ALLOWED',
+    'WIREGUARD_AUTHORIZATION_FAILED',
     'WIREGUARD_PEER_CREATE_FAILED',
     'WIREGUARD_PEER_DELETE_FAILED',
     'WIREGUARD_PEER_UPDATE_FAILED',
@@ -59,7 +65,7 @@ const WIREGUARD_CHECK_KEYS = [
     'DEVELOPER_MODE', 'MODE_SUPPORTED', 'OPENVPN_SERVER', 'WIREGUARD_HELPER', 'WIREGUARD_MODULE',
     'WIREGUARD_TOOLS', 'IPV4_DEFAULT_ROUTE', 'WIREGUARD_CONFIG_DIR', 'STALE_WIREGUARD_INTERFACE', 'ENDPOINT',
     'DNS', 'DNS_RESOLVER', 'VPN_CONNECT', 'IPV6_FEATURE', 'IPV6_GLOBAL_ADDRESS', 'IPV6_FORWARDING', 'IPV6_NAT',
-    'IPV6_ULA', 'IPV6_MTU', 'IPV6_LITE_LEAK'
+    'IPV6_ULA', 'IPV6_MTU', 'IPV6_LITE_LEAK', 'AUTHORIZATION'
 ];
 
 describe('Developer Mode i18n', () => {
@@ -114,7 +120,7 @@ describe('Developer Mode i18n', () => {
                 expect(typeof dev.WIREGUARD.CHECK[key], 'ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.' + key).toBe('string');
                 expect(dev.WIREGUARD.CHECK[key].trim()).not.toBe('');
             });
-            ['MODE', 'PREFLIGHT', 'ENDPOINT', 'PEERS', 'ROUTING', 'RESET', 'GATING', 'STATUS', 'ERROR', 'CONFLICT'].forEach((section) => {
+            ['MODE', 'PREFLIGHT', 'ENDPOINT', 'PEERS', 'AUTHORIZATION', 'ROUTING', 'RESET', 'GATING', 'STATUS', 'ERROR', 'CONFLICT'].forEach((section) => {
                 expect(typeof dev.WIREGUARD[section], 'WIREGUARD.' + section).toBe('object');
             });
         }
@@ -316,5 +322,95 @@ describe('Developer Mode i18n', () => {
         expect(typeof deWg.PROVIDER.REASON.PREFLIGHT_FAILED).toBe('string');
         expect(enWg.PROVIDER.WARN.ERROR).toContain('Retry enable');
         expect(deWg.PROVIDER.WARN.ERROR).toContain('Aktivierung wiederholen');
+    });
+
+    it('provides complete authorization, peer binding and fail-closed copy in English and German', () => {
+        const enWg = developerTree(enSettings).WIREGUARD;
+        const deWg = developerTree(deSettings).WIREGUARD;
+        const enErrors = developerTree(enSettings).ERROR;
+        const deErrors = developerTree(deSettings).ERROR;
+
+        const authorizationKeys = [
+            'TITLE', 'HINT', 'GLOBAL_LABEL', 'GLOBAL_ON', 'GLOBAL_OFF', 'GLOBAL_PREREQUISITE',
+            'GLOBAL_OFF_WARNING', 'LOADING', 'REFRESH', 'REFRESHING', 'RETRY', 'RETRY_ACTION', 'RELOAD',
+            'EMPTY_DEVICES', 'EMPTY_USERS', 'DEVICES_TITLE', 'DEVICES_HINT', 'USERS_TITLE', 'USERS_HINT',
+            'COL_DEVICE', 'COL_DEVICE_GRANT', 'COL_ASSIGNED_USER', 'COL_EFFECTIVE', 'COL_REASON',
+            'COL_USER', 'COL_USER_GRANT', 'COL_TYPE', 'DEVICE_GRANT_LABEL', 'USER_GRANT_LABEL',
+            'DEVICE_UNKNOWN', 'USER_LABEL', 'USER_UNKNOWN', 'NO_ASSIGNED_USER', 'SYSTEM_USER',
+            'SYSTEM_USER_NOTE', 'ALLOWED', 'DENIED', 'GRANT_ON', 'GRANT_OFF', 'NOT_REQUIRED',
+            'SAVED_DEVICE', 'SAVED_USER', 'ACTION_FAILED_RELOAD', 'DEVICES_LOAD_ERROR', 'USERS_LOAD_ERROR',
+            'DEVICES_TABLE_CAPTION', 'USERS_TABLE_CAPTION', 'REAL_USER'
+        ];
+        const reasonKeys = [
+            'ALLOWED', 'ALLOWED_NO_ASSIGNED_USER', 'GLOBAL_DISABLED', 'DEVICE_DISABLED', 'DEVICE_NOT_FOUND',
+            'USER_NOT_FOUND', 'USER_INCONSISTENT', 'USER_DISABLED', 'UNBOUND', 'UNKNOWN'
+        ];
+        const peerKeys = [
+            'COL_DEVICE', 'COL_AUTHORIZATION', 'DEVICE_UNBOUND', 'DEVICE_UNKNOWN', 'DEVICE_BOUND_TO_OTHER',
+            'ASSIGNED_USER', 'AUTHORIZED', 'DENIED', 'DENIED_EXPLANATION', 'BIND_ACTION', 'REBIND_ACTION',
+            'UNBIND_ACTION', 'BIND_SAVING', 'BIND_SELECT_LABEL', 'BIND_SELECT_UNBOUND', 'BIND_SAVED',
+            'CREATE_DEVICE_LABEL', 'CREATE_DEVICE_HINT', 'CREATE_DEVICE_UNBOUND', 'DEVICES_LOADING',
+            'DEVICES_LOAD_FAILED', 'DEVICES_RETRY'
+        ];
+        const bindConfirmKeys = ['TITLE_BIND', 'TEXT_BIND', 'TITLE_REBIND', 'TEXT_REBIND', 'TITLE_UNBIND', 'TEXT_UNBIND', 'OK', 'CANCEL'];
+        const statusKeys = ['AUTHORIZED_PEERS', 'DENIED_PEERS', 'DENIED_PEERS_WARNING', 'LAST_ERROR_AUTHORIZATION_RECONCILE_FAILED', 'AUTHORIZATION_FAILCLOSED_WARNING'];
+        const preflightKeys = ['AUTHORIZATION_DETAILS', 'AUTHORIZATION_WARN_DETAIL'];
+        const errorKeys = [
+            'WIREGUARD_INVALID_DEVICE', 'WIREGUARD_DEVICE_NOT_FOUND', 'WIREGUARD_INVALID_AUTHORIZATION',
+            'WIREGUARD_USER_NOT_FOUND', 'WIREGUARD_USER_SYSTEM_NOT_ALLOWED', 'WIREGUARD_AUTHORIZATION_FAILED'
+        ];
+
+        for (const [section, keys] of [['AUTHORIZATION', authorizationKeys], ['PEERS', peerKeys], ['STATUS', statusKeys], ['PREFLIGHT', preflightKeys]] as Array<[string, string[]]>) {
+            keys.forEach((key) => {
+                expect(typeof enWg[section][key], 'EN ' + section + '.' + key).toBe('string');
+                expect(typeof deWg[section][key], 'DE ' + section + '.' + key).toBe('string');
+                expect(enWg[section][key].trim().length, 'EN ' + section + '.' + key).toBeGreaterThan(0);
+                expect(deWg[section][key].trim().length, 'DE ' + section + '.' + key).toBeGreaterThan(0);
+            });
+        }
+        reasonKeys.forEach((key) => {
+            expect(typeof enWg.AUTHORIZATION.REASON[key], 'EN REASON.' + key).toBe('string');
+            expect(typeof deWg.AUTHORIZATION.REASON[key], 'DE REASON.' + key).toBe('string');
+            expect(enWg.AUTHORIZATION.REASON[key].trim().length, 'EN REASON.' + key).toBeGreaterThan(0);
+            expect(deWg.AUTHORIZATION.REASON[key].trim().length, 'DE REASON.' + key).toBeGreaterThan(0);
+        });
+        bindConfirmKeys.forEach((key) => {
+            expect(typeof enWg.PEERS.BIND_CONFIRM[key], 'EN BIND_CONFIRM.' + key).toBe('string');
+            expect(typeof deWg.PEERS.BIND_CONFIRM[key], 'DE BIND_CONFIRM.' + key).toBe('string');
+            expect(enWg.PEERS.BIND_CONFIRM[key].trim().length).toBeGreaterThan(0);
+            expect(deWg.PEERS.BIND_CONFIRM[key].trim().length).toBeGreaterThan(0);
+        });
+        errorKeys.forEach((key) => {
+            expect(typeof enErrors[key], 'EN ERROR.' + key).toBe('string');
+            expect(typeof deErrors[key], 'DE ERROR.' + key).toBe('string');
+            expect(enErrors[key].trim().length).toBeGreaterThan(0);
+            expect(deErrors[key].trim().length).toBeGreaterThan(0);
+        });
+
+        expect(enWg.CHECK.AUTHORIZATION).toContain('unbound admin peers remain eligible');
+        expect(deWg.CHECK.AUTHORIZATION).toContain('ungebundene Admin-Peers bleiben zulässig');
+        expect(enWg.PREFLIGHT.AUTHORIZATION_DETAILS).toContain('{allowed}');
+        expect(enWg.PREFLIGHT.AUTHORIZATION_DETAILS).toContain('{unbound}');
+        expect(enWg.PREFLIGHT.AUTHORIZATION_DETAILS).toContain('{denied}');
+        expect(deWg.PREFLIGHT.AUTHORIZATION_DETAILS).toContain('{denied}');
+        expect(enWg.PREFLIGHT.AUTHORIZATION_WARN_DETAIL).toContain('{denied}');
+        expect(deWg.PREFLIGHT.AUTHORIZATION_WARN_DETAIL).toContain('{denied}');
+        expect(enWg.STATUS.DENIED_PEERS_WARNING).toContain('{count}');
+        expect(deWg.STATUS.DENIED_PEERS_WARNING).toContain('{count}');
+        expect(enWg.STATUS.AUTHORIZATION_FAILCLOSED_WARNING).toContain('Lite or Full');
+        expect(deWg.STATUS.AUTHORIZATION_FAILCLOSED_WARNING).toContain('Lite oder Full');
+        expect(enWg.STATUS.LAST_ERROR_AUTHORIZATION_RECONCILE_FAILED).toContain('fail-closed');
+        expect(deWg.STATUS.LAST_ERROR_AUTHORIZATION_RECONCILE_FAILED).toContain('ausfallsicher');
+        expect(enErrors.WIREGUARD_AUTHORIZATION_FAILED).toContain('fail-closed');
+        expect(deErrors.WIREGUARD_AUTHORIZATION_FAILED).toContain('ausfallsicher');
+        expect(enWg.PEERS.BIND_CONFIRM.TEXT_UNBIND).toContain('admin peer');
+        expect(deWg.PEERS.BIND_CONFIRM.TEXT_UNBIND).toContain('Admin-Peer');
+        expect(enWg.PEERS.BIND_CONFIRM.TEXT_BIND).toContain('{device}');
+        expect(deWg.PEERS.BIND_CONFIRM.TEXT_REBIND).toContain('{newDevice}');
+        expect(enWg.AUTHORIZATION.GLOBAL_PREREQUISITE).toContain('prerequisite');
+        expect(deWg.AUTHORIZATION.GLOBAL_PREREQUISITE).toContain('Voraussetzung');
+        expect(enWg.AUTHORIZATION.REASON.GLOBAL_DISABLED).toContain('runtime is off');
+        expect(deWg.AUTHORIZATION.REASON.GLOBAL_DISABLED).toContain('Laufzeit ist aus');
+        expect(deWg.AUTHORIZATION.SYSTEM_USER_NOTE).toContain('Systembenutzern');
     });
 });

@@ -1001,8 +1001,46 @@ before sharing; share only through trusted support channels. Secrets
   Old archives load the fields as `false`: unbound peers stay active, bound
   peers require explicit grant. Restoring a v7 backup restores authorization
   before WireGuard peers reconcile; duplicate device bindings are rejected.
-* **UI:** authorization selectors in `DeveloperWireGuardServerTab.vue` are
-  a separate follow-up frontend step; backend endpoints above are stable.
+* **UI (Phase 4):** `Developer → WireGuard → Server (incoming)` shows the
+  bound device, assigned user and authorization state per peer (denied peers
+  marked with explanation), per-peer **Bind device / Change binding /
+  Unbind** actions with confirmation (`PUT .../peers/{id}/device`; unbound
+  admin peers stay eligible), and status counters `authorizedPeerCount` /
+  `deniedPeerCount` with a denied warning. A peer created or bound to a
+  device without a grant is denied and excluded from `wg0`, firewall and DNS
+  until the device or its assigned real user is authorized. The
+  **Authorization** panel shows the global runtime state/prerequisite, all
+  tracked devices (device grant toggle, assigned user, effective
+  Allow/Deny + localized reason) and users (real-user grant toggle; built-in
+  system users are disabled and use device grants only). Toggles are
+  confirmed from the API before updating (no optimistic state); after each
+  action the overview, status and peers are reconciled from a fresh
+  post-mutation load. Resource loads use per-resource request epochs
+  (latest request wins), so an older in-flight GET is ignored and cannot
+  revert a newer successful change; only the newest request controls loading
+  flags and stale errors are dropped. Every mutation handler bumps the
+  matching epoch before applying its local/PUT response and then always
+  awaits a fresh load: peer create/delete, peer binding, LAN toggle, routing
+  save, device/user grants, endpoint save, mode apply and reset (AUS
+  gating/deactivation also invalidate epochs).
+  Before the first authorization overview resolves the global runtime state
+  shows a loading placeholder (`Loading...`) or `—` (after an error), never a
+  misleading `Off`. Load errors/offline states and failed actions show
+  localized alerts with retry/reload; binding failures (including
+  offline/timeout) reconcile status, peers and authorization so a binding
+  committed before the response was lost is shown; note device ids are
+  URL-encoded in `PUT .../authorization/devices/{deviceId}`.
+  If an action persists but runtime reconciliation fails
+  (`409 wireguardAuthorizationFailed` / `wireguardPeerUpdateFailed`), the
+  panel shows the fail-closed error, the status switches to `AUS` with the
+  `authorization_reconcile_failed` warning banner and the persisted grant is
+  kept (reasons show `GLOBAL_DISABLED` until the mode is applied again).
+  Re-apply Lite/Full after fixing the cause; preflight reports the
+  localized `authorization` check (`allowed=..,unbound=..,denied=..`) and a
+  confirmable `WARN` when denied bound peers exist. A binding/create `400`
+  `wireguardInvalidDevice` means the device is unknown; a `409` when binding
+  usually means the device is already bound to another peer (the UI disables
+  such devices, and the backend keeps one peer per device).
 
 #### WireGuard outgoing provider (Developer Mode experiment, Phase 3b)
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
+import type { DeviceData, UserData } from '../../types';
 import {
     DEVELOPER_ERROR_PREFIX,
     developerErrorKey,
@@ -10,8 +11,10 @@ import {
     normalizeWireGuardEndpointType,
     normalizeWireGuardMode,
     normalizeWireGuardTunnelMode,
+    parseWireGuardAuthorizationCheckValue,
     parseWireGuardTunnelMode,
     validateWireGuardCustomRoutes,
+    wireGuardAuthorizationReasonKey,
     wireGuardCheckLabelKey,
     wireGuardConflictReport,
     wireGuardErrorKey,
@@ -22,6 +25,8 @@ import {
     WIREGUARD_CUSTOM_ROUTE_MAX_ENTRIES,
     WIREGUARD_LITE_REQUIRED_ERROR_KEY,
     WIREGUARD_TUNNEL_MODES,
+    type WireGuardAuthorizationOverview,
+    type WireGuardDeviceAuthorization,
     type WireGuardEndpointConfig,
     type WireGuardEndpointType,
     type WireGuardMode,
@@ -52,6 +57,19 @@ const LAN_ONLY_RESOLVED_FALLBACK = [
 const FULL_TUNNEL_RESOLVED_FALLBACK = ['0.0.0.0/0', '::/0'];
 const ROUTING_UNAVAILABLE_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_ROUTING_UNAVAILABLE';
 const PEER_NOT_FOUND_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_PEER_NOT_FOUND';
+const INVALID_DEVICE_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_DEVICE';
+const DEVICE_NOT_FOUND_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_DEVICE_NOT_FOUND';
+const INVALID_AUTHORIZATION_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_AUTHORIZATION';
+const USER_NOT_FOUND_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_USER_NOT_FOUND';
+const USER_SYSTEM_NOT_ALLOWED_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_USER_SYSTEM_NOT_ALLOWED';
+const AUTH_RECONCILE_FAILED = 'authorization_reconcile_failed';
+
+interface AuthorizationRetryAction {
+    kind: 'device' | 'user' | 'refresh';
+    deviceId?: string;
+    userId?: number;
+    value?: boolean;
+}
 
 interface RoutingDraft {
     tunnelMode: WireGuardTunnelMode;
@@ -69,6 +87,15 @@ const gatedDataLoaded = ref(false);
 let initializing = false;
 let gatedDataLoading = false;
 let disposed = false;
+// Per-resource request generations: only the latest request may apply its
+// response, so an older in-flight GET (e.g. a manual refresh) can never
+// overwrite a newer post-mutation reconciliation snapshot.
+let statusRequestSeq = 0;
+let peersRequestSeq = 0;
+let devicesRequestSeq = 0;
+let usersRequestSeq = 0;
+let authorizationRequestSeq = 0;
+let endpointRequestSeq = 0;
 
 const developerActive = computed(() => {
     const developer = ctx.developer;
@@ -97,6 +124,9 @@ const peerNoticeRef = ref<HTMLElement | null>(null);
 const qrHeading = ref<HTMLElement | null>(null);
 const resetAlert = ref<HTMLElement | null>(null);
 const resetNoticeRef = ref<HTMLElement | null>(null);
+const authAlertRef = ref<HTMLElement | null>(null);
+const authActionAlertRef = ref<HTMLElement | null>(null);
+const authActionNoticeRef = ref<HTMLElement | null>(null);
 
 const status = ref<WireGuardServerStatus | null>(null);
 const statusLoading = ref(false);
@@ -135,6 +165,27 @@ const peerBusy = ref<Record<number, string>>({});
 const qr = ref<{ peerId: number; peerName: string; url: string } | null>(null);
 const routingDrafts = ref<Record<number, RoutingDraft>>({});
 const routingPeersAlert = ref<HTMLElement | null>(null);
+
+const trackedDevices = ref<DeviceData[]>([]);
+const devicesLoaded = ref(false);
+const devicesLoading = ref(false);
+const devicesError = ref('');
+const peerCreateDeviceId = ref('');
+const peerBindingDraft = ref<Record<number, string>>({});
+
+const trackedUsers = ref<UserData[]>([]);
+const usersLoaded = ref(false);
+const usersLoading = ref(false);
+const usersError = ref('');
+const authorization = ref<WireGuardAuthorizationOverview | null>(null);
+const authorizationLoaded = ref(false);
+const authorizationLoading = ref(false);
+const authorizationError = ref('');
+const authBusy = ref(false);
+const authActionError = ref('');
+const authActionNotice = ref('');
+const authActionNoticeParams = ref<Record<string, unknown>>({});
+const authRetry = ref<AuthorizationRetryAction | null>(null);
 
 const resetBusy = ref(false);
 const resetError = ref('');
@@ -240,8 +291,27 @@ function yesNo(value: unknown): string {
     return '—';
 }
 
+const lastErrorRaw = computed(() => status.value && typeof status.value.lastError === 'string'
+    ? status.value.lastError.trim()
+    : '');
+
+const authorizationFailClosed = computed(() => lastErrorRaw.value === AUTH_RECONCILE_FAILED);
+
+function peerCountValue(value: unknown): string {
+    return typeof value === 'number' && Number.isFinite(value) ? String(value) : '—';
+}
+
+const authorizedPeerCount = computed(() => {
+    const value = status.value ? status.value.authorizedPeerCount : undefined;
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+});
+const deniedPeerCount = computed(() => {
+    const value = status.value ? status.value.deniedPeerCount : undefined;
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+});
+
 const lastErrorText = computed(() => {
-    const raw = status.value && typeof status.value.lastError === 'string' ? status.value.lastError.trim() : '';
+    const raw = lastErrorRaw.value;
     if (raw.length === 0) {
         return '';
     }
@@ -262,6 +332,9 @@ const lastErrorText = computed(() => {
     }
     if (raw === 'mode_switch_failed') {
         return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_MODE_SWITCH_FAILED');
+    }
+    if (raw === AUTH_RECONCILE_FAILED) {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_AUTHORIZATION_RECONCILE_FAILED');
     }
     return raw;
 });
@@ -316,6 +389,17 @@ const serverIpv6Address = computed(() => {
     return network.endsWith(':') ? network + '1' : network + ':1';
 });
 
+function isAuthorizationPreflightCheck(check: WireGuardPreflightCheck, labelKey?: string): boolean {
+    if (typeof check.id === 'string' && check.id.trim().toLowerCase() === 'authorization') {
+        return true;
+    }
+    if (labelKey === WIREGUARD_KEY_PREFIX + 'CHECK.AUTHORIZATION') {
+        return true;
+    }
+    return typeof check.messageKey === 'string'
+        && check.messageKey.trim().toLowerCase().endsWith('.check.authorization');
+}
+
 const preflightChecks = computed(() => {
     const report = preflightReport.value;
     const checks: WireGuardPreflightCheck[] = report && Array.isArray(report.checks) ? report.checks : [];
@@ -329,15 +413,41 @@ const preflightChecks = computed(() => {
         } else if (typeof check.messageKey === 'string' && check.messageKey.trim().length > 0) {
             label = check.messageKey.trim();
         }
+        let value = typeof check.value === 'string' && check.value.trim().length > 0 ? check.value.trim() : '—';
+        if (isAuthorizationPreflightCheck(check, labelKey)) {
+            const parsed = parseWireGuardAuthorizationCheckValue(check.value);
+            if (parsed) {
+                value = i18n.t(WIREGUARD_KEY_PREFIX + 'PREFLIGHT.AUTHORIZATION_DETAILS', {
+                    allowed: parsed.allowed,
+                    unbound: parsed.unbound,
+                    denied: parsed.denied
+                });
+            }
+        }
         return {
             key: (check.id || 'check') + '-' + index,
             id: check.id || '',
             status: statusValue,
             statusLabel: i18n.has(statusKey) ? i18n.t(statusKey) : (statusValue || '—'),
             label,
-            value: typeof check.value === 'string' && check.value.trim().length > 0 ? check.value : '—'
+            value
         };
     });
+});
+
+const preflightAuthorizationWarning = computed<number>(() => {
+    const report = preflightReport.value;
+    const checks: WireGuardPreflightCheck[] = report && Array.isArray(report.checks) ? report.checks : [];
+    const check = checks.find((entry) => entry && isAuthorizationPreflightCheck(entry, wireGuardCheckLabelKey(entry)));
+    if (!check) {
+        return 0;
+    }
+    const statusValue = typeof check.status === 'string' ? check.status.trim().toUpperCase() : '';
+    if (statusValue !== 'WARN') {
+        return 0;
+    }
+    const parsed = parseWireGuardAuthorizationCheckValue(check.value);
+    return parsed && parsed.denied > 0 ? parsed.denied : 0;
 });
 
 const preflightWarnings = computed(() => {
@@ -488,6 +598,196 @@ function syncRoutingDrafts(): void {
     routingDrafts.value = next;
 }
 
+function currentPeerDeviceId(peer: WireGuardPeer): string {
+    return typeof peer.deviceId === 'string' && peer.deviceId.trim().length > 0 ? peer.deviceId.trim() : '';
+}
+
+function syncPeerBindingDrafts(): void {
+    const next: Record<number, string> = {};
+    peers.value.forEach((peer) => {
+        next[peer.id] = currentPeerDeviceId(peer);
+    });
+    peerBindingDraft.value = next;
+}
+
+function deviceById(deviceId: string | null | undefined): DeviceData | null {
+    if (typeof deviceId !== 'string' || deviceId.trim().length === 0) {
+        return null;
+    }
+    const normalized = deviceId.trim();
+    return trackedDevices.value.find((device) => device && device.id === normalized) || null;
+}
+
+function deviceRawName(device: DeviceData): string {
+    const id = typeof device.id === 'string' ? device.id : '';
+    return typeof device.name === 'string' && device.name.trim().length > 0 ? device.name.trim() : id;
+}
+
+function deviceLabel(deviceId: string | null | undefined): string {
+    if (typeof deviceId !== 'string' || deviceId.trim().length === 0) {
+        return '';
+    }
+    const normalized = deviceId.trim();
+    const device = deviceById(normalized);
+    if (device) {
+        return deviceRawName(device);
+    }
+    return i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.DEVICE_UNKNOWN', { id: normalized });
+}
+
+function deviceShortLabel(device: DeviceData): string {
+    const id = typeof device.id === 'string' ? device.id : '';
+    const name = deviceRawName(device);
+    return name === id ? id : name + ' (' + id + ')';
+}
+
+function deviceBoundToOtherPeer(deviceId: string, excludePeerId?: number): WireGuardPeer | null {
+    return peers.value.find((peer) => peer
+        && peer.id !== excludePeerId
+        && currentPeerDeviceId(peer) === deviceId) || null;
+}
+
+function deviceOptionLabel(device: DeviceData, excludePeerId?: number): string {
+    const id = typeof device.id === 'string' ? device.id : '';
+    const base = deviceShortLabel(device);
+    const bound = deviceBoundToOtherPeer(id, excludePeerId);
+    if (bound) {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.DEVICE_BOUND_TO_OTHER', {
+            device: base,
+            peer: peerDisplayName(bound)
+        });
+    }
+    return base;
+}
+
+function onPeerBindingSelect(peer: WireGuardPeer, event: Event): void {
+    const select = event.target as HTMLSelectElement | null;
+    peerBindingDraft.value = {
+        ...peerBindingDraft.value,
+        [peer.id]: select ? select.value : currentPeerDeviceId(peer)
+    };
+}
+
+function peerBindingAction(peer: WireGuardPeer): 'none' | 'bind' | 'rebind' | 'unbind' {
+    const current = currentPeerDeviceId(peer);
+    const selected = peerBindingDraft.value[peer.id] !== undefined
+        ? peerBindingDraft.value[peer.id]
+        : current;
+    if (selected === current) {
+        return 'none';
+    }
+    if (selected === '') {
+        return 'unbind';
+    }
+    return current === '' ? 'bind' : 'rebind';
+}
+
+function canApplyPeerBinding(peer: WireGuardPeer): boolean {
+    return peerBindingAction(peer) !== 'none'
+        && peerBusyAction(peer.id) === ''
+        && !isDeveloperInactive.value
+        && isActiveMode.value;
+}
+
+function peerBindingActionLabel(peer: WireGuardPeer): string {
+    if (peerBusyAction(peer.id) === 'bind') {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.BIND_SAVING');
+    }
+    switch (peerBindingAction(peer)) {
+        case 'unbind':
+            return i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.UNBIND_ACTION');
+        case 'rebind':
+            return i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.REBIND_ACTION');
+        case 'bind':
+        default:
+            return i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.BIND_ACTION');
+    }
+}
+
+function isPeerDenied(peer: WireGuardPeer): boolean {
+    return peer.authorized === false;
+}
+
+function peerAuthorizationReason(peer: WireGuardPeer): string {
+    const raw = typeof peer.authorizationReason === 'string' ? peer.authorizationReason.trim().toUpperCase() : '';
+    if (raw.length > 0) {
+        return raw;
+    }
+    return currentPeerDeviceId(peer) === '' ? 'UNBOUND' : '';
+}
+
+function peerAuthorizationReasonText(peer: WireGuardPeer): string {
+    return i18n.t(wireGuardAuthorizationReasonKey(peerAuthorizationReason(peer)));
+}
+
+function userById(userId: number | null | undefined): UserData | null {
+    if (typeof userId !== 'number' || !Number.isFinite(userId)) {
+        return null;
+    }
+    return trackedUsers.value.find((user) => user && user.id === userId) || null;
+}
+
+function userDisplayName(user: UserData | null, userId: number | null | undefined): string {
+    if (user) {
+        const name = typeof user.name === 'string' ? user.name.trim() : '';
+        if (name.length > 0) {
+            return name;
+        }
+        const nameKey = typeof user.nameKey === 'string' ? user.nameKey.trim() : '';
+        if (nameKey.length > 0 && i18n.has(nameKey)) {
+            return i18n.t(nameKey);
+        }
+    }
+    return i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.USER_UNKNOWN', { id: userId === null || userId === undefined ? '' : userId });
+}
+
+function userAuthLabel(userId: number): string {
+    const user = userById(userId);
+    return i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.USER_LABEL', {
+        name: userDisplayName(user, userId),
+        id: userId
+    });
+}
+
+function userRowLabel(user: UserData): string {
+    return typeof user.id === 'number' ? userAuthLabel(user.id) : userDisplayName(user, null);
+}
+
+function assignedUserText(userId: number | null | undefined): string {
+    if (typeof userId !== 'number' || !Number.isFinite(userId)) {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.NO_ASSIGNED_USER');
+    }
+    const user = userById(userId);
+    const label = userAuthLabel(userId);
+    if (user && user.system === true) {
+        return label + ' · ' + i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.SYSTEM_USER');
+    }
+    return label;
+}
+
+function authDeviceLabel(deviceId: string): string {
+    const device = deviceById(deviceId);
+    if (!device) {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.DEVICE_UNKNOWN', { id: deviceId });
+    }
+    return deviceRawName(device);
+}
+
+const authorizationDevices = computed<WireGuardDeviceAuthorization[]>(() => {
+    const current = authorization.value;
+    return current && Array.isArray(current.devices) ? current.devices : [];
+});
+const authorizationGlobalStateText = computed(() => {
+    if (!authorization.value) {
+        return authorizationLoading.value
+            ? i18n.t('ADMINCONSOLE.DEVELOPER.COMMON.LOADING')
+            : '—';
+    }
+    return authorization.value.globalEnabled === true
+        ? i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.GLOBAL_ON')
+        : i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.GLOBAL_OFF');
+});
+
 function peerResolvedAllowedIps(peer: WireGuardPeer): string[] {
     if (Array.isArray(peer.resolvedAllowedIps) && peer.resolvedAllowedIps.length > 0) {
         return peer.resolvedAllowedIps.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0);
@@ -583,6 +883,518 @@ async function reloadPeersAfterRoutingConflict(): Promise<void> {
     await loadPeers();
 }
 
+async function loadDevices(reload: boolean = true): Promise<boolean> {
+    if (isDeveloperInactive.value) {
+        return false;
+    }
+    const deviceService = ctx.device;
+    if (!deviceService || typeof deviceService.getAll !== 'function') {
+        devicesRequestSeq++;
+        devicesLoading.value = false;
+        trackedDevices.value = [];
+        devicesLoaded.value = true;
+        devicesError.value = '';
+        return true;
+    }
+    const requestSeq = ++devicesRequestSeq;
+    devicesLoading.value = true;
+    devicesError.value = '';
+    try {
+        const response = await deviceService.getAll(reload);
+        if (disposed || isDeveloperInactive.value || requestSeq !== devicesRequestSeq) {
+            return false;
+        }
+        const list: DeviceData[] = response && Array.isArray(response.data) ? response.data : [];
+        trackedDevices.value = list
+            .filter((device) => device && typeof device.id === 'string' && device.id.trim().length > 0)
+            .map((device) => ({ ...device, id: String(device.id).trim() }));
+        devicesLoaded.value = true;
+        return true;
+    } catch (error) {
+        if (disposed || requestSeq !== devicesRequestSeq) {
+            return false;
+        }
+        const key = wireGuardErrorKey(error);
+        if (handleInactiveKey(key)) {
+            return false;
+        }
+        devicesError.value = key;
+        return false;
+    } finally {
+        if (requestSeq === devicesRequestSeq) {
+            devicesLoading.value = false;
+        }
+    }
+}
+
+async function loadUsers(reload: boolean = true): Promise<boolean> {
+    if (isDeveloperInactive.value) {
+        return false;
+    }
+    const userService = ctx.users;
+    if (!userService || typeof userService.getAll !== 'function') {
+        usersRequestSeq++;
+        usersLoading.value = false;
+        trackedUsers.value = [];
+        usersLoaded.value = true;
+        usersError.value = '';
+        return true;
+    }
+    const requestSeq = ++usersRequestSeq;
+    usersLoading.value = true;
+    usersError.value = '';
+    try {
+        const response = await userService.getAll(reload);
+        if (disposed || isDeveloperInactive.value || requestSeq !== usersRequestSeq) {
+            return false;
+        }
+        const list: UserData[] = response && Array.isArray(response.data) ? response.data : [];
+        trackedUsers.value = list.filter((user) => user && typeof user.id === 'number' && Number.isFinite(user.id));
+        usersLoaded.value = true;
+        return true;
+    } catch (error) {
+        if (disposed || requestSeq !== usersRequestSeq) {
+            return false;
+        }
+        const key = wireGuardErrorKey(error);
+        if (handleInactiveKey(key)) {
+            return false;
+        }
+        usersError.value = key;
+        return false;
+    } finally {
+        if (requestSeq === usersRequestSeq) {
+            usersLoading.value = false;
+        }
+    }
+}
+
+async function loadAuthorization(silent: boolean = false): Promise<boolean> {
+    if (isDeveloperInactive.value) {
+        return false;
+    }
+    const developer = ctx.developer;
+    if (!developer || typeof developer.getWireGuardAuthorization !== 'function') {
+        authorizationRequestSeq++;
+        authorizationLoading.value = false;
+        authorization.value = { globalEnabled: false, devices: [] };
+        authorizationLoaded.value = true;
+        authorizationError.value = '';
+        return true;
+    }
+    const requestSeq = ++authorizationRequestSeq;
+    authorizationLoading.value = true;
+    if (!silent) {
+        authorizationError.value = '';
+    }
+    try {
+        const response = await developer.getWireGuardAuthorization();
+        if (disposed || isDeveloperInactive.value || requestSeq !== authorizationRequestSeq) {
+            return false;
+        }
+        const data: WireGuardAuthorizationOverview = response && response.data && typeof response.data === 'object'
+            ? response.data
+            : { globalEnabled: false, devices: [] };
+        authorization.value = {
+            globalEnabled: data.globalEnabled === true,
+            devices: Array.isArray(data.devices) ? data.devices : []
+        };
+        authorizationLoaded.value = true;
+        authorizationError.value = '';
+        return true;
+    } catch (error) {
+        if (disposed || requestSeq !== authorizationRequestSeq) {
+            return false;
+        }
+        const key = wireGuardErrorKey(error);
+        if (handleInactiveKey(key)) {
+            return false;
+        }
+        if (!silent || !authorizationLoaded.value) {
+            authorizationError.value = key;
+            focusRef(authAlertRef);
+        }
+        return false;
+    } finally {
+        if (requestSeq === authorizationRequestSeq) {
+            authorizationLoading.value = false;
+        }
+    }
+}
+
+async function loadAuthorizationPanel(): Promise<void> {
+    if (isDeveloperInactive.value) {
+        return;
+    }
+    await Promise.allSettled([loadDevices(true), loadUsers(true), loadAuthorization()]);
+}
+
+function applyDeviceAuthorizationView(view: WireGuardDeviceAuthorization): void {
+    // Supersede any older in-flight authorization overview GET before applying
+    // the authoritative PUT response; the caller then reloads fresh.
+    authorizationRequestSeq++;
+    if (!authorization.value) {
+        authorization.value = { globalEnabled: view.globalEnabled, devices: [view] };
+        return;
+    }
+    const devices = authorization.value.devices.slice();
+    const index = devices.findIndex((entry) => entry.deviceId === view.deviceId);
+    if (index >= 0) {
+        devices[index] = view;
+    } else {
+        devices.push(view);
+    }
+    authorization.value = { globalEnabled: view.globalEnabled, devices };
+}
+
+function applyUserGrantValue(userId: number, enabled: boolean): void {
+    // Supersede any older in-flight users GET before applying the confirmed
+    // PUT boolean; the caller then reloads fresh.
+    usersRequestSeq++;
+    trackedUsers.value = trackedUsers.value.map((user) => user.id === userId
+        ? { ...user, wireGuardEnabled: enabled }
+        : user);
+}
+
+async function reconcileViewsAfterAuthorizationChange(): Promise<void> {
+    if (disposed || isDeveloperInactive.value) {
+        return;
+    }
+    await loadStatusSilently(true, false);
+    if (disposed || isDeveloperInactive.value) {
+        return;
+    }
+    if (isActiveMode.value) {
+        await loadPeers();
+    }
+}
+
+async function reconcileAfterAuthorizationActionError(reloadUsers: boolean = false): Promise<void> {
+    if (disposed || isDeveloperInactive.value) {
+        return;
+    }
+    await loadStatusSilently(true, false);
+    if (disposed || isDeveloperInactive.value) {
+        return;
+    }
+    if (isActiveMode.value) {
+        await loadPeers();
+    }
+    if (disposed || isDeveloperInactive.value) {
+        return;
+    }
+    if (reloadUsers) {
+        await loadUsers(true);
+    }
+    if (disposed || isDeveloperInactive.value) {
+        return;
+    }
+    await loadAuthorization(true);
+}
+
+async function applyDeviceGrant(deviceId: string, requested: boolean): Promise<void> {
+    if (authBusy.value || isDeveloperInactive.value) {
+        return;
+    }
+    const developer = ctx.developer;
+    if (!developer || typeof developer.setWireGuardDeviceAuthorization !== 'function') {
+        return;
+    }
+    const current = authorizationDevices.value.find((entry) => entry.deviceId === deviceId) || null;
+    if (requested === (current ? current.deviceWireGuardEnabled === true : false)) {
+        return;
+    }
+    const name = authDeviceLabel(deviceId);
+    authActionError.value = '';
+    authActionNotice.value = '';
+    authActionNoticeParams.value = {};
+    authRetry.value = null;
+    authBusy.value = true;
+    try {
+        const response = await developer.setWireGuardDeviceAuthorization(deviceId, requested);
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        const view = response && response.data ? response.data : null;
+        if (view && typeof view.deviceId === 'string') {
+            applyDeviceAuthorizationView(view);
+        }
+        // Reconcile from the API after every action; never rely on optimistic state.
+        await loadAuthorization();
+        await reconcileViewsAfterAuthorizationChange();
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        authActionNotice.value = WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.SAVED_DEVICE';
+        authActionNoticeParams.value = { name };
+        ctx.notifications.info(authActionNotice.value, authActionNoticeParams.value);
+        focusRef(authActionNoticeRef);
+    } catch (error) {
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        const key = wireGuardErrorKey(error);
+        if (handleInactiveKey(key)) {
+            return;
+        }
+        authActionError.value = key;
+        const retryable = key !== INVALID_DEVICE_KEY && key !== DEVICE_NOT_FOUND_KEY;
+        authRetry.value = retryable
+            ? { kind: 'device', deviceId, value: requested }
+            : { kind: 'refresh' };
+        ctx.notifications.error(key);
+        await reconcileAfterAuthorizationActionError(false);
+        if (!disposed && !isDeveloperInactive.value) {
+            focusRef(authActionAlertRef);
+        }
+    } finally {
+        authBusy.value = false;
+    }
+}
+
+async function applyUserGrant(userId: number, requested: boolean): Promise<void> {
+    if (authBusy.value || isDeveloperInactive.value) {
+        return;
+    }
+    const developer = ctx.developer;
+    if (!developer || typeof developer.setWireGuardUserAuthorization !== 'function') {
+        return;
+    }
+    const user = userById(userId);
+    if (requested === (user ? user.wireGuardEnabled === true : false)) {
+        return;
+    }
+    const name = userAuthLabel(userId);
+    authActionError.value = '';
+    authActionNotice.value = '';
+    authActionNoticeParams.value = {};
+    authRetry.value = null;
+    if (user && user.system === true) {
+        authActionError.value = USER_SYSTEM_NOT_ALLOWED_KEY;
+        authRetry.value = { kind: 'refresh' };
+        ctx.notifications.error(authActionError.value);
+        focusRef(authActionAlertRef);
+        return;
+    }
+    authBusy.value = true;
+    try {
+        const response = await developer.setWireGuardUserAuthorization(userId, requested);
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        const confirmed = response && response.data === true;
+        applyUserGrantValue(userId, confirmed);
+        await loadAuthorization();
+        await loadUsers(true);
+        await reconcileViewsAfterAuthorizationChange();
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        authActionNotice.value = WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.SAVED_USER';
+        authActionNoticeParams.value = { name };
+        ctx.notifications.info(authActionNotice.value, authActionNoticeParams.value);
+        focusRef(authActionNoticeRef);
+    } catch (error) {
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        const key = wireGuardErrorKey(error);
+        if (handleInactiveKey(key)) {
+            return;
+        }
+        authActionError.value = key;
+        const retryable = key !== INVALID_AUTHORIZATION_KEY && key !== USER_NOT_FOUND_KEY && key !== USER_SYSTEM_NOT_ALLOWED_KEY;
+        authRetry.value = retryable
+            ? { kind: 'user', userId, value: requested }
+            : { kind: 'refresh' };
+        ctx.notifications.error(key);
+        await reconcileAfterAuthorizationActionError(true);
+        if (!disposed && !isDeveloperInactive.value) {
+            focusRef(authActionAlertRef);
+        }
+    } finally {
+        authBusy.value = false;
+    }
+}
+
+async function retryAuthorizationLoad(): Promise<void> {
+    if (isDeveloperInactive.value) {
+        return;
+    }
+    authActionError.value = '';
+    authRetry.value = null;
+    await loadAuthorizationPanel();
+}
+
+async function refreshAuthorizationPanel(): Promise<void> {
+    if (isDeveloperInactive.value || authorizationLoading.value || devicesLoading.value || usersLoading.value || authBusy.value) {
+        return;
+    }
+    authActionError.value = '';
+    authRetry.value = null;
+    await loadAuthorizationPanel();
+}
+
+async function retryAuthAction(): Promise<void> {
+    if (authBusy.value || isDeveloperInactive.value) {
+        return;
+    }
+    const retry = authRetry.value;
+    if (!retry || retry.kind === 'refresh') {
+        await retryAuthorizationLoad();
+        return;
+    }
+    if (retry.kind === 'device' && typeof retry.deviceId === 'string') {
+        const device = authorizationDevices.value.find((entry) => entry.deviceId === retry.deviceId);
+        if (device && device.deviceWireGuardEnabled === (retry.value === true)) {
+            // The change was already persisted before the error (for example a
+            // fail-closed reconcile failure): reconcile from the API instead of
+            // re-sending a no-op request, and clear the action error.
+            await retryAuthorizationLoad();
+            return;
+        }
+        await applyDeviceGrant(retry.deviceId, retry.value === true);
+    } else if (retry.kind === 'user' && typeof retry.userId === 'number') {
+        const user = userById(retry.userId);
+        if (user && user.wireGuardEnabled === retry.value) {
+            await retryAuthorizationLoad();
+            return;
+        }
+        await applyUserGrant(retry.userId, retry.value === true);
+    }
+}
+
+function onDeviceGrantChange(device: WireGuardDeviceAuthorization, event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const requested = input ? input.checked === true : false;
+    // Never toggle optimistically: keep the confirmed backend state visible until the API responds.
+    if (input) {
+        input.checked = device.deviceWireGuardEnabled === true;
+    }
+    void applyDeviceGrant(device.deviceId, requested);
+}
+
+function onUserGrantChange(user: UserData, event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const requested = input ? input.checked === true : false;
+    const confirmed = user.wireGuardEnabled === true;
+    if (input) {
+        input.checked = confirmed;
+    }
+    if (user.system === true || typeof user.id !== 'number') {
+        return;
+    }
+    void applyUserGrant(user.id, requested);
+}
+
+async function applyPeerBinding(peer: WireGuardPeer): Promise<void> {
+    const action = peerBindingAction(peer);
+    if (action === 'none' || peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isActiveMode.value) {
+        return;
+    }
+    const currentDeviceId = currentPeerDeviceId(peer);
+    const selected = peerBindingDraft.value[peer.id] !== undefined
+        ? peerBindingDraft.value[peer.id]
+        : currentDeviceId;
+    const targetDeviceId = selected === '' ? null : selected;
+    const name = peerDisplayName(peer);
+    const currentDeviceLabel = currentDeviceId
+        ? deviceLabel(currentDeviceId)
+        : i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.DEVICE_UNBOUND');
+    const targetDeviceLabel = targetDeviceId
+        ? deviceLabel(targetDeviceId)
+        : i18n.t(WIREGUARD_KEY_PREFIX + 'PEERS.DEVICE_UNBOUND');
+    peerActionError.value = '';
+    peerActionNotice.value = '';
+    try {
+        if (action === 'unbind') {
+            await ctx.dialogService.confirm({
+                titleKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.TITLE_UNBIND',
+                textKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.TEXT_UNBIND',
+                textParams: { name, device: currentDeviceLabel },
+                okKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.OK',
+                cancelKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.CANCEL',
+                danger: true
+            });
+        } else if (action === 'rebind') {
+            await ctx.dialogService.confirm({
+                titleKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.TITLE_REBIND',
+                textKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.TEXT_REBIND',
+                textParams: { name, device: currentDeviceLabel, newDevice: targetDeviceLabel },
+                okKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.OK',
+                cancelKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.CANCEL',
+                danger: true
+            });
+        } else {
+            await ctx.dialogService.confirm({
+                titleKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.TITLE_BIND',
+                textKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.TEXT_BIND',
+                textParams: { name, device: targetDeviceLabel },
+                okKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.OK',
+                cancelKey: WIREGUARD_KEY_PREFIX + 'PEERS.BIND_CONFIRM.CANCEL'
+            });
+        }
+    } catch (cancelled) {
+        return;
+    }
+    if (disposed || isDeveloperInactive.value || !isActiveMode.value) {
+        return;
+    }
+    setPeerBusy(peer.id, 'bind');
+    try {
+        const response = await ctx.developer.setWireGuardPeerDevice(peer.id, targetDeviceId);
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        const updated = response && response.data && typeof response.data === 'object'
+            ? response.data as WireGuardPeer
+            : null;
+        peersRequestSeq++;
+        if (updated && typeof updated.id === 'number') {
+            peers.value = peers.value.map((candidate) => candidate.id === peer.id ? { ...candidate, ...updated } : candidate);
+        }
+        // Reconcile peers, status counters and binding drafts from the API.
+        if (isActiveMode.value) {
+            await loadPeers();
+        }
+        syncPeerBindingDrafts();
+        await loadStatusSilently(true, false);
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        if (isActiveMode.value) {
+            peerActionNotice.value = WIREGUARD_KEY_PREFIX + 'PEERS.BIND_SAVED';
+            peerActionNoticeParams.value = { name };
+            ctx.notifications.info(peerActionNotice.value, peerActionNoticeParams.value);
+            focusRef(peerNoticeRef);
+        }
+    } catch (error) {
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        const key = wireGuardGatedErrorKey(error);
+        if (handleInactiveKey(key)) {
+            return;
+        }
+        syncPeerBindingDrafts();
+        peerActionError.value = key;
+        ctx.notifications.error(key);
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            void loadStatus();
+        } else {
+            // Reconcile status/peers/authorization for every failure, including
+            // offline/timeout responses where the bind may have been committed
+            // on the backend before the response was lost.
+            await reconcileAfterAuthorizationActionError(false);
+        }
+        if (!disposed && !isDeveloperInactive.value && isActiveMode.value) {
+            focusRef(peerAlert);
+        }
+    } finally {
+        clearPeerBusy(peer.id);
+    }
+}
+
 async function saveRouting(peer: WireGuardPeer): Promise<void> {
     const draft = routingDrafts.value[peer.id];
     if (!draft || draft.saving || isDeveloperInactive.value || !routingApiAvailable.value
@@ -642,10 +1454,17 @@ async function saveRouting(peer: WireGuardPeer): Promise<void> {
         const updated: WireGuardPeer = updatedRaw && typeof updatedRaw.id === 'number'
             ? updatedRaw
             : { ...peer, tunnelMode: mode, customAllowedIps: mode === 'CUSTOM' ? customEntries : [] };
+        peersRequestSeq++;
         peers.value = peers.value.map((candidate) =>
             candidate.id === peer.id ? { ...candidate, ...updated } : candidate);
-        const savedDraft = routingDraftFromPeer(updated);
-        setRoutingDraft(peer.id, { ...savedDraft, saved: true });
+        setRoutingDraft(peer.id, { ...routingDraftFromPeer(updated), saved: true });
+        // Always reconcile from a fresh peers load (supersedes older in-flight GETs).
+        await loadPeers();
+        if (disposed || isDeveloperInactive.value || !routingApiAvailable.value) {
+            return;
+        }
+        const authoritative = peers.value.find((candidate) => candidate.id === peer.id) || updated;
+        setRoutingDraft(peer.id, { ...routingDraftFromPeer(authoritative), saved: true });
         ctx.notifications.info(WIREGUARD_KEY_PREFIX + 'ROUTING.SAVED', { name: peerDisplayName(peer) });
         focusElementById('wireguard-routing-notice-' + peer.id);
     } catch (error) {
@@ -713,16 +1532,47 @@ function setInactive(): void {
     peersError.value = '';
     resetError.value = '';
     resetNotice.value = '';
+    statusLoading.value = false;
+    peersLoading.value = false;
+    statusRequestSeq++;
+    peersRequestSeq++;
+    devicesRequestSeq++;
+    usersRequestSeq++;
+    authorizationRequestSeq++;
+    endpointRequestSeq++;
     clearRoutingDrafts();
+    peerCreateDeviceId.value = '';
+    peerBindingDraft.value = {};
+    trackedDevices.value = [];
+    devicesLoaded.value = false;
+    devicesLoading.value = false;
+    devicesError.value = '';
+    trackedUsers.value = [];
+    usersLoaded.value = false;
+    usersLoading.value = false;
+    usersError.value = '';
+    authorization.value = null;
+    authorizationLoaded.value = false;
+    authorizationLoading.value = false;
+    authorizationError.value = '';
+    authBusy.value = false;
+    authActionError.value = '';
+    authActionNotice.value = '';
+    authActionNoticeParams.value = {};
+    authRetry.value = null;
     gatedDataLoaded.value = false;
     focusRef(gatingAlert);
 }
 
 function clearGatedState(): void {
+    peersRequestSeq++;
+    endpointRequestSeq++;
     clearQr();
     peers.value = [];
     peerBusy.value = {};
     clearRoutingDrafts();
+    peerCreateDeviceId.value = '';
+    peerBindingDraft.value = {};
     peerName.value = '';
     peerNameError.value = '';
     peersError.value = '';
@@ -756,12 +1606,13 @@ function applyStatus(data: WireGuardServerStatus | null | undefined, syncSelecti
 }
 
 async function loadGatedData(): Promise<void> {
-    if (isDeveloperInactive.value || !isActiveMode.value || gatedDataLoading) {
+    if (isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     gatedDataLoading = true;
     gatedDataLoaded.value = true;
     try {
+        // Always start fresh loads; their epochs supersede any older in-flight GETs.
         await Promise.allSettled([loadEndpoint(), loadPeers()]);
     } finally {
         gatedDataLoading = false;
@@ -779,22 +1630,26 @@ function applyEndpoint(data: WireGuardEndpointConfig | null | undefined): void {
 }
 
 async function loadStatus(): Promise<void> {
-    if (isDeveloperInactive.value || statusLoading.value) {
+    if (isDeveloperInactive.value) {
         return;
     }
+    const requestSeq = ++statusRequestSeq;
     statusLoading.value = true;
     statusError.value = '';
     let shouldLoadGated = false;
     try {
         const beforeMode = currentMode.value;
         const response = await ctx.developer.getWireGuardStatus();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || requestSeq !== statusRequestSeq) {
             return;
         }
         applyStatus(response.data, true);
         shouldLoadGated = isActiveMode.value && !gatedDataLoading
             && (!gatedDataLoaded.value || beforeMode !== currentMode.value);
     } catch (error) {
+        if (requestSeq !== statusRequestSeq) {
+            return;
+        }
         const key = wireGuardErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
@@ -802,7 +1657,9 @@ async function loadStatus(): Promise<void> {
         statusError.value = key;
         focusRef(statusAlert);
     } finally {
-        statusLoading.value = false;
+        if (requestSeq === statusRequestSeq) {
+            statusLoading.value = false;
+        }
     }
     if (shouldLoadGated) {
         await loadGatedData();
@@ -813,10 +1670,11 @@ async function loadStatusSilently(syncSelection: boolean = false, reloadGated: b
     if (isDeveloperInactive.value) {
         return;
     }
+    const requestSeq = ++statusRequestSeq;
     try {
         const beforeMode = currentMode.value;
         const response = await ctx.developer.getWireGuardStatus();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || requestSeq !== statusRequestSeq) {
             return;
         }
         applyStatus(response.data, syncSelection);
@@ -825,9 +1683,16 @@ async function loadStatusSilently(syncSelection: boolean = false, reloadGated: b
             await loadGatedData();
         }
     } catch (error) {
+        if (requestSeq !== statusRequestSeq) {
+            return;
+        }
         const key = wireGuardErrorKey(error);
         handleInactiveKey(key);
         // Keep the last known status when a background refresh fails.
+    } finally {
+        if (requestSeq === statusRequestSeq) {
+            statusLoading.value = false;
+        }
     }
 }
 
@@ -977,12 +1842,26 @@ async function applyMode(): Promise<void> {
             if (isDeveloperInactive.value) {
                 return;
             }
+            // Supersede older in-flight status GETs before applying the PUT response,
+            // then reconcile status, endpoint/peers and authorization from fresh loads.
+            statusRequestSeq++;
             clearQr();
             applyStatus(response.data, true);
+            await loadStatusSilently(true, false);
+            if (isDeveloperInactive.value) {
+                return;
+            }
             if (isActiveMode.value) {
                 await loadGatedData();
             } else {
                 clearGatedState();
+            }
+            if (isDeveloperInactive.value) {
+                return;
+            }
+            await loadAuthorization(true);
+            if (isDeveloperInactive.value) {
+                return;
             }
             modeNotice.value = WIREGUARD_KEY_PREFIX + 'MODE.APPLIED';
             modeNoticeParams.value = { mode: modeLabelText.value };
@@ -1015,19 +1894,23 @@ async function applyMode(): Promise<void> {
 }
 
 async function loadEndpoint(): Promise<void> {
-    if (isDeveloperInactive.value || !isActiveMode.value || endpointLoading.value) {
+    if (isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
+    const requestSeq = ++endpointRequestSeq;
     endpointLoading.value = true;
     endpointError.value = '';
     try {
         const response = await ctx.developer.getWireGuardEndpoint();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== endpointRequestSeq) {
             return;
         }
         applyEndpoint(response.data);
         endpointSaved.value = false;
     } catch (error) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== endpointRequestSeq) {
+            return;
+        }
         const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
@@ -1044,7 +1927,9 @@ async function loadEndpoint(): Promise<void> {
         endpointError.value = key;
         focusRef(endpointAlert);
     } finally {
-        endpointLoading.value = false;
+        if (requestSeq === endpointRequestSeq) {
+            endpointLoading.value = false;
+        }
     }
 }
 
@@ -1071,6 +1956,8 @@ async function saveEndpoint(): Promise<void> {
         if (isDeveloperInactive.value) {
             return;
         }
+        // Supersede any older in-flight endpoint GET before applying the PUT response.
+        endpointRequestSeq++;
         applyEndpoint(response.data && typeof response.data === 'object'
             ? response.data
             : { type, host: type === 'EBLOCKER_DYN_DNS' ? null : host });
@@ -1094,22 +1981,27 @@ async function saveEndpoint(): Promise<void> {
 }
 
 async function loadPeers(): Promise<void> {
-    if (isDeveloperInactive.value || !isActiveMode.value || peersLoading.value) {
+    if (isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
+    const requestSeq = ++peersRequestSeq;
     peersLoading.value = true;
     peersError.value = '';
     try {
         const response = await ctx.developer.getWireGuardPeers();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== peersRequestSeq) {
             return;
         }
         peers.value = Array.isArray(response.data) ? response.data : [];
         syncRoutingDrafts();
+        syncPeerBindingDrafts();
         if (qr.value && !peers.value.some((peer) => peer.id === qr.value!.peerId)) {
             clearQr();
         }
     } catch (error) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== peersRequestSeq) {
+            return;
+        }
         const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
@@ -1126,7 +2018,9 @@ async function loadPeers(): Promise<void> {
         peersError.value = key;
         focusRef(peersAlert);
     } finally {
-        peersLoading.value = false;
+        if (requestSeq === peersRequestSeq) {
+            peersLoading.value = false;
+        }
     }
 }
 
@@ -1148,24 +2042,30 @@ async function createPeer(): Promise<void> {
         focusRef(peerNameErrorRef);
         return;
     }
+    const deviceId = peerCreateDeviceId.value.trim();
     peerCreating.value = true;
     try {
-        const response = await ctx.developer.createWireGuardPeer(name);
+        const response = deviceId
+            ? await ctx.developer.createWireGuardPeer(name, deviceId)
+            : await ctx.developer.createWireGuardPeer(name);
         if (isDeveloperInactive.value) {
             return;
         }
         const created = response.data && typeof response.data === 'object'
             ? response.data as WireGuardPeer
             : null;
+        // Supersede older in-flight peers GETs before applying the POST response,
+        // then always reconcile peers and status from fresh loads.
+        peersRequestSeq++;
         if (created && typeof created.id === 'number') {
             peers.value = [...peers.value.filter((peer) => peer.id !== created.id), created]
                 .sort((left, right) => left.id - right.id);
-        } else {
-            const listResponse = await ctx.developer.getWireGuardPeers();
-            peers.value = Array.isArray(listResponse.data) ? listResponse.data : peers.value;
         }
+        await loadPeers();
         syncRoutingDrafts();
+        syncPeerBindingDrafts();
         peerName.value = '';
+        peerCreateDeviceId.value = '';
         const ipv6Assigned = created && typeof created.allowedIp6 === 'string' && created.allowedIp6.trim().length > 0
             ? created.allowedIp6.trim()
             : '';
@@ -1179,9 +2079,15 @@ async function createPeer(): Promise<void> {
         focusRef(peerNoticeRef);
         await loadStatusSilently();
     } catch (error) {
-        const key = wireGuardGatedErrorKey(error);
+        let key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
+        }
+        // The backend peer-create endpoint maps an invalid device binding to
+        // wireguardInvalidPeerName; the name was already validated locally, so
+        // attribute the error to the selected device instead.
+        if (key === DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_PEER_NAME' && deviceId !== '') {
+            key = INVALID_DEVICE_KEY;
         }
         peerActionError.value = key;
         ctx.notifications.error(key);
@@ -1222,9 +2128,17 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
         if (isDeveloperInactive.value) {
             return;
         }
+        // Supersede older in-flight peers GETs before removing the row locally,
+        // then always reconcile peers and status from fresh loads.
+        peersRequestSeq++;
         peers.value = peers.value.filter((candidate) => candidate.id !== peer.id);
-        syncRoutingDrafts();
         if (qr.value && qr.value.peerId === peer.id) {
+            clearQr();
+        }
+        await loadPeers();
+        syncRoutingDrafts();
+        syncPeerBindingDrafts();
+        if (qr.value && (qr.value.peerId === peer.id || !peers.value.some((candidate) => candidate.id === qr.value!.peerId))) {
             clearQr();
         }
         peerActionNotice.value = WIREGUARD_KEY_PREFIX + 'PEERS.DELETED';
@@ -1271,10 +2185,22 @@ async function onLanAccessChange(peer: WireGuardPeer, event: Event): Promise<voi
         const updated = response.data && typeof response.data === 'object'
             ? response.data
             : { ...peer, allowLanAccess: requested };
+        // Supersede older in-flight peers GETs before applying the PUT response,
+        // then always reconcile peers from a fresh load.
+        peersRequestSeq++;
         peers.value = peers.value.map((candidate) =>
             candidate.id === peer.id ? { ...candidate, ...updated, allowLanAccess: updated.allowLanAccess === true } : candidate);
         if (input) {
             input.checked = updated.allowLanAccess === true;
+        }
+        if (isActiveMode.value) {
+            await loadPeers();
+        }
+        const authoritative = peers.value.find((candidate) => candidate.id === peer.id);
+        if (input) {
+            input.checked = authoritative
+                ? authoritative.allowLanAccess === true
+                : updated.allowLanAccess === true;
         }
         const name = peerDisplayName(peer);
         peerActionNotice.value = WIREGUARD_KEY_PREFIX + 'PEERS.LAN_ACCESS_SAVED';
@@ -1413,10 +2339,17 @@ async function resetWireGuard(): Promise<void> {
         if (isDeveloperInactive.value) {
             return;
         }
+        // Supersede older in-flight loads before applying the reset response,
+        // then reconcile status (AUS) and authorization from fresh loads.
+        statusRequestSeq++;
+        peersRequestSeq++;
+        endpointRequestSeq++;
         clearQr();
         peers.value = [];
         peerBusy.value = {};
         clearRoutingDrafts();
+        peerCreateDeviceId.value = '';
+        peerBindingDraft.value = {};
         peerName.value = '';
         peerNameError.value = '';
         peerActionError.value = '';
@@ -1432,6 +2365,14 @@ async function resetWireGuard(): Promise<void> {
         endpointError.value = '';
         endpointSaved.value = false;
         applyStatus(response.data, true);
+        await loadStatusSilently(true, false);
+        if (isDeveloperInactive.value) {
+            return;
+        }
+        await loadAuthorization(true);
+        if (isDeveloperInactive.value) {
+            return;
+        }
         resetNotice.value = WIREGUARD_KEY_PREFIX + 'RESET.DONE';
         ctx.notifications.info(resetNotice.value);
         focusRef(resetNoticeRef);
@@ -1457,6 +2398,9 @@ async function refreshAll(): Promise<void> {
     if (!isDeveloperInactive.value && isActiveMode.value && hadGatedData && !gatedDataLoading) {
         await Promise.allSettled([loadEndpoint(), loadPeers()]);
     }
+    if (!isDeveloperInactive.value) {
+        await loadAuthorizationPanel();
+    }
 }
 
 async function loadInitial(): Promise<void> {
@@ -1469,6 +2413,9 @@ async function loadInitial(): Promise<void> {
         await loadStatus();
         if (!isDeveloperInactive.value) {
             await fetchPreflightReport(currentMode.value === 'FULL' ? 'FULL' : 'LITE');
+        }
+        if (!isDeveloperInactive.value) {
+            await loadAuthorizationPanel();
         }
     } finally {
         initializing = false;
@@ -1597,6 +2544,18 @@ onBeforeUnmount(() => {
                             <dd class="settings-value">{{ peerCount }}</dd>
                         </div>
                         <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.AUTHORIZED_PEERS') }}</dt>
+                            <dd class="settings-value" data-testid="wireguard-authorized-peer-count">{{ peerCountValue(authorizedPeerCount) }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DENIED_PEERS') }}</dt>
+                            <dd
+                                class="settings-value"
+                                :class="{ 'settings-field-error': deniedPeerCount !== null && deniedPeerCount > 0 }"
+                                data-testid="wireguard-denied-peer-count"
+                            >{{ peerCountValue(deniedPeerCount) }}</dd>
+                        </div>
+                        <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.MODULE') }}</dt>
                             <dd class="settings-value">{{ yesNo(status.runtime?.moduleAvailable) }}</dd>
                         </div>
@@ -1620,6 +2579,23 @@ onBeforeUnmount(() => {
                             <dd class="settings-value settings-break settings-field-error">{{ runtimeErrorText }}</dd>
                         </div>
                     </dl>
+
+                    <div
+                        v-if="deniedPeerCount !== null && deniedPeerCount > 0"
+                        class="settings-warning-banner settings-wireguard-denied-warning"
+                        role="status"
+                        data-testid="wireguard-denied-peers-warning"
+                    >
+                        <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DENIED_PEERS_WARNING', { count: deniedPeerCount }) }}</p>
+                    </div>
+                    <div
+                        v-if="authorizationFailClosed"
+                        class="settings-warning-banner settings-wireguard-failclosed-warning"
+                        role="alert"
+                        data-testid="wireguard-failclosed-warning"
+                    >
+                        <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.AUTHORIZATION_FAILCLOSED_WARNING') }}</p>
+                    </div>
 
                     <p
                         v-if="isFullRunning"
@@ -1866,6 +2842,14 @@ onBeforeUnmount(() => {
                                 </tbody>
                             </table>
                         </div>
+                        <p
+                            v-if="preflightAuthorizationWarning > 0"
+                            class="settings-warning-text settings-wireguard-preflight-auth-warning"
+                            role="status"
+                            data-testid="wireguard-preflight-authorization-warning"
+                        >
+                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.AUTHORIZATION_WARN_DETAIL', { denied: preflightAuthorizationWarning }) }}
+                        </p>
                     </template>
                     <p v-else-if="!preflightLoading && !preflightError" class="settings-info-text">
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.NOT_RUN') }}
@@ -2064,6 +3048,55 @@ onBeforeUnmount(() => {
                     >
                         {{ i18n.t(peerNameError) }}
                     </p>
+                    <label class="settings-field" for="wireguard-peer-create-device">
+                        <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.CREATE_DEVICE_LABEL') }}</span>
+                        <select
+                            id="wireguard-peer-create-device"
+                            v-model="peerCreateDeviceId"
+                            name="wireguardPeerCreateDevice"
+                            class="settings-select"
+                            :disabled="peerCreating || devicesLoading || isDeveloperInactive"
+                        >
+                            <option value="">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.CREATE_DEVICE_UNBOUND') }}</option>
+                            <option
+                                v-for="device in trackedDevices"
+                                :key="device.id"
+                                :value="device.id"
+                                :disabled="deviceBoundToOtherPeer(device.id || '', undefined) !== null"
+                            >
+                                {{ deviceOptionLabel(device, undefined) }}
+                            </option>
+                            <option v-if="peerCreateDeviceId && !deviceById(peerCreateDeviceId)" :value="peerCreateDeviceId">
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DEVICE_UNKNOWN', { id: peerCreateDeviceId }) }}
+                            </option>
+                        </select>
+                    </label>
+                    <p class="settings-info-text settings-wireguard-peer-device-hint">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.CREATE_DEVICE_HINT') }}
+                    </p>
+                    <p v-if="devicesLoading" class="settings-info-text" role="status">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DEVICES_LOADING') }}
+                    </p>
+                    <div
+                        v-if="devicesError"
+                        class="settings-field-error settings-wireguard-alert"
+                        role="alert"
+                        data-testid="wireguard-peers-devices-alert"
+                    >
+                        <p>
+                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DEVICES_LOAD_FAILED') }}
+                            {{ i18n.t(devicesError) }}
+                        </p>
+                        <button
+                            type="button"
+                            class="eb-button eb-button-secondary"
+                            data-testid="wireguard-peers-devices-retry"
+                            :disabled="devicesLoading"
+                            @click="loadDevices(true)"
+                        >
+                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DEVICES_RETRY') }}
+                        </button>
+                    </div>
                     <div class="settings-inline-actions">
                         <button
                             type="submit"
@@ -2131,12 +3164,21 @@ onBeforeUnmount(() => {
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_PUBLIC_KEY') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_HANDSHAKE') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_RX_TX') }}</th>
+                                <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_DEVICE') }}</th>
+                                <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_AUTHORIZATION') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_LAN_ACCESS') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_ACTIONS') }}</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="peer in peers" :key="peer.id" :data-peer-id="peer.id">
+                            <tr
+                                v-for="peer in peers"
+                                :key="peer.id"
+                                :data-peer-id="peer.id"
+                                :data-authorized="isPeerDenied(peer) ? 'false' : 'true'"
+                                :data-authorization-reason="peerAuthorizationReason(peer)"
+                                :class="{ 'is-denied': isPeerDenied(peer) }"
+                            >
                                 <td>{{ peer.name || ('#' + peer.id) }}</td>
                                 <td><code class="settings-wireguard-ip">{{ peer.allowedIp || '—' }}</code></td>
                                 <td v-if="ipv6TunnelAvailable">
@@ -2148,6 +3190,76 @@ onBeforeUnmount(() => {
                                 <td><code class="settings-wireguard-peer-key settings-break">{{ peer.publicKey || '—' }}</code></td>
                                 <td>{{ handshakeText(peer) }}</td>
                                 <td>{{ rxTxText(peer) }}</td>
+                                <td :data-testid="'wireguard-peer-device-cell-' + peer.id">
+                                    <div class="settings-wireguard-peer-device">
+                                        <div class="settings-wireguard-peer-binding-current">
+                                            <template v-if="peer.deviceId">
+                                                <span class="settings-wireguard-peer-device-name">{{ deviceLabel(peer.deviceId) }}</span>
+                                                <code class="settings-wireguard-device-id settings-break">{{ peer.deviceId }}</code>
+                                            </template>
+                                            <span v-else class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DEVICE_UNBOUND') }}</span>
+                                        </div>
+                                        <div class="settings-wireguard-peer-binding-editor">
+                                            <select
+                                                :id="'wireguard-peer-device-' + peer.id"
+                                                :name="'wireguardPeerDevice-' + peer.id"
+                                                class="settings-select settings-wireguard-peer-device-select"
+                                                :value="peerBindingDraft[peer.id] !== undefined ? peerBindingDraft[peer.id] : currentPeerDeviceId(peer)"
+                                                :disabled="peerBusyAction(peer.id) !== '' || isDeveloperInactive || devicesLoading"
+                                                :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.BIND_SELECT_LABEL', { name: peerDisplayName(peer) })"
+                                                @change="onPeerBindingSelect(peer, $event)"
+                                            >
+                                                <option value="">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.BIND_SELECT_UNBOUND') }}</option>
+                                                <option
+                                                    v-for="device in trackedDevices"
+                                                    :key="device.id"
+                                                    :value="device.id"
+                                                    :disabled="deviceBoundToOtherPeer(device.id || '', peer.id) !== null"
+                                                >
+                                                    {{ deviceOptionLabel(device, peer.id) }}
+                                                </option>
+                                                <option v-if="peer.deviceId && !deviceById(peer.deviceId)" :value="peer.deviceId">
+                                                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DEVICE_UNKNOWN', { id: peer.deviceId }) }}
+                                                </option>
+                                            </select>
+                                            <button
+                                                type="button"
+                                                class="eb-button eb-button-secondary"
+                                                :data-testid="'wireguard-peer-bind-' + peer.id"
+                                                :disabled="!canApplyPeerBinding(peer)"
+                                                @click="applyPeerBinding(peer)"
+                                            >
+                                                {{ peerBindingActionLabel(peer) }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td
+                                    :data-testid="'wireguard-peer-auth-cell-' + peer.id"
+                                    :data-authorized="isPeerDenied(peer) ? 'false' : 'true'"
+                                >
+                                    <div class="settings-wireguard-peer-auth" :class="{ 'is-denied': isPeerDenied(peer) }">
+                                        <span class="settings-wireguard-auth-chip" :class="isPeerDenied(peer) ? 'is-denied' : 'is-authorized'">
+                                            <span aria-hidden="true">{{ isPeerDenied(peer) ? '✕' : '✓' }}</span>
+                                            {{ isPeerDenied(peer)
+                                                ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DENIED')
+                                                : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.AUTHORIZED') }}
+                                        </span>
+                                        <span class="settings-wireguard-auth-reason settings-break">{{ peerAuthorizationReasonText(peer) }}</span>
+                                        <span
+                                            v-if="peer.assignedUserId !== null && peer.assignedUserId !== undefined"
+                                            class="settings-wireguard-auth-assigned settings-break"
+                                        >
+                                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.ASSIGNED_USER', { user: assignedUserText(peer.assignedUserId) }) }}
+                                        </span>
+                                        <span
+                                            v-if="isPeerDenied(peer)"
+                                            class="settings-wireguard-auth-denied-explanation settings-break"
+                                        >
+                                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.DENIED_EXPLANATION') }}
+                                        </span>
+                                    </div>
+                                </td>
                                 <td>
                                     <label class="settings-wireguard-lan-toggle-wrap">
                                         <input
@@ -2196,6 +3308,267 @@ onBeforeUnmount(() => {
                         </tbody>
                     </table>
                 </div>
+                </template>
+            </section>
+
+            <section
+                class="config-frame settings-wireguard-authorization"
+                aria-labelledby="wireguard-authorization-title"
+                data-testid="wireguard-authorization"
+            >
+                <div class="settings-config-header">
+                    <h4 id="wireguard-authorization-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.TITLE') }}</h4>
+                    <button
+                        type="button"
+                        class="eb-button eb-button-secondary"
+                        data-testid="wireguard-authorization-refresh"
+                        :disabled="authorizationLoading || devicesLoading || usersLoading || authBusy"
+                        @click="refreshAuthorizationPanel"
+                    >
+                        {{ (authorizationLoading || devicesLoading || usersLoading)
+                            ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.REFRESHING')
+                            : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.REFRESH') }}
+                    </button>
+                </div>
+                <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.HINT') }}</p>
+                <p class="settings-info-text" data-testid="wireguard-auth-prerequisite">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GLOBAL_PREREQUISITE') }}
+                </p>
+                <dl class="settings-definition-grid settings-wireguard-status-grid">
+                    <div class="settings-label-value">
+                        <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GLOBAL_LABEL') }}</dt>
+                        <dd class="settings-value" data-testid="wireguard-auth-global-state">
+                            {{ authorizationGlobalStateText }}
+                        </dd>
+                    </div>
+                </dl>
+                <div
+                    v-if="authorization && !authorization.globalEnabled"
+                    class="settings-warning-banner settings-wireguard-authorization-off-warning"
+                    role="status"
+                    data-testid="wireguard-auth-global-warning"
+                >
+                    <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GLOBAL_OFF_WARNING') }}</p>
+                </div>
+                <div
+                    v-if="authorizationError || devicesError || usersError"
+                    ref="authAlertRef"
+                    class="settings-field-error settings-wireguard-alert"
+                    role="alert"
+                    tabindex="-1"
+                    data-testid="wireguard-auth-load-alert"
+                >
+                    <p v-if="authorizationError">{{ i18n.t(authorizationError) }}</p>
+                    <p v-if="devicesError">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.DEVICES_LOAD_ERROR') }}
+                        {{ i18n.t(devicesError) }}
+                    </p>
+                    <p v-if="usersError">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.USERS_LOAD_ERROR') }}
+                        {{ i18n.t(usersError) }}
+                    </p>
+                    <button
+                        type="button"
+                        class="eb-button eb-button-secondary"
+                        data-testid="wireguard-auth-retry-load"
+                        :disabled="authorizationLoading || devicesLoading || usersLoading"
+                        @click="retryAuthorizationLoad"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.RETRY') }}
+                    </button>
+                </div>
+                <p
+                    v-if="authorizationLoading && !authorizationLoaded"
+                    class="settings-info-text"
+                    role="status"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.LOADING') }}
+                </p>
+                <div
+                    v-if="authActionError"
+                    ref="authActionAlertRef"
+                    class="settings-field-error settings-wireguard-alert settings-wireguard-auth-action-alert"
+                    role="alert"
+                    tabindex="-1"
+                    data-testid="wireguard-auth-action-alert"
+                >
+                    <p>{{ i18n.t(authActionError) }}</p>
+                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.ACTION_FAILED_RELOAD') }}</p>
+                    <button
+                        type="button"
+                        class="eb-button eb-button-secondary"
+                        data-testid="wireguard-auth-retry-action"
+                        :disabled="authBusy || authorizationLoading || devicesLoading || usersLoading"
+                        @click="retryAuthAction"
+                    >
+                        {{ authRetry && authRetry.kind !== 'refresh'
+                            ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.RETRY_ACTION')
+                            : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.RELOAD') }}
+                    </button>
+                </div>
+                <p
+                    v-if="authActionNotice"
+                    ref="authActionNoticeRef"
+                    class="settings-success-text settings-wireguard-auth-action-notice"
+                    role="status"
+                    aria-live="polite"
+                    tabindex="-1"
+                >
+                    {{ i18n.t(authActionNotice, authActionNoticeParams) }}
+                </p>
+
+                <template v-if="authorizationLoaded && authorization">
+                    <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.DEVICES_TITLE') }}</h5>
+                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.DEVICES_HINT') }}</p>
+                    <p
+                        v-if="authorizationDevices.length === 0"
+                        class="settings-info-text settings-wireguard-empty"
+                        data-testid="wireguard-auth-devices-empty"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.EMPTY_DEVICES') }}
+                    </p>
+                    <div v-else class="settings-table-scroll settings-wireguard-table-scroll">
+                        <table
+                            class="settings-table settings-table-compact settings-wireguard-auth-table"
+                            data-testid="wireguard-auth-devices-table"
+                        >
+                            <caption>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.DEVICES_TABLE_CAPTION', { count: authorizationDevices.length }) }}</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_DEVICE') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_DEVICE_GRANT') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_ASSIGNED_USER') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_EFFECTIVE') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_REASON') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="entry in authorizationDevices"
+                                    :key="entry.deviceId"
+                                    :data-device-id="entry.deviceId"
+                                    :data-allowed="entry.allowed ? 'true' : 'false'"
+                                    :data-reason="entry.reason"
+                                >
+                                    <td>
+                                        <span class="settings-wireguard-auth-device-name">{{ authDeviceLabel(entry.deviceId) }}</span>
+                                        <code class="settings-wireguard-device-id settings-break">{{ entry.deviceId }}</code>
+                                    </td>
+                                    <td>
+                                        <label class="settings-wireguard-grant-toggle-wrap">
+                                            <input
+                                                type="checkbox"
+                                                class="settings-wireguard-grant-toggle"
+                                                :data-testid="'wireguard-auth-device-toggle-' + entry.deviceId"
+                                                :checked="entry.deviceWireGuardEnabled === true"
+                                                :disabled="authBusy || isDeveloperInactive"
+                                                :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.DEVICE_GRANT_LABEL', { name: authDeviceLabel(entry.deviceId) })"
+                                                @change="onDeviceGrantChange(entry, $event)"
+                                            >
+                                        </label>
+                                    </td>
+                                    <td>
+                                        <span class="settings-break">{{ assignedUserText(entry.assignedUserId) }}</span>
+                                        <span
+                                            v-if="entry.userPermissionRequired"
+                                            class="settings-wireguard-auth-user-grant-note"
+                                        >
+                                            {{ entry.userEnabled === true
+                                                ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GRANT_ON')
+                                                : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GRANT_OFF') }}
+                                        </span>
+                                        <span v-else class="settings-wireguard-auth-user-grant-note">
+                                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.NOT_REQUIRED') }}
+                                        </span>
+                                    </td>
+                                    <td :data-testid="'wireguard-auth-device-effective-' + entry.deviceId">
+                                        <span class="settings-wireguard-auth-chip" :class="entry.allowed ? 'is-authorized' : 'is-denied'">
+                                            <span aria-hidden="true">{{ entry.allowed ? '✓' : '✕' }}</span>
+                                            {{ entry.allowed
+                                                ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.ALLOWED')
+                                                : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.DENIED') }}
+                                        </span>
+                                    </td>
+                                    <td
+                                        class="settings-break"
+                                        :data-testid="'wireguard-auth-device-reason-' + entry.deviceId"
+                                    >{{ i18n.t(wireGuardAuthorizationReasonKey(entry.reason)) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.USERS_TITLE') }}</h5>
+                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.USERS_HINT') }}</p>
+                    <p
+                        v-if="!usersLoading && trackedUsers.length === 0 && !usersError"
+                        class="settings-info-text settings-wireguard-empty"
+                        data-testid="wireguard-auth-users-empty"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.EMPTY_USERS') }}
+                    </p>
+                    <div v-else-if="trackedUsers.length > 0" class="settings-table-scroll settings-wireguard-table-scroll">
+                        <table
+                            class="settings-table settings-table-compact settings-wireguard-auth-table"
+                            data-testid="wireguard-auth-users-table"
+                        >
+                            <caption>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.USERS_TABLE_CAPTION', { count: trackedUsers.length }) }}</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_USER') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_TYPE') }}</th>
+                                    <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.COL_USER_GRANT') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="user in trackedUsers"
+                                    :key="user.id"
+                                    :data-user-id="user.id"
+                                    :data-system="user.system === true ? 'true' : 'false'"
+                                >
+                                    <td>{{ userRowLabel(user) }}</td>
+                                    <td>
+                                        {{ user.system === true
+                                            ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.SYSTEM_USER')
+                                            : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.REAL_USER') }}
+                                    </td>
+                                    <td>
+                                        <template v-if="user.system === true">
+                                            <span
+                                                :id="'wireguard-auth-system-note-' + user.id"
+                                                class="settings-wireguard-system-note settings-break"
+                                            >{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.SYSTEM_USER_NOTE') }}</span>
+                                            <label class="settings-wireguard-grant-toggle-wrap">
+                                                <input
+                                                    type="checkbox"
+                                                    class="settings-wireguard-grant-toggle"
+                                                    :data-testid="'wireguard-auth-user-toggle-' + user.id"
+                                                    :checked="false"
+                                                    disabled
+                                                    :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.USER_GRANT_LABEL', { name: userRowLabel(user) })"
+                                                    :aria-describedby="'wireguard-auth-system-note-' + user.id"
+                                                >
+                                            </label>
+                                        </template>
+                                        <template v-else>
+                                            <label class="settings-wireguard-grant-toggle-wrap">
+                                                <input
+                                                    type="checkbox"
+                                                    class="settings-wireguard-grant-toggle"
+                                                    :data-testid="'wireguard-auth-user-toggle-' + user.id"
+                                                    :checked="user.wireGuardEnabled === true"
+                                                    :disabled="authBusy || isDeveloperInactive"
+                                                    :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.USER_GRANT_LABEL', { name: userRowLabel(user) })"
+                                                    @change="onUserGrantChange(user, $event)"
+                                                >
+                                            </label>
+                                        </template>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </template>
             </section>
 
@@ -2781,6 +4154,178 @@ onBeforeUnmount(() => {
     margin: 0;
 }
 
+.settings-wireguard-denied-warning,
+.settings-wireguard-failclosed-warning,
+.settings-wireguard-authorization-off-warning {
+    margin-top: 10px;
+}
+
+.settings-wireguard-denied-warning p,
+.settings-wireguard-failclosed-warning p,
+.settings-wireguard-authorization-off-warning p {
+    margin: 0;
+}
+
+.settings-wireguard-preflight-auth-warning {
+    margin: 8px 0 0;
+}
+
+.settings-wireguard-peer-device,
+.settings-wireguard-peer-binding-editor,
+.settings-wireguard-peer-binding-current,
+.settings-wireguard-peer-auth {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.settings-wireguard-peer-device,
+.settings-wireguard-peer-auth {
+    gap: 6px;
+}
+
+.settings-wireguard-peer-device-select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.settings-wireguard-peer-device-name,
+.settings-wireguard-auth-device-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.settings-wireguard-device-id {
+    display: block;
+    color: var(--eb-text-secondary, #57606a);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+}
+
+.settings-wireguard-peer-device .eb-button {
+    white-space: normal;
+}
+
+.settings-wireguard-auth-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    padding: 2px 8px;
+    border: 1px solid var(--settings-border, rgba(31, 35, 40, 0.16));
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.settings-wireguard-auth-chip.is-authorized {
+    border-color: var(--settings-orange);
+    background: var(--eb-bg-subtle, #f8f9fb);
+}
+
+.settings-wireguard-auth-chip.is-denied {
+    border-color: var(--settings-error, #cf222e);
+    color: var(--settings-error, #cf222e);
+    background: var(--eb-bg-subtle, #f8f9fb);
+}
+
+.settings-wireguard-peer-auth.is-denied {
+    padding-left: 8px;
+    border-left: 3px solid var(--settings-error, #cf222e);
+}
+
+.settings-wireguard-auth-reason {
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.settings-wireguard-auth-assigned,
+.settings-wireguard-auth-denied-explanation,
+.settings-wireguard-auth-user-grant-note,
+.settings-wireguard-system-note {
+    font-size: 0.82rem;
+    color: var(--eb-text-secondary, #57606a);
+    overflow-wrap: anywhere;
+}
+
+.settings-wireguard-auth-denied-explanation {
+    color: var(--settings-error, #cf222e);
+}
+
+.settings-wireguard-peers-table tr.is-denied td {
+    background: rgba(207, 34, 46, 0.05);
+}
+
+.settings-wireguard-peers-table {
+    min-width: 1420px;
+}
+
+.settings-wireguard-auth-table {
+    width: 100%;
+}
+
+.settings-wireguard-auth-table caption {
+    padding: 8px 10px;
+    color: var(--eb-text-primary, #1f2328);
+    font-weight: 600;
+    text-align: left;
+}
+
+.settings-wireguard-auth-table th,
+.settings-wireguard-auth-table td {
+    padding: 7px 8px;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.settings-wireguard-auth-table th {
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+.settings-wireguard-auth-user-grant-note {
+    display: block;
+    margin-top: 2px;
+}
+
+.settings-wireguard-system-note {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.settings-wireguard-grant-toggle-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+.settings-wireguard-grant-toggle {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--settings-orange);
+}
+
+.settings-wireguard-grant-toggle:disabled {
+    cursor: not-allowed;
+}
+
+.settings-wireguard-auth-action-alert:focus,
+.settings-wireguard-auth-action-alert:focus-visible,
+.settings-wireguard-auth-action-notice:focus,
+.settings-wireguard-auth-action-notice:focus-visible {
+    outline: 2px solid var(--settings-orange);
+    outline-offset: 2px;
+}
+
 @media (max-width: 599px) {
     .settings-wireguard-status-grid {
         grid-template-columns: 1fr;
@@ -2793,22 +4338,27 @@ onBeforeUnmount(() => {
     .settings-wireguard-endpoint-form .eb-button,
     .settings-wireguard-peer-form .eb-button,
     .settings-wireguard-routing .eb-button,
-    .settings-wireguard-qr .eb-button {
+    .settings-wireguard-qr .eb-button,
+    .settings-wireguard-authorization .eb-button {
         min-height: 44px;
     }
 
-    .settings-wireguard-peer-actions .eb-button {
+    .settings-wireguard-peer-actions .eb-button,
+    .settings-wireguard-peer-binding-editor .eb-button {
         flex: 1 1 auto;
         min-height: 44px;
     }
 
     .settings-wireguard-routing .settings-select,
-    .settings-wireguard-routing-textarea {
+    .settings-wireguard-routing-textarea,
+    .settings-wireguard-peer-device-select,
+    .settings-wireguard-peer-form .settings-select {
         min-height: 44px;
     }
 
     .settings-wireguard-mode-option input[type="radio"],
-    .settings-wireguard-lan-toggle {
+    .settings-wireguard-lan-toggle,
+    .settings-wireguard-grant-toggle {
         width: 20px;
         height: 20px;
     }
@@ -2818,13 +4368,19 @@ onBeforeUnmount(() => {
     }
 
     .settings-wireguard-peers-table {
-        min-width: 1120px;
+        min-width: 1500px;
+    }
+
+    .settings-wireguard-auth-table {
+        min-width: 720px;
     }
 
     .settings-wireguard-preflight-table th,
     .settings-wireguard-preflight-table td,
     .settings-wireguard-peers-table th,
-    .settings-wireguard-peers-table td {
+    .settings-wireguard-peers-table td,
+    .settings-wireguard-auth-table th,
+    .settings-wireguard-auth-table td {
         padding: 6px 8px;
         font-size: 0.78rem;
     }
@@ -2843,16 +4399,21 @@ onBeforeUnmount(() => {
     .settings-wireguard-peer-form .eb-button,
     .settings-wireguard-routing .eb-button,
     .settings-wireguard-qr .eb-button,
-    .settings-wireguard-peer-actions .eb-button {
+    .settings-wireguard-authorization .eb-button,
+    .settings-wireguard-peer-actions .eb-button,
+    .settings-wireguard-peer-binding-editor .eb-button {
         min-height: 44px;
     }
 
     .settings-wireguard-routing .settings-select,
-    .settings-wireguard-routing-textarea {
+    .settings-wireguard-routing-textarea,
+    .settings-wireguard-peer-device-select,
+    .settings-wireguard-peer-form .settings-select {
         min-height: 44px;
     }
 
-    .settings-wireguard-lan-toggle {
+    .settings-wireguard-lan-toggle,
+    .settings-wireguard-grant-toggle {
         width: 20px;
         height: 20px;
     }
