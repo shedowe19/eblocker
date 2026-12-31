@@ -18,27 +18,75 @@ package org.eblocker.server.http.backup;
 
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.network.NetworkServices;
+import org.eblocker.server.common.network.NetworkStateMachine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.jar.JarInputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NetworkBackupProviderTest extends BackupProviderTestBase {
     private NetworkBackupProvider provider;
     private NetworkServices networkServices;
+    private NetworkStateMachine networkStateMachine;
+    private NetworkConfiguration networkConfiguration;
 
     @BeforeEach
     void setUp() {
         networkServices = Mockito.mock(NetworkServices.class);
-        NetworkConfiguration networkConfiguration = new NetworkConfiguration();
+        networkStateMachine = Mockito.mock(NetworkStateMachine.class);
+        networkConfiguration = new NetworkConfiguration();
+        networkConfiguration.setIpAddress("192.168.0.2");
+        networkConfiguration.setRouterAdvertisementsEnabled(true);
         Mockito.when(networkServices.getCurrentNetworkConfiguration()).thenReturn(networkConfiguration);
-        provider = new NetworkBackupProvider(networkServices);
+        provider = new NetworkBackupProvider(networkServices, networkStateMachine);
     }
 
     @Test
-    void roundTrip() throws IOException {
-        // Although the import does not do anything in eOS 3, the backup must be importable:
+    void roundTripRestoresNetworkConfigurationOnImportButNotOnVerify() throws IOException {
+        byte[] exported = exportBackup(provider);
+        String json = readNetworkEntry(exported);
+        assertTrue(json.contains("\"routerAdvertisementsEnabled\":true"), json);
+
+        verifyBackup(exported, provider);
+        Mockito.verifyNoInteractions(networkStateMachine);
+
+        importBackup(exported, provider);
+        ArgumentCaptor<NetworkConfiguration> captor = ArgumentCaptor.forClass(NetworkConfiguration.class);
+        Mockito.verify(networkStateMachine).updateConfiguration(captor.capture());
+        assertEquals("192.168.0.2", captor.getValue().getIpAddress());
+        assertEquals(Boolean.TRUE, captor.getValue().getRouterAdvertisementsEnabled());
+    }
+
+    @Test
+    void exportVerifyImport() throws IOException {
         exportVerifyImport(provider);
+        Mockito.verify(networkStateMachine).updateConfiguration(networkConfiguration);
+    }
+
+    @Test
+    void oldBackupWithoutRouterAdvertisementsKeepsFieldNull() throws IOException {
+        NetworkConfiguration legacy = new NetworkConfiguration();
+        legacy.setIpAddress("192.168.0.3");
+        Mockito.when(networkServices.getCurrentNetworkConfiguration()).thenReturn(legacy);
+        byte[] exported = exportBackup(new NetworkBackupProvider(networkServices, networkStateMachine));
+        String json = readNetworkEntry(exported);
+        assertTrue(!json.contains("routerAdvertisementsEnabled") || json.contains("\"routerAdvertisementsEnabled\":null"), json);
+    }
+
+    private String readNetworkEntry(byte[] archive) throws IOException {
+        try (JarInputStream input = new JarInputStream(new ByteArrayInputStream(archive))) {
+            input.getNextJarEntry();
+            assertNotNull(input);
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 }

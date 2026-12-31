@@ -18,6 +18,8 @@ package org.eblocker.server.http.service;
 
 import org.eblocker.server.common.data.LocaleSettings;
 import org.eblocker.server.common.data.NetworkConfiguration;
+import org.eblocker.server.common.data.backup.BackupWarning;
+import org.eblocker.server.common.data.backup.RestoreBackupStatus;
 import org.eblocker.server.common.network.NetworkStateMachine;
 import org.eblocker.server.common.util.FileUtils;
 import org.eblocker.server.http.backup.BackupProviderTestBase;
@@ -92,6 +94,40 @@ class RestoreFromBackupServiceTest extends BackupProviderTestBase {
         service.initialize();
         // Backup without network configuration is ignored:
         assertFalse(service.isBackupAvailable());
+    }
+
+    @Test
+    void testInitializeRestoresRouterAdvertisementsFromBackup() throws IOException {
+        Path backupFile = writeBackup("Backup data");
+        NetworkConfiguration networkConfiguration = new NetworkConfiguration();
+        networkConfiguration.setIpAddress("192.168.0.2");
+        networkConfiguration.setRouterAdvertisementsEnabled(false);
+        Mockito.when(restoreBackupReader.readNetworkConfiguration(backupFile)).thenReturn(networkConfiguration);
+        Mockito.when(restoreBackupReader.readGeneralSettings(backupFile)).thenReturn(null);
+
+        service.initialize();
+
+        assertTrue(service.isBackupAvailable());
+        Mockito.verify(networkStateMachine).updateConfiguration(networkConfiguration);
+    }
+
+    @Test
+    void testImportStatusSurvivesUntilCancel() throws IOException, InterruptedException {
+        RestoreBackupStatus initial = service.getStatus();
+        assertFalse(initial.isImportCompleted());
+        assertTrue(initial.getWarnings().isEmpty());
+
+        service.markImportCompleted(java.util.List.of(new BackupWarning(BackupWarning.Id.ITEM_NOT_IMPORTED)));
+        RestoreBackupStatus completed = service.getStatus();
+        assertTrue(completed.isImportCompleted());
+        assertEquals(1, completed.getWarnings().size());
+
+        service.cancelImport();
+        RestoreBackupStatus cancelled = service.getStatus();
+        assertFalse(cancelled.isImportCompleted());
+        assertTrue(cancelled.getWarnings().isEmpty());
+        assertFalse(cancelled.isBackupAvailable());
+        Mockito.verify(backupFileService).unmountExternalDisk();
     }
 
     @Test

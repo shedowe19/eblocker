@@ -17,7 +17,11 @@
 package org.eblocker.server.http.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.Inject;
+import com.google.inject.Singleton;
 import org.eblocker.crypto.CryptoException;
 import org.eblocker.crypto.CryptoService;
 import org.eblocker.crypto.CryptoServiceFactory;
@@ -26,12 +30,25 @@ import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.backup.ConfigBackupExportResult;
 import org.eblocker.server.common.data.backup.ConfigBackupImportResult;
 import org.eblocker.server.common.data.backup.ConfigBackupReference;
+import org.eblocker.server.common.data.backup.FactoryResetVerificationResult;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.http.backup.BackupAttributes;
 import org.eblocker.server.http.backup.BackupCryptoService;
 import org.eblocker.server.http.backup.BackupProvider;
 import org.eblocker.server.http.backup.BackupProviderFactory;
+import org.eblocker.server.http.backup.AppModulesBackupProvider;
+import org.eblocker.server.http.backup.BlockersBackupProvider;
 import org.eblocker.server.http.backup.CorruptedBackupException;
+import org.eblocker.server.http.backup.DnsBackupProvider;
+import org.eblocker.server.http.backup.FactoryResetVerificationException;
+import org.eblocker.server.http.backup.GeneralSettingsBackupProvider;
+import org.eblocker.server.http.backup.HttpsKeysBackupProvider;
+import org.eblocker.server.http.backup.NetworkBackupProvider;
+import org.eblocker.server.http.backup.OpenVpnClientBackupProvider;
+import org.eblocker.server.http.backup.OpenVpnServerBackupProvider;
+import org.eblocker.server.http.backup.RegistrationBackupProvider;
+import org.eblocker.server.http.backup.TorConfigBackupProvider;
+import org.eblocker.server.http.backup.UsersBackupProvider;
 import org.eblocker.server.http.backup.DecryptionFailedException;
 import org.eblocker.server.http.backup.IntegrityCheckFailedException;
 import org.eblocker.server.http.backup.PasswordRequiredException;
@@ -53,12 +70,20 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
@@ -75,9 +100,24 @@ import java.util.zip.ZipException;
  * Version 7 uses a random-salt PBKDF2 key derivation with domain-separated
  * authentication and encryption keys and encrypts payloads with AES-256-GCM.
  */
+@Singleton
 public class ConfigurationBackupService {
     private static final Logger LOG = LoggerFactory.getLogger(ConfigurationBackupService.class);
     private static final Logger STATUS = LoggerFactory.getLogger("STATUS");
+
+    private static final Duration RESET_VERIFICATION_TTL = Duration.ofMinutes(5);
+    private static final List<String> CURRENT_ENTRY_NAMES = List.of(
+            HttpsKeysBackupProvider.HTTPS_KEYS_ENTRY,
+            AppModulesBackupProvider.APP_MODULES_ENTRY,
+            UsersBackupProvider.USERS_ENTRY,
+            BlockersBackupProvider.BLOCKERS_ENTRY,
+            TorConfigBackupProvider.TOR_ENTRY,
+            OpenVpnServerBackupProvider.OPENVPN_SERVER_ENTRY,
+            OpenVpnClientBackupProvider.OPENVPN_CLIENTS_ENTRY,
+            RegistrationBackupProvider.REGISTRATION_ENTRY,
+            DnsBackupProvider.DNS_ENTRY,
+            GeneralSettingsBackupProvider.GENERAL_ENTRY,
+            NetworkBackupProvider.NETWORK_ENTRY);
 
     private static final int VERSION_1_ONLY_APP_MODULES = 1;
     private static final int VERSION_2_APP_MODULES_AND_DEVICES = 2;
@@ -124,15 +164,26 @@ public class ConfigurationBackupService {
     private static final byte[] ENCRYPTION_KEY_LABEL = "eBlocker-Backup-v7-Encryption-Key".getBytes(StandardCharsets.UTF_8);
     private static final byte[] KEY_CHECK_MARKER = "eBlocker-Backup-Auth-Key-Check-v1".getBytes(StandardCharsets.UTF_8);
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final ObjectMapper FINGERPRINT_MAPPER = new ObjectMapper();
+    private static final Set<String> VOLATILE_FINGERPRINT_FIELDS = Set.of(
+            "lastSeen", "isOnline", "isCurrentDevice");
 
     private final BackupProviderFactory providerFactory;
+    private final Clock clock;
+    private final Map<String, ResetVerificationToken> resetTokens = new ConcurrentHashMap<>();
+    private ExportProof lastExport;
 
     private DataSource dataSource;
 
     @Inject
     public ConfigurationBackupService(DataSource dataSource, BackupProviderFactory providerFactory) {
+        this(dataSource, providerFactory, Clock.systemUTC());
+    }
+
+    ConfigurationBackupService(DataSource dataSource, BackupProviderFactory providerFactory, Clock clock) {
         this.providerFactory = providerFactory;
         this.dataSource = dataSource;
+        this.clock = clock;
     }
 
     private List<BackupProvider> createBackupProviders(int version, @Nullable CryptoService cryptoService) {
@@ -222,13 +273,21 @@ public class ConfigurationBackupService {
         putAuthMetadata(manifest.getMainAttributes(), metadata);
         putEncryptionMetadata(manifest.getMainAttributes(), encryptionMetadata);
 
-        try (JarOutputStream jarStream = new JarOutputStream(outputStream, manifest)) {
+        ByteArrayOutputStream archiveOut = new ByteArrayOutputStream();
+        try (JarOutputStream jarStream = new JarOutputStream(archiveOut, manifest)) {
             for (ArchiveEntry entry : entries) {
                 JarEntry jarEntry = new JarEntry(entry.name);
                 jarStream.putNextEntry(jarEntry);
                 jarStream.write(entry.content);
                 jarStream.closeEntry();
             }
+        }
+        byte[] archiveBytes = archiveOut.toByteArray();
+        byte[] stateFingerprint = computeStateFingerprint();
+        outputStream.write(archiveBytes);
+        synchronized (this) {
+            lastExport = new ExportProof(sha256(archiveBytes), stateFingerprint, clock.instant(),
+                    List.copyOf(result.getWarnings()));
         }
         return result;
     }
@@ -324,6 +383,166 @@ public class ConfigurationBackupService {
         return importConfiguration(inputStream, password, reference.isIncludeKeys(), reference.isAllowUnsigned());
     }
 
+    /**
+     * Verifies an externally stored export as the mandatory precondition for a factory reset.
+     * The archive must be the exact current complete export produced by this server (verified by
+     * digest and entry completeness), the mandatory password must authenticate and decrypt all
+     * payloads including certificates and private keys, and the live configuration fingerprint
+     * must still match the state at export time.
+     *
+     * @return a short-lived one-time verification token for the reset endpoint
+     */
+    public synchronized FactoryResetVerificationResult verifyConfigurationForFactoryReset(
+            InputStream inputStream, String password) throws IOException {
+        return verifyConfigurationForFactoryReset(inputStream.readAllBytes(), password);
+    }
+
+    public synchronized FactoryResetVerificationResult verifyConfigurationForFactoryReset(
+            byte[] archiveBytes, String password) throws IOException {
+        if (isBlank(password)) {
+            throw new PasswordRequiredException("A non-empty backup password is required");
+        }
+        ExportProof proof = lastExport;
+        if (proof == null) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_REQUIRED);
+        }
+        if (!proof.warnings.isEmpty()) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_INCOMPLETE);
+        }
+        Archive archive = readArchive(archiveBytes);
+        BackupAttributes attribs = getVerifiedAttributes(archive.manifest);
+        if (attribs.getVersion() != CURRENT_VERSION) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_INCOMPLETE);
+        }
+        List<String> entryNames = archive.entries.stream().map(entry -> entry.name).collect(Collectors.toList());
+        if (!entryNames.equals(CURRENT_ENTRY_NAMES)) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.MISSING_COMPONENTS);
+        }
+        if (!MessageDigest.isEqual(sha256(archiveBytes), proof.archiveDigest)) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_MISMATCH);
+        }
+        CryptoService providerCryptoService = prepareArchiveForReading(archive, attribs, password, true, false);
+        ConfigBackupImportResult verifyResult = new ConfigBackupImportResult();
+        processProviders(archiveBytes, attribs, providerCryptoService, true, verifyResult);
+        if (verifyResult.hasWarnings()) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_INCOMPLETE);
+        }
+        byte[] currentFingerprint = computeStateFingerprint();
+        if (!MessageDigest.isEqual(currentFingerprint, proof.stateFingerprint)) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.CONFIGURATION_CHANGED);
+        }
+        String token = UUID.randomUUID().toString();
+        Instant expiresAt = clock.instant().plus(RESET_VERIFICATION_TTL);
+        resetTokens.put(token, new ResetVerificationToken(proof.archiveDigest.clone(),
+                currentFingerprint.clone(), expiresAt));
+        return new FactoryResetVerificationResult(token, expiresAt.toEpochMilli());
+    }
+
+    /**
+     * Consumes and validates the one-time proof issued by
+     * {@link #verifyConfigurationForFactoryReset(InputStream, String)}. A configuration change
+     * after verification blocks the reset as well.
+     */
+    public synchronized void consumeFactoryResetVerificationToken(String token) throws IOException {
+        if (isBlank(token)) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.VERIFICATION_REQUIRED);
+        }
+        ResetVerificationToken verification = resetTokens.get(token);
+        if (verification == null) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.VERIFICATION_REQUIRED);
+        }
+        resetTokens.remove(token);
+        if (!verification.expiresAt.isAfter(clock.instant())) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.VERIFICATION_EXPIRED);
+        }
+        ExportProof proof = lastExport;
+        if (proof == null || !MessageDigest.isEqual(proof.archiveDigest, verification.archiveDigest)) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.VERIFICATION_REQUIRED);
+        }
+        byte[] currentFingerprint = computeStateFingerprint();
+        if (!MessageDigest.isEqual(currentFingerprint, verification.stateFingerprint)
+                || !MessageDigest.isEqual(currentFingerprint, proof.stateFingerprint)) {
+            throw new FactoryResetVerificationException(FactoryResetVerificationException.CONFIGURATION_CHANGED);
+        }
+    }
+
+    /**
+     * Computes a deterministic fingerprint of all backed-up configuration data. Providers are run
+     * with a deterministic in-memory crypto service so that random encryption IVs/salts do not
+     * change the fingerprint while any configuration change does.
+     */
+    private byte[] computeStateFingerprint() throws IOException {
+        DeterministicCryptoService deterministicCrypto = new DeterministicCryptoService();
+        ByteArrayOutputStream deterministicArchive = new ByteArrayOutputStream();
+        try (JarOutputStream jarStream = new JarOutputStream(deterministicArchive)) {
+            for (BackupProvider provider : createBackupProviders(CURRENT_VERSION, deterministicCrypto)) {
+                provider.exportConfiguration(jarStream);
+            }
+        }
+        MessageDigest digest = sha256Digest();
+        try (JarInputStream jarStream = new JarInputStream(
+                new ByteArrayInputStream(deterministicArchive.toByteArray()))) {
+            JarEntry entry;
+            while ((entry = jarStream.getNextJarEntry()) != null) {
+                byte[] content = normalizeFingerprintContent(jarStream.readAllBytes());
+                updateLengthPrefixed(digest, entry.getName().getBytes(StandardCharsets.UTF_8));
+                updateLengthPrefixed(digest, content);
+            }
+        }
+        return digest.digest();
+    }
+
+    /**
+     * Removes runtime-only device fields (lastSeen, online state and the transient
+     * isCurrentDevice flag) from backup payloads before fingerprinting. Network traffic
+     * updates these fields continuously, so they must not block a factory reset as
+     * "configuration changed" even though the exported data still contains them.
+     */
+    private byte[] normalizeFingerprintContent(byte[] content) {
+        try {
+            JsonNode tree = FINGERPRINT_MAPPER.readTree(content);
+            if (tree == null) {
+                return content;
+            }
+            removeVolatileFields(tree);
+            return FINGERPRINT_MAPPER.writeValueAsBytes(tree);
+        } catch (IOException e) {
+            return content;
+        }
+    }
+
+    private void removeVolatileFields(JsonNode node) {
+        if (node instanceof ObjectNode) {
+            ObjectNode object = (ObjectNode) node;
+            for (String field : VOLATILE_FINGERPRINT_FIELDS) {
+                object.remove(field);
+            }
+            object.elements().forEachRemaining(this::removeVolatileFields);
+        } else if (node != null && node.isArray()) {
+            node.elements().forEachRemaining(this::removeVolatileFields);
+        }
+    }
+
+    private byte[] sha256(byte[] data) {
+        return sha256Digest().digest(data);
+    }
+
+    private MessageDigest sha256Digest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new EblockerException("SHA-256 is not available", e);
+        }
+    }
+
+    private void updateLengthPrefixed(MessageDigest digest, byte[] bytes) {
+        digest.update((byte) (bytes.length >>> 24));
+        digest.update((byte) (bytes.length >>> 16));
+        digest.update((byte) (bytes.length >>> 8));
+        digest.update((byte) bytes.length);
+        digest.update(bytes);
+    }
+
     private CryptoService prepareArchiveForReading(Archive archive, BackupAttributes attribs,
                                                    @Nullable String password, boolean includeKeys,
                                                    boolean allowUnsigned) throws IOException {
@@ -404,6 +623,9 @@ public class ConfigurationBackupService {
                     provider.verifyConfiguration(jarStream, attribs.getSchemaVersion());
                 } else {
                     provider.importConfiguration(jarStream, attribs.getSchemaVersion());
+                    if (provider.isSessionInvalidated()) {
+                        result.setSessionInvalidated(true);
+                    }
                 }
                 long elapsed = System.currentTimeMillis() - start;
                 result.addWarnings(provider.getWarnings());
@@ -822,6 +1044,76 @@ public class ConfigurationBackupService {
         private DerivedKeys(byte[] authKey, byte[] encryptionKey) {
             this.authKey = authKey;
             this.encryptionKey = encryptionKey;
+        }
+    }
+
+    private static class ExportProof {
+        private final byte[] archiveDigest;
+        private final byte[] stateFingerprint;
+        private final Instant createdAt;
+        private final List<org.eblocker.server.common.data.backup.BackupWarning> warnings;
+
+        private ExportProof(byte[] archiveDigest, byte[] stateFingerprint, Instant createdAt,
+                            List<org.eblocker.server.common.data.backup.BackupWarning> warnings) {
+            this.archiveDigest = archiveDigest;
+            this.stateFingerprint = stateFingerprint;
+            this.createdAt = createdAt;
+            this.warnings = warnings;
+        }
+    }
+
+    private static class ResetVerificationToken {
+        private final byte[] archiveDigest;
+        private final byte[] stateFingerprint;
+        private final Instant expiresAt;
+
+        private ResetVerificationToken(byte[] archiveDigest, byte[] stateFingerprint, Instant expiresAt) {
+            this.archiveDigest = archiveDigest;
+            this.stateFingerprint = stateFingerprint;
+            this.expiresAt = expiresAt;
+        }
+    }
+
+    /**
+     * Deterministic, non-secret CryptoService used only to fingerprint current configuration
+     * data in memory. It never persists ciphertext and cannot decrypt.
+     */
+    private static class DeterministicCryptoService implements CryptoService {
+        private static final byte[] KEY = "eBlocker-Backup-Fingerprint-v1".getBytes(StandardCharsets.UTF_8);
+        private static final int IV_LENGTH = 12;
+
+        @Override
+        public EncryptedData encrypt(byte[] data) throws CryptoException {
+            if (data == null) {
+                throw new CryptoException("Cannot fingerprint null backup data");
+            }
+            byte[] iv = new byte[IV_LENGTH];
+            byte[] cipherText = new byte[data.length];
+            try {
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                int offset = 0;
+                int counter = 0;
+                while (offset < data.length) {
+                    digest.update(KEY);
+                    digest.update((byte) (counter >>> 24));
+                    digest.update((byte) (counter >>> 16));
+                    digest.update((byte) (counter >>> 8));
+                    digest.update((byte) counter);
+                    byte[] block = digest.digest();
+                    for (int i = 0; i < block.length && offset < data.length; i++, offset++) {
+                        cipherText[offset] = (byte) (data[offset] ^ block[i]);
+                    }
+                    counter++;
+                }
+            } catch (NoSuchAlgorithmException e) {
+                throw new CryptoException("Could not fingerprint backup data", e);
+            }
+            return new EncryptedData(iv, cipherText);
+        }
+
+        @Override
+        public byte[] decrypt(EncryptedData encryptedData) throws CryptoException {
+            throw new CryptoException("Fingerprint crypto service cannot decrypt");
         }
     }
 

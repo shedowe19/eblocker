@@ -20,6 +20,8 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.NetworkConfiguration;
+import org.eblocker.server.common.data.backup.BackupWarning;
+import org.eblocker.server.common.data.backup.RestoreBackupStatus;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.network.NetworkStateMachine;
 import org.eblocker.server.common.startup.SubSystemInit;
@@ -34,6 +36,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Service for importing settings from a locally mounted drive.
@@ -47,6 +51,8 @@ import java.nio.file.StandardCopyOption;
 public class RestoreFromBackupService {
     private static final Logger LOG = LoggerFactory.getLogger(RestoreFromBackupService.class);
     private boolean backupAvailable = false;
+    private volatile boolean importCompleted = false;
+    private volatile List<BackupWarning> importWarnings = List.of();
     private final ConfigurationBackupFileService backupFileService;
     private final RestoreBackupReader restoreBackupReader;
     private final NetworkStateMachine networkStateMachine;
@@ -122,9 +128,24 @@ public class RestoreFromBackupService {
         return backupAvailable;
     }
 
+    public void markImportCompleted(List<BackupWarning> warnings) {
+        this.importCompleted = true;
+        this.importWarnings = warnings != null ? List.copyOf(warnings) : List.of();
+    }
+
+    public RestoreBackupStatus getStatus() {
+        RestoreBackupStatus status = new RestoreBackupStatus();
+        status.setBackupAvailable(backupAvailable);
+        status.setImportCompleted(importCompleted);
+        status.setWarnings(new ArrayList<>(importWarnings));
+        return status;
+    }
+
     public boolean cancelImport() {
         LOG.warn("Backup import from external disk was cancelled by admin!");
         backupAvailable = false;
+        importCompleted = false;
+        importWarnings = List.of();
         try {
             backupFileService.unmountExternalDisk();
         } catch (IOException | InterruptedException e) {

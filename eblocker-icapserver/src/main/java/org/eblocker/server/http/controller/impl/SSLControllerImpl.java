@@ -41,6 +41,7 @@ import org.eblocker.server.common.page.PageContextStore;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.session.SessionStore;
 import org.eblocker.server.common.squid.SquidWarningService;
+import org.eblocker.server.common.ssl.EblockerCa;
 import org.eblocker.server.common.ssl.PkiException;
 import org.eblocker.server.common.ssl.SslCertificateClientInstallationTracker;
 import org.eblocker.server.common.ssl.SslService;
@@ -163,21 +164,29 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
      */
     @Override
     public ByteBuf getCACertificateByteStreamForFirefox(Request request, Response response) throws IOException {
+        EblockerCa ca = sslService.getCa();
+        if (ca == null) {
+            throw new NotFoundException();
+        }
         response.setContentType("application/octet-stream");
         response.addHeader("Content-disposition", "filename=" + sslService.generateFileNameForCertificate());
         log.debug("Sending back root ca certificate...");
-        return getCertStreamForFirefox(sslService.getCa().getCertificate(), getSession(request));
+        return getCertStreamForFirefox(ca.getCertificate(), getSession(request));
     }
 
     @Override
     public ByteBuf getRenewalCertificateByteStreamForFirefox(Request request, Response response) throws IOException {
+        EblockerCa renewalCa = sslService.getRenewalCa();
+        if (renewalCa == null) {
+            throw new NotFoundException();
+        }
         response.setContentType("application/octet-stream");
         log.debug("Sending back renewal certificate...");
-        return getCertStreamForFirefox(sslService.getRenewalCa().getCertificate(), getSession(request));
+        return getCertStreamForFirefox(renewalCa.getCertificate(), getSession(request));
     }
 
     private ByteBuf getCertStreamForFirefox(X509Certificate cert, Session session) throws IOException {
-        if (sslService.getCa() != null) {
+        if (cert != null) {
             Device device = deviceService.getDeviceById(session.getDeviceId());
 
             ByteBuf buffer = ByteBufAllocator.DEFAULT.buffer(10000);

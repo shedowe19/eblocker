@@ -158,6 +158,7 @@ public class SquidConfigController {
             "application/x-ms-shortcut", "application/vnd.microsoft.portable-executable");
     private boolean enableJavascriptFiltering = false;
     private boolean enableDownloadProtectionMimeTypes = false;
+    private volatile boolean squidConfigReady = false;
 
 
     @Inject
@@ -259,8 +260,15 @@ public class SquidConfigController {
         initXForwardDomainsAcl(dnsLocalNames, xForwardDomainsAclFilePath);
         initXForwardIpsAcl(xForwardIps, xForwardIpsAclFilePath);
 
-        // register callback to trigger reload on name server changes
-        networkServices.addListener(l -> reloadingService.tellSquidToReloadConfig());
+        // register callback to trigger reload on name server changes. Do not reload
+        // before the first squid config has been written (for example during the
+        // first boot after a factory reset, network events may arrive before the
+        // HTTPS/SSL subsystem initialized and wrote squid-eblocker.conf).
+        networkServices.addListener(l -> {
+            if (squidConfigReady) {
+                reloadingService.tellSquidToReloadConfig();
+            }
+        });
 
         // register callback to trigger on device changes
         deviceService.addListener(new DeviceChangeListener() {
@@ -312,7 +320,10 @@ public class SquidConfigController {
 
     @SubSystemInit
     public void init() {
-        // this requires the SslService to be initialized:
+        // this requires the SslService to have been initialized:
+        if (!squidConfigReady) {
+            updateSquidConfig();
+        }
         prefixMonitor.addPrefixChangeListener(this::updateSquidConfig);
     }
 
@@ -465,6 +476,7 @@ public class SquidConfigController {
             return false;
         }
 
+        squidConfigReady = true;
         return true;
     }
 

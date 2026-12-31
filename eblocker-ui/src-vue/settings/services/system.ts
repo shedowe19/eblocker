@@ -27,6 +27,7 @@ const TASKS_STATS_PATH = '/api/adminconsole/tasks/stats';
 const REPORT_PATH = '/api/adminconsole/diagnostics/report';
 const REPORT_DOWNLOAD_PATH = '/api/adminconsole/diagnostics/download';
 const FACTORY_RESET_PATH = '/api/adminconsole/factoryreset';
+const FACTORY_RESET_VERIFY_PATH = FACTORY_RESET_PATH + '/verify';
 const BACKUP_PATH = '/api/configbackup/';
 const RESTORE_PATH = '/api/adminconsole/restore/';
 const TIMEZONE_PATH = '/api/adminconsole/timezone/';
@@ -121,6 +122,18 @@ export class DiagnosticsService {
     }
 }
 
+export interface FactoryResetVerification {
+    token: string;
+    expiresAt?: number;
+}
+
+function factoryResetError(error: unknown, fallback: string): string {
+    if (error instanceof ApiError && typeof error.data === 'string' && error.data.trim().length > 0) {
+        return error.data.trim().toUpperCase();
+    }
+    return fallback;
+}
+
 export class FactoryResetService {
     constructor(
         private readonly api: AdminApiClient,
@@ -128,11 +141,23 @@ export class FactoryResetService {
         private readonly logger: Logger
     ) {}
 
-    factoryReset(): Promise<ApiResponse<unknown>> {
-        return this.api.get(FACTORY_RESET_PATH).catch((error) => {
+    verifyBackup(fileReference: string, password: string): Promise<FactoryResetVerification> {
+        return this.api.post(FACTORY_RESET_VERIFY_PATH, {
+            fileReference,
+            password,
+            includeKeys: true,
+            allowUnsigned: false
+        }, { timeoutMs: BACKUP_TIMEOUT }).then((response) => response.data as FactoryResetVerification).catch((error) => {
+            this.logger.error('Factory reset backup verification failed', error);
+            throw factoryResetError(error, 'ADMINCONSOLE.FACTORY_RESET.ERROR.VERIFICATION_FAILURE');
+        });
+    }
+
+    factoryReset(token: string): Promise<ApiResponse<unknown>> {
+        return this.api.post(FACTORY_RESET_PATH, { token }).catch((error) => {
             this.logger.error('Factory reset failed', error);
             this.notifications.error('ADMINCONSOLE.SERVICE.FACTORY_RESET.ERROR', error);
-            throw error;
+            throw factoryResetError(error, 'ADMINCONSOLE.FACTORY_RESET.ERROR.RESET_FAILURE');
         });
     }
 }
@@ -199,6 +224,13 @@ export interface RestoreBackupCredentials {
     password?: string;
     includeKeys?: boolean;
     allowUnsigned?: boolean;
+}
+
+export interface RestoreBackupStatus {
+    backupAvailable?: boolean;
+    importCompleted?: boolean;
+    warnings?: Array<Record<string, any>>;
+    [key: string]: unknown;
 }
 
 export class ConfigBackupService {
@@ -326,6 +358,15 @@ export class RestoreFromBackupService {
             this.logger.error('Could not find out whether backup is available', error);
             throw error;
         });
+    }
+
+    status(): Promise<RestoreBackupStatus> {
+        return this.api.get<RestoreBackupStatus>(RESTORE_PATH + 'status')
+            .then((response) => (response.data && typeof response.data === 'object' ? response.data : {}))
+            .catch((error) => {
+                this.logger.error('Could not load restore status', error);
+                throw error;
+            });
     }
 
     cancelImport(): Promise<ApiResponse<unknown>> {

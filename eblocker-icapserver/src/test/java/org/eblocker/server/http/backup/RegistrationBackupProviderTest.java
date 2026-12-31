@@ -78,4 +78,45 @@ class RegistrationBackupProviderTest extends BackupProviderTestBase {
     public void testExportVerifyImport() throws IOException {
         exportVerifyImport(provider);
     }
+
+    @Test
+    void localLicenseExportReportsLocalEntitlementWithoutRegistration() throws Exception {
+        DeviceRegistrationExport export = new DeviceRegistrationExport();
+        export.setLocalLicense(true);
+        export.setRegistrationState(org.eblocker.server.common.registration.RegistrationState.OK_UNREGISTERED);
+        export.setRegistrationBackedUp(false);
+        Mockito.when(deviceRegistrationProperties.exportRegistration()).thenReturn(export);
+
+        exportBackup(provider);
+
+        assertEquals(List.of(new BackupWarning(BackupWarning.Id.LICENSE_LOCAL_ONLY_NOT_BACKED_UP)),
+                provider.getWarnings());
+    }
+
+    @Test
+    void unregisteredCloudExportReportsMissingRegistration() throws Exception {
+        DeviceRegistrationExport export = new DeviceRegistrationExport();
+        export.setLocalLicense(false);
+        export.setRegistrationState(org.eblocker.server.common.registration.RegistrationState.NEW);
+        export.setRegistrationBackedUp(false);
+        Mockito.when(deviceRegistrationProperties.exportRegistration()).thenReturn(export);
+
+        exportBackup(provider);
+
+        assertEquals(List.of(new BackupWarning(BackupWarning.Id.REGISTRATION_NOT_BACKED_UP)),
+                provider.getWarnings());
+    }
+
+    @Test
+    void backedUpRegistrationProducesNoLicenseWarning() throws Exception {
+        DeviceRegistrationExport export = new DeviceRegistrationExport();
+        export.setLocalLicense(false);
+        export.setRegistrationState(org.eblocker.server.common.registration.RegistrationState.OK);
+        export.setRegistrationBackedUp(true);
+        Mockito.when(deviceRegistrationProperties.exportRegistration()).thenReturn(export);
+
+        exportBackup(provider);
+
+        assertTrue(provider.getWarnings().isEmpty());
+    }
 }

@@ -19,6 +19,7 @@ package org.eblocker.server.http.backup;
 import com.google.inject.Inject;
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.network.NetworkServices;
+import org.eblocker.server.common.network.NetworkStateMachine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,14 +31,16 @@ import java.util.jar.JarOutputStream;
  * Backs up network settings.
  */
 public class NetworkBackupProvider extends BackupProvider {
-    private static final Logger LOG = LoggerFactory.getLogger(BlockersBackupProvider.class);
+    private static final Logger LOG = LoggerFactory.getLogger(NetworkBackupProvider.class);
     public static final String NETWORK_ENTRY = "eblocker-config/network.json";
 
     private final NetworkServices networkServices;
+    private final NetworkStateMachine networkStateMachine;
 
     @Inject
-    public NetworkBackupProvider(NetworkServices networkServices) {
+    public NetworkBackupProvider(NetworkServices networkServices, NetworkStateMachine networkStateMachine) {
         this.networkServices = networkServices;
+        this.networkStateMachine = networkStateMachine;
     }
 
     @Override
@@ -73,6 +76,7 @@ public class NetworkBackupProvider extends BackupProvider {
     }
 
     private void restoreBackup(NetworkConfiguration backup) {
-        LOG.info("Network settings are ignored during normal imports. They are only read by the RestoreBackupReader");
+        LOG.info("Restoring network configuration from backup");
+        networkStateMachine.updateConfiguration(backup);
     }
 }

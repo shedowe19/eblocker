@@ -40,6 +40,7 @@ import org.eblocker.server.common.ssl.SslTestUtils;
 import org.eblocker.server.common.transaction.TransactionIdentifier;
 import org.eblocker.server.http.controller.impl.SSLControllerImpl.SslState;
 import org.eblocker.server.http.model.SslWhitelistEntryDto;
+import org.eblocker.server.http.web.exception.NotFoundException;
 import org.eblocker.server.http.service.AutoTrustAppService;
 import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.service.FailedConnectionSuggestionService;
@@ -397,6 +398,26 @@ public class SSLControllerImplTest {
         Assertions.assertTrue(result.getNotAfter().after(new Date()));
         Assertions.assertTrue(result.getNotBefore().before(new Date()));
         // Fingerprint not tested
+    }
+
+    @Test
+    public void testFirefoxCertificateDownloadWithoutCaReturnsNotFoundInsteadOfServerError() throws IOException {
+        when(sslService.getCa()).thenReturn(null);
+        Request request = Mockito.mock(Request.class);
+        Response response = Mockito.mock(Response.class);
+
+        Assertions.assertThrows(NotFoundException.class,
+                () -> controller.getCACertificateByteStreamForFirefox(request, response));
+    }
+
+    @Test
+    public void testFirefoxRenewalCertificateDownloadWithoutRenewalCaReturnsNotFoundInsteadOfServerError() throws IOException {
+        when(sslService.getRenewalCa()).thenReturn(null);
+        Request request = Mockito.mock(Request.class);
+        Response response = Mockito.mock(Response.class);
+
+        Assertions.assertThrows(NotFoundException.class,
+                () -> controller.getRenewalCertificateByteStreamForFirefox(request, response));
     }
 
     @Test

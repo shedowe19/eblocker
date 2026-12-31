@@ -49,6 +49,69 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     rule/context regression coverage and certificate/blocklist expiry checks
     were reviewed.
 
+- **System reset, backup/restore and network restore fixes (4.6.10 backlog 4a):**
+  - **Factory reset gating:** `POST /api/adminconsole/factoryreset/verify`
+    verifies the externally stored export (mandatory password, full v7 keys
+    and certificate decryption, exact 11-module completeness, archive digest
+    matching the last complete export and unchanged live-configuration
+    fingerprint) and issues a short-lived one-time proof token;
+    `POST /api/adminconsole/factoryreset` requires that token and re-checks
+    the configuration fingerprint. Missing/stale/mismatched/incomplete
+    exports, changed configuration and missing tokens are rejected with
+    HTTP 400 error keys. The reset UI now requires selecting the current
+    `.eblcfg` and entering its password before reset; removing/aborting it
+    clears the proof. License-server links/hints were removed from the reset
+    page and help; local-license mode shows local-only help without a
+    license-server release hint.
+  - **Backup completeness and license reporting:** `NetworkBackupProvider`
+    now restores the general network configuration on normal imports via
+    `NetworkStateMachine.updateConfiguration`; `NetworkConfiguration` carries
+    `routerAdvertisementsEnabled` (persisted/restored in normal and USB
+    start-restore paths, legacy backups without the field keep the setting).
+    Registration/local-license exports now report the actual state
+    (`OK_UNREGISTERED` in local mode, no credentials) plus
+    `localLicense`/`registrationBackedUp` flags, and export warnings
+    distinguish local entitlement from actually backed-up cloud registration.
+  - **Post-import session and USB completion:** `ConfigBackupImportResult`
+    reports `sessionInvalidated`; the import dialog and USB restore view
+    preserve completion across the mandatory re-login (workflow state +
+    non-secret session marker) and return to the reboot/completion step
+    instead of asking for the password twice. `GET
+    /api/adminconsole/restore/status` exposes `importCompleted`/warnings;
+    the restore view offers Cancel on completion and TLS/Firefox certificate
+    downloads return 404 instead of 500 when CA/renewal CA is absent. The
+    transient certificate-fetch 500 after CA-import remains related to the
+    known F2 SSL-context rebind follow-up and is documented.
+  - **Squid first-boot guard:** `SquidConfigController` no longer schedules
+    a Squid reload from network events before the first prepared
+    `squid-eblocker.conf` was written and writes it during `init()` if
+    needed, avoiding the transient `squid_reconfigure` missing-config
+    message on first boot after factory reset.
+  - **Tests:** added/updated backend and Vitest regression tests for reset
+    proof gating, network/IPv6 restore, license export warnings, session
+    invalidation, USB restore completion, certificate null guards and Squid
+    reload gating.
+
+- **Hotfix — HaGeZi list downloads:** switched the two pattern-list URLs
+  (`hagezi-pro`, `hagezi-tif-mini`) in
+  `subprojects/eblocker-lists/src/main/resources/lists.properties` and the
+  five HaGeZi parental-control URLs in
+  `subprojects/eblocker-lists/src/main/resources/parentalcontrol-filter-config.json`
+  from `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/...`
+  (upstream repository unavailable, HTTP 404) to the official HaGeZi mirror
+  `https://hagezi-mirror.dnsbunker.org/...` using the same paths. Updated the
+  `PublicListConfigurationTest` URL assertions accordingly.
+
+- **Lists release retention:** `.github/workflows/lists-release.yml` now
+  deletes older `lists-*` releases and tags after publishing a new daily lists
+  release (keeping only the new release), and `.github/workflows/release.yml`
+  deletes all remaining `lists-*` releases and tags after publishing/updating
+  a product release, which already includes a fresh `eblocker-lists` package.
+  Non-`lists-*` (`v*`) releases are never touched. Added workflow assertions
+  in `tests/ci/test-release-assets.sh`, documented the retention in
+  `docs/GITHUB_ACTIONS.md` and `docs/APT_SERVER.md`, and removed the 12 older
+  `lists-*` releases in a one-time cleanup.
+
 ## [4.6.12] - 2026-12-31
 
 - **Hotfix — HaGeZi list downloads (PR #66, commit `683a3c65`, merge

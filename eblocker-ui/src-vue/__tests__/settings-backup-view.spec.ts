@@ -199,6 +199,65 @@ describe('RestoreFromBackupView', () => {
         wrapper.unmount();
     });
 
+    it('shows completion directly after re-login when the backend reports a completed import', async () => {
+        const status = vi.fn(async () => ({
+            backupAvailable: true,
+            importCompleted: true,
+            warnings: [{ id: 'ITEM_NOT_IMPORTED', itemId: 'VPN_PROFILE', itemName: 'A' }]
+        }));
+        const mountedPartition = vi.fn(async () => null);
+        const { ctx, wrapper } = mountView({
+            restoreFromBackup: {
+                status,
+                verifyConfig: vi.fn(),
+                importConfig: vi.fn(),
+                cancelImport: vi.fn(async () => ({ data: {} }))
+            },
+            configBackup: { mountedPartition, partitionStatus: vi.fn(async () => ({ attached: false })) }
+        });
+        await settle(20);
+        expect(status).toHaveBeenCalledTimes(1);
+        expect(wrapper.find('input[type="password"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('The settings have been restored');
+        expect(wrapper.text()).toContain('The VPN profile');
+        expect(ctx.restoreFromBackup.verifyConfig).not.toHaveBeenCalled();
+        expect(mountedPartition).toHaveBeenCalledTimes(1);
+        await findButton(wrapper, 'Cancel').trigger('click');
+        await settle(10);
+        expect(ctx.restoreFromBackup.cancelImport).toHaveBeenCalledTimes(1);
+        expect(ctx.router.goToState).toHaveBeenCalledWith('home');
+        wrapper.unmount();
+    });
+
+    it('redirects to login with preserved workflow after an import invalidates the session', async () => {
+        const importConfig = vi.fn(async () => ({ warnings: [], sessionInvalidated: true }));
+        const mountedPartition = vi.fn(async () => null);
+        const { ctx, wrapper } = mountView({
+            restoreFromBackup: {
+                verifyConfig: vi.fn(async () => ({ warnings: [] })),
+                importConfig,
+                cancelImport: vi.fn(async () => ({ data: {} }))
+            },
+            router: {
+                goToState: vi.fn(),
+                setWorkflowState: vi.fn(),
+                isWorkflowStatePersistent: vi.fn()
+            },
+            configBackup: { mountedPartition, partitionStatus: vi.fn(async () => ({ attached: false })) }
+        });
+        await wrapper.get('input[type="password"]').setValue('pw');
+        await findButton(wrapper, 'Verify').trigger('click');
+        await settle(10);
+        await findButton(wrapper, 'Import').trigger('click');
+        await settle(10);
+        expect(importConfig).toHaveBeenCalledTimes(1);
+        expect(ctx.router.isWorkflowStatePersistent).toHaveBeenCalledWith(true);
+        expect(ctx.router.setWorkflowState).toHaveBeenCalledWith('restoreFromBackup', { pendingBackupImport: true });
+        expect(ctx.router.goToState).toHaveBeenCalledWith('logout');
+        expect(mountedPartition).not.toHaveBeenCalled();
+        wrapper.unmount();
+    });
+
     it('shows invalid_password, integrity_failed and corrupted errors', async () => {
         const verifyConfig = vi.fn()
             .mockRejectedValueOnce('ADMINCONSOLE.CONFIG_BACKUP.ERROR.INVALID_PASSWORD')

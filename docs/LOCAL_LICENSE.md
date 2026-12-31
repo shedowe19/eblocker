@@ -97,7 +97,17 @@ cloud availability probes available unchanged.
   API field). `RegistrationService`/`SetupService` map it for the Vue apps.
 - **LicensePage** shows the local `FAMLFT` product, features and local status
   (`Local license active` / `Lokale Lizenz aktiv`). It hides the activation,
-  setup-wizard, reset and cloud-upsell actions in local mode.
+  setup-wizard, reset and cloud-upsell actions in local mode. Its context help
+  switches to local-license help without any license-server release/transfer
+  hint in local mode; the reset page help likewise has no license-server link.
+- **Backup/export in local mode** records the actual local registration state
+  (`OK_UNREGISTERED`, `localLicense=true`, `registrationBackedUp=false`, no
+  device/license credentials) and warns in the export dialogs that only the
+  local entitlement is active on the device and that no registration
+  credentials are transferred by the backup. `DeviceRegistrationExport.importRegistration`
+  ignores this non-OK state, so importing a local-license backup neither
+  creates cloud credentials nor transfers a license; local mode provisions
+  its local license on the next start.
 - **Setup LicenseStatus** shows `Local license` / `Lokale Lizenz` for a local
   `OK_UNREGISTERED` license instead of `Offline activation` /
   `Offline-Aktivierung`.

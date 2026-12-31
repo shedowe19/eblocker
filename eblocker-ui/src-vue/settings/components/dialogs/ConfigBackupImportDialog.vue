@@ -13,12 +13,14 @@ import {
 import DialogFrame from './DialogFrame.vue';
 import SafeRichText from '../SafeRichText.vue';
 import { useDialog } from './useDialog';
+import { saveBackupCompletion } from '../../services/backupCompletion';
 
 const props = defineProps<{ entry: DialogEntry }>();
 const { ctx, i18n, resolve, cancel } = useDialog();
 
-const currentStep = ref(0);
-const fileName = ref('');
+const initial = props.entry.props || {};
+const currentStep = ref(initial.initialStep === 3 ? 3 : 0);
+const fileName = ref(typeof initial.fileName === 'string' ? initial.fileName : '');
 const fileReference = ref('');
 const passwordRequired = ref(false);
 const signed = ref<boolean | null>(null);
@@ -28,7 +30,7 @@ const password = ref('');
 const uploading = ref(false);
 const verifying = ref(false);
 const importing = ref(false);
-const warnings = ref<Array<Record<string, any>>>([]);
+const warnings = ref<Array<Record<string, any>>>(Array.isArray(initial.warnings) ? initial.warnings : []);
 const error = ref('');
 
 const isUnsignedBackup = computed(() => signed.value === false);
@@ -135,6 +137,21 @@ async function importBackup(): Promise<void> {
         const result = await ctx.configBackup.importConfig(buildRequest());
         warnings.value = Array.isArray(result.warnings) ? result.warnings : [];
         currentStep.value = 3;
+        if (result && result.sessionInvalidated === true) {
+            const current = (ctx.router as any).current;
+            const returnState = current && current.value && typeof current.value.name === 'string' && current.value.name.length > 0
+                ? current.value.name
+                : 'backup';
+            saveBackupCompletion({ kind: 'dialog', warnings: warnings.value, fileName: fileName.value });
+            if (typeof ctx.router.isWorkflowStatePersistent === 'function') {
+                ctx.router.isWorkflowStatePersistent(true);
+            }
+            if (typeof ctx.router.setWorkflowState === 'function') {
+                ctx.router.setWorkflowState(returnState, { pendingBackupImport: true });
+            }
+            resolve(props.entry, true);
+            ctx.router.goToState('logout');
+        }
     } catch (response: any) {
         applyError(response, 'ADMINCONSOLE.CONFIG_BACKUP.ERROR.IMPORT_FAILURE');
     } finally {
@@ -206,6 +223,14 @@ async function reboot(): Promise<void> {
                 <template v-else>
                     <p>{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.EXPLAIN.IMPORTED') }}</p>
                     <p>{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.EXPLAIN.REBOOT') }}</p>
+                    <div v-if="warnings.length > 0">
+                        <p>{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.EXPLAIN.WARNINGS') }}</p>
+                        <ul>
+                            <li v-for="(warning, index) in warnings" :key="index">
+                                {{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.WARNING.' + warning.id, { itemId: warning.itemId, itemName: warning.itemName }) }}
+                            </li>
+                        </ul>
+                    </div>
                 </template>
                 <p v-if="error" class="settings-field-error" role="alert">{{ error }}</p>
             </div>

@@ -211,7 +211,7 @@ onMounted(() => {
 
 <template>
     <div class="settings-child-view settings-license-view">
-        <HelpIcon template="app/components/home/license/help-license.template.html" />
+        <HelpIcon :template="isLocalMode ? 'app/components/home/license/help-license-local.template.html' : 'app/components/home/license/help-license.template.html'" />
         <div class="config-frame">
             <div class="settings-definition-grid">
                 <div class="settings-label-value">
