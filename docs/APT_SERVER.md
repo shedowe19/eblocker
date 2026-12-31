@@ -1163,6 +1163,16 @@ only `eblocker-lists` (`all`) replaces only `eblocker-lists` and leaves both
 `eblocker-coredns` architectures, `eblocker-squid`, `eblocker-squid-common` and
 other local packages untouched.
 
+**Lists release retention:** only the newest daily lists release is kept.
+`lists-release.yml` deletes all older `lists-*` releases and their tags after
+publishing its new release, and `release.yml` deletes all remaining `lists-*`
+releases and tags after publishing/updating a product release (which already
+contains a fresh `eblocker-lists` package). Non-`lists-*` (`v*`) releases are
+never deleted. The sync's default `latest` lookup and `last-sync.json` state
+therefore resolve to the current product release or the newest lists release;
+a kept lists-only release still merges only `eblocker-lists` while preserving
+all other packages.
+
 **Replacing the local list-refresh cron:** once the GitHub Actions
 list-release workflow and this sync are active, the local daily refresh job
 `/etc/cron.d/eblocker-lists-refresh` (which runs

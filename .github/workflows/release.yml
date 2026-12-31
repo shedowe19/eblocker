@@ -19,7 +19,11 @@ name: Release packages
 # native-amd64 and native-arm64. The publish job downloads all artifacts,
 # strictly verifies the complete 41-package set (7 all, 17 amd64, 17 arm64),
 # writes SHA256SUMS, and only creates/updates a GitHub release when a target
-# tag is set. Build output remains visible in the Actions job logs.
+# tag is set. After publishing/updating the product release, the publish job
+# deletes all remaining daily lists-* releases and their tags because the
+# product release already carries a fresh eblocker-lists package; non-lists-*
+# releases (v*) are untouched. Build output remains visible in the Actions job
+# logs.
 #
 # Triggers:
 #   * push of a version tag v* (e.g. v4.6.12): builds and creates/updates the
@@ -489,6 +493,33 @@ jobs:
               --latest \
               --generate-notes
           fi
+
+      - name: Delete remaining lists releases
+        if: steps.tags.outputs.target_tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_TAG: ${{ steps.tags.outputs.target_tag }}
+        run: |
+          set -euo pipefail
+          # This product release includes a fresh eblocker-lists package, so
+          # remove all daily lists-* releases and their tags. Never delete the
+          # target release or any non-lists-* (v*) release.
+          echo "product release ${TARGET_TAG} includes fresh eblocker-lists; pruning remaining lists-* releases"
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' > /tmp/releases.txt
+          while IFS= read -r tag; do
+            [[ -n "${tag}" ]] || continue
+            case "${tag}" in
+              lists-*) ;;
+              *) continue ;;
+            esac
+            if [[ "${tag}" == "${TARGET_TAG}" ]]; then
+              continue
+            fi
+            echo "deleting lists release ${tag} (with tag)"
+            gh release delete "${tag}" --yes --cleanup-tag
+          done < /tmp/releases.txt
 
       - name: Write release summary
         if: always()

@@ -166,4 +166,25 @@ fi
 assert_contains "$LOG" "eblocker-coredns version 0.9-11 does not match Debian changelog"
 pass "stale eblocker-coredns 0.9-11 package is rejected"
 
+# --- Release workflows prune old lists-* releases and tags ----------------
+LISTS_RELEASE_WORKFLOW="$REPO_ROOT/.github/workflows/lists-release.yml"
+PRODUCT_RELEASE_WORKFLOW="$REPO_ROOT/.github/workflows/release.yml"
+for workflow in "$LISTS_RELEASE_WORKFLOW" "$PRODUCT_RELEASE_WORKFLOW"; do
+    [[ -f "$workflow" ]] || fail "missing workflow: $workflow"
+    assert_contains "$workflow" 'contents: write'
+    assert_contains "$workflow" 'GH_TOKEN: ${{ github.token }}'
+    assert_contains "$workflow" 'gh release list --limit 1000 --json tagName'
+    assert_contains "$workflow" 'case "${tag}" in'
+    assert_contains "$workflow" 'lists-*) ;;'
+    assert_contains "$workflow" '*) continue ;;'
+    assert_contains "$workflow" 'gh release delete "${tag}" --yes --cleanup-tag'
+done
+assert_contains "$LISTS_RELEASE_WORKFLOW" 'CURRENT_TAG: ${{ steps.publish.outputs.tag }}'
+assert_contains "$LISTS_RELEASE_WORKFLOW" 'if [[ "${tag}" == "${CURRENT_TAG}" ]]; then'
+assert_contains "$LISTS_RELEASE_WORKFLOW" 'keeping current lists release ${CURRENT_TAG}'
+assert_contains "$PRODUCT_RELEASE_WORKFLOW" 'TARGET_TAG: ${{ steps.tags.outputs.target_tag }}'
+assert_contains "$PRODUCT_RELEASE_WORKFLOW" "if: steps.tags.outputs.target_tag != ''"
+assert_contains "$PRODUCT_RELEASE_WORKFLOW" 'if [[ "${tag}" == "${TARGET_TAG}" ]]; then'
+pass "both release workflows prune old lists-* releases and tags without touching target or v* releases"
+
 printf 'All %d release-assets tests passed.\n' "$PASS_COUNT"

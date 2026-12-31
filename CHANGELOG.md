@@ -21,6 +21,16 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `https://hagezi-mirror.dnsbunker.org/...` using the same paths. Updated the
   `PublicListConfigurationTest` URL assertions accordingly.
 
+- **Lists release retention:** `.github/workflows/lists-release.yml` now
+  deletes older `lists-*` releases and tags after publishing a new daily lists
+  release (keeping only the new release), and `.github/workflows/release.yml`
+  deletes all remaining `lists-*` releases and tags after publishing/updating
+  a product release, which already includes a fresh `eblocker-lists` package.
+  Non-`lists-*` (`v*`) releases are never touched. Added workflow assertions
+  in `tests/ci/test-release-assets.sh`, documented the retention in
+  `docs/GITHUB_ACTIONS.md` and `docs/APT_SERVER.md`, and removed the 12 older
+  `lists-*` releases in a one-time cleanup.
+
 ## [4.6.12] - 2026-12-31
 
 - **Developer Mode boot-time guard (PR #62, merge `750bec2c`; feature commit
