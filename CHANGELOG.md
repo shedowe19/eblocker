@@ -11,6 +11,38 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics: redaction/anonymization engine for Short report and Support (issues #102/#103, P2 backend):**
+  `SHORT` and `SUPPORT` now emit real redacted/pseudonymized reports instead
+  of fail-closed `pending_redaction` withholding. Adds a server-side
+  redaction engine with structured JSON/TSV field sanitizers (unknown fields
+  dropped and counted) and ordered free-text passes for URLs, IPv6 (compressed,
+  expanded, mixed-case, bracketed, zone, IPv4-mapped, NAT64, CIDR), IPv4,
+  MAC/BSSID, e-mail, SSIDs, hostnames/FQDNs, usernames and registration/device
+  identifiers. One in-memory registry per report gives deterministic,
+  first-appearance-consistent tokens (`device-1`, `host-1`, `user-1`, ...;
+  IPv4/IPv6 subnet grouping per Q4 as `net-N-host-M`, network/CIDR addresses
+  as `net-N/prefix`; admin client/gateway/DNS roles as `client-1`/`gw-1`/
+  `dns-1`; literals such as `127.0.0.1`, `255.255.255.0`, `::`, `::1` kept).
+  `SHORT` emits real summaries for status, DNS, tasks, devices, firewall,
+  events, custom lists and logs; `SUPPORT` includes all known redacted
+  sections (status, devices, DNS, firewall, DHCP leases, device properties,
+  registration, tasks, events, custom lists, logs) while withholding sysstat,
+  non-text apt archives, key material and unknown entries. Support logs are
+  curated to at most 500 lines per file (Q3: tail, plus WARN/ERROR lines for
+  system log/journal up to the same cap; secret-touched lines dropped and
+  counted) with curation metadata (`originalLines`, `includedLines`,
+  `lineLimit`, `curation`) in manifest sections. Post-redaction verification
+  re-runs SecretGuard and scans for residual PII patterns and known collected
+  values; failing sections are withheld as `verification_failed` fail-closed
+  without content/counters, and generated README/manifest/snippets are
+  verified too. Manifest schema version bumps to 2, adds the `net` and
+  `fields_dropped` counters and all class counters (zeros included);
+  README/pseudonym/verification/curation docs updated; DE/EN locale keys
+  added for new redaction classes, `WITHHELD_REASON.VERIFICATION_FAILED` and
+  new server warnings (SUPPORT copy updated; two new warning sentences render
+  verbatim until a UI touch-up). SecretGuard additionally covers
+  device/license credentials and Basic auth. P3 detail polish/cleanup and P4
+  (#103 scanner/CI harness) remain follow-ups.
 - **Backup restore: system users with custom profiles (issue #129):** importing a
   v7 backup no longer fails with HTTP 500 `adminconsole.config_backup.error.import_failure`
   when a system/built-in user (e.g. `Parent/Eltern`) is assigned to a custom

@@ -226,9 +226,9 @@ describe('Diagnostics report privacy flow', () => {
         expect(cards[0].text()).toContain('Only aggregate summaries: counts for devices, firewall rules, custom-list findings, events and logs');
         expect(cards[0].text()).not.toMatch(/Version, uptime|DNS.*tasks/i);
         expect(cards[1].text()).toContain('Support');
-        expect(cards[1].text()).toContain('README, manifest and the non-personal files network-packet-info.log and netty-pool.txt');
-        expect(cards[1].text()).toContain('Until automatic redaction is available (P2), all other sections are withheld fail-closed');
-        expect(cards[1].text()).not.toMatch(/replacement names|curated log excerpts/i);
+        expect(cards[1].text()).toContain('README, manifest, the non-personal files network-packet-info.log and netty-pool.txt');
+        expect(cards[1].text()).toContain('Consistent replacement tokens (device-1, host-1, net-1-host-1, ...) and curated log excerpts of at most 500 lines per file');
+        expect(cards[1].text()).toContain('sections that fail verification are withheld fail-closed');
         expect(cards[2].text()).toContain('Local detail analysis');
         expect(cards[2].text()).toContain('All raw data collected by the diagnostics script');
 

@@ -52,18 +52,18 @@ class SectionPlannerTest {
         for (String summaryEntry : new String[]{"devices.json", "iptables.txt", "ip6tables.txt", "events.log",
                 "eblocker-system.log", "filter-service-warnings.log", "dns-service-errors.log",
                 "known-filter-failures.log", "known-application-failures.log", "filter-runtime-status.txt",
-                "custom-list-diagnostics.tsv"}) {
+                "custom-list-diagnostics.tsv", "eblocker-status.log", "dns-settings.json", "dns-state.json",
+                "tasks-stats.json", "tasks-log.json"}) {
             assertEquals(SectionPlanner.Action.SUMMARY,
                     SectionPlanner.plan(DiagnosticsProfile.SHORT, summaryEntry, false).getAction(), summaryEntry);
         }
 
-        for (String withheldEntry : new String[]{"eblocker-status.log", "dns-settings.json", "dns-state.json",
-                "tasks-stats.json", "tasks-log.json", "journal_catalog.log", "last.txt", "openvpn.log",
+        for (String withheldEntry : new String[]{"journal_catalog.log", "last.txt", "openvpn.log",
                 "certificate-validator.log", "install-eblocker-updates.log", "recover-eblocker-updates.log",
                 "dhcpd.leases", "apt/history.log"}) {
             SectionPlanner.Decision decision = SectionPlanner.plan(DiagnosticsProfile.SHORT, withheldEntry, false);
             assertEquals(SectionPlanner.Action.WITHHOLD, decision.getAction(), withheldEntry);
-            assertEquals(SectionPlanner.REASON_PENDING_REDACTION, decision.getWithheldReason(), withheldEntry);
+            assertEquals(SectionPlanner.REASON_WITHHELD, decision.getWithheldReason(), withheldEntry);
             assertFalse(decision.isUnclassified(), withheldEntry);
         }
 
@@ -73,23 +73,37 @@ class SectionPlannerTest {
     }
 
     @Test
-    void supportProfileIncludesOnlyNoPiiAndWithholdsPendingRedaction() {
+    void supportProfileRedactsAllKnownEntriesAndWithholdsSysstat() {
         assertDecision(SectionPlanner.plan(DiagnosticsProfile.SUPPORT, "network-packet-info.log", false),
                 "network.packet_info", SectionPlanner.Action.INCLUDE, false, null);
         assertDecision(SectionPlanner.plan(DiagnosticsProfile.SUPPORT, "netty-pool.txt", false),
                 "netty_pool", SectionPlanner.Action.INCLUDE, false, null);
 
-        for (String withheldEntry : new String[]{"eblocker-status.log", "devices.json", "iptables.txt",
+        for (String redactedEntry : new String[]{"eblocker-status.log", "devices.json", "iptables.txt",
                 "eblocker-system.log", "events.log", "custom-list-diagnostics.tsv", "journal_catalog.log",
-                "apt/history.log"}) {
-            SectionPlanner.Decision decision = SectionPlanner.plan(DiagnosticsProfile.SUPPORT, withheldEntry, false);
-            assertEquals(SectionPlanner.Action.WITHHOLD, decision.getAction(), withheldEntry);
-            assertEquals(SectionPlanner.REASON_PENDING_REDACTION, decision.getWithheldReason(), withheldEntry);
+                "apt/history.log", "dns-settings.json", "dns-state.json", "tasks-stats.json", "tasks-log.json",
+                "dhcpd.leases", "last.txt", "openvpn.log", "certificate-validator.log"}) {
+            SectionPlanner.Decision decision = SectionPlanner.plan(DiagnosticsProfile.SUPPORT, redactedEntry, false);
+            assertEquals(SectionPlanner.Action.REDACT, decision.getAction(), redactedEntry);
+            assertNull(decision.getWithheldReason(), redactedEntry);
         }
 
         SectionPlanner.Decision sysstat = SectionPlanner.plan(DiagnosticsProfile.SUPPORT, "sysstat/sa01", false);
         assertEquals(SectionPlanner.Action.WITHHOLD, sysstat.getAction());
         assertEquals(SectionPlanner.REASON_WITHHELD, sysstat.getWithheldReason());
+    }
+
+    @Test
+    void curatedLogRegistryCoversLogEntriesAndAptSubtree() {
+        assertTrue(SectionPlanner.isCuratedLog("journal_catalog.log"));
+        assertTrue(SectionPlanner.isCuratedLog("eblocker-system.log"));
+        assertTrue(SectionPlanner.isCuratedLog("apt/history.log"));
+        assertTrue(SectionPlanner.isCuratedLog("last.txt"));
+        assertTrue(SectionPlanner.isSeverityCuratedLog("journal_catalog.log"));
+        assertTrue(SectionPlanner.isSeverityCuratedLog("eblocker-system.log"));
+        assertFalse(SectionPlanner.isSeverityCuratedLog("apt/history.log"));
+        assertFalse(SectionPlanner.isCuratedLog("eblocker-status.log"));
+        assertFalse(SectionPlanner.isCuratedLog("devices.json"));
     }
 
     @Test

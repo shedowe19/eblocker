@@ -821,13 +821,18 @@ and API. Reports are generated locally on admin request into a
 profile-selected archive (`SHORT` default, `SUPPORT`, `DETAIL`), previewed
 server-side before an explicit one-time download, and never uploaded from
 this repository. `SHORT` contains only safe aggregate summaries and the
-no-PII entries (sections pending the redaction engine are withheld
-fail-closed); `SUPPORT` currently withholds pending-redaction sections as
-well; `DETAIL` contains raw device/network inventory, firewall rules, logs,
-event history, registration status, Tor/anonymization settings and
+no-PII entries; `SUPPORT` contains redacted structured sections, consistent
+pseudonym tokens (IPv4/IPv6 subnet-grouped as `net-N-host-M`, roles
+`client-1`/`gw-1`/`dns-1`), curated redacted log excerpts (at most 500 lines
+per file) and withholds unclassified/sysstat/key-material entries; unknown or
+unverified sections fail closed (`unclassified`, `verification_failed`).
+`DETAIL` contains raw device/network inventory, firewall rules, logs, event
+history, registration status, Tor/anonymization settings and
 `/etc/eblocker-device.properties`. `SecretGuard` removes credentials,
 tokens, private keys and the system token from every profile including
-`DETAIL`, and key-material entries are withheld in all profiles.
+`DETAIL`, and key-material entries are withheld in all profiles. The
+in-memory token registry is dropped after the job and never written to the
+archive, manifest, README or logs.
 
 ## 11. Not present (verified absence in this repo)
 
