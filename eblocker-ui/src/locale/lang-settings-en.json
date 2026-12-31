@@ -19,7 +19,7 @@
             "FEATURE_ANON_TITLE": "Tor, VPN & eBlocker Mobile",
             "FEATURE_ANON_TEXT": "Routes connections through Tor or a VPN to hide your public IP address, and enables secure access to your home network while you are on the move.",
             "FEATURE_SYSTEM_TITLE": "Backup, updates & diagnostics",
-            "FEATURE_SYSTEM_TEXT": "Protects settings with encrypted backups, keeps eBlockerOS and filter lists up to date, and helps with events, diagnostics, the Doctor and an optional admin password.",
+            "FEATURE_SYSTEM_TEXT": "Protects settings with authenticated, password-protected backups that encrypt certificates, keys, VPN client configuration and selected secrets, keeps eBlockerOS and filter lists up to date, and helps with events, diagnostics, the Doctor and an optional admin password.",
             "DEPLOY_TITLE": "Where eBlockerOS runs",
             "DEPLOY_TEXT": "eBlockerOS can run on a Raspberry Pi, in a virtual machine or on a ready-made appliance. It sits centrally in the home network, so protection is configured in one place instead of on every single device. Which path the devices use through eBlocker depends on the selected network mode and setup.",
             "OPEN_SOURCE_TITLE": "Open source & edition",
@@ -387,7 +387,7 @@
                 "SAVE_BACKUP" : "Save the backup file below.",
                 "FILENAME" : "File name:",
                 "BACKUP_SAVED" : "The backup file was saved to your Downloads folder.",
-                "EXPORT" : "A new password is required to encrypt and authenticate the backup file.",
+                "EXPORT" : "A new password is required to authenticate the backup file and encrypt the included certificates, keys, VPN client configuration and selected secrets.",
                 "IMPORTED" : "The settings have been restored",
                 "REBOOT" : "To apply the settings, eBlocker must be rebooted.",
                 "WARNINGS" : "There were warnings:",
@@ -429,7 +429,7 @@
                 "LICENSE_CRYPTO_FAILURE": "The eBlocker license cannot be decrypted.",
                 "NO_PASSWORD_HTTPS_CA_NOT_IMPORTED": "HTTPS keys cannot be restored.",
                 "NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED": "OpenVPN keys for eBlocker Mobile cannot be restored.",
-                "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "OpenVPN keys for anonymization cannot be restored.",
+                "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "OpenVPN client profiles and keys for anonymization cannot be restored.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "License keys cannot be restored.",
                 "NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED": "The administrator password cannot be restored because keys and secrets were skipped.",
                 "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "The VirusTotal API key cannot be restored.",
@@ -4995,7 +4995,7 @@
             "BACKUP" : {
                 "OVERVIEW" : {
                     "P1" : "Here you can back up your complete eBlocker configuration in a password-protected backup file (.eblcfg) – including HTTPS certificates and keys, users, devices, blockers, DNS and network settings – and restore it later.",
-                    "P2" : "You can download the backup file or save it to a USB flash drive. A backup always covers the full scope and requires a new backup password that also encrypts the included certificates, keys and selected secrets; there is no separate certificate password. The archive is authenticated, but most settings are stored unencrypted, so keep it safe. The password cannot be recovered.",
+                    "P2" : "You can download the backup file or save it to a USB flash drive. A backup always covers the full scope and requires a new backup password that authenticates the archive and encrypts the included certificates, keys, VPN client configuration and selected secrets; there is no separate certificate password. Most other settings are stored unencrypted, so keep it safe. The password cannot be recovered.",
                     "P3" : "To restore, select the backup file, choose whether keys and secrets should be restored, verify it and reboot afterwards. Current backups use format v7, v6 files remain readable; old v1–v5 files are not authenticated and need explicit confirmation. The help center topic “Backup and restore” lists all included and excluded data.",
                     "TITLE" : "Save settings"
                 }

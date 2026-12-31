@@ -17,6 +17,7 @@
 package org.eblocker.crypto.json;
 
 import org.eblocker.crypto.CryptoService;
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.SerializerProvider;
@@ -45,11 +46,27 @@ public class EncryptingBeanPropertyWriter extends BeanPropertyWriter {
 
     @Override
     protected JsonSerializer<Object> _findAndAddDynamic(PropertySerializerMap map, Class<?> type, SerializerProvider provider) throws JsonMappingException {
-        JsonSerializer<Object> serializer = super._findAndAddDynamic(map, type, provider);
-        if (serializer != null) {
-            return new EncryptingSerializer(serializer, cryptoService);
+        // Resolve the serializer without delegating to super._findAndAddDynamic, because that
+        // would cache the unwrapped serializer in _dynamicSerializers. Subsequent values of
+        // this property (e.g. a second list element or a reused ObjectMapper) would then use
+        // the cached plain serializer and leak the value unencrypted. Instead, cache the
+        // encrypting wrapper so every dynamic lookup keeps encrypting.
+        JsonSerializer<Object> serializer;
+        if (_nonTrivialBaseType != null) {
+            JavaType specializedType = provider.constructSpecializedType(_nonTrivialBaseType, type);
+            serializer = provider.findPrimaryPropertySerializer(specializedType, this);
+        } else {
+            serializer = provider.findPrimaryPropertySerializer(type, this);
         }
-        return serializer;
+        if (serializer == null) {
+            return null;
+        }
+        JsonSerializer<Object> encryptingSerializer = new EncryptingSerializer(serializer, cryptoService);
+        PropertySerializerMap.SerializerAndMapResult result = map.addSerializer(type, encryptingSerializer);
+        if (map != result.map) {
+            _dynamicSerializers = result.map;
+        }
+        return encryptingSerializer;
     }
 
 }
