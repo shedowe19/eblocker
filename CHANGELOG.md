@@ -11,6 +11,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
+  `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
+  commits):**
+  - **Factory reset proof:** export verification allows only the informational
+    `LICENSE_LOCAL_ONLY_NOT_BACKED_UP` notice; all other export warnings still
+    block. Blockers are fingerprinted without volatile refresh metadata
+    (`lastUpdate`, `updateStatus`), so running/failed list refreshes do not
+    block reset while `enabled`, rules, contents and settings still do.
+    Cancelling the reset/dialog or changing the selected file revokes the
+    server-side one-time token via `POST
+    /api/adminconsole/factoryreset/cancel` (unused tokens also expire after
+    five minutes).
+  - **Network backup/restore:** `NetworkConfiguration` carries
+    `privacyExtensionsEnabled` (export/restore; legacy archives preserve the
+    target value), automatic backups without a gateway preserve the target
+    gateway, and `apply_network_configuration` validates the staged resolver
+    (IPv4/IPv6 nameserver lines, empty list) before touching
+    `/etc/network/interfaces`, updates the existing `/etc/resolv.conf` in place
+    under `ProtectSystem=strict` with verified rollback, owner/mode restore and
+    safe creation of a missing target, and never writes `nameserver null`.
+  - **USB restore UI:** drive-status errors are retried instead of treating the
+    drive as removed, import completion survives re-login (including blocked
+    `sessionStorage`), and the public CA certificate endpoints return the CA
+    during pending device rediscovery without auto-enabling SSL for unknown
+    clients; unexpected session errors still propagate.
+  - **Tests/docs:** sandboxed CI regression test for
+    `apply_network_configuration` (`tests/ci/test-apply-network-configuration.sh`),
+    additional backend/UI tests for IPv6/null resolver input, blocker refresh
+    fingerprinting, reset token revocation and CA download, plus
+    `docs/RUNBOOK.md` and `docs/LOCAL_LICENSE.md` updates.
+
 ## [4.6.13] - 2026-12-31
 
 - **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog item 1/4;
