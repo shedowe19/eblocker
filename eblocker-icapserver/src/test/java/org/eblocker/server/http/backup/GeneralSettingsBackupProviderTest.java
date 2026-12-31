@@ -79,9 +79,13 @@ class GeneralSettingsBackupProviderTest extends BackupProviderTestBase {
     @Test
     void restoreConsolePassword() throws IOException {
         Mockito.when(dataSource.getPasswordHash()).thenReturn(passwordHash);
-        exportVerifyImport(provider);
+        byte[] backup = exportBackup(provider);
+        verifyBackup(backup, provider);
+        assertFalse(provider.isSessionInvalidated());
+        importBackup(backup, provider);
         Mockito.verify(dataSource).setPasswordHash(passwordHash);
         Mockito.verify(tokenRevocationService).revokeAll();
+        assertTrue(provider.isSessionInvalidated());
         assertEquals(0, provider.getWarnings().size());
     }
 
@@ -103,6 +107,7 @@ class GeneralSettingsBackupProviderTest extends BackupProviderTestBase {
         Mockito.verify(dataSource, Mockito.never()).setPasswordHash(Mockito.any());
         Mockito.verify(dataSource).deletePasswordHash();
         Mockito.verify(tokenRevocationService).revokeAll();
+        assertTrue(provider.isSessionInvalidated());
         assertEquals(0, provider.getWarnings().size());
     }
 

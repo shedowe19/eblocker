@@ -1386,6 +1386,58 @@ describe('Settings dialogs', () => {
         dialog.wrapper.unmount();
     });
 
+    it('ConfigBackupImportDialog redirects to login after an import that invalidated the session', async () => {
+        const importConfig = vi.fn(async () => ({ warnings: [{ id: 'ITEM_NOT_IMPORTED', itemId: 'VPN_PROFILE', itemName: 'A' }], sessionInvalidated: true }));
+        const isWorkflowStatePersistent = vi.fn();
+        const dialog = await openDialog('configBackupImport', {}, {
+            configBackup: makeBackupMocks({ importConfig }),
+            router: {
+                current: ref({ name: 'backup', params: {}, query: {}, path: '#!/system/backup' }),
+                goToState: vi.fn(),
+                setWorkflowState: vi.fn(),
+                isWorkflowStatePersistent
+            }
+        });
+        const fileInput = dialog.wrapper.get('input[type="file"]');
+        Object.defineProperty(fileInput.element, 'files', {
+            value: [new File(['backup'], 'my-backup.eblcfg')], configurable: true
+        });
+        await fileInput.trigger('change');
+        await settle(20);
+        await dialog.wrapper.get('input[type="password"]').setValue('pw');
+        await findButton(dialog.wrapper, 'Verify').trigger('click');
+        await settle(10);
+        await findButton(dialog.wrapper, 'Import').trigger('click');
+        await settle(10);
+        expect(importConfig).toHaveBeenCalledTimes(1);
+        expect(isWorkflowStatePersistent).toHaveBeenCalledWith(true);
+        expect(dialog.ctx.router.setWorkflowState).toHaveBeenCalledWith('backup', { pendingBackupImport: true });
+        expect(dialog.ctx.router.goToState).toHaveBeenCalledWith('logout');
+        expect((await dialog.result).ok).toBe(true);
+        const pending = JSON.parse(sessionStorage.getItem('eblocker.backupCompletion') || '{}');
+        expect(pending.kind).toBe('dialog');
+        expect(pending.fileName).toBe('my-backup.eblcfg');
+        sessionStorage.removeItem('eblocker.backupCompletion');
+        dialog.wrapper.unmount();
+    });
+
+    it('ConfigBackupImportDialog reopens at the completion step after re-login without asking for import data again', async () => {
+        const dialog = await openDialog('configBackupImport', {
+            initialStep: 3,
+            fileName: 'my-backup.eblcfg',
+            warnings: [{ id: 'ITEM_NOT_IMPORTED', itemId: 'VPN_PROFILE', itemName: 'A' }]
+        }, {});
+        expect(dialog.wrapper.text()).toContain('The settings have been restored');
+        expect(dialog.wrapper.find('input[type="file"]').exists()).toBe(false);
+        expect(dialog.wrapper.find('input[type="password"]').exists()).toBe(false);
+        expect(dialog.wrapper.text()).toContain('The VPN profile');
+        await findButton(dialog.wrapper, 'Reboot').trigger('click');
+        await settle(10);
+        expect(dialog.ctx.system.reboot).toHaveBeenCalled();
+        expect((await dialog.result).ok).toBe(true);
+        dialog.wrapper.unmount();
+    });
+
     it('ConfigBackupImportDialog requires a v6 password even when includeKeys is unchecked and sends includeKeys=false', async () => {
         const verifyConfig = vi.fn(async () => ({ warnings: [] }));
         const importConfig = vi.fn(async () => ({ warnings: [] }));

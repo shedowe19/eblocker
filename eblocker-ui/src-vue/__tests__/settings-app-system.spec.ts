@@ -301,7 +301,6 @@ describe('Settings Vue app - system pages', () => {
                 putConfigs.push(request.body);
                 return { body: request.body };
             },
-            'GET /api/adminconsole/factoryreset': { body: {} },
             'POST /api/adminconsole/systemstatus/reboot': { body: {} }
         };
         const mock = await start('#!/system/tasks', routes);
@@ -423,21 +422,51 @@ describe('Settings Vue app - system pages', () => {
         wrapper!.unmount();
         wrapper = undefined;
         setLocation('/settings/#!/system/reset');
+        const verifyBodies: Array<Record<string, any>> = [];
+        const resetBodies: Array<Record<string, any>> = [];
         const resetRoutes = {
             ...makeSettingsRoutes(),
-            'GET /api/adminconsole/factoryreset': { body: {} }
+            'PUT /api/configbackup/upload': { body: { fileReference: 'upload-1', passwordRequired: true, signed: true } },
+            'POST /api/adminconsole/factoryreset/verify': (request: any) => {
+                verifyBodies.push(request.body);
+                return { body: { token: 'reset-token-1', expiresAt: 1766000000000 } };
+            },
+            'POST /api/adminconsole/factoryreset': (request: any) => {
+                resetBodies.push(request.body);
+                return { body: {} };
+            }
         };
         const resetMock = createMockFetch(resetRoutes, settingsFallback);
         vi.stubGlobal('fetch', resetMock.fetchFn);
         wrapper = mount(SettingsApp, { attachTo: document.body });
         await settleSettings();
+        expect(wrapper!.text()).not.toContain('license server');
+        expect(wrapper!.findAll('.settings-narrow-view button')
+            .find((button) => button.text().trim() === 'Factory reset')!.attributes('disabled')).toBeDefined();
+        const fileInput = wrapper!.get('.settings-narrow-view input[type="file"]');
+        Object.defineProperty(fileInput.element, 'files', {
+            value: [new File(['backup'], 'backup.eblcfg')], configurable: true
+        });
+        await fileInput.trigger('change');
+        await wrapper!.get('.settings-narrow-view input[type="password"]').setValue('backup-password');
+        await wrapper!.findAll('.settings-narrow-view button')
+            .find((button) => button.text().trim() === 'Verify backup')!.trigger('click');
+        await settleSettings();
+        expect(verifyBodies[0]).toMatchObject({
+            fileReference: 'upload-1',
+            password: 'backup-password',
+            includeKeys: true,
+            allowUnsigned: false
+        });
+        expect(wrapper!.text()).toContain('The backup is current and complete');
         await wrapper!.findAll('.settings-narrow-view button')
             .find((button) => button.text().trim() === 'Factory reset')!.trigger('click');
         await nextTick();
         expect(wrapper!.find('.settings-dialog').text()).toContain('Confirm factory reset');
         await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
         await settleSettings();
-        expect(resetMock.count('GET', '/api/adminconsole/factoryreset')).toBe(1);
+        expect(resetBodies).toEqual([{ token: 'reset-token-1' }]);
+        expect(resetMock.count('POST', '/api/adminconsole/factoryreset')).toBe(1);
         expect(window.location.hash).toBe('#!/factoryreset');
     });
 });

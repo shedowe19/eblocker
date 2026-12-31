@@ -3,9 +3,10 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject } from 'vue';
+import { inject, onMounted } from 'vue';
 import { settingsContextKey } from '../../context';
 import HelpIcon from '../HelpIcon.vue';
+import { takeBackupCompletion } from '../../services/backupCompletion';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -21,6 +22,17 @@ function startImportDialog(): void {
 function startExportToDriveDialog(): void {
     ctx.dialogService.openConfigBackupExportToDrive().catch(() => undefined);
 }
+
+onMounted(() => {
+    const pending = takeBackupCompletion('dialog');
+    if (pending) {
+        ctx.dialogService.openConfigBackupImport({
+            initialStep: 3,
+            warnings: pending.warnings,
+            fileName: pending.fileName
+        }).catch(() => undefined);
+    }
+});
 </script>
 
 <template>

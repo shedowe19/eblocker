@@ -19,6 +19,7 @@ package org.eblocker.server.http.controller.impl;
 import com.google.inject.Inject;
 import org.eblocker.server.common.data.backup.ConfigBackupImportResult;
 import org.eblocker.server.common.data.backup.RestoreBackupCredentials;
+import org.eblocker.server.common.data.backup.RestoreBackupStatus;
 import org.eblocker.server.common.data.events.EventLogger;
 import org.eblocker.server.common.data.events.Events;
 import org.eblocker.server.common.exceptions.EblockerException;
@@ -65,6 +66,11 @@ public class RestoreFromBackupControllerImpl implements RestoreFromBackupControl
     }
 
     @Override
+    public RestoreBackupStatus getStatus(Request request, Response response) {
+        return restoreFromBackupService.getStatus();
+    }
+
+    @Override
     public ConfigBackupImportResult importConfiguration(Request request, Response response) {
         RestoreBackupCredentials credentials = getCredentials(request);
         try (InputStream inputStream = Files.newInputStream(restoreFromBackupService.getBackupPath())) {
@@ -76,6 +82,7 @@ public class RestoreFromBackupControllerImpl implements RestoreFromBackupControl
                 LOG.info("Successfully imported configuration backup");
             }
             eventLogger.log(Events.configurationBackupRestored("RESTORE-FILE"));
+            restoreFromBackupService.markImportCompleted(result.getWarnings());
             return result;
         } catch (PasswordRequiredException e) {
             LOG.error("Could not import backup due to missing password");

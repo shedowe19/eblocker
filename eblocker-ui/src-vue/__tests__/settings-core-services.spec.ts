@@ -794,7 +794,8 @@ describe('Settings core services', () => {
                 'GET /api/adminconsole/tasks/stats': { body: { task: { ok: 1 } } },
                 'POST /api/adminconsole/diagnostics/report': { body: {} },
                 'GET /api/adminconsole/diagnostics/report': { body: 'READY' },
-                'GET /api/adminconsole/factoryreset': { body: {} },
+                'POST /api/adminconsole/factoryreset/verify': { body: { token: 'reset-token', expiresAt: 12345 } },
+                'POST /api/adminconsole/factoryreset': { body: {} },
                 'GET /api/featuretoggle/ip6': { body: true },
                 'GET /api/adminconsole/timezone/continents': { body: ['Europe', 'America'] },
                 'PUT /api/adminconsole/timezone/continent/countries': (request) => ({ body: ['Berlin', 'Paris'] })
@@ -819,7 +820,8 @@ describe('Settings core services', () => {
             expect((await diagnostics.getReportStatus()).data).toBe('READY');
 
             const reset = new FactoryResetService(api, notifications, logger);
-            await reset.factoryReset();
+            expect(await reset.verifyBackup('ref-1', 'pw')).toEqual({ token: 'reset-token', expiresAt: 12345 });
+            await reset.factoryReset('reset-token');
 
             const features = new FeatureToggleService(api, logger);
             expect((await features.isFeatureEnabled('ip6')).data).toBe(true);
@@ -845,7 +847,8 @@ describe('Settings core services', () => {
             await expect(new TasksService(api, logger).getStats()).rejects.toBeInstanceOf(ApiError);
             await expect(new DiagnosticsService(api, logger).startReportGeneration()).rejects.toBeInstanceOf(ApiError);
             await expect(new DiagnosticsService(api, logger).getReportStatus()).rejects.toBeInstanceOf(ApiError);
-            await expect(new FactoryResetService(api, notifications, logger).factoryReset()).rejects.toBeInstanceOf(ApiError);
+            await expect(new FactoryResetService(api, notifications, logger).verifyBackup('ref-1', 'pw')).rejects.toBe('FAILED');
+            await expect(new FactoryResetService(api, notifications, logger).factoryReset('token')).rejects.toBe('FAILED');
             await expect(new FeatureToggleService(api, logger).isFeatureEnabled('x')).rejects.toBeInstanceOf(ApiError);
             await expect(new TimezoneService(api, logger).getRegions()).rejects.toBeInstanceOf(ApiError);
             expect(logger.error).toHaveBeenCalled();

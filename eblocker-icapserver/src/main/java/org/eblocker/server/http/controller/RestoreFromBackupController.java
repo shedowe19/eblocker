@@ -17,11 +17,13 @@
 package org.eblocker.server.http.controller;
 
 import org.eblocker.server.common.data.backup.ConfigBackupImportResult;
+import org.eblocker.server.common.data.backup.RestoreBackupStatus;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 
 public interface RestoreFromBackupController {
     boolean isBackupAvailable(Request request, Response response);
+    RestoreBackupStatus getStatus(Request request, Response response);
     boolean cancelImport(Request request, Response response);
     ConfigBackupImportResult importConfiguration(Request request, Response response);
     ConfigBackupImportResult verifyConfiguration(Request request, Response response);

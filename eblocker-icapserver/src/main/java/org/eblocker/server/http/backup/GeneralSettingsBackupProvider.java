@@ -150,6 +150,7 @@ public class GeneralSettingsBackupProvider extends BackupProvider {
             }
             if (tokenRevocationService != null) {
                 tokenRevocationService.revokeAll();
+                markSessionInvalidated();
             }
         } else {
             LOG.warn("Cannot restore console password hash, because no password for decrypting the backup was given.");

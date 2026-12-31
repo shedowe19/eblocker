@@ -92,6 +92,8 @@ public class SquidConfigControllerTest {
     private EblockerCa eblockerCa;
     private Environment environment;
     private NetworkInterfaceWrapper networkInterface;
+    private NetworkServices networkServices;
+    private org.eblocker.server.common.network.NetworkChangeListener networkChangeListener;
     private Ip6PrefixMonitor prefixMonitor;
     private FeatureServiceSubscriber featureServiceSubscriber;
 
@@ -479,6 +481,27 @@ public class SquidConfigControllerTest {
     }
 
     @Test
+    public void testNetworkEventsBeforeInitialConfigDoNotTriggerSquidReload() throws Exception {
+        Assertions.assertNotNull(networkChangeListener);
+
+        // Network events can arrive during first boot before SSL/Squid init has written squid-eblocker.conf:
+        networkChangeListener.onNameServersChange(List.of("192.168.0.1"));
+        verify(reloadingService, times(0)).tellSquidToReloadConfig();
+
+        // SSL init writes the first prepared config and schedules exactly one reload:
+        sslStateListener.onInit(true);
+        verify(reloadingService, times(1)).tellSquidToReloadConfig();
+
+        // init() must not write/reload again when the config is already ready:
+        controller.init();
+        verify(reloadingService, times(1)).tellSquidToReloadConfig();
+
+        // After initial config is ready, network changes schedule reloads again:
+        networkChangeListener.onNameServersChange(List.of("192.168.0.1"));
+        verify(reloadingService, times(2)).tellSquidToReloadConfig();
+    }
+
+    @Test
     public void testIp6Options() {
         when(prefixMonitor.getCurrentPrefixes()).thenReturn(Set.of("2a02:1:1:1::/64", "2a02:2:2:2::/64"));
 
@@ -504,7 +527,9 @@ public class SquidConfigControllerTest {
         String confNoSslExclusivePath = squidTestdata("noSsl.exclusive.conf");
 
         JsonWebTokenHandler jsonWebTokenHandler = Mockito.mock(JsonWebTokenHandler.class);
-        NetworkServices networkServices = Mockito.mock(NetworkServices.class);
+        networkServices = Mockito.mock(NetworkServices.class);
+        Mockito.doAnswer(im -> networkChangeListener = im.getArgument(0))
+                .when(networkServices).addListener(Mockito.any());
         OpenVpnServerService openVpnServerService = Mockito.mock(OpenVpnServerService.class);
         Mockito.when(openVpnServerService.isOpenVpnServerEnabled()).thenReturn(serverMode);
         Mockito.when(environment.isServer()).thenReturn(serverMode);

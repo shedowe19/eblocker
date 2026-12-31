@@ -103,6 +103,7 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
     @Test
     public void TestGetCurrentConfiguration() throws IOException {
         TestGetCurrentConfigurationSetup();
+        Mockito.when(dataSource.areRouterAdvertisementsEnabled()).thenReturn(true);
         apply();
 
         NetworkConfiguration config = networkService.getCurrentNetworkConfiguration();
@@ -110,6 +111,28 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
         assertEquals("192.168.0.1", config.getGateway());
         assertEquals("255.255.255.0", config.getNetworkMask());
         assertTrue(config.isDnsServer());
+        assertEquals(Boolean.TRUE, config.getRouterAdvertisementsEnabled());
+    }
+
+    @Test
+    public void TestApplyNetworkConfigurationRestoresRouterAdvertisements() throws IOException, InterruptedException {
+        Mockito.when(scriptRunner.runScript("applyNetworkConfigurationCommand")).thenReturn(0);
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setRouterAdvertisementsEnabled(false);
+
+        networkService.applyNetworkConfiguration(config);
+
+        Mockito.verify(dataSource).setRouterAdvertisementsEnabled(false);
+    }
+
+    @Test
+    public void TestApplyLegacyNetworkConfigurationWithoutRouterAdvertisementsDoesNotOverwriteSetting() throws IOException, InterruptedException {
+        Mockito.when(scriptRunner.runScript("applyNetworkConfigurationCommand")).thenReturn(0);
+        NetworkConfiguration config = new NetworkConfiguration();
+
+        networkService.applyNetworkConfiguration(config);
+
+        Mockito.verify(dataSource, Mockito.never()).setRouterAdvertisementsEnabled(Mockito.anyBoolean());
     }
 
     @Test

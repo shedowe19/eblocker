@@ -187,10 +187,24 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
 * `includeKeys=false` still requires the password and verifies the archive,
   but skips key providers (`NO_PASSWORD_*` warnings; CA/JKS/truststore files
   stay unchanged). Treat **every** backup as sensitive.
+* **Completeness and license data:** the 11 modules include general network
+  configuration (`network.json`, including `routerAdvertisementsEnabled`)
+  and it is restored both by normal imports and by the USB start-restore
+  path. Registration backup exports distinguish local-license mode
+  (`localLicense=true`, state `OK_UNREGISTERED`, no device/license
+  credentials) and unregistered cloud devices from an actually backed-up
+  registration (`registrationBackedUp=true`); export results warn when only
+  local entitlement or no registration credentials are saved. A local
+  license is provisioned on the device and is not transferred by a backup.
 * Restoring a backup exported without a console password (passwordless
   backup) clears the current admin password and revokes all tokens (token
-  epoch advances), so the UI/client must re-authenticate; see
-  `VM_BACKUP_SECURITY_FIXES.md` §6 and ADR-0017.
+  epoch advances). Any import that restores the console password hash
+  returns `sessionInvalidated=true`; the UI closes the dialog/view, preserves
+  the completion state in workflow/session state, logs in again and returns
+  to the reboot/completion step instead of asking for the backup password a
+  second time. `GET /api/adminconsole/restore/status` reports
+  `backupAvailable`, `importCompleted` and import warnings for the USB path;
+  see `VM_BACKUP_SECURITY_FIXES.md` §6 and ADR-0017.
 * File name on USB/external disk: `eblocker-config.eblcfg` in
   `/opt/eblocker-icap/mnt` (`external.disk.*` config).
 * Verify/import via UI: `verify` and `import` API endpoints; the import
@@ -211,7 +225,11 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
    backup (no Redis needed yet).
 3. After boot, open the UI; it prompts for the backup password and imports
    the remaining configuration. `RestoreFromBackupController` exposes
-   availability/verify/import/cancel endpoints.
+   availability/verify/import/cancel/status endpoints. After a successful
+   import the backend marks the import completed, so a re-login shows the
+   completion/reboot step (with warnings) without asking for the password
+   again; Cancel exits the restore view without a second import.
+   `GET /api/adminconsole/restore/status` exposes this state.
 4. If network configuration cannot be read from the backup, the backup is
    ignored and the normal network flow continues.
 * HTTPS CA export uses password-independent PEM in current backups. Backups
@@ -321,10 +339,22 @@ If an update is interrupted or dpkg is left unconfigured:
 registration, keys, logs, Redis data, filter caches and eBlocker Mobile
 data. There is no undo.
 
-* **From UI:** Settings → System → Reset/Factory reset
-  (`FactoryResetController` → `factory_reset_start` launches
-  `factory_reset` in the background). The device powers off after reset;
-  the next boot presents the activation wizard.
+* **From UI:** Settings → System → Reset/Factory reset. A factory reset is
+  only allowed after a current, complete export: create a backup under
+  Settings → System → Backup, select that exported `.eblcfg` file on the
+  reset page and enter its password. `POST
+  /api/adminconsole/factoryreset/verify` uploads/verifies the archive
+  server-side (mandatory password, v7 authentication, decryption of all
+  stored certificates/private keys, exact 11-module completeness, digest
+  matching the last complete export and unchanged configuration
+  fingerprint) and returns a short-lived one-time reset token. `POST
+  /api/adminconsole/factoryreset` requires this token and re-checks that the
+  configuration has not changed since verification; missing, stale,
+  mismatched or incomplete exports, aborted uploads, wrong passwords and
+  configuration changes reject the reset with HTTP 400 error keys. On
+  success `FactoryResetController` → `factory_reset_start` launches
+  `factory_reset` in the background. The device powers off after reset; the
+  next boot presents the activation wizard.
 * **Via USB:**
   1. Create an empty file `eblocker-factory-reset.txt` in the root of a
      vfat/exfat USB drive. Do **not** put `eblocker-config.eblcfg` on the
@@ -352,6 +382,13 @@ data. There is no undo.
   build chroots).
 * After reset, services start in the default automatic (plug-and-play)
   network mode; the device is unregistered and the admin password is gone.
+  In local-license mode the local license is provisioned again on the next
+  start; no license-server release/approval is involved.
+* `squid_reconfigure` only runs after the initial prepared
+  `/opt/eblocker-icap/network/squid-eblocker.conf` has been written
+  (`SquidConfigController` guards pre-init network events and writes the
+  config in `init()` if needed), preventing the transient missing-config
+  message on first boot after factory reset.
 
 ## 7. Diagnostics bundle
 

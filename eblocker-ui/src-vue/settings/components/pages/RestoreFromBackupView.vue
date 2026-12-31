@@ -9,6 +9,7 @@ import {
     configBackupErrorKey,
     type RestoreBackupCredentials
 } from '../../services/system';
+import { saveBackupCompletion, takeBackupCompletion } from '../../services/backupCompletion';
 import WizardFrame from '../WizardFrame.vue';
 import SafeRichText from '../SafeRichText.vue';
 
@@ -146,12 +147,37 @@ async function importConfigBackup(): Promise<void> {
         const result = await ctx.restoreFromBackup.importConfig(credentials());
         warnings.value = Array.isArray(result.warnings) ? result.warnings : [];
         currentStep.value = 2;
-        waitForDriveRemoval();
+        if (result && result.sessionInvalidated === true) {
+            saveBackupCompletion({ kind: 'restore', warnings: warnings.value });
+            preserveWorkflowAfterImport('restoreFromBackup');
+            ctx.router.goToState('logout');
+        } else {
+            waitForDriveRemoval();
+        }
     } catch (response: any) {
         applyError(response, 'ADMINCONSOLE.CONFIG_BACKUP.ERROR.IMPORT_FAILURE');
     } finally {
         importing.value = false;
     }
+}
+
+function preserveWorkflowAfterImport(state: string): void {
+    if (typeof ctx.router.isWorkflowStatePersistent === 'function') {
+        ctx.router.isWorkflowStatePersistent(true);
+    }
+    if (typeof ctx.router.setWorkflowState === 'function') {
+        ctx.router.setWorkflowState(state, { pendingBackupImport: true });
+    }
+}
+
+function restoreCompletedStep(status: any, pending: ReturnType<typeof takeBackupCompletion>): void {
+    currentStep.value = 2;
+    if (status && Array.isArray(status.warnings)) {
+        warnings.value = status.warnings;
+    } else if (pending && Array.isArray(pending.warnings)) {
+        warnings.value = pending.warnings;
+    }
+    waitForDriveRemoval();
 }
 
 async function reboot(): Promise<void> {
@@ -176,7 +202,26 @@ async function cancel(): Promise<void> {
 }
 
 onMounted(() => {
-    currentStep.value = 0;
+    const pending = takeBackupCompletion('restore');
+    if (typeof ctx.restoreFromBackup.status === 'function') {
+        ctx.restoreFromBackup.status().then((status) => {
+            if (status && status.importCompleted === true) {
+                restoreCompletedStep(status, pending);
+            } else if (pending) {
+                restoreCompletedStep(undefined, pending);
+            } else {
+                currentStep.value = 0;
+            }
+        }).catch(() => {
+            if (pending) {
+                restoreCompletedStep(undefined, pending);
+            } else {
+                currentStep.value = 0;
+            }
+        });
+    } else {
+        currentStep.value = 0;
+    }
 });
 </script>
 
@@ -253,6 +298,9 @@ onMounted(() => {
                     <strong>{{ partition && partition.friendlyName }}</strong>
                 </p>
                 <div class="settings-wizard-actions">
+                    <button type="button" class="eb-button eb-button-secondary" @click="cancel">
+                        {{ i18n.t('ADMINCONSOLE.TASKS.DIALOG.CANCEL') }}
+                    </button>
                     <button type="button" class="eb-button eb-button-primary" :disabled="showDrive" @click="reboot">
                         {{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.ACTION.REBOOT') }}
                     </button>

@@ -45,6 +45,8 @@ public class NetworkConfiguration {
     private boolean rebootNecessary; // is set to true by the server, when the system needs to be rebooted
     private String advisedNameServer; // Advised name server, actually the nameserver the clients have to use.
     private int dhcpLeaseTime = IscDhcpServerConfiguration.DEFAULT_LEASE_TIME;
+    // null for backups created before the IPv6 router advertisement setting was persisted
+    private Boolean routerAdvertisementsEnabled;
 
     @Override
     public int hashCode() {
@@ -64,6 +66,7 @@ public class NetworkConfiguration {
                 .append(getDhcpRangeLast())
                 .append(isIpFixedByDefault())
                 .append(isRebootNecessary())
+                .append(routerAdvertisementsEnabled)
                 .toHashCode();
     }
 
@@ -93,6 +96,7 @@ public class NetworkConfiguration {
                 .append(getDhcpRangeLast(), rhs.getDhcpRangeLast())
                 .append(isIpFixedByDefault(), rhs.isIpFixedByDefault())
                 .append(isRebootNecessary(), rhs.isRebootNecessary())
+                .append(routerAdvertisementsEnabled, rhs.routerAdvertisementsEnabled)
                 .isEquals();
     }
 
@@ -281,5 +285,14 @@ public class NetworkConfiguration {
 
     public void setGlobalIp6AddressAvailable(boolean globalIp6AddressAvailable) {
         this.globalIp6AddressAvailable = globalIp6AddressAvailable;
+    }
+
+    @JsonProperty
+    public Boolean getRouterAdvertisementsEnabled() {
+        return routerAdvertisementsEnabled;
+    }
+
+    public void setRouterAdvertisementsEnabled(Boolean routerAdvertisementsEnabled) {
+        this.routerAdvertisementsEnabled = routerAdvertisementsEnabled;
     }
 }

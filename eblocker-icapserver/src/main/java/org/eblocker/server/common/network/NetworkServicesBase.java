@@ -140,6 +140,7 @@ public abstract class NetworkServicesBase implements NetworkServices {
         }
         config.setIpFixedByDefault(dataSource.isIpFixedByDefault());
         config.setExpertMode(dataSource.isExpertMode());
+        config.setRouterAdvertisementsEnabled(dataSource.areRouterAdvertisementsEnabled());
         config.setAdvisedNameServer(getAdvisedNameServer(nameserverAddresses));
         if (dataSource.getDhcpLeaseTime() != null) {
             config.setDhcpLeaseTime(dataSource.getDhcpLeaseTime());
@@ -163,6 +164,9 @@ public abstract class NetworkServicesBase implements NetworkServices {
             dataSource.setDhcpLeaseTime(null);
         }
         dataSource.setGateway(configuration.getGateway());
+        if (configuration.getRouterAdvertisementsEnabled() != null) {
+            dataSource.setRouterAdvertisementsEnabled(configuration.getRouterAdvertisementsEnabled());
+        }
     }
 
     private List<String> getNameserverAddresses() {

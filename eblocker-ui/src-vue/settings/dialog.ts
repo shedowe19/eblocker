@@ -240,8 +240,8 @@ export class DialogService {
         return this.controller.open('configBackupExport', {});
     }
 
-    openConfigBackupImport(): Promise<unknown> {
-        return this.controller.open('configBackupImport', {});
+    openConfigBackupImport(props: Record<string, unknown> = {}): Promise<unknown> {
+        return this.controller.open('configBackupImport', { ...props });
     }
 
     openConfigBackupExportToDrive(): Promise<unknown> {
