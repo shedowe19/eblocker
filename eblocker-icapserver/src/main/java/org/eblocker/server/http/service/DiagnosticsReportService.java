@@ -34,6 +34,7 @@ import org.eblocker.server.http.service.diagnostics.DiagnosticsProfile;
 import org.eblocker.server.http.service.diagnostics.DiagnosticsReportBuilder;
 import org.eblocker.server.http.service.diagnostics.DiagnosticsReportStatus;
 import org.eblocker.server.http.service.diagnostics.PreviewResponse;
+import org.eblocker.server.http.service.diagnostics.SystemHostname;
 import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.http.web.exception.NotFoundException;
@@ -61,6 +62,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -87,6 +89,7 @@ public class DiagnosticsReportService {
     private final EventService eventService;
     private final DataSource dataSource;
     private final Clock clock;
+    private final Supplier<String> systemHostnameSupplier;
     private final SecureRandom secureRandom = new SecureRandom();
 
     private Job currentJob;
@@ -102,7 +105,7 @@ public class DiagnosticsReportService {
                                     EventService eventService,
                                     DataSource dataSource) {
         this(diagnosticsReportFile, reportCreateScript, executorService, scriptRunner, tokenHandler,
-                tmpDir, systemLog, eventService, dataSource, Clock.systemUTC());
+                tmpDir, systemLog, eventService, dataSource, Clock.systemUTC(), SystemHostname::readDefault);
     }
 
     DiagnosticsReportService(String diagnosticsReportFile,
@@ -115,6 +118,21 @@ public class DiagnosticsReportService {
                              EventService eventService,
                              DataSource dataSource,
                              Clock clock) {
+        this(diagnosticsReportFile, reportCreateScript, executorService, scriptRunner, tokenHandler,
+                tmpDir, systemLog, eventService, dataSource, clock, () -> null);
+    }
+
+    DiagnosticsReportService(String diagnosticsReportFile,
+                             String reportCreateScript,
+                             ScheduledExecutorService executorService,
+                             ScriptRunner scriptRunner,
+                             JsonWebTokenHandler tokenHandler,
+                             String tmpDir,
+                             String systemLog,
+                             EventService eventService,
+                             DataSource dataSource,
+                             Clock clock,
+                             Supplier<String> systemHostnameSupplier) {
         this.tmpDirPath = Paths.get(tmpDir);
         this.reportFileName = diagnosticsReportFile;
         this.reportCreateScript = reportCreateScript;
@@ -125,6 +143,7 @@ public class DiagnosticsReportService {
         this.eventService = eventService;
         this.dataSource = dataSource;
         this.clock = clock;
+        this.systemHostnameSupplier = systemHostnameSupplier;
     }
 
     private static final class Job {
@@ -200,9 +219,15 @@ public class DiagnosticsReportService {
             }
             Instant generatedAt = clock.instant();
             String reportId = generateReportId();
+            String osHostname;
+            try {
+                osHostname = systemHostnameSupplier != null ? systemHostnameSupplier.get() : null;
+            } catch (RuntimeException e) {
+                osHostname = null;
+            }
             DiagnosticsReportBuilder.BuiltReport built = DiagnosticsReportBuilder.build(
                     job.profile, reportId, DateTimeFormatter.ISO_INSTANT.format(generatedAt),
-                    systemToken, entries, remoteAddress);
+                    systemToken, entries, remoteAddress, osHostname);
             if (isStale(job)) {
                 return;
             }
