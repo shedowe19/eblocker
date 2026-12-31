@@ -130,6 +130,11 @@ public class EblockerHttpsServer implements Preprocessor {
     public static final String LOCAL_ZONES_TEST_ROUTE = "adminconsole.dns.config.localzones.test";
     public static final String LOCAL_ZONES_STATS_ROUTE = "adminconsole.dns.config.localzones.stats";
     public static final String LOCAL_ZONES_ROUTER_ROUTE = "adminconsole.dns.config.localzones.router";
+    public static final String DIAGNOSTICS_REPORT_CREATE_ROUTE = "adminconsole.diagnostics.report.create.route";
+    public static final String DIAGNOSTICS_REPORT_STATUS_ROUTE = "adminconsole.diagnostics.report.status.route";
+    public static final String DIAGNOSTICS_REPORT_CANCEL_ROUTE = "adminconsole.diagnostics.report.cancel.route";
+    public static final String DIAGNOSTICS_PREVIEW_ROUTE = "adminconsole.diagnostics.preview.route";
+    public static final String DIAGNOSTICS_REPORT_DOWNLOAD_ROUTE = "adminconsole.diagnostics.report.download.route";
 
     private WebServer server;
     private final int httpPort;
@@ -1724,17 +1729,27 @@ public class EblockerHttpsServer implements Preprocessor {
         server
                 .uri("/api/adminconsole/diagnostics/report", diagnosticsReportController)
                 .action("startReport", HttpMethod.POST)
-                .name("adminconsole.diagnostics.report.create.route");
+                .name(DIAGNOSTICS_REPORT_CREATE_ROUTE);
 
         server
                 .uri("/api/adminconsole/diagnostics/report", diagnosticsReportController)
                 .action("getReportStatus", HttpMethod.GET)
-                .name("adminconsole.diagnostics.report.status.route");
+                .name(DIAGNOSTICS_REPORT_STATUS_ROUTE);
+
+        server
+                .uri("/api/adminconsole/diagnostics/report", diagnosticsReportController)
+                .action("cancelReport", HttpMethod.DELETE)
+                .name(DIAGNOSTICS_REPORT_CANCEL_ROUTE);
+
+        server
+                .uri("/api/adminconsole/diagnostics/preview", diagnosticsReportController)
+                .action("getPreview", HttpMethod.GET)
+                .name(DIAGNOSTICS_PREVIEW_ROUTE);
 
         server
                 .uri("/api/adminconsole/diagnostics/download", diagnosticsReportController)
                 .action("getReport", HttpMethod.GET)
-                .name("adminconsole.diagnostics.report.download.route")
+                .name(DIAGNOSTICS_REPORT_DOWNLOAD_ROUTE)
                 .noSerialization();
 
         // ** New Adminconsole: System Factory reset
