@@ -642,7 +642,24 @@ withheld in `SUPPORT` (`withheld`).
   with hostname `dev`). Discovered names are replaced even when followed by
   `.`, `:`, `_` or `-` punctuation; FQDN detection covers `.localdomain`, real
   TLDs, numeric/digit last labels and hostnames after `/` while keeping known
-  non-TLD file/systemd suffixes. Non-personal syslog service/process names
+  non-TLD file/systemd suffixes. JVM `-D` dotted property names (e.g.
+  `-Djdk.lang.Process.launchMechanism=FORK`,
+  `-Dio.netty.allocator.numDirectArenas=8`, quoted, or space-separated
+  `-D name=value` only when followed by `=`) and dotted tokens whose final label
+  is an internal camelCase/PascalCase compound (uppercase after index 0, e.g.
+  `launchMechanism`, `numDirectArenas`, `AsyncLoggerContextSelector`,
+  `ProcessImpl`) are not treated as hostnames. ALL-CAPS and simple Capitalized
+  TLD-style labels (`COM`, `Com`, `Example`, `Local`, `Network`, `Lan`) and
+  special-use suffixes such as `LocalDomain`/`localdomain` (case-insensitive)
+  remain host-like, so mixed-case real hosts (`Evil.Example.Com`,
+  `printer.LocalDomain`, `host=Server.Example.Com`, `-Dhost=Server.Local`),
+  values after `=` (`host=server.example.com`, `-Dhost=evil.example.com`),
+  hostnames preceded by `-`/`_` (`-pc.lan`), lowercase/ALL-CAPS hosts and
+  standalone `-D <host>` are still detected, redacted and verified. Simple
+  Capitalized class-like tokens without internal uppercase (e.g. `Preconditions`)
+  may be over-redacted fail-safe. The FQDN pattern accepts full 63-character
+  labels without matching a dotted prefix of a longer label. Time/date masking
+  (numeric labels, `123Z` fragments, RFC3339 timestamps) is unchanged. Non-personal syslog service/process names
   (e.g. `eblocker-coredns`, `systemd`) remain literal by design.
 * Fail-closed verification: after redaction/summarization each `SHORT`/
   `SUPPORT` section is re-scanned by an independent scanner (SecretGuard
