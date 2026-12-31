@@ -232,7 +232,7 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   test not weakened), H4 explicit forward proxy 3128 pre-existing intercept
   behavior, F2/F3 backup-import follow-ups.
 
-#### Developer Mode and license service (4.6.11, PR #58/#60)
+#### Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12)
 
 * **License service on the APT host:** standalone Go module
   `tools/license-server` (container `eblocker-license-server`, host port
@@ -278,7 +278,7 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   diagnostic fallbacks only, and internal tests where OPNsense does not
   resolve/hairpin the domain use a temporary `/etc/hosts` entry
   (`10.0.17.138 apt-eblocker.clawsucht.eu`) restored afterwards.
-* **Verification (final release `v4.6.11`):** released as `v4.6.11` (tag
+* **Verification (final release `v4.6.11`, historical; superseded by 4.6.12):** released as `v4.6.11` (tag
   object `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
   249,332,422 B, notes 29,099 B, `Release packages` run `52902391039`
   success Attempt 1), canonical `final-release-4.6.11` 41/41 OK
@@ -302,10 +302,10 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site;
   manifests/context unchanged). At 4.6.11 finalization main additionally
   carried the merged 4.6.12 boot-time Developer-Mode guard (PR #62, merge
-  `750bec2c`, commit `3548c364`; now part of the 4.6.12 preparation below). Evidence:
+  `750bec2c`, commit `3548c364`; now part of the 4.6.12 release below). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-#### Developer Mode boot-time guard (4.6.12 preparation, PR #62)
+#### Developer Mode boot-time guard and final release (4.6.12, PR #62)
 
 * **Unit and ordering:** `eblocker-developer-guard.service` (`Type=oneshot`,
   `DefaultDependencies=no`, `After=local-fs.target
@@ -338,16 +338,34 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   while inactive is corrected only at the next boot).
   `developer_root_lock` now uses `developer_shadow_lock` (hash-removing) and
   `DeveloperPrivilegedService.teardown()` uses it on deactivation.
-* **Verification (4.6.12 preparation):** VM106 live verification of dev build
-  `4.6.11~dev20261231` **33/33 PASS, 0 FAIL** (install/reboot 11/11,
-  inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact
-  rollback to 4.6.11 5/5; no product defects); prep Maven 3176 icapserver
-  tests (0 failures/errors, 7 skipped) incl. `DeveloperBootGuardPackagingTest`
-  (4 tests) + 86 certificate-validator + baseconfig 0, `test-developer-scripts.sh`
-  35/35, Vitest 695/695 in 52 files, Go license-server 129 PASS lines,
-  shellcheck 0, config-reference 426 keys. No new 4.6.12 VM/RPi images
-  (latest VM 4.6.4, latest RPi 4.6.8); published release remains `v4.6.11`.
-  Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md` and
+* **Verification (final release `v4.6.12`):** released as `v4.6.12` (tag
+  object `5f4749ae…` → merge `e475fbdb`, Release ID `505019748`, 42 assets,
+  249,346,108 B, notes 28,731 B, `Release packages` run `52918479932`
+  success Attempt 1; first attempt `52912607028` failed on upstream HaGeZi
+  HTTP 404, fixed by PR #66 mirror; lists cleanup PR #68 pruned old
+  `lists-*` releases -> 0 `lists-*`/23 `v*` releases), canonical
+  `final-release-4.6.12` 41/41 OK (`SHA256SUMS` `6a646b54…835c`), APT sync
+  505 checks OK/41/41 byte-identical/attempt 1 in 19 s, external via
+  `37.221.92.10` HTTP 200 `verify=0`; final VM106 live verification with
+  released packages **63/63 PASS, 0 FAIL** (Before-Baseline & APT
+  Upgrade/Reboot 13/13 incl. 5 upgrades/0 new, Default Posture & License
+  Domain 8/8 incl. both shadow root fields exactly `!`, Tamper Test Inactive
+  3/3, Fail-Closed Token Cases 4/4, Active Positive Test & Deactivation Hash
+  Removal 7/7, UI 4.6.12/Message Center/Core Smoke 11/11, Functional
+  Regression 9/9, Final Cleanup & Verification 8/8: final boot
+  `60f5994d-3be9-4197-9e06-677876d2e38d`, dpkg hash `b124b18d…624f`, 0
+  failed units, 10 services `NRestarts=0`, 0 App/Journal ERROR; defects
+  none). Prep guard dev-build VM106 live build `4.6.11~dev20261231`
+  **33/33 PASS, 0 FAIL** (exact rollback to 4.6.11 5/5; no product
+  defects); prep Maven 3176 icapserver tests (0 failures/errors, 7 skipped)
+  incl. `DeveloperBootGuardPackagingTest` (4 tests) + 86
+  certificate-validator + baseconfig 0, `test-developer-scripts.sh` 35/35,
+  Vitest 695/695 in 52 files, Go license-server 129 PASS lines, CI
+  release-assets 7/7, shellcheck 0, config-reference 426 keys. No new 4.6.12
+  VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site;
+  manifests/context unchanged). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`,
+  `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md` and
   `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`.
 
 ### Startup model (Guice + subsystems)
@@ -1277,20 +1295,30 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.12 preparation): backend **3176 icapserver tests** (0
+* Local runs (4.6.12 final release): backend **3176 icapserver tests** (0
   failures/errors, 7 skipped; incl. `DeveloperBootGuardPackagingTest` 4
   tests), 86 certificate-validator tests, baseconfig 0 tests, UI **695
   Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server
   `go test ./...`/`go vet ./...` PASS (129 PASS lines), CI release-assets
-  6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
+  7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
   boot-race 8/8, QUIC unit 6/6, helper tests 8/8 + 8/8, shellcheck 0
-  warnings, config-reference 426 keys, markdown links 0 missing; VM106
-  live verification of the boot guard (dev build `4.6.11~dev20261231`)
-  **33/33 PASS** incl. tamper, fail-closed, active positive, deactivation
-  and exact rollback to 4.6.11; **no new 4.6.12 VM/RPi images** (latest VM
-  4.6.4, latest RPi 4.6.8; Pi off/not on site); published release remains
-  `v4.6.11`. Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
-* Local runs (4.6.11 final, published snapshot): backend 3172 icapserver tests (0
+  warnings, config-reference 426 keys, markdown links 0 missing; final
+  VM106 live verification with released 4.6.12 packages **63/63 PASS**
+  (Before-Baseline & APT Upgrade/Reboot 13/13, Default Posture & License
+  Domain 8/8, Tamper Test Inactive 3/3, Fail-Closed Token Cases 4/4, Active
+  Positive Test & Deactivation Hash Removal 7/7, UI 4.6.12 11/11, Functional
+  Regression 9/9, Final Cleanup & Verification 8/8; final boot
+  `60f5994d-3be9-4197-9e06-677876d2e38d`, 0 failed units, 10 core services
+  `NRestarts=0`, 0 App/Journal ERROR; defects none; prep guard dev-build
+  VM106 live 33/33 with exact rollback to 4.6.11); release `v4.6.12` (tag
+  object `5f4749ae…` → merge `e475fbdb`, Release ID `505019748`, 42 assets,
+  canonical 41/41 OK), APT sync 505 checks OK, 41/41 byte-identical, attempt
+  1 in 19 s; HaGeZi mirror hotfix PR #66 and lists cleanup PR #68 included;
+  **no new 4.6.12 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi
+  off/not on site). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
+  and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
+* Local runs (4.6.11 final, historical; superseded by 4.6.12): backend 3172 icapserver tests (0
   failures/errors, 7 skipped; +144 vs 4.6.10 from 13 Developer-Mode test
   classes), 86 certificate-validator tests, baseconfig 0 tests, UI **695
   Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server
@@ -1310,7 +1338,7 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   latest RPi 4.6.8; Pi off/not on site); 4.6.12 boot-time guard merged on
   main (PR #62, merge `750bec2c`, commit `3548c364`;
   `DeveloperBootGuardPackagingTest` 4 tests, 3176 icapserver tests, now part
-  of the 4.6.12 preparation above with VM106 live 33/33).
+  of the 4.6.12 release above with VM106 final 63/63).
 * Local runs (4.6.10 final, historical): backend **3028 icapserver tests**
   (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
   Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/

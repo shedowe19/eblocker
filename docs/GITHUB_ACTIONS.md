@@ -1,14 +1,13 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-31 (updated: 4.6.12 preparation on `release/4.6.12`, based on
-`origin/main` `34b058c0` = Merge PR #63 `docs/4.6.11`; project version
-`4.6.12`, boot-time Developer-Mode guard PR #62/merge `750bec2c`/commit
-`3548c364`, VM106 live 33/33 PASS with exact rollback to 4.6.11, prep 3176
-icapserver tests; no new 4.6.12/4.6.11 images; published snapshot remains
-final 4.6.11 release `v4.6.11`, tag object `494d79df…` → merge `204299e7`,
-Release ID `504918617`, 42 assets, 249,332,422 B, notes 29,099 B, `Release
-packages` run `52902391039` success, APT sync `v4.6.11` with 505 checks OK,
-VM106 live 72/72; 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4 historical).
+Date: 2026-12-31 (updated: final 4.6.12 release on `origin/main`
+`e475fbdb`; tag `v4.6.12` object `5f4749ae…` → merge `e475fbdb`, Release ID
+`505019748`, 42 assets, 249,346,108 B, notes 28,731 B, `Release packages`
+run `52918479932` success Attempt 1, APT sync `v4.6.12` with 505 checks OK,
+VM106 final live verification 63/63 PASS; first attempt run `52912607028`
+failed on upstream HaGeZi HTTP 404, fixed by PR #66 mirror; lists cleanup
+PR #68 pruned old `lists-*` releases; no new 4.6.12/4.6.11 images; 4.6.11,
+4.6.10, 4.6.9, 4.6.8, 4.6.7, 4.6.6, 4.6.5, 4.6.4 historical).
 The eBlocker monorepo
 is hosted as a public GitHub repository:
 
@@ -103,13 +102,13 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages. The
-final 4.6.11 release uses the 41-package layout with CoreDNS `0.9-12`,
+final 4.6.12 release uses the 41-package layout with CoreDNS `0.9-12`,
 OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, app packages
-`4.6.11.20261231043649` and lists `3.1.0~daily+20261231043748`; the latest
-published release set remains `v4.6.11`, 42 assets = 41 `.deb` + `SHA256SUMS`
-(249,332,422 B, `SHA256SUMS` `a51e27d3…6113`, 41/41 OK); the 4.6.12
-preparation performs no package/image build and no release workflow, so
-there is no 4.6.12 release set yet; the historical
+`4.6.12.20261231064930` and lists `3.1.0~daily+20261231065039`; the latest
+published release set is `v4.6.12`, 42 assets = 41 `.deb` + `SHA256SUMS`
+(249,346,108 B, `SHA256SUMS` `6a646b54…835c`, 41/41 OK); the historical
+4.6.11 release set is `v4.6.11` (app packages `4.6.11.20261231043649`,
+249,332,422 B, `SHA256SUMS` `a51e27d3…6113`, 41/41 OK); the historical
 4.6.10 release set is `v4.6.10` (app packages `4.6.10.20261230164612`,
 248,829,532 B, `SHA256SUMS` `9f7c4ebe…2959a`, 41/41 OK); the historical
 4.6.9 release set as `v4.6.9`,
@@ -255,7 +254,79 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### 4.6.12 preparation (current; unreleased)
+#### Final 4.6.12 release (published snapshot; published 2026-12-31)
+
+Release `v4.6.12` (annotated tag object
+`5f4749ae316f9326600c32786ff99190888f4367` dereferencing to merge commit
+`e475fbdbff95d90805f0a883c170913a6362c693`, `Merge pull request #68`; parents
+`cb3fea07` + `c1fb8b43`; prep PR #64 `1b0c7950`/merge `1a0a0d88`; hotfix
+PR #66 `683a3c65`/merge `cb3fea07`; cleanup PR #68 `c1fb8b43`/merge
+`e475fbdb`) is the latest published release: GitHub Release ID `505019748`,
+title `eBlocker v4.6.12`, published 2026-12-31T06:56:15Z as latest, not
+draft/prerelease, **42 assets** (41 `.deb` + `SHA256SUMS`, total
+249,346,108 B; `SHA256SUMS` 4,690 B SHA-256
+`6a646b54c09861fe87060dbc0e9c322aa4054c8091155f0e08f011b93b11835c`,
+41/41 OK; release notes 28,731 B, Full Changelog `v4.6.11...v4.6.12`).
+`Release packages` workflow run `52918479932` (`completed/success`, Attempt
+1, 2026-12-31T06:48:04Z–06:56:22Z, 8m18s, all seven jobs green including
+`Publish release assets`, triggered by push of tag `v4.6.12`) built and
+published it. **First attempt failed:** run `52912607028` (12m38s) failed in
+`Build eblocker-lists package with fresh lists` because upstream
+`https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt`
+returned HTTP 404 (all five HaGeZi wildcard parental-control URLs also 404);
+the other five build jobs were green, publish was skipped, no release was
+created, no APT sync ran, and the old tag object `979c3bbe` on `1a0a0d88`
+was deleted before any release existed. Hotfix PR #66 switched 7 HaGeZi URLs
+to `https://hagezi-mirror.dnsbunker.org/...` (all 7 HTTP 200; pro.txt
+5,609,993 B; lists package built fresh with 110 files, `hagezi-pro.txt_src`
+5,609,993 B, `hagezi-tif-mini.txt_src` 2,782,999 B; PR Verify `52915468979`,
+main Verify `52916100047` Attempt 2 after known flake; alternatives GitLab
+raw 429, Codeberg unreachable, jsDelivr stale). Cleanup PR #68 prunes older
+`lists-*` releases/tags on lists publish and all remaining `lists-*`
+releases/tags after a product release (`v*`/target untouched, dry runs skip;
+`test-release-assets.sh` 7/7; PR Verify `52916979378`, main Verify
+`52917675694` Attempt 1); after `v4.6.12` publish **0 `lists-*` releases**
+remain and **23 `v*` releases** exist (22 prior + v4.6.12). Canonical package
+set `/var/lib/eblocker-vm/final-release-4.6.12/` (41 `.deb` + `SHA256SUMS`,
+41/41 OK): app/UI/baseconfig/certificate-validator
+`4.6.12.20261231064930`, lists `3.1.0~daily+20261231065039`, CoreDNS
+`0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid
+`7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports versions-equal to
+4.6.11. APT sync state `tag=v4.6.12`/`requested_release=v4.6.12` (42
+assets, 41 packages): source/pool/canonical 41/41 byte-identical, 0 old
+entries, 24 stanzas/arch, **505 checks OK**, 0 failures, attempt 1 exit 0
+in 19 s, gpgv/13 key/source files/`eblocker-apt.gpg`/4.6.11 canonical set
+unchanged; external via `37.221.92.10` HTTP 200 `verify=0` with 24
+stanzas/app `4.6.12.20261231064930`/lists `3.1.0~daily+20261231065039` and
+`InRelease` gpgv exit 0, LAN/internal HTTP 200, simulation 24/24 with 234
+newly installed. Final VM106 live verification with released packages:
+**63/63 PASS, 0 FAIL** (Before-Baseline & APT Upgrade/Reboot 13/13;
+Default Posture & License Domain 8/8; Tamper Test Inactive 3/3; Fail-Closed
+Token Cases 4/4; Active Positive Test & Deactivation Hash Removal 7/7
+including shadow root fields exactly `!`; UI 4.6.12/Message Center/Core
+Smoke 11/11 raw default 3/3, Splash 3/3, Message Center 1/1, core smoke
+7/7; Functional Regression 9/9; Final Cleanup & Verification 8/8; final
+boot ID `60f5994d-3be9-4197-9e06-677876d2e38d`, dpkg-list SHA
+`b124b18d…624f`, counts 16/18/8/19/14/7, Corefile `4ed8ecaa…44f8` and
+`/etc/hosts` `5c2f3d2b…0616` byte-identical, modes OFF/false/OFF, 0 failed
+units, 10 core services `NRestarts=0`, 0 App/Journal ERROR; defects none;
+observations: before boot `c4d1761c…` exact 4.6.11 baseline/stale lists
+candidate refreshed in step 2, 4.6.12 guard removes empty
+`/etc/ssh/eblocker-developer` dir, harness-only corrections documented).
+**No new 4.6.12 VM/RPi images** (latest VM image 4.6.4, latest RPi image
+4.6.8; Pi off/not on site; `images/SHA256SUMS` 12/12, `rpi/SHA256SUMS`
+7/7, `artifacts/SHA256SUMS` 4 lines, context `SHA256SUMS` 4/4 unchanged; no
+4.6.12 image entries). Prep checks at release: Maven 3176 icapserver tests
+(0 failures/errors, 7 skipped) incl. `DeveloperBootGuardPackagingTest` 4
+tests + 86 certificate-validator + baseconfig 0, Vitest 695/695 in 52
+files, typecheck/five SPAs, Go license-server 129 PASS lines, CI
+release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS
+4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8, shellcheck 0,
+config-reference 426 keys, markdown links 0 missing. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
+
+#### 4.6.12 preparation (historical; final release above)
 
 The `release/4.6.12` preparation is based on `origin/main` `34b058c0`
 (Merge PR #63 `docs/4.6.11`; includes the boot-time Developer-Mode guard
@@ -290,10 +361,14 @@ CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8,
 shellcheck 0 warnings, config-reference 426 keys, markdown links 0
 missing. **No new 4.6.12 VM/RPi images** (latest VM 4.6.4, latest RPi
 4.6.8; Pi off/not on site); no package/image build, release workflow, tag,
-GitHub release or APT sync in this prep; published snapshot remains
-`v4.6.11`. Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+GitHub release or APT sync were performed in this prep step; at that time
+the published snapshot remained `v4.6.11`. **The final 4.6.12 release
+followed as the current published snapshot above** (tag `v4.6.12`, Release
+ID `505019748`, 42 assets, APT 505 checks, VM106 63/63 PASS). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
-#### Final 4.6.11 release (published snapshot; historical for 4.6.12 preparation; published 2026-12-31)
+#### Final 4.6.11 release (historical; superseded by 4.6.12; published 2026-12-31)
 
 Release `v4.6.11` (annotated tag object
 `494d79dfd3c57eaa84c541013a65789878232f16` dereferencing to merge commit
@@ -342,7 +417,7 @@ boot-time Developer-Mode guard (PR #62 `feat(developer-mode): boot-time
 root/SSH lockdown guard`, commit `3548c364`, merge `750bec2c`; CI Attempt 1
 hit the known `tests/ci/test-squid-boot-race.sh` timing flake, Attempt 2
 success; `DeveloperBootGuardPackagingTest` 4 tests, 3176 icapserver tests;
-now part of the 4.6.12 preparation above with VM106 live 33/33).
+now part of the 4.6.12 release above with VM106 final 63/63).
 
 #### 4.6.11 preparation (historical; final release above)
 
