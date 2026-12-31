@@ -29,6 +29,26 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   preview data, and a new report always starts with Short report. Profile
   selection is not persisted and there are no upload or share controls.
   DE/EN strings added.
+- **WireGuard Phase 2a Full mode and routing editor UI (issues #93/#107):**
+  the Developer WireGuard tab now supports `AUS`/`LITE`/`FULL` with the
+  existing preflight/confirmation flow (`FULL` runs the FULL preflight,
+  confirms warnings and sends `confirmWarnings=true`; `FULL -> LITE` and
+  `FULL -> AUS` use dedicated confirmations; `wireguardModeSwitchFailed` and
+  invalid-mode errors show a mapped error and reconcile status with no
+  optimistic state). Status shows FULL distinctly with Phase 2a
+  facts/capabilities (API phase 2, MTU 1420, DNS not pushed, empty DNS
+  servers, IPv6 tunnel and DNS push deferred to Phase 2b, `routingApi`).
+  A FULL-only per-peer routing editor (hidden when `capabilities.routingApi`
+  is false; LITE shows a hint) offers `FULL_TUNNEL` / `LAN_ONLY` / `CUSTOM`
+  with a multiline IPv4/IPv6 CIDR textarea whose UX validation mirrors the
+  backend (canonical form, dedup, <=64 entries, <=4096 chars, >=1 IPv4 CIDR
+  in 2a), maps `wireguardInvalidTunnelMode` / `wireguardInvalidCustomRoutes`
+  / offline errors, keeps drafts on failure with retry and no optimistic
+  state, shows `resolvedAllowedIps`, warns for `LAN_ONLY` without
+  `allowLanAccess`, explains IPv6 inertness and that routing changes do not
+  restart `wg0`. `IPV6_TUNNEL_DEFERRED` preflight check localized; DE/EN
+  parity incl. placeholders; AUS gating unchanged. No Phase 2b/3 controls
+  (no DNS push toggle, MTU 1280 or provider tab).
 - **WireGuard Phase 1 Server Lite backend/helper/firewall/API (issues #93/#107):**
   developer-only WireGuard server experiment (`AUS` / `LITE`, IPv4-only) with
   a persisted experiment mode file, peers/endpoint in the DataSource

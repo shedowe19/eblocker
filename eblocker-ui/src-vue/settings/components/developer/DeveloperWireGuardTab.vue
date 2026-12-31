@@ -9,12 +9,19 @@ import {
     isValidWireGuardPeerName,
     normalizeWireGuardEndpointType,
     normalizeWireGuardMode,
+    normalizeWireGuardTunnelMode,
+    parseWireGuardTunnelMode,
+    validateWireGuardCustomRoutes,
     wireGuardCheckLabelKey,
     wireGuardConflictReport,
     wireGuardErrorKey,
     wireGuardGatedErrorKey,
     wireGuardModeErrorKey,
+    wireGuardRoutingErrorKey,
+    WIREGUARD_CUSTOM_ROUTE_MAX_CHARS,
+    WIREGUARD_CUSTOM_ROUTE_MAX_ENTRIES,
     WIREGUARD_LITE_REQUIRED_ERROR_KEY,
+    WIREGUARD_TUNNEL_MODES,
     type WireGuardEndpointConfig,
     type WireGuardEndpointType,
     type WireGuardMode,
@@ -22,7 +29,9 @@ import {
     type WireGuardPeerTelemetry,
     type WireGuardPreflightCheck,
     type WireGuardPreflightReport,
-    type WireGuardServerStatus
+    type WireGuardRouteValidationResult,
+    type WireGuardServerStatus,
+    type WireGuardTunnelMode
 } from '../../services/developer';
 
 const ctx = inject(settingsContextKey)!;
@@ -30,8 +39,26 @@ const i18n = ctx.i18n;
 
 const INACTIVE_KEY = DEVELOPER_ERROR_PREFIX + 'INACTIVE';
 const WIREGUARD_KEY_PREFIX = 'ADMINCONSOLE.DEVELOPER.WIREGUARD.';
-const MODE_OPTIONS: WireGuardMode[] = ['AUS', 'LITE'];
+const MODE_OPTIONS: WireGuardMode[] = ['AUS', 'LITE', 'FULL'];
 const ENDPOINT_TYPES: WireGuardEndpointType[] = ['FIXED_IP', 'DYN_DNS', 'EBLOCKER_DYN_DNS'];
+const LAN_ONLY_RESOLVED_FALLBACK = [
+    '192.168.0.0/16',
+    '172.16.0.0/12',
+    '10.0.0.0/8',
+    '169.254.0.0/16'
+];
+const ROUTING_UNAVAILABLE_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_ROUTING_UNAVAILABLE';
+const PEER_NOT_FOUND_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_PEER_NOT_FOUND';
+
+interface RoutingDraft {
+    tunnelMode: WireGuardTunnelMode;
+    customText: string;
+    saving: boolean;
+    errorKey: string;
+    errorParams: Record<string, unknown>;
+    retryable: boolean;
+    saved: boolean;
+}
 
 const gated = ref(false);
 const initialized = ref(false);
@@ -103,6 +130,8 @@ const peerActionNotice = ref('');
 const peerActionNoticeParams = ref<Record<string, unknown>>({});
 const peerBusy = ref<Record<number, string>>({});
 const qr = ref<{ peerId: number; peerName: string; url: string } | null>(null);
+const routingDrafts = ref<Record<number, RoutingDraft>>({});
+const routingPeersAlert = ref<HTMLElement | null>(null);
 
 const resetBusy = ref(false);
 const resetError = ref('');
@@ -112,6 +141,15 @@ function focusRef(target: { value: HTMLElement | null }): void {
     void nextTick(() => {
         if (target.value) {
             target.value.focus();
+        }
+    });
+}
+
+function focusElementById(id: string): void {
+    void nextTick(() => {
+        const element = document.getElementById(id);
+        if (element instanceof HTMLElement) {
+            element.focus();
         }
     });
 }
@@ -130,14 +168,37 @@ function modeLabel(mode: string): string {
 }
 
 const currentMode = computed<WireGuardMode>(() => normalizeWireGuardMode(currentModeRaw()));
-const isLite = computed(() => currentMode.value === 'LITE');
 const isLiteMode = computed(() => currentMode.value === 'LITE');
+const isFullMode = computed(() => currentMode.value === 'FULL');
+const isActiveMode = computed(() => isLiteMode.value || isFullMode.value);
+const capabilities = computed(() => (status.value && status.value.capabilities) || {});
+const routingApiAvailable = computed(() => isFullMode.value && capabilities.value.routingApi === true);
 const canApplyMode = computed(() =>
     status.value !== null
     && !statusLoading.value
     && !modeBusy.value
     && !isDeveloperInactive.value
     && selectedMode.value !== currentMode.value);
+
+const preflightTarget = computed<WireGuardMode>(() => {
+    if (selectedMode.value === 'FULL') {
+        return 'FULL';
+    }
+    if (selectedMode.value === 'LITE') {
+        return 'LITE';
+    }
+    if (currentMode.value === 'FULL') {
+        return 'FULL';
+    }
+    return 'LITE';
+});
+const preflightTargetLabel = computed(() => modeLabel(preflightTarget.value));
+const preflightReportLabel = computed(() => {
+    const raw = preflightReport.value && typeof preflightReport.value.targetMode === 'string'
+        ? preflightReport.value.targetMode
+        : '';
+    return raw.length > 0 ? modeLabel(raw) : preflightTargetLabel.value;
+});
 
 const modeLabelText = computed(() => modeLabel(currentModeRaw()));
 const serverPublicKey = computed(() => {
@@ -180,6 +241,9 @@ const lastErrorText = computed(() => {
     if (raw === 'mode_full_not_supported') {
         return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_MODE_FULL_NOT_SUPPORTED');
     }
+    if (raw === 'mode_switch_failed') {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_MODE_SWITCH_FAILED');
+    }
     return raw;
 });
 
@@ -197,7 +261,31 @@ const runtimeErrorText = computed(() => {
 });
 
 const ipv6 = computed(() => (status.value && status.value.ipv6) || {});
-const showLeakWarning = computed(() => isLite.value || ipv6.value.leakWarning === true);
+const showLeakWarning = computed(() => isLiteMode.value || ipv6.value.leakWarning === true);
+
+const phaseText = computed(() => {
+    const value = capabilities.value.phase;
+    return typeof value === 'number' && Number.isFinite(value) ? String(value) : '—';
+});
+const mtuText = computed(() => {
+    const value = status.value ? status.value.mtu : undefined;
+    return typeof value === 'number' && Number.isFinite(value) ? String(value) : '—';
+});
+const dnsPushed = computed(() => status.value ? status.value.dnsPushed === true : false);
+const dnsServersText = computed(() => {
+    const servers = status.value && Array.isArray(status.value.dnsServers) ? status.value.dnsServers : [];
+    const valid = servers.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+    return valid.length > 0 ? valid.join(', ') : i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.NONE');
+});
+function deferredCapabilityText(value: unknown): string {
+    if (value === true) {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.YES');
+    }
+    if (value === false) {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.DEFERRED_PHASE_2B');
+    }
+    return '—';
+}
 
 const preflightChecks = computed(() => {
     const report = preflightReport.value;
@@ -343,6 +431,225 @@ function clearQr(): void {
     }
 }
 
+function routingDraftFromPeer(peer: WireGuardPeer): RoutingDraft {
+    const custom = Array.isArray(peer.customAllowedIps)
+        ? peer.customAllowedIps.filter((entry): entry is string => typeof entry === 'string')
+        : [];
+    return {
+        tunnelMode: normalizeWireGuardTunnelMode(peer.tunnelMode),
+        customText: custom.join('\n'),
+        saving: false,
+        errorKey: '',
+        errorParams: {},
+        retryable: false,
+        saved: false
+    };
+}
+
+function clearRoutingDrafts(): void {
+    routingDrafts.value = {};
+}
+
+function syncRoutingDrafts(): void {
+    const next: Record<number, RoutingDraft> = {};
+    peers.value.forEach((peer) => {
+        const existing = routingDrafts.value[peer.id];
+        next[peer.id] = existing ? { ...existing } : routingDraftFromPeer(peer);
+    });
+    routingDrafts.value = next;
+}
+
+function peerResolvedAllowedIps(peer: WireGuardPeer): string[] {
+    if (Array.isArray(peer.resolvedAllowedIps) && peer.resolvedAllowedIps.length > 0) {
+        return peer.resolvedAllowedIps.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0);
+    }
+    const mode = normalizeWireGuardTunnelMode(peer.tunnelMode);
+    if (mode === 'LAN_ONLY') {
+        return [...LAN_ONLY_RESOLVED_FALLBACK];
+    }
+    if (mode === 'CUSTOM') {
+        const custom = Array.isArray(peer.customAllowedIps) ? peer.customAllowedIps : [];
+        const ipv4 = custom.filter((entry): entry is string => typeof entry === 'string' && entry.indexOf(':') < 0 && entry.length > 0);
+        return ipv4.length > 0 ? ipv4 : ['0.0.0.0/0'];
+    }
+    return ['0.0.0.0/0'];
+}
+
+function resolvedAllowedIpsText(peer: WireGuardPeer): string {
+    const entries = peerResolvedAllowedIps(peer);
+    return entries.length > 0 ? entries.join(', ') : i18n.t(WIREGUARD_KEY_PREFIX + 'ROUTING.RESOLVED_EMPTY');
+}
+
+function routingDraftFor(peerId: number): RoutingDraft | undefined {
+    return routingDrafts.value[peerId];
+}
+
+function routingLanOnlyWarning(peer: WireGuardPeer): boolean {
+    const draft = routingDrafts.value[peer.id];
+    const mode = draft ? draft.tunnelMode : normalizeWireGuardTunnelMode(peer.tunnelMode);
+    return mode === 'LAN_ONLY' && peer.allowLanAccess !== true;
+}
+
+function onRoutingModeSelect(peer: WireGuardPeer, event: Event): void {
+    const draft = routingDrafts.value[peer.id];
+    if (!draft) {
+        return;
+    }
+    const select = event.target as HTMLSelectElement | null;
+    draft.tunnelMode = normalizeWireGuardTunnelMode(select ? select.value : undefined);
+    draft.errorKey = '';
+    draft.errorParams = {};
+    draft.retryable = false;
+    draft.saved = false;
+}
+
+function onRoutingCustomInput(peer: WireGuardPeer, event: Event): void {
+    const draft = routingDrafts.value[peer.id];
+    if (!draft) {
+        return;
+    }
+    const input = event.target as HTMLTextAreaElement | null;
+    draft.customText = input ? input.value : '';
+    draft.errorKey = '';
+    draft.errorParams = {};
+    draft.retryable = false;
+    draft.saved = false;
+}
+
+function routingValidationError(result: WireGuardRouteValidationResult): { key: string; params: Record<string, unknown> } {
+    switch (result.reason) {
+        case 'tooMany':
+            return {
+                key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_TOO_MANY',
+                params: { max: WIREGUARD_CUSTOM_ROUTE_MAX_ENTRIES, ...(result.params || {}) }
+            };
+        case 'tooLong':
+            return {
+                key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_TOO_LONG',
+                params: { max: WIREGUARD_CUSTOM_ROUTE_MAX_CHARS, ...(result.params || {}) }
+            };
+        case 'controlCharacter':
+            return { key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_CONTROL', params: {} };
+        case 'invalidEntry':
+            return {
+                key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_INVALID_ENTRY',
+                params: { entry: result.params && result.params.entry ? result.params.entry : '' }
+            };
+        case 'ipv4Required':
+            return { key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_IPV4_REQUIRED', params: {} };
+        case 'empty':
+        case 'emptyEntry':
+        default:
+            return { key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_EMPTY', params: {} };
+    }
+}
+
+function setRoutingDraft(peerId: number, draft: RoutingDraft): void {
+    routingDrafts.value = { ...routingDrafts.value, [peerId]: draft };
+}
+
+async function reloadPeersAfterRoutingConflict(): Promise<void> {
+    if (disposed || isDeveloperInactive.value || !isActiveMode.value) {
+        return;
+    }
+    await loadPeers();
+}
+
+async function saveRouting(peer: WireGuardPeer): Promise<void> {
+    const draft = routingDrafts.value[peer.id];
+    if (!draft || draft.saving || isDeveloperInactive.value || !routingApiAvailable.value
+        || peerBusyAction(peer.id) !== '') {
+        return;
+    }
+    if (isDeveloperInactive.value) {
+        return;
+    }
+    draft.errorKey = '';
+    draft.errorParams = {};
+    draft.retryable = false;
+    draft.saved = false;
+    const mode = parseWireGuardTunnelMode(draft.tunnelMode);
+    if (!mode) {
+        setRoutingDraft(peer.id, {
+            ...draft,
+            errorKey: DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_TUNNEL_MODE',
+            errorParams: {},
+            retryable: false
+        });
+        focusElementById('wireguard-routing-error-' + peer.id);
+        return;
+    }
+    let customEntries: string[] = [];
+    if (mode === 'CUSTOM') {
+        const rawLines = draft.customText
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0);
+        const validation = validateWireGuardCustomRoutes(rawLines);
+        if (!validation.ok) {
+            const mapped = routingValidationError(validation);
+            setRoutingDraft(peer.id, {
+                ...draft,
+                errorKey: mapped.key,
+                errorParams: mapped.params,
+                retryable: false
+            });
+            focusElementById('wireguard-routing-error-' + peer.id);
+            return;
+        }
+        customEntries = validation.entries;
+    }
+    const savingDraft: RoutingDraft = { ...draft, saving: true };
+    setRoutingDraft(peer.id, savingDraft);
+    try {
+        const response = await ctx.developer.setWireGuardPeerRouting(peer.id, mode, customEntries);
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        const updatedRaw = response.data && typeof response.data === 'object'
+            ? response.data as WireGuardPeer
+            : null;
+        const updated: WireGuardPeer = updatedRaw && typeof updatedRaw.id === 'number'
+            ? updatedRaw
+            : { ...peer, tunnelMode: mode, customAllowedIps: mode === 'CUSTOM' ? customEntries : [] };
+        peers.value = peers.value.map((candidate) =>
+            candidate.id === peer.id ? { ...candidate, ...updated } : candidate);
+        const savedDraft = routingDraftFromPeer(updated);
+        setRoutingDraft(peer.id, { ...savedDraft, saved: true });
+        ctx.notifications.info(WIREGUARD_KEY_PREFIX + 'ROUTING.SAVED', { name: peerDisplayName(peer) });
+        focusElementById('wireguard-routing-notice-' + peer.id);
+    } catch (error) {
+        if (disposed) {
+            return;
+        }
+        const key = wireGuardRoutingErrorKey(error);
+        if (handleInactiveKey(key)) {
+            return;
+        }
+        const current = routingDrafts.value[peer.id] || savingDraft;
+        setRoutingDraft(peer.id, {
+            ...current,
+            saving: false,
+            errorKey: key,
+            errorParams: {},
+            retryable: true,
+            saved: false
+        });
+        ctx.notifications.error(key);
+        focusElementById('wireguard-routing-error-' + peer.id);
+        if (key === ROUTING_UNAVAILABLE_KEY) {
+            void loadStatusSilently(true, true);
+        } else if (key === PEER_NOT_FOUND_KEY) {
+            void reloadPeersAfterRoutingConflict();
+        }
+    } finally {
+        const after = routingDrafts.value[peer.id];
+        if (after && after.saving) {
+            setRoutingDraft(peer.id, { ...after, saving: false });
+        }
+    }
+}
+
 function handleInactiveKey(key: string): boolean {
     if (key === INACTIVE_KEY) {
         setInactive();
@@ -376,6 +683,7 @@ function setInactive(): void {
     peersError.value = '';
     resetError.value = '';
     resetNotice.value = '';
+    clearRoutingDrafts();
     gatedDataLoaded.value = false;
     focusRef(gatingAlert);
 }
@@ -384,6 +692,7 @@ function clearGatedState(): void {
     clearQr();
     peers.value = [];
     peerBusy.value = {};
+    clearRoutingDrafts();
     peerName.value = '';
     peerNameError.value = '';
     peersError.value = '';
@@ -400,19 +709,24 @@ function clearGatedState(): void {
 }
 
 function applyStatus(data: WireGuardServerStatus | null | undefined, syncSelection: boolean = true): void {
+    const previousMode = currentMode.value;
     status.value = data && typeof data === 'object' ? data : {};
     const mode = normalizeWireGuardMode(status.value.mode);
     if (syncSelection) {
         selectedMode.value = mode;
     }
-    if (mode !== 'LITE') {
-        // Endpoint/peers/LAN/config/QR endpoints are only available while Lite is active.
+    if (mode === 'AUS') {
+        // Endpoint/peers/LAN/routing/config/QR endpoints are only available while Lite or Full is active.
         clearGatedState();
+    }
+    if (mode !== 'FULL' || previousMode !== 'FULL') {
+        // Routing drafts are bound to FULL; rebuild them from the server views on entering or leaving FULL.
+        clearRoutingDrafts();
     }
 }
 
 async function loadGatedData(): Promise<void> {
-    if (isDeveloperInactive.value || !isLiteMode.value || gatedDataLoading) {
+    if (isDeveloperInactive.value || !isActiveMode.value || gatedDataLoading) {
         return;
     }
     gatedDataLoading = true;
@@ -442,12 +756,14 @@ async function loadStatus(): Promise<void> {
     statusError.value = '';
     let shouldLoadGated = false;
     try {
+        const beforeMode = currentMode.value;
         const response = await ctx.developer.getWireGuardStatus();
         if (isDeveloperInactive.value) {
             return;
         }
         applyStatus(response.data, true);
-        shouldLoadGated = isLiteMode.value && !gatedDataLoaded.value && !gatedDataLoading;
+        shouldLoadGated = isActiveMode.value && !gatedDataLoading
+            && (!gatedDataLoaded.value || beforeMode !== currentMode.value);
     } catch (error) {
         const key = wireGuardErrorKey(error);
         if (handleInactiveKey(key)) {
@@ -463,16 +779,21 @@ async function loadStatus(): Promise<void> {
     }
 }
 
-async function loadStatusSilently(): Promise<void> {
+async function loadStatusSilently(syncSelection: boolean = false, reloadGated: boolean = false): Promise<void> {
     if (isDeveloperInactive.value) {
         return;
     }
     try {
+        const beforeMode = currentMode.value;
         const response = await ctx.developer.getWireGuardStatus();
         if (isDeveloperInactive.value) {
             return;
         }
-        applyStatus(response.data, false);
+        applyStatus(response.data, syncSelection);
+        if (reloadGated && isActiveMode.value && !gatedDataLoading
+            && (beforeMode !== currentMode.value || !gatedDataLoaded.value)) {
+            await loadGatedData();
+        }
     } catch (error) {
         const key = wireGuardErrorKey(error);
         handleInactiveKey(key);
@@ -513,7 +834,7 @@ async function runPreflight(): Promise<void> {
     if (preflightLoading.value || modeBusy.value || isDeveloperInactive.value) {
         return;
     }
-    const report = await fetchPreflightReport('LITE');
+    const report = await fetchPreflightReport(preflightTarget.value);
     if (isDeveloperInactive.value) {
         return;
     }
@@ -532,7 +853,24 @@ async function confirmModeChange(target: WireGuardMode, report: WireGuardPreflig
         ? report.warnings
         : 0;
     try {
-        if (target === 'LITE') {
+        if (target === 'FULL') {
+            await ctx.dialogService.confirm({
+                titleKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.FULL_TITLE',
+                textKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.FULL_TEXT',
+                textParams: { count: warnings },
+                additionalTextKey: WIREGUARD_KEY_PREFIX + 'MODE.FULL_WARNING',
+                okKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.OK',
+                cancelKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.CANCEL'
+            });
+        } else if (target === 'LITE' && isFullMode.value) {
+            await ctx.dialogService.confirm({
+                titleKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.DOWNGRADE_TITLE',
+                textKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.DOWNGRADE_TEXT',
+                okKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.OK',
+                cancelKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.CANCEL',
+                danger: true
+            });
+        } else if (target === 'LITE') {
             await ctx.dialogService.confirm({
                 titleKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.LITE_TITLE',
                 textKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.LITE_TEXT',
@@ -540,6 +878,14 @@ async function confirmModeChange(target: WireGuardMode, report: WireGuardPreflig
                 additionalTextKey: WIREGUARD_KEY_PREFIX + 'MODE.IPV6_WARNING',
                 okKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.OK',
                 cancelKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.CANCEL'
+            });
+        } else if (isFullMode.value) {
+            await ctx.dialogService.confirm({
+                titleKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.FULL_TO_AUS_TITLE',
+                textKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.FULL_TO_AUS_TEXT',
+                okKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.OK',
+                cancelKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.CANCEL',
+                danger: true
             });
         } else {
             await ctx.dialogService.confirm({
@@ -565,9 +911,10 @@ async function applyMode(): Promise<void> {
     modeNotice.value = '';
     modeBusy.value = true;
     try {
+        const isDowngradeToLite = target === 'LITE' && isFullMode.value;
         let report: WireGuardPreflightReport | null = null;
-        if (target === 'LITE') {
-            report = await fetchPreflightReport('LITE');
+        if (target !== 'AUS' && !isDowngradeToLite) {
+            report = await fetchPreflightReport(target);
             if (isDeveloperInactive.value) {
                 return;
             }
@@ -595,13 +942,14 @@ async function applyMode(): Promise<void> {
             return;
         }
         try {
-            const response = await ctx.developer.setWireGuardMode(target, target === 'LITE');
+            const confirmWarnings = target !== 'AUS' && !isDowngradeToLite;
+            const response = await ctx.developer.setWireGuardMode(target, confirmWarnings);
             if (isDeveloperInactive.value) {
                 return;
             }
             clearQr();
             applyStatus(response.data, true);
-            if (isLiteMode.value) {
+            if (isActiveMode.value) {
                 await loadGatedData();
             } else {
                 clearGatedState();
@@ -619,6 +967,13 @@ async function applyMode(): Promise<void> {
             if (conflictReport) {
                 preflightReport.value = conflictReport;
                 preflightError.value = '';
+            } else {
+                // No optimistic state: reconcile with the backend (e.g. wireguardModeSwitchFailed
+                // restores the previous mode) before showing the error.
+                await loadStatusSilently(true, true);
+                if (isDeveloperInactive.value) {
+                    return;
+                }
             }
             modeError.value = key;
             ctx.notifications.error(key);
@@ -630,7 +985,7 @@ async function applyMode(): Promise<void> {
 }
 
 async function loadEndpoint(): Promise<void> {
-    if (isDeveloperInactive.value || !isLiteMode.value || endpointLoading.value) {
+    if (isDeveloperInactive.value || !isActiveMode.value || endpointLoading.value) {
         return;
     }
     endpointLoading.value = true;
@@ -650,7 +1005,7 @@ async function loadEndpoint(): Promise<void> {
         if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
             ctx.notifications.error(key);
             await loadStatus();
-            if (!isDeveloperInactive.value && isLiteMode.value) {
+            if (!isDeveloperInactive.value && isActiveMode.value) {
                 endpointError.value = key;
                 focusRef(endpointAlert);
             }
@@ -664,7 +1019,7 @@ async function loadEndpoint(): Promise<void> {
 }
 
 async function saveEndpoint(): Promise<void> {
-    if (endpointSaving.value || endpointLoading.value || !endpointLoaded.value || isDeveloperInactive.value || !isLiteMode.value) {
+    if (endpointSaving.value || endpointLoading.value || !endpointLoaded.value || isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     endpointError.value = '';
@@ -709,7 +1064,7 @@ async function saveEndpoint(): Promise<void> {
 }
 
 async function loadPeers(): Promise<void> {
-    if (isDeveloperInactive.value || !isLiteMode.value || peersLoading.value) {
+    if (isDeveloperInactive.value || !isActiveMode.value || peersLoading.value) {
         return;
     }
     peersLoading.value = true;
@@ -720,6 +1075,7 @@ async function loadPeers(): Promise<void> {
             return;
         }
         peers.value = Array.isArray(response.data) ? response.data : [];
+        syncRoutingDrafts();
         if (qr.value && !peers.value.some((peer) => peer.id === qr.value!.peerId)) {
             clearQr();
         }
@@ -731,7 +1087,7 @@ async function loadPeers(): Promise<void> {
         if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
             ctx.notifications.error(key);
             await loadStatus();
-            if (!isDeveloperInactive.value && isLiteMode.value) {
+            if (!isDeveloperInactive.value && isActiveMode.value) {
                 peersError.value = key;
                 focusRef(peersAlert);
             }
@@ -745,7 +1101,7 @@ async function loadPeers(): Promise<void> {
 }
 
 async function createPeer(): Promise<void> {
-    if (peerCreating.value || isDeveloperInactive.value || !isLiteMode.value) {
+    if (peerCreating.value || isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     peerNameError.value = '';
@@ -778,6 +1134,7 @@ async function createPeer(): Promise<void> {
             const listResponse = await ctx.developer.getWireGuardPeers();
             peers.value = Array.isArray(listResponse.data) ? listResponse.data : peers.value;
         }
+        syncRoutingDrafts();
         peerName.value = '';
         peerActionNotice.value = WIREGUARD_KEY_PREFIX + 'PEERS.CREATED';
         peerActionNoticeParams.value = {
@@ -804,7 +1161,7 @@ async function createPeer(): Promise<void> {
 }
 
 async function deletePeer(peer: WireGuardPeer): Promise<void> {
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     const name = peerDisplayName(peer);
@@ -822,7 +1179,7 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
     } catch (cancelled) {
         return;
     }
-    if (disposed || isDeveloperInactive.value || !isLiteMode.value) {
+    if (disposed || isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     setPeerBusy(peer.id, 'delete');
@@ -832,6 +1189,7 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
             return;
         }
         peers.value = peers.value.filter((candidate) => candidate.id !== peer.id);
+        syncRoutingDrafts();
         if (qr.value && qr.value.peerId === peer.id) {
             clearQr();
         }
@@ -859,7 +1217,7 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
 async function onLanAccessChange(peer: WireGuardPeer, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement | null;
     const requested = input ? input.checked === true : false;
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isActiveMode.value) {
         if (input) {
             input.checked = peer.allowLanAccess === true;
         }
@@ -908,7 +1266,7 @@ async function onLanAccessChange(peer: WireGuardPeer, event: Event): Promise<voi
 }
 
 async function downloadClientConfig(peer: WireGuardPeer): Promise<void> {
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     peerActionError.value = '';
@@ -916,7 +1274,7 @@ async function downloadClientConfig(peer: WireGuardPeer): Promise<void> {
     setPeerBusy(peer.id, 'config');
     try {
         const response = await ctx.developer.getWireGuardClientConfig(peer.id);
-        if (disposed || isDeveloperInactive.value || !isLiteMode.value) {
+        if (disposed || isDeveloperInactive.value || !isActiveMode.value) {
             return;
         }
         const configuration = response.data && typeof response.data.configuration === 'string'
@@ -955,7 +1313,7 @@ async function downloadClientConfig(peer: WireGuardPeer): Promise<void> {
 }
 
 async function showQr(peer: WireGuardPeer): Promise<void> {
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     peerActionError.value = '';
@@ -964,7 +1322,7 @@ async function showQr(peer: WireGuardPeer): Promise<void> {
     setPeerBusy(peer.id, 'qr');
     try {
         const blob = await ctx.developer.getWireGuardPeerQrCode(peer.id);
-        if (disposed || isDeveloperInactive.value || !isLiteMode.value) {
+        if (disposed || isDeveloperInactive.value || !isActiveMode.value) {
             return;
         }
         if (!blob || typeof blob.size !== 'number' || blob.size === 0) {
@@ -1024,6 +1382,7 @@ async function resetWireGuard(): Promise<void> {
         clearQr();
         peers.value = [];
         peerBusy.value = {};
+        clearRoutingDrafts();
         peerName.value = '';
         peerNameError.value = '';
         peerActionError.value = '';
@@ -1061,7 +1420,7 @@ async function refreshAll(): Promise<void> {
     }
     const hadGatedData = gatedDataLoaded.value;
     await loadStatus();
-    if (!isDeveloperInactive.value && isLiteMode.value && hadGatedData && !gatedDataLoading) {
+    if (!isDeveloperInactive.value && isActiveMode.value && hadGatedData && !gatedDataLoading) {
         await Promise.allSettled([loadEndpoint(), loadPeers()]);
     }
 }
@@ -1073,9 +1432,10 @@ async function loadInitial(): Promise<void> {
     initializing = true;
     initialized.value = true;
     try {
-        const preflightPromise = fetchPreflightReport('LITE');
         await loadStatus();
-        await preflightPromise;
+        if (!isDeveloperInactive.value) {
+            await fetchPreflightReport(currentMode.value === 'FULL' ? 'FULL' : 'LITE');
+        }
     } finally {
         initializing = false;
     }
@@ -1119,7 +1479,12 @@ onBeforeUnmount(() => {
         </div>
 
         <template v-else>
-            <section class="config-frame settings-wireguard-status" aria-labelledby="wireguard-status-title">
+            <section
+                class="config-frame settings-wireguard-status"
+                :class="{ 'is-full-mode': isFullMode }"
+                :data-mode="currentMode"
+                aria-labelledby="wireguard-status-title"
+            >
                 <div class="settings-config-header">
                     <h4 id="wireguard-status-title" ref="statusHeading" tabindex="-1">
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.TITLE') }}
@@ -1175,7 +1540,7 @@ onBeforeUnmount(() => {
                     <dl class="settings-definition-grid settings-wireguard-status-grid">
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.MODE') }}</dt>
-                            <dd class="settings-value">{{ modeLabelText }}</dd>
+                            <dd class="settings-value" data-testid="wireguard-status-mode">{{ modeLabelText }}</dd>
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.ENABLED') }}</dt>
@@ -1222,6 +1587,15 @@ onBeforeUnmount(() => {
                         </div>
                     </dl>
 
+                    <p
+                        v-if="isFullMode"
+                        class="settings-info-text settings-wireguard-full-active"
+                        data-testid="wireguard-full-active-note"
+                        role="status"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.FULL_ACTIVE') }}
+                    </p>
+
                     <div
                         v-if="showLeakWarning"
                         class="settings-warning-banner settings-wireguard-leak-warning"
@@ -1257,6 +1631,44 @@ onBeforeUnmount(() => {
                             <dd class="settings-value">{{ yesNo(ipv6.dnsPushed) }}</dd>
                         </div>
                     </dl>
+
+                    <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.CAPABILITIES_TITLE') }}</h5>
+                    <dl
+                        class="settings-definition-grid settings-wireguard-status-grid"
+                        data-testid="wireguard-capabilities"
+                    >
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.PHASE') }}</dt>
+                            <dd class="settings-value">{{ phaseText }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.MTU') }}</dt>
+                            <dd class="settings-value">{{ mtuText }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DNS_PUSHED') }}</dt>
+                            <dd class="settings-value">{{ yesNo(dnsPushed) }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DNS_SERVERS') }}</dt>
+                            <dd class="settings-value settings-break">{{ dnsServersText }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.ROUTING_API') }}</dt>
+                            <dd class="settings-value">{{ yesNo(capabilities.routingApi) }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_TUNNEL') }}</dt>
+                            <dd class="settings-value">{{ deferredCapabilityText(capabilities.ipv6Tunnel) }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DNS_PUSH_CAPABILITY') }}</dt>
+                            <dd class="settings-value">{{ deferredCapabilityText(capabilities.dnsPush) }}</dd>
+                        </div>
+                    </dl>
+                    <p class="settings-info-text settings-wireguard-phase2a-note" data-testid="wireguard-phase2a-note">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.PHASE2A_NOTE') }}
+                    </p>
                 </template>
             </section>
 
@@ -1297,7 +1709,7 @@ onBeforeUnmount(() => {
                             </span>
                         </span>
                     </label>
-                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.FULL_UNAVAILABLE') }}</p>
+                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.PHASE2A_HINT') }}</p>
                 </fieldset>
                 <p class="settings-info-text">
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.CURRENT') }}: {{ modeLabelText }}
@@ -1309,6 +1721,14 @@ onBeforeUnmount(() => {
                     role="alert"
                 >
                     <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.IPV6_WARNING') }}</p>
+                </div>
+                <div
+                    v-if="selectedMode === 'FULL'"
+                    class="settings-warning-banner settings-wireguard-leak-warning settings-wireguard-full-warning"
+                    role="alert"
+                    data-testid="wireguard-full-warning"
+                >
+                    <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.FULL_WARNING') }}</p>
                 </div>
                 <div class="settings-inline-actions">
                     <button
@@ -1339,7 +1759,9 @@ onBeforeUnmount(() => {
                                 : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.RERUN') }}
                         </button>
                     </div>
-                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.TARGET_NOTE') }}</p>
+                    <p class="settings-info-text">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.TARGET_NOTE', { mode: preflightTargetLabel }) }}
+                    </p>
                     <p v-if="preflightError" ref="preflightAlert" class="settings-field-error" role="alert" tabindex="-1">
                         {{ i18n.t(preflightError) }}
                     </p>
@@ -1361,7 +1783,9 @@ onBeforeUnmount(() => {
                         </p>
                         <div class="settings-table-scroll settings-wireguard-table-scroll">
                             <table class="settings-table settings-table-compact settings-wireguard-preflight-table">
-                                <caption>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.CAPTION') }}</caption>
+                                <caption>
+                                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.CAPTION', { mode: preflightReportLabel }) }}
+                                </caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.COL_STATUS') }}</th>
@@ -1396,13 +1820,13 @@ onBeforeUnmount(() => {
                 <h4 id="wireguard-endpoint-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.TITLE') }}</h4>
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.HINT') }}</p>
                 <p
-                    v-if="!isLiteMode"
+                    v-if="!isActiveMode"
                     class="settings-info-text settings-wireguard-lite-hint"
                     data-testid="wireguard-endpoint-gated"
                 >
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.GATED_HINT') }}
                 </p>
-                <template v-if="isLiteMode">
+                <template v-if="isActiveMode">
                 <p v-if="endpointLoading && !endpointLoaded" class="settings-info-text" role="status">
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.LOADING') }}
                 </p>
@@ -1508,13 +1932,20 @@ onBeforeUnmount(() => {
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.HINT') }}</p>
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.LAN_ACCESS_HINT') }}</p>
                 <p
-                    v-if="!isLiteMode"
+                    v-if="isLiteMode"
+                    class="settings-info-text settings-wireguard-routing-lite-hint"
+                    data-testid="wireguard-routing-lite-hint"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.ROUTING_LITE_HINT') }}
+                </p>
+                <p
+                    v-if="!isActiveMode"
                     class="settings-info-text settings-wireguard-lite-hint"
                     data-testid="wireguard-peers-gated"
                 >
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.GATED_HINT') }}
                 </p>
-                <template v-if="isLiteMode">
+                <template v-if="isActiveMode">
 
                 <div
                     v-if="peersError"
@@ -1696,6 +2127,199 @@ onBeforeUnmount(() => {
                     </table>
                 </div>
                 </template>
+            </section>
+
+            <section
+                v-if="routingApiAvailable"
+                class="config-frame settings-wireguard-routing"
+                aria-labelledby="wireguard-routing-title"
+                data-testid="wireguard-routing"
+            >
+                <h4 id="wireguard-routing-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.TITLE') }}</h4>
+                <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.HINT') }}</p>
+                <p class="settings-info-text" data-testid="wireguard-routing-no-restart">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.NO_RESTART_HINT') }}
+                </p>
+                <p class="settings-info-text" data-testid="wireguard-routing-ipv6-hint">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.IPV6_INERT_HINT') }}
+                </p>
+
+                <div
+                    v-if="peersError"
+                    ref="routingPeersAlert"
+                    class="settings-field-error settings-wireguard-alert"
+                    role="alert"
+                    tabindex="-1"
+                >
+                    <p>{{ i18n.t(peersError) }}</p>
+                    <button
+                        type="button"
+                        class="eb-button eb-button-secondary"
+                        :disabled="peersLoading"
+                        @click="loadPeers"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.RETRY') }}
+                    </button>
+                </div>
+                <p v-if="peersLoading && peers.length === 0" class="settings-info-text" role="status">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.LOADING') }}
+                </p>
+                <p
+                    v-else-if="!peersError && peers.length === 0"
+                    class="settings-info-text settings-wireguard-empty"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.EMPTY') }}
+                </p>
+
+                <article
+                    v-for="peer in peers"
+                    :key="'routing-' + peer.id"
+                    class="settings-wireguard-routing-card"
+                    :data-routing-peer-id="peer.id"
+                >
+                    <h5>
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.PEER_HEADING', { name: peerDisplayName(peer) }) }}
+                        <code class="settings-wireguard-ip">{{ peer.allowedIp || '—' }}</code>
+                    </h5>
+                    <template v-if="routingDraftFor(peer.id)">
+                        <div class="settings-wireguard-routing-field">
+                            <label
+                                class="settings-field-label"
+                                :for="'wireguard-routing-mode-' + peer.id"
+                            >
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.MODE_LABEL') }}
+                            </label>
+                            <select
+                                :id="'wireguard-routing-mode-' + peer.id"
+                                :name="'wireguardRoutingMode-' + peer.id"
+                                class="settings-select"
+                                :value="routingDraftFor(peer.id)?.tunnelMode"
+                                :disabled="routingDraftFor(peer.id)?.saving || peerBusyAction(peer.id) !== '' || isDeveloperInactive"
+                                :aria-describedby="'wireguard-routing-mode-hint-' + peer.id"
+                                @change="onRoutingModeSelect(peer, $event)"
+                            >
+                                <option v-for="modeOption in WIREGUARD_TUNNEL_MODES" :key="modeOption" :value="modeOption">
+                                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.MODE_' + modeOption) }}
+                                </option>
+                            </select>
+                            <p
+                                :id="'wireguard-routing-mode-hint-' + peer.id"
+                                class="settings-info-text settings-wireguard-routing-mode-hint"
+                            >
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.MODE_HINT_' + (routingDraftFor(peer.id)?.tunnelMode || 'FULL_TUNNEL')) }}
+                            </p>
+                        </div>
+
+                        <div
+                            v-if="routingDraftFor(peer.id)?.tunnelMode === 'CUSTOM'"
+                            class="settings-wireguard-routing-field"
+                        >
+                            <label
+                                class="settings-field-label"
+                                :for="'wireguard-routing-custom-' + peer.id"
+                            >
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.CUSTOM_LABEL') }}
+                            </label>
+                            <textarea
+                                :id="'wireguard-routing-custom-' + peer.id"
+                                :name="'wireguardRoutingCustom-' + peer.id"
+                                class="settings-input settings-wireguard-routing-textarea"
+                                rows="4"
+                                spellcheck="false"
+                                autocomplete="off"
+                                :placeholder="i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.CUSTOM_PLACEHOLDER')"
+                                :value="routingDraftFor(peer.id)?.customText"
+                                :disabled="routingDraftFor(peer.id)?.saving || peerBusyAction(peer.id) !== '' || isDeveloperInactive"
+                                :aria-invalid="routingDraftFor(peer.id)?.errorKey !== ''"
+                                :aria-describedby="'wireguard-routing-custom-hint-' + peer.id + ' wireguard-routing-error-' + peer.id"
+                                @input="onRoutingCustomInput(peer, $event)"
+                            ></textarea>
+                            <p
+                                :id="'wireguard-routing-custom-hint-' + peer.id"
+                                class="settings-info-text settings-wireguard-routing-custom-hint"
+                            >
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.CUSTOM_HINT') }}
+                            </p>
+                        </div>
+
+                        <div
+                            v-if="routingLanOnlyWarning(peer)"
+                            class="settings-warning-banner settings-wireguard-routing-warning"
+                            role="alert"
+                            :data-testid="'wireguard-routing-lan-warning-' + peer.id"
+                        >
+                            <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.LAN_ONLY_WARNING') }}</p>
+                        </div>
+
+                        <dl class="settings-wireguard-routing-resolved">
+                            <div class="settings-label-value">
+                                <dt class="settings-label">
+                                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.RESOLVED_LABEL') }}
+                                </dt>
+                                <dd class="settings-value settings-break">
+                                    <code
+                                        class="settings-wireguard-ip"
+                                        :data-testid="'wireguard-resolved-allowed-ips-' + peer.id"
+                                    >{{ resolvedAllowedIpsText(peer) }}</code>
+                                </dd>
+                            </div>
+                        </dl>
+
+                        <div
+                            v-if="routingDraftFor(peer.id)?.errorKey"
+                            :id="'wireguard-routing-error-' + peer.id"
+                            class="settings-field-error settings-wireguard-alert"
+                            role="alert"
+                            tabindex="-1"
+                        >
+                            <p>{{ i18n.t(routingDraftFor(peer.id)?.errorKey || '', routingDraftFor(peer.id)?.errorParams || {}) }}</p>
+                            <button
+                                v-if="routingDraftFor(peer.id)?.retryable"
+                                type="button"
+                                class="eb-button eb-button-secondary"
+                                :data-testid="'wireguard-routing-retry-' + peer.id"
+                                :disabled="routingDraftFor(peer.id)?.saving || isDeveloperInactive"
+                                @click="saveRouting(peer)"
+                            >
+                                {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.RETRY') }}
+                            </button>
+                        </div>
+                        <p
+                            v-if="routingDraftFor(peer.id)?.saved"
+                            :id="'wireguard-routing-notice-' + peer.id"
+                            class="settings-success-text"
+                            role="status"
+                            aria-live="polite"
+                            tabindex="-1"
+                        >
+                            {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.SAVED', { name: peerDisplayName(peer) }) }}
+                        </p>
+
+                        <div class="settings-inline-actions">
+                            <button
+                                type="button"
+                                class="eb-button eb-button-primary"
+                                :data-testid="'wireguard-save-routing-' + peer.id"
+                                :disabled="routingDraftFor(peer.id)?.saving || peerBusyAction(peer.id) !== '' || isDeveloperInactive"
+                                @click="saveRouting(peer)"
+                            >
+                                {{ routingDraftFor(peer.id)?.saving
+                                    ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.SAVING')
+                                    : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.SAVE') }}
+                            </button>
+                        </div>
+                    </template>
+                </article>
+            </section>
+            <section
+                v-else-if="isFullMode"
+                class="config-frame settings-wireguard-routing-unavailable"
+                aria-labelledby="wireguard-routing-unavailable-title"
+            >
+                <h4 id="wireguard-routing-unavailable-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.TITLE') }}</h4>
+                <p class="settings-info-text" data-testid="wireguard-routing-unavailable">
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.UNAVAILABLE_HINT') }}
+                </p>
             </section>
 
             <section class="config-frame settings-wireguard-reset" aria-labelledby="wireguard-reset-title">
@@ -1995,6 +2619,85 @@ onBeforeUnmount(() => {
     margin: 12px 0;
 }
 
+.settings-wireguard-full-active {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border-left: 3px solid var(--settings-orange);
+    background: var(--eb-bg-subtle, #f8f9fb);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.settings-wireguard-full-warning {
+    margin-top: 10px;
+}
+
+.settings-wireguard-full-warning p,
+.settings-wireguard-routing-warning p {
+    margin: 0;
+}
+
+.settings-wireguard-routing-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 14px 0 0;
+    padding: 12px;
+    border: 1px solid var(--settings-border);
+    border-radius: 4px;
+    background: var(--eb-bg-subtle, #f8f9fb);
+    min-width: 0;
+}
+
+.settings-wireguard-routing-card h5 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.settings-wireguard-routing-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.settings-wireguard-routing-field .settings-select,
+.settings-wireguard-routing-textarea {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.settings-wireguard-routing-textarea {
+    min-height: 96px;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.86rem;
+}
+
+.settings-wireguard-routing-mode-hint,
+.settings-wireguard-routing-custom-hint {
+    margin: 0;
+}
+
+.settings-wireguard-routing-resolved {
+    margin: 0;
+}
+
+.settings-wireguard-routing-resolved dt,
+.settings-wireguard-routing-resolved dd {
+    margin: 0;
+}
+
+.settings-wireguard-routing-card .settings-wireguard-alert,
+.settings-wireguard-routing-card .settings-success-text {
+    margin: 0;
+}
+
 .settings-wireguard-gating-alert p {
     margin: 0;
 }
@@ -2010,12 +2713,18 @@ onBeforeUnmount(() => {
     .settings-wireguard-preflight .eb-button,
     .settings-wireguard-endpoint-form .eb-button,
     .settings-wireguard-peer-form .eb-button,
+    .settings-wireguard-routing .eb-button,
     .settings-wireguard-qr .eb-button {
         min-height: 44px;
     }
 
     .settings-wireguard-peer-actions .eb-button {
         flex: 1 1 auto;
+        min-height: 44px;
+    }
+
+    .settings-wireguard-routing .settings-select,
+    .settings-wireguard-routing-textarea {
         min-height: 44px;
     }
 
@@ -2053,8 +2762,14 @@ onBeforeUnmount(() => {
     .settings-wireguard-preflight .eb-button,
     .settings-wireguard-endpoint-form .eb-button,
     .settings-wireguard-peer-form .eb-button,
+    .settings-wireguard-routing .eb-button,
     .settings-wireguard-qr .eb-button,
     .settings-wireguard-peer-actions .eb-button {
+        min-height: 44px;
+    }
+
+    .settings-wireguard-routing .settings-select,
+    .settings-wireguard-routing-textarea {
         min-height: 44px;
     }
 

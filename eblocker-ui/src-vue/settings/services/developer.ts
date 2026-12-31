@@ -153,9 +153,14 @@ export interface DeveloperConsoleTicket {
     expiresInSeconds: number;
 }
 
-export type WireGuardMode = 'AUS' | 'LITE';
+export type WireGuardMode = 'AUS' | 'LITE' | 'FULL';
+export type WireGuardTunnelMode = 'FULL_TUNNEL' | 'LAN_ONLY' | 'CUSTOM';
 export type WireGuardEndpointType = 'FIXED_IP' | 'DYN_DNS' | 'EBLOCKER_DYN_DNS';
 export type WireGuardPreflightCheckStatus = 'PASS' | 'WARN' | 'FAIL';
+
+export const WIREGUARD_TUNNEL_MODES: WireGuardTunnelMode[] = ['FULL_TUNNEL', 'LAN_ONLY', 'CUSTOM'];
+export const WIREGUARD_CUSTOM_ROUTE_MAX_ENTRIES = 64;
+export const WIREGUARD_CUSTOM_ROUTE_MAX_CHARS = 4096;
 
 export interface WireGuardPeerTelemetry {
     publicKey?: string;
@@ -203,6 +208,9 @@ export interface WireGuardServerStatus {
     lastError?: string | null;
     ipv6?: WireGuardIpv6Status;
     capabilities?: WireGuardCapabilities;
+    mtu?: number;
+    dnsPushed?: boolean;
+    dnsServers?: string[];
 }
 
 export interface WireGuardPreflightCheck {
@@ -237,6 +245,12 @@ export interface WireGuardPeer {
     allowLanAccess?: boolean;
     tunnelMode?: string;
     customAllowedIps?: string[];
+    resolvedAllowedIps?: string[];
+}
+
+export interface WireGuardPeerRoutingRequest {
+    tunnelMode: WireGuardTunnelMode;
+    customAllowedIps: string[];
 }
 
 export interface WireGuardClientConfiguration {
@@ -286,7 +300,10 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     wireguardenablefailed: 'WIREGUARD_ENABLE_FAILED',
     wireguarddisablefailed: 'WIREGUARD_DISABLE_FAILED',
     wireguardmodeinactive: 'WIREGUARD_MODE_INACTIVE',
-    wireguardendpointsavefailed: 'WIREGUARD_ENDPOINT_SAVE_FAILED'
+    wireguardendpointsavefailed: 'WIREGUARD_ENDPOINT_SAVE_FAILED',
+    wireguardinvalidtunnelmode: 'WIREGUARD_INVALID_TUNNEL_MODE',
+    wireguardinvalidcustomroutes: 'WIREGUARD_INVALID_CUSTOM_ROUTES',
+    wireguardmodeswitchfailed: 'WIREGUARD_MODE_SWITCH_FAILED'
 };
 
 function normalizeErrorCode(value: string): string {
@@ -453,7 +470,333 @@ const WIREGUARD_CONFLICT_CODES = [
 ];
 
 export function normalizeWireGuardMode(value: unknown): WireGuardMode {
-    return typeof value === 'string' && value.trim().toUpperCase() === 'LITE' ? 'LITE' : 'AUS';
+    if (typeof value === 'string') {
+        const normalized = value.trim().toUpperCase();
+        if (normalized === 'LITE' || normalized === 'FULL') {
+            return normalized;
+        }
+    }
+    return 'AUS';
+}
+
+export function parseWireGuardTunnelMode(value: unknown): WireGuardTunnelMode | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const normalized = value.trim().toUpperCase();
+    if (normalized === 'FULL_TUNNEL' || normalized === 'LAN_ONLY' || normalized === 'CUSTOM') {
+        return normalized;
+    }
+    return null;
+}
+
+/*
+ * Mirrors the backend migration rule: missing or legacy-invalid tunnel
+ * modes are read as FULL_TUNNEL.
+ */
+export function normalizeWireGuardTunnelMode(value: unknown): WireGuardTunnelMode {
+    return parseWireGuardTunnelMode(value) || 'FULL_TUNNEL';
+}
+
+const IPV4_OCTET_PATTERN = /^(0|[1-9][0-9]{0,2})$/;
+const IPV4_PREFIX_PATTERN = /^(0|[1-9][0-9]?)$/;
+const IPV6_PREFIX_PATTERN = /^(0|[1-9][0-9]{0,2})$/;
+
+function parseIpv4Address(value: string): number | null {
+    const parts = value.split('.');
+    if (parts.length !== 4) {
+        return null;
+    }
+    let result = 0;
+    for (const part of parts) {
+        if (!IPV4_OCTET_PATTERN.test(part)) {
+            return null;
+        }
+        const octet = Number(part);
+        if (octet > 255) {
+            return null;
+        }
+        result = ((result << 8) | octet) >>> 0;
+    }
+    return result;
+}
+
+function formatIpv4Address(value: number): string {
+    return [
+        (value >>> 24) & 0xff,
+        (value >>> 16) & 0xff,
+        (value >>> 8) & 0xff,
+        value & 0xff
+    ].join('.');
+}
+
+function canonicalizeIpv4Cidr(value: string): string | null {
+    for (const char of value) {
+        if (/\s/.test(char) || /[\u0000-\u001f\u007f-\u009f]/.test(char)) {
+            return null;
+        }
+    }
+    const slash = value.indexOf('/');
+    if (slash <= 0 || slash !== value.lastIndexOf('/') || slash === value.length - 1) {
+        return null;
+    }
+    const addressPart = value.slice(0, slash);
+    const prefixPart = value.slice(slash + 1);
+    if (!IPV4_PREFIX_PATTERN.test(prefixPart)) {
+        return null;
+    }
+    const prefix = Number(prefixPart);
+    if (prefix < 0 || prefix > 32) {
+        return null;
+    }
+    const address = parseIpv4Address(addressPart);
+    if (address === null) {
+        return null;
+    }
+    const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+    return formatIpv4Address((address & mask) >>> 0) + '/' + prefix;
+}
+
+function parseIpv6Address(value: string): number[] | null {
+    if (value.indexOf(':') < 0 || value.indexOf('%') >= 0 || value.indexOf('[') >= 0 || value.indexOf(']') >= 0) {
+        return null;
+    }
+    const compressed = value.indexOf('::');
+    if (compressed !== -1 && compressed !== value.lastIndexOf('::')) {
+        return null;
+    }
+    let head = value;
+    let tail = '';
+    if (compressed !== -1) {
+        head = value.slice(0, compressed);
+        tail = value.slice(compressed + 2);
+    }
+    const parseGroups = (part: string): number[] | null => {
+        if (part.length === 0) {
+            return [];
+        }
+        const tokens = part.split(':');
+        const groups: number[] = [];
+        for (let index = 0; index < tokens.length; index++) {
+            const token = tokens[index];
+            if (index === tokens.length - 1 && token.indexOf('.') >= 0) {
+                const ipv4 = parseIpv4Address(token);
+                if (ipv4 === null) {
+                    return null;
+                }
+                groups.push((ipv4 >>> 16) & 0xffff, ipv4 & 0xffff);
+                continue;
+            }
+            if (!/^[0-9a-fA-F]{1,4}$/.test(token)) {
+                return null;
+            }
+            groups.push(parseInt(token, 16));
+        }
+        return groups;
+    };
+    const headGroups = parseGroups(head);
+    const tailGroups = parseGroups(tail);
+    if (headGroups === null || tailGroups === null) {
+        return null;
+    }
+    if (compressed === -1) {
+        return headGroups.length === 8 ? headGroups : null;
+    }
+    const total = headGroups.length + tailGroups.length;
+    if (total >= 8) {
+        return null;
+    }
+    return [
+        ...headGroups,
+        ...new Array<number>(8 - total).fill(0),
+        ...tailGroups
+    ];
+}
+
+function formatIpv6Groups(groups: number[]): string {
+    let bestStart = -1;
+    let bestLength = 0;
+    let currentStart = -1;
+    let currentLength = 0;
+    for (let index = 0; index < groups.length; index++) {
+        if (groups[index] === 0) {
+            if (currentStart < 0) {
+                currentStart = index;
+                currentLength = 1;
+            } else {
+                currentLength += 1;
+            }
+            if (currentLength > bestLength) {
+                bestStart = currentStart;
+                bestLength = currentLength;
+            }
+        } else {
+            currentStart = -1;
+            currentLength = 0;
+        }
+    }
+    if (bestLength < 2) {
+        bestStart = -1;
+        bestLength = 0;
+    }
+    let out = '';
+    for (let index = 0; index < groups.length; index++) {
+        if (index === bestStart) {
+            out += '::';
+            index += bestLength - 1;
+        } else {
+            if (index > 0 && out.length > 0 && out.charAt(out.length - 1) !== ':') {
+                out += ':';
+            }
+            out += groups[index].toString(16);
+        }
+    }
+    return out;
+}
+
+function canonicalizeIpv6Cidr(value: string): string | null {
+    for (const char of value) {
+        if (/\s/.test(char) || /[\u0000-\u001f\u007f-\u009f]/.test(char)) {
+            return null;
+        }
+    }
+    const slash = value.indexOf('/');
+    if (slash <= 0 || slash !== value.lastIndexOf('/') || slash === value.length - 1) {
+        return null;
+    }
+    const addressPart = value.slice(0, slash);
+    const prefixPart = value.slice(slash + 1);
+    if (!IPV6_PREFIX_PATTERN.test(prefixPart)) {
+        return null;
+    }
+    const prefix = Number(prefixPart);
+    if (prefix < 0 || prefix > 128) {
+        return null;
+    }
+    const groups = parseIpv6Address(addressPart);
+    if (groups === null) {
+        return null;
+    }
+    for (let index = 0; index < 8; index++) {
+        const bitsConsumed = index * 16;
+        if (bitsConsumed >= prefix) {
+            groups[index] = 0;
+            continue;
+        }
+        if (bitsConsumed + 16 <= prefix) {
+            continue;
+        }
+        const keepBits = prefix - bitsConsumed;
+        const mask = (0xffff << (16 - keepBits)) & 0xffff;
+        groups[index] &= mask;
+    }
+    return formatIpv6Groups(groups) + '/' + prefix;
+}
+
+/*
+ * Canonicalizes a single IPv4 or IPv6 CIDR using the same strict rules as
+ * the backend (Ipv4Cidr / Ipv6Cidr): no whitespace, exactly one prefix
+ * length, host bits cleared, RFC 5952 IPv6 form. Returns null when invalid.
+ */
+export function canonicalizeWireGuardCidr(value: unknown): string | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+        return null;
+    }
+    for (const char of trimmed) {
+        if (/[\u0000-\u001f\u007f-\u009f]/.test(char)) {
+            return null;
+        }
+    }
+    return trimmed.indexOf(':') >= 0
+        ? canonicalizeIpv6Cidr(trimmed)
+        : canonicalizeIpv4Cidr(trimmed);
+}
+
+export type WireGuardRouteValidationReason =
+    | 'empty'
+    | 'tooMany'
+    | 'tooLong'
+    | 'controlCharacter'
+    | 'emptyEntry'
+    | 'invalidEntry'
+    | 'ipv4Required';
+
+export interface WireGuardRouteValidationResult {
+    ok: boolean;
+    entries: string[];
+    reason?: WireGuardRouteValidationReason;
+    params?: Record<string, unknown>;
+}
+
+/*
+ * UX mirror of WireGuardCustomRouteValidator.validateAndNormalize for
+ * CUSTOM routing: mixed IPv4/IPv6 CIDRs, canonical network form,
+ * stable-order deduplication, at most 64 entries and 4096 input characters,
+ * and at least one IPv4 CIDR in Phase 2a. The backend remains authoritative.
+ */
+export function validateWireGuardCustomRoutes(entries: unknown): WireGuardRouteValidationResult {
+    const input = Array.isArray(entries) ? entries : [];
+    if (input.length === 0) {
+        return { ok: false, entries: [], reason: 'empty' };
+    }
+    if (input.length > WIREGUARD_CUSTOM_ROUTE_MAX_ENTRIES) {
+        return {
+            ok: false,
+            entries: [],
+            reason: 'tooMany',
+            params: { max: WIREGUARD_CUSTOM_ROUTE_MAX_ENTRIES }
+        };
+    }
+    let totalChars = 0;
+    let hasIpv4 = false;
+    const canonical: string[] = [];
+    for (const raw of input) {
+        if (typeof raw !== 'string') {
+            return { ok: false, entries: [], reason: 'invalidEntry', params: { entry: String(raw) } };
+        }
+        totalChars += raw.length;
+        if (totalChars > WIREGUARD_CUSTOM_ROUTE_MAX_CHARS) {
+            return {
+                ok: false,
+                entries: [],
+                reason: 'tooLong',
+                params: { max: WIREGUARD_CUSTOM_ROUTE_MAX_CHARS }
+            };
+        }
+        if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) {
+            return { ok: false, entries: [], reason: 'controlCharacter' };
+        }
+        const trimmed = raw.trim();
+        if (trimmed.length === 0) {
+            return { ok: false, entries: [], reason: 'emptyEntry' };
+        }
+        const normalized = canonicalizeWireGuardCidr(trimmed);
+        if (normalized === null) {
+            return {
+                ok: false,
+                entries: [],
+                reason: 'invalidEntry',
+                params: { entry: trimmed.length > 80 ? trimmed.slice(0, 77) + '...' : trimmed }
+            };
+        }
+        if (normalized.indexOf('.') >= 0) {
+            hasIpv4 = true;
+        }
+        if (canonical.indexOf(normalized) === -1) {
+            canonical.push(normalized);
+        }
+    }
+    if (canonical.length === 0) {
+        return { ok: false, entries: [], reason: 'empty' };
+    }
+    if (!hasIpv4) {
+        return { ok: false, entries: [], reason: 'ipv4Required' };
+    }
+    return { ok: true, entries: canonical };
 }
 
 export function normalizeWireGuardEndpointType(value: unknown): WireGuardEndpointType {
@@ -545,6 +888,17 @@ export function wireGuardGatedErrorKey(error: unknown): string {
             }
         }
         return WIREGUARD_LITE_REQUIRED_ERROR_KEY;
+    }
+    return wireGuardErrorKey(error);
+}
+
+export function wireGuardRoutingErrorKey(error: unknown): string {
+    if (error instanceof ApiError && error.status === 404) {
+        const mapped = developerErrorKey(error);
+        if (mapped !== DEVELOPER_ERROR_PREFIX + 'UNKNOWN') {
+            return mapped;
+        }
+        return DEVELOPER_ERROR_PREFIX + 'WIREGUARD_ROUTING_UNAVAILABLE';
     }
     return wireGuardErrorKey(error);
 }
@@ -960,6 +1314,40 @@ export class DeveloperService {
             allowLanAccess === true,
             { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
         ).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard LAN access'));
+    }
+
+    setWireGuardPeerRouting(
+        peerId: number,
+        tunnelMode: WireGuardTunnelMode | string,
+        customAllowedIps: string[] = []
+    ): Promise<ApiResponse<WireGuardPeer>> {
+        if (!Number.isInteger(peerId) || peerId <= 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'INVALID_REQUEST');
+        }
+        const parsedMode = parseWireGuardTunnelMode(tunnelMode);
+        if (!parsedMode) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_TUNNEL_MODE');
+        }
+        let normalizedEntries: string[] = [];
+        if (parsedMode === 'CUSTOM') {
+            const validation = validateWireGuardCustomRoutes(customAllowedIps);
+            if (!validation.ok) {
+                return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_CUSTOM_ROUTES');
+            }
+            normalizedEntries = validation.entries;
+        } else if (Array.isArray(customAllowedIps) && customAllowedIps.length > 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_CUSTOM_ROUTES');
+        }
+        return this.api.put<WireGuardPeer>(
+            DEVELOPER_WIREGUARD_PEERS_PATH + '/' + peerId + '/routing',
+            { tunnelMode: parsedMode, customAllowedIps: normalizedEntries },
+            { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: response.data && typeof response.data === 'object'
+                ? response.data
+                : ({} as WireGuardPeer)
+        })).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard peer routing'));
     }
 
     getWireGuardClientConfig(peerId: number): Promise<ApiResponse<WireGuardClientConfiguration>> {

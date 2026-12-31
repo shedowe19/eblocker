@@ -48,13 +48,17 @@ const REQUIRED_ERROR_KEYS = [
     'WIREGUARD_DISABLE_FAILED',
     'WIREGUARD_MODE_INACTIVE',
     'WIREGUARD_ENDPOINT_SAVE_FAILED',
+    'WIREGUARD_INVALID_TUNNEL_MODE',
+    'WIREGUARD_INVALID_CUSTOM_ROUTES',
+    'WIREGUARD_MODE_SWITCH_FAILED',
     'UNKNOWN'
 ];
 
 const WIREGUARD_CHECK_KEYS = [
     'DEVELOPER_MODE', 'MODE_SUPPORTED', 'OPENVPN_SERVER', 'WIREGUARD_HELPER', 'WIREGUARD_MODULE',
     'WIREGUARD_TOOLS', 'IPV4_DEFAULT_ROUTE', 'WIREGUARD_CONFIG_DIR', 'STALE_WIREGUARD_INTERFACE', 'ENDPOINT',
-    'DNS', 'VPN_CONNECT', 'IPV6_FEATURE', 'IPV6_GLOBAL_ADDRESS', 'IPV6_FORWARDING', 'IPV6_NAT', 'IPV6_LITE_LEAK'
+    'DNS', 'VPN_CONNECT', 'IPV6_FEATURE', 'IPV6_GLOBAL_ADDRESS', 'IPV6_FORWARDING', 'IPV6_NAT', 'IPV6_LITE_LEAK',
+    'IPV6_TUNNEL_DEFERRED'
 ];
 
 describe('Developer Mode i18n', () => {
@@ -109,9 +113,52 @@ describe('Developer Mode i18n', () => {
                 expect(typeof dev.WIREGUARD.CHECK[key], 'ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.' + key).toBe('string');
                 expect(dev.WIREGUARD.CHECK[key].trim()).not.toBe('');
             });
-            ['MODE', 'PREFLIGHT', 'ENDPOINT', 'PEERS', 'RESET', 'GATING', 'STATUS', 'ERROR', 'CONFLICT'].forEach((section) => {
+            ['MODE', 'PREFLIGHT', 'ENDPOINT', 'PEERS', 'ROUTING', 'RESET', 'GATING', 'STATUS', 'ERROR', 'CONFLICT'].forEach((section) => {
                 expect(typeof dev.WIREGUARD[section], 'WIREGUARD.' + section).toBe('object');
             });
         }
+    });
+
+    it('keeps placeholders and Phase 2a routing keys consistent between English and German', () => {
+        const enDev = flattenKeys(developerTree(enSettings));
+        const deDev = flattenKeys(developerTree(deSettings));
+        const placeholderPattern = /\{[A-Za-z0-9_]+\}/g;
+        Object.keys(enDev).forEach((key) => {
+            if (typeof enDev[key] !== 'string') {
+                return;
+            }
+            const enPlaceholders = (String(enDev[key]).match(placeholderPattern) || []).sort();
+            const dePlaceholders = (String(deDev[key]).match(placeholderPattern) || []).sort();
+            expect(dePlaceholders, key + ' placeholders').toEqual(enPlaceholders);
+        });
+        const enWg = developerTree(enSettings).WIREGUARD;
+        const deWg = developerTree(deSettings).WIREGUARD;
+        ['TITLE', 'HINT', 'NO_RESTART_HINT', 'IPV6_INERT_HINT', 'LAN_ONLY_WARNING', 'UNAVAILABLE_HINT',
+            'ERROR_EMPTY', 'ERROR_TOO_MANY', 'ERROR_TOO_LONG', 'ERROR_INVALID_ENTRY', 'ERROR_IPV4_REQUIRED',
+            'ERROR_CONTROL', 'SAVE', 'SAVING', 'SAVED'].forEach((key) => {
+            expect(typeof enWg.ROUTING[key], 'EN ROUTING.' + key).toBe('string');
+            expect(enWg.ROUTING[key].trim().length, 'EN ROUTING.' + key).toBeGreaterThan(0);
+            expect(typeof deWg.ROUTING[key], 'DE ROUTING.' + key).toBe('string');
+            expect(deWg.ROUTING[key].trim().length, 'DE ROUTING.' + key).toBeGreaterThan(0);
+        });
+        ['FULL_ACTIVE', 'CAPABILITIES_TITLE', 'PHASE', 'MTU', 'DNS_PUSHED', 'DNS_SERVERS', 'NONE',
+            'DEFERRED_PHASE_2B', 'ROUTING_API', 'IPV6_TUNNEL', 'DNS_PUSH_CAPABILITY', 'PHASE2A_NOTE'].forEach((key) => {
+            expect(typeof enWg.STATUS[key], 'EN STATUS.' + key).toBe('string');
+            expect(typeof deWg.STATUS[key], 'DE STATUS.' + key).toBe('string');
+        });
+        expect(enWg.MODE.FULL_TITLE).toBe('Full (IPv4 routing)');
+        expect(deWg.MODE.FULL_TITLE).toBe('Full (IPv4-Routing)');
+        ['FULL_SUMMARY', 'PHASE2A_HINT', 'FULL_WARNING'].forEach((key) => {
+            expect(enWg.MODE[key].trim().length, 'EN MODE.' + key).toBeGreaterThan(20);
+            expect(deWg.MODE[key].trim().length, 'DE MODE.' + key).toBeGreaterThan(20);
+        });
+        ['FULL_TITLE', 'FULL_TEXT', 'DOWNGRADE_TITLE', 'DOWNGRADE_TEXT', 'FULL_TO_AUS_TITLE', 'FULL_TO_AUS_TEXT']
+            .forEach((key) => {
+                expect(typeof enWg.MODE.CONFIRM[key], 'EN CONFIRM.' + key).toBe('string');
+                expect(typeof deWg.MODE.CONFIRM[key], 'DE CONFIRM.' + key).toBe('string');
+            });
+        expect(deWg.MODE.FULL_WARNING).toContain('den Tunnel');
+        expect(deWg.MODE.IPV6_WARNING).toContain('den Tunnel');
+        expect(deWg.MODE.FULL_WARNING).not.toContain('das Tunnel');
     });
 });

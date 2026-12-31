@@ -633,12 +633,29 @@ Developer Mode (403 `adminconsole.developer.error.inactive`).
   masquerade, per-peer RFC1918/link-local allow rules only for valid
   canonical `10.13.13.2-254/32` peers with `allowLanAccess`, and reject
   otherwise; `wg0`/UDP 51820 have **no** IPv6 rules/NAT66 in Phase 2a.
+* **Developer tab UI (Phase 2a):** the Vue Developer tab
+  (`DeveloperWireGuardTab.vue`) supports `AUS`/`LITE`/`FULL` with the
+  existing preflight/confirmation flow (FULL always warns via
+  `ipv6_tunnel_deferred` and requires `confirmWarnings`), shows FULL
+  distinctly with Phase 2a facts (API phase 2, MTU 1420, DNS not pushed,
+  IPv6 tunnel/DNS push deferred to Phase 2b, `capabilities.routingApi`) and
+  a FULL-only per-peer routing editor (`FULL_TUNNEL`/`LAN_ONLY`/`CUSTOM`,
+  multiline IPv4/IPv6 CIDR textarea with local UX validation mirroring the
+  backend limits, effective `resolvedAllowedIps`, LAN_ONLY warning when
+  `allowLanAccess` is off, no-`wg0`-restart hint, backend error/retry
+  handling without optimistic state). The routing editor is hidden when
+  the mode is not FULL or `capabilities.routingApi` is false; routing
+  changes never claim to restart `wg0`. AUS gating is unchanged (no
+  endpoint/peer/routing calls in AUS), and `wireguardModeSwitchFailed` /
+  invalid mode errors reconcile status instead of showing a false state.
+  DE/EN strings have parity; no Phase 2b/3 controls (no DNS push toggle,
+  MTU 1280 setting or provider sub-tab).
 * **Phase 2a exclusions / seams:** IPv6 tunnel (ULA, `allowedIp6`,
   dual-stack client config, MTU 1280), NAT66/ip6tables WG rules, DNS push,
-  per-device DNS mapping (Phase 2b); Vue Full/routing editor (frontend
-  follow-up); outgoing provider (Phase 3); #94 backup provider (save seam
-  only); Device/User authorization schema (Phase 4); dashboard card. Live
-  handshake/tunnel verification is a separate VM106 QA step.
+  per-device DNS mapping (Phase 2b); outgoing provider (Phase 3); #94
+  backup provider (save seam only); Device/User authorization schema
+  (Phase 4); dashboard card. Live handshake/tunnel verification is a
+  separate VM106 QA step.
 
 ## Security model and limits
 
