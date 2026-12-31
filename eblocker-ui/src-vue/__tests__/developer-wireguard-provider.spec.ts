@@ -270,6 +270,16 @@ async function flush(): Promise<void> {
     await settle(60);
 }
 
+function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise, resolve, reject };
+}
+
 function buttonByTestId(wrapper: any, testId: string) {
     const element = wrapper.find('[data-testid="' + testId + '"]');
     if (!element.exists()) {
@@ -652,6 +662,37 @@ describe('DeveloperService WireGuard provider API', () => {
             .toBe(P + 'ERROR.STORED_PROFILE_INVALID');
         expect(wireGuardProviderErrorInfo(new ApiError(409, '', { error: 'profile_invalid', reason: 'other' })).key)
             .toBe(P + 'ERROR.PROFILE_INVALID');
+
+        const serverActiveReason = wireGuardProviderErrorInfo(new ApiError(409, '', {
+            error: 'profile_invalid', reason: 'wireguard_server_active', profileId: 1,
+            preflight: makePreflight({
+                blocked: true, passed: false,
+                checks: [makeCheck('server_mode_exclusion', 'FAIL', 'FULL')]
+            })
+        }));
+        expect(serverActiveReason.key).toBe(P + 'ERROR.WIREGUARD_SERVER_ACTIVE');
+        expect(serverActiveReason.reasonDetail?.key).toBe(P + 'REASON.WIREGUARD_SERVER_ACTIVE');
+        expect(serverActiveReason.preflight?.blocked).toBe(true);
+
+        const preflightReason = wireGuardProviderErrorInfo(new ApiError(409, '', {
+            error: 'profile_invalid', reason: 'preflight_failed', profileId: 1,
+            preflight: makePreflight({
+                blocked: true, passed: false,
+                checks: [makeCheck('ipv6_feature', 'FAIL', 'disabled')]
+            })
+        }));
+        expect(preflightReason.key).toBe(P + 'ERROR.PREFLIGHT_BLOCKED');
+        expect(preflightReason.reasonDetail?.key).toBe(P + 'REASON.CHECK_FAILED');
+        expect(preflightReason.reasonDetail?.params).toEqual({ value: 'disabled' });
+        expect(preflightReason.reasonDetail?.checkKey).toContain('CHECK.IPV6_FEATURE');
+
+        const preflightReasonNoReport = wireGuardProviderErrorInfo(new ApiError(409, '', {
+            error: 'profile_invalid', reason: 'preflight_failed'
+        }));
+        expect(preflightReasonNoReport.key).toBe(P + 'ERROR.PREFLIGHT_BLOCKED');
+        expect(preflightReasonNoReport.reasonDetail?.key).toBe(P + 'REASON.PREFLIGHT_FAILED');
+        expect(wireGuardProviderReasonDetail('wireguard_server_active')?.key).toBe(P + 'REASON.WIREGUARD_SERVER_ACTIVE');
+        expect(wireGuardProviderReasonDetail('preflight_failed')?.key).toBe(P + 'REASON.PREFLIGHT_FAILED');
 
         const masked = wireGuardProviderErrorInfo(new ApiError(400, '', {
             error: 'profile_invalid', messageKey: 'adminconsole.developer.error.wireguardProviderInvalidProfile',
@@ -1039,7 +1080,7 @@ describe('DeveloperWireGuardProviderTab', () => {
         const options = confirm.mock.calls[0][0] as Record<string, any>;
         expect(options.titleKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.SWITCH_TITLE');
         expect(options.titleText).toBe('Switch provider to "backup-vpn"?');
-        expect(options.textKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.SWITCH_TEXT');
+        expect(options.textKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.SWITCH_TEXT_WARNINGS');
         expect(options.textParams).toMatchObject({ from: 'primary-vpn', to: 'backup-vpn', count: 1 });
         expect(developer.setWireGuardProviderEnabled).toHaveBeenCalledWith(2, true);
         expect(wrapper.find('[data-testid="wg-provider-profile-notice"]').text()).toContain('Switched from "primary-vpn" to "backup-vpn"');
@@ -1126,6 +1167,29 @@ describe('DeveloperWireGuardProviderTab', () => {
         await flush();
         expect(ipv6Required.wrapper.find('[data-testid="wg-provider-profile-error"]').text())
             .toContain('IPv6 AllowedIPs require an IPv6 tunnel address');
+        ipv6Required.wrapper.unmount();
+
+        const serverReason = setup({
+            profiles: [makeProfile({ id: 1 })],
+            developerOverrides: {
+                setWireGuardProviderEnabled: vi.fn(async () => {
+                    throw new ApiError(409, 'Conflict', {
+                        error: 'profile_invalid', reason: 'wireguard_server_active', profileId: 1,
+                        preflight: makePreflight({
+                            blocked: true, passed: false,
+                            checks: [makeCheck('server_mode_exclusion', 'FAIL', 'FULL')]
+                        })
+                    });
+                })
+            }
+        });
+        await flush();
+        await buttonByTestId(serverReason.wrapper, 'wg-provider-enable-1').trigger('click');
+        await flush();
+        const serverReasonError = serverReason.wrapper.find('[data-testid="wg-provider-profile-error"]').text();
+        expect(serverReasonError).toContain('server experiment (Lite or Full) must be off (AUS)');
+        expect(serverReasonError).toContain('WireGuard server experiment is active');
+        expect(serverReason.wrapper.find('[data-testid="wg-provider-preflight-panel"]').exists()).toBe(true);
     });
 
     it('confirms disable (fail-open) and delete, and cancels without backend calls', async () => {
@@ -1591,6 +1655,11 @@ describe('DeveloperWireGuardProviderTab', () => {
         await flush();
         const panel = wrapper.find('[data-testid="wg-provider-devices-1"]');
         expect(panel.exists()).toBe(true);
+        expect(panel.attributes('aria-labelledby')).toBe('wg-provider-devices-title-1');
+        const panelTitle = wrapper.find('#wg-provider-devices-title-1');
+        expect(panelTitle.exists()).toBe(true);
+        expect(panelTitle.text()).toContain('Devices for office-vpn');
+        expect(document.getElementById(panel.attributes('aria-labelledby') || '')?.textContent).toContain('Devices for office-vpn');
         expect(panel.text()).toContain('Living Room TV');
         expect(panel.text()).toContain('Laptop');
         expect((panel.find('[data-testid="wg-provider-device-1-dev-1"]').element as HTMLInputElement).checked).toBe(true);
@@ -1803,6 +1872,230 @@ describe('DeveloperWireGuardProviderTab', () => {
         expect(developer.resetWireGuardProvider).toHaveBeenCalledTimes(1);
         expect(wrapper.find('[data-testid="wg-provider-reset-notice"]').text()).toContain('reset');
         expect(wrapper.find('[data-testid="wg-provider-profiles-empty"]').exists()).toBe(true);
+    });
+
+    it('offers Retry enable for the active profile in double-failure ERROR state and retries via PUT enabled=true', async () => {
+        const erroredProfile = makeProfile({ id: 1, enabled: true, name: 'office-vpn' });
+        const otherProfile = makeProfile({ id: 2, enabled: false, name: 'lab-vpn' });
+        const statusError = makeStatus({
+            state: 'ERROR', enabled: false, activeProfileId: 1, activeProfileName: 'office-vpn',
+            lastError: 'profile_restart_failed', killSwitchConfigured: true, guardActive: true, killSwitchActive: true
+        });
+        let confirmResult: (options?: Record<string, any>) => Promise<unknown> = async () => { throw new Error('cancel'); };
+        const { wrapper, developer, confirm } = setup({
+            profiles: [erroredProfile, otherProfile],
+            status: statusError,
+            confirm: (options?: Record<string, any>) => confirmResult(options),
+            developerOverrides: {
+                setWireGuardProviderEnabled: vi.fn(async (id: number, enabled: boolean) => ({
+                    data: makeStatus({
+                        state: enabled ? 'CONNECTED' : 'DISABLED', enabled,
+                        activeProfileId: enabled ? id : null,
+                        activeProfileName: enabled ? 'office-vpn' : null,
+                        killSwitchConfigured: true
+                    })
+                }))
+            }
+        });
+        await flush();
+        const errorWarning = wrapper.find('[data-testid="wg-provider-warning-error"]').text();
+        expect(errorWarning).toContain('Retry enable');
+        expect(errorWarning).toContain('release the guard (fail-open)');
+        const retry = wrapper.find('[data-testid="wg-provider-enable-1"]');
+        expect(retry.exists()).toBe(true);
+        expect(retry.text()).toBe('Retry enable');
+        expect(wrapper.find('[data-testid="wg-provider-disable-1"]').exists()).toBe(true);
+        const otherEnable = wrapper.find('[data-testid="wg-provider-enable-2"]');
+        expect(otherEnable.exists()).toBe(true);
+        expect(otherEnable.text()).toBe('Enable');
+
+        // Cancelling the retry confirmation sends no PUT.
+        await retry.trigger('click');
+        await flush();
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(developer.setWireGuardProviderEnabled).not.toHaveBeenCalled();
+        confirmResult = async () => true;
+        await buttonByTestId(wrapper, 'wg-provider-enable-1').trigger('click');
+        await flush();
+        expect(developer.getWireGuardProviderPreflight).toHaveBeenCalledWith(1);
+        expect(confirm).toHaveBeenCalledTimes(2);
+        const options = confirm.mock.calls[1][0] as Record<string, any>;
+        expect(options.titleKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.RETRY_TITLE');
+        expect(options.titleText).toBe('Retry enabling provider profile "office-vpn"?');
+        expect(options.textKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.RETRY_TEXT');
+        expect(options.okKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.RETRY_OK');
+        expect(options.danger).toBe(true);
+        expect(developer.setWireGuardProviderEnabled).toHaveBeenCalledWith(1, true);
+        expect(wrapper.find('[data-testid="wg-provider-profile-notice"]').text()).toContain('enabled');
+        expect(wrapper.find('[data-testid="wg-provider-state"]').text()).toContain('Connected');
+        expect(developer.getWireGuardProviderProfiles).toHaveBeenCalledTimes(2);
+    });
+
+    it('uses warning-free switch confirmation copy when preflight has no warnings', async () => {
+        const profileA = makeProfile({ id: 1, name: 'primary-vpn', enabled: true });
+        const profileB = makeProfile({ id: 2, name: 'backup-vpn', enabled: false });
+        const statusA = makeStatus({
+            state: 'CONNECTED', enabled: true, activeProfileId: 1, activeProfileName: 'primary-vpn'
+        });
+        const { wrapper, confirm, i18n } = setup({
+            profiles: [profileA, profileB],
+            status: statusA,
+            confirm: vi.fn(async () => true)
+        });
+        await flush();
+        await buttonByTestId(wrapper, 'wg-provider-enable-2').trigger('click');
+        await flush();
+        const options = confirm.mock.calls[0][0] as Record<string, any>;
+        expect(options.titleKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.SWITCH_TITLE');
+        expect(options.textKey).toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.CONFIRM.SWITCH_TEXT');
+        expect(options.textKey).not.toContain('WARNINGS');
+        expect(options.textParams).toMatchObject({ from: 'primary-vpn', to: 'backup-vpn', count: 0 });
+        const text = i18n.t(options.textKey, options.textParams);
+        expect(text).toContain('previous profile is restored on failure');
+        expect(text).not.toContain('warning');
+        expect(text).not.toContain('0 warning');
+    });
+
+    it('renders backend per-entry customAllowedIps errors next to the CIDR field with accessible linkage', async () => {
+        const { wrapper, developer } = setup({
+            profiles: [],
+            developerOverrides: {
+                createWireGuardProviderProfile: vi.fn(async () => {
+                    throw new ApiError(400, 'Bad Request', {
+                        error: 'profile_invalid',
+                        messageKey: 'adminconsole.developer.error.wireguardProviderInvalidProfile',
+                        errors: [
+                            { field: 'customAllowedIps[1]', code: 'invalid_cidr', message: 'Invalid IPv4 or IPv6 CIDR.' },
+                            { field: 'customAllowedIps[0]', code: 'invalid_cidr', message: 'Invalid IPv4 or IPv6 CIDR.' }
+                        ]
+                    });
+                })
+            }
+        });
+        await flush();
+        await buttonByTestId(wrapper, 'wg-provider-new-profile').trigger('click');
+        await flush();
+        await buttonByTestId(wrapper, 'wg-provider-form-name').setValue('route-errors');
+        await buttonByTestId(wrapper, 'wg-provider-form-addresses').setValue('10.20.0.2/32');
+        await buttonByTestId(wrapper, 'wg-provider-form-dns-servers').setValue('1.1.1.1');
+        await buttonByTestId(wrapper, 'wg-provider-form-routing-mode').setValue('CUSTOM');
+        await buttonByTestId(wrapper, 'wg-provider-form-custom-routes').setValue('10.30.0.0/16\n10.40.0.0/16');
+        await buttonByTestId(wrapper, 'wg-provider-form-peer-key-0').setValue(KEY_B);
+        await buttonByTestId(wrapper, 'wg-provider-form-peer-endpoint-0').setValue('vpn.example.com');
+        await buttonByTestId(wrapper, 'wg-provider-form-save').trigger('click');
+        await flush();
+        expect(developer.createWireGuardProviderProfile).toHaveBeenCalledTimes(1);
+        expect(wrapper.find('[data-testid="wg-provider-form"]').exists()).toBe(true);
+        const textarea = wrapper.find('[data-testid="wg-provider-form-custom-routes"]');
+        expect(textarea.attributes('aria-invalid')).toBe('true');
+        const describedBy = textarea.attributes('aria-describedby') || '';
+        expect(describedBy).toContain('wg-provider-form-custom-routes-error');
+        expect(describedBy).toContain('wg-provider-form-custom-routes-entry-errors');
+        const errorBox = wrapper.find('#wg-provider-form-custom-routes-error');
+        expect(errorBox.exists()).toBe(true);
+        expect(errorBox.attributes('role')).toBe('alert');
+        const entry0 = wrapper.find('[data-testid="wg-provider-form-custom-routes-entry-error-0"]');
+        const entry1 = wrapper.find('[data-testid="wg-provider-form-custom-routes-entry-error-1"]');
+        expect(entry0.text()).toBe('Entry 1: Invalid IPv4 or IPv6 CIDR.');
+        expect(entry1.text()).toBe('Entry 2: Invalid IPv4 or IPv6 CIDR.');
+        expect(errorBox.text().indexOf('Entry 1:')).toBeLessThan(errorBox.text().indexOf('Entry 2:'));
+        expect(wrapper.find('[data-testid="wg-provider-form-error"]').exists()).toBe(true);
+        expect(wrapper.find('[data-testid="wg-provider-form-custom-routes-entry-errors"]').attributes('id')).toBe('wg-provider-form-custom-routes-entry-errors');
+    });
+
+    it('ignores a stale in-flight status response that resolves after an action result', async () => {
+        const oldStatus = deferred<{ data: any }>();
+        const getStatus = vi.fn()
+            .mockResolvedValueOnce({ data: makeStatus({ state: 'DISABLED', enabled: false }) })
+            .mockImplementationOnce(() => oldStatus.promise)
+            .mockResolvedValueOnce({ data: makeStatus({ state: 'DISABLED', enabled: false }) });
+        const { wrapper, developer } = setup({
+            profiles: [makeProfile({ id: 1, enabled: false })],
+            developerOverrides: { getWireGuardProviderStatus: getStatus }
+        });
+        await flush();
+        expect(getStatus).toHaveBeenCalledTimes(1);
+        await buttonByTestId(wrapper, 'wg-provider-refresh').trigger('click');
+        await nextTick();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        await buttonByTestId(wrapper, 'wg-provider-enable-1').trigger('click');
+        await flush();
+        expect(developer.setWireGuardProviderEnabled).toHaveBeenCalledWith(1, true);
+        expect(wrapper.find('[data-testid="wg-provider-state"]').text()).toContain('Connected');
+        expect(wrapper.find('[data-testid="wg-provider-active-profile"]').text()).toBe('office-vpn (#1)');
+        oldStatus.resolve({ data: makeStatus({ state: 'DISABLED', enabled: false }) });
+        await flush();
+        expect(wrapper.find('[data-testid="wg-provider-state"]').text()).toContain('Connected');
+        expect(wrapper.find('[data-testid="wg-provider-active-profile"]').text()).toBe('office-vpn (#1)');
+        expect(getStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('queues a post-action status refresh when a read is in flight and applies only the fresh response', async () => {
+        const oldRead = deferred<{ data: any }>();
+        const freshRead = deferred<{ data: any }>();
+        const getStatus = vi.fn()
+            .mockResolvedValueOnce({
+                data: makeStatus({ state: 'CONNECTED', enabled: true, activeProfileId: 1, activeProfileName: 'office-vpn' })
+            })
+            .mockImplementationOnce(() => oldRead.promise)
+            .mockImplementationOnce(() => freshRead.promise);
+        const { wrapper, developer } = setup({
+            profiles: [makeProfile({ id: 1, enabled: true })],
+            developerOverrides: { getWireGuardProviderStatus: getStatus }
+        });
+        await flush();
+        expect(getStatus).toHaveBeenCalledTimes(1);
+        await buttonByTestId(wrapper, 'wg-provider-refresh').trigger('click');
+        await nextTick();
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        await buttonByTestId(wrapper, 'wg-provider-disable-1').trigger('click');
+        await flush();
+        expect(developer.setWireGuardProviderEnabled).toHaveBeenCalledWith(1, false);
+        expect(wrapper.find('[data-testid="wg-provider-state"]').text()).toContain('Disabled');
+        expect(getStatus).toHaveBeenCalledTimes(2);
+        oldRead.resolve({
+            data: makeStatus({ state: 'CONNECTED', enabled: true, activeProfileId: 1, activeProfileName: 'office-vpn' })
+        });
+        await flush();
+        // The stale read is ignored; the queued post-action refresh starts and awaits its own response.
+        expect(getStatus).toHaveBeenCalledTimes(3);
+        expect(wrapper.find('[data-testid="wg-provider-state"]').text()).toContain('Disabled');
+        freshRead.resolve({ data: makeStatus({ state: 'DISABLED', enabled: false, serverMode: 'LITE' }) });
+        await flush();
+        expect(wrapper.find('[data-testid="wg-provider-server-mode"]').text()).toBe('LITE');
+        expect(wrapper.find('[data-testid="wg-provider-state"]').text()).toContain('Disabled');
+        expect((wrapper.find('[data-testid="wg-provider-refresh"]').element as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('queues a post-action profiles reload when a list read is in flight and ignores the stale list', async () => {
+        const oldProfiles = deferred<{ data: any }>();
+        const freshProfiles = deferred<{ data: any }>();
+        const getProfiles = vi.fn()
+            .mockResolvedValueOnce({ data: [makeProfile({ id: 1, enabled: false })] })
+            .mockImplementationOnce(() => oldProfiles.promise)
+            .mockImplementationOnce(() => freshProfiles.promise);
+        const { wrapper, developer } = setup({
+            profiles: [makeProfile({ id: 1, enabled: false })],
+            developerOverrides: { getWireGuardProviderProfiles: getProfiles }
+        });
+        await flush();
+        expect(getProfiles).toHaveBeenCalledTimes(1);
+        await buttonByTestId(wrapper, 'wg-provider-refresh').trigger('click');
+        await nextTick();
+        expect(getProfiles).toHaveBeenCalledTimes(2);
+        await buttonByTestId(wrapper, 'wg-provider-enable-1').trigger('click');
+        await flush();
+        expect(developer.setWireGuardProviderEnabled).toHaveBeenCalledWith(1, true);
+        expect(getProfiles).toHaveBeenCalledTimes(2);
+        oldProfiles.resolve({ data: [makeProfile({ id: 1, enabled: false })] });
+        await flush();
+        // The stale list was ignored while the queued fresh read is pending.
+        expect(getProfiles).toHaveBeenCalledTimes(3);
+        expect(wrapper.find('[data-testid="wg-provider-profile-enabled-1"]').text()).toBe('Disabled');
+        freshProfiles.resolve({ data: [makeProfile({ id: 1, enabled: true, publicKey: KEY_C })] });
+        await flush();
+        expect(wrapper.find('[data-testid="wg-provider-profile-enabled-1"]').text()).toBe('Enabled');
+        expect(wrapper.find('[data-testid="wg-provider-profile-public-key-1"]').text()).toBe(KEY_C);
     });
 
     it('polls provider status while active and stops polling on unmount', async () => {

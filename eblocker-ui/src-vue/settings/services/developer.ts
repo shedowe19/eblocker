@@ -1615,7 +1615,9 @@ const PROVIDER_REASON_KEYS: Record<string, string> = {
     server_mode_LITE: 'SERVER_MODE_LITE',
     server_mode_FULL: 'SERVER_MODE_FULL',
     server_transition_active: 'SERVER_TRANSITION',
-    profile_restart_failed: 'PROFILE_RESTART_FAILED'
+    profile_restart_failed: 'PROFILE_RESTART_FAILED',
+    wireguard_server_active: 'WIREGUARD_SERVER_ACTIVE',
+    preflight_failed: 'PREFLIGHT_FAILED'
 };
 
 export function wireGuardProviderReasonDetail(reason: unknown): WireGuardProviderReasonDetail | undefined {
@@ -1670,6 +1672,12 @@ function providerProfileInvalidKey(reason: string, errors: WireGuardProviderFiel
     }
     if (reason === 'stored_profile_invalid') {
         return PROVIDER_KEY_PREFIX + 'ERROR.STORED_PROFILE_INVALID';
+    }
+    if (reason === 'wireguard_server_active') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.WIREGUARD_SERVER_ACTIVE';
+    }
+    if (reason === 'preflight_failed') {
+        return PROVIDER_KEY_PREFIX + 'ERROR.PREFLIGHT_BLOCKED';
     }
     if (errors.some((entry) => entry.code === 'masked_secret_without_existing')) {
         return PROVIDER_KEY_PREFIX + 'ERROR.MASKED_SECRET_WITHOUT_EXISTING';
@@ -1781,6 +1789,16 @@ export function wireGuardProviderErrorInfo(error: unknown): WireGuardProviderErr
         if (typeof envelope.reason === 'string' && envelope.reason.trim().length > 0) {
             info.reason = envelope.reason.trim();
             info.reasonDetail = wireGuardProviderReasonDetail(info.reason);
+            if (info.reason === 'preflight_failed' && info.preflight) {
+                const failed = info.preflight.checks.find((check) => check.status === 'FAIL');
+                if (failed) {
+                    info.reasonDetail = {
+                        key: PROVIDER_KEY_PREFIX + 'REASON.CHECK_FAILED',
+                        params: { value: failed.value || '' },
+                        checkKey: wireGuardProviderCheckLabelKey(failed)
+                    };
+                }
+            }
         }
     }
     const rawCode = envelope.error;

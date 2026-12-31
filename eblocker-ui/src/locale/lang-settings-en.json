@@ -647,7 +647,7 @@
                         "SERVER_MODE": "The WireGuard server experiment is set to {mode}. Set it to Off (AUS) before enabling a provider profile; the server and provider roles are mutually exclusive.",
                         "DEGRADED": "Provider is degraded: the tunnel has no fresh handshake or wg1 is missing. Selected devices stay protected while the kill switch guard is active; the provider retries automatically with backoff.",
                         "SWITCHING": "Switching to another profile: the handshake is verified before the previous profile is stopped. The previous profile is kept for rollback; guard rules protect selected devices during the switch.",
-                        "ERROR": "Provider error: the tunnel did not start or could not be restored. Review the last error and retry enabling the profile.",
+                        "ERROR": "Provider error: the tunnel did not start or could not be restored. Review the last error; retry enabling the profile with Retry enable, or disable it to release the guard (fail-open).",
                         "STOPPING": "The provider tunnel is stopping.",
                         "RETRY": "Automatic retry {attempt} in {seconds} s.",
                         "IPV6_BLOCKED": "IPv6 blocked (fail-closed): this IPv4-only FULL_TUNNEL profile runs on a network with IPv6 enabled. Public IPv6 traffic of selected devices is dropped instead of leaking past the tunnel.",
@@ -675,7 +675,8 @@
                         "DISABLING": "Disabling...",
                         "EDIT": "Edit",
                         "DELETE": "Delete",
-                        "DELETING": "Deleting..."
+                        "DELETING": "Deleting...",
+                        "RETRY_ENABLE": "Retry enable"
                     },
                     "DNS_MODE": {
                         "PROFILE": "Profile DNS via tunnel",
@@ -779,7 +780,8 @@
                         "PEER_CLEAR_PSK": "Remove stored preshared key",
                         "DEVICES_HINT": "Device assignment is managed per profile with the Devices action, including conflict handling for Tor and VPN Connect.",
                         "SAVE": "Save profile",
-                        "SAVING": "Saving..."
+                        "SAVING": "Saving...",
+                        "CUSTOM_ROUTE_ENTRY_PREFIX": "Entry {index}:"
                     },
                     "IMPORT": {
                         "TITLE": "Import wg-quick configuration",
@@ -802,7 +804,8 @@
                         "PREVIEW_TITLE": "Secret-free preview",
                         "WARNING_LISTEN_PORT_IGNORED": "ListenPort is ignored: the provider does not open an inbound listener.",
                         "WARNING_KEEPALIVE_ZERO": "PersistentKeepalive is 0 or missing: the tunnel keeps no NAT mapping alive and health checks may mark it degraded.",
-                        "WARNING_GENERIC": "The importer reported a warning for this configuration."
+                        "WARNING_GENERIC": "The importer reported a warning for this configuration.",
+                        "PREVIEW_REGION_ARIA": "Import preview"
                     },
                     "DEVICES": {
                         "TITLE": "Devices",
@@ -883,14 +886,18 @@
                         "ENABLE_TEXT_WARNINGS": "Preflight reported {count} warning(s) that you confirm with this action. Enabling starts wg1, waits for the first handshake and installs firewall, DNS and guard rules for the selected devices.",
                         "ENABLE_OK": "Enable profile",
                         "SWITCH_TITLE": "Switch provider to \"{to}\"?",
-                        "SWITCH_TEXT": "\"{from}\" is active. Enabling \"{to}\" switches profiles: guard rules protect selected devices during the switch, the handshake of \"{to}\" is verified first and the previous profile is restored on failure. Preflight reported {count} warning(s) that you confirm with this action.",
+                        "SWITCH_TEXT": "\"{from}\" is active. Enabling \"{to}\" switches profiles: guard rules protect selected devices during the switch, the handshake of \"{to}\" is verified first and the previous profile is restored on failure.",
                         "SWITCH_OK": "Switch profile",
                         "DISABLE_TITLE": "Disable provider profile \"{name}\"?",
                         "DISABLE_TEXT": "Disabling stops the tunnel and intentionally fails open: selected devices return to WAN and the default DNS resolver, and the kill switch guard is removed. Saved profile data is kept.",
                         "DISABLE_OK": "Disable profile",
                         "DELETE_TITLE": "Delete provider profile \"{name}\"?",
                         "DELETE_TEXT": "Deleting the profile stops and tears down the tunnel if it is active or enabled, and removes its device assignments, DNS mappings and routing rules. This cannot be undone.",
-                        "DELETE_OK": "Delete profile"
+                        "DELETE_OK": "Delete profile",
+                        "RETRY_TITLE": "Retry enabling provider profile \"{name}\"?",
+                        "RETRY_TEXT": "The previous state failed (ERROR). Retrying verifies the handshake and restores the tunnel, firewall, DNS and kill-switch policy for the selected devices; the held route is reused when available.",
+                        "RETRY_OK": "Retry enable",
+                        "SWITCH_TEXT_WARNINGS": "\"{from}\" is active. Enabling \"{to}\" switches profiles: guard rules protect selected devices during the switch, the handshake of \"{to}\" is verified first and the previous profile is restored on failure. Preflight reported {count} warning(s) that you confirm with this action."
                     },
                     "REASON": {
                         "IPV6_ADDRESS_REQUIRED": "IPv6 AllowedIPs require an IPv6 tunnel address in the profile.",
@@ -911,7 +918,9 @@
                         "SERVER_TRANSITION": "The WireGuard server experiment is currently changing its mode.",
                         "DNS_LEAK_REQUIRED": "FULL_TUNNEL with the default resolver and kill switch enabled requires profile DNS or explicit DNS leak acceptance.",
                         "CHECK_FAILED": "Failed preflight check \"{check}\" ({value}).",
-                        "PROFILE_RESTART_FAILED": "Restarting the provider tunnel after a profile edit failed; the previous state was kept where possible."
+                        "PROFILE_RESTART_FAILED": "Restarting the provider tunnel after a profile edit failed; the previous state was kept where possible.",
+                        "WIREGUARD_SERVER_ACTIVE": "The WireGuard server experiment is active; it must be off (AUS) before a provider profile can be enabled.",
+                        "PREFLIGHT_FAILED": "Preflight blocked the change; resolve the failed checks."
                     },
                     "ERROR": {
                         "OFFLINE": "The provider request failed. The eBlocker may be unreachable or the request timed out.",

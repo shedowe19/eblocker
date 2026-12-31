@@ -964,9 +964,11 @@ are rendered, and state is never toggled optimistically.
   port, PersistentKeepalive, optional PSK with `************` keep
   semantics and per-peer `clearPresharedKey`). Client validation mirrors
   the backend rules and maps backend field errors (`errors[]`) to localized
-  field messages; `device_conflict` on save is re-confirmed and retried
-  with `force=true`. Editing sends the existing `deviceIds` so devices are
-  not cleared.
+  field messages, including per-entry `customAllowedIps[i]` errors rendered
+  beside the CIDR field with entry index and `aria-describedby`/`role=alert`
+  linkage; `device_conflict` on save is re-confirmed and retried with
+  `force=true`. Editing sends the existing `deviceIds` so devices are not
+  cleared.
 * **Import wg-quick `.conf`:** paste or upload (client-side ≤64 KiB check,
   UTF-8 read) with optional profile name; `POST /profiles/import` returns
   the secret-free preview plus localized field/line errors and warnings
@@ -983,18 +985,29 @@ are rendered, and state is never toggled optimistically.
   active/runtime-owned). Only after confirmation is
   `PUT /profiles/{id}/enabled {enabled:true}` sent; `SWITCHING`/rollback
   results come from the returned status plus a profiles/status refresh.
-  `409 handshake_failed` reasons (`profile_switch_failed`, `enable_failed`,
-  `handshake_timeout`, `firewall_failed`, `helper_up_failed`,
-  `route_failed`, `squid_failed`, `probe_failed`, `dns_failed`,
-  `profile_restart_failed`, `interrupted`), `409 profile_invalid` reasons
-  (`ipv6_address_required`, `dns_leak_risk:dns_leak_requires_profile_or_accept`,
-  `fwmark_exhausted`, `stored_profile_invalid`, preflight check reasons shown
-  via the localized check label/value) and `409 wireguard_server_active` are
-  localized with detail. Disable is confirmed with explicit fail-open copy
-  before `PUT {enabled:false}`. Delete confirms that an active/enabled
-  profile is stopped/torn down and removes assignments/DNS/routes. Server
-  `PUT /mode` 409 `wireguard_provider_active` is localized in the server
-  sub-tab.
+  When a double-failure `ERROR` state keeps the previous profile active and
+  enabled (`status.activeProfileId === profile.id`, `profile.enabled=true`),
+  that profile card shows **Retry enable** (with a retry confirmation
+  explaining the held route reuse) next to Disable so the backend retry via
+  `PUT /enabled {enabled:true}` stays reachable; non-active profiles keep the
+  normal Enable/Disable actions. Disable stays available as the explicit
+  fail-open path that releases the guard. `409 handshake_failed` reasons
+  (`profile_switch_failed`, `enable_failed`, `handshake_timeout`,
+  `firewall_failed`, `helper_up_failed`, `route_failed`, `squid_failed`,
+  `probe_failed`, `dns_failed`, `profile_restart_failed`, `interrupted`),
+  `409 profile_invalid` reasons (`ipv6_address_required`,
+  `dns_leak_risk:dns_leak_requires_profile_or_accept`, `fwmark_exhausted`,
+  `stored_profile_invalid`, `wireguard_server_active` → server-active
+  message, `preflight_failed` → preflight-blocked message with the first
+  failed check label/value, generic preflight check reasons shown via the
+  localized check label/value, generic fallback otherwise) and
+  `409 wireguard_server_active` are localized with detail. Switch
+  confirmation uses warning-free copy when preflight reported 0 warnings
+  and a `{count}` warning sentence only when warnings exist. Disable is
+  confirmed with explicit fail-open copy before `PUT {enabled:false}`.
+  Delete confirms that an active/enabled profile is stopped/torn down and
+  removes assignments/DNS/routes. Server `PUT /mode` 409
+  `wireguard_provider_active` is localized in the server sub-tab.
 * **Preflight panel:** read-only checks with PASS/WARN/FAIL text + symbol,
   localized `CHECK.*` labels for all 21 backend check ids plus an `UNKNOWN`
   fallback (unknown ids never show the raw key), measured value, summary
@@ -1017,10 +1030,22 @@ are rendered, and state is never toggled optimistically.
   Blob download and never stored in component state or rendered. Regenerate
   key pair confirms (stronger copy and `?confirm=true` when peers exist) and
   shows only the new public key. Reset provider data confirms the full wipe
-  (`POST /provider/reset`) and clears local state. All action buttons are
-  disabled while busy or during `STARTING`/`SWITCHING`/`STOPPING` (and Provider
-tab buttons are ≥44 px; tables scroll
-  inside their container on narrow screens; reduced motion is respected).
+  (`POST /provider/reset`) and clears local state. Mutating action buttons
+  (enable/retry, disable, edit, delete, form save, devices save/force,
+  key-pair regenerate, provider reset) are disabled while busy or during
+  `STARTING`/`SWITCHING`/`STOPPING`; read-only/export actions (preflight,
+  devices panel toggle, download, QR) stay available. Provider tab buttons
+  are ≥44 px; tables scroll inside their container on narrow screens;
+  reduced motion is respected. Device panel and import result regions use
+  bound `aria-labelledby`/localized `aria-label` accessible names.
+* **Request sequencing:** status/profile/device reads carry a request
+  generation: a response from an older read is ignored once a newer read is
+  requested or an action result has been applied, and a refresh requested
+  while a read is in flight (poll, manual refresh or post-action
+  reconciliation) is queued and run fresh after the current read settles, so
+  stale poll/list responses can never overwrite fresh action results. The
+  refresh button also queues behind an in-flight poll instead of being
+  ignored.
 * **Verification:** Vitest service/component tests cover normalization,
   validators, error/reason/conflict/preflight mapping, import envelope and
   no-call gating; i18n parity tests cover all provider keys/placeholders;

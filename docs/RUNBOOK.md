@@ -898,9 +898,12 @@ before sharing; share only through trusted support channels. Secrets
     imports, run preflight, enable/switch (preflight runs first; blocked
     checks prevent the PUT; warnings/switch require explicit confirmation;
     rollback errors are shown and status/profiles are re-fetched), disable
-    (explicit fail-open confirmation), delete (warns active profile
-    teardown) and regenerate key pairs (confirm; `?confirm=true` when peers
-    exist). `Download .conf` and `Show QR` require a secret warning and are
+    (explicit fail-open confirmation; in a double-failure `ERROR` state the
+    still-active previous profile shows **Retry enable** calling
+    `PUT /enabled {enabled:true}` to reuse its held route, with Disable
+    remaining the fail-open option), delete (warns active profile teardown)
+    and regenerate key pairs (confirm; `?confirm=true` when peers exist).
+    `Download .conf` and `Show QR` require a secret warning and are
     served with `Cache-Control: no-store`; the QR modal revokes its Object
     URL on close. `Reset provider data` confirms the full wipe
     (`POST /provider/reset`).

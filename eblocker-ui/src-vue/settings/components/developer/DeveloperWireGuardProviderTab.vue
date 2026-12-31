@@ -124,6 +124,20 @@ const initialized = ref(false);
 let initializing = false;
 let disposed = false;
 let pollTimer: number | undefined;
+let statusRequestSeq = 0;
+let statusReloadQueued = false;
+let statusQueuedNonSilent = false;
+let statusWaiters: Array<() => void> = [];
+let profilesRequestSeq = 0;
+let profilesReloadQueued = false;
+let profilesQueuedNonSilent = false;
+let profilesWaiters: Array<() => void> = [];
+let devicesRequestSeq = 0;
+let devicesReloadQueued = false;
+let devicesQueuedNonSilent = false;
+let devicesQueuedReload = false;
+let devicesWaiters: Array<() => void> = [];
+const refreshing = ref(false);
 
 const developerActive = computed(() => {
     const developer = ctx.developer;
@@ -146,9 +160,11 @@ const formHeading = ref<HTMLElement | null>(null);
 const formAlert = ref<HTMLElement | null>(null);
 const importHeading = ref<HTMLElement | null>(null);
 const importAlert = ref<HTMLElement | null>(null);
+const importResultRef = ref<HTMLElement | null>(null);
 const preflightHeading = ref<HTMLElement | null>(null);
 const preflightAlert = ref<HTMLElement | null>(null);
 const devicesAlertRef = ref<HTMLElement | null>(null);
+const devicesLoadAlertRef = ref<HTMLElement | null>(null);
 const devicesConflictRef = ref<HTMLElement | null>(null);
 const devicesNoticeRef = ref<HTMLElement | null>(null);
 const resetAlert = ref<HTMLElement | null>(null);
@@ -629,6 +645,21 @@ const formMtuAutoHint = computed(() => {
     });
 });
 
+const customRouteErrorEntries = computed(() => {
+    const entries: Array<{ field: string; index: number; message: string }> = [];
+    Object.keys(formFieldErrors.value).forEach((field) => {
+        const match = /^customAllowedIps\[(\d+)\]$/.exec(field);
+        if (match) {
+            entries.push({
+                field,
+                index: Number(match[1]),
+                message: formFieldErrors.value[field]
+            });
+        }
+    });
+    return entries.sort((a, b) => a.index - b.index);
+});
+
 function splitList(text: string): string[] {
     if (typeof text !== 'string' || text.trim().length === 0) {
         return [];
@@ -739,6 +770,22 @@ function applyStatus(raw: WireGuardProviderStatus): void {
     statusError.value = null;
 }
 
+function applyAuthoritativeStatus(raw: WireGuardProviderStatus): void {
+    // An action result is fresher than any status read that started before it.
+    statusRequestSeq++;
+    applyStatus(raw);
+}
+
+function invalidateProfilesRequests(): void {
+    // An action result is fresher than any profile list read that started before it.
+    profilesRequestSeq++;
+}
+
+function isErrorRetryProfile(profile: WireGuardProviderProfile): boolean {
+    const current = status.value;
+    return Boolean(current && current.state === 'ERROR' && current.activeProfileId === profile.id);
+}
+
 function replaceProfile(updated: WireGuardProviderProfile): void {
     if (!updated || typeof updated.id !== 'number') {
         return;
@@ -771,62 +818,124 @@ function reconcileOpenPanels(): void {
 }
 
 async function loadStatus(silent: boolean = false): Promise<void> {
-    if (isDeveloperInactive.value || statusLoading.value) {
+    if (isDeveloperInactive.value) {
+        return;
+    }
+    if (statusLoading.value) {
+        // A refresh was requested while a read is in flight: invalidate the
+        // in-flight response and chain a fresh request once it settles.
+        statusReloadQueued = true;
+        statusQueuedNonSilent = statusQueuedNonSilent || !silent;
+        statusRequestSeq++;
+        await new Promise<void>((resolve) => {
+            statusWaiters.push(resolve);
+        });
         return;
     }
     statusLoading.value = true;
-    if (!silent) {
-        statusError.value = null;
-    }
+    statusReloadQueued = false;
+    statusQueuedNonSilent = false;
+    let currentSilent = silent;
+    let currentSeq = ++statusRequestSeq;
     try {
-        const response = await ctx.developer.getWireGuardProviderStatus();
-        if (disposed || isDeveloperInactive.value) {
-            return;
-        }
-        applyStatus(response.data);
-    } catch (error) {
-        if (disposed) {
-            return;
-        }
-        const info = wireGuardProviderErrorInfo(error);
-        if (handleInactive(info)) {
-            return;
-        }
-        if (!silent || !status.value) {
-            statusError.value = info;
+        while (true) {
+            if (!currentSilent) {
+                statusError.value = null;
+            }
+            try {
+                const response = await ctx.developer.getWireGuardProviderStatus();
+                if (disposed || isDeveloperInactive.value) {
+                    break;
+                }
+                if (currentSeq === statusRequestSeq) {
+                    applyStatus(response.data);
+                }
+            } catch (error) {
+                if (disposed) {
+                    break;
+                }
+                const info = wireGuardProviderErrorInfo(error);
+                if (handleInactive(info)) {
+                    break;
+                }
+                if (currentSeq === statusRequestSeq && (!currentSilent || !status.value)) {
+                    statusError.value = info;
+                }
+            }
+            if (!statusReloadQueued || disposed || isDeveloperInactive.value) {
+                break;
+            }
+            statusReloadQueued = false;
+            currentSilent = !statusQueuedNonSilent;
+            statusQueuedNonSilent = false;
+            currentSeq = ++statusRequestSeq;
         }
     } finally {
         statusLoading.value = false;
+        const waiters = statusWaiters;
+        statusWaiters = [];
+        waiters.forEach((resolve) => resolve());
     }
 }
 
 async function loadProfiles(silent: boolean = false): Promise<void> {
-    if (isDeveloperInactive.value || profilesLoading.value) {
+    if (isDeveloperInactive.value) {
+        return;
+    }
+    if (profilesLoading.value) {
+        profilesReloadQueued = true;
+        profilesQueuedNonSilent = profilesQueuedNonSilent || !silent;
+        profilesRequestSeq++;
+        await new Promise<void>((resolve) => {
+            profilesWaiters.push(resolve);
+        });
         return;
     }
     profilesLoading.value = true;
-    if (!silent) {
-        profilesError.value = null;
-    }
+    profilesReloadQueued = false;
+    profilesQueuedNonSilent = false;
+    let currentSilent = silent;
+    let currentSeq = ++profilesRequestSeq;
     try {
-        const response = await ctx.developer.getWireGuardProviderProfiles();
-        if (disposed || isDeveloperInactive.value) {
-            return;
+        while (true) {
+            if (!currentSilent) {
+                profilesError.value = null;
+            }
+            try {
+                const response = await ctx.developer.getWireGuardProviderProfiles();
+                if (disposed || isDeveloperInactive.value) {
+                    break;
+                }
+                if (currentSeq === profilesRequestSeq) {
+                    profiles.value = Array.isArray(response.data) ? response.data : [];
+                    profilesLoaded.value = true;
+                    reconcileOpenPanels();
+                }
+            } catch (error) {
+                if (disposed) {
+                    break;
+                }
+                const info = wireGuardProviderErrorInfo(error);
+                if (handleInactive(info)) {
+                    break;
+                }
+                if (currentSeq === profilesRequestSeq) {
+                    profilesError.value = info;
+                }
+            }
+            if (!profilesReloadQueued || disposed || isDeveloperInactive.value) {
+                break;
+            }
+            profilesReloadQueued = false;
+            currentSilent = !profilesQueuedNonSilent;
+            profilesQueuedNonSilent = false;
+            currentSeq = ++profilesRequestSeq;
         }
-        profiles.value = Array.isArray(response.data) ? response.data : [];
-        profilesLoaded.value = true;
-        reconcileOpenPanels();
-    } catch (error) {
-        if (disposed) {
-            return;
-        }
-        const info = wireGuardProviderErrorInfo(error);
-        if (handleInactive(info)) {
-            return;
-        }
-        profilesError.value = info;
     } finally {
         profilesLoading.value = false;
+        const waiters = profilesWaiters;
+        profilesWaiters = [];
+        waiters.forEach((resolve) => resolve());
     }
 }
 
@@ -838,27 +947,60 @@ async function loadTrackedDevices(reload: boolean = false, silent: boolean = fal
         return;
     }
     if (devicesLoading.value) {
+        devicesReloadQueued = true;
+        devicesQueuedNonSilent = devicesQueuedNonSilent || !silent;
+        devicesQueuedReload = devicesQueuedReload || reload || !silent;
+        devicesRequestSeq++;
+        await new Promise<void>((resolve) => {
+            devicesWaiters.push(resolve);
+        });
         return;
     }
     devicesLoading.value = true;
-    if (!silent) {
-        devicesLoadError.value = null;
-    }
+    devicesReloadQueued = false;
+    devicesQueuedNonSilent = false;
+    devicesQueuedReload = false;
+    let currentSilent = silent;
+    let currentReload = reload;
+    let currentSeq = ++devicesRequestSeq;
     try {
-        const response = await deviceService.getAll(reload);
-        if (disposed) {
-            return;
+        while (true) {
+            if (!currentSilent) {
+                devicesLoadError.value = null;
+            }
+            try {
+                const response = await deviceService.getAll(currentReload);
+                if (disposed) {
+                    break;
+                }
+                if (currentSeq === devicesRequestSeq) {
+                    const list = Array.isArray(response.data) ? response.data : [];
+                    trackedDevices.value = list.filter((device) => device && typeof device.id === 'string' && device.id.length > 0);
+                    devicesLoaded.value = true;
+                }
+            } catch (error) {
+                if (disposed) {
+                    break;
+                }
+                if (currentSeq === devicesRequestSeq) {
+                    devicesLoadError.value = wireGuardProviderErrorInfo(error);
+                }
+            }
+            if (!devicesReloadQueued || disposed || isDeveloperInactive.value) {
+                break;
+            }
+            devicesReloadQueued = false;
+            currentSilent = !devicesQueuedNonSilent;
+            devicesQueuedNonSilent = false;
+            currentReload = devicesQueuedReload;
+            devicesQueuedReload = false;
+            currentSeq = ++devicesRequestSeq;
         }
-        const list = Array.isArray(response.data) ? response.data : [];
-        trackedDevices.value = list.filter((device) => device && typeof device.id === 'string' && device.id.length > 0);
-        devicesLoaded.value = true;
-    } catch (error) {
-        if (disposed) {
-            return;
-        }
-        devicesLoadError.value = wireGuardProviderErrorInfo(error);
     } finally {
         devicesLoading.value = false;
+        const waiters = devicesWaiters;
+        devicesWaiters = [];
+        waiters.forEach((resolve) => resolve());
     }
 }
 
@@ -879,23 +1021,28 @@ async function loadInitial(): Promise<void> {
 }
 
 async function refreshAll(): Promise<void> {
-    if (isDeveloperInactive.value || statusLoading.value || profilesLoading.value || devicesLoading.value) {
+    if (isDeveloperInactive.value || refreshing.value) {
         return;
     }
-    await Promise.allSettled([loadStatus(false), loadProfiles(false), loadTrackedDevices(true, true)]);
-    if (disposed || isDeveloperInactive.value) {
-        return;
-    }
-    if (preflightProfileId.value != null) {
-        await fetchPreflight(preflightProfileId.value);
-    }
-    if (devicesProfileId.value != null) {
-        syncDevicesSelection();
+    refreshing.value = true;
+    try {
+        await Promise.allSettled([loadStatus(false), loadProfiles(false), loadTrackedDevices(true, true)]);
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
+        if (preflightProfileId.value != null) {
+            await fetchPreflight(preflightProfileId.value);
+        }
+        if (devicesProfileId.value != null) {
+            syncDevicesSelection();
+        }
+    } finally {
+        refreshing.value = false;
     }
 }
 
 function onPollTick(): void {
-    if (disposed || isDeveloperInactive.value || !initialized.value) {
+    if (disposed || isDeveloperInactive.value || !initialized.value || refreshing.value) {
         return;
     }
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
@@ -962,6 +1109,7 @@ async function saveDevices(profile: WireGuardProviderProfile, force: boolean = f
         }
         devicesConflict.value = null;
         devicesConflictError.value = null;
+        invalidateProfilesRequests();
         replaceProfile(response.data);
         devicesSelection.value = response.data.deviceIds.slice();
         devicesNotice.value = t(KEY + 'DEVICES.SAVED', { name: profileDisplayName(response.data) });
@@ -1119,6 +1267,7 @@ async function enableProfile(profile: WireGuardProviderProfile): Promise<void> {
         }
         setProfileBusy(profile.id, 'enabling');
         const other = otherActiveProfile(profile.id);
+        const retryError = other === null && isErrorRetryProfile(profile) && profile.enabled === true;
         const warnings = report.warnings || 0;
         const name = profileDisplayName(profile);
         try {
@@ -1126,9 +1275,19 @@ async function enableProfile(profile: WireGuardProviderProfile): Promise<void> {
                 await ctx.dialogService.confirm({
                     titleKey: KEY + 'CONFIRM.SWITCH_TITLE',
                     titleText: t(KEY + 'CONFIRM.SWITCH_TITLE', { to: name }),
-                    textKey: KEY + 'CONFIRM.SWITCH_TEXT',
+                    textKey: warnings > 0 ? KEY + 'CONFIRM.SWITCH_TEXT_WARNINGS' : KEY + 'CONFIRM.SWITCH_TEXT',
                     textParams: { from: profileDisplayName(other), to: name, count: warnings },
                     okKey: KEY + 'CONFIRM.SWITCH_OK',
+                    cancelKey: KEY + 'COMMON.CANCEL',
+                    danger: true
+                });
+            } else if (retryError) {
+                await ctx.dialogService.confirm({
+                    titleKey: KEY + 'CONFIRM.RETRY_TITLE',
+                    titleText: t(KEY + 'CONFIRM.RETRY_TITLE', { name }),
+                    textKey: KEY + 'CONFIRM.RETRY_TEXT',
+                    textParams: { name },
+                    okKey: KEY + 'CONFIRM.RETRY_OK',
                     cancelKey: KEY + 'COMMON.CANCEL',
                     danger: true
                 });
@@ -1154,7 +1313,8 @@ async function enableProfile(profile: WireGuardProviderProfile): Promise<void> {
             if (disposed || isDeveloperInactive.value) {
                 return;
             }
-            applyStatus(response.data);
+            applyAuthoritativeStatus(response.data);
+            invalidateProfilesRequests();
             const noticeKey = other ? KEY + 'PROFILES.SWITCHED' : KEY + 'PROFILES.ENABLED';
             const noticeParams = { name, from: other ? profileDisplayName(other) : '' };
             profileNotice.value = { profileId: profile.id, key: noticeKey, params: noticeParams };
@@ -1211,7 +1371,8 @@ async function disableProfile(profile: WireGuardProviderProfile): Promise<void> 
         if (disposed || isDeveloperInactive.value) {
             return;
         }
-        applyStatus(response.data);
+        applyAuthoritativeStatus(response.data);
+        invalidateProfilesRequests();
         profileNotice.value = { profileId: profile.id, key: KEY + 'PROFILES.DISABLED', params: { name } };
         ctx.notifications.info(KEY + 'PROFILES.DISABLED', { name });
         focusRef(profileNoticeRef);
@@ -1272,6 +1433,7 @@ async function deleteProfile(profile: WireGuardProviderProfile): Promise<void> {
         if (qr.value && qr.value.profileId === profile.id) {
             clearQr();
         }
+        invalidateProfilesRequests();
         profileNotice.value = { key: KEY + 'PROFILES.DELETED', params: { name } };
         ctx.notifications.info(KEY + 'PROFILES.DELETED', { name });
         focusRef(profileNoticeRef);
@@ -1320,6 +1482,7 @@ async function regenerateKeypair(profile: WireGuardProviderProfile): Promise<voi
             return;
         }
         const publicKey = response.data.publicKey || '';
+        invalidateProfilesRequests();
         profileNotice.value = {
             profileId: profile.id,
             key: KEY + 'KEYPAIR.DONE',
@@ -1522,10 +1685,11 @@ async function resetProvider(): Promise<void> {
         closeDevicesPanel();
         clearPreflight();
         clearProfileMessages();
+        invalidateProfilesRequests();
         profiles.value = [];
         profilesLoaded.value = true;
         profilesError.value = null;
-        applyStatus(response.data);
+        applyAuthoritativeStatus(response.data);
         resetNotice.value = KEY + 'RESET.DONE';
         ctx.notifications.info(KEY + 'RESET.DONE');
         focusRef(resetNoticeRef);
@@ -1948,6 +2112,7 @@ async function submitForm(): Promise<void> {
         }
         const wasEdit = formMode.value === 'edit';
         const savedName = profileDisplayName(saved);
+        invalidateProfilesRequests();
         closeForm();
         profileNotice.value = {
             profileId: saved.id,
@@ -2063,7 +2228,7 @@ async function previewImport(): Promise<void> {
         }
         importResult.value = response.data;
         importPreviewedText.value = importText.value;
-        focusRef(importAlert);
+        focusRef(importResultRef);
     } catch (error) {
         if (disposed) {
             return;
@@ -2093,6 +2258,7 @@ async function commitImport(): Promise<void> {
         if (result.committed && result.profile) {
             const created = result.profile;
             const name = profileDisplayName(created);
+            invalidateProfilesRequests();
             // Clear the raw wg-quick text (contains keys) from component state.
             importOpen.value = false;
             importText.value = '';
@@ -2110,7 +2276,7 @@ async function commitImport(): Promise<void> {
         } else {
             importResult.value = result;
             importPreviewedText.value = importText.value;
-            focusRef(importAlert);
+            focusRef(importResultRef);
         }
     } catch (error) {
         if (disposed) {
@@ -2251,10 +2417,10 @@ watch(developerActive, (active) => {
                         type="button"
                         class="eb-button eb-button-secondary settings-wireguard-refresh"
                         data-testid="wg-provider-refresh"
-                        :disabled="statusLoading || isDeveloperInactive"
+                        :disabled="refreshing || isDeveloperInactive"
                         @click="refreshAll"
                     >
-                        {{ statusLoading
+                        {{ statusLoading || refreshing
                             ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.STATUS.REFRESHING')
                             : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.STATUS.REFRESH') }}
                     </button>
@@ -2822,15 +2988,34 @@ watch(developerActive, (active) => {
                                 autocomplete="off"
                                 placeholder="10.20.0.0/16&#10;fd00:1234::/32"
                                 data-testid="wg-provider-form-custom-routes"
-                                :aria-invalid="hasFieldError('customAllowedIps')"
-                                aria-describedby="wg-provider-form-custom-routes-hint wg-provider-form-custom-routes-error"
+                                :aria-invalid="hasFieldError('customAllowedIps') || customRouteErrorEntries.length > 0"
+                                :aria-describedby="'wg-provider-form-custom-routes-hint wg-provider-form-custom-routes-error' + (customRouteErrorEntries.length > 0 ? ' wg-provider-form-custom-routes-entry-errors' : '')"
                             ></textarea>
                             <p id="wg-provider-form-custom-routes-hint" class="settings-info-text">
                                 {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.FORM.CUSTOM_ROUTES_HINT') }}
                             </p>
-                            <p v-if="fieldError('customAllowedIps')" id="wg-provider-form-custom-routes-error" class="settings-field-error" role="alert">
-                                {{ fieldError('customAllowedIps') }}
-                            </p>
+                            <div
+                                v-if="fieldError('customAllowedIps') || customRouteErrorEntries.length > 0"
+                                id="wg-provider-form-custom-routes-error"
+                                class="settings-field-error settings-wireguard-alert"
+                                role="alert"
+                            >
+                                <p v-if="fieldError('customAllowedIps')">{{ fieldError('customAllowedIps') }}</p>
+                                <ul
+                                    v-if="customRouteErrorEntries.length > 0"
+                                    id="wg-provider-form-custom-routes-entry-errors"
+                                    class="settings-wireguard-provider-error-list"
+                                    data-testid="wg-provider-form-custom-routes-entry-errors"
+                                >
+                                    <li
+                                        v-for="entry in customRouteErrorEntries"
+                                        :key="entry.field"
+                                        :data-testid="'wg-provider-form-custom-routes-entry-error-' + entry.index"
+                                    >
+                                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.FORM.CUSTOM_ROUTE_ENTRY_PREFIX', { index: entry.index + 1 }) }} {{ entry.message }}
+                                    </li>
+                                </ul>
+                            </div>
                         </template>
 
                         <dl class="settings-wireguard-routing-resolved">
@@ -3148,10 +3333,10 @@ watch(developerActive, (active) => {
 
                     <div
                         v-if="importResult"
-                        ref="importAlert"
+                        ref="importResultRef"
                         class="settings-wireguard-provider-import-result"
                         role="region"
-                        aria-label="Import preview"
+                        :aria-label="i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.IMPORT.PREVIEW_REGION_ARIA')"
                         tabindex="-1"
                         data-testid="wg-provider-import-result"
                     >
@@ -3311,7 +3496,7 @@ watch(developerActive, (active) => {
 
                         <div class="settings-inline-actions settings-wireguard-provider-actions">
                             <button
-                                v-if="profile.enabled !== true"
+                                v-if="profile.enabled !== true || isErrorRetryProfile(profile)"
                                 type="button"
                                 class="eb-button eb-button-primary"
                                 :data-testid="'wg-provider-enable-' + profile.id"
@@ -3322,7 +3507,9 @@ watch(developerActive, (active) => {
                                     ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.PROFILES.ENABLING')
                                     : profileBusyFor(profile.id) === 'checking'
                                         ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.PROFILES.CHECKING')
-                                        : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.PROFILES.ENABLE') }}
+                                        : isErrorRetryProfile(profile) && profile.enabled === true
+                                            ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.PROFILES.RETRY_ENABLE')
+                                            : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.PROFILES.ENABLE') }}
                             </button>
                             <button
                                 v-if="profile.enabled === true || isProfileRuntimeActive(profile)"
@@ -3543,7 +3730,7 @@ watch(developerActive, (active) => {
                         <section
                             v-if="devicesProfileId === profile.id"
                             class="settings-wireguard-provider-devices"
-                            aria-labelledby="'wg-provider-devices-title-' + profile.id"
+                            :aria-labelledby="'wg-provider-devices-title-' + profile.id"
                             :data-testid="'wg-provider-devices-' + profile.id"
                         >
                             <h6 :id="'wg-provider-devices-title-' + profile.id">
@@ -3552,7 +3739,7 @@ watch(developerActive, (active) => {
                             <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.DEVICES.HINT') }}</p>
                             <div
                                 v-if="devicesLoadError"
-                                ref="devicesAlertRef"
+                                ref="devicesLoadAlertRef"
                                 class="settings-field-error settings-wireguard-alert"
                                 role="alert"
                                 tabindex="-1"

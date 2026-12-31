@@ -647,7 +647,7 @@
                         "SERVER_MODE": "Das WireGuard-Server-Experiment ist auf {mode} gesetzt. Stellen Sie es auf Aus (AUS), bevor Sie ein Provider-Profil aktivieren; Server- und Provider-Rolle schließen sich gegenseitig aus.",
                         "DEGRADED": "Provider ist beeinträchtigt: Der Tunnel hat keinen frischen Handshake oder wg1 fehlt. Zugewiesene Geräte bleiben geschützt, solange der Kill-Switch-Guard aktiv ist; der Provider wiederholt automatisch mit Backoff.",
                         "SWITCHING": "Wechsel auf ein anderes Profil: Der Handshake wird geprüft, bevor das vorherige Profil gestoppt wird. Das vorherige Profil bleibt für ein Rollback erhalten; Guard-Regeln schützen zugewiesene Geräte während des Wechsels.",
-                        "ERROR": "Provider-Fehler: Der Tunnel wurde nicht gestartet oder konnte nicht wiederhergestellt werden. Prüfen Sie den letzten Fehler und versuchen Sie erneut, das Profil zu aktivieren.",
+                        "ERROR": "Provider-Fehler: Der Tunnel wurde nicht gestartet oder konnte nicht wiederhergestellt werden. Prüfen Sie den letzten Fehler; wiederholen Sie die Aktivierung mit Aktivierung wiederholen oder deaktivieren Sie das Profil, um den Guard freizugeben (fail-open).",
                         "STOPPING": "Der Provider-Tunnel wird gestoppt.",
                         "RETRY": "Automatischer Wiederholungsversuch {attempt} in {seconds} s.",
                         "IPV6_BLOCKED": "IPv6 blockiert (fail-closed): Dieses IPv4-only-FULL_TUNNEL-Profil läuft in einem Netz mit aktiviertem IPv6. Öffentlicher IPv6-Verkehr zugewiesener Geräte wird verworfen, statt am Tunnel vorbei zu gelangen.",
@@ -675,7 +675,8 @@
                         "DISABLING": "Wird deaktiviert...",
                         "EDIT": "Bearbeiten",
                         "DELETE": "Löschen",
-                        "DELETING": "Wird gelöscht..."
+                        "DELETING": "Wird gelöscht...",
+                        "RETRY_ENABLE": "Aktivierung wiederholen"
                     },
                     "DNS_MODE": {
                         "PROFILE": "Profil-DNS über den Tunnel",
@@ -779,7 +780,8 @@
                         "PEER_CLEAR_PSK": "Gespeicherten Preshared Key entfernen",
                         "DEVICES_HINT": "Die Gerätezuweisung erfolgt pro Profil über die Aktion Geräte, inklusive Konfliktbehandlung für Tor und VPN Connect.",
                         "SAVE": "Profil speichern",
-                        "SAVING": "Wird gespeichert..."
+                        "SAVING": "Wird gespeichert...",
+                        "CUSTOM_ROUTE_ENTRY_PREFIX": "Eintrag {index}:"
                     },
                     "IMPORT": {
                         "TITLE": "wg-quick-Konfiguration importieren",
@@ -802,7 +804,8 @@
                         "PREVIEW_TITLE": "Schlüsselfreie Vorschau",
                         "WARNING_LISTEN_PORT_IGNORED": "ListenPort wird ignoriert: Der Provider öffnet keinen eingehenden Listener.",
                         "WARNING_KEEPALIVE_ZERO": "PersistentKeepalive ist 0 oder fehlt: Der Tunnel hält kein NAT-Mapping offen und Gesundheitsprüfungen können ihn als beeinträchtigt markieren.",
-                        "WARNING_GENERIC": "Der Import hat eine Warnung für diese Konfiguration gemeldet."
+                        "WARNING_GENERIC": "Der Import hat eine Warnung für diese Konfiguration gemeldet.",
+                        "PREVIEW_REGION_ARIA": "Importvorschau"
                     },
                     "DEVICES": {
                         "TITLE": "Geräte",
@@ -883,14 +886,18 @@
                         "ENABLE_TEXT_WARNINGS": "Die Vorprüfung meldete {count} Warnung(en), die Sie mit dieser Aktion bestätigen. Die Aktivierung startet wg1, wartet auf den ersten Handshake und installiert Firewall-, DNS- und Guard-Regeln für die ausgewählten Geräte.",
                         "ENABLE_OK": "Profil aktivieren",
                         "SWITCH_TITLE": "Provider auf \"{to}\" umschalten?",
-                        "SWITCH_TEXT": "\"{from}\" ist aktiv. Das Aktivieren von \"{to}\" wechselt das Profil: Guard-Regeln schützen zugewiesene Geräte während des Wechsels, der Handshake von \"{to}\" wird zuerst geprüft und bei einem Fehler wird das vorherige Profil wiederhergestellt. Die Vorprüfung meldete {count} Warnung(en), die Sie mit dieser Aktion bestätigen.",
+                        "SWITCH_TEXT": "\"{from}\" ist aktiv. Das Aktivieren von \"{to}\" wechselt das Profil: Guard-Regeln schützen zugewiesene Geräte während des Wechsels, der Handshake von \"{to}\" wird zuerst geprüft und bei einem Fehler wird das vorherige Profil wiederhergestellt.",
                         "SWITCH_OK": "Profil wechseln",
                         "DISABLE_TITLE": "Provider-Profil \"{name}\" deaktivieren?",
                         "DISABLE_TEXT": "Das Deaktivieren stoppt den Tunnel und öffnet ihn absichtlich (fail-open): Zugewiesene Geräte fallen auf WAN und den Standard-DNS-Resolver zurück und der Kill-Switch-Guard wird entfernt. Gespeicherte Profildaten bleiben erhalten.",
                         "DISABLE_OK": "Profil deaktivieren",
                         "DELETE_TITLE": "Provider-Profil \"{name}\" löschen?",
                         "DELETE_TEXT": "Das Löschen stoppt und entfernt den Tunnel, falls das Profil aktiv oder aktiviert ist, und entfernt Gerätezuweisungen, DNS-Zuordnungen und Routing-Regeln. Dies kann nicht rückgängig gemacht werden.",
-                        "DELETE_OK": "Profil löschen"
+                        "DELETE_OK": "Profil löschen",
+                        "RETRY_TITLE": "Aktivierung des Provider-Profils \"{name}\" wiederholen?",
+                        "RETRY_TEXT": "Der vorherige Zustand ist fehlgeschlagen (ERROR). Ein erneuter Versuch prüft den Handshake und stellt Tunnel, Firewall, DNS und Kill-Switch-Regeln für die ausgewählten Geräte wieder her; die belegte Route wird nach Möglichkeit wiederverwendet.",
+                        "RETRY_OK": "Aktivierung wiederholen",
+                        "SWITCH_TEXT_WARNINGS": "\"{from}\" ist aktiv. Das Aktivieren von \"{to}\" wechselt das Profil: Guard-Regeln schützen zugewiesene Geräte während des Wechsels, der Handshake von \"{to}\" wird zuerst geprüft und bei einem Fehler wird das vorherige Profil wiederhergestellt. Die Vorprüfung meldete {count} Warnung(en), die Sie mit dieser Aktion bestätigen."
                     },
                     "REASON": {
                         "IPV6_ADDRESS_REQUIRED": "IPv6-AllowedIPs erfordern eine IPv6-Tunnel-Adresse im Profil.",
@@ -911,7 +918,9 @@
                         "SERVER_TRANSITION": "Das WireGuard-Server-Experiment wechselt gerade seinen Modus.",
                         "DNS_LEAK_REQUIRED": "FULL_TUNNEL mit dem Standard-Resolver und aktiviertem Kill-Switch erfordert Profil-DNS oder ausdrückliche Zustimmung zum DNS-Leck.",
                         "CHECK_FAILED": "Fehlgeschlagene Vorprüfung \"{check}\" ({value}).",
-                        "PROFILE_RESTART_FAILED": "Der Neustart des Provider-Tunnels nach einer Profiländerung ist fehlgeschlagen; der vorherige Zustand wurde nach Möglichkeit beibehalten."
+                        "PROFILE_RESTART_FAILED": "Der Neustart des Provider-Tunnels nach einer Profiländerung ist fehlgeschlagen; der vorherige Zustand wurde nach Möglichkeit beibehalten.",
+                        "WIREGUARD_SERVER_ACTIVE": "Das WireGuard-Server-Experiment ist aktiv; es muss aus (AUS) sein, bevor ein Provider-Profil aktiviert werden kann.",
+                        "PREFLIGHT_FAILED": "Die Vorprüfung hat die Änderung blockiert; beheben Sie die fehlgeschlagenen Prüfungen."
                     },
                     "ERROR": {
                         "OFFLINE": "Die Provider-Anfrage ist fehlgeschlagen. Der eBlocker ist möglicherweise nicht erreichbar oder die Anfrage hat das Zeitlimit überschritten.",
