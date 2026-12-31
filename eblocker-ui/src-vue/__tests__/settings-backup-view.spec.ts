@@ -21,6 +21,7 @@ import { settingsMessages } from '../shared/i18n/locales';
 import { NotificationStore } from '../shared/notifications/NotificationStore';
 import { settingsContextKey, type SettingsContext } from '../settings/context';
 import RestoreFromBackupView from '../settings/components/pages/RestoreFromBackupView.vue';
+import { clearBackupCompletion, saveBackupCompletion, takeBackupCompletion } from '../settings/services/backupCompletion';
 import { settle } from './helpers';
 
 function makeLogger() {
@@ -78,7 +79,49 @@ function findButton(wrapper: VueWrapper, text: string) {
 describe('RestoreFromBackupView', () => {
     afterEach(() => {
         document.body.innerHTML = '';
+        vi.useRealTimers();
         vi.restoreAllMocks();
+        clearBackupCompletion();
+    });
+
+    it('resumes the file dialog once even when writing sessionStorage fails', () => {
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+        const record = { kind: 'dialog' as const, warnings: [], fileName: 'sample.eblcfg' };
+        saveBackupCompletion(record);
+        expect(takeBackupCompletion('dialog')).toEqual(record);
+        expect(takeBackupCompletion('dialog')).toBeUndefined();
+    });
+
+    it('ignores stale completion when the backend reports a fresh restore', async () => {
+        saveBackupCompletion({ kind: 'restore', warnings: [] });
+        const { wrapper } = mountView({
+            restoreFromBackup: { status: async () => ({ importCompleted: false }) }
+        });
+        await settle(10);
+        expect(wrapper.find('input[type="password"]').exists()).toBe(true);
+        wrapper.unmount();
+    });
+
+    it('keeps reboot disabled when USB status fails and retries without another import', async () => {
+        vi.useFakeTimers();
+        const mountedPartition = vi.fn().mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce({ attached: true, path: '/test' });
+        const partitionStatus = vi.fn().mockResolvedValueOnce({ attached: true })
+            .mockResolvedValueOnce({ attached: false });
+        const { wrapper } = mountView({
+            restoreFromBackup: { status: async () => ({ importCompleted: true }) },
+            configBackup: { mountedPartition, partitionStatus }
+        });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+        expect(wrapper.get('.eb-button-primary').attributes('disabled')).toBeDefined();
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(wrapper.get('.eb-button-primary').attributes('disabled')).toBeDefined();
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(wrapper.get('.eb-button-primary').attributes('disabled')).toBeUndefined();
+        expect(mountedPartition).toHaveBeenCalledTimes(2);
+        expect(partitionStatus).toHaveBeenCalledTimes(2);
+        wrapper.unmount();
     });
 
     it('keeps the password field for v6, sends includeKeys/allowUnsigned flags and imports', async () => {

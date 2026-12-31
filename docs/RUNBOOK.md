@@ -188,14 +188,21 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   but skips key providers (`NO_PASSWORD_*` warnings; CA/JKS/truststore files
   stay unchanged). Treat **every** backup as sensitive.
 * **Completeness and license data:** the 11 modules include general network
-  configuration (`network.json`, including `routerAdvertisementsEnabled`)
-  and it is restored both by normal imports and by the USB start-restore
-  path. Registration backup exports distinguish local-license mode
-  (`localLicense=true`, state `OK_UNREGISTERED`, no device/license
+  configuration (`network.json`, including `routerAdvertisementsEnabled` and
+  `privacyExtensionsEnabled`; legacy archives without the latter preserve the
+  target value, and an automatic backup without a gateway preserves the target
+  gateway) and it is restored both by normal imports and by the USB
+  start-restore path. Registration backup exports distinguish local-license
+  mode (`localLicense=true`, state `OK_UNREGISTERED`, no device/license
   credentials) and unregistered cloud devices from an actually backed-up
   registration (`registrationBackedUp=true`); export results warn when only
   local entitlement or no registration credentials are saved. A local
   license is provisioned on the device and is not transferred by a backup.
+  Only the informational `LICENSE_LOCAL_ONLY_NOT_BACKED_UP` notice is allowed
+  for factory-reset verification; all other export warnings still block.
+  Blocker refresh metadata (`lastUpdate`, `updateStatus`) is excluded from the
+  live fingerprint, while `enabled`, rules, contents and settings remain
+  hashed and block reset when changed.
 * Restoring a backup exported without a console password (passwordless
   backup) clears the current admin password and revokes all tokens (token
   epoch advances). Any import that restores the console password hash
@@ -231,7 +238,16 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
    again; Cancel exits the restore view without a second import.
    `GET /api/adminconsole/restore/status` exposes this state.
 4. If network configuration cannot be read from the backup, the backup is
-   ignored and the normal network flow continues.
+   ignored and the normal network flow continues. `apply_network_configuration`
+   validates the staged resolver (zero or more IPv4/IPv6 `nameserver` lines)
+   before replacing `/etc/network/interfaces`; under `ProtectSystem=strict`
+   the existing `/etc/resolv.conf` is rewritten in place (inode, mode `0644`
+   and owner `root:root` restored, write verified and rolled back on failure),
+   a missing target is created before interfaces are touched, and invalid
+   resolver input leaves all system files unchanged. After USB import the
+   public CA certificate endpoints (`/api/ssl/caCertificate.crt` and the
+   Firefox variants) serve the CA even while the restored device has not been
+   rediscovered yet; SSL is only auto-enabled for a known device.
 * HTTPS CA export uses password-independent PEM in current backups. Backups
   created by older versions may contain a raw JKS CA protected with the old
   shared password; to restore such a backup, temporarily set
@@ -351,10 +367,15 @@ data. There is no undo.
   /api/adminconsole/factoryreset` requires this token and re-checks that the
   configuration has not changed since verification; missing, stale,
   mismatched or incomplete exports, aborted uploads, wrong passwords and
-  configuration changes reject the reset with HTTP 400 error keys. On
-  success `FactoryResetController` → `factory_reset_start` launches
-  `factory_reset` in the background. The device powers off after reset; the
-  next boot presents the activation wizard.
+  configuration changes reject the reset with HTTP 400 error keys. Cancelling
+  the confirmation dialog, changing the selected backup file or leaving the
+  page revokes the server-side token via `POST
+  /api/adminconsole/factoryreset/cancel`; unused tokens also expire after five
+  minutes. The informational local-license notice
+  (`LICENSE_LOCAL_ONLY_NOT_BACKED_UP`) does not block reset; all other export
+  warnings do. On success `FactoryResetController` → `factory_reset_start`
+  launches `factory_reset` in the background. The device powers off after
+  reset; the next boot presents the activation wizard.
 * **Via USB:**
   1. Create an empty file `eblocker-factory-reset.txt` in the root of a
      vfat/exfat USB drive. Do **not** put `eblocker-config.eblcfg` on the
@@ -962,15 +983,24 @@ points:
   certificate/private-key decryption, 11 modules, digest matching the last
   complete export, unchanged configuration fingerprint) and returns a
   short-lived one-time token; `POST /api/adminconsole/factoryreset` consumes
-  it after re-checking the fingerprint. Create a fresh backup first if the
-  configuration changed, and remove/abort a stale upload to clear the proof.
+  it after re-checking the fingerprint, and `POST
+  /api/adminconsole/factoryreset/cancel` revokes an unused token when the UI
+  cancels or changes the file. Only `LICENSE_LOCAL_ONLY_NOT_BACKED_UP` is
+  allowed as export notice; blocker `lastUpdate`/`updateStatus` changes are
+  not configuration changes. Create a fresh backup first if the configuration
+  changed, and remove/abort a stale upload to clear the proof.
 * **Network backup restore:** normal imports restore general network
-  configuration including IPv6 `routerAdvertisementsEnabled`;
-  registration/local-license exports show `OK_UNREGISTERED`, `localLicense`
-  and `registrationBackedUp` flags/warnings; after `sessionInvalidated=true`
-  the UI re-logs in and returns to the completion step, `GET
-  /api/adminconsole/restore/status` reports `importCompleted`/warnings.
-  Absent CA/renewal CA downloads return 404.
+  configuration including IPv6 `routerAdvertisementsEnabled` and
+  `privacyExtensionsEnabled` (legacy archives preserve the target value);
+  automatic backups without gateway preserve the target gateway; the resolver
+  is validated (IPv4/IPv6/empty) before `/etc/network/interfaces` is replaced
+  and updated in place under `ProtectSystem=strict`; registration/local-license
+  exports show `OK_UNREGISTERED`, `localLicense` and `registrationBackedUp`
+  flags/warnings; after `sessionInvalidated=true` the UI re-logs in and returns
+  to the completion step, `GET /api/adminconsole/restore/status` reports
+  `importCompleted`/warnings. Absent CA/renewal CA downloads return 404; the
+  public CA is served during pending device rediscovery without enabling SSL
+  for unknown clients.
 * **Central domain rules:** use the Central rules tab in Settings -> Devices
   -> device (preview shows normalized domain, affected devices, conflicts and
   protection requirements; central rules override local allow/block and

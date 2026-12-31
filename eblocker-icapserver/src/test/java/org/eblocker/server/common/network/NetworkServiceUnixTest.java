@@ -104,6 +104,7 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
     public void TestGetCurrentConfiguration() throws IOException {
         TestGetCurrentConfigurationSetup();
         Mockito.when(dataSource.areRouterAdvertisementsEnabled()).thenReturn(true);
+        Mockito.when(dataSource.arePrivacyExtensionsEnabled()).thenReturn(true);
         apply();
 
         NetworkConfiguration config = networkService.getCurrentNetworkConfiguration();
@@ -112,6 +113,7 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
         assertEquals("255.255.255.0", config.getNetworkMask());
         assertTrue(config.isDnsServer());
         assertEquals(Boolean.TRUE, config.getRouterAdvertisementsEnabled());
+        assertEquals(Boolean.TRUE, config.getPrivacyExtensionsEnabled());
     }
 
     @Test
@@ -126,6 +128,32 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
     }
 
     @Test
+    public void restoreWithoutGatewayStillAppliesIp6AndPreservesExistingRoute() {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setAutomatic(true);
+        config.setRouterAdvertisementsEnabled(false);
+        networkService.applyNetworkConfiguration(config);
+        Mockito.verify(dataSource, Mockito.never()).setGateway(Mockito.any());
+        Mockito.verify(dataSource).setRouterAdvertisementsEnabled(false);
+        config.setGateway("192.0.2.1");
+        networkService.applyNetworkConfiguration(config);
+        Mockito.verify(dataSource).setGateway("192.0.2.1");
+    }
+
+    @Test
+    public void restoresChangedPrivacyExtensionsAndAppliesIp6State() throws IOException, InterruptedException {
+        featureToggleRouter = Mockito.mock(FeatureToggleRouter.class);
+        Mockito.when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        Mockito.when(featureToggleRouter.arePrivacyExtensionsEnabled()).thenReturn(true);
+        apply();
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setPrivacyExtensionsEnabled(true);
+        networkService.applyNetworkConfiguration(config);
+        Mockito.verify(dataSource).setPrivacyExtensionsEnabled(true);
+        Mockito.verify(scriptRunner).runScript("enable_ip6", "true", "true");
+    }
+
+    @Test
     public void TestApplyLegacyNetworkConfigurationWithoutRouterAdvertisementsDoesNotOverwriteSetting() throws IOException, InterruptedException {
         Mockito.when(scriptRunner.runScript("applyNetworkConfigurationCommand")).thenReturn(0);
         NetworkConfiguration config = new NetworkConfiguration();
@@ -133,6 +161,7 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
         networkService.applyNetworkConfiguration(config);
 
         Mockito.verify(dataSource, Mockito.never()).setRouterAdvertisementsEnabled(Mockito.anyBoolean());
+        Mockito.verify(dataSource, Mockito.never()).setPrivacyExtensionsEnabled(Mockito.anyBoolean());
     }
 
     @Test
@@ -284,6 +313,39 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
         Mockito.when(networkInterface.getVpnIpv4Address()).thenReturn(Ip4Address.parse("10.8.0.1"));
         NetworkConfiguration config = networkService.getCurrentNetworkConfiguration();
         assertEquals("10.8.0.1", config.getVpnIpAddress());
+    }
+
+    @Test
+    public void setNameserverAddressesOmitsMissingGatewayInsteadOfWritingNull() throws IOException {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setDnsServer(false);
+
+        networkService.setNameserverAddresses(config);
+
+        Mockito.verify(dnsConfiguration).setNameserverAddresses(Collections.emptyList());
+    }
+
+    @Test
+    public void setNameserverAddressesKeepsIpv6AndSkipsBlankEntries() throws IOException {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setNameServerPrimary("2001:db8::53");
+        config.setNameServerSecondary(" ");
+
+        networkService.setNameserverAddresses(config);
+
+        Mockito.verify(dnsConfiguration).setNameserverAddresses(Arrays.asList("2001:db8::53"));
+    }
+
+    @Test
+    public void setNameserverAddressesFallsBackToGatewayOnlyWhenGatewayIsPresent() throws IOException {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setNameServerPrimary("  ");
+        config.setNameServerSecondary(null);
+        config.setGateway("192.168.0.1");
+
+        networkService.setNameserverAddresses(config);
+
+        Mockito.verify(dnsConfiguration).setNameserverAddresses(Arrays.asList("192.168.0.1"));
     }
 
     @Test

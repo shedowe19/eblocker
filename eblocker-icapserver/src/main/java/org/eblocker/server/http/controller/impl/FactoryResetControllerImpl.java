@@ -89,6 +89,15 @@ public class FactoryResetControllerImpl implements FactoryResetController {
     }
 
     @Override
+    public void revokeFactoryResetVerification(Request request, Response response) {
+        FactoryResetRequest resetRequest = request.getBodyAs(FactoryResetRequest.class);
+        if (resetRequest != null && resetRequest.getToken() != null) {
+            backupService.revokeFactoryResetVerificationToken(resetRequest.getToken());
+            log.info("Revoked factory reset verification token");
+        }
+    }
+
+    @Override
     public void factoryReset(Request request, Response response) throws IOException, InterruptedException {
         FactoryResetRequest resetRequest = request.getBodyAs(FactoryResetRequest.class);
         if (resetRequest == null || resetRequest.getToken() == null || resetRequest.getToken().trim().isEmpty()) {

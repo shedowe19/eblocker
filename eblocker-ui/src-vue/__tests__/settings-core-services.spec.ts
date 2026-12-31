@@ -796,6 +796,7 @@ describe('Settings core services', () => {
                 'GET /api/adminconsole/diagnostics/report': { body: 'READY' },
                 'POST /api/adminconsole/factoryreset/verify': { body: { token: 'reset-token', expiresAt: 12345 } },
                 'POST /api/adminconsole/factoryreset': { body: {} },
+                'POST /api/adminconsole/factoryreset/cancel': { body: {} },
                 'GET /api/featuretoggle/ip6': { body: true },
                 'GET /api/adminconsole/timezone/continents': { body: ['Europe', 'America'] },
                 'PUT /api/adminconsole/timezone/continent/countries': (request) => ({ body: ['Berlin', 'Paris'] })
@@ -821,6 +822,7 @@ describe('Settings core services', () => {
 
             const reset = new FactoryResetService(api, notifications, logger);
             expect(await reset.verifyBackup('ref-1', 'pw')).toEqual({ token: 'reset-token', expiresAt: 12345 });
+            await reset.cancelVerification('reset-token');
             await reset.factoryReset('reset-token');
 
             const features = new FeatureToggleService(api, logger);
@@ -849,6 +851,7 @@ describe('Settings core services', () => {
             await expect(new DiagnosticsService(api, logger).getReportStatus()).rejects.toBeInstanceOf(ApiError);
             await expect(new FactoryResetService(api, notifications, logger).verifyBackup('ref-1', 'pw')).rejects.toBe('FAILED');
             await expect(new FactoryResetService(api, notifications, logger).factoryReset('token')).rejects.toBe('FAILED');
+            await expect(new FactoryResetService(api, notifications, logger).cancelVerification('token')).resolves.toBeUndefined();
             await expect(new FeatureToggleService(api, logger).isFeatureEnabled('x')).rejects.toBeInstanceOf(ApiError);
             await expect(new TimezoneService(api, logger).getRegions()).rejects.toBeInstanceOf(ApiError);
             expect(logger.error).toHaveBeenCalled();

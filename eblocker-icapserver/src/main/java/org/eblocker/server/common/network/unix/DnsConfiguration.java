@@ -18,6 +18,7 @@ package org.eblocker.server.common.network.unix;
 
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
+import org.eblocker.server.common.data.IpAddress;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -35,13 +36,11 @@ import java.util.regex.Pattern;
 
 /**
  * Provides access to nameserver configuration of the system.
- *
- * FIXME: this class is not IPv6-safe. It doesn't care about the addresses it writes but it parses only IPv4 addresses.
  */
 public class DnsConfiguration {
     private final String resolvConfReadPath;
     private final String resolvConfWritePath;
-    private static final Pattern nameserverPattern = Pattern.compile("^\\s*nameserver\\s+((\\d+\\.){3}(\\d+))$");
+    private static final Pattern nameserverPattern = Pattern.compile("^\\s*nameserver\\s+(\\S+)\\s*$");
 
     @Inject
     public DnsConfiguration(@Named("network.unix.nameserver.config.read.path") String resolvConfReadPath,
@@ -57,7 +56,11 @@ public class DnsConfiguration {
             while ((line = reader.readLine()) != null) {
                 Matcher matcher = nameserverPattern.matcher(line);
                 if (matcher.matches()) {
-                    nameserverAddresses.add(matcher.group(1));
+                    try {
+                        nameserverAddresses.add(IpAddress.parse(matcher.group(1)).toString());
+                    } catch (IllegalArgumentException e) {
+                        // Ignore non-address entries (e.g. comments or unsupported resolver syntax).
+                    }
                 }
             }
         }
@@ -65,9 +68,20 @@ public class DnsConfiguration {
     }
 
     public void setNameserverAddresses(List<String> nameserverAddresses) throws IOException {
+        List<String> normalized = new ArrayList<>();
+        for (String address : nameserverAddresses) {
+            if (address == null || address.isBlank()) {
+                continue;
+            }
+            try {
+                normalized.add(IpAddress.parse(address.trim()).toString());
+            } catch (IllegalArgumentException e) {
+                throw new IOException("Invalid nameserver address: " + address, e);
+            }
+        }
         Path target = Paths.get(resolvConfWritePath);
         try (BufferedWriter writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
-            for (String address : nameserverAddresses) {
+            for (String address : normalized) {
                 writer.append("nameserver ");
                 writer.append(address);
                 writer.newLine();

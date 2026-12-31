@@ -107,7 +107,9 @@ cloud availability probes available unchanged.
   credentials are transferred by the backup. `DeviceRegistrationExport.importRegistration`
   ignores this non-OK state, so importing a local-license backup neither
   creates cloud credentials nor transfers a license; local mode provisions
-  its local license on the next start.
+  its local license on the next start. The informational
+  `LICENSE_LOCAL_ONLY_NOT_BACKED_UP` export warning does not block factory
+  reset; all other export warnings still do.
 - **Setup LicenseStatus** shows `Local license` / `Lokale Lizenz` for a local
   `OK_UNREGISTERED` license instead of `Offline activation` /
   `Offline-Aktivierung`.
