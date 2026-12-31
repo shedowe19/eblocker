@@ -525,14 +525,56 @@ data. There is no undo.
 
 ## 7. Diagnostics bundle
 
-**Trigger:** UI Settings → System → Diagnostics → create/download; or
-`POST /api/adminconsole/diagnostics/report` / `GET .../report` /
-`.../download` (`DiagnosticsReportController`, admin console auth). Output
-is written to `/opt/eblocker-icap/tmp/eblocker-diagnostics-report.zip` with
-entries under prefix `eblocker-diagnostics-report/`.
+**Trigger:** UI Settings → System → Diagnostics (profile selection, preview
+file list, explicit download confirmation); or the admin console API
+(`DiagnosticsReportController`, admin console JWT auth):
 
-**Contents [verified from `diagnostics-report` script and
-`DiagnosticsReportService`]**
+| Method | Path | Behaviour |
+| --- | --- | --- |
+| `POST` | `/api/adminconsole/diagnostics/report` | Body `{"profile":"SHORT"}` (or `SUPPORT`/`DETAIL`); no body defaults to `SHORT`; invalid profile → `400`; already running → `409`; `202 {jobId, profile, state}` |
+| `GET` | `/api/adminconsole/diagnostics/report` | `{jobId?, profile?, state, error?}`; states `NOT_STARTED`, `RUNNING`, `FINISHED`, `FAILED`, `CANCELLED`, `EXPIRED` |
+| `GET` | `/api/adminconsole/diagnostics/preview` | Safe `PreviewResponse` (manifest, sections, snippets ≤20 lines/2 KiB, warnings) only while `FINISHED`; `409` while running/failed/cancelled/expired, `404` when no job/artifact |
+| `GET` | `/api/adminconsole/diagnostics/download?jobId=…` | One-time `application/zip` + `Content-Disposition`; missing/wrong/consumed jobId → `404`; non-finished job → `409`; artifact is deleted after download |
+| `DELETE` | `/api/adminconsole/diagnostics/report` | `204`; cancels the job and deletes the artifact |
+
+Profiles map scope and anonymization: `SHORT` (default, `MINIMAL`/`AGGREGATE`),
+`SUPPORT` (`EXTENDED`/`PSEUDONYMIZE`), `DETAIL` (`FULL`/`NONE`, raw except
+SecretGuard). One job slot per device; jobs hold a random `jobId`, expire
+after 15 minutes, and artifacts/temp dirs are created with restrictive
+permissions under `tmpDir` and deleted on download, cancel, expiry or next
+start. No upload, telemetry or unauthenticated/static access exists.
+
+`SecretGuard` runs on every entry in every profile, including `DETAIL`:
+PEM/OpenVPN private/static key blocks, `Authorization: Bearer` tokens, JWTs,
+`password=`/`passwd=`/`token=`/`api_key=`/`psk=`/`secret=` style fields,
+WiFi PSK fields, license/registration secrets and the run's system token
+are replaced with `[excluded-secret]`; files named `*.key`, `*.pem`,
+`*.p12`, `*-key.txt` and entries containing only key material are withheld
+in every profile.
+
+**P1 profile behaviour:** `DETAIL` includes all non-secret entries raw
+(secret-guarded) and marks unknown entries `UNCLASSIFIED`; unknown entries
+are withheld in `SHORT`/`SUPPORT` (`unclassified`). In this phase the
+automatic free-text/structured redaction engine is not yet included, so
+`SHORT`/`SUPPORT` fail closed: sections that will be redacted or
+summarized later are withheld (`pending_redaction`, or `withheld` for
+sysstat) and listed in `manifest.json`. `SHORT` emits only safe aggregate
+summaries where trivially available (device counts, firewall rule/chain
+counts, custom-list finding counts, event-type counts, log line/error/warn
+counts) plus the no-PII entries `network-packet-info.log` and
+`netty-pool.txt`. Preview snippets are generated only from processed
+content/metadata, never from raw entries.
+
+**Archive layout:** entries under prefix `eblocker-diagnostics-report/`,
+including new `README.txt` (profile/SecretGuard notes) and `manifest.json`
+(schema version 1, reportId, profile/scope/anonymization, generatedAt,
+per-section status/size/SHA-256/redactions, withheld entries + reason,
+`redactionCounts`, `manifestSha256` computed over the manifest JSON with the
+`manifestSha256` field set to `""`). Original script output lives only in an
+ephemeral dir deleted in `finally`.
+
+**Contents produced by the collect script [verified from
+`diagnostics-report` script and `DiagnosticsReportService`]**
 
 * `eblocker-status.log` — date/uptime/creator IP; `systemctl status`;
   `/proc/meminfo`; `df -h`; timezone; `networkState`; `ifconfig eth0`,
@@ -554,14 +596,18 @@ entries under prefix `eblocker-diagnostics-report/`.
   `/var/log/certvalidator/certificate-validator.log`,
   `/var/lib/dhcp/dhcpd.leases`.
 * Added by the Java service: `eblocker-system.log`, `events.log` (event
-  history), `netty-pool.txt` (Netty allocator stats).
+  history), `netty-pool.txt` (Netty allocator stats),
+  `custom-list-diagnostics.tsv`.
 
-**Privacy warning:** the bundle is not uploaded automatically, but it
-contains device names/MAC/IPs, network topology, firewall rules, DHCP
-leases, `/etc/eblocker-device.properties` (device identity/serial),
+**Privacy warning:** the bundle is not uploaded automatically. `SHORT`
+reduces content to aggregates/summaries and withheld entries, `SUPPORT`
+will add consistent pseudonyms and capped redacted log excerpts once the
+redaction engine lands, and `DETAIL` contains raw device
+names/MAC/IPs, network topology, firewall rules, DHCP leases,
+`/etc/eblocker-device.properties` (device identity/serial),
 registration/license status, and logs that may include browsing-related
-domains or URLs. Review/redact before sharing publicly; share only through
-trusted support channels.
+domains or URLs. Keep `DETAIL` local and review before sharing; share only
+through trusted support channels.
 
 ## 8. Troubleshooting
 

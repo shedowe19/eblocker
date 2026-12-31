@@ -9,41 +9,60 @@
  *   https://joinup.ec.europa.eu/page/eupl-text-11-12
  *
  * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" basis,
+ * distributed under the License is distributed on an "AS IS" BASIS,
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
  * implied. See the License for the specific language governing
  * permissions and limitations under the License.
  */
 package org.eblocker.server.http.service;
 
+import com.google.common.net.InternetDomainName;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import io.netty.buffer.PooledByteBufAllocator;
-import com.google.common.net.InternetDomainName;
 import org.eblocker.server.common.blocker.ExternalDefinition;
 import org.eblocker.server.common.blocker.Format;
 import org.eblocker.server.common.blocker.Type;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.system.ScriptRunner;
 import org.eblocker.server.common.util.FileUtils;
+import org.eblocker.server.http.security.JsonWebToken;
 import org.eblocker.server.http.security.JsonWebTokenHandler;
+import org.eblocker.server.http.service.diagnostics.DiagnosticsJobState;
+import org.eblocker.server.http.service.diagnostics.DiagnosticsProfile;
+import org.eblocker.server.http.service.diagnostics.DiagnosticsReportBuilder;
+import org.eblocker.server.http.service.diagnostics.DiagnosticsReportStatus;
+import org.eblocker.server.http.service.diagnostics.PreviewResponse;
+import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.ConflictException;
+import org.eblocker.server.http.web.exception.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.io.BufferedReader;
-import java.io.InputStream;
+import java.io.File;
+import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.net.URI;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+import java.util.stream.Stream;
 
 @Singleton
 public class DiagnosticsReportService {
@@ -53,12 +72,13 @@ public class DiagnosticsReportService {
     public final static String NETTY_POOL_ENTRY = PREFIX + "netty-pool.txt";
     public final static String CUSTOM_LISTS_ENTRY = PREFIX + "custom-list-diagnostics.tsv";
 
+    static final Duration JOB_EXPIRY = Duration.ofMinutes(15);
+
     private static final Logger log = LoggerFactory.getLogger(DiagnosticsReportService.class);
     private static final Logger STATUS = LoggerFactory.getLogger("STATUS");
 
-    public enum State {NOT_STARTED, PENDING, FINISHED, ERROR}
-
-    private final Path diagnosticsReportFile;
+    private final Path tmpDirPath;
+    private final String reportFileName;
     private final ScriptRunner scriptRunner;
     private final JsonWebTokenHandler tokenHandler;
     private final String reportCreateScript;
@@ -66,8 +86,10 @@ public class DiagnosticsReportService {
     private final Path systemLog;
     private final EventService eventService;
     private final DataSource dataSource;
+    private final Clock clock;
+    private final SecureRandom secureRandom = new SecureRandom();
 
-    private volatile State state = State.NOT_STARTED;
+    private Job currentJob;
 
     @Inject
     public DiagnosticsReportService(@Named("diagnostics.report.file") String diagnosticsReportFile,
@@ -79,80 +101,212 @@ public class DiagnosticsReportService {
                                     @Named("diagnostics.logfile.system") String systemLog,
                                     EventService eventService,
                                     DataSource dataSource) {
-        this.diagnosticsReportFile = Paths.get(tmpDir).resolve(diagnosticsReportFile);
+        this(diagnosticsReportFile, reportCreateScript, executorService, scriptRunner, tokenHandler,
+                tmpDir, systemLog, eventService, dataSource, Clock.systemUTC());
+    }
+
+    DiagnosticsReportService(String diagnosticsReportFile,
+                             String reportCreateScript,
+                             ScheduledExecutorService executorService,
+                             ScriptRunner scriptRunner,
+                             JsonWebTokenHandler tokenHandler,
+                             String tmpDir,
+                             String systemLog,
+                             EventService eventService,
+                             DataSource dataSource,
+                             Clock clock) {
+        this.tmpDirPath = Paths.get(tmpDir);
+        this.reportFileName = diagnosticsReportFile;
         this.reportCreateScript = reportCreateScript;
+        this.executorService = executorService;
         this.scriptRunner = scriptRunner;
         this.tokenHandler = tokenHandler;
-        this.executorService = executorService;
         this.systemLog = Paths.get(systemLog);
         this.eventService = eventService;
         this.dataSource = dataSource;
+        this.clock = clock;
     }
 
-    public synchronized void startGeneration(String remoteAddress) throws IOException {
-        if (state == State.PENDING) {
-            log.info("Report generation already running, ignoring request");
-            return;
+    private static final class Job {
+        private final String jobId;
+        private final DiagnosticsProfile profile;
+        private final Path jobDir;
+        private volatile DiagnosticsJobState state = DiagnosticsJobState.RUNNING;
+        private volatile String error;
+        private volatile boolean cancelled;
+        private volatile PreviewResponse preview;
+        private volatile Path artifactPath;
+        private volatile Instant expiresAt;
+
+        private Job(String jobId, DiagnosticsProfile profile, Path jobDir) {
+            this.jobId = jobId;
+            this.profile = profile;
+            this.jobDir = jobDir;
+        }
+    }
+
+    public DiagnosticsReportStatus startGeneration(String remoteAddress) throws IOException {
+        return startGeneration(remoteAddress, DiagnosticsProfile.getDefault());
+    }
+
+    public synchronized DiagnosticsReportStatus startGeneration(String remoteAddress, DiagnosticsProfile profile)
+            throws IOException {
+        expireIfNeeded();
+        if (profile == null) {
+            throw new BadRequestException("diagnostics.report.invalidProfile");
+        }
+        if (currentJob != null && currentJob.state == DiagnosticsJobState.RUNNING) {
+            throw new ConflictException("diagnostics.report.alreadyRunning");
+        }
+        if (currentJob != null) {
+            cleanupJobDir(currentJob);
+            currentJob.preview = null;
+            currentJob.artifactPath = null;
         }
 
-        state = State.PENDING;
-
-        log.info("Creating automated diagnostics report...");
-        Files.deleteIfExists(diagnosticsReportFile);
-        Path reportOutputDir = Files.createTempDirectory(null);
-        executorService.execute(() -> {
-            try {
-                runReportScript(reportOutputDir, remoteAddress);
-                writeZipFile(reportOutputDir);
-                STATUS.info("Created diagnostics report!");
-                state = State.FINISHED;
-            } catch (InterruptedException e) {
-                log.debug("Interrupted while creating automated diagnostics report file: ", e);
-                Thread.currentThread().interrupt();
-            } catch (IOException e) {
-                log.error("failed to create report", e);
-                state = State.ERROR;
-            } finally {
-                try {
-                    FileUtils.deleteDirectory(reportOutputDir);
-                } catch (IOException e) {
-                    log.error("Could not clean up diagnostics report directory", e);
-                }
-            }
-        });
+        Path jobDir = createSecureTempDirectory(tmpDirPath, "diag-job-");
+        String jobId = generateJobId();
+        Job job = new Job(jobId, profile, jobDir);
+        currentJob = job;
+        long submittedAtNanos = System.nanoTime();
+        try {
+            executorService.execute(() -> runJob(job, remoteAddress, submittedAtNanos));
+        } catch (RuntimeException e) {
+            job.state = DiagnosticsJobState.FAILED;
+            job.error = "generation_failed";
+            cleanupJobDir(job);
+            throw e;
+        }
+        log.info("Starting diagnostics report job={} profile={}", jobId, profile);
+        return new DiagnosticsReportStatus(jobId, profile, job.state, null);
     }
 
-    public void runReportScript(Path reportOutputDir, String remoteAddress) throws InterruptedException {
+    private void runJob(Job job, String remoteAddress, long submittedAtNanos) {
+        Path rawDir = null;
+        try {
+            if (isStale(job)) {
+                return;
+            }
+            rawDir = createSecureTempDirectory(tmpDirPath, "diag-raw-");
+            JsonWebToken systemTokenObject = tokenHandler.generateSystemToken();
+            String systemToken = systemTokenObject != null ? systemTokenObject.getToken() : null;
+            runReportScript(rawDir, remoteAddress, systemToken);
+            if (isStale(job)) {
+                return;
+            }
+            List<DiagnosticsReportBuilder.RawEntry> entries = collectEntries(rawDir);
+            if (isStale(job)) {
+                return;
+            }
+            Instant generatedAt = clock.instant();
+            String reportId = generateReportId();
+            DiagnosticsReportBuilder.BuiltReport built = DiagnosticsReportBuilder.build(
+                    job.profile, reportId, DateTimeFormatter.ISO_INSTANT.format(generatedAt),
+                    systemToken, entries);
+            if (isStale(job)) {
+                return;
+            }
+            Path artifact = job.jobDir.resolve(reportFileName);
+            writeSecureFile(artifact, built.getZipBytes());
+            PreviewResponse preview = new PreviewResponse(job.jobId, job.profile, DiagnosticsJobState.FINISHED,
+                    built.getZipBytes().length, built.getFileCount(), built.getManifest(),
+                    built.getSnippets(), built.getWarnings());
+            synchronized (this) {
+                if (job.cancelled || currentJob != job || job.state != DiagnosticsJobState.RUNNING) {
+                    cleanupJobDir(job);
+                    return;
+                }
+                job.preview = preview;
+                job.artifactPath = artifact;
+                job.state = DiagnosticsJobState.FINISHED;
+                job.expiresAt = clock.instant().plus(JOB_EXPIRY);
+            }
+            scheduleExpiry(job);
+            STATUS.info("Created diagnostics report!");
+            log.info("Diagnostics report finished job={} profile={} files={} bytes={} durationMs={} secretsExcluded={}",
+                    job.jobId, job.profile, built.getFileCount(), built.getZipBytes().length,
+                    elapsedMillis(submittedAtNanos),
+                    built.getManifest().getRedactionCounts().getOrDefault("secrets", 0));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            failJob(job, e);
+        } catch (Exception e) {
+            failJob(job, e);
+        } finally {
+            deleteDirectoryQuietly(rawDir);
+        }
+    }
+
+    private synchronized boolean isStale(Job job) {
+        return job.cancelled || currentJob != job || job.state != DiagnosticsJobState.RUNNING;
+    }
+
+    private synchronized void failJob(Job job, Exception e) {
+        if (job.cancelled || currentJob != job || job.state != DiagnosticsJobState.RUNNING) {
+            return;
+        }
+        job.state = DiagnosticsJobState.FAILED;
+        job.error = "generation_failed";
+        job.preview = null;
+        job.artifactPath = null;
+        cleanupJobDir(job);
+        log.error("Diagnostics report generation failed job={} profile={} error={}",
+                job.jobId, job.profile, e.getClass().getSimpleName());
+    }
+
+    private void runReportScript(Path reportOutputDir, String remoteAddress, String systemToken)
+            throws InterruptedException {
         try {
             int result = scriptRunner.runScript(reportCreateScript,
                     reportOutputDir.toString(),
-                    tokenHandler.generateSystemToken().getToken(),
+                    systemToken,
                     remoteAddress);
             if (result != 0) {
                 log.warn("Unexpected return code from report script: {}", result);
             }
         } catch (IOException e) {
-            log.error("failed to run report script", e);
+            log.error("failed to run report script: {}", e.getClass().getSimpleName());
             // continue, so at least the system log is in the diagnostics report
         }
     }
 
-    private void writeZipFile(Path reportOutputDir) throws IOException {
-        try (ZipOutputStream zipOut = new ZipOutputStream(Files.newOutputStream(diagnosticsReportFile))) {
-            addReportOutput(reportOutputDir, zipOut);
-            addFile(SYSTEM_LOG_ENTRY, systemLog, zipOut);
-            addString(EVENTS_LOG_ENTRY, getEventsLog(), zipOut);
-            addString(NETTY_POOL_ENTRY, PooledByteBufAllocator.DEFAULT.dumpStats(), zipOut);
-            String customListDiagnostics;
-            try {
-                customListDiagnostics = getCustomListDiagnostics();
-            } catch (RuntimeException e) {
-                log.warn("Could not generate custom list diagnostics", e);
-                customListDiagnostics = "finding\tinspection_error\nLIST_DIAGNOSTICS_FAILED\t" +
-                        e.getClass().getSimpleName() + "\n";
+    private List<DiagnosticsReportBuilder.RawEntry> collectEntries(Path reportOutputDir) throws IOException {
+        Map<String, byte[]> entries = new TreeMap<>();
+        if (Files.exists(reportOutputDir)) {
+            try (Stream<Path> stream = Files.walk(reportOutputDir)) {
+                List<Path> paths = stream.filter(Files::isRegularFile).sorted().collect(Collectors.toList());
+                for (Path path : paths) {
+                    String relative = reportOutputDir.relativize(path).toString()
+                            .replace(File.separatorChar, '/');
+                    try {
+                        entries.put(relative, Files.readAllBytes(path));
+                    } catch (IOException e) {
+                        log.warn("Could not read diagnostics entry {}: {}", relative, e.getClass().getSimpleName());
+                        entries.put(relative, ("Could not read " + relative + ": "
+                                + e.getClass().getName() + "\n").getBytes(StandardCharsets.UTF_8));
+                    }
+                }
             }
-            addString(CUSTOM_LISTS_ENTRY, customListDiagnostics, zipOut);
-            zipOut.finish();
+        }
+        entries.put("eblocker-system.log", readSystemLog());
+        entries.put("events.log", getEventsLog().getBytes(StandardCharsets.UTF_8));
+        entries.put("netty-pool.txt", PooledByteBufAllocator.DEFAULT.dumpStats().getBytes(StandardCharsets.UTF_8));
+        entries.put("custom-list-diagnostics.tsv", getCustomListDiagnosticsSafe().getBytes(StandardCharsets.UTF_8));
+
+        List<DiagnosticsReportBuilder.RawEntry> result = new ArrayList<>();
+        for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            result.add(new DiagnosticsReportBuilder.RawEntry(entry.getKey(), entry.getValue()));
+        }
+        return result;
+    }
+
+    private byte[] readSystemLog() {
+        try {
+            return Files.readAllBytes(systemLog);
+        } catch (IOException e) {
+            log.warn("Could not read diagnostics system log: {}", e.getClass().getSimpleName());
+            return ("Could not read eblocker-system.log: " + e.getClass().getName() + "\n")
+                    .getBytes(StandardCharsets.UTF_8);
         }
     }
 
@@ -162,13 +316,23 @@ public class DiagnosticsReportService {
                 .collect(Collectors.joining());
     }
 
+    private String getCustomListDiagnosticsSafe() {
+        try {
+            return getCustomListDiagnostics();
+        } catch (RuntimeException e) {
+            log.warn("Could not generate custom list diagnostics: {}", e.getClass().getSimpleName());
+            return "finding\tinspection_error\nLIST_DIAGNOSTICS_FAILED\t"
+                    + e.getClass().getSimpleName() + "\n";
+        }
+    }
+
     private String getCustomListDiagnostics() {
         StringBuilder report = new StringBuilder("id\tname\ttype\tcategory\tformat\tenabled\tupdate_status\tupdate_error\tsource_host\tbytes\tlines\tblank_lines\tcandidate_rules\tsampled_rules\trecognized_sampled_rules\twildcard_only_lines\tfinding\tinspection_error\n");
         List<ExternalDefinition> definitions;
         try {
             definitions = dataSource.getAll(ExternalDefinition.class);
         } catch (RuntimeException e) {
-            log.warn("Could not enumerate custom lists for diagnostics", e);
+            log.warn("Could not enumerate custom lists for diagnostics: {}", e.getClass().getSimpleName());
             return report.append("0\t\t\t\t\t\t\t\t\t-1\t0\t0\t0\t0\t0\t0\tLIST_ENUMERATION_FAILED\t")
                     .append(e.getClass().getSimpleName()).append('\n').toString();
         }
@@ -204,7 +368,8 @@ public class DiagnosticsReportService {
                     }
                 }
             } catch (IOException | RuntimeException e) {
-                log.warn("Could not inspect custom list {} for diagnostics", definition.getId(), e);
+                log.warn("Could not inspect custom list {} for diagnostics: {}",
+                        definition.getId(), e.getClass().getSimpleName());
                 inspectionError = e.getClass().getSimpleName();
             }
             String sourceHost = "";
@@ -250,68 +415,188 @@ public class DiagnosticsReportService {
         return value == null ? "" : value.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
     }
 
-    private void addReportOutput(Path reportOutputDir, ZipOutputStream zipOut) throws IOException {
-        // recursively add all files from reportOutputDir
-        Files.walk(reportOutputDir).forEach(path -> {
-            try {
-                addEntry(path, reportOutputDir, zipOut);
-            } catch (IOException e) {
-                log.error("Could not add file '{}' to diagnostics report", path, e);
+    public synchronized DiagnosticsReportStatus getStatus() {
+        expireIfNeeded();
+        if (currentJob == null) {
+            return new DiagnosticsReportStatus(null, null, DiagnosticsJobState.NOT_STARTED, null);
+        }
+        return new DiagnosticsReportStatus(currentJob.jobId, currentJob.profile, currentJob.state, currentJob.error);
+    }
+
+    public synchronized PreviewResponse getPreview() {
+        expireIfNeeded();
+        if (currentJob == null) {
+            throw new NotFoundException("diagnostics.report.notFound");
+        }
+        switch (currentJob.state) {
+            case FINISHED:
+                if (currentJob.preview == null || currentJob.artifactPath == null
+                        || !Files.isRegularFile(currentJob.artifactPath)) {
+                    throw new NotFoundException("diagnostics.report.artifactUnavailable");
+                }
+                return currentJob.preview;
+            case RUNNING:
+                throw new ConflictException("diagnostics.report.notFinished");
+            case NOT_STARTED:
+                throw new NotFoundException("diagnostics.report.notFound");
+            default:
+                throw new ConflictException("diagnostics.report.notAvailable");
+        }
+    }
+
+    public synchronized byte[] downloadReport(String jobId) throws IOException {
+        expireIfNeeded();
+        if (jobId == null || jobId.trim().isEmpty()) {
+            throw new NotFoundException("diagnostics.report.jobIdRequired");
+        }
+        if (currentJob == null || !currentJob.jobId.equals(jobId)) {
+            throw new NotFoundException("diagnostics.report.notFound");
+        }
+        if (currentJob.state == DiagnosticsJobState.RUNNING) {
+            throw new ConflictException("diagnostics.report.notFinished");
+        }
+        if (currentJob.state != DiagnosticsJobState.FINISHED) {
+            throw new ConflictException("diagnostics.report.notAvailable");
+        }
+        Path artifact = currentJob.artifactPath;
+        if (artifact == null || !Files.isRegularFile(artifact)) {
+            currentJob.preview = null;
+            throw new NotFoundException("diagnostics.report.artifactUnavailable");
+        }
+        byte[] report = Files.readAllBytes(artifact);
+        currentJob.artifactPath = null;
+        currentJob.preview = null;
+        cleanupJobDir(currentJob);
+        log.info("Diagnostics report downloaded job={} profile={} bytes={}",
+                currentJob.jobId, currentJob.profile, report.length);
+        return report;
+    }
+
+    public synchronized void cancel() {
+        expireIfNeeded();
+        if (currentJob == null) {
+            return;
+        }
+        currentJob.cancelled = true;
+        if (currentJob.state == DiagnosticsJobState.RUNNING || currentJob.state == DiagnosticsJobState.FINISHED) {
+            currentJob.state = DiagnosticsJobState.CANCELLED;
+        }
+        currentJob.preview = null;
+        currentJob.artifactPath = null;
+        cleanupJobDir(currentJob);
+        log.info("Diagnostics report cancelled job={} profile={}", currentJob.jobId, currentJob.profile);
+    }
+
+    private void expireIfNeeded() {
+        if (currentJob != null) {
+            expireJobIfDue(currentJob);
+        }
+    }
+
+    private void expireJobIfDue(Job job) {
+        if (job.state != DiagnosticsJobState.FINISHED) {
+            return;
+        }
+        Instant expiresAt = job.expiresAt;
+        if (expiresAt != null && !clock.instant().isBefore(expiresAt)) {
+            job.state = DiagnosticsJobState.EXPIRED;
+            job.preview = null;
+            job.artifactPath = null;
+            cleanupJobDir(job);
+            log.info("Diagnostics report expired job={} profile={}", job.jobId, job.profile);
+        }
+    }
+
+    private void scheduleExpiry(Job job) {
+        Instant expiresAt = job.expiresAt;
+        if (expiresAt == null) {
+            return;
+        }
+        long delayMillis = Math.max(1L, Duration.between(clock.instant(), expiresAt).toMillis());
+        try {
+            executorService.schedule(() -> {
+                synchronized (DiagnosticsReportService.this) {
+                    if (currentJob != job || job.state != DiagnosticsJobState.FINISHED) {
+                        return;
+                    }
+                    if (job.expiresAt != null && !clock.instant().isBefore(job.expiresAt)) {
+                        expireJobIfDue(job);
+                    } else {
+                        scheduleExpiry(job);
+                    }
+                }
+            }, delayMillis, TimeUnit.MILLISECONDS);
+        } catch (RuntimeException e) {
+            log.debug("Could not schedule diagnostics report expiry: {}", e.getClass().getSimpleName());
+        }
+    }
+
+    private void cleanupJobDir(Job job) {
+        if (job != null) {
+            deleteDirectoryQuietly(job.jobDir);
+        }
+    }
+
+    private void deleteDirectoryQuietly(Path directory) {
+        if (directory == null) {
+            return;
+        }
+        try {
+            if (Files.exists(directory)) {
+                FileUtils.deleteDirectory(directory);
             }
-        });
-    }
-
-    private void addEntry(Path path, Path root, ZipOutputStream zipOut) throws IOException {
-        Path rel = root.relativize(path);
-        String entryName = PREFIX + rel.toString();
-        if (Files.isDirectory(path)) {
-            addDirectory(entryName, zipOut);
-        } else {
-            addFile(entryName, path, zipOut);
-        }
-    }
-
-    private void addFile(String entryName, Path path, ZipOutputStream zipOut) throws IOException {
-        ZipEntry entry = new ZipEntry(entryName);
-        zipOut.putNextEntry(entry);
-        try (InputStream logIn = Files.newInputStream(path)) {
-            logIn.transferTo(zipOut);
         } catch (IOException e) {
-            String msg = "Could not read '" + path + "': " + e.toString();
-            zipOut.write(msg.getBytes(StandardCharsets.UTF_8));
-            log.error(msg);
+            log.warn("Could not clean up diagnostics report directory: {}", e.getClass().getSimpleName());
         }
-        zipOut.closeEntry();
-    }
-    private void addString(String entryName, String content, ZipOutputStream zipOut) throws IOException {
-        ZipEntry entry = new ZipEntry(entryName);
-        zipOut.putNextEntry(entry);
-        if (content == null) {
-            content = "null";
-        }
-        zipOut.write(content.getBytes(StandardCharsets.UTF_8));
-        zipOut.closeEntry();
     }
 
-    private void addDirectory(String entryName, ZipOutputStream zipOut) throws IOException {
-        if (!entryName.endsWith("/")) {
-            entryName += "/";
-        }
-        ZipEntry entry = new ZipEntry(entryName);
-        zipOut.putNextEntry(entry);
-        zipOut.closeEntry();
+    private String generateJobId() {
+        byte[] bytes = new byte[24];
+        secureRandom.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    public synchronized State getStatus() {
-        return state;
+    private String generateReportId() {
+        byte[] bytes = new byte[16];
+        secureRandom.nextBytes(bytes);
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.forDigit((b >> 4) & 0x0f, 16));
+            hex.append(Character.forDigit(b & 0x0f, 16));
+        }
+        return hex.toString();
     }
 
-    @SuppressWarnings("squid:S1168")
-    public synchronized byte[] getReport() throws IOException {
-        if (state != State.FINISHED) {
-            return null;
-        }
+    private static long elapsedMillis(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000L;
+    }
 
-        return Files.readAllBytes(diagnosticsReportFile);
+    private static Path createSecureTempDirectory(Path parent, String prefix) throws IOException {
+        try {
+            return Files.createTempDirectory(parent, prefix,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        } catch (UnsupportedOperationException e) {
+            Path directory = Files.createTempDirectory(parent, prefix);
+            try {
+                Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+            } catch (UnsupportedOperationException ignored) {
+                // non-POSIX file system
+            }
+            return directory;
+        }
+    }
+
+    private static void writeSecureFile(Path file, byte[] data) throws IOException {
+        try {
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException e) {
+            Files.createFile(file);
+        }
+        Files.write(file, data);
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException ignored) {
+            // non-POSIX file system
+        }
     }
 }
