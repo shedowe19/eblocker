@@ -87,7 +87,7 @@ public class JedisDomainRecordingDataSource implements DomainRecordingDataSource
             jedis.set(key, objectMapper.writeValueAsString(bin));
             jedis.pexpireAt(key, expiresAt.toEpochMilli());
         } catch (JsonProcessingException e) {
-            LOG.error("Could not save recorded domains for device {}", deviceId, e);
+            throw new IllegalStateException("Could not persist recorded domains", e);
         }
     }
 

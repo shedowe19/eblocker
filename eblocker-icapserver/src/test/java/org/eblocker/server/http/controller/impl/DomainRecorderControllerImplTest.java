@@ -84,6 +84,13 @@ class DomainRecorderControllerImplTest {
     }
 
     @Test
+    void dashboardReadsOnlyTheDashboardView() {
+        when(request.getHeader("deviceId")).thenReturn("device:010203040506");
+        controller.getRecordedDomains(request, response);
+        verify(recorder).getDashboardRequests("device:010203040506");
+    }
+
+    @Test
     void resetRecordingDelegatesToRecorder() {
         when(request.getHeader("deviceId")).thenReturn("device:010203040506");
         controller.resetRecording(request, response);

@@ -290,7 +290,7 @@ describe('Dashboard device firewall status filter', () => {
         ]);
     });
 
-    it('resets the status filter with the recording reset and hides the empty list controls', async () => {
+    it('resets the status filter when clearing the dashboard view and hides the empty list controls', async () => {
         let cleared = false;
         const mock = await start({}, (routes) => ({
             ...routes,
@@ -303,7 +303,7 @@ describe('Dashboard device firewall status filter', () => {
         const card = wrapper!.find('.dashboard-card-wrapper#DEVICE_FIREWALL');
 
         await selectStatus(card, 'blocked');
-        await findButton(card, 'Reset').trigger('click');
+        await findButton(card, 'Clear display only').trigger('click');
         await settleDashboard();
 
         expect(mock.count('DELETE', '/api/dashboard/domain/recorder/1')).toBe(1);
