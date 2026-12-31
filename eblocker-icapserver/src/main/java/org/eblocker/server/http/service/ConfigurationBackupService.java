@@ -40,6 +40,7 @@ import org.eblocker.server.http.backup.BackupProviderFactory;
 import org.eblocker.server.http.backup.AppModulesBackupProvider;
 import org.eblocker.server.http.backup.BlockersBackupProvider;
 import org.eblocker.server.http.backup.CorruptedBackupException;
+import org.eblocker.server.http.backup.DevicesLegacyBackupProvider;
 import org.eblocker.server.http.backup.DnsBackupProvider;
 import org.eblocker.server.http.backup.FactoryResetVerificationException;
 import org.eblocker.server.http.backup.GeneralSettingsBackupProvider;
@@ -54,7 +55,9 @@ import org.eblocker.server.http.backup.DecryptionFailedException;
 import org.eblocker.server.http.backup.IntegrityCheckFailedException;
 import org.eblocker.server.http.backup.PasswordRequiredException;
 import org.eblocker.server.http.backup.UnsignedBackupRejectedException;
+import org.eblocker.server.http.backup.UnsupportedBackupFormatException;
 import org.eblocker.server.http.backup.UnsupportedBackupVersionException;
+import org.eblocker.server.http.backup.WireGuardBackupProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -79,7 +82,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -107,7 +113,8 @@ public class ConfigurationBackupService {
     private static final Logger STATUS = LoggerFactory.getLogger("STATUS");
 
     private static final Duration RESET_VERIFICATION_TTL = Duration.ofMinutes(5);
-    private static final List<String> CURRENT_ENTRY_NAMES = List.of(
+    private static final String CLASSIC_WIREGUARD_ENTRY = "eblocker-config/wireGuard.json";
+    private static final List<String> LEGACY_FULL_ENTRY_NAMES = List.of(
             HttpsKeysBackupProvider.HTTPS_KEYS_ENTRY,
             AppModulesBackupProvider.APP_MODULES_ENTRY,
             UsersBackupProvider.USERS_ENTRY,
@@ -119,6 +126,28 @@ public class ConfigurationBackupService {
             DnsBackupProvider.DNS_ENTRY,
             GeneralSettingsBackupProvider.GENERAL_ENTRY,
             NetworkBackupProvider.NETWORK_ENTRY);
+    private static final List<String> CURRENT_ENTRY_NAMES = List.of(
+            HttpsKeysBackupProvider.HTTPS_KEYS_ENTRY,
+            AppModulesBackupProvider.APP_MODULES_ENTRY,
+            UsersBackupProvider.USERS_ENTRY,
+            BlockersBackupProvider.BLOCKERS_ENTRY,
+            TorConfigBackupProvider.TOR_ENTRY,
+            OpenVpnServerBackupProvider.OPENVPN_SERVER_ENTRY,
+            OpenVpnClientBackupProvider.OPENVPN_CLIENTS_ENTRY,
+            RegistrationBackupProvider.REGISTRATION_ENTRY,
+            DnsBackupProvider.DNS_ENTRY,
+            GeneralSettingsBackupProvider.GENERAL_ENTRY,
+            NetworkBackupProvider.NETWORK_ENTRY,
+            WireGuardBackupProvider.WIREGUARD_ENTRY);
+    private static final List<String> VERSION_1_ENTRY_NAMES = List.of(AppModulesBackupProvider.APP_MODULES_ENTRY);
+    private static final List<String> VERSION_2_ENTRY_NAMES = List.of(
+            AppModulesBackupProvider.APP_MODULES_ENTRY, DevicesLegacyBackupProvider.DEVICES_ENTRY);
+    private static final List<String> VERSION_3_ENTRY_NAMES = List.of(
+            AppModulesBackupProvider.APP_MODULES_ENTRY, DevicesLegacyBackupProvider.DEVICES_ENTRY,
+            TorConfigBackupProvider.TOR_ENTRY);
+    private static final List<String> VERSION_4_ENTRY_NAMES = List.of(
+            HttpsKeysBackupProvider.HTTPS_KEYS_ENTRY, AppModulesBackupProvider.APP_MODULES_ENTRY,
+            DevicesLegacyBackupProvider.DEVICES_ENTRY, TorConfigBackupProvider.TOR_ENTRY);
 
     private static final int VERSION_1_ONLY_APP_MODULES = 1;
     private static final int VERSION_2_APP_MODULES_AND_DEVICES = 2;
@@ -248,23 +277,31 @@ public class ConfigurationBackupService {
 
             case VERSION_5_FULL:
             case VERSION_6_SIGNED:
+                return createLegacyFullProviders(cryptoService);
+
             case VERSION_7_ENCRYPTED:
-                return List.of(
-                        providerFactory.createHttpsKeysBackupProvider(cryptoService),
-                        providerFactory.createAppModulesBackupProvider(),
-                        providerFactory.createUsersBackupProvider(),
-                        providerFactory.createBlockersBackupProvider(cryptoService),
-                        providerFactory.createTorConfigBackupProvider(),
-                        providerFactory.createOpenVpnServerBackupProvider(cryptoService),
-                        providerFactory.createOpenVpnClientBackupProvider(cryptoService),
-                        providerFactory.createRegistrationBackupProvider(cryptoService),
-                        providerFactory.createDnsBackupProvider(),
-                        providerFactory.createGeneralSettingsBackupProvider(cryptoService),
-                        providerFactory.createNetworkBackupProvider());
+                List<BackupProvider> v7Providers = new ArrayList<>(createLegacyFullProviders(cryptoService));
+                v7Providers.add(providerFactory.createWireGuardBackupProvider(cryptoService));
+                return v7Providers;
 
             default:
                 throw new UnsupportedBackupVersionException(version);
         }
+    }
+
+    private List<BackupProvider> createLegacyFullProviders(@Nullable CryptoService cryptoService) {
+        return List.of(
+                providerFactory.createHttpsKeysBackupProvider(cryptoService),
+                providerFactory.createAppModulesBackupProvider(),
+                providerFactory.createUsersBackupProvider(),
+                providerFactory.createBlockersBackupProvider(cryptoService),
+                providerFactory.createTorConfigBackupProvider(),
+                providerFactory.createOpenVpnServerBackupProvider(cryptoService),
+                providerFactory.createOpenVpnClientBackupProvider(cryptoService),
+                providerFactory.createRegistrationBackupProvider(cryptoService),
+                providerFactory.createDnsBackupProvider(),
+                providerFactory.createGeneralSettingsBackupProvider(cryptoService),
+                providerFactory.createNetworkBackupProvider());
     }
 
     /**
@@ -354,6 +391,7 @@ public class ConfigurationBackupService {
         byte[] archiveBytes = inputStream.readAllBytes();
         Archive archive = readArchive(archiveBytes);
         BackupAttributes attribs = getVerifiedAttributes(archive.manifest);
+        validateArchiveFormat(attribs, archive);
         ConfigBackupReference reference = new ConfigBackupReference();
         int version = attribs.getVersion();
         if (version == VERSION_6_SIGNED || version == VERSION_7_ENCRYPTED) {
@@ -384,8 +422,10 @@ public class ConfigurationBackupService {
         byte[] archiveBytes = inputStream.readAllBytes();
         Archive archive = readArchive(archiveBytes);
         BackupAttributes attribs = getVerifiedAttributes(archive.manifest);
+        validateArchiveFormat(attribs, archive);
         CryptoService providerCryptoService = prepareArchiveForReading(archive, attribs, password, includeKeys, allowUnsigned);
-        processProviders(archiveBytes, attribs, providerCryptoService, true, result);
+        Map<String, byte[]> entries = entriesByName(archive.entries);
+        processProviders(archiveBytes, entries, attribs, providerCryptoService, true, result);
         return result;
     }
 
@@ -411,13 +451,20 @@ public class ConfigurationBackupService {
         byte[] archiveBytes = inputStream.readAllBytes();
         Archive archive = readArchive(archiveBytes);
         BackupAttributes attribs = getVerifiedAttributes(archive.manifest);
+        validateArchiveFormat(attribs, archive);
         CryptoService providerCryptoService = prepareArchiveForReading(archive, attribs, password, includeKeys, allowUnsigned);
+        Map<String, byte[]> entries = entriesByName(archive.entries);
+        // Validate the complete archive (all providers, entries and cross-provider
+        // references) before teardown or any mutation so rejected/corrupt archives
+        // can never partially import or delete devices/users/profiles/settings.
+        ConfigBackupImportResult validationResult = new ConfigBackupImportResult();
+        processProviders(archiveBytes, entries, attribs, providerCryptoService, true, validationResult);
         try {
             restoreTeardownHook.run();
         } catch (RuntimeException e) {
             throw new IOException("Could not reset WireGuard state before restore", e);
         }
-        processProviders(archiveBytes, attribs, providerCryptoService, false, result);
+        processProviders(archiveBytes, entries, attribs, providerCryptoService, false, result);
         return result;
     }
 
@@ -455,6 +502,7 @@ public class ConfigurationBackupService {
         }
         Archive archive = readArchive(archiveBytes);
         BackupAttributes attribs = getVerifiedAttributes(archive.manifest);
+        validateArchiveFormat(attribs, archive);
         if (attribs.getVersion() != CURRENT_VERSION) {
             throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_INCOMPLETE);
         }
@@ -467,7 +515,7 @@ public class ConfigurationBackupService {
         }
         CryptoService providerCryptoService = prepareArchiveForReading(archive, attribs, password, true, false);
         ConfigBackupImportResult verifyResult = new ConfigBackupImportResult();
-        processProviders(archiveBytes, attribs, providerCryptoService, true, verifyResult);
+        processProviders(archiveBytes, entriesByName(archive.entries), attribs, providerCryptoService, true, verifyResult);
         if (verifyResult.hasWarnings()) {
             throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_INCOMPLETE);
         }
@@ -675,13 +723,138 @@ public class ConfigurationBackupService {
         return includeKeys ? cryptoService : null;
     }
 
-    private void processProviders(byte[] archiveBytes, BackupAttributes attribs, @Nullable CryptoService cryptoService,
+    /**
+     * Explicit backup format detection and full entry audit. Must run before
+     * any provider or archive mutation. Distinguishes Shedowe v1-v5 legacy,
+     * v6 signed and v7 encrypted archives from the legacy fork's version 6
+     * "with WireGuard" format (wireGuard.json), and rejects unknown/ambiguous
+     * formats and foreign or extra WireGuard entries.
+     */
+    private void validateArchiveFormat(BackupAttributes attribs, Archive archive) {
+        int version = attribs.getVersion();
+        Attributes mainAttributes = archive.manifest.getMainAttributes();
+        boolean hasClassicWireGuardEntry = false;
+        for (ArchiveEntry entry : archive.entries) {
+            if (isClassicWireGuardEntry(entry.name)) {
+                hasClassicWireGuardEntry = true;
+                break;
+            }
+        }
+        boolean hasAuthMetadata = hasAttributePrefix(mainAttributes, AUTH_ATTRIBUTE_PREFIX);
+        boolean hasEncryptionMetadata = hasAttributePrefix(mainAttributes, ENCRYPTION_ATTRIBUTE_PREFIX);
+        if (hasClassicWireGuardEntry) {
+            if (version == VERSION_6_SIGNED && !hasAuthMetadata) {
+                throw new UnsupportedBackupFormatException(
+                        "Classic WireGuard v6 backup format is not supported (legacy wireGuard.json archive)");
+            }
+            throw new UnsupportedBackupFormatException(
+                    "Unsupported foreign WireGuard entry wireGuard.json in backup archive");
+        }
+        if (version == VERSION_6_SIGNED && !hasAuthMetadata && !hasEncryptionMetadata) {
+            throw new UnsupportedBackupFormatException(
+                    "Unknown version 6 backup format without authentication metadata");
+        }
+        if (version == VERSION_7_ENCRYPTED && !hasAuthMetadata) {
+            throw new UnsupportedBackupFormatException(
+                    "Unknown version 7 backup format without authentication metadata");
+        }
+        // Downgraded/tampered archives that carry metadata not allowed for their
+        // version are rejected with the established integrity error in
+        // prepareArchiveForReading; do not mask it with the entry audit.
+        if (version <= VERSION_5_FULL && (hasAuthMetadata || hasEncryptionMetadata)) {
+            return;
+        }
+        if (version == VERSION_6_SIGNED && hasEncryptionMetadata) {
+            return;
+        }
+        validateArchiveEntries(version, archive.entries);
+    }
+
+    private void validateArchiveEntries(int version, List<ArchiveEntry> entries) {
+        List<String> allowed = allowedEntryNames(version);
+        Set<String> seen = new HashSet<>();
+        int lastIndex = -1;
+        for (ArchiveEntry entry : entries) {
+            if (entry.name == null || entry.name.isEmpty()) {
+                throw new CorruptedBackupException("Backup contains an entry without a name");
+            }
+            if (entry.name.endsWith("/")) {
+                throw new CorruptedBackupException("Backup contains a directory entry: " + entry.name);
+            }
+            if (!seen.add(entry.name)) {
+                throw new CorruptedBackupException("Backup contains a duplicate entry: " + entry.name);
+            }
+            if (!allowed.contains(entry.name)) {
+                if (WireGuardBackupProvider.WIREGUARD_ENTRY.equals(entry.name)) {
+                    throw new UnsupportedBackupFormatException(
+                            "WireGuard backup entry is not supported in backup version " + version);
+                }
+                throw new UnsupportedBackupFormatException("Unsupported backup entry: " + entry.name);
+            }
+            int index = allowed.indexOf(entry.name);
+            if (index <= lastIndex) {
+                throw new CorruptedBackupException("Backup entries are out of order: " + entry.name);
+            }
+            lastIndex = index;
+        }
+    }
+
+    private List<String> allowedEntryNames(int version) {
+        switch (version) {
+            case VERSION_1_ONLY_APP_MODULES:
+                return VERSION_1_ENTRY_NAMES;
+            case VERSION_2_APP_MODULES_AND_DEVICES:
+                return VERSION_2_ENTRY_NAMES;
+            case VERSION_3_APP_MODULES_DEVICES_TOR:
+                return VERSION_3_ENTRY_NAMES;
+            case VERSION_4_WITH_KEYS:
+                return VERSION_4_ENTRY_NAMES;
+            case VERSION_5_FULL:
+            case VERSION_6_SIGNED:
+                return LEGACY_FULL_ENTRY_NAMES;
+            case VERSION_7_ENCRYPTED:
+                return CURRENT_ENTRY_NAMES;
+            default:
+                throw new UnsupportedBackupVersionException(version);
+        }
+    }
+
+    private static boolean isClassicWireGuardEntry(String name) {
+        if (name == null) {
+            return false;
+        }
+        String normalized = name.replace('\\', '/').toLowerCase(Locale.ROOT);
+        return normalized.equals(CLASSIC_WIREGUARD_ENTRY.toLowerCase(Locale.ROOT))
+                || normalized.equals("wireguard.json")
+                || normalized.endsWith("/wireguard.json");
+    }
+
+    private static boolean hasAttributePrefix(Attributes attributes, String prefix) {
+        for (Object key : attributes.keySet()) {
+            if (key != null && key.toString().startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Map<String, byte[]> entriesByName(List<ArchiveEntry> entries) {
+        Map<String, byte[]> map = new LinkedHashMap<>();
+        for (ArchiveEntry entry : entries) {
+            map.putIfAbsent(entry.name, entry.content);
+        }
+        return map;
+    }
+
+    private void processProviders(byte[] archiveBytes, Map<String, byte[]> entriesByName, BackupAttributes attribs,
+                                  @Nullable CryptoService cryptoService,
                                   boolean verify, ConfigBackupImportResult result) throws IOException {
         try (JarInputStream jarStream = new JarInputStream(new ByteArrayInputStream(archiveBytes))) {
             if (jarStream.getManifest() == null) {
                 throw new CorruptedBackupException("Missing manifest file");
             }
             for (BackupProvider provider : createBackupProviders(attribs.getVersion(), cryptoService)) {
+                provider.setArchiveEntries(entriesByName);
                 long start = System.currentTimeMillis();
                 if (verify) {
                     provider.verifyConfiguration(jarStream, attribs.getSchemaVersion());
@@ -697,7 +870,8 @@ public class ConfigurationBackupService {
                     STATUS.info("Configuration backup imported by {} in {}ms", provider.getClass().getSimpleName(), elapsed);
                 }
             }
-        } catch (CorruptedBackupException | UnsupportedBackupVersionException | IntegrityCheckFailedException
+        } catch (CorruptedBackupException | UnsupportedBackupVersionException | UnsupportedBackupFormatException
+                 | IntegrityCheckFailedException
                  | UnsignedBackupRejectedException | PasswordRequiredException | DecryptionFailedException e) {
             throw e;
         } catch (ZipException | EOFException e) {

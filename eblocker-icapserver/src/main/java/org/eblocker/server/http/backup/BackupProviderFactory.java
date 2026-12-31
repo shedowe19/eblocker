@@ -34,4 +34,5 @@ public interface BackupProviderFactory {
     BlockersBackupProvider createBlockersBackupProvider(CryptoService cryptoService);
     DnsBackupProvider createDnsBackupProvider();
     NetworkBackupProvider createNetworkBackupProvider();
+    WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService);
 }

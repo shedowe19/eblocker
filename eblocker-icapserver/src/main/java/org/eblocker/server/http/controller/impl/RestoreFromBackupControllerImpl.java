@@ -28,6 +28,7 @@ import org.eblocker.server.http.backup.DecryptionFailedException;
 import org.eblocker.server.http.backup.IntegrityCheckFailedException;
 import org.eblocker.server.http.backup.PasswordRequiredException;
 import org.eblocker.server.http.backup.UnsignedBackupRejectedException;
+import org.eblocker.server.http.backup.UnsupportedBackupFormatException;
 import org.eblocker.server.http.backup.UnsupportedBackupVersionException;
 import org.eblocker.server.http.controller.RestoreFromBackupController;
 import org.eblocker.server.http.service.ConfigurationBackupService;
@@ -90,6 +91,9 @@ public class RestoreFromBackupControllerImpl implements RestoreFromBackupControl
         } catch (CorruptedBackupException e) {
             LOG.error("Could not import corrupted backup", e);
             throw new BadRequestException("adminconsole.config_backup.error.corrupted");
+        } catch (UnsupportedBackupFormatException e) {
+            LOG.error("Could not process backup with unsupported format", e);
+            throw new BadRequestException("adminconsole.config_backup.error.unsupported_format");
         } catch (UnsupportedBackupVersionException e) {
             LOG.error("Could not import backup with unsupported version", e);
             throw new BadRequestException("adminconsole.config_backup.error.unsupported_version");
@@ -126,6 +130,9 @@ public class RestoreFromBackupControllerImpl implements RestoreFromBackupControl
         } catch (CorruptedBackupException e) {
             LOG.error("Could not verify corrupted backup", e);
             throw new BadRequestException("adminconsole.config_backup.error.corrupted");
+        } catch (UnsupportedBackupFormatException e) {
+            LOG.error("Could not process backup with unsupported format", e);
+            throw new BadRequestException("adminconsole.config_backup.error.unsupported_format");
         } catch (UnsupportedBackupVersionException e) {
             LOG.error("Could not verify backup with unsupported version", e);
             throw new BadRequestException("adminconsole.config_backup.error.unsupported_version");

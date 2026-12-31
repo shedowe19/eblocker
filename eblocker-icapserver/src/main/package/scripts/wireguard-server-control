@@ -125,6 +125,24 @@ ensure_ula() {
     printf '%s\n' "$prefix"
 }
 
+import_ula() {
+    local value="${1:-}"
+
+    if ! validate_ula_value "$value"; then
+        echo "Invalid WireGuard ULA prefix" >&2
+        return 8
+    fi
+
+    install -d -m 700 "$WG_DIR"
+    umask 077
+
+    local tmp
+    tmp="$(mktemp "$WG_DIR/.${WG_IF}.ip6.XXXXXX")"
+    printf '%s\n' "$value" > "$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$WG_IP6"
+}
+
 write_conf_from_parts() {
     local mode="$1"
     local peers_file="$2"
@@ -760,6 +778,10 @@ case "$MODE" in
         ula_prefix
         ;;
 
+    import-ula)
+        import_ula "${2:-}"
+        ;;
+
     export-private-key)
         export_private_key "${2:-}"
         ;;
@@ -782,7 +804,7 @@ case "$MODE" in
 
     *)
         echo \
-            "Usage: $0 {init|start|stop|restart|apply-peers|ensure-ula|ula|export-private-key|import-private-key|clear-private-key|public-key|status-json}" \
+            "Usage: $0 {init|start|stop|restart|apply-peers|ensure-ula|ula|import-ula|export-private-key|import-private-key|clear-private-key|public-key|status-json}" \
             >&2
         exit 1
         ;;

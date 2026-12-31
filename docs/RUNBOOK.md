@@ -175,7 +175,9 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   v6 archives remain readable) containing:
   HTTPS keys, app modules (trusted apps), users, blockers, Tor config,
   OpenVPN server and client profiles, registration (device/license data),
-  DNS settings, general settings (including product info), network config.
+  DNS settings, general settings (including product info), network config
+  and the developer WireGuard experiment server + provider state
+  (`eblocker-config/wireGuardState.json`).
 * Export requires a non-empty backup password. v7 derives random-salt
   PBKDF2-HmacSHA256 auth/encryption keys (120,000 iterations, 32-byte salt,
   domain separated), authenticates manifest `Backup-Auth-*`/
@@ -207,8 +209,10 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   secret, VPN client configuration including source configuration, parsed
   options and inline profile contents, VPN client login passwords and
   external profile files, registration keystore password, admin password
-  hash, VirusTotal API key); most other configuration data (users, devices,
-  DNS, network and general settings) remains plaintext JSON in the archive
+  hash, VirusTotal API key, WireGuard server private key, server peer
+  private/preshared keys, WireGuard provider profile private keys and peer
+  preshared keys); most other configuration data (users, devices, DNS,
+  network and general settings) remains plaintext JSON in the archive
   (known limitation — treat every backup as sensitive). Older archives that
   store the VPN client configuration in plaintext remain readable.
   Explicitly documented as **not** included: central
@@ -223,15 +227,54 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
 * `includeKeys=false` still requires the password and verifies the archive,
   but skips key providers (`NO_PASSWORD_*` warnings; CA/JKS/truststore files
   stay unchanged). Treat **every** backup as sensitive.
-* **Developer WireGuard experiment (Phase 2b):** WireGuard is not part
-  of the backup format yet (#94). Until that provider exists, a normal backup
-  import (after password verification, before providers run), factory reset
-  and Developer Mode deactivation force WireGuard teardown and wipe
-  (`AUS`, peers/endpoint/routing/mode file, IPv6 state/prefix mirror and DNS peer mapping removed, `/etc/wireguard/wg0.{conf,key,pub,ip6}`
-  removed, IPv4/IPv6 firewall refreshed). Exporting a backup does
-  **not** include WireGuard configuration; restoring one leaves the
-  experiment `AUS`.
-* **Completeness and license data:** the 11 modules include general network
+* **Backup format detection (#94):** the archive format is detected
+  explicitly from manifest metadata and entries, not from the version
+  number alone. Shedowe v1–v5 (legacy unsigned), `VERSION_6_SIGNED`
+  (legacy-CA signed v6) and `VERSION_7_ENCRYPTED` archives remain supported.
+  The legacy eBlocker fork's `VERSION_6_WITH_WIREGUARD` format — version 6
+  with `eblocker-config/wireGuard.json` — is rejected with an explicit
+  localized unsupported-format error (`UNSUPPORTED_FORMAT`,
+  `adminconsole.config_backup.error.unsupported_format`) on upload/verify/
+  import before any teardown or provider runs. Unknown or ambiguous formats
+  (e.g. version 6/7 without authentication metadata), foreign/extra entries
+  (including `wireGuard.json` in a Shedowe v6/v7 archive or the Shedowe
+  `wireGuardState.json` entry in a v6/v5 archive) and out-of-order/duplicate
+  entries are rejected the same way; the complete archive is validated with
+  a dry-run pass before the restore teardown hook or any provider mutation,
+  so a rejected archive can never partially delete or import devices, users,
+  profiles or settings. Older v7 archives without `wireGuardState.json`
+  remain readable and simply trigger the WireGuard teardown/wipe.
+* **Developer WireGuard experiment (Phase 3c):** v7 backups include
+  `eblocker-config/wireGuardState.json` with the server state (experiment
+  mode `AUS`/`LITE`/`FULL`, endpoint, server private/public key, ULA `/64`,
+  peers with IDs/names/keys/IPv4/IPv6/routing/LAN/device assignment and the
+  peer ID sequence) and the provider state (all profiles incl. addresses,
+  DNS servers/`dnsMode`/`acceptDnsLeak`, MTU, routing mode/custom CIDRs,
+  kill-switch, device IDs, peers with endpoint/keepalive/PSK, enabled/active
+  profile intent and profile ID sequence). All WireGuard private/preshared
+  keys and the server private key are encrypted with the backup password
+  (`@JsonEncrypt` + AES-256-GCM); no plaintext key appears in a v7 archive.
+  Restore first quiesces and wipes the running server/provider (stop `wg0`/
+  `wg1`, clear helper config/keys, tables/rules/guard marks, DNS resolvers,
+  Squid ACLs, firewall) and validates profiles/CIDRs/keys, device existence,
+  Tor/VPN Connect device conflicts and server↔provider exclusivity before
+  applying restored persisted state. Restored IDs and the peer/profile ID
+  sequences are preserved so revoked/deleted peers stay absent and their IDs
+  are not reused; devices/users restored by the same archive retain their
+  provider profile assignment and server peer `deviceId` assignment. Runtime
+  restarts only when Developer Mode is active (server FULL applies the boot
+  IPv6-prerequisite fail-closed rule; provider starts its enabled profile
+  over the restored routes/tables/guard/firewall); a start failure leaves
+  the server `AUS` or provider disabled with no stale runtime/rules. When
+  Developer Mode is inactive the persisted intent is stored but no runtime
+  starts. `includeKeys=false`/passwordless import omits both blocks with
+  warnings `NO_PASSWORD_WIREGUARD_NOT_IMPORTED` and
+  `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED` and leaves the server `AUS`
+  and provider disabled (teardown still wipes stale state). Export without a
+  CryptoService fails closed with `EncryptionUnavailableException` and never
+  writes plaintext keys. Factory reset, Developer Mode deactivation and
+  explicit reset still force full WireGuard teardown and wipe.
+* **Completeness and license data:** the 12 modules include general network
   configuration (`network.json`, including `routerAdvertisementsEnabled` and
   `privacyExtensionsEnabled`; legacy archives without the latter preserve the
   target value, and an automatic backup without a gateway preserves the target

@@ -88,6 +88,9 @@ class WireGuardPackagingTest {
         assertTrue(script.contains("cleanup_transfer_files"));
         assertTrue(script.contains("PEER_FILE=\"${1:-}\""));
         assertTrue(script.contains("trap 'rm -f \"${TMP_CONF:-}\" \"${PEER_FILE:-}\"' EXIT INT TERM"));
+        assertTrue(script.contains("import-ula)"));
+        assertTrue(script.contains("import_ula()"));
+        assertTrue(script.contains("validate_ula_value \"$value\""));
     }
 
     @Test

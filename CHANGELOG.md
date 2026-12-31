@@ -11,6 +11,46 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3c backend: v7 backup/restore + #94 format hardening:**
+  explicit archive format detection replaces version-number heuristics:
+  Classic `VERSION_6_WITH_WIREGUARD` (`eblocker-config/wireGuard.json`) is
+  rejected with a localized unsupported-format error
+  (`adminconsole.config_backup.error.unsupported_format`, EN/DE
+  `UNSUPPORTED_FORMAT`), as are unknown v6/v7 formats without authentication
+  metadata, foreign/extra entries (`wireGuard.json` in Shedowe v6/v7,
+  `wireGuardState.json` in v5/v6), duplicate and out-of-order entries;
+  Shedowe v1–v5, v6 signed and v7 encrypted archives (incl. older v7 without
+  the WireGuard entry) stay readable. Import now runs a full dry-run
+  validation pass over all providers/entries before the restore teardown
+  hook or any mutation, so rejected/corrupt archives cannot partially
+  delete or import data. v7 adds
+  `eblocker-config/wireGuardState.json` (format
+  `shedowe-wireguard-backup-v1`) with server state (mode, endpoint,
+  private/public key, ULA `/64`, peers with keys/IPv6/routing/LAN/deviceId
+  and ID sequence) and provider state (all profiles incl. keys, addresses,
+  DNS servers/`dnsMode`/`acceptDnsLeak`, MTU, routing mode/custom CIDRs,
+  killSwitch, deviceIds, peers, enabled/active intent, ID sequence); all
+  server/peer/provider private and preshared keys are encrypted via
+  `@JsonEncrypt`/AES-256-GCM, export without `CryptoService` fails closed,
+  and raw archives contain no plaintext keys. Restore quiesces/tears down
+  `wg0`/`wg1`, helper state, tables/rules/guard/resolvers/Squid
+  ACLs/firewall before applying, validates profiles/keys/CIDRs/device
+  conflicts (Tor/VPN Connect)/device existence and server↔provider
+  exclusivity before mutation, preserves peer/profile IDs and sequences
+  (revoked/deleted peers stay absent, IDs not reused), restores
+  assignments, and restarts runtime only with Developer Mode active (server
+  FULL keeps IPv6 boot fail-closed; provider starts enabled profile over
+  consistent routes/guard/firewall); start failures leave server `AUS` or
+  provider disabled with no stale state. `includeKeys=false`/passwordless
+  import omits both blocks with `NO_PASSWORD_WIREGUARD_NOT_IMPORTED` and
+  `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED` (new `BackupWarning` IDs +
+  EN/DE locale keys) and leaves WireGuard torn down. WireGuard helper gains
+  `import-ula` for restoring the backed-up ULA; `DataSource` gains
+  `getIdSequence`. Docs `RUNBOOK.md` §4, `DEVELOPER_MODE.md`, tests
+  (format matrix/atomic rejection, server/provider backup services,
+  encrypted v7 roundtrip/plaintext scans, provider/backup-provider tests,
+  controller error mapping) updated. VM106 live E2E and UI warning mapping
+  remain separate QA/front-end follow-ups.
 - **Diagnostics P3 UI follow-up (PR #139 review nits / PR #142 warnings):**
   localizes the two new SUPPORT hostname warnings (unresolved local OS
   hostname and unresolved short hostname label) in EN/DE with escaped

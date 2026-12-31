@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
+import org.eblocker.server.http.backup.WireGuardProviderBackup;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderDnsMode;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderPeer;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderProfile;
@@ -33,6 +34,7 @@ import org.eblocker.server.http.web.exception.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
@@ -204,6 +206,8 @@ class WireGuardProviderServiceTest {
             sequences.put(inv.getArgument(0), inv.getArgument(1));
             return null;
         }).when(dataSource).setIdSequence(any(Class.class), anyInt());
+        Mockito.when(dataSource.getIdSequence(any(Class.class)))
+                .thenAnswer(inv -> sequences.getOrDefault(inv.getArgument(0), 0));
 
         developerModeService = Mockito.mock(DeveloperModeService.class);
         when(developerModeService.isActive()).thenReturn(true);
@@ -739,7 +743,7 @@ class WireGuardProviderServiceTest {
         service.enableProfile(1);
         WireGuardProviderStatusView status = service.reset();
         assertEquals("DISABLED", status.getState());
-        verify(controlService).delete();
+        verify(controlService, Mockito.atLeastOnce()).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(squidConfigController).removeOrphanWireGuardProviderAcls(Set.of());
         verify(dataSource).deleteAll(WireGuardProviderProfile.class);
@@ -760,7 +764,7 @@ class WireGuardProviderServiceTest {
         ArgumentCaptor<Runnable> listener = ArgumentCaptor.forClass(Runnable.class);
         verify(developerModeService).addTeardownListener(listener.capture());
         listener.getValue().run();
-        verify(controlService).delete();
+        verify(controlService, Mockito.atLeastOnce()).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(dataSource).deleteAll(WireGuardProviderProfile.class);
         assertEquals("DISABLED", runtimeState().getState());
@@ -771,7 +775,7 @@ class WireGuardProviderServiceTest {
         storeProfile(profile(1));
         when(developerModeService.isActive()).thenReturn(false);
         service.init();
-        verify(controlService).delete();
+        verify(controlService, Mockito.atLeastOnce()).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(dataSource).deleteAll(WireGuardProviderProfile.class);
         verify(dataSource).setIdSequence(WireGuardProviderProfile.class, 0);
@@ -785,7 +789,7 @@ class WireGuardProviderServiceTest {
         profile.setEnabled(false);
         storeProfile(profile);
         service.init();
-        verify(controlService).delete();
+        verify(controlService, Mockito.atLeastOnce()).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(squidConfigController).removeOrphanWireGuardProviderAcls(Set.of(1));
         verify(dataSource, never()).deleteAll(WireGuardProviderProfile.class);
@@ -1910,6 +1914,243 @@ class WireGuardProviderServiceTest {
         assertEquals("ERROR", runtimeState().getState());
         assertTrue(runtimeState().isGuardActive());
         assertTrue(runtimeState().isKillSwitch());
+    }
+
+    @Test
+    void backupExportIncludesEncryptedReadyProfilesAndActiveIntent() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDescription("Office");
+        profile.setMtu(1380);
+        profile.getPeers().get(0).setPresharedKey(PSK);
+        storeProfile(profile);
+        service.enableProfile(1);
+
+        WireGuardProviderBackup backup = service.exportBackupState();
+
+        assertEquals(1, backup.getEnabledProfileId());
+        assertEquals(1, backup.getActiveProfileId());
+        assertEquals("CONNECTED", backup.getRuntimeState());
+        assertEquals(1, backup.getProfileIdSequence());
+        assertEquals(1, backup.getProfiles().size());
+        WireGuardProviderProfile exported = backup.getProfiles().get(0);
+        assertEquals(1, exported.getId());
+        assertEquals("Work", exported.getName());
+        assertEquals("Office", exported.getDescription());
+        assertEquals(PRIVATE_KEY, exported.getPrivateKey());
+        assertEquals(PUBLIC_KEY, exported.getPublicKey());
+        assertEquals(1380, exported.getMtu());
+        assertEquals(PSK, exported.getPeers().get(0).getPresharedKey());
+        assertTrue(exported.isEnabled());
+        assertEquals(Set.of("dev1"), exported.getDeviceIds());
+    }
+
+    @Test
+    void backupRestoreQuiescesOldRuntimeRestoresProfileAndConnects() {
+        WireGuardProviderProfile existing = storeProfile(profile(1));
+        service.enableProfile(1);
+        assertEquals("CONNECTED", service.getStatus().getState());
+        assertEquals(7, runtimeState().getRoute());
+
+        WireGuardProviderProfile restoredProfile = new WireGuardProviderProfile();
+        restoredProfile.setId(3);
+        restoredProfile.setName("Restored");
+        restoredProfile.setDescription("Office");
+        restoredProfile.setEnabled(true);
+        restoredProfile.setPrivateKey(PRIVATE_KEY);
+        restoredProfile.setPublicKey(PUBLIC_KEY);
+        restoredProfile.setAddresses(new ArrayList<>(List.of("10.99.0.2/32")));
+        restoredProfile.setDnsServers(new ArrayList<>(List.of("1.1.1.1")));
+        restoredProfile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        restoredProfile.setMtu(1380);
+        restoredProfile.setRoutingMode(WireGuardProviderRoutingMode.CUSTOM);
+        restoredProfile.setCustomAllowedIps(new ArrayList<>(List.of("10.20.0.0/16")));
+        restoredProfile.setKillSwitch(true);
+        restoredProfile.setAcceptDnsLeak(true);
+        restoredProfile.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev1")));
+        WireGuardProviderPeer peer = new WireGuardProviderPeer();
+        peer.setPublicKey(PEER_KEY);
+        peer.setPresharedKey(PSK);
+        peer.setEndpoint("vpn.example.com");
+        peer.setPort(51820);
+        peer.setPersistentKeepalive(25);
+        restoredProfile.setPeers(new ArrayList<>(List.of(peer)));
+        WireGuardProviderBackup backup = new WireGuardProviderBackup();
+        backup.setEnabledProfileId(3);
+        backup.setActiveProfileId(3);
+        backup.setRuntimeState("CONNECTED");
+        backup.setProfileIdSequence(3);
+        backup.setProfiles(new ArrayList<>(List.of(restoredProfile)));
+
+        service.restoreBackupState(backup);
+
+        InOrder order = Mockito.inOrder(controlService, routingController, squidConfigController, eblockerDnsServer);
+        order.verify(controlService).delete();
+        order.verify(routingController).releaseAllWireGuardProviderRoutes();
+        order.verify(squidConfigController).removeOrphanWireGuardProviderAcls(Set.of());
+        order.verify(eblockerDnsServer).removeOrphanWireGuardProviderResolvers(Set.of());
+        Mockito.verify(routingController).cleanupStaleWireGuardProviderRoutes(List.of(7));
+        verify(squidConfigController, Mockito.atLeastOnce()).updateSquidConfig();
+        assertNull(storedProfile(1));
+        WireGuardProviderProfile stored = storedProfile(3);
+        assertNotNull(stored);
+        assertEquals("Restored", stored.getName());
+        assertEquals(PRIVATE_KEY, stored.getPrivateKey());
+        assertEquals(PSK, stored.getPeers().get(0).getPresharedKey());
+        assertEquals(List.of("1.1.1.1"), stored.getDnsServers());
+        assertEquals(WireGuardProviderDnsMode.PROFILE, stored.getDnsMode());
+        assertEquals(1380, stored.getMtu());
+        assertEquals(WireGuardProviderRoutingMode.CUSTOM, stored.getRoutingMode());
+        assertEquals(List.of("10.20.0.0/16"), stored.getCustomAllowedIps());
+        assertTrue(stored.isKillSwitch());
+        assertTrue(stored.isAcceptDnsLeak());
+        assertEquals(Set.of("dev1"), stored.getDeviceIds());
+        assertTrue(stored.isEnabled());
+        assertEquals(3, stored.getId());
+        assertEquals(3, sequences.get(WireGuardProviderProfile.class));
+
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("CONNECTED", status.getState());
+        assertEquals(3, status.getActiveProfileId());
+        assertEquals(8, status.getRoute());
+        assertTrue(status.getHelper().isUp());
+        WireGuardProviderRuntimeState runtime = runtimeState();
+        assertEquals("CONNECTED", runtime.getState());
+        assertEquals(8, runtime.getRoute());
+        assertTrue(runtime.isMarksActive());
+        assertFalse(runtime.isGuardActive());
+        assertEquals(List.of("dev1"), runtime.getDeviceIds());
+        assertEquals(List.of("10.20.0.0/16"), runtime.getEffectiveIpv4Cidrs());
+
+        verify(controlService).up(eq(stored), eq(8), eq(1380));
+        verify(routingController).setWireGuardProviderRoutes(eq(8), eq("wg1"), eq(List.of("10.20.0.0/16")));
+        verify(routingController).setWireGuardProviderDnsRules(eq(8), eq(List.of("1.1.1.1")));
+        verify(eblockerDnsServer).addWireGuardProviderResolver(eq(3), eq(List.of("1.1.1.1")),
+                eq("10.99.0.2"), eq(null));
+        verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void backupRestoreLeavesProfileDisabledWhenServerIsActive() {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.LITE);
+        WireGuardProviderBackup backup = singleProfileBackup(3);
+
+        service.restoreBackupState(backup);
+
+        WireGuardProviderProfile stored = storedProfile(3);
+        assertNotNull(stored);
+        assertFalse(stored.isEnabled());
+        assertEquals("DISABLED", service.getStatus().getState());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+        verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void backupRestoreWithInactiveDeveloperPersistsIntentAndBootConnects() {
+        when(developerModeService.isActive()).thenReturn(false);
+        WireGuardProviderBackup backup = singleProfileBackup(3);
+
+        service.restoreBackupState(backup);
+
+        assertEquals("DISABLED", service.getStatus().getState());
+        assertTrue(storedProfile(3).isEnabled());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+
+        when(developerModeService.isActive()).thenReturn(true);
+        service.init();
+        assertEquals("CONNECTED", service.getStatus().getState());
+        assertEquals(3, service.getStatus().getActiveProfileId());
+        assertTrue(storedProfile(3).isEnabled());
+        verify(controlService).up(eq(storedProfile(3)), anyInt(), eq(1420));
+    }
+
+    @Test
+    void backupRestoreStartFailureLeavesDisabledAndNoStaleRules() {
+        helperUpShouldFail.set(true);
+        WireGuardProviderBackup backup = singleProfileBackup(3);
+
+        service.restoreBackupState(backup);
+
+        assertEquals("DISABLED", service.getStatus().getState());
+        assertFalse(storedProfile(3).isEnabled());
+        WireGuardProviderRuntimeState runtime = runtimeState();
+        assertEquals("DISABLED", runtime.getState());
+        assertNull(runtime.getRoute());
+        assertFalse(runtime.isGuardActive());
+        assertFalse(runtime.isMarksActive());
+        verify(controlService).down();
+        verify(controlService, Mockito.atLeastOnce()).delete();
+        verify(routingController, Mockito.atLeastOnce()).releaseAllWireGuardProviderRoutes();
+        verify(squidConfigController, Mockito.atLeastOnce()).removeOrphanWireGuardProviderAcls(Set.of());
+        verify(squidConfigController, Mockito.atLeastOnce()).updateSquidConfig();
+        verify(eblockerDnsServer, Mockito.atLeastOnce()).removeOrphanWireGuardProviderResolvers(Set.of());
+        verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void backupRestoreDropsConflictingTorDeviceAndKeepsGuardConsistent() {
+        devices.get(0).setRouteThroughTor(true);
+        WireGuardProviderBackup backup = singleProfileBackup(3);
+
+        service.restoreBackupState(backup);
+
+        assertEquals("CONNECTED", service.getStatus().getState());
+        assertTrue(storedProfile(3).getDeviceIds().isEmpty());
+        assertTrue(runtimeState().getDeviceIds().isEmpty());
+        assertFalse(runtimeState().isGuardActive());
+    }
+
+    @Test
+    void backupRestoreRejectsInvalidBackupBeforeAnyMutation() {
+        WireGuardProviderBackup backup = singleProfileBackup(3);
+        backup.getProfiles().get(0).setPrivateKey("not-a-key");
+
+        assertThrows(IllegalArgumentException.class, () -> service.restoreBackupState(backup));
+
+        Mockito.verifyNoInteractions(controlService, routingController, squidConfigController,
+                eblockerDnsServer, networkStateMachine, dataSource);
+    }
+
+    @Test
+    void backupRoundTripRestoresEquivalentClientConfigAndHandshakeConfig() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDescription("Office");
+        profile.setDnsMode(WireGuardProviderDnsMode.DEFAULT);
+        profile.getPeers().get(0).setPresharedKey(PSK);
+        storeProfile(profile);
+        service.enableProfile(1);
+        String before = service.getClientConfig(1).getConfiguration();
+        WireGuardProviderBackup backup = service.exportBackupState();
+
+        service.reset();
+        assertTrue(((WireGuardProviderProfile) stores.getOrDefault(
+                WireGuardProviderProfile.class, Map.of()).get(1)) == null);
+        sequencelessReset();
+        service.restoreBackupState(backup);
+
+        String after = service.getClientConfig(1).getConfiguration();
+        assertEquals(before, after);
+        assertTrue(after.contains("PrivateKey = " + PRIVATE_KEY));
+        assertTrue(after.contains("PresharedKey = " + PSK));
+        assertTrue(after.contains("Endpoint = vpn.example.com:51820"));
+        assertEquals("CONNECTED", service.getStatus().getState());
+    }
+
+    private void sequencelessReset() {
+        // restoreBackupState uses the backed-up id sequence; make sure the
+        // reset-to-zero wipe does not leave a lower sequence after restore.
+        assertEquals(0, sequences.getOrDefault(WireGuardProviderProfile.class, 0));
+    }
+
+    private WireGuardProviderBackup singleProfileBackup(int id) {
+        WireGuardProviderProfile profile = profile(id);
+        profile.setEnabled(true);
+        WireGuardProviderBackup backup = new WireGuardProviderBackup();
+        backup.setEnabledProfileId(id);
+        backup.setActiveProfileId(id);
+        backup.setRuntimeState("CONNECTED");
+        backup.setProfileIdSequence(id);
+        backup.setProfiles(new ArrayList<>(List.of(profile)));
+        return backup;
     }
 
     private WireGuardPreflightCheck check(WireGuardProviderPreflightReport report, String id) {

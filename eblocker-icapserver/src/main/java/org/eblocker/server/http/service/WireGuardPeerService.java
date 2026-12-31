@@ -217,6 +217,14 @@ public class WireGuardPeerService {
         refreshDnsMapping();
     }
 
+    /**
+     * Re-applies the peer DNS mapping after peers were restored from a backup
+     * (bypassing create/delete paths). Used by the #94 backup restore.
+     */
+    public synchronized void refreshPeerDnsMapping() {
+        refreshDnsMapping();
+    }
+
     public WireGuardPeer getPeer(int id) {
         return dataSource.get(WireGuardPeer.class, id);
     }

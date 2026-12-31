@@ -39,6 +39,7 @@ import org.eblocker.server.http.model.WireGuardProviderImportResult;
 import org.eblocker.server.http.model.WireGuardProviderKeypairResponse;
 import org.eblocker.server.http.model.WireGuardProviderPeerView;
 import org.eblocker.server.http.model.WireGuardProviderPreflightReport;
+import org.eblocker.server.http.backup.WireGuardProviderBackup;
 import org.eblocker.server.http.model.WireGuardProviderProfileView;
 import org.eblocker.server.http.model.WireGuardProviderRoutingRequest;
 import org.eblocker.server.http.model.WireGuardProviderRoutingView;
@@ -793,6 +794,242 @@ public class WireGuardProviderService {
     public void wipeForRestore() {
         synchronized (lock) {
             wipeInternal(true);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Configuration backup (#94) export / validate / restore
+    // ------------------------------------------------------------------
+
+    /**
+     * Captures the persisted provider profiles and active intent for the v7
+     * backup. Runtime files (wg1.conf, routes, guard rules) are never
+     * exported; secrets are encrypted by the backup provider's ObjectMapper.
+     */
+    public WireGuardProviderBackup exportBackupState() {
+        synchronized (lock) {
+            WireGuardProviderBackup backup = new WireGuardProviderBackup();
+            List<WireGuardProviderProfile> copies = new ArrayList<>();
+            Integer enabledProfileId = null;
+            int maxId = 0;
+            for (WireGuardProviderProfile profile : loadProfiles()) {
+                WireGuardProviderProfile copy = copyProfile(profile);
+                copies.add(copy);
+                maxId = Math.max(maxId, copy.getId());
+                if (copy.isEnabled() && enabledProfileId == null) {
+                    enabledProfileId = copy.getId();
+                }
+            }
+            backup.setProfiles(copies);
+            backup.setEnabledProfileId(enabledProfileId);
+            backup.setActiveProfileId(runtime.getActiveProfileId());
+            backup.setRuntimeState(runtime.getState());
+            int sequence = 0;
+            try {
+                sequence = dataSource.getIdSequence(WireGuardProviderProfile.class);
+            } catch (RuntimeException ignored) {
+                // Fall back to the maximum profile id below.
+            }
+            backup.setProfileIdSequence(Math.max(sequence, maxId));
+            return backup;
+        }
+    }
+
+    /**
+     * Structural validation of a provider backup block. Pure: never mutates
+     * runtime or persisted state. Device existence and Tor/VPN Connect
+     * conflicts are validated by the backup provider against the archived
+     * users/devices payload. Throws {@link IllegalArgumentException} on
+     * invalid or ambiguous data.
+     */
+    public void validateBackupState(WireGuardProviderBackup backup) {
+        if (backup == null) {
+            return;
+        }
+        List<WireGuardProviderProfile> profiles = backup.getProfiles();
+        Set<Integer> ids = new LinkedHashSet<>();
+        int enabledCount = 0;
+        Set<String> assignedDevices = new LinkedHashSet<>();
+        for (WireGuardProviderProfile profile : profiles) {
+            if (profile == null) {
+                throw new IllegalArgumentException("WireGuard provider profile in backup is null.");
+            }
+            if (profile.getId() <= 0 || !ids.add(profile.getId())) {
+                throw new IllegalArgumentException("WireGuard provider profile id in backup is invalid or duplicated.");
+            }
+            List<WireGuardProviderFieldError> errors = validator.validateModel(profile, false);
+            if (!errors.isEmpty()) {
+                WireGuardProviderFieldError first = errors.get(0);
+                throw new IllegalArgumentException("WireGuard provider profile in backup is invalid: "
+                        + first.getField() + ":" + first.getCode());
+            }
+            if (profile.isEnabled()) {
+                enabledCount++;
+            }
+            for (String deviceId : profile.getDeviceIds()) {
+                if (!assignedDevices.add(deviceId)) {
+                    throw new IllegalArgumentException(
+                            "WireGuard provider backup assigns a device to more than one profile.");
+                }
+            }
+        }
+        if (enabledCount > 1) {
+            throw new IllegalArgumentException("WireGuard provider backup has more than one enabled profile.");
+        }
+        if (backup.getEnabledProfileId() != null) {
+            if (!ids.contains(backup.getEnabledProfileId())) {
+                throw new IllegalArgumentException(
+                        "WireGuard provider backup enabled profile id references a missing profile.");
+            }
+        }
+        if (backup.getActiveProfileId() != null && !ids.contains(backup.getActiveProfileId())) {
+            throw new IllegalArgumentException(
+                    "WireGuard provider backup active profile id references a missing profile.");
+        }
+        if (backup.getProfileIdSequence() < 0) {
+            throw new IllegalArgumentException("WireGuard provider profile id sequence in backup is invalid.");
+        }
+    }
+
+    /**
+     * Restores the WireGuard provider state from a v7 backup block. Always
+     * quiesces and wipes wg1/routes/guard/resolvers/Squid ACLs first, restores
+     * profiles with their original ids and enabled intent, and starts the
+     * enabled profile only when Developer Mode is active, the server
+     * experiment is AUS and no device conflict remains. A start failure
+     * leaves the provider disabled with no stale runtime/rules/guard state.
+     */
+    public void restoreBackupState(WireGuardProviderBackup backup) {
+        if (backup != null) {
+            validateBackupState(backup);
+        }
+        synchronized (lock) {
+            try {
+                wipeInternal(false);
+                // Refresh IPv4+IPv6 firewall immediately after teardown so no
+                // stale marks/NAT/guard rules remain while restored profiles load.
+                networkStateMachine.updateFirewall();
+            } catch (RuntimeException e) {
+                LOG.warn("Could not quiesce WireGuard provider before backup restore: {}",
+                        e.getClass().getSimpleName());
+                refreshFirewallSafe();
+                return;
+            }
+            if (backup == null) {
+                refreshFirewallSafe();
+                return;
+            }
+            try {
+                Map<String, Device> devices = trackedDevices();
+                boolean deviceServiceAvailable = deviceService != null;
+                Integer effectiveEnabledProfileId = backup.getEnabledProfileId();
+                if (effectiveEnabledProfileId == null) {
+                    for (WireGuardProviderProfile source : backup.getProfiles()) {
+                        if (source.isEnabled()) {
+                            effectiveEnabledProfileId = source.getId();
+                            break;
+                        }
+                    }
+                }
+                final Integer enabledIdToRestore = effectiveEnabledProfileId;
+                int maxId = 0;
+                for (WireGuardProviderProfile source : backup.getProfiles()) {
+                    WireGuardProviderProfile profile = copyProfile(source);
+                    profile.setEnabled(enabledIdToRestore != null && enabledIdToRestore == profile.getId());
+                    Set<String> keptDevices = new LinkedHashSet<>();
+                    for (String deviceId : profile.getDeviceIds()) {
+                        Device device = devices.get(deviceId);
+                        if (deviceServiceAvailable) {
+                            if (device == null) {
+                                LOG.warn("Dropping WireGuard provider backup assignment for missing device");
+                                continue;
+                            }
+                            if (device.isRoutedThroughTor() || device.getUseVPNProfileID() != null) {
+                                LOG.warn("Dropping WireGuard provider backup assignment for conflicting device");
+                                continue;
+                            }
+                        }
+                        keptDevices.add(deviceId);
+                    }
+                    profile.setDeviceIds(keptDevices);
+                    dataSource.save(profile, profile.getId());
+                    maxId = Math.max(maxId, profile.getId());
+                }
+                dataSource.setIdSequence(WireGuardProviderProfile.class,
+                        Math.max(backup.getProfileIdSequence(), maxId));
+                runtime = new WireGuardProviderRuntimeState();
+                runtime.setState(WireGuardProviderState.DISABLED.name());
+                persistRuntime();
+
+                WireGuardProviderProfile enabled = null;
+                if (enabledIdToRestore != null) {
+                    for (WireGuardProviderProfile profile : loadProfiles()) {
+                        if (profile.getId() == enabledIdToRestore) {
+                            enabled = profile;
+                            break;
+                        }
+                    }
+                }
+                boolean serverActive = serverService != null
+                        && serverService.getMode() != null
+                        && serverService.getMode() != WireGuardExperimentMode.AUS;
+                boolean developerActive = developerModeService != null && developerModeService.isActive();
+                if (serverActive) {
+                    for (WireGuardProviderProfile profile : loadProfiles()) {
+                        if (profile.isEnabled()) {
+                            profile.setEnabled(false);
+                            safeSave(profile);
+                        }
+                    }
+                }
+                if (enabled != null && developerActive && !serverActive) {
+                    try {
+                        startFreshInternal(enabled, null);
+                    } catch (RuntimeException e) {
+                        LOG.warn("Could not start restored WireGuard provider profile; leaving disabled: {}",
+                                e.getClass().getSimpleName());
+                        cleanupStaleRuntimeInternal(true);
+                        for (WireGuardProviderProfile profile : loadProfiles()) {
+                            if (profile.isEnabled()) {
+                                profile.setEnabled(false);
+                                safeSave(profile);
+                            }
+                        }
+                        runtime = new WireGuardProviderRuntimeState();
+                        runtime.setState(WireGuardProviderState.DISABLED.name());
+                        try {
+                            persistRuntime();
+                        } catch (RuntimeException ignored) {
+                            // Best effort persistence.
+                        }
+                        refreshFirewallSafe();
+                    }
+                } else {
+                    refreshFirewallSafe();
+                }
+            } catch (RuntimeException e) {
+                LOG.warn("Could not restore WireGuard provider state from backup: {}",
+                        e.getClass().getSimpleName());
+                try {
+                    cleanupStaleRuntimeInternal(true);
+                } catch (RuntimeException cleanupException) {
+                    e.addSuppressed(cleanupException);
+                }
+                for (WireGuardProviderProfile profile : loadProfiles()) {
+                    if (profile.isEnabled()) {
+                        profile.setEnabled(false);
+                        safeSave(profile);
+                    }
+                }
+                runtime = new WireGuardProviderRuntimeState();
+                runtime.setState(WireGuardProviderState.DISABLED.name());
+                try {
+                    persistRuntime();
+                } catch (RuntimeException ignored) {
+                    // Best effort persistence.
+                }
+                refreshFirewallSafe();
+            }
         }
     }
 

@@ -23,6 +23,7 @@ import org.eblocker.server.http.backup.OpenVpnServerBackupProvider;
 import org.eblocker.server.http.backup.RegistrationBackupProvider;
 import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UsersBackupProvider;
+import org.eblocker.server.http.backup.WireGuardBackupProvider;
 import org.eblocker.server.http.controller.impl.FactoryResetControllerImpl;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
@@ -86,6 +87,9 @@ class ConfigurationBackupFactoryResetTest {
         entries.put(DnsBackupProvider.DNS_ENTRY, "{\"dns\":[]}".getBytes(StandardCharsets.UTF_8));
         entries.put(GeneralSettingsBackupProvider.GENERAL_ENTRY, "{\"autoEnableNewDevices\":false}".getBytes(StandardCharsets.UTF_8));
         entries.put(NetworkBackupProvider.NETWORK_ENTRY, "{\"automatic\":true}".getBytes(StandardCharsets.UTF_8));
+        entries.put(WireGuardBackupProvider.WIREGUARD_ENTRY,
+                "{\"format\":\"shedowe-wireguard-backup-v1\",\"server\":{\"mode\":\"AUS\",\"peers\":[]},\"provider\":{\"profiles\":[]}}"
+                        .getBytes(StandardCharsets.UTF_8));
 
         DataSource dataSource = Mockito.mock(DataSource.class);
         when(dataSource.getVersion()).thenReturn("42");
@@ -391,6 +395,7 @@ class ConfigurationBackupFactoryResetTest {
         providers.put(DnsBackupProvider.DNS_ENTRY, mockProvider(DnsBackupProvider.class, DnsBackupProvider.DNS_ENTRY, entries));
         providers.put(GeneralSettingsBackupProvider.GENERAL_ENTRY, mockProvider(GeneralSettingsBackupProvider.class, GeneralSettingsBackupProvider.GENERAL_ENTRY, entries));
         providers.put(NetworkBackupProvider.NETWORK_ENTRY, mockProvider(NetworkBackupProvider.class, NetworkBackupProvider.NETWORK_ENTRY, entries));
+        providers.put(WireGuardBackupProvider.WIREGUARD_ENTRY, mockProvider(WireGuardBackupProvider.class, WireGuardBackupProvider.WIREGUARD_ENTRY, entries));
         return factoryFrom(providers);
     }
 
@@ -408,6 +413,7 @@ class ConfigurationBackupFactoryResetTest {
         providers.put(DnsBackupProvider.DNS_ENTRY, mockProvider(DnsBackupProvider.class, DnsBackupProvider.DNS_ENTRY, entryMap));
         providers.put(GeneralSettingsBackupProvider.GENERAL_ENTRY, generalProvider);
         providers.put(NetworkBackupProvider.NETWORK_ENTRY, mockProvider(NetworkBackupProvider.class, NetworkBackupProvider.NETWORK_ENTRY, entryMap));
+        providers.put(WireGuardBackupProvider.WIREGUARD_ENTRY, mockProvider(WireGuardBackupProvider.class, WireGuardBackupProvider.WIREGUARD_ENTRY, entryMap));
         return factoryFrom(providers);
     }
 
@@ -477,6 +483,12 @@ class ConfigurationBackupFactoryResetTest {
             @Override
             public NetworkBackupProvider createNetworkBackupProvider() {
                 return (NetworkBackupProvider) providers.get(NetworkBackupProvider.NETWORK_ENTRY);
+            }
+
+            @Override
+            public WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService) {
+                createdWithCrypto.add(cryptoService);
+                return (WireGuardBackupProvider) providers.get(WireGuardBackupProvider.WIREGUARD_ENTRY);
             }
         };
     }
