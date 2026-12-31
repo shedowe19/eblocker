@@ -26,8 +26,12 @@ via the default domain `https://apt-eblocker.clawsucht.eu/license` with
 port 22 closed/root locked default posture (with `openssh-server` installed
 for Developer Mode use), final boot 0 App/Journal ERROR. Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.11/vm106-final/REPORT.md`. The 4.6.12
-boot-time guard below is merged on `main` under `[Unreleased]` (PR #62,
-merge `750bec2c`) and has no 4.6.12 release yet.
+boot-time guard below is part of the 4.6.12 release preparation on
+`release/4.6.12` (PR #62, merge `750bec2c`, commit `3548c364`); live VM106
+verification with dev build `4.6.11~dev20261231` passed **33/33 PASS, 0
+FAIL** with exact rollback to the 4.6.11 baseline (evidence:
+`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`).
+The published release remains `v4.6.11`.
 
 ## Components
 
@@ -127,7 +131,7 @@ and tokens are never logged.
 `POST /license/api/v1/developer/activate` with JSON:
 
 ```json
-{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.11.20261231000000"}
+{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.12.20261231000000"}
 ```
 
 Success returns `200 {"token":"eb1.<base64url(payload)>.<base64url(sig)>"}`.
@@ -295,6 +299,13 @@ The package ships the empty state directory `/opt/eblocker-icap/developer`
 directory is also recreated at boot after a factory reset removes it.
 
 ## Boot-time guard
+
+The boot-time guard is part of the 4.6.12 release preparation (PR #62,
+merge `750bec2c`, commit `3548c364`; live VM106 verification **33/33 PASS**
+with exact rollback to 4.6.11; evidence
+`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`; published release
+remains `v4.6.11`).
 
 `eblocker-developer-guard.service` runs `/opt/eblocker-icap/scripts/developer_boot_guard`
 as root on every boot, completely independent of the Java `icapserver` process

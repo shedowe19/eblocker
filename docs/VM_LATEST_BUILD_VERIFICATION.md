@@ -1,4 +1,4 @@
-# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.11 release verified without VM image)
+# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.12 preparation and 4.6.11 release verified without VM image)
 
 Date: 2026-12-31. The current/latest built **VM image remains the final
 release `v4.6.4` image `4.6.4.20261224160745`** (main checkout `5cbb403a`,
@@ -11,12 +11,32 @@ decision "Keine neuen Images"); **no 4.6.8 VM image was built** either
 `artifacts/SHA256SUMS`. The final 4.6.11 release was verified live on VM106
 **72/72 PASS (0 FAIL)** with the published packages; there is no 4.6.11 VM
 fresh-overlay verification and no Pi verification (Pi off/not on site).
-Main additionally carries the merged 4.6.12 boot-time Developer-Mode guard
-(PR #62, merge `750bec2c`, commit `3548c364`, `[Unreleased]`, no version/
-release/notes change). Details below and in
+The 4.6.12 preparation on `release/4.6.12` (based on `main` `34b058c0`,
+project version `4.6.12`) adds the boot-time Developer-Mode guard (PR #62,
+merge `750bec2c`, commit `3548c364`; `eblocker-developer-guard.service` +
+`developer_boot_guard`/`developer_shadow_lock`, offline `activation.json`
+verification with root-owned public key/device id, fail-closed lockdown
+removing the root hash from `/etc/shadow` and `/etc/shadow-`, root/developer
+SSH keys/drop-in and SSH stop/disable, active token no-op,
+`developer_root_lock` hash-removing on deactivation/factory reset, known
+limit boot-time + manual unit start; all 4.6.11 contents retained). Live
+VM106 verification of the guard with dev build `4.6.11~dev20261231` passed
+**33/33 PASS, 0 FAIL** (install/reboot 11/11, inactive/tamper 6/6,
+fail-closed 4/4, active/deactivation 7/7, exact rollback to the released
+4.6.11 baseline 5/5; no product defects) with evidence
+`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`.
+**No new 4.6.12 VM/RPi image is built** (latest VM image remains 4.6.4,
+latest RPi image remains 4.6.8; Pi off/not on site; manifests/context
+unchanged); published release remains `v4.6.11`. Prep checks: Maven 3176
+icapserver tests (0 failures/errors, 7 skipped) incl.
+`DeveloperBootGuardPackagingTest` 4 tests + 86 certificate-validator +
+baseconfig 0, Vitest 695/695 in 52 files, Go license-server 129 PASS lines,
+CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9,
+CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md` and
 `/var/lib/eblocker-vm/evidence/4.6.11/`.
 
-## 4.6.11 release verification (no 4.6.11 VM image built; current VM image remains 4.6.4)
+## 4.6.11 release verification (historical published snapshot; no 4.6.11 VM image built; current VM image remains 4.6.4)
 
 | Item | 4.6.11 status |
 | --- | --- |
@@ -25,7 +45,7 @@ release/notes change). Details below and in
 | Contents | PR #58 Developer Mode + license service (merge `2fbe6af4`): Go `tools/license-server`, container `eblocker-license-server` on `10.0.17.83:18091`, standard license `FAMLFT`, rotating 8-character developer key, Ed25519 device-bound token `0600` in `0700` without expiry, Developer page tabs Access/Logs & Debug/Services/Certificates/Tools incl. DNS/system, fixed 100x30 Jetty WebSocket web console with one-time ticket, allowlisted `developer_*` helpers via `script_wrapper`, default SSH off/root locked/no host keys, deactivation/factory-reset teardown; PR #60 license-domain follow-up (merge `3fd859b0`): `GET /license/` → `302 /license/admin`, canonical external `https://apt-eblocker.clawsucht.eu/license/`, LAN IP fallback only, temporary `/etc/hosts` (`10.0.17.138 apt-eblocker.clawsucht.eu`) for internal tests; DE/EN release notes 3 highlights/history 4.6.10/…/4.6.1; prep tests Go license-server 129 PASS lines, JUnit 3172 icapserver (7 skipped) + 86 certificate-validator + baseconfig 0, Vitest 695/695 in 52 files, CI release-assets 6/6, developer-scripts 24/24, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8; content checks UI 4.6.11 + 3 highlights and 0 stale current 4.6.10 titles/links, JAR 4.6.11 with Developer Mode/license-domain code |
 | VM106 live | **72/72 PASS, 0 FAIL** (`/var/lib/eblocker-vm/evidence/4.6.11/vm106-final/REPORT.md`, `POINTS_SUMMARY.json`): Upgrade & Baseline 4.6.11 17/17 (APT update 4.6.10 → 4.6.11 via `https://10.0.17.138/eblocker stable`: 5 upgrades = four app packages `4.6.11.20261231043649` + lists `3.1.0~daily+20261231043748`, 2 expected newly installed `openssh-server`/`openssh-sftp-server` `1:10.7p2-1+deb12u0.eblocker1` from baseconfig Depends, 0 removals; reboot; CoreDNS `0.9-12`/Squid `7.8-1+eblocker4`/network-tools `2.4.5` unchanged; `openssh-server` installed but SSH disabled/stopped/port 22 closed/root locked L); Default Posture & License Domain 8/8 (inactive, default `serverUrl=https://apt-eblocker.clawsucht.eu/license` with no config override, 19/19 protected endpoints 403, UI Developer card inactive/no nav entry, `/etc/hosts` single line byte-identical `5c2f3d2b…0616`, domain endpoints `healthz` 200, `/license/` 302 → `/license/admin`, admin 200 with system CA verify=0); Developer Mode Activation/Features/Teardown 16/16 (UI activation via default domain, token `0600` in `0700` Ed25519 valid/device-bound `v=1`/`kid=1`, reboot token byte-identical same `activatedAt`, root password API never logged, SSH key+enable drop-in/port 22/`ssh.service` active → remove+disable, console ticket 200 64-hex 30 s no session, debug on→off drop-ins gone, UI deactivation + full teardown + 19/19 403); UI 4.6.11 11/11 (Splash EN+DE 4.6.11 3 highlights link `v4.6.11`, Message Center 4.6.11, core UI smoke 7/7; raw UI subchecks default 3/3, activation 7/7, deactivation 5/5); Functional Regression 9/9 (DNS UDP/TCP/5300, localzones + cleanup, HTTP/HTTPS 200 example.com, QUIC/HTTP3 200 verify=0 via 3140, TLSF/Cert/ICAP active, EICAR `/no-ct/eicar` and `/download/eicar.bin` blocked without EICAR bytes, harmless download byte-identical, modes OFF/false/OFF; non-blocking 4 transient Squid journal ERROR during mode toggling, service active `NRestarts=0`, final clean boot 0 errors); Final Cleanup & Verification 11/11 (final boot ID `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`; VM106 remains on released 4.6.11 packages, no rollback; dpkg-list SHA `07375489…1f29`; `apt list --upgradable` empty; counts 16/18/8/19/14/7; Corefile `4ed8ecaa…44f8` and `/etc/hosts` `5c2f3d2b…0616` byte-identical; modes OFF/false/OFF; developer dir empty/no token/debug/drop-ins/keys; 0 failed units, 10 core services `NRestarts=0`, 0 App/Journal ERROR; temp/PVE/host routes cleaned, repo clean). Defects: none in 4.6.11 scope; harness-only first-run parser/comparison fixes (02/06/13) preserved in `logs/*-first-run.json`, re-evaluated read-only, no checks weakened. Compare 4.6.10: 285/285 + 20/20, APT sync 22 s |
 | Pi / images / context | **No Pi verification** (Pi off/not on site); **no new 4.6.11 VM/RPi image built** (user decision). Latest VM image remains `4.6.4.20261224160745` (765/765 fresh-overlay PASS); latest RPi image remains `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`. `images/SHA256SUMS` 12/12, `rpi/SHA256SUMS` 7/7, `artifacts/SHA256SUMS` 4 lines (3 VM 4.6.4 + 1 RPi 4.6.8); context folder 4/4 (`SHA256SUMS`) with VM 4.6.4/4.2.0 and RPi 4.6.8/4.2.0, unchanged; no 4.6.11 image entries |
-| Open follow-ups | Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit; RPi kernel 6.12.25 separately; long-term `script_wrapper` helper split; CI timing flake `tests/ci/test-squid-boot-race.sh`; F2 backup import `includeKeys=true` SSL-context rebind/HTTP-response loss; F3 `UsersBackupProvider`/`importDevices` side effects; H4 explicit forward proxy 3128 pre-existing intercept; npm 5 moderate dev-chain advisories (`npm audit --omit=dev`: 0); operator custody/backup of license signing key, rotation secret and admin password hash; trademark/legal review; RPi `dist-upgrade` manual; global IPv6/Windows tests external; Squid template expansion; RPi hardware boot B8; QUIC tunnel/WebTransport limits; DNS over TCP/53 limits (dynamic IPv6 host rules, `::1:53`, `tun33`/Tor/VPN views not live-tested, Tor DNSPort 9053 UDP-only, `/stats` scope). 4.6.12 guard on main: PR #62 merge `750bec2c`, commit `3548c364`, `DeveloperBootGuardPackagingTest` 4 tests, live VM106 verification scheduled separately |
+| Open follow-ups | Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit; RPi kernel 6.12.25 separately; long-term `script_wrapper` helper split; CI timing flake `tests/ci/test-squid-boot-race.sh`; F2 backup import `includeKeys=true` SSL-context rebind/HTTP-response loss; F3 `UsersBackupProvider`/`importDevices` side effects; H4 explicit forward proxy 3128 pre-existing intercept; npm 5 moderate dev-chain advisories (`npm audit --omit=dev`: 0); operator custody/backup of license signing key, rotation secret and admin password hash; trademark/legal review; RPi `dist-upgrade` manual; global IPv6/Windows tests external; Squid template expansion; RPi hardware boot B8; QUIC tunnel/WebTransport limits; DNS over TCP/53 limits (dynamic IPv6 host rules, `::1:53`, `tun33`/Tor/VPN views not live-tested, Tor DNSPort 9053 UDP-only, `/stats` scope). 4.6.12 guard in release preparation: PR #62 merge `750bec2c`, commit `3548c364`, `DeveloperBootGuardPackagingTest` 4 tests, live VM106 verification 33/33 PASS with exact rollback to 4.6.11 (evidence `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`), no new 4.6.12 images |
 
 ## 4.6.10 release verification (historical; no 4.6.10 VM image built; current VM image remains 4.6.4)
 
@@ -70,7 +90,7 @@ its artifacts, the 4.6.4 changes since the superseded 4.6.3 VM build
 `4.6.3.20261224050112`, and the fresh-overlay verification result (**PASS,
 765/765 checks, 0 FAIL**, Run 2 canonical; evidence under
 `/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/`). This image remains
-current because no 4.6.8, 4.6.9, 4.6.10 or 4.6.11 VM image was built.
+current because no 4.6.8, 4.6.9, 4.6.10, 4.6.11 or 4.6.12 VM image was built.
 
 ## Build and artifacts
 
