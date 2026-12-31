@@ -126,8 +126,9 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   based on `origin/main` `c16376ee` (PRs #65/merge `68139679`, #67/merge
   `5b619518`, #69/merge `c425cc9c`, #70/merge `d0fa43ab`, #72/merge
   `4bd0e0ca`, #74/merge `c16376ee`; 4.6.12 docs finalization PR #71/merge
-  `0a01c286`; README rewrite PR #73/merge `4401dddc`) and bumps the project
-  version to `4.6.13`. Contents: CalimerO76 backlog — firewall/DNS/device
+  `0a01c286`; README rewrite PR #73/merge `4401dddc`), bumps the project
+  version to `4.6.13` and `eblocker-coredns` `0.9-12` -> `0.9-13` (rebuilt
+  with the `cachestats` plugin). Contents: CalimerO76 backlog — firewall/DNS/device
   switch fixes, backend recording/usage/statistics/device cleanup/CoreDNS
   fixes, backup/restore/factory-reset security incl. server-side reset gating
   and REST-01/02/03, UI features (device columns/export, personal firewall
@@ -950,7 +951,7 @@ key/cert from `eblocker-build` are excluded; see `subprojects/README.md`.
   (`eblocker-rpi-4.5.2.20261223155000-arm64.img.xz`, 1,056,824,680 B,
   `0b2db212…1ed982`) and legacy 4.2.0 VM/RPi artifacts are retained;
   4.6.1 (VM 106 **50/50**, Pi **222/222**) had no separate image files.
-* **Included changes in 4.6.13 preparation:** CalimerO76 backlog — firewall/DNS/device-switch fixes (PR #65/merge `68139679`), backend data quality (PR #67/merge `5b619518`), backup/restore/reset security incl. reset gating and REST-01/02/03 (PR #69/merge `c425cc9c`), UI features (PR #70/merge `d0fa43ab`), central domain rules (PR #72/merge `4bd0e0ca`), UI/table/navigation/a11y fixes (PR #74/merge `c16376ee`); README rewrite (PR #73/merge `4401dddc`); all 4.6.12 contents retained; prep 3247 icapserver tests (7 skipped) + 86 certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, Go CoreDNS 6 packages, license-server 129 PASS lines, CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8; no new 4.6.13 images; no VM106 live verification of 4.6.13 in prep; published snapshot remains `v4.6.12`; evidence `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+* **Included changes in 4.6.13 preparation:** CalimerO76 backlog — firewall/DNS/device-switch fixes (PR #65/merge `68139679`), backend data quality (PR #67/merge `5b619518`), backup/restore/reset security incl. reset gating and REST-01/02/03 (PR #69/merge `c425cc9c`), UI features (PR #70/merge `d0fa43ab`), central domain rules (PR #72/merge `4bd0e0ca`), UI/table/navigation/a11y fixes (PR #74/merge `c16376ee`), `eblocker-coredns` 0.9-13 rebuild with `cachestats`; README rewrite (PR #73/merge `4401dddc`); all 4.6.12 contents retained; prep 3247 icapserver tests (7 skipped) + 86 certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, Go CoreDNS 6 packages, license-server 129 PASS lines, CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8; no new 4.6.13 images; no VM106 live verification of 4.6.13 in prep; published snapshot remains `v4.6.12`; evidence `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
 * **Included changes in final 4.6.12 release (published snapshot; historical for 4.6.13 preparation):** boot-time Developer Mode
   guard (PR #62, merge `750bec2c`, commit `3548c364`):
   `eblocker-developer-guard.service`, offline `activation.json` verification

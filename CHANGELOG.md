@@ -11,6 +11,18 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device list export fix (4.6.13 regression, DEFECT-1):**
+  `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx` now works over the
+  real HTTP server for all three formats. The export route is registered as a
+  raw (`noSerialization`) response so the generated CSV/TSV/XLSX bytes are
+  returned unchanged with their proper `Content-Type` and
+  `Content-Disposition`, and the export format uses the non-conflicting `type`
+  query parameter because `format` is reserved by the HTTP server's media-type
+  negotiation. Unsupported export formats return HTTP 400; the Settings device
+  list CSV/TSV/XLSX buttons use `?type=`. Added real HTTP integration tests
+  covering admin-console authentication, all three formats, content types,
+  filenames, CSV/TSV parsing, valid OOXML XLSX, multiple IP addresses, special
+  characters and independence from search/columns/page.
 - **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
   `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
   commits):**
@@ -153,7 +165,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     Redis `dns_cache_stats`; confirmed flush/restart/time-window markers and
     `GET /api/adminconsole/dns/cache/info`; DNS status page shows
     cache/resolver/local-zone info separately with "No data"/"Keine Daten"
-    when no lookups exist. Go tests for `cachestats` and Corefile generation.
+    when no lookups exist. The `eblocker-coredns` package version is bumped
+    from `0.9-12` to `0.9-13` (rebuilt for 4.6.13) so `apt upgrade` from
+    4.6.12 installs the binary containing `cachestats`; Go tests for
+    `cachestats` and Corefile generation.
   - **System -> Events:** default 15 rows, 10/15/25/50/100 page sizes, live
     date/time/message filter across all loaded rows with hit count,
     pagination, removal scope warning, removal checkboxes removed and delete
@@ -290,7 +305,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   3247 icapserver tests (0 failures/errors, 7 skipped) + 86
   certificate-validator tests + baseconfig 0; Vitest 760/760 in 60 files;
   typecheck + five SPAs; Go license-server 129 PASS lines + `go vet`;
-  CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts
+  CoreDNS Go tests 6 packages; `eblocker-coredns` package bumped `0.9-12`
+  -> `0.9-13` (rebuilt with `cachestats`; local dpkg build verified); CI
+  release-assets 7/7, developer-scripts
   35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6,
   helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys,
   markdown relative links 0 missing; `git diff --check` clean.

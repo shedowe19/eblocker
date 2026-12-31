@@ -29,8 +29,8 @@ systemctl status icapserver eblocker-tls-forwarder eblocker-quic-proxy certvalid
 | `eblocker-network-config-import.service` | this repo | Network config import from USB backup before network starts. |
 | `eblocker-usb-detect@.service`, `eblocker-usb-mount.service` | this repo + udev | USB vfat/exfat automount for backups/reset triggers. |
 | `squid` | distribution/eBlocker Squid package | Proxy 3128/3130; config `/etc/squid/squid.conf` generated and copied by `squid_reconfigure` (uses `systemctl is-active/reload` + pidfile/service fallback since 4.6.10, no `pidof`/procfs); `NoNewPrivileges=true`/sandbox via source unit and baseconfig drop-in, version-hiding enabled; `wait-for-certvalidator` waits up to 240 s and `TimeoutStartSec=300s` covers slow certvalidator cold starts (package `7.8-1+eblocker4`). |
-| `eblocker-coredns` | eblocker-coredns package `0.9-12` | DNS on 5300 including `localzones` for local DNS zones (see `docs/ARCHITECTURE.md`); hardened unit (`NoNewPrivileges=true`, `ProtectSystem=strict`). |
-| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-12) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf` (`hide-identity`/`hide-version` yes), hardened drop-in from `eblocker-coredns`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
+| `eblocker-coredns` | eblocker-coredns package `0.9-13` | DNS on 5300 including `localzones` for local DNS zones and `cachestats` for DNS cache hit/miss/restart statistics (see `docs/ARCHITECTURE.md`); hardened unit (`NoNewPrivileges=true`, `ProtectSystem=strict`). |
+| `unbound` | Debian package (dependency of `eblocker-coredns` 0.9-13) | Local DNSSEC validator on `127.0.0.1:5354`; reads `/etc/unbound/unbound.conf.d/eblocker-dnssec.conf` (`hide-identity`/`hide-version` yes), hardened drop-in from `eblocker-coredns`, root trust anchor in `/var/lib/unbound/root.key`; restarted by the CoreDNS package `postinst`. |
 | `redis-server` | Debian package | Redis on 127.0.0.1:6379; data in `/var/lib/redis`. |
 | `tor@eblocker` | Debian Tor + eblocker-baseconfig postinst | Uses `/etc/tor/torrc-eblocker`; control 9051, DNS 9053, TransPort 12346. |
 | `openvpn@eblocker` | Debian OpenVPN + eBlocker Mobile | Config `/etc/openvpn/eblocker.conf` (symlink to packaged config), UDP 1194, `tun33`. |
@@ -954,12 +954,14 @@ points:
   protection requirements; central rules override local allow/block and
   pattern whitelists while malware/parental-control stay active; undo restores
   replaced rules). Central rules are not yet part of the backup.
-* **DNS cache and resolver statistics:** `GET /api/adminconsole/dns/cache/info`
-  reports cache window/flush/restart markers, resolver statistics and local
-  zone statistics separately; DNS cache flush returns requested/confirmed
-  state and surfaces errors.
+* **DNS cache and resolver statistics:** CoreDNS `0.9-13` (bumped from
+  `0.9-12`, `cachestats` plugin) provides the cache hit/miss/restart
+  counters; `GET /api/adminconsole/dns/cache/info` reports cache
+  window/flush/restart markers, resolver statistics and local zone statistics
+  separately; DNS cache flush returns requested/confirmed state and surfaces
+  errors.
 * **Device list export/recording:** `GET
-  /api/adminconsole/devices/export?format=csv|tsv|xlsx` exports all devices;
+  /api/adminconsole/devices/export?type=csv|tsv|xlsx` exports all devices;
   Settings -> Devices -> device -> Personal firewall shows recording data
   (no auto-start; 403 shown separately). Table sorting uses
   `settings/utils/tableSort.ts` (numeric IPv6 sort, full-cell headers).
@@ -979,7 +981,7 @@ points:
   selection is stored in browser local storage (`eblocker.settings.devices.columns.v1`),
   at least one IP identifier stays visible, and “Restore defaults” resets the selection.
   Export buttons download all devices (independent of search, columns or page) from
-  `GET /api/adminconsole/devices/export?format=csv|tsv|xlsx`; the XLSX is a minimal OOXML
+  `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx`; the XLSX is a minimal OOXML
   workbook with inline strings and properly escaped XML/CSV/TSV fields.
 * **Device details → Personal firewall:** shows the device recording with time range,
   refresh, domain, status, DNS query count and separate pattern-blocked/pattern-allowed

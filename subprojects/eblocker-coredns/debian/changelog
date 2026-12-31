@@ -1,3 +1,10 @@
+eblocker-coredns (0.9-13) stable; urgency=medium
+
+  * Add the cachestats plugin for DNS cache hit/miss and restart
+    statistics (Redis dns_cache_stats), rebuilt for eBlockerOS 4.6.13.
+
+ -- eBlocker Open Source <dev@eblocker.org>  Thu, 31 Dec 2026 10:45:00 +0100
+
 eblocker-coredns (0.9-12) stable; urgency=medium
 
   * Rebuild package for security-hardening VM106 retest (no code change;

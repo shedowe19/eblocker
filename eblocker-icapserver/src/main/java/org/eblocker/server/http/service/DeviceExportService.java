@@ -12,6 +12,7 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -25,17 +26,19 @@ public final class DeviceExportService {
         CSV, TSV, XLSX;
 
         public static Format fromString(String value) {
-            if (value == null) {
+            if (value == null || value.trim().isEmpty()) {
                 return CSV;
             }
-            switch (value.trim().toLowerCase()) {
+            switch (value.trim().toLowerCase(Locale.ROOT)) {
+                case "csv":
+                    return CSV;
                 case "tsv":
                     return TSV;
                 case "xlsx":
                     return XLSX;
-                case "csv":
                 default:
-                    return CSV;
+                    throw new IllegalArgumentException("Unsupported export format: " + value
+                            + ". Supported formats: csv, tsv, xlsx");
             }
         }
 

@@ -669,7 +669,7 @@ public class DeviceControllerImplTest {
     @Test
     public void testExportDevicesSupportsFormatsAndHeaders() {
         Request request = Mockito.mock(Request.class);
-        Mockito.when(request.getHeader("format")).thenReturn("xlsx");
+        Mockito.when(request.getHeader("type")).thenReturn("xlsx");
         Response exportResponse = new Response();
         io.netty.buffer.ByteBuf xlsx = controller.exportDevices(request, exportResponse);
         byte[] bytes = new byte[xlsx.readableBytes()];
@@ -682,7 +682,7 @@ public class DeviceControllerImplTest {
         assertEquals("attachment; filename=\"devices.xlsx\"",
                 exportResponse.getHeader("Content-Disposition"));
 
-        Mockito.when(request.getHeader("format")).thenReturn("csv");
+        Mockito.when(request.getHeader("type")).thenReturn("csv");
         Response csvResponse = new Response();
         io.netty.buffer.ByteBuf csv = controller.exportDevices(request, csvResponse);
         byte[] csvBytes = new byte[csv.readableBytes()];
@@ -692,6 +692,9 @@ public class DeviceControllerImplTest {
         assertTrue(content.contains("device:0123456789ab"));
         assertEquals("attachment; filename=\"devices.csv\"",
                 csvResponse.getHeader("Content-Disposition"));
+
+        Mockito.when(request.getHeader("type")).thenReturn("pdf");
+        assertThrows(BadRequestException.class, () -> controller.exportDevices(request, new Response()));
     }
 
     @Test

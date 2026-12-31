@@ -130,8 +130,15 @@ public class DeviceControllerImpl implements DeviceController {
 
     @Override
     public ByteBuf exportDevices(Request request, Response response) {
-        String formatValue = request != null ? ControllerUtils.getQueryParameter(request, "format", "csv") : "csv";
-        DeviceExportService.Format format = DeviceExportService.Format.fromString(formatValue);
+        // "format" is reserved by the HTTP server for media-type negotiation, so the
+        // export format uses the non-conflicting "type" query parameter.
+        String formatValue = request != null ? ControllerUtils.getQueryParameter(request, "type", "csv") : "csv";
+        DeviceExportService.Format format;
+        try {
+            format = DeviceExportService.Format.fromString(formatValue);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage());
+        }
         List<Device> devices = getAllDevices(request, response);
         Map<Integer, String> userNames = new HashMap<>();
         Map<Integer, String> profileNamesByUser = new HashMap<>();

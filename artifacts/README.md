@@ -5,7 +5,8 @@ project version `4.6.13` on `release/4.6.13` based on `origin/main` `c16376ee`
 (CalimerO76 backlog PRs #65/merge `68139679`, #67/merge `5b619518`, #69/merge
 `c425cc9c`, #70/merge `d0fa43ab`, #72/merge `4bd0e0ca`, #74/merge `c16376ee`;
 docs PR #71/merge `0a01c286`; README rewrite PR #73/merge `4401dddc`; all
-4.6.12 contents retained). Prep checks: Maven 3247 icapserver tests (0
+4.6.12 contents retained; `eblocker-coredns` bumped `0.9-12` -> `0.9-13` and
+rebuilt with `cachestats`). Prep checks: Maven 3247 icapserver tests (0
 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0;
 Vitest 760/760 in 60 files; typecheck + five SPAs; Go license-server 129
 PASS lines/`go vet`; CoreDNS Go tests 6 packages; CI release-assets 7/7,
@@ -446,8 +447,10 @@ lines and append the new VM lines (see [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)).
 
 `release/4.6.13` (based on `origin/main` `c16376ee`) bumps the project version
 to `4.6.13` and prepares the CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74
-plus docs #71 and README #73 with all 4.6.12 contents retained. No package or
-image build, release workflow, tag, GitHub release or APT sync ran; artifact
+plus docs #71 and README #73 with all 4.6.12 contents retained, and bumps
+`eblocker-coredns` `0.9-12` -> `0.9-13` (rebuilt with `cachestats`; local dpkg
+verification build only). No release package or image build, release
+workflow, tag, GitHub release or APT sync ran; artifact
 manifests are unchanged and the published snapshot remains `v4.6.12`; no new
 4.6.13 VM/RPi images are built; no VM106 live/dev-build verification of 4.6.13
 was performed in prep. Prep checks: Maven 3247 icapserver tests (7 skipped) +
