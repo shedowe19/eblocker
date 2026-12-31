@@ -397,7 +397,7 @@
             },
             "FILE_LABEL": "Ausgewählte Datei",
             "INCLUDE_KEYS": {
-                "IMPORT": "Schlüssel für HTTPS, OpenVPN und eBlocker-Lizenz wiederherstellen",
+                "IMPORT": "Schlüssel und Geheimnisse wiederherstellen (HTTPS, OpenVPN, Lizenz, Admin-Passwort)",
                 "WARNING_SKIPPED": "Verschlüsselte Schlüssel und Geheimnisse werden nicht wiederhergestellt. Das Passwort der Sicherungsdatei wird weiterhin zur Authentifizierung benötigt."
             },
             "LABEL": {
@@ -431,6 +431,7 @@
                 "NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED": "Die OpenVPN-Schlüssel für eBlocker Mobile können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "Die OpenVPN-Schlüssel für Anonymisierung können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "Die Lizenz-Schlüssel können nicht wiederhergestellt werden.",
+                "NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED": "Das Administratorpasswort kann nicht wiederhergestellt werden, da Schlüssel und Geheimnisse übersprungen wurden.",
                 "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "Der VirusTotal-API-Key kann nicht wiederhergestellt werden.",
                 "LICENSE_LOCAL_ONLY_NOT_BACKED_UP": "Lokallizenz-Modus: Die lokale Lizenzberechtigung ist auf diesem Gerät aktiv, die Sicherung enthält aber keine Lizenzregistrierung und keine Geräte- oder Lizenzzugangsdaten. Die Lokallizenz wird auf dem Gerät bereitgestellt und nicht durch die Sicherung übertragen.",
                 "REGISTRATION_NOT_BACKED_UP": "Auf diesem Gerät ist keine aktive Lizenzregistrierung gespeichert. In der Sicherung sind keine Lizenz- oder Gerätezugangsdaten enthalten.",
@@ -439,7 +440,7 @@
                 "ITEM_NOT_IMPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' konnte nicht wiederhergestellt werden."
             },
             "INSTRUCT": {
-                "SEARCHING": "Stecke einen USB-Stick an einen beliebigen USB-Port des eBlockers an. Der USB-Stick muss mit FAT32 formatiert sein (erfüllen alle handelsüblichen Sticks).",
+                "SEARCHING": "Stecke einen USB-Stick an einen beliebigen USB-Port des eBlockers an. Der USB-Stick muss mit FAT32 oder exFAT formatiert sein (FAT32 erfüllen alle handelsüblichen Sticks).",
                 "FOUND": "Ein USB-Stick wurde erkannt. Du kannst jetzt die Einstellungen darauf sichern.",
                 "WROTE": "Die Sicherungsdatei wurde auf dem USB-Stick gespeichert. Bitte entferne diesen jetzt.",
                 "REMOVED": "<p>Zum Übertragen der Einstellungen auf ein frisch installiertes eBlockerOS:<ol><li>Beschreibe eine neue SD-Karte mit eBlockerOS (z. B. am PC mit dem Raspberry Pi Imager).</li><li>Fahre den aktuellen eBlocker herunter.</li><li>Stecke die neu beschriebene SD-Karte und den USB-Stick in den Raspberry Pi.</li><li>Verbinde den Raspberry Pi mit dem Router und der Stromversorgung.</li><li>Öffne die eBlocker Einstellungen auf eblocker.box und gib das Passwort der Sicherungsdatei ein.</li></ol></p>",
@@ -4769,7 +4770,9 @@
             },
             "BACKUP": {
                 "OVERVIEW": {
-                    "P1": "Du kannst hier deine in den HTTPS-Einstellungen erstellten, persönlichen, vertrauenswürdigen Apps und Websites sichern und bei Bedarf wiederherstellen.",
+                    "P1": "Hier kannst du deine vollständige eBlocker-Konfiguration in einer verschlüsselten Datei (.eblcfg) sichern – einschließlich HTTPS-Zertifikaten und Schlüsseln, Benutzern, Geräten, Blockern, DNS- und Netzwerkeinstellungen – und später wiederherstellen.",
+                    "P2": "Du kannst die Sicherungsdatei herunterladen oder auf einem USB-Stick speichern. Eine Sicherung umfasst immer den vollständigen Umfang und benötigt ein neues Passwort für die Sicherungsdatei, das auch die enthaltenen Zertifikate und Schlüssel schützt; ein separates Zertifikatspasswort gibt es nicht. Bewahre das Passwort sicher auf, es kann nicht zurückgesetzt werden.",
+                    "P3": "Zur Wiederherstellung wählst du die Sicherungsdatei aus, entscheidest ob Schlüssel und Geheimnisse wiederhergestellt werden sollen, prüfst sie und startest danach einen Neustart. Aktuelle Sicherungen haben Format v7, v6-Dateien bleiben lesbar; alte v1–v5-Dateien sind nicht authentifiziert und müssen ausdrücklich bestätigt werden. Das Hilfethema „Backup und Wiederherstellung“ listet alle enthaltenen und ausgelassenen Daten auf.",
                     "TITLE": "Einstellungen Sichern"
                 }
             },

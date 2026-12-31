@@ -184,6 +184,28 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   `invalid_password`/`password_required`. Legacy v1–v5 archives require
   explicit `allowUnsigned=true` (UI warning + confirmation); legacy archives
   carrying auth metadata are rejected (`integrity_failed`).
+* **User-facing scope (Settings → System → Backup page help and inline help
+  center, DE/EN):** there is no per-area scope selection in the UI; every
+  current v7 export covers the full scope described above. The help documents
+  both paths (file download/import and USB write to a vfat/FAT32 or exFAT
+  stick, then USB boot restore on a fresh installation with
+  `eblocker-config.eblcfg` in the stick root), the
+  backup password as the only password protecting certificates and keys
+  (there is no separate certificate password; it is not the admin password,
+  is mandatory for v6/v7 even with `includeKeys=false`, and cannot be
+  recovered), and the restore steps (verify, import, reboot; restoring an
+  admin password hash logs out pre-restore sessions, and a passwordless backup
+  removes the current admin password; USB stick must be removed before
+  reboot). Explicitly
+  documented as **not** included: central domain rules, the local licence
+  entitlement (provisioned on the device), runtime data (events, logs,
+  diagnostics, statistics, recordings, DNS/filter caches, device online
+  state), and device IP addresses (devices are rediscovered). Scope per
+  supported version: v7 current; v6 readable with password; v1–v5 legacy
+  unsigned with explicit confirmation and version-dependent content (v1 apps,
+  v2 + devices, v3 + Tor, v4 + HTTPS keys, v5 full). Factory reset requires a
+  current complete v7 export verified with its password and an unchanged
+  configuration; cancel/file change revokes the verification.
 * `includeKeys=false` still requires the password and verifies the archive,
   but skips key providers (`NO_PASSWORD_*` warnings; CA/JKS/truststore files
   stay unchanged). Treat **every** backup as sensitive.

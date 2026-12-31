@@ -23,6 +23,7 @@ import { createI18n } from '../shared/i18n';
 import { settingsMessages } from '../shared/i18n/locales';
 import { BRANDING } from '../settings/branding';
 import { helpCategories, helpTopics } from '../settings/helpTopics';
+import { helpContent } from '../settings/helpContent';
 import enSettings from '../../src/locale/lang-settings-en.json';
 import deSettings from '../../src/locale/lang-settings-de.json';
 import { setLocation, setWindowWidth } from './helpers';
@@ -70,6 +71,51 @@ describe('Inline help center', () => {
             expect(helpCategories.some((category) => category.id === topic.categoryId)).toBe(true);
             (topic.related || []).forEach((relatedId) => expect(ids.has(relatedId)).toBe(true));
         });
+    });
+
+    it('documents backup scope, paths, passwords, USB and restore for v7, v6 and legacy in both languages', () => {
+        const backup = helpTopics.find((topic) => topic.id === 'backup')!;
+        expect(backup).toBeDefined();
+        const expected = {
+            en: {
+                headings: ['Creating a backup', 'What is included', 'What is not included', 'Backup password, certificates and keys', 'File and USB backup paths', 'Restoring settings', 'Supported backup versions', 'Factory reset'],
+                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'no separate certificate password', 'restore keys', 'central domain rules', 'local licence entitlement', 'device ip addresses', 'admin password', 'reboot', 'USB stick', 'AES-256-GCM', 'HMAC-SHA256']
+            },
+            de: {
+                headings: ['Backup erstellen', 'Was enthalten ist', 'Was nicht enthalten ist', 'Passwort der Sicherungsdatei, Zertifikate und Schlüssel', 'Sicherungswege: Datei und USB-Stick', 'Einstellungen wiederherstellen', 'Unterstützte Sicherungsversionen', 'Werkseinstellungen'],
+                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'separates zertifikatspasswort', 'schlüssel und geheimnisse', 'zentrale domain-regeln', 'lokale lizenzberechtigung', 'geräte-ip-adressen', 'admin-passwort', 'neustart', 'usb-stick', 'aes-256-gcm', 'hmac-sha256']
+            }
+        } as const;
+        for (const language of ['en', 'de'] as const) {
+            const sections = backup.sections[language];
+            expect(sections.map((section) => section.heading)).toEqual(expect.arrayContaining([...expected[language].headings]));
+            const text = [
+                backup.title[language],
+                backup.summary[language],
+                ...sections.flatMap((section) => [section.heading, ...(section.paragraphs || []), ...(section.bullets || [])])
+            ].join(' ').toLocaleLowerCase(language);
+            for (const needle of expected[language].text) {
+                expect(text).toContain(needle.toLocaleLowerCase(language));
+            }
+        }
+    });
+
+    it('replaces the legacy backup page help and lists all backup help paragraphs', () => {
+        for (const locale of [enSettings as any, deSettings as any]) {
+            const overview = locale.HELP_ICON.SYSTEM.BACKUP.OVERVIEW;
+            expect(overview.P1).toBeTruthy();
+            expect(overview.P2).toBeTruthy();
+            expect(overview.P3).toBeTruthy();
+            expect(overview.P1).not.toMatch(/vertrauenswürdigen Apps und Websites|personal, trustworthy apps and websites/i);
+            expect(overview.P1).toMatch(/vollständige eBlocker-Konfiguration|complete eBlocker configuration/);
+            expect(overview.P2).toMatch(/Zertifikatspasswort|certificate password/i);
+            expect(overview.P3).toMatch(/Format v7|format v7/i);
+        }
+        expect(helpContent['system/configBackup/help-backup.template.html'].keys).toEqual([
+            'HELP_ICON.SYSTEM.BACKUP.OVERVIEW.P1',
+            'HELP_ICON.SYSTEM.BACKUP.OVERVIEW.P2',
+            'HELP_ICON.SYSTEM.BACKUP.OVERVIEW.P3'
+        ]);
     });
 
     it('opens in English, navigates categories, searches, handles empty results and closes', async () => {
