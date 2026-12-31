@@ -20,6 +20,7 @@ const domainFilteredTableData = ref<Array<Record<string, any>>>([]);
 const appSearch = ref('');
 const domainSearch = ref('');
 const appEditMode = ref(false);
+const savingApps = ref(false);
 const domainEditMode = ref(false);
 const domainActionSelect = ref('');
 const loading = ref(false);
@@ -117,15 +118,23 @@ function toggleDomainEditMode(): void {
     applyFilters();
 }
 
-function markAsTrusted(): void {
-    appFilteredTableData.value.forEach((item) => {
-        if (item._checked) {
-            item.enabled = true;
-            ctx.trustedApps.toggleAppModule(item as TrustedAppModule).then(() => {
+async function markAsTrusted(): Promise<void> {
+    if (savingApps.value) return;
+    const selected = filteredApps.value.filter((item) => item._checked && !item.enabled);
+    savingApps.value = true;
+    try {
+        await Promise.all(selected.map(async (item) => {
+            try {
+                await ctx.trustedApps.toggleAppModule({ ...item, enabled: true } as TrustedAppModule);
+                item.enabled = true;
                 item._checked = false;
-            }).catch(() => undefined);
-        }
-    });
+            } catch (error) {
+                ctx.notifications.error('ADMINCONSOLE.TRUSTED_APPS.NOTIFICATION.ERROR_SAVE', error);
+            }
+        }));
+    } finally {
+        savingApps.value = false;
+    }
 }
 
 function getSelectedConnections(): Array<Record<string, any>> {
@@ -257,16 +266,16 @@ onMounted(loadAll);
                 <div class="settings-action-bar">
                     <div class="settings-action-bar-left">
                         <button v-if="appEditMode" type="button" class="eb-button eb-button-primary"
-                                :disabled="filteredApps.filter(a => a._checked && !a.enabled).length === 0" @click="markAsTrusted">
+                                :disabled="savingApps || !filteredApps.some(a => a._checked && !a.enabled)" @click="markAsTrusted">
                             {{ i18n.t('ADMINCONSOLE.SSL_FAILS.ACTION.MARK_TRUSTED') }}
                         </button>
-                        <span v-if="loading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                        <span v-if="loading || savingApps" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
                     </div>
                     <div class="settings-action-bar-search">
-                        <input v-model="appSearch" class="settings-input settings-input-search" type="search"
+                        <input v-model="appSearch" :disabled="savingApps" class="settings-input settings-input-search" type="search"
                                :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')" @input="applyFilters">
                     </div>
-                    <button type="button" class="eb-button eb-button-flat" @click="toggleAppEditMode">
+                    <button type="button" class="eb-button eb-button-flat" :disabled="savingApps" @click="toggleAppEditMode">
                         {{ i18n.t(appEditMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
                     </button>
                 </div>
@@ -285,7 +294,7 @@ onMounted(loadAll);
                         <tbody>
                             <tr v-for="entry in filteredApps" :key="entry.id">
                                 <td v-if="appEditMode" class="settings-col-check">
-                                    <input v-model="entry._checked" type="checkbox" :disabled="entry.enabled" :aria-label="entry.name">
+                                    <input v-model="entry._checked" type="checkbox" :disabled="entry.enabled || savingApps" :aria-label="entry.name">
                                 </td>
                                 <td class="hide-sm">
                                     <img src="/img/icons/ic_list_black.svg" alt="" aria-hidden="true" class="settings-table-icon"

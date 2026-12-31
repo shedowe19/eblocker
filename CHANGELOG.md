@@ -41,6 +41,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     additional backend/UI tests for IPv6/null resolver input, blocker refresh
     fingerprinting, reset token revocation and CA download, plus
     `docs/RUNBOOK.md` and `docs/LOCAL_LICENSE.md` updates.
+- **HTTPS exception apps – visible selection and confirmed saving (PR #104;
+  commits `c4df2360`, `054bbd6a`):** the bulk activation action on the HTTPS
+  exceptions page (`SslFailsPage`) now only includes visible, checked and
+  still inactive apps from the current filtered list, leaving hidden or
+  already-enabled entries untouched. Saving waits for the per-app PUT
+  confirmation before marking an app enabled, reports failures through
+  localized error notifications, keeps failed entries selected for retry, and
+  ignores repeated clicks while a save is in progress. Added Vitest regression
+  tests for the filtered-selection and failure/retry behavior.
 
 ## [4.6.14] - 2026-12-31
 
