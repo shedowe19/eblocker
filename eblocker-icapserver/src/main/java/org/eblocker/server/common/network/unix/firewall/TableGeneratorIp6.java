@@ -20,14 +20,19 @@ import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.Ip6Address;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.Ipv6Cidr;
 import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.util.Ip6Utils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -44,6 +49,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
     private static final String WIREGUARD_WAN_PREFIX = "2000::/3";
     private static final String WIREGUARD_ULA_PREFIX = "fc00::/7";
     private static final String WIREGUARD_LINK_LOCAL_PREFIX = "fe80::/10";
+    private static final String WIREGUARD_PROVIDER_INTERFACE = "wg1";
 
     private Set<String> prefixes = Set.of();
     private final String malwareIp6SetName;
@@ -55,6 +61,7 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
     private final Set<String> wireGuardPeerAddresses = new TreeSet<>();
     private final Set<String> wireGuardLanAccessAddresses = new TreeSet<>();
     private final Rule wireGuardInput = new Rule().input(WIREGUARD_INTERFACE);
+    private WireGuardProviderRuntimeState wireGuardProviderState;
 
     @Inject
     public TableGeneratorIp6(@Named("network.interface.name") String standardInterface,
@@ -105,6 +112,14 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
             postRouting.rule(new Rule(standardOutput)
                     .sourceIp(wireGuardUlaPrefix)
                     .masquerade());
+        }
+
+        // Outgoing WireGuard provider: NAT66 selected device traffic to the
+        // tunnel address and accept locally generated tunnel-bound traffic.
+        if (providerMarksActive()) {
+            Rule outputProviderInterface = new Rule().output(WIREGUARD_PROVIDER_INTERFACE);
+            postRouting.rule(new Rule(outputProviderInterface).masquerade());
+            output.rule(new Rule(outputProviderInterface).accept());
         }
 
         if (ownIpAddress == null) {
@@ -175,6 +190,19 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         // IP rules remain as fallback for mobile/VPN/legacy paths without a usable MAC.
         ipAddressFilter.getEnabledDevicesMacs().forEach(mac ->
                 localRedirects.rule(new Rule(standardInput).macSource(mac).http().redirectTo(selectTargetIp(), proxyPort)));
+
+        // Provider-selected devices must not use the local QUIC proxy (its
+        // upstream sockets are unmarked and bypass tunnel/guard/IPv6-block
+        // routing). Skip the HTTP/3 redirect for them (MAC + IP) and reject
+        // UDP/443 in FORWARD below so clients fall back to TCP/Squid.
+        if (providerQuicBlockActive()) {
+            for (String mac : providerQuicBlockedMacs(ipAddressFilter)) {
+                localRedirects.rule(new Rule(standardInput).macSource(mac).http3().returnFromChain());
+            }
+            for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
+                localRedirects.rule(autoInputForSource(ip).http3().returnFromChain());
+            }
+        }
         if (sslEnabled) {
             // MAC-intercepted SSL traffic goes to the dedicated Squid port that bumps without
             // requiring the (not yet learned) IPv6 temporary address in sslclients.
@@ -293,6 +321,21 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                 .rule(new Rule().dot().rejectWithTcpReset())
                 .rule(new Rule().doq().reject());
 
+        // Provider kill-switch guard and IPv6 fail-closed public block are
+        // inserted after the DoT/DoQ rejects so DNS bypass attempts stay
+        // rejected while selected devices never leak via WAN.
+        if (providerGuardActive()) {
+            addProviderGuardRules(filterTable, forward, ipAddressFilter, anonVpnClients);
+            addProviderGuardOutputRules(output);
+        }
+        if (providerIpv6BlockedActive()) {
+            addProviderIpv6BlockRules(ipAddressFilter, anonVpnClients, input, forward);
+            addProviderIpv6BlockOutputRules(output);
+        }
+        if (providerQuicBlockActive()) {
+            addProviderQuicBlockRules(forward, ipAddressFilter, anonVpnClients);
+        }
+
         // WireGuard is UDP only: allow UDP/51820 on the uplink while the
         // server is active and keep TCP/51820 closed.
         if (wireGuardServerEnabled) {
@@ -384,10 +427,28 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
 
         //create vpn-routing or decision chain
         Chain vpnRoutingChain = mangleTable.chain("vpn-router");
+        Chain output = mangleTable.chain("OUTPUT");
 
         final Rule jumpToVpnChain = new Rule().jumpToChain(vpnRoutingChain.getName());
-        mangleTable.chain("OUTPUT").rule(jumpToVpnChain);
+        output.rule(jumpToVpnChain);
         mangleTable.chain("PREROUTING").rule(jumpToVpnChain);
+
+        if (providerMarksActive()) {
+            Rule providerMark = new Rule().setMark(wireGuardProviderState.getRoute());
+            // Keep on-link LAN/global/ULA prefixes, eBlocker's own address,
+            // loopback, link-local and multicast local before marking both
+            // selected device traffic and tunnel-address-sourced DNS traffic.
+            addProviderLocalReturns(vpnRoutingChain, new Rule());
+            if (!wireGuardProviderState.getEffectiveIpv6Cidrs().isEmpty()) {
+                for (String ip : providerDeviceIps(ipAddressFilter, anonVpnClients)) {
+                    vpnRoutingChain.rule(new Rule(providerMark).sourceIp(ip));
+                }
+            }
+            addProviderLocalReturns(output, new Rule());
+            for (String tunnelAddress : providerTunnelIpv6Addresses()) {
+                output.rule(new Rule(providerMark).sourceIp(tunnelAddress));
+            }
+        }
 
         for (OpenVpnClientState client : anonVpnClients) {
             if (client.getState() == OpenVpnClientState.State.ACTIVE) {
@@ -406,6 +467,313 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
 
     public void setWireGuardServerEnabled(boolean wireGuardServerEnabled) {
         this.wireGuardServerEnabled = wireGuardServerEnabled;
+    }
+
+    public void setWireGuardProviderState(WireGuardProviderRuntimeState wireGuardProviderState) {
+        this.wireGuardProviderState = wireGuardProviderState;
+    }
+
+    private boolean providerMarksActive() {
+        return wireGuardProviderState != null
+                && wireGuardProviderState.isMarksActive()
+                && validProviderRoute(wireGuardProviderState.getRoute());
+    }
+
+    private boolean providerGuardActive() {
+        return wireGuardProviderState != null
+                && wireGuardProviderState.isGuardActive()
+                && validProviderRoute(wireGuardProviderState.getRoute());
+    }
+
+    private boolean providerQuicBlockActive() {
+        return providerMarksActive() || providerGuardActive() || providerIpv6BlockedActive();
+    }
+
+    private List<String> providerQuicBlockedIps(IpAddressFilter ipAddressFilter,
+                                                Set<OpenVpnClientState> anonVpnClients) {
+        Set<String> result = new LinkedHashSet<>(providerDeviceIps(ipAddressFilter, anonVpnClients));
+        result.addAll(providerGuardDeviceIps(ipAddressFilter, anonVpnClients));
+        return new ArrayList<>(result);
+    }
+
+    private List<String> providerQuicBlockedMacs(IpAddressFilter ipAddressFilter) {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        Set<String> ids = new LinkedHashSet<>(wireGuardProviderState.getDeviceIds());
+        ids.addAll(wireGuardProviderState.getGuardDeviceIds());
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return ipAddressFilter.getDevicesMacs(ids);
+    }
+
+    private List<String> providerGuardDnsServers() {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        List<String> source = wireGuardProviderState.getGuardDnsServerAddresses();
+        if (source.isEmpty()) {
+            source = wireGuardProviderState.getDnsServerAddresses();
+        }
+        List<String> result = new ArrayList<>();
+        for (String raw : source) {
+            if (raw == null) {
+                continue;
+            }
+            String value = raw.trim();
+            // IPv6 firewall rules must never contain IPv4 literals (invalid
+            // ip6tables config). IPv4 DNS servers are handled by the IPv4
+            // generator only.
+            if (value.isEmpty() || value.indexOf(':') < 0) {
+                continue;
+            }
+            try {
+                result.add(Ipv6Cidr.parse(value + "/128").getNetworkAddress());
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed runtime entries; the service validates them.
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Rejects provider-selected devices' external HTTP/3 while returning
+     * local/on-link/LAN/ULA/link-local destinations (mirroring IPv4 LAN QUIC
+     * acceptance) so LAN HTTP/3 stays reachable and external QUIC falls back
+     * to TCP/Squid (marked/tunneled).
+     */
+    private void addProviderQuicBlockRules(Chain forward, IpAddressFilter ipAddressFilter,
+                                           Set<OpenVpnClientState> anonVpnClients) {
+        List<String> localDestinations = new ArrayList<>();
+        localDestinations.add("::1");
+        if (ownIpAddress != null) {
+            localDestinations.add(ownIpAddress);
+        }
+        localDestinations.add("fe80::/10");
+        localDestinations.add("fc00::/7");
+        localDestinations.add("ff00::/8");
+        for (String prefix : prefixes) {
+            if (prefix != null && !prefix.trim().isEmpty()) {
+                localDestinations.add(prefix.trim());
+            }
+        }
+        for (String mac : providerQuicBlockedMacs(ipAddressFilter)) {
+            Rule template = new Rule(standardInput).macSource(mac).http3();
+            for (String destination : localDestinations) {
+                forward.rule(new Rule(template).destinationIp(destination).returnFromChain());
+            }
+            forward.rule(new Rule(template).reject());
+        }
+        for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
+            Rule template = new Rule(standardInput).sourceIp(ip).http3();
+            for (String destination : localDestinations) {
+                forward.rule(new Rule(template).destinationIp(destination).returnFromChain());
+            }
+            forward.rule(new Rule(template).reject());
+        }
+    }
+
+    private boolean providerIpv6BlockedActive() {
+        return wireGuardProviderState != null
+                && wireGuardProviderState.isIpv6Blocked()
+                && validProviderRoute(wireGuardProviderState.getRoute());
+    }
+
+    private static boolean validProviderRoute(Integer route) {
+        return route != null && route >= 1 && route <= 254;
+    }
+
+    private void addProviderGuardRules(Table table, Chain forward, IpAddressFilter ipAddressFilter,
+                                       Set<OpenVpnClientState> anonVpnClients) {
+        Chain guard = table.chain("provider-guard");
+        forward.rule(new Rule().jumpToChain(guard.getName()));
+        List<String> deviceIps = providerGuardDeviceIps(ipAddressFilter, anonVpnClients);
+        boolean fullTunnel = providerGuardFullTunnel();
+        List<String> cidrs = fullTunnel ? List.of() : providerGuardIpv6Cidrs();
+        for (String ip : deviceIps) {
+            addProviderLocalReturns(guard, new Rule().sourceIp(ip));
+            if (fullTunnel) {
+                guard.rule(new Rule().sourceIp(ip).drop());
+            } else {
+                for (String cidr : cidrs) {
+                    guard.rule(new Rule().sourceIp(ip).destinationIp(cidr).drop());
+                }
+            }
+        }
+    }
+
+    private void addProviderGuardOutputRules(Chain output) {
+        if (wireGuardProviderState == null || !validProviderRoute(wireGuardProviderState.getRoute())) {
+            return;
+        }
+        Rule marked = new Rule().matchMark(wireGuardProviderState.getRoute());
+        addProviderLocalReturns(output, marked);
+        // CoreDNS queries to profile DNS resolvers are routed by destination
+        // policy rules (unmarked); fail them closed while the guard is active.
+        for (String dnsServer : providerGuardDnsServers()) {
+            output.rule(new Rule().destinationIp(dnsServer).dns().drop());
+            output.rule(new Rule().destinationIp(dnsServer).dnsTcp().drop());
+        }
+        if (providerGuardFullTunnel()) {
+            output.rule(new Rule(marked).drop());
+        } else {
+            for (String cidr : providerGuardIpv6Cidrs()) {
+                output.rule(new Rule(marked).destinationIp(cidr).drop());
+            }
+        }
+    }
+
+    private void addProviderLocalReturns(Chain chain, Rule template) {
+        chain.rule(new Rule(template).destinationIp("::1").returnFromChain());
+        if (ownIpAddress != null) {
+            chain.rule(new Rule(template).destinationIp(ownIpAddress).returnFromChain());
+        }
+        chain.rule(new Rule(template).destinationIp("fe80::/10").returnFromChain());
+        chain.rule(new Rule(template).destinationIp("ff00::/8").returnFromChain());
+        for (String prefix : prefixes) {
+            if (prefix != null && !prefix.trim().isEmpty()) {
+                chain.rule(new Rule(template).destinationIp(prefix.trim()).returnFromChain());
+            }
+        }
+    }
+
+    private void addProviderIpv6BlockOutputRules(Chain output) {
+        if (wireGuardProviderState == null || !validProviderRoute(wireGuardProviderState.getRoute())) {
+            return;
+        }
+        Rule marked = new Rule().matchMark(wireGuardProviderState.getRoute());
+        addProviderLocalReturns(output, marked);
+        output.rule(new Rule(marked).drop());
+    }
+
+    private void addProviderIpv6BlockRules(IpAddressFilter ipAddressFilter,
+                                           Set<OpenVpnClientState> anonVpnClients,
+                                           Chain input, Chain forward) {
+        for (String ip : providerBlockedDeviceIps(ipAddressFilter, anonVpnClients)) {
+            if (isPublicIp(ip)) {
+                input.rule(new Rule().sourceIp(ip).drop());
+                forward.rule(new Rule().sourceIp(ip).drop());
+            }
+        }
+    }
+
+    private boolean providerGuardFullTunnel() {
+        if (wireGuardProviderState == null) {
+            return false;
+        }
+        Boolean override = wireGuardProviderState.getGuardFullTunnel();
+        if (override != null) {
+            return override;
+        }
+        return "FULL_TUNNEL".equals(wireGuardProviderState.getRoutingMode());
+    }
+
+    private List<String> providerGuardDeviceIps(IpAddressFilter ipAddressFilter,
+                                                Set<OpenVpnClientState> anonVpnClients) {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        List<String> guardIds = wireGuardProviderState.getGuardDeviceIds();
+        if (guardIds.isEmpty()) {
+            return providerDeviceIps(ipAddressFilter, anonVpnClients);
+        }
+        return providerDeviceIpsForIds(ipAddressFilter, anonVpnClients, guardIds);
+    }
+
+    private List<String> providerDeviceIps(IpAddressFilter ipAddressFilter,
+                                           Set<OpenVpnClientState> anonVpnClients) {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        return providerDeviceIpsForIds(ipAddressFilter, anonVpnClients,
+                wireGuardProviderState.getDeviceIds());
+    }
+
+    private List<String> providerBlockedDeviceIps(IpAddressFilter ipAddressFilter,
+                                                  Set<OpenVpnClientState> anonVpnClients) {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        List<String> blockedIds = wireGuardProviderState.getIpv6BlockedDeviceIds();
+        if (blockedIds.isEmpty()) {
+            blockedIds = wireGuardProviderState.getDeviceIds();
+        }
+        return providerDeviceIpsForIds(ipAddressFilter, anonVpnClients, blockedIds);
+    }
+
+    private List<String> providerDeviceIpsForIds(IpAddressFilter ipAddressFilter,
+                                                 Set<OpenVpnClientState> anonVpnClients,
+                                                 List<String> runtimeDeviceIds) {
+        if (runtimeDeviceIds == null || runtimeDeviceIds.isEmpty()) {
+            return List.of();
+        }
+        Set<String> deviceIds = new LinkedHashSet<>(runtimeDeviceIds);
+        List<String> ips = ipAddressFilter.getDevicesIps(deviceIds);
+        if (ips == null || ips.isEmpty()) {
+            return List.of();
+        }
+        Set<String> excluded = new HashSet<>();
+        List<String> torIps = ipAddressFilter.getTorDevicesIps();
+        if (torIps != null) {
+            excluded.addAll(torIps);
+        }
+        if (anonVpnClients != null) {
+            for (OpenVpnClientState client : anonVpnClients) {
+                if (client == null || client.getDevices() == null || client.getDevices().isEmpty()) {
+                    continue;
+                }
+                List<String> vpnIps = ipAddressFilter.getDevicesIps(client.getDevices());
+                if (vpnIps != null) {
+                    excluded.addAll(vpnIps);
+                }
+            }
+        }
+        Set<String> result = new TreeSet<>();
+        for (String ip : ips) {
+            if (ip != null && !excluded.contains(ip)) {
+                result.add(ip);
+            }
+        }
+        return new ArrayList<>(result);
+    }
+
+    private List<String> providerGuardIpv6Cidrs() {
+        List<String> result = new ArrayList<>();
+        List<String> source = wireGuardProviderState.getGuardEffectiveIpv6Cidrs();
+        if (source.isEmpty()) {
+            source = wireGuardProviderState.getEffectiveIpv6Cidrs();
+        }
+        for (String raw : source) {
+            if (raw == null) {
+                continue;
+            }
+            try {
+                result.add(Ipv6Cidr.parse(raw.trim()).toString());
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed runtime entries; the service validates them.
+            }
+        }
+        return result;
+    }
+
+    private List<String> providerTunnelIpv6Addresses() {
+        List<String> result = new ArrayList<>();
+        for (String raw : wireGuardProviderState.getTunnelIpv6Addresses()) {
+            if (raw == null) {
+                continue;
+            }
+            String value = raw.trim();
+            if (!value.contains("/")) {
+                value = value + "/128";
+            }
+            try {
+                result.add(Ipv6Cidr.parse(value).getNetworkAddress());
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed runtime entries; the service validates them.
+            }
+        }
+        return result;
     }
 
     public void setWireGuardUlaPrefix(String ulaPrefix) {

@@ -157,6 +157,7 @@ class WireGuardServerProviderRaceTest {
             profile.setPublicKey(PUBLIC_KEY);
             profile.setAddresses(List.of("10.99.0.2/32"));
             profile.setDnsMode(WireGuardProviderDnsMode.DEFAULT);
+            profile.setAcceptDnsLeak(true);
             profile.setRoutingMode(WireGuardProviderRoutingMode.FULL_TUNNEL);
             profile.setKillSwitch(true);
             WireGuardProviderPeer peer = new WireGuardProviderPeer();
@@ -313,6 +314,65 @@ class WireGuardServerProviderRaceTest {
             assertFalse(fixture.serverService.isEnabled());
             verify(fixture.serverControl, never()).start(anyBoolean());
         }
+    }
+
+    @Test
+    void serverBlockedWhileProfileSwitchIsInProgressAndLosesToSwitchedProfile() throws Exception {
+        Fixture fixture = new Fixture();
+        when(fixture.routingController.createWireGuardProviderRoute()).thenReturn(7, 8);
+        WireGuardProviderProfile second = new WireGuardProviderProfile();
+        second.setId(2);
+        second.setName("Second");
+        second.setPrivateKey(PRIVATE_KEY);
+        second.setPublicKey(PUBLIC_KEY);
+        second.setAddresses(List.of("10.98.0.2/32"));
+        second.setDnsMode(WireGuardProviderDnsMode.DEFAULT);
+        second.setAcceptDnsLeak(true);
+        second.setRoutingMode(WireGuardProviderRoutingMode.FULL_TUNNEL);
+        second.setKillSwitch(true);
+        WireGuardProviderPeer secondPeer = new WireGuardProviderPeer();
+        secondPeer.setPublicKey(PEER_KEY);
+        secondPeer.setEndpoint("vpn2.example.com");
+        secondPeer.setPort(51820);
+        secondPeer.setPersistentKeepalive(25);
+        second.setPeers(new ArrayList<>(List.of(secondPeer)));
+        fixture.profiles.put(2, second);
+        fixture.providerService.enableProfile(1);
+        assertEquals("CONNECTED", fixture.providerService.getStatus().getState());
+
+        fixture.parkProviderHelper.set(true);
+        fixture.providerHelperParkedOnce.set(false);
+        Outcome providerOutcome = new Outcome();
+        Thread providerThread = startThread("provider-switch", providerOutcome,
+                () -> fixture.providerService.enableProfile(2));
+        assertTrue(fixture.providerHelperEntered.await(5, TimeUnit.SECONDS),
+                "provider switch did not enter parked helper status");
+
+        Outcome serverOutcome = new Outcome();
+        Thread serverThread = startThread("server-mode-switch", serverOutcome,
+                () -> fixture.serverService.applyMode(WireGuardExperimentMode.LITE, true));
+        assertTrue(fixture.serverBeforeProviderCheck.await(5, TimeUnit.SECONDS),
+                "server did not reach its provider check during switch");
+        fixture.providerHelperRelease.countDown();
+        providerThread.join(5000);
+        serverThread.join(5000);
+        assertFalse(providerThread.isAlive());
+        assertFalse(serverThread.isAlive());
+        assertNull(providerOutcome.failure.get());
+        WireGuardProviderRuntimeState runtime = fixture.runtimeState();
+        assertEquals("CONNECTED", runtime.getState());
+        assertEquals(2, runtime.getActiveProfileId());
+        assertEquals(8, runtime.getRoute());
+        assertTrue(fixture.profiles.get(2).isEnabled());
+        assertFalse(fixture.profiles.get(1).isEnabled());
+
+        assertInstanceOf(WireGuardModeConflictException.class, serverOutcome.failure.get());
+        WireGuardModeConflictException conflict = (WireGuardModeConflictException) serverOutcome.failure.get();
+        assertEquals("wireguard_provider_active", conflict.getCode());
+        assertEquals(WireGuardExperimentMode.AUS, fixture.serverService.getMode());
+        assertFalse(fixture.serverService.isEnabled());
+        verify(fixture.serverControl, never()).start(anyBoolean());
+        verify(fixture.providerControl, never()).down();
     }
 
     @Test

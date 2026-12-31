@@ -30,6 +30,7 @@ public class WireGuardProviderStatusView {
     private long txBytes;
     private boolean guardActive;
     private boolean killSwitchActive;
+    private boolean killSwitchConfigured;
     private boolean ipv6Blocked;
     private List<String> assignedDeviceIds = new ArrayList<>();
     private String dnsMode;
@@ -161,12 +162,29 @@ public class WireGuardProviderStatusView {
         this.guardActive = guardActive;
     }
 
+    /**
+     * True while the kill-switch guard is currently enforced (alias of
+     * guardActive; false in CONNECTED). See killSwitchConfigured for the
+     * profile setting.
+     */
     public boolean isKillSwitchActive() {
         return killSwitchActive;
     }
 
     public void setKillSwitchActive(boolean killSwitchActive) {
         this.killSwitchActive = killSwitchActive;
+    }
+
+    /**
+     * Configured killSwitch flag of the active profile (true by default),
+     * regardless of whether the guard is currently enforced.
+     */
+    public boolean isKillSwitchConfigured() {
+        return killSwitchConfigured;
+    }
+
+    public void setKillSwitchConfigured(boolean killSwitchConfigured) {
+        this.killSwitchConfigured = killSwitchConfigured;
     }
 
     public boolean isIpv6Blocked() {

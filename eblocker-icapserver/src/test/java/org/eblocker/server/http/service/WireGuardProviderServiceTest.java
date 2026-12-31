@@ -12,8 +12,11 @@ import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeStatus;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderState;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderTelemetry;
+import org.eblocker.server.common.TestClock;
 import org.eblocker.server.common.network.NetworkStateMachine;
 import org.eblocker.server.common.network.WireGuardProviderSystemProbe;
+import org.eblocker.server.common.network.unix.EblockerDnsServer;
+import org.eblocker.server.common.service.FeatureToggleRouter;
 import org.eblocker.server.common.openvpn.RoutingController;
 import org.eblocker.server.common.squid.SquidConfigController;
 import org.eblocker.server.http.model.WireGuardProviderClientConfigView;
@@ -33,7 +36,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,7 +87,70 @@ class WireGuardProviderServiceTest {
     private DeviceService deviceService;
     private AnonymousService anonymousService;
     private WireGuardProviderSystemProbe systemProbe;
+    private EblockerDnsServer eblockerDnsServer;
+    private FeatureToggleRouter featureToggleRouter;
+    private TestClock clock;
+    private FakeScheduler scheduler;
     private WireGuardProviderService service;
+
+    private static final class FakeScheduler implements WireGuardProviderScheduler {
+        private final Deque<ScheduledTask> tasks = new ArrayDeque<>();
+
+        private static final class ScheduledTask {
+            final Runnable runnable;
+            final long delayMillis;
+            boolean cancelled;
+
+            ScheduledTask(Runnable runnable, long delayMillis) {
+                this.runnable = runnable;
+                this.delayMillis = delayMillis;
+            }
+        }
+
+        @Override
+        public Cancellable schedule(Runnable task, long delayMillis) {
+            ScheduledTask scheduled = new ScheduledTask(task, delayMillis);
+            tasks.addLast(scheduled);
+            return () -> scheduled.cancelled = true;
+        }
+
+        ScheduledTask next() {
+            while (!tasks.isEmpty()) {
+                ScheduledTask task = tasks.pollFirst();
+                if (!task.cancelled) {
+                    return task;
+                }
+            }
+            return null;
+        }
+
+        boolean runNext() {
+            ScheduledTask task = next();
+            if (task == null) {
+                return false;
+            }
+            task.runnable.run();
+            return true;
+        }
+
+        long nextDelay() {
+            ScheduledTask task = peek();
+            return task == null ? -1L : task.delayMillis;
+        }
+
+        private ScheduledTask peek() {
+            for (ScheduledTask task : tasks) {
+                if (!task.cancelled) {
+                    return task;
+                }
+            }
+            return null;
+        }
+
+        void clear() {
+            tasks.clear();
+        }
+    }
 
     private final Map<Class<?>, Object> singletons = new HashMap<>();
     private final Map<Class<?>, Map<Integer, Object>> stores = new HashMap<>();
@@ -178,10 +248,18 @@ class WireGuardProviderServiceTest {
         when(systemProbe.isWanRoutable(anyString())).thenReturn(true);
         when(systemProbe.isKernelModuleAvailable()).thenReturn(true);
         when(systemProbe.areToolsAvailable()).thenReturn(true);
+        eblockerDnsServer = Mockito.mock(EblockerDnsServer.class);
+        when(eblockerDnsServer.isEnabled()).thenReturn(true);
+        when(eblockerDnsServer.addWireGuardProviderResolver(anyInt(), any(), any(), any())).thenReturn(true);
+        featureToggleRouter = Mockito.mock(FeatureToggleRouter.class);
+        when(featureToggleRouter.isIp6Enabled()).thenReturn(false);
+        clock = new TestClock(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC);
+        scheduler = new FakeScheduler();
 
         service = new WireGuardProviderService(dataSource, developerModeService, serverService,
                 controlService, validator, confParser, routingController, squidConfigController,
-                networkStateMachine, deviceService, anonymousService, systemProbe, 60L, 10L);
+                networkStateMachine, deviceService, anonymousService, systemProbe,
+                eblockerDnsServer, featureToggleRouter, clock, scheduler, 60L, 10L, 180L, 5000L);
 
         Device device = new Device();
         device.setId("dev1");
@@ -213,6 +291,7 @@ class WireGuardProviderServiceTest {
         profile.setPublicKey(PUBLIC_KEY);
         profile.setAddresses(List.of("10.99.0.2/32"));
         profile.setDnsMode(WireGuardProviderDnsMode.DEFAULT);
+        profile.setAcceptDnsLeak(true);
         profile.setRoutingMode(WireGuardProviderRoutingMode.FULL_TUNNEL);
         profile.setKillSwitch(true);
         profile.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev1")));
@@ -256,11 +335,17 @@ class WireGuardProviderServiceTest {
         assertEquals(5678L, status.getTxBytes());
         assertNotNull(status.getLatestHandshakeEpochSeconds());
         assertEquals("AUS", status.getServerMode());
-        assertEquals("3a", status.getCapabilities().getPhase());
+        assertEquals("3b", status.getCapabilities().getPhase());
         assertTrue(status.getCapabilities().isIpv4Tunnel());
-        assertFalse(status.getCapabilities().isIpv6Tunnel());
-        assertFalse(status.getCapabilities().isDnsResolver());
-        assertFalse(status.getCapabilities().isProfileSwitching());
+        assertTrue(status.getCapabilities().isIpv6Tunnel());
+        assertTrue(status.getCapabilities().isDnsResolver());
+        assertTrue(status.getCapabilities().isDnsLeakValidation());
+        assertTrue(status.getCapabilities().isKillSwitchPolicy());
+        assertTrue(status.getCapabilities().isDegradedRetry());
+        assertTrue(status.getCapabilities().isProfileSwitching());
+        assertTrue(status.getCapabilities().getDeferred().isEmpty());
+        assertTrue(status.isKillSwitchConfigured());
+        assertFalse(status.isKillSwitchActive());
         assertFalse(status.isDnsResolverAttached());
         assertFalse(status.isIpv6Blocked());
         assertTrue(profile.isEnabled());
@@ -292,7 +377,34 @@ class WireGuardProviderServiceTest {
     }
 
     @Test
-    void enableRejectsIpv6ProfileInPhase3a() {
+    void enableDualStackProfileAppliesIpv6RoutesFirewallAndStatus() {
+        when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        when(systemProbe.isIpv6ForwardingEnabled()).thenReturn(true);
+        when(systemProbe.isIp6TablesNatAvailable()).thenReturn(true);
+        WireGuardProviderProfile profile = profile(1);
+        profile.setAddresses(List.of("10.99.0.2/32", "fd00::2/128"));
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        WireGuardProviderStatusView status = service.enableProfile(1);
+        assertEquals("CONNECTED", status.getState());
+        assertFalse(status.isIpv6Blocked());
+        assertEquals(List.of("10.99.0.2/32", "fd00::2/128"), status.getAddresses());
+        verify(controlService).up(eq(profile), eq(7), eq(1280));
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"),
+                eq(List.of("0.0.0.0/0", "::/0")));
+        verify(eblockerDnsServer).addWireGuardProviderResolver(eq(1), eq(List.of("10.99.0.53")),
+                eq("10.99.0.2"), eq("fd00::2"));
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(devices.get(0)), eq(1));
+        assertTrue(status.isDnsResolverAttached());
+        assertTrue(runtimeState().isDnsResolverAttached());
+        assertEquals(List.of("fd00::2"), runtimeState().getTunnelIpv6Addresses());
+        assertEquals(List.of("0.0.0.0/0", "::/0"), WireGuardProviderValidator.effectiveAllowedIps(profile));
+    }
+
+    @Test
+    void enableIpv6ProfileRejectedWhenIpv6PrerequisitesMissing() {
         WireGuardProviderProfile profile = profile(1);
         profile.setAddresses(List.of("10.99.0.2/32", "fd00::2/128"));
         storeProfile(profile);
@@ -300,22 +412,22 @@ class WireGuardProviderServiceTest {
                 () -> service.enableProfile(1));
         assertEquals(409, exception.getHttpStatus());
         assertEquals("profile_invalid", exception.getResponse().getError());
-        assertEquals("ipv6_runtime_deferred", exception.getResponse().getReason());
+        assertTrue(exception.getResponse().getReason().startsWith("ipv6_feature:")
+                || exception.getResponse().getReason().contains("ipv6_"), exception.getResponse().getReason());
         verify(controlService, never()).up(any(), anyInt(), anyInt());
     }
 
     @Test
-    void enableRejectsSecondProfileWhileAnotherActive() {
-        storeProfile(profile(1));
-        WireGuardProviderProfile second = profile(2);
-        second.setName("Second");
-        storeProfile(second);
-        service.enableProfile(1);
-        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
-                () -> service.enableProfile(2));
-        assertEquals(409, exception.getHttpStatus());
-        assertEquals("profile_active", exception.getResponse().getError());
-        assertEquals("profile_switching_deferred", exception.getResponse().getReason());
+    void enableIpv4OnlyFullTunnelOnIpv6NetworkBlocksIpv6AndReportsFlag() {
+        when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        WireGuardProviderProfile profile = profile(1);
+        storeProfile(profile);
+        WireGuardProviderStatusView status = service.enableProfile(1);
+        assertEquals("CONNECTED", status.getState());
+        assertTrue(status.isIpv6Blocked());
+        assertTrue(runtimeState().isIpv6Blocked());
+        assertEquals(List.of("dev1"), runtimeState().getIpv6BlockedDeviceIds());
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"), eq(List.of("0.0.0.0/0")));
     }
 
     @Test
@@ -464,7 +576,7 @@ class WireGuardProviderServiceTest {
         assertEquals(7, runtime.getRoute());
         assertTrue(runtime.isGuardActive());
         assertTrue(runtime.isKillSwitch());
-        assertFalse(runtime.isMarksActive());
+        assertTrue(runtime.isMarksActive());
         assertEquals(List.of("dev1"), runtime.getDeviceIds());
         assertEquals(List.of("0.0.0.0/0"), runtime.getEffectiveIpv4Cidrs());
         assertEquals("FULL_TUNNEL", runtime.getRoutingMode());
@@ -585,7 +697,7 @@ class WireGuardProviderServiceTest {
         WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
                 () -> service.enableProfile(1));
         assertEquals("profile_invalid", exception.getResponse().getError());
-        assertEquals("ipv6_runtime_deferred", exception.getResponse().getReason());
+        assertEquals("ipv6_address_required", exception.getResponse().getReason());
         verify(controlService, never()).up(any(), anyInt(), anyInt());
         assertFalse(storedProfile(1).isEnabled());
     }
@@ -931,7 +1043,7 @@ class WireGuardProviderServiceTest {
     }
 
     @Test
-    void preflightReportsChecksAndTruthfulDeferredWarnings() {
+    void preflightReportsChecksAndWarnings() {
         storeProfile(profile(1));
         when(dataSource.getOpenVpnServerState()).thenReturn(true);
         WireGuardProviderPreflightReport report = service.getPreflight(1);
@@ -951,8 +1063,13 @@ class WireGuardProviderServiceTest {
         assertEquals("PASS", statuses.get("wireguard_helper"));
         assertEquals("PASS", statuses.get("fwmark_available"));
         assertEquals("PASS", statuses.get("ipv4_runtime"));
-        assertEquals("WARN", statuses.get("dns_runtime"));
-        assertEquals("WARN", statuses.get("ipv6_readiness"));
+        assertEquals("PASS", statuses.get("dns_runtime"));
+        assertEquals("PASS", statuses.get("dns_leak_risk"));
+        assertEquals("PASS", statuses.get("ipv6_feature"));
+        assertEquals("PASS", statuses.get("ipv6_forwarding"));
+        assertEquals("PASS", statuses.get("ipv6_nat66"));
+        assertEquals("PASS", statuses.get("ipv6_dns"));
+        assertEquals("PASS", statuses.get("ipv6_readiness"));
         assertEquals("WARN", statuses.get("openvpn_mobile"));
 
         when(serverService.getMode()).thenReturn(WireGuardExperimentMode.FULL);
@@ -990,6 +1107,813 @@ class WireGuardProviderServiceTest {
         assertThrows(ForbiddenException.class, () -> service.reset());
         assertThrows(ForbiddenException.class, () -> service.getPreflight(null));
         assertThrows(ForbiddenException.class, () -> service.getProfileView(1));
+    }
+
+    @Test
+    void preflightDnsLeakHardFailsFullTunnelDefaultWithKillSwitchUnlessAccepted() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        WireGuardProviderPreflightReport report = service.getPreflight(1);
+        assertTrue(report.isBlocked());
+        WireGuardPreflightCheck leak = report.getChecks().stream()
+                .filter(c -> "dns_leak_risk".equals(c.getId())).findFirst().orElseThrow();
+        assertEquals("FAIL", leak.getStatus());
+        assertEquals("dns_leak_requires_profile_or_accept", leak.getValue());
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(1));
+        assertEquals("profile_invalid", exception.getResponse().getError());
+        assertTrue(exception.getResponse().getReason().startsWith("dns_leak_risk:"),
+                exception.getResponse().getReason());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+
+        // Explicit acceptDnsLeak=true satisfies the preflight (no hard fail).
+        profile.setAcceptDnsLeak(true);
+        storeProfile(profile);
+        assertFalse(service.getPreflight(1).isBlocked());
+        assertEquals("PASS", service.getPreflight(1).getChecks().stream()
+                .filter(c -> "dns_leak_risk".equals(c.getId())).findFirst().orElseThrow().getStatus());
+
+        // Without kill switch, FULL_TUNNEL + DEFAULT is a warning, not a hard fail.
+        profile.setAcceptDnsLeak(false);
+        profile.setKillSwitch(false);
+        storeProfile(profile);
+        WireGuardProviderPreflightReport warning = service.getPreflight(1);
+        assertFalse(warning.isBlocked());
+        WireGuardPreflightCheck warnCheck = warning.getChecks().stream()
+                .filter(c -> "dns_leak_risk".equals(c.getId())).findFirst().orElseThrow();
+        assertEquals("WARN", warnCheck.getStatus());
+        assertEquals("dns_leak_warning", warnCheck.getValue());
+    }
+
+    @Test
+    void preflightCustomDnsServerOutsideTunnelCidrsWarnsNotRouted() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setRoutingMode(WireGuardProviderRoutingMode.CUSTOM);
+        profile.setCustomAllowedIps(List.of("10.0.0.0/8"));
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("8.8.8.8"));
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        WireGuardProviderPreflightReport report = service.getPreflight(1);
+        assertFalse(report.isBlocked());
+        WireGuardPreflightCheck leak = report.getChecks().stream()
+                .filter(c -> "dns_leak_risk".equals(c.getId())).findFirst().orElseThrow();
+        assertEquals("WARN", leak.getStatus());
+        assertEquals("dns_server_not_routed", leak.getValue());
+
+        profile.setDnsServers(List.of("10.1.2.53"));
+        storeProfile(profile);
+        WireGuardPreflightCheck routed = service.getPreflight(1).getChecks().stream()
+                .filter(c -> "dns_leak_risk".equals(c.getId())).findFirst().orElseThrow();
+        assertEquals("PASS", routed.getStatus());
+        assertEquals("dns_servers_routed", routed.getValue());
+    }
+
+    @Test
+    void dnsProfileAttachesResolverOnEnableAndRestoresDefaultOnDisable() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        WireGuardProviderStatusView status = service.enableProfile(1);
+        assertTrue(status.isDnsResolverAttached());
+        verify(eblockerDnsServer).addWireGuardProviderResolver(eq(1), eq(List.of("10.99.0.53")),
+                eq("10.99.0.2"), eq(null));
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(devices.get(0)), eq(1));
+        assertTrue(runtimeState().isDnsResolverAttached());
+
+        WireGuardProviderStatusView disabled = service.disableProfile(1);
+        assertFalse(disabled.isDnsResolverAttached());
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+        assertFalse(runtimeState().isDnsResolverAttached());
+    }
+
+    @Test
+    void dnsProfileRejectedWhenEblockerDnsDisabled() {
+        when(eblockerDnsServer.isEnabled()).thenReturn(false);
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        WireGuardProviderPreflightReport report = service.getPreflight(1);
+        assertTrue(report.isBlocked());
+        WireGuardPreflightCheck dns = report.getChecks().stream()
+                .filter(c -> "dns_runtime".equals(c.getId())).findFirst().orElseThrow();
+        assertEquals("FAIL", dns.getStatus());
+        assertEquals("dns_disabled", dns.getValue());
+    }
+
+    @Test
+    void degradedHandshakeStaleKeepsKillSwitchGuardResolverAndRetriesWithBackoffThenRecovers() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setKillSwitch(true);
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        service.enableProfile(1);
+        assertEquals("CONNECTED", runtimeState().getState());
+        assertEquals(5000L, scheduler.nextDelay());
+        Mockito.clearInvocations(controlService);
+
+        // Advance beyond the 180 s handshake threshold without a new handshake.
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 181L));
+        assertTrue(scheduler.runNext());
+        WireGuardProviderStatusView degraded = service.getStatus();
+        assertEquals("DEGRADED", degraded.getState());
+        assertEquals("handshake_stale", degraded.getLastError());
+        assertTrue(degraded.isGuardActive());
+        assertTrue(degraded.isKillSwitchActive());
+        assertTrue(degraded.isKillSwitchConfigured());
+        assertTrue(degraded.isEnabled());
+        assertTrue(degraded.isDnsResolverAttached());
+        assertEquals(0, degraded.getRetryAttempt());
+        assertEquals(5, degraded.getRetryInSeconds());
+        assertTrue(runtimeState().isMarksActive());
+        verify(eblockerDnsServer, never()).useDefaultResolver(any());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+
+        // Retry backoff: 5s, 10s, 20s, 40s, 60s, 60s.
+        long[] expectedDelays = {10000L, 20000L, 40000L, 60000L, 60000L};
+        for (int i = 0; i < expectedDelays.length; i++) {
+            assertTrue(scheduler.runNext());
+            assertEquals(expectedDelays[i], scheduler.nextDelay());
+            assertEquals(i + 1, runtimeState().getRetryAttempt());
+            assertEquals("DEGRADED", runtimeState().getState());
+        }
+
+        // Fresh handshake restores CONNECTED, removes guard and re-adds DNS/routes.
+        helperStatus.set(helperStatus(1_700_000_000L + 181L, 1234L, 5678L));
+        Mockito.clearInvocations(routingController, eblockerDnsServer);
+        assertTrue(scheduler.runNext());
+        assertEquals("CONNECTED", runtimeState().getState());
+        WireGuardProviderStatusView recovered = service.getStatus();
+        assertFalse(recovered.isGuardActive());
+        assertTrue(runtimeState().isMarksActive());
+        assertTrue(recovered.isDnsResolverAttached());
+        assertNull(recovered.getLastError());
+        assertEquals(0, recovered.getRetryAttempt());
+        assertNull(recovered.getRetryInSeconds());
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"),
+                eq(List.of("0.0.0.0/0")));
+        verify(eblockerDnsServer).addWireGuardProviderResolver(eq(1), eq(List.of("10.99.0.53")),
+                eq("10.99.0.2"), eq(null));
+    }
+
+    @Test
+    void degradedInterfaceMissingWithKillSwitchTrueFailsClosedAndExplicitDisableCleansAll() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setKillSwitch(true);
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        service.enableProfile(1);
+        WireGuardProviderRuntimeStatus down = helperStatus(1_700_000_000L, 1L, 1L);
+        down.setWg("down");
+        helperStatus.set(down);
+        assertTrue(scheduler.runNext());
+        assertEquals("DEGRADED", runtimeState().getState());
+        assertEquals("interface_missing", runtimeState().getLastError());
+        assertTrue(runtimeState().isGuardActive());
+        assertTrue(runtimeState().isMarksActive());
+        assertTrue(runtimeState().isDnsResolverAttached());
+
+        WireGuardProviderStatusView disabled = service.disableProfile(1);
+        assertEquals("DISABLED", disabled.getState());
+        assertFalse(disabled.isEnabled());
+        assertFalse(disabled.isGuardActive());
+        assertFalse(disabled.isDnsResolverAttached());
+        assertFalse(storedProfile(1).isEnabled());
+        verify(controlService).down();
+        verify(routingController).deleteWireGuardProviderRoute(7);
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(1);
+        assertNull(runtimeState().getRoute());
+    }
+
+    @Test
+    void degradedKillSwitchFalseFallsBackToWanRestoresDefaultAndRecovers() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setKillSwitch(false);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        service.enableProfile(1);
+        assertTrue(runtimeState().isDnsResolverAttached());
+        Mockito.clearInvocations(routingController, squidConfigController, eblockerDnsServer);
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 200L));
+        assertTrue(scheduler.runNext());
+        WireGuardProviderStatusView degraded = service.getStatus();
+        assertEquals("DEGRADED", degraded.getState());
+        assertEquals("handshake_stale", degraded.getLastError());
+        assertFalse(degraded.isGuardActive());
+        assertFalse(degraded.isKillSwitchActive());
+        assertFalse(degraded.isDnsResolverAttached());
+        assertFalse(runtimeState().isMarksActive());
+        assertFalse(runtimeState().isGuardActive());
+        verify(routingController).clearWireGuardProviderRoutes(7);
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(1);
+        verify(squidConfigController).updateSquidConfig();
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+
+        helperStatus.set(helperStatus(1_700_000_000L + 200L, 11L, 22L));
+        Mockito.clearInvocations(routingController, squidConfigController, eblockerDnsServer);
+        assertTrue(scheduler.runNext());
+        assertEquals("CONNECTED", runtimeState().getState());
+        assertTrue(runtimeState().isMarksActive());
+        assertFalse(runtimeState().isGuardActive());
+        assertTrue(runtimeState().isDnsResolverAttached());
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"),
+                eq(List.of("0.0.0.0/0")));
+        verify(squidConfigController).updateWireGuardProviderDevicesAcl(eq(1), any());
+        verify(eblockerDnsServer).addWireGuardProviderResolver(eq(1), eq(List.of("10.99.0.53")),
+                eq("10.99.0.2"), eq(null));
+    }
+
+    @Test
+    void keepaliveZeroTreatsStaleHandshakeAsInformational() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.getPeers().get(0).setPersistentKeepalive(0);
+        storeProfile(profile);
+        service.enableProfile(1);
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 500L));
+        assertTrue(scheduler.runNext());
+        assertEquals("CONNECTED", runtimeState().getState());
+    }
+
+    @Test
+    void switchingProfileInstallsTargetGuardsDuringSwitchAndCleansSource() {
+        WireGuardProviderProfile first = profile(1);
+        first.setAddresses(List.of("10.99.0.2/32", "fd00::2/128"));
+        first.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        first.setDnsServers(List.of("10.99.0.53"));
+        first.setAcceptDnsLeak(false);
+        storeProfile(first);
+        Device secondDevice = new Device();
+        secondDevice.setId("dev2");
+        secondDevice.setName("Phone");
+        devices.add(secondDevice);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setAddresses(List.of("10.98.0.2/32", "fd00::3/128"));
+        second.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        second.setDnsServers(List.of("10.98.0.53"));
+        second.setAcceptDnsLeak(false);
+        second.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev2")));
+        storeProfile(second);
+        when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        when(systemProbe.isIpv6ForwardingEnabled()).thenReturn(true);
+        when(systemProbe.isIp6TablesNatAvailable()).thenReturn(true);
+        service.enableProfile(1);
+        assertEquals(7, runtimeState().getRoute());
+        scheduler.clear();
+
+        List<String> observedStates = new ArrayList<>();
+        List<Boolean> observedGuards = new ArrayList<>();
+        List<List<String>> observedGuardsDevices = new ArrayList<>();
+        Mockito.doAnswer(inv -> {
+            observedStates.add(runtimeState().getState());
+            observedGuards.add(runtimeState().isGuardActive());
+            observedGuardsDevices.add(runtimeState().getGuardDeviceIds());
+            return null;
+        }).when(networkStateMachine).updateFirewall();
+        Mockito.clearInvocations(routingController, squidConfigController, eblockerDnsServer, controlService);
+
+        WireGuardProviderStatusView status = service.enableProfile(2);
+        assertEquals("CONNECTED", status.getState());
+        assertEquals(2, status.getActiveProfileId());
+        assertEquals("Second", status.getActiveProfileName());
+        assertEquals(8, status.getRoute());
+        assertFalse(status.isGuardActive());
+        assertTrue(status.isDnsResolverAttached());
+        assertTrue(storedProfile(2).isEnabled());
+        assertFalse(storedProfile(1).isEnabled());
+        assertTrue(observedStates.contains("SWITCHING"));
+        assertTrue(observedGuards.get(observedStates.indexOf("SWITCHING")));
+        assertEquals(List.of("dev1", "dev2"), observedGuardsDevices.get(observedStates.indexOf("SWITCHING")));
+
+        verify(controlService).up(eq(second), eq(8), eq(1280));
+        verify(routingController).setWireGuardProviderRoutes(eq(8), eq("wg1"),
+                eq(List.of("0.0.0.0/0", "::/0")));
+        verify(routingController).deleteWireGuardProviderRoute(7);
+        verify(squidConfigController).updateWireGuardProviderDevicesAcl(eq(2), any());
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(1);
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(secondDevice), eq(2));
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+        assertFalse(runtimeState().isGuardActive());
+        assertTrue(runtimeState().getGuardDeviceIds().isEmpty());
+        assertEquals(5000L, scheduler.nextDelay());
+    }
+
+    @Test
+    void switchingFailureRestoresSourceRuntimeRulesDnsAndCleansTargetArtifacts() {
+        WireGuardProviderProfile first = profile(1);
+        first.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        first.setDnsServers(List.of("10.99.0.53"));
+        first.setAcceptDnsLeak(false);
+        storeProfile(first);
+        Device secondDevice = new Device();
+        secondDevice.setId("dev2");
+        secondDevice.setName("Phone");
+        devices.add(secondDevice);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        second.setDnsServers(List.of("10.98.0.53"));
+        second.setAcceptDnsLeak(false);
+        second.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev2")));
+        storeProfile(second);
+        service.enableProfile(1);
+        assertEquals(7, runtimeState().getRoute());
+        scheduler.clear();
+        Mockito.clearInvocations(controlService, routingController, squidConfigController, eblockerDnsServer);
+
+        Mockito.doAnswer(inv -> {
+            WireGuardProviderProfile p = inv.getArgument(0);
+            if (p != null && p.getId() == 2) {
+                throw new IllegalStateException("target up failed");
+            }
+            return null;
+        }).when(controlService).up(any(), anyInt(), anyInt());
+
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(2));
+        assertEquals("handshake_failed", exception.getResponse().getError());
+        assertEquals("profile_switch_failed", exception.getResponse().getReason());
+
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("CONNECTED", status.getState());
+        assertEquals(1, status.getActiveProfileId());
+        assertEquals(7, status.getRoute());
+        assertTrue(status.isDnsResolverAttached());
+        assertFalse(status.isGuardActive());
+        assertTrue(storedProfile(1).isEnabled());
+        assertFalse(storedProfile(2).isEnabled());
+        assertEquals("CONNECTED", runtimeState().getState());
+        assertEquals(List.of("dev1"), runtimeState().getDeviceIds());
+        // Target artifacts are cleaned; source route 7 is kept and restored.
+        verify(controlService).up(eq(second), eq(8), eq(1420));
+        verify(controlService).up(eq(first), eq(7), eq(1420));
+        verify(routingController).deleteWireGuardProviderRoute(8);
+        verify(routingController, never()).deleteWireGuardProviderRoute(7);
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(2);
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(2);
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(devices.get(0)), eq(1));
+        verify(eblockerDnsServer, never()).removeWireGuardProviderResolver(1);
+        // A health poll is scheduled again for the restored profile.
+        assertEquals(5000L, scheduler.nextDelay());
+    }
+
+    @Test
+    void switchingFailureWhenSourceRestoreFailsKeepsGuardForBothProfiles() {
+        WireGuardProviderProfile first = profile(1);
+        storeProfile(first);
+        Device secondDevice = new Device();
+        secondDevice.setId("dev2");
+        secondDevice.setName("Phone");
+        devices.add(secondDevice);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev2")));
+        storeProfile(second);
+        service.enableProfile(1);
+        scheduler.clear();
+        Mockito.clearInvocations(controlService, routingController, squidConfigController);
+
+        AtomicBoolean afterInitial = new AtomicBoolean(true);
+        Mockito.doAnswer(inv -> {
+            if (afterInitial.getAndSet(false)) {
+                throw new IllegalStateException("switch up failed");
+            }
+            throw new IllegalStateException("restore up failed");
+        }).when(controlService).up(any(), anyInt(), anyInt());
+
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(2));
+        assertEquals("profile_switch_failed", exception.getResponse().getReason());
+        WireGuardProviderRuntimeState runtime = runtimeState();
+        assertEquals("ERROR", runtime.getState());
+        assertEquals(1, runtime.getActiveProfileId());
+        assertEquals(7, runtime.getRoute());
+        assertTrue(runtime.isGuardActive());
+        assertTrue(runtime.isKillSwitch());
+        assertTrue(runtime.isMarksActive());
+        assertEquals(List.of("dev1", "dev2"), runtime.getGuardDeviceIds());
+        assertEquals("profile_switch_failed", runtime.getLastError());
+        assertTrue(storedProfile(1).isEnabled());
+        assertFalse(storedProfile(2).isEnabled());
+        verify(routingController).deleteWireGuardProviderRoute(8);
+        verify(routingController, never()).deleteWireGuardProviderRoute(7);
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(2);
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("ERROR", status.getState());
+        assertTrue(status.isGuardActive());
+    }
+
+    @Test
+    void explicitDisableAfterDegradedRemovesGuardResolverAndRules() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setKillSwitch(true);
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        service.enableProfile(1);
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 181L));
+        assertTrue(scheduler.runNext());
+        assertEquals("DEGRADED", runtimeState().getState());
+        assertTrue(runtimeState().isGuardActive());
+
+        WireGuardProviderStatusView status = service.disableProfile(1);
+        assertEquals("DISABLED", status.getState());
+        assertFalse(status.isEnabled());
+        assertFalse(status.isGuardActive());
+        assertFalse(runtimeState().isMarksActive());
+        assertFalse(status.isDnsResolverAttached());
+        assertEquals("DISABLED", runtimeState().getState());
+        assertNull(runtimeState().getRoute());
+        verify(controlService).down();
+        verify(routingController).deleteWireGuardProviderRoute(7);
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+    }
+
+    @Test
+    void enableIpv6ProfilePreflightGatesFeatureForwardingNat66AndDnsIndividually() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setAddresses(List.of("10.99.0.2/32", "fd00::2/128"));
+        storeProfile(profile);
+
+        WireGuardProviderPreflightReport noFeature = service.getPreflight(1);
+        assertTrue(noFeature.isBlocked());
+        assertEquals("FAIL", check(noFeature, "ipv6_feature").getStatus());
+        assertEquals("disabled", check(noFeature, "ipv6_feature").getValue());
+        assertEquals("FAIL", check(noFeature, "ipv6_forwarding").getStatus());
+        assertEquals("FAIL", check(noFeature, "ipv6_nat66").getStatus());
+
+        when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        WireGuardProviderPreflightReport noForwarding = service.getPreflight(1);
+        assertEquals("PASS", check(noForwarding, "ipv6_feature").getStatus());
+        assertEquals("FAIL", check(noForwarding, "ipv6_forwarding").getStatus());
+        assertEquals("forwarding_disabled", check(noForwarding, "ipv6_readiness").getValue());
+
+        when(systemProbe.isIpv6ForwardingEnabled()).thenReturn(true);
+        WireGuardProviderPreflightReport noNat = service.getPreflight(1);
+        assertEquals("FAIL", check(noNat, "ipv6_nat66").getStatus());
+        assertEquals("nat66_unavailable", check(noNat, "ipv6_readiness").getValue());
+
+        when(systemProbe.isIp6TablesNatAvailable()).thenReturn(true);
+        WireGuardProviderPreflightReport ready = service.getPreflight(1);
+        assertEquals("PASS", check(ready, "ipv6_nat66").getStatus());
+        assertEquals("PASS", check(ready, "ipv6_dns").getStatus());
+        assertEquals("PASS", check(ready, "ipv6_readiness").getStatus());
+        assertEquals("dual_stack", check(ready, "ipv6_readiness").getValue());
+
+        when(eblockerDnsServer.isEnabled()).thenReturn(false);
+        WireGuardProviderPreflightReport noDns = service.getPreflight(1);
+        assertEquals("FAIL", check(noDns, "ipv6_dns").getStatus());
+        assertEquals("disabled", check(noDns, "ipv6_dns").getValue());
+        assertEquals("dns_disabled", check(noDns, "ipv6_readiness").getValue());
+    }
+
+    @Test
+    void switchingTargetActivationFailureRollsBackAndRemovesTargetResolverAndRoute() {
+        WireGuardProviderProfile first = profile(1);
+        first.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        first.setDnsServers(List.of("10.99.0.53"));
+        first.setAcceptDnsLeak(false);
+        storeProfile(first);
+        Device secondDevice = new Device();
+        secondDevice.setId("dev2");
+        secondDevice.setName("Phone");
+        devices.add(secondDevice);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        second.setDnsServers(List.of("10.98.0.53"));
+        second.setAcceptDnsLeak(false);
+        second.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev2")));
+        storeProfile(second);
+        service.enableProfile(1);
+        Mockito.clearInvocations(controlService, routingController, squidConfigController, eblockerDnsServer);
+        Mockito.doThrow(new IllegalStateException("route failed"))
+                .when(routingController).setWireGuardProviderRoutes(eq(8), eq("wg1"), any());
+
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(2));
+        assertEquals("handshake_failed", exception.getResponse().getError());
+        assertEquals("profile_switch_failed", exception.getResponse().getReason());
+
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("CONNECTED", status.getState());
+        assertEquals(1, status.getActiveProfileId());
+        assertEquals(7, status.getRoute());
+        assertTrue(status.isDnsResolverAttached());
+        assertFalse(status.isGuardActive());
+        verify(routingController).deleteWireGuardProviderRoute(8);
+        verify(routingController, never()).deleteWireGuardProviderRoute(7);
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(2);
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(2);
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(devices.get(0)), eq(1));
+        assertFalse(storedProfile(2).isEnabled());
+        assertTrue(storedProfile(1).isEnabled());
+    }
+
+    @Test
+    void dnsProfileRoutesDnsServersViaProviderTableRulesAndCleansOnDisable() {
+        when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        when(systemProbe.isIpv6ForwardingEnabled()).thenReturn(true);
+        when(systemProbe.isIp6TablesNatAvailable()).thenReturn(true);
+        WireGuardProviderProfile profile = profile(1);
+        profile.setAddresses(List.of("10.99.0.2/32", "fd00::2/128"));
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53", "2001:db8::53"));
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+
+        service.enableProfile(1);
+        verify(routingController).setWireGuardProviderDnsRules(7,
+                List.of("10.99.0.53", "2001:db8::53"));
+        assertEquals(List.of("10.99.0.53", "2001:db8::53"), runtimeState().getDnsServerAddresses());
+
+        Mockito.clearInvocations(routingController, eblockerDnsServer);
+        service.disableProfile(1);
+        verify(routingController).deleteWireGuardProviderRoute(7);
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        assertTrue(runtimeState().getDnsServerAddresses().isEmpty());
+    }
+
+    @Test
+    void errorWithRouteRetryReusesExistingRouteAndCleansStaleTable() {
+        storeProfile(profile(1));
+        service.enableProfile(1);
+        assertEquals(7, runtimeState().getRoute());
+        // Induce double-failure ERROR-with-route/guard.
+        Mockito.doThrow(new IllegalStateException("up failed")).when(controlService).up(any(), anyInt(), anyInt());
+        WireGuardProviderRoutingRequest lanOnly = new WireGuardProviderRoutingRequest();
+        lanOnly.setRoutingMode("LAN_ONLY");
+        lanOnly.setCustomAllowedIps(List.of());
+        assertThrows(WireGuardProviderConflictException.class, () -> service.updateRouting(1, lanOnly));
+        assertEquals("ERROR", runtimeState().getState());
+        assertEquals(7, runtimeState().getRoute());
+        assertTrue(runtimeState().isGuardActive());
+
+        // Retry enable succeeds and must reuse route 7, not allocate/leak a new pool id.
+        Mockito.doNothing().when(controlService).up(any(), anyInt(), anyInt());
+        Mockito.clearInvocations(controlService, routingController, squidConfigController, networkStateMachine);
+        WireGuardProviderStatusView status = service.enableProfile(1);
+        assertEquals("CONNECTED", status.getState());
+        assertEquals(7, status.getRoute());
+        assertEquals(7, runtimeState().getRoute());
+        verify(routingController, never()).createWireGuardProviderRoute();
+        verify(routingController).clearWireGuardProviderRoutes(7);
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"), eq(List.of("0.0.0.0/0")));
+        verify(routingController, never()).deleteWireGuardProviderRoute(7);
+        verify(squidConfigController).clearWireGuardProviderDevicesAcl(1);
+        verify(controlService).up(eq(storedProfile(1)), eq(7), eq(1420));
+    }
+
+    @Test
+    void switchingDoubleFailureWithKillSwitchFalseRestoresDefaultDns() {
+        WireGuardProviderProfile first = profile(1);
+        first.setKillSwitch(false);
+        first.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        first.setDnsServers(List.of("10.99.0.53"));
+        first.setAcceptDnsLeak(false);
+        storeProfile(first);
+        Device secondDevice = new Device();
+        secondDevice.setId("dev2");
+        secondDevice.setName("Phone");
+        devices.add(secondDevice);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setKillSwitch(false);
+        second.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        second.setDnsServers(List.of("10.98.0.53"));
+        second.setAcceptDnsLeak(false);
+        second.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev2")));
+        storeProfile(second);
+        service.enableProfile(1);
+        assertTrue(runtimeState().isDnsResolverAttached());
+        Mockito.clearInvocations(controlService, routingController, squidConfigController, eblockerDnsServer);
+
+        AtomicBoolean firstUp = new AtomicBoolean(true);
+        Mockito.doAnswer(inv -> {
+            if (firstUp.getAndSet(false)) {
+                throw new IllegalStateException("target up failed");
+            }
+            throw new IllegalStateException("restore up failed");
+        }).when(controlService).up(any(), anyInt(), anyInt());
+
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(2));
+        assertEquals("profile_switch_failed", exception.getResponse().getReason());
+        WireGuardProviderRuntimeState runtime = runtimeState();
+        assertEquals("ERROR", runtime.getState());
+        assertFalse(runtime.isGuardActive());
+        assertFalse(runtime.isMarksActive());
+        assertFalse(runtime.isDnsResolverAttached());
+        assertFalse(runtime.isKillSwitch());
+        assertTrue(storedProfile(1).isEnabled());
+        assertFalse(storedProfile(2).isEnabled());
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+        verify(eblockerDnsServer, never()).addWireGuardProviderResolver(eq(1), any(), any(), any());
+        verify(routingController).clearWireGuardProviderRoutes(7);
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("ERROR", status.getState());
+        assertFalse(status.isGuardActive());
+        assertFalse(status.isDnsResolverAttached());
+    }
+
+    @Test
+    void degradedProfileDeviceEditUpdatesDnsMappingsAndGuard() {
+        Device dev2 = new Device();
+        dev2.setId("dev2");
+        dev2.setName("Phone");
+        devices.add(dev2);
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setKillSwitch(true);
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        service.enableProfile(1);
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 181L));
+        assertTrue(scheduler.runNext());
+        assertEquals("DEGRADED", runtimeState().getState());
+        Mockito.clearInvocations(eblockerDnsServer, networkStateMachine);
+
+        String addDevice = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"routingMode\":\"FULL_TUNNEL\",\"killSwitch\":true,"
+                + "\"dnsMode\":\"PROFILE\",\"dnsServers\":[\"10.99.0.53\"],"
+                + "\"deviceIds\":[\"dev1\",\"dev2\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY
+                + "\",\"endpoint\":\"vpn.example.com\",\"port\":51820,\"persistentKeepalive\":25}]}";
+        service.updateProfile(1, addDevice.getBytes(StandardCharsets.UTF_8), false);
+        assertEquals(List.of("dev1", "dev2"), runtimeState().getDeviceIds());
+        assertTrue(runtimeState().isGuardActive());
+        assertTrue(runtimeState().isDnsResolverAttached());
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(dev2), eq(1));
+        verify(eblockerDnsServer).addWireGuardProviderResolver(eq(1), eq(List.of("10.99.0.53")),
+                eq("10.99.0.2"), eq(null));
+        verify(networkStateMachine).updateFirewall();
+
+        Mockito.clearInvocations(eblockerDnsServer, networkStateMachine);
+        String removeDevice = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"routingMode\":\"FULL_TUNNEL\",\"killSwitch\":true,"
+                + "\"dnsMode\":\"PROFILE\",\"dnsServers\":[\"10.99.0.53\"],"
+                + "\"deviceIds\":[\"dev2\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY
+                + "\",\"endpoint\":\"vpn.example.com\",\"port\":51820,\"persistentKeepalive\":25}]}";
+        service.updateProfile(1, removeDevice.getBytes(StandardCharsets.UTF_8), false);
+        assertEquals(List.of("dev2"), runtimeState().getDeviceIds());
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(dev2), eq(1));
+        verify(networkStateMachine).updateFirewall();
+    }
+
+    @Test
+    void degradedRoutingAndDnsModeEditsRefreshRoutesResolverAndFirewall() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setKillSwitch(true);
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        service.enableProfile(1);
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 181L));
+        assertTrue(scheduler.runNext());
+        assertEquals("DEGRADED", runtimeState().getState());
+        Mockito.clearInvocations(routingController, eblockerDnsServer, networkStateMachine, squidConfigController);
+
+        WireGuardProviderRoutingRequest custom = new WireGuardProviderRoutingRequest();
+        custom.setRoutingMode("CUSTOM");
+        custom.setCustomAllowedIps(List.of("10.0.0.0/8"));
+        service.updateRouting(1, custom);
+        assertEquals(List.of("10.0.0.0/8"), runtimeState().getEffectiveIpv4Cidrs());
+        assertEquals("CUSTOM", runtimeState().getRoutingMode());
+        assertTrue(runtimeState().isGuardActive());
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"), eq(List.of("10.0.0.0/8")));
+        verify(routingController).setWireGuardProviderDnsRules(eq(7), eq(List.of("10.99.0.53")));
+        verify(networkStateMachine).updateFirewall();
+
+        Mockito.clearInvocations(routingController, eblockerDnsServer, networkStateMachine, squidConfigController);
+        String toDefaultDns = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"routingMode\":\"CUSTOM\",\"customAllowedIps\":[\"10.0.0.0/8\"],"
+                + "\"killSwitch\":true,\"acceptDnsLeak\":true,\"dnsMode\":\"DEFAULT\","
+                + "\"deviceIds\":[\"dev1\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY
+                + "\",\"endpoint\":\"vpn.example.com\",\"port\":51820,\"persistentKeepalive\":25}]}";
+        service.updateProfile(1, toDefaultDns.getBytes(StandardCharsets.UTF_8), false);
+        assertEquals("DEFAULT", storedProfile(1).getDnsMode().name());
+        assertFalse(runtimeState().isDnsResolverAttached());
+        assertEquals(List.of(), runtimeState().getDnsServerAddresses());
+        assertTrue(runtimeState().isGuardActive());
+        verify(eblockerDnsServer).useDefaultResolver(eq(devices.get(0)));
+        verify(eblockerDnsServer).removeWireGuardProviderResolver(1);
+        verify(routingController).setWireGuardProviderDnsRules(eq(7), eq(List.of()));
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"), eq(List.of("10.0.0.0/8")));
+        verify(networkStateMachine).updateFirewall();
+    }
+
+    @Test
+    void errorWithGuardDnsEditReregistersResolverAndRoutes() {
+        WireGuardProviderProfile profile = profile(1);
+        profile.setDnsMode(WireGuardProviderDnsMode.PROFILE);
+        profile.setDnsServers(List.of("10.99.0.53"));
+        profile.setKillSwitch(true);
+        profile.setAcceptDnsLeak(false);
+        storeProfile(profile);
+        service.enableProfile(1);
+        // Induce restart double failure -> ERROR with guard + attached resolver.
+        Mockito.doThrow(new IllegalStateException("up failed")).when(controlService).up(any(), anyInt(), anyInt());
+        WireGuardProviderRoutingRequest lanOnly = new WireGuardProviderRoutingRequest();
+        lanOnly.setRoutingMode("LAN_ONLY");
+        lanOnly.setCustomAllowedIps(List.of());
+        assertThrows(WireGuardProviderConflictException.class, () -> service.updateRouting(1, lanOnly));
+        assertEquals("ERROR", runtimeState().getState());
+        assertTrue(runtimeState().isGuardActive());
+        assertTrue(runtimeState().isDnsResolverAttached());
+        Mockito.clearInvocations(routingController, eblockerDnsServer, networkStateMachine, squidConfigController);
+
+        String edit = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
+                + "\"routingMode\":\"FULL_TUNNEL\",\"killSwitch\":true,"
+                + "\"dnsMode\":\"PROFILE\",\"dnsServers\":[\"10.99.0.54\"],"
+                + "\"deviceIds\":[\"dev1\"],"
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY
+                + "\",\"endpoint\":\"vpn.example.com\",\"port\":51820,\"persistentKeepalive\":25}]}";
+        service.updateProfile(1, edit.getBytes(StandardCharsets.UTF_8), false);
+        assertEquals("ERROR", runtimeState().getState());
+        assertTrue(runtimeState().isGuardActive());
+        assertTrue(runtimeState().isDnsResolverAttached());
+        assertEquals(List.of("0.0.0.0/0"), runtimeState().getEffectiveIpv4Cidrs());
+        assertEquals(List.of("10.99.0.54"), runtimeState().getDnsServerAddresses());
+        verify(routingController).setWireGuardProviderRoutes(eq(7), eq("wg1"), eq(List.of("0.0.0.0/0")));
+        verify(routingController).setWireGuardProviderDnsRules(eq(7), eq(List.of("10.99.0.54")));
+        verify(eblockerDnsServer).addWireGuardProviderResolver(eq(1), eq(List.of("10.99.0.54")),
+                eq("10.99.0.2"), eq(null));
+        verify(eblockerDnsServer).useWireGuardProviderResolver(eq(devices.get(0)), eq(1));
+        verify(networkStateMachine).updateFirewall();
+    }
+
+    @Test
+    void doubleFailureSwitchStatusDerivesKillSwitchConfiguredFromActiveProfile() {
+        WireGuardProviderProfile first = profile(1);
+        first.setKillSwitch(false);
+        first.setAcceptDnsLeak(true);
+        storeProfile(first);
+        Device secondDevice = new Device();
+        secondDevice.setId("dev2");
+        secondDevice.setName("Phone");
+        devices.add(secondDevice);
+        WireGuardProviderProfile second = profile(2);
+        second.setName("Second");
+        second.setKillSwitch(true);
+        second.setAcceptDnsLeak(true);
+        second.setDeviceIds(new java.util.LinkedHashSet<>(Set.of("dev2")));
+        storeProfile(second);
+        service.enableProfile(1);
+        WireGuardProviderStatusView connected = service.getStatus();
+        assertFalse(connected.isKillSwitchConfigured());
+        assertFalse(connected.isKillSwitchActive());
+
+        AtomicBoolean firstUp = new AtomicBoolean(true);
+        Mockito.doAnswer(inv -> {
+            if (firstUp.getAndSet(false)) {
+                throw new IllegalStateException("target up failed");
+            }
+            throw new IllegalStateException("restore up failed");
+        }).when(controlService).up(any(), anyInt(), anyInt());
+        WireGuardProviderConflictException exception = assertThrows(WireGuardProviderConflictException.class,
+                () -> service.enableProfile(2));
+        assertEquals("profile_switch_failed", exception.getResponse().getReason());
+
+        WireGuardProviderStatusView status = service.getStatus();
+        assertEquals("ERROR", status.getState());
+        assertEquals(1, status.getActiveProfileId());
+        // Guard is enforced because target B has killSwitch=true, but the
+        // configured flag must reflect active profile A (killSwitch=false).
+        assertTrue(status.isGuardActive());
+        assertTrue(status.isKillSwitchActive());
+        assertFalse(status.isKillSwitchConfigured());
+        assertEquals("ERROR", runtimeState().getState());
+        assertTrue(runtimeState().isGuardActive());
+        assertTrue(runtimeState().isKillSwitch());
+    }
+
+    private WireGuardPreflightCheck check(WireGuardProviderPreflightReport report, String id) {
+        return report.getChecks().stream().filter(c -> id.equals(c.getId())).findFirst().orElseThrow();
     }
 
     private WireGuardProviderProfile storedProfile(int id) {

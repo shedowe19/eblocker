@@ -855,7 +855,7 @@ before sharing; share only through trusted support channels. Secrets
   restored); failures return safe locale keys `wireguardEnableFailed` /
   `wireguardDisableFailed` / `wireguardModeSwitchFailed`.
 
-#### WireGuard outgoing provider (Developer Mode experiment, Phase 3a)
+#### WireGuard outgoing provider (Developer Mode experiment, Phase 3b)
 
 * Only available while Developer Mode is active. API:
   `GET /api/adminconsole/developer/wireguard/provider/status`,
@@ -863,48 +863,116 @@ before sharing; share only through trusted support channels. Secrets
   and profile CRUD under `/api/adminconsole/developer/wireguard/provider/profiles`.
 * Helper: `/opt/eblocker-icap/scripts/wireguard-provider-control status-json`
   (root via `script_wrapper`); runtime `/etc/wireguard/wg1.conf` (`0600
-  root`, removed on disable/teardown); provider tables `wireguard<id>` and
-  rules prio `100+id` are managed via `wireguard_provider_routes` and
-  `vpn_policy_reconfigure` (never deletes `openvpn<id>` rules). Squid ACLs
-  live in `/opt/eblocker-icap/network/openvpn/wireguard-provider-<id>.acl`;
+  root`, removed on disable/teardown; dual-stack `/32` and `/128` addresses
+  are applied by the helper via `ip address add`, and `AllowedIPs` accept
+  canonical IPv4/IPv6 CIDRs). Provider tables `wireguard<id>` and rules prio
+  `100+id` are managed for both families via `wireguard_provider_routes`
+  (`ip -4`/`ip -6 route`) and `vpn_policy_reconfigure` (never deletes
+  `openvpn<id>` rules). Squid ACLs live in
+  `/opt/eblocker-icap/network/openvpn/wireguard-provider-<id>.acl`;
   `squid_reconfigure` copies both `vpn*.acl` and `wireguard-provider-*.acl`
   into `/etc/squid/` where the generated squid.conf references them, and
   disable/reset/teardown/factory reset remove the installed
   `/etc/squid/wireguard-provider-<id>.acl` copy as well. Verify both files
   exist after enable and `squid -k parse` / reload succeeds.
-* Phase 3a is IPv4-only: IPv6 profiles are rejected at enable, importing any
-  IPv6 `AllowedIPs` CIDR (e.g. `::/0` or dual-stack LAN `fc00::/7,
-  fe80::/10`) without an IPv6 tunnel `Address` is rejected
-  (`ipv6_runtime_deferred`), DNS resolver attachment (profile DNS via tunnel) and
-  `DEGRADED`/retry/kill-switch policy are deferred to Phase 3b. Selected
-  devices keep the eBlocker default resolver via WAN in 3a and must not be
-  assigned to Tor or VPN Connect (force reassignment via
-  `PUT .../devices {force:true}`).
-* Guard caveat: in 3a `provider-guard` only drops IPv4 `FORWARD` traffic of
-  selected devices. While `guardActive=true` (STARTING hold-down or ERROR
-  after a failed double restart), Squid-proxied HTTP(S) and
-  eBlocker-originated DNS are not part of the guard and still use WAN; it is
-  not yet a complete kill switch (3b). Stale provider policy rules/tables are
-  cleaned when the last provider route is deleted and on boot restore/init:
-  rules are deleted by explicit priority `offset+id`
-  (`vpn_policy_reconfigure --delete-prefs`), and
-  `wireguard_provider_routes cleanup` flushes numeric table ids 101–354
-  while skipping ids still mapped in rt_tables (e.g. `openvpn<id>`). While
-  a failed restart leaves the provider in `ERROR` with a live guard, device
-  reassignment/edits and routing edits update runtime guard inputs and
-  status `assignedDeviceIds` without restarting `wg1`.
-* Check routing: `ip rule | grep wireguard`, `ip route show table
-  wireguard<id>`, `iptables -t mangle -S vpn-router`, `iptables -t nat -S |
-  grep wg1`, `iptables -S provider-guard`, `ip link show wg1`.
+* Dual-stack and DNS: profiles with IPv6 addresses/`::/0`/dual-stack
+  `LAN_ONLY` or mixed `CUSTOM` routes require IPv6 feature, IPv6 forwarding,
+  ip6tables NAT66 and eBlocker DNS in preflight (`ipv6_feature`,
+  `ipv6_forwarding`, `ipv6_nat66`, `ipv6_dns`, `ipv6_readiness`); missing
+  gates return 409 `profile_invalid` without touching a running profile. An
+  IPv4-only `FULL_TUNNEL` profile on an IPv6-capable network sets status
+  `ipv6Blocked=true` and drops selected devices' public IPv6 in ip6tables
+  INPUT/FORWARD plus marked eBlocker/Squid IPv6 egress in filter OUTPUT
+  while guard is inactive (no WAN leak, no mark into `wg1`). Dual-stack
+  `FULL_TUNNEL` mangle returns for LAN prefixes/eBlocker/loopback/link-local
+  before marking, keeping on-link LAN IPv6 local. `dnsMode=PROFILE`
+  registers `wgprovider-<id>` (and `wgprovider-<id>-v6` for mixed dual-stack
+  DNS lists) and maps selected device IPv4/IPv6 addresses to the matching
+  CoreDNS view; CoreDNS ignores `bind_host`, so tunnel routing is enforced
+  by destination policy rules `ip -4 rule to <dns>/32 lookup <numeric table>`
+  / `ip -6 rule to <dns>/128 lookup <numeric table>` (priorities
+  `1000+id*8+slot`) installed/refreshed via `wireguard_provider_routes
+  dns-set` and removed for the stopped profile's route by `dns-clear`/
+  `clear`/`cleanup` (disable, fail-open, switch cleanup, teardown);
+  `vpn_policy_reconfigure` deletes only fwmark rules, so target/held
+  destination rules survive A→B switch route reconciliation and VPN Connect
+  route changes. Only IPv6 DNS servers may appear in ip6tables guard rules
+  (IPv4 literals are filtered out; mixed dual-stack DNS lists are valid);
+  guard OUTPUT drops profile DNS destinations only for UDP/TCP 53. Stale
+  cleanup matches only `lookup wireguard<id>` rules in the priority range.
+  The default resolver is restored on disable/fail-open.
+  `dnsMode=DEFAULT` in `FULL_TUNNEL` with `killSwitch=true` requires explicit
+  `acceptDnsLeak=true` (`dns_leak_risk` hard fail otherwise); CUSTOM/LAN_ONLY
+  profile DNS outside tunnel CIDRs warns `dns_server_not_routed`.
+  DoT/DoQ (853) rejects remain ahead of all provider rules.
+* QUIC/HTTP3: the local QUIC proxy does not mark upstream sockets. For
+  provider-selected devices in tunnel/guard/`ipv6Blocked` states (IPv4 and
+  IPv6, including selected device MACs for IPv6 privacy addresses), the NAT
+  HTTP/3 redirect to the QUIC proxy is skipped and external UDP/443 is
+  rejected in FORWARD so clients fall back to TCP/Squid (marked/tunneled);
+  local/LAN/ULA/link-local QUIC stays accepted for selected devices in both
+  families; unselected devices keep existing QUIC proxy behavior. Verify with
+  `iptables -t nat -S | grep 3140` / `ip6tables -t nat -S | grep 3140` and
+  `iptables -S FORWARD | grep 'udp dpt:443'`; check `ip -4/-6 rule | grep
+  'lookup 10[0-9]'` for DNS destination rules (prefs 1008–3039) and
+  `ip -4/-6 rule | grep 'to .*lookup'` (DNS rules survive route add/remove
+  and VPN Connect reconciliation; only old/disabled routes' dns-clear removes
+  them).
+* Kill switch / DEGRADED: health polls `status-json` every 5 s
+  (`wireguard.provider.status.interval.seconds`); keepalive > 0 handshake
+  older than 180 s (`wireguard.provider.handshake.timeout.seconds`) or a
+  missing `wg1` enters `DEGRADED` with retry backoff 5→10→20→40→60 s
+  (`retryAttempt`, `retryInSeconds` in status). With `killSwitch=true` the
+  `provider-guard` chain (IPv4+IPv6 FORWARD), marked OUTPUT drop (Squid
+  HTTP(S) and tunnel-bound DNS) and tunnel resolver stay active so selected
+  devices' tunnel-bound traffic and DNS fail closed while LAN/admin and
+  unselected devices stay reachable; with `killSwitch=false` marks/routes/
+  guard/Squid ACL are removed, the default resolver restored (WAN fallback)
+  and status stays `DEGRADED` with `lastError`. Recovery after a fresh
+  handshake re-adds marks/routes/DNS; explicit disable/fail-open removes all
+  provider rules/ACL/resolver/guard and returns to `DISABLED`.
+* Profile switching (A→B): enabling B while A is active runs `SWITCHING`:
+  guard for the union of A/B devices when either profile has `killSwitch`,
+  start B and verify handshake, install B marks/routes/firewall/Squid/DNS,
+  stop A and remove A runtime/route/ACL/resolver. Failure restores A and
+  reports `409 handshake_failed` reason `profile_switch_failed`; if restore
+  also fails runtime stays `ERROR` with guard preserved. Stale provider
+  policy rules/tables/Squid ACLs/resolvers are cleaned on last-route
+  delete, boot restore/init and wipe; rules are deleted by explicit priority
+  (`vpn_policy_reconfigure --delete-prefs`), tables by numeric id
+  (`wireguard_provider_routes cleanup`, skipping mapped OpenVPN ids and
+  reserved tables 253/254/255), and `wgprovider-*` resolver entries are
+  removed with default resolver restoration. While a failed restart/switch
+  leaves `ERROR` with a live guard, device reassignment/edits and
+  routing/DNS edits update runtime guard inputs, DNS mappings, resolver
+  registration, table routes and DNS destination rules without restarting
+  `wg1`; `killSwitch=false` double-failure ERROR restores the default
+  resolver and removes the provider resolver/table/DNS rules. Re-enabling an
+  `ERROR` profile reuses/clears its existing held route (no fwmark leak).
+* Check routing/firewall: `ip rule | grep wireguard`, `ip -4/-6 route show
+  table wireguard<id>`, `iptables -t mangle -S vpn-router`, `iptables -t
+  nat -S | grep wg1`, `iptables -S provider-guard`, `ip6tables -t mangle -S
+  vpn-router`, `ip6tables -t nat -S | grep wg1`, `ip6tables -S
+  provider-guard`, `ip -6 addr show dev wg1`, `ip link show wg1`.
+  Resolver check: `DnsServerConfig.resolverConfigs.wgprovider-<id>` /
+  `wgprovider-<id>-v6`, `resolverConfigNameByIp` maps selected device IPv4
+  IPs to `wgprovider-<id>` and IPv6 IPs to `wgprovider-<id>-v6` when present
+  while connected (default mapping absent when disabled/fail-open), and
+  `ip -4/-6 rule` has destination rules for each profile DNS server while
+  active (none after disable/fail-open/switch cleanup).
 * Teardown: `POST .../provider/reset`, Developer Mode deactivation, factory
   reset or backup restore stop `wg1`, delete `/etc/wireguard/wg1.conf` and
   transfer files, remove `wireguard<id>` tables/rules, provider Squid ACLs
-  (source and `/etc/squid/` copy) and refresh the firewall. Disabling an
-  inactive provider profile never tears down the active profile's tunnel.
-  Server `PUT /mode` is blocked with
-  `409 wireguard_provider_active` while a provider profile is enabled, and
-  provider enable is blocked with `409 wireguard_server_active` while the
-  server experiment is Lite/Full.
+  (source and `/etc/squid/` copy), `wgprovider-*` resolvers, restore
+  default resolvers and refresh IPv4+IPv6 firewall. Disabling an inactive
+  provider profile never tears down the active profile's tunnel. Server
+  `PUT /mode` is blocked with `409 wireguard_provider_active` while a
+  provider profile is enabled/active, and provider enable/switch is blocked
+  with `409 wireguard_server_active` while the server experiment is
+  Lite/Full or transitioning.
+* No live VM106 run is part of the Phase 3b implementation PR; real kernel
+  wg1 dual-stack/NAT66/Squid/DNS kill-switch/switch behavior remains VM106
+  QA scope.
 
 ### DNS / CoreDNS
 
@@ -1674,7 +1742,7 @@ points:
 | `/etc/openvpn/` keys (`ca.crt`, `eblocker.key`, `ta.key`, `dhcr*.pem`) | VPN server private key/shared secret | root-owned; `ta.key` 0640 `root:icapd` (script requires `icapd` readability for client configs). |
 | `/var/lib/redis/dump.rdb*` | Full configuration DB incl. password hash/PIN hashes, devices, users, VPN profiles, WireGuard peer private/preshared keys (`@JsonEncrypt`) and endpoint | `redis:redis` (0600/0640), directory `/var/lib/redis` restricted; backups `dump.rdb.N` owned by redis group. |
 | `/etc/wireguard/` (`wg0.conf`, `wg0.key`, `wg0.pub`, `wg0.ip6`) | Developer WireGuard Lite/Full (Phase 2b) server private/public keys, runtime config and persisted Full mode ULA `/64` | root:root, directory `0700`, files `0600`; `icapserver.service` `ReadWritePaths=/etc/wireguard`; wiped on reset/deactivation/restore/factory reset. |
-| `/etc/wireguard/wg1.conf` | Developer WireGuard outgoing provider (Phase 3a) runtime config (`[Interface] PrivateKey` + peer blocks only; no hooks/Address/DNS/MTU) | root:root `0600`, written atomically by `wireguard-provider-control` from an owner-`icapd` transfer file; removed on disable/reset/teardown/restore/factory reset. Provider profile keys live in the Redis DataSource with `@JsonEncrypt`. |
+| `/etc/wireguard/wg1.conf` | Developer WireGuard outgoing provider (Phase 3b) runtime config (`[Interface] PrivateKey` + peer blocks only; no hooks/Address/DNS/MTU) | root:root `0600`, written atomically by `wireguard-provider-control` from an owner-`icapd` transfer file; removed on disable/reset/teardown/restore/factory reset. Provider profile keys live in the Redis DataSource with `@JsonEncrypt`. |
 | `/opt/eblocker-icap/developer/wireguard-experiment.json` | Developer WireGuard experiment mode (`AUS`/`LITE`/`FULL`) | `icapd:icapd`, `0600` in `0700` developer dir; removed on deactivation/factory reset/restore wipe. |
 | `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` | Configuration backup (format v7, password-required HMAC/auth + AES-256-GCM for certificates, keys, VPN client configuration and selected secrets; remaining settings plain JSON) | Mounted USB; restrict physical access, remove after restore. |
 | `/var/cache/eblocker-icap/*`, `/var/cache/certvalidator/*` | Filter caches, stats, CRL/OCSP caches | Service users (`icapd`, `certvalidatord`), not world-writable. |

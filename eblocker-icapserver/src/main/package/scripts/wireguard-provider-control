@@ -108,6 +108,118 @@ validate_ipv4_host_cidr() {
     return 0
 }
 
+validate_ipv6_cidr() {
+    local cidr="${1:-}"
+    if [[ ! "$cidr" =~ ^[0-9a-fA-F:]+/(0|[1-9][0-9]{0,2})$ ]]; then
+        return 1
+    fi
+    local prefix="${cidr##*/}"
+    if [ "$prefix" -gt 128 ]; then
+        return 1
+    fi
+    local address="${cidr%/*}"
+    local groups=0 group part
+    if [[ "$address" == *"::"* ]]; then
+        local left="${address%%::*}"
+        local right="${address#*::}"
+        if [[ "$right" == *"::"* ]]; then
+            return 1
+        fi
+        if [ -n "$left" ]; then
+            local IFS=':'
+            local left_groups=()
+            read -r -a left_groups <<< "$left"
+            for part in "${left_groups[@]}"; do
+                [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+                groups=$((groups + 1))
+            done
+        fi
+        if [ -n "$right" ]; then
+            local right_groups=()
+            read -r -a right_groups <<< "$right"
+            for part in "${right_groups[@]}"; do
+                [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+                groups=$((groups + 1))
+            done
+        fi
+        # "::" compresses at least one zero group.
+        [ "$groups" -le 7 ] || return 1
+    else
+        local all_groups=()
+        local IFS=':'
+        read -r -a all_groups <<< "$address"
+        [ "${#all_groups[@]}" -eq 8 ] || return 1
+        for part in "${all_groups[@]}"; do
+            [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+        done
+    fi
+    return 0
+}
+
+validate_ipv6_host_cidr() {
+    local cidr="${1:-}"
+    validate_ipv6_cidr "$cidr" || return 1
+    case "$cidr" in
+        */128) ;;
+        *) return 1 ;;
+    esac
+    local address="${cidr%/*}"
+    local -a values=()
+    local part value
+    if [[ "$address" == *"::"* ]]; then
+        local left="${address%%::*}"
+        local right="${address#*::}"
+        local -a lg=() rg=()
+        if [ -n "$left" ]; then IFS=':' read -r -a lg <<< "$left"; fi
+        if [ -n "$right" ]; then IFS=':' read -r -a rg <<< "$right"; fi
+        for part in "${lg[@]}"; do values+=("$((16#$part))"); done
+        local zero_count=$((8 - ${#lg[@]} - ${#rg[@]}))
+        local i
+        for ((i = 0; i < zero_count; i++)); do values+=(0); done
+        for part in "${rg[@]}"; do values+=("$((16#$part))"); done
+    else
+        local -a groups=()
+        IFS=':' read -r -a groups <<< "$address"
+        for part in "${groups[@]}"; do values+=("$((16#$part))"); done
+    fi
+    if [ "${#values[@]}" -ne 8 ]; then
+        return 1
+    fi
+    local nonzero=0
+    for value in "${values[@]}"; do
+        if [ "$value" -ne 0 ]; then
+            nonzero=$((nonzero + 1))
+        fi
+    done
+    # Reject unspecified (all zero) and loopback (only last group == 1)
+    # in compressed or expanded notation.
+    if [ "$nonzero" -eq 0 ]; then
+        return 1
+    fi
+    if [ "$nonzero" -eq 1 ] && [ "${values[7]}" -eq 1 ]; then
+        return 1
+    fi
+    return 0
+}
+
+validate_host_cidr() {
+    local cidr="${1:-}"
+    if [[ "$cidr" == *:* ]]; then
+        validate_ipv6_host_cidr "$cidr"
+    else
+        validate_ipv4_host_cidr "$cidr"
+    fi
+}
+
+validate_any_cidr() {
+    local cidr="${1:-}"
+    if [[ "$cidr" == *:* ]]; then
+        validate_ipv6_cidr "$cidr"
+    else
+        validate_ipv4_cidr "$cidr"
+    fi
+}
+
 validate_endpoint() {
     local value="${1:-}"
     local host port
@@ -272,7 +384,7 @@ build_wg_conf() {
                 fi
                 for part in "${parts[@]}"; do
                     cidr="${part// /}"
-                    if [ -z "$cidr" ] || ! validate_ipv4_host_cidr "$cidr"; then
+                    if [ -z "$cidr" ] || ! validate_host_cidr "$cidr"; then
                         return 8
                     fi
                     PARSED_ADDRESSES+=("$cidr")
@@ -320,7 +432,7 @@ build_wg_conf() {
                 fi
                 for part in "${allowed[@]}"; do
                     cidr="${part// /}"
-                    if [ -z "$cidr" ] || ! validate_ipv4_cidr "$cidr"; then
+                    if [ -z "$cidr" ] || ! validate_any_cidr "$cidr"; then
                         return 8
                     fi
                     normalized+=("$cidr")

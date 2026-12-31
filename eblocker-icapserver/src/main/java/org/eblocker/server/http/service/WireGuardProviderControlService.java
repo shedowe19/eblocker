@@ -196,14 +196,14 @@ public class WireGuardProviderControlService {
         StringBuilder conf = new StringBuilder();
         conf.append("[Interface]\n");
         conf.append("PrivateKey = ").append(profile.getPrivateKey()).append('\n');
-        List<String> ipv4Addresses = new ArrayList<>();
+        List<String> addresses = new ArrayList<>();
         for (String address : profile.getAddresses()) {
-            if (address != null && address.indexOf(':') < 0) {
-                ipv4Addresses.add(address);
+            if (address != null && !address.trim().isEmpty()) {
+                addresses.add(address.trim());
             }
         }
-        conf.append("Address = ").append(String.join(", ", ipv4Addresses)).append('\n');
-        List<String> allowedIps = WireGuardProviderValidator.effectiveIpv4AllowedIps(profile);
+        conf.append("Address = ").append(String.join(", ", addresses)).append('\n');
+        List<String> allowedIps = WireGuardProviderValidator.effectiveAllowedIps(profile);
         for (WireGuardProviderPeer peer : profile.getPeers()) {
             conf.append('\n');
             conf.append("[Peer]\n");

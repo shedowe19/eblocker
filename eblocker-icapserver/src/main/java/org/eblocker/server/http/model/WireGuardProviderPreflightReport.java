@@ -4,10 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Read-only provider preflight report. Phase 3a checks server-mode exclusion,
+ * Read-only provider preflight report. Phase 3b checks server-mode exclusion,
  * profile validation, endpoint resolution/WAN route, kernel/tools/helper,
- * fwmark availability, stale wg1, device conflicts, DNS/IPv6 deferred notices
- * and MTU. IPv6/DNS runtime readiness checks activate in Phase 3b.
+ * fwmark availability, stale wg1, device conflicts, IPv6 runtime gates
+ * (feature/forwarding/NAT66/DNS), DNS mode/leak risk and MTU.
  */
 public class WireGuardProviderPreflightReport {
 
