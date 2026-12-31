@@ -228,12 +228,18 @@ device registry, statistics or heartbeat/deactivation state.
 
 The default security posture stays locked down: `openssh-server` is installed
 through the `eblocker-baseconfig` dependency but `ssh.service`/`ssh.socket`
-are disabled with no listener on port 22, root is locked and VM images ship
-without SSH host keys. Activation stores an Ed25519-signed, device-bound token
+are disabled with no listener on port 22, root is locked with its password
+hash removed from `/etc/shadow` and `/etc/shadow-`, and VM images ship
+without SSH host keys. On every boot `eblocker-developer-guard.service` runs
+before SSH, verifies the device-bound token offline, and when Developer Mode
+is not validly activated removes the root hash, root/developer SSH keys and
+the SSH drop-in and stops/disables `ssh.service`/`ssh.socket` (fail-closed,
+independent of `icapserver`); with a valid token it changes nothing.
+Activation stores an Ed25519-signed, device-bound token
 (`/opt/eblocker-icap/developer/activation.json`, `0600`); after activation it
 works offline across reboots and package updates. Deactivation and factory
-reset remove the token, disable SSH, lock root, clear authorized keys and
-remove all debug drop-ins.
+reset remove the token, disable SSH, remove the root password hash and clear
+authorized keys and remove all debug drop-ins.
 
 Configuration keys `developer.license.server.url` and
 `developer.mode.state.dir` are documented in

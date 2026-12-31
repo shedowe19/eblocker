@@ -11,6 +11,36 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Developer Mode boot-time guard (targets 4.6.12; live VM106 verification
+  scheduled separately):** new `eblocker-developer-guard.service`
+  (`Type=oneshot`, `DefaultDependencies=no`, `After=local-fs.target
+  systemd-remount-fs.service`, `Before=sysinit.target ssh.service ssh.socket`,
+  `WantedBy=sysinit.target`, packaged in `eblocker-icapserver` and enabled by
+  `eblocker-icapserver.postinst` and `eblocker-baseconfig.postinst`) runs
+  `/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot,
+  outside the icapserver sandbox and independent of the Java process and
+  network. It verifies `/opt/eblocker-icap/developer/activation.json` offline
+  with the packaged root-owned `/opt/eblocker-icap/scripts/developer-signing-public.pem`
+  and the `deviceId` from `/opt/eblocker-icap/registration/registration.properties`
+  using the same rules as `DeveloperTokenVerifier` (raw base64url
+  `eb1.<payload>.<signature>`, Ed25519 via `openssl pkeyutl -verify -rawin`,
+  `v=1`, `kid=1`, non-empty `jti`, 64-byte signature, device id match);
+  missing, unreadable, malformed or invalid state as well as missing
+  `python3`/`openssl` fails closed. When inactive it removes the root password
+  hash entirely from `/etc/shadow` and `/etc/shadow-` via the new
+  `developer_shadow_lock` helper (atomic rewrite to `!`, owner/mode preserved)
+  instead of only prefixing `!` with `passwd -l`, removes
+  `/root/.ssh/authorized_keys*`, the developer SSH drop-in and
+  `/etc/ssh/eblocker-developer/authorized_keys*`, stops/disables
+  `ssh.service`/`ssh.socket` and removes SSH enable links before SSH can
+  start; when validly activated it changes nothing. `developer_root_lock` now
+  clears the hash via `developer_shadow_lock` in transient `systemd-run` units
+  outside the sandbox (or direct fallback), so deactivate and factory reset
+  also remove the hash. Docs updated in `docs/DEVELOPER_MODE.md`,
+  `docs/RUNBOOK.md` and `README.md`; tests extended in
+  `tests/ci/test-developer-scripts.sh` plus a new JUnit packaging test. No
+  version bump, release notes or image changes.
+
 ## [4.6.11] - 2026-12-31
 
 - **Developer Mode and license service (PR #58, merge `2fbe6af4`; parents

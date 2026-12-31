@@ -531,6 +531,18 @@
                                     </mapper>
                                 </data>
                                 <data>
+                                    <!-- Root-owned copy of the Developer Mode token signing key for the boot guard -->
+                                    <src>${project.basedir}/src/main/resources/developer/developer-signing-public.pem</src>
+                                    <type>file</type>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <prefix>/opt/eblocker-icap/scripts</prefix>
+                                        <filemode>644</filemode>
+                                        <user>root</user>
+                                        <group>root</group>
+                                    </mapper>
+                                </data>
+                                <data>
                                     <src>${project.build.directory}/package/conf/</src>
                                     <type>directory</type>
                                     <mapper>

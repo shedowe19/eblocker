@@ -161,10 +161,16 @@ jobs:
             opt/eblocker-icap/bin/eblocker-quic-proxy-arm64 \
             lib/systemd/system/eblocker-quic-proxy.service \
             lib/systemd/system/eblocker-quic-proxy.path \
+            lib/systemd/system/eblocker-developer-guard.service \
+            opt/eblocker-icap/scripts/developer_boot_guard \
+            opt/eblocker-icap/scripts/developer_shadow_lock \
+            opt/eblocker-icap/scripts/developer-signing-public.pem \
             lib/tmpfiles.d/eblocker-developer.conf \
             opt/eblocker-icap/developer/; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
+          grep -qE '^-rw-r--r-- root/root .* \./opt/eblocker-icap/scripts/developer-signing-public\.pem$' <<< "$contents" \
+            || { echo "::error::/opt/eblocker-icap/scripts/developer-signing-public.pem must be 0644 root:root in ${deb}"; exit 1; }
           grep -qE '^drwx------ icapd/icapd .* \./opt/eblocker-icap/developer/$' <<< "$contents" \
             || { echo "::error::/opt/eblocker-icap/developer must be 0700 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-developer\.conf$' <<< "$contents" \

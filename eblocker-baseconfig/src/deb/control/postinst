@@ -32,6 +32,13 @@ if [ "$1" = configure ] ; then
         systemctl try-restart squid.service >/dev/null 2>&1 || true
     fi
 
+    # Enable the boot-time Developer Mode guard; it is ordered before
+    # ssh.service/ssh.socket and removes root/key/SSH access on every boot
+    # unless a valid device-bound activation token is present.
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl enable eblocker-developer-guard.service >/dev/null 2>&1 || true
+    fi
+
     # openssh-server is installed as a package dependency for Developer Mode but
     # stays disabled by default: the Debian package enables/starts SSH on first
     # install, so stop and disable both units unless an active Developer Mode
