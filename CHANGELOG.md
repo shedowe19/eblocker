@@ -11,27 +11,49 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **Hotfix — HaGeZi list downloads:** switched the two pattern-list URLs
-  (`hagezi-pro`, `hagezi-tif-mini`) in
+## [4.6.12] - 2026-12-31
+
+- **Hotfix — HaGeZi list downloads (PR #66, commit `683a3c65`, merge
+  `cb3fea07`; first release attempt failed):** the first `v4.6.12` release
+  workflow run `52912607028` (`Release packages`, 12m38s) failed in
+  `Build eblocker-lists package with fresh lists` because
+  `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt`
+  returned HTTP 404 (upstream repository/account unavailable; all five HaGeZi
+  wildcard parental-control URLs also 404); the other five build jobs were
+  green, `Publish release assets` was skipped, no GitHub release was created
+  and no APT sync ran (state stayed `lists-20261231-045434`). The attempted
+  tag object `979c3bbe` on `1a0a0d88` was deleted before any release existed.
+  The hotfix switched the two pattern-list URLs (`hagezi-pro`,
+  `hagezi-tif-mini`) in
   `subprojects/eblocker-lists/src/main/resources/lists.properties` and the
   five HaGeZi parental-control URLs in
   `subprojects/eblocker-lists/src/main/resources/parentalcontrol-filter-config.json`
   from `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/...`
-  (upstream repository unavailable, HTTP 404) to the official HaGeZi mirror
-  `https://hagezi-mirror.dnsbunker.org/...` using the same paths. Updated the
-  `PublicListConfigurationTest` URL assertions accordingly.
+  to the official HaGeZi mirror `https://hagezi-mirror.dnsbunker.org/...`
+  using the same paths (all 7 paths HTTP 200; `adblock/pro.txt` 5,609,993 B,
+  `adblock/tif.mini.txt` 2,782,999 B; built lists package 110 files with
+  `hagezi-pro.txt_src` 5,609,993 B and `hagezi-tif-mini.txt_src` 2,782,999
+  B). Updated the `PublicListConfigurationTest` URL assertions accordingly.
+  Alternatives checked: GitLab raw 429, Codeberg unreachable, jsDelivr cached
+  stale. PR Verify success; main Verify `52916100047` Attempt 2 success after
+  the known `test-squid-boot-race.sh` flake rerun.
 
-- **Lists release retention:** `.github/workflows/lists-release.yml` now
-  deletes older `lists-*` releases and tags after publishing a new daily lists
-  release (keeping only the new release), and `.github/workflows/release.yml`
-  deletes all remaining `lists-*` releases and tags after publishing/updating
-  a product release, which already includes a fresh `eblocker-lists` package.
-  Non-`lists-*` (`v*`) releases are never touched. Added workflow assertions
-  in `tests/ci/test-release-assets.sh`, documented the retention in
-  `docs/GITHUB_ACTIONS.md` and `docs/APT_SERVER.md`, and removed the 12 older
-  `lists-*` releases in a one-time cleanup.
+- **Lists release retention (PR #68, commit `c1fb8b43`, merge `e475fbdb`):**
+  `.github/workflows/lists-release.yml` now deletes older `lists-*` releases
+  and tags after publishing a new daily lists release (keeping only the new
+  release; paginated `gh release list --limit 1000 --json tagName`, skips the
+  current tag, `--cleanup-tag`), and `.github/workflows/release.yml` deletes
+  all remaining `lists-*` releases and tags after a product release has been
+  published/updated (only when `target_tag` is non-empty; dry runs skip; `v*`
+  releases are never touched and the target release is skipped). Added
+  workflow assertions in `tests/ci/test-release-assets.sh` (7/7), documented
+  the retention in `docs/GITHUB_ACTIONS.md` and `docs/APT_SERVER.md`, and
+  removed the 12 older `lists-*` releases/tags in a one-time cleanup (kept
+  `lists-20261231-045434`; 22 `v*` releases untouched). PR Verify
+  `52916979378` success; main Verify `52917675694` success Attempt 1. After
+  the final `v4.6.12` release publish, 0 `lists-*` releases remain and 23
+  `v*` releases exist (22 prior + `v4.6.12`).
 
-## [4.6.12] - 2026-12-31
 
 - **Developer Mode boot-time guard (PR #62, merge `750bec2c`; feature commit
   `3548c364`; based on `origin/main` `34b058c0`, merge PR #63
@@ -158,8 +180,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     Documentation updated for 4.6.12 preparation (`README.md`, `SECURITY.md`,
     `artifacts/README.md`,
     `docs/{MONOREPO,VM_IMAGE,RASPBERRY_PI_IMAGE,APT_SERVER,GITHUB_ACTIONS,ARCHITECTURE,DATA_FLOW,DEVELOPER_MODE,ECOSYSTEM,README,RUNBOOK,UI_MIGRATION,VM_LATEST_BUILD_VERIFICATION}.md`);
-    published snapshots remain `v4.6.11` (APT and GitHub release) and 4.6.11
-    history is preserved. **No new 4.6.12 VM/RPi images** (user decision
+    at preparation time the published snapshots remained `v4.6.11` (APT and
+    GitHub release); the final 4.6.12 release followed as described above and
+    4.6.11 history is preserved. **No new 4.6.12 VM/RPi images** (user decision
     "Ja, 4.6.12 ohne neue Images (empfohlen)"): last VM image remains 4.6.4,
     last RPi image remains 4.6.8; Pi off/not on site; manifests/context
     unchanged. No package/image build, release workflow, tag, GitHub release
@@ -174,6 +197,113 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     secret/admin password hash, and the guard's boot-time limit (runtime root
     SSH start while inactive corrected only at next boot; invalid activation
     state not auto-deleted by a running icapserver).
+
+- **Final release `v4.6.12` (2026-12-31; tag object
+  `5f4749ae316f9326600c32786ff99190888f4367` → commit
+  `e475fbdbff95d90805f0a883c170913a6362c693`, `Merge pull request #68`):**
+  - **Git history:** prep PR #64 (`release: prepare eBlockerOS 4.6.12`,
+    commit `1b0c7950`, merge `1a0a0d886e60a0a975ae417f4433dcfc740039d1`;
+    PR Verify `52910086215` Attempt 2 success after the known
+    `test-squid-boot-race.sh` flake; main Verify `52911237769` Attempt 1),
+    hotfix PR #66 (`683a3c65`, merge `cb3fea07`), lists cleanup PR #68
+    (`c1fb8b43`, merge `e475fbdb`); annotated tag `v4.6.12` created on
+    `e475fbdb` after the failed first attempt (old tag object `979c3bbe` on
+    `1a0a0d88` deleted before any release existed).
+  - **Release workflow and GitHub release:** `Release packages` run
+    `52918479932` (`push` of tag `v4.6.12`) completed/success Attempt 1,
+    2026-12-31T06:48:04Z–06:56:22Z, 8m18s, all 7 jobs green (app/lists build
+    with mirror list successful, 5 other build jobs, publish). GitHub Release
+    ID `505019748`, title `eBlocker v4.6.12`, latest, not draft/prerelease,
+    created `2026-12-31T06:48:01Z`, published `2026-12-31T06:56:15Z`, **42
+    assets** = 41 `.deb` + `SHA256SUMS` (total 249,346,108 B);
+    `SHA256SUMS` 4,690 B SHA-256
+    `6a646b54c09861fe87060dbc0e9c322aa4054c8091155f0e08f011b93b11835c`,
+    `sha256sum -c` 41/41 OK; DE/EN release notes 28,731 B, Full Changelog
+    `v4.6.11...v4.6.12`; canonical set
+    `/var/lib/eblocker-vm/final-release-4.6.12/`. Packages: app/UI/
+    baseconfig/certificate-validator `4.6.12.20261231064930`; lists
+    `3.1.0~daily+20261231065039`; CoreDNS `0.9-12`; OpenSSH 14 packages
+    `1:10.7p2-1+deb12u0.eblocker1`; Squid/-common `7.8-1+eblocker4`;
+    network-tools `2.4.5`; 29 backports versions-equal to 4.6.11.
+  - **APT sync:** `EBLOCKER_GITHUB_RELEASE=v4.6.12` state `tag=v4.6.12`/
+    `requested_release=v4.6.12`, 42 assets/41 packages, publish exit 0,
+    attempt 1 in 19 s; source/pool/canonical 41/41 byte-identical, 0 old
+    entries, 24 stanzas per architecture, **505 checks OK**, gpgv exit 0,
+    simulation 24/24 (234 Inst, 0 failures); external via public IP/SNI
+    `37.221.92.10` HTTP 200 `verify=0` with 24 stanzas, `Version:
+    4.6.12.20261231064930` for icapserver/baseconfig/UI/cert-validator and
+    lists `3.1.0~daily+20261231065039`, external `InRelease` gpgv exit 0;
+    LAN/internal HTTP 200; 13 production key/APT source files,
+    `eblocker-apt.gpg` and the 4.6.11 canonical set (42/42) unchanged;
+    non-issues: optional Jina `Release` fetch HTTP 422 (octet-stream; direct
+    endpoint 200), source `SHA256SUMS` vs asset line order only (same 41
+    entries, both 41/41 OK).
+  - **Final live verification on VM106 (released packages): 63/63 PASS, 0
+    FAIL** (`/var/lib/eblocker-vm/evidence/4.6.12/vm106-final/REPORT.md`):
+    Before-Baseline & APT Upgrade/Reboot 13/13 (exact 4.6.11 baseline before;
+    APT update via `https://10.0.17.138/eblocker stable` RC 0, 5 upgrades =
+    four app packages `4.6.12.20261231064930` + lists
+    `3.1.0~daily+20261231065039`, 0 new/removed, no manual debs,
+    CoreDNS/OpenSSH/Squid/network-tools unchanged, reboot + 4.6.12 baseline);
+    Default Posture & License Domain 8/8 (guard unit enabled/ordered,
+    `activation-missing` → `lockdown enforced`, exit 0; both shadow root
+    fields exactly `!` (4.6.11 locked `!`-prefixed hash len 74 and
+    `/etc/shadow-` hash len 73 → len 1, 0640 0:42), root L, SSH
+    disabled/stopped, port 22 closed, no drop-ins/keys; developer inactive,
+    default `serverUrl=https://apt-eblocker.clawsucht.eu/license`, 19/19
+    protected endpoints 403, UI License card inactive/no Developer nav 3/3);
+    Tamper Test Inactive 3/3 (root password via `chpasswd` + root/dev keys +
+    drop-in + SSH port 22 → reboot → both shadow root fields `!`, root L, SSH
+    disabled/stopped, port 22 closed/refused, drop-in/keys removed, exit 0);
+    Fail-Closed Token Cases 4/4 (malformed JSON `activation-invalid`, unknown
+    kid `token-key`, bad signature `token-signature` each lockdown both
+    shadow files/SSH/port 22/drop-in/keys, exit 0, no valid token left);
+    Active Positive Test & Deactivation Hash Removal 7/7 (activation across
+    reboot leaves root P, SSH active/port 22, drop-in/keys and token
+    byte-identical, guard log `activation is valid ... leaving root/SSH
+    unchanged`; deactivation removes token/debug/SSH/drop-in/keys, root L
+    and both shadow root fields `!` via hash-removing helper, reboot
+    confirms); UI 4.6.12/Message Center/Core Smoke 11/11 (raw UI default
+    3/3, Splash EN+DE 4.6.12 3/3 with 3 highlights/link `v4.6.12`, Message
+    Center 1/1, core smoke 7/7); Functional Regression 9/9 (DNS
+    UDP/TCP/5300 `example.com`, localzones+cleanup, HTTP/HTTPS 200,
+    QUIC/HTTP/3 200 verify=0 via 3140, TLSF/Cert/ICAP active, EICAR
+    `/no-ct/eicar` + `/download/eicar.bin` blocked without EICAR bytes,
+    harmless download byte-identical, modes OFF/false/OFF); Final Cleanup &
+    Verification 8/8 (final boot
+    `60f5994d-3be9-4197-9e06-677876d2e38d`, 4.6.12 packages, dpkg-list SHA
+    `b124b18d…624f`, `apt list --upgradable` empty, counts 16/18/8/19/14/7,
+    Corefile `4ed8ecaa…44f8` and `/etc/hosts` `5c2f3d2b…0616`
+    byte-identical, modes OFF/false/OFF, both shadow root fields `!`, no
+    token/debug/drop-ins/keys, 0 failed units, 10 core services
+    `NRestarts=0`, 0 App/Journal ERROR, temp/PVE/host routes cleaned).
+    Defects: none; observations: before boot `c4d1761c…` was the exact 4.6.11
+    baseline (stale lists candidate refreshed in step 2), the 4.6.12 guard
+    removes the empty `/etc/ssh/eblocker-developer` directory, harness-only
+    expectation corrections documented.
+  - **No new 4.6.12 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi
+    off/not on site; manifests/context unchanged; `artifacts/SHA256SUMS` 4
+    lines, `images/SHA256SUMS` 12/12, `rpi/SHA256SUMS` 7/7, context
+    `SHA256SUMS` 4/4). Prep checks at release: Maven 3176 icapserver tests (7
+    skipped) incl. `DeveloperBootGuardPackagingTest` 4 tests + 86
+    certificate-validator + baseconfig 0; Vitest 695/695 in 52 files;
+    typecheck/five SPAs; Go license-server 129 PASS lines + `go vet`; CI
+    release-assets 7/7 (after PR #68), developer-scripts 35/35,
+    security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 +
+    8/8; shellcheck 0, config-reference 426 keys, markdown links 0 missing.
+    Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
+    and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
+    Follow-ups (not 4.6.12 blockers): guard boot-time/manual-unit limit
+    (runtime root `systemctl start ssh` while inactive corrected only at the
+    next boot; invalid activation state not auto-deleted by a running
+    icapserver); Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/
+    polkit fixes; RPi kernel 6.12.25 separately; long-term `script_wrapper`
+    helper split; CI timing flake `tests/ci/test-squid-boot-race.sh`; F2/F3
+    backup-import follow-ups; H4 explicit forward proxy 3128; npm 5 moderate
+    dev-chain advisories (`npm audit --omit=dev`: 0); operator custody of
+    license signing key/rotation secret/admin password hash;
+    trademark/legal review.
 
 ## [4.6.11] - 2026-12-31
 

@@ -6,10 +6,56 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.12 preparation (current project version; unreleased; no new RPi image built):**
-**4.6.12 preparation (current project version; unreleased):** branch `release/4.6.12` based on `origin/main` `34b058c0` (Merge PR #63 `docs/4.6.11`; includes the boot-time Developer Mode guard merge `750bec2c`, PR #62, feature commit `3548c364`) bumps the project version to **`4.6.12`** (POMs root/parent/baseconfig/certificate-validator/icapserver/ui, UI `package.json`/`package-lock.json`, `eblocker-lists` dependency on `eblocker-icapserver:4.6.12`) and prepares the boot-time guard: `eblocker-developer-guard.service` (`Type=oneshot`, `DefaultDependencies=no`, `After=local-fs.target systemd-remount-fs.service`, `Before=sysinit.target ssh.service ssh.socket`, `WantedBy=sysinit.target`) runs `/opt/eblocker-icap/scripts/developer_boot_guard` as root outside the icapserver sandbox before SSH, verifies `activation.json` offline with the packaged root-owned `developer-signing-public.pem` and the `deviceId` from `registration.properties` (raw base64url `eb1.<payload>.<signature>`, `v=1`, `kid=1`, non-empty `jti`, 64-byte Ed25519 via `openssl pkeyutl -verify -rawin`, device id match), fails closed on missing/unreadable/malformed/invalid state, missing key/device id, bad signature, unknown kid or missing `python3`/`openssl`, and when inactive removes the root password hash from `/etc/shadow` and `/etc/shadow-` via `developer_shadow_lock` (atomic `!`, owner/mode preserved), removes root/developer SSH keys and drop-in and disables/stops `ssh.service`/`ssh.socket`; a valid token leaves root/SSH unchanged; `developer_root_lock` now uses `developer_shadow_lock` on deactivation/factory reset. Known limit: boot-time and manual unit start (runtime root `systemctl start ssh` while inactive is corrected at the next boot). All 4.6.11 contents (Developer Mode and license service PR #58/merge `2fbe6af4`; license-domain follow-up PR #60/merge `3fd859b0` with canonical `https://apt-eblocker.clawsucht.eu/license/` and `GET /license/` `302` `/license/admin`) remain included. Package baselines unchanged: CoreDNS `0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, Squid `7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports. DE/EN release notes/splash/message center target `4.6.12` (`v4.6.12`) with 3 highlights and 4.6.11 history. VM106 live verification of the guard with dev build `4.6.11~dev20261231` passed **33/33 checks, 0 FAIL** and rolled back exactly to the released 4.6.11 baseline. Prep checks: Maven `3176 icapserver tests (0 failures/errors, 7 skipped) incl. DeveloperBootGuardPackagingTest (4 tests), 86 certificate-validator tests, baseconfig 0 tests`, Vitest 695/695 in 52 files, typecheck/five SPAs, Go license-server 129 PASS lines/`go vet`, CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8, shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. **No new 4.6.12 VM/RPi images** (latest VM image 4.6.4, latest RPi image 4.6.8; Pi off/not on site). No package/image build, release workflow, tag, GitHub release or APT sync was performed in this preparation; the published snapshot remains `v4.6.11`. Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+**Final 4.6.12 release (current published snapshot; no new RPi image built; project version 4.6.12):**
+eBlockerOS **4.6.12** (tag `v4.6.12`, annotated tag object
+`5f4749ae…`, merge commit `e475fbdb…`; GitHub Release ID `505019748`,
+title `eBlocker v4.6.12`, latest, 42 assets = 41 `.deb` + `SHA256SUMS`,
+249,346,108 B, notes 28,731 B, Full Changelog `v4.6.11...v4.6.12`) was
+published by `Release packages` run `52918479932` (`completed/success`,
+Attempt 1, 2026-12-31T06:48:04Z–06:56:22Z, 8m18s, all 7 jobs green); the
+first attempt run `52912607028` failed on upstream HaGeZi HTTP 404 (fixed
+by PR #66 official mirror), and PR #68 pruned all older `lists-*`
+releases/tags (0 `lists-*`/23 `v*` releases after release). Canonical set
+`/var/lib/eblocker-vm/final-release-4.6.12/` 41/41 OK (`SHA256SUMS` 4,690
+B, SHA-256
+`6a646b54c09861fe87060dbc0e9c322aa4054c8091155f0e08f011b93b11835c`):
+app/UI/baseconfig/certificate-validator `4.6.12.20261231064930`, lists
+`3.1.0~daily+20261231065039` (built fresh from the HaGeZi mirror, 110
+files), CoreDNS `0.9-12` (same version, rebuilt with new hashes), OpenSSH
+backport `1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64 packages),
+Squid/-common `7.8-1+eblocker4` and network-tools `2.4.5` unchanged, 29
+backports versions-equal to 4.6.11. Contents: boot-time Developer Mode
+guard (PR #62/merge `750bec2c`/commit `3548c364`: offline `activation.json`
+verification with root-owned public key/device id, fail-closed lockdown
+removing the root hash from `/etc/shadow` and `/etc/shadow-`, SSH
+stop/disable, hash-removing `developer_root_lock` on
+deactivation/factory reset, known limit boot-time + manual unit start), all
+4.6.11 contents retained (Developer Mode + license service PR #58/merge
+`2fbe6af4`; license-domain follow-up PR #60/merge `3fd859b0`). VM106 final
+live verification with released packages: **63/63 PASS, 0 FAIL**
+(Before-Baseline & APT Upgrade/Reboot 13/13: 5 upgrades, 0 new/removed;
+Default Posture & License Domain 8/8: both shadow root fields `!`, root L,
+SSH disabled/port 22 closed, 19/19 protected endpoints 403, UI card
+inactive/no Developer nav; Tamper Test Inactive 3/3; Fail-Closed Token
+Cases 4/4; Active Positive Test & Deactivation Hash Removal 7/7; UI 4.6.12
+11/11; Functional Regression 9/9; Final Cleanup 8/8; final boot
+`60f5994d-3be9-4197-9e06-677876d2e38d`, dpkg hash `b124b18d…624f`, 0
+failed units, 10 core services `NRestarts=0`, 0 App/Journal ERROR; defects
+none; prep guard dev-build 33/33 with exact rollback to 4.6.11); APT sync
+`v4.6.12` 505 checks OK, 41/41 byte-identical, attempt 1 in 19 s. Prep
+checks at release: Maven 3176 icapserver (0 failures/errors, 7 skipped) +
+86 certificate-validator + baseconfig 0, Vitest 695/695 in 52 files, Go
+license-server 129 PASS lines/`go vet`, CI release-assets 7/7,
+developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid 8/8,
+QUIC 6/6, helpers 8/8 + 8/8, shellcheck 0, config-reference 426 keys,
+markdown links 0 missing. **User decision: no new 4.6.12 RPi/VM images**
+(latest RPi image remains `4.6.8.20261225021754`, latest VM image remains
+4.6.4; Pi off/not on site); manifests/context unchanged (no 4.6.12
+entries). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
+and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
-**Final 4.6.11 release (published snapshot; historical for 4.6.12 preparation; no new RPi image built):**
+**Final 4.6.11 release (historical; superseded by 4.6.12; no new RPi image built):**
 project version is `4.6.11` (final build `4.6.11.20261231043649`; lists
 `3.1.0~daily+20261231043748`); build script defaults unchanged:
 `eblocker-coredns 0.9-12` (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3;
@@ -38,7 +84,7 @@ are built** (latest RPi image remains `4.6.8.20261225021754`, latest VM
 image remains 4.6.4; Pi off/not on site); manifests/context unchanged (no
 4.6.11 entries). At 4.6.11 finalization main additionally carried the merged
 4.6.12 boot-time Developer-Mode guard (PR #62, merge `750bec2c`, commit
-`3548c364`; now part of the 4.6.12 preparation above, VM106 live 33/33).
+`3548c364`; now part of the 4.6.12 release above, VM106 final 63/63).
 Prep checks
 at release: Vitest 695/695 in 52 files, typecheck/five SPAs, Maven 3172
 icapserver tests (0 failures/errors, 7 skipped) + 86 certificate-validator
@@ -766,7 +812,7 @@ The four application packages must share one coherent build-qualified version
 (`4.6.12.<14-digit timestamp>` for new builds; the current latest published
 RPi image remains `4.6.8.20261225021754`; no 4.6.9, 4.6.10, 4.6.11 or 4.6.12
 image was built (the 4.6.9/4.6.10/4.6.11 releases used packages only and
-build no images, 4.6.12 preparation builds no images, user decision) and no
+build no images, the 4.6.12 release builds no images, user decision) and no
 4.6.5, 4.6.6 or 4.6.7
 RPi image was built;
 retained previous product images are `4.6.4.20261224160745`,
@@ -1204,19 +1250,29 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
-* **4.6.12 preparation (no image, no Pi verification):** project version
+* **Final 4.6.12 release (no image, no Pi verification):** project version
   `4.6.12`, boot-time Developer Mode guard (PR #62/merge `750bec2c`, commit
-  `3548c364`; VM106 live 33/33 PASS, exact rollback to 4.6.11), all 4.6.11
-  contents retained; prep checks Maven 3176 icapserver (7 skipped) + 86
-  certificate-validator + baseconfig 0, Vitest 695/695 in 52 files, Go
-  license-server 129 PASS lines, CI release-assets 6/6, developer-scripts
-  35/35, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers
-  8/8 + 8/8; no new 4.6.12 RPi/VM images (user decision), no Pi verification,
-  latest RPi image remains `4.6.8.20261225021754`, latest VM image remains
-  4.6.4; manifests/context unchanged (`rpi/SHA256SUMS` 7/7,
-  `images/SHA256SUMS` 12/12, `artifacts/SHA256SUMS` 4 lines, context
-  `SHA256SUMS` 4/4; no 4.6.12 entries); published release remains `v4.6.11`.
-  Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+  `3548c364`), HaGeZi mirror hotfix (PR #66), lists cleanup (PR #68), all
+  4.6.11 contents retained; release `v4.6.12` (Release ID `505019748`, 42
+  assets, 41/41 OK, notes 28,731 B, `Release packages` run `52918479932`
+  success Attempt 1, APT 505 checks, attempt 1 in 19 s) was verified live on
+  VM106 with released packages: **63/63 PASS** (Before-Baseline & APT
+  Upgrade/Reboot 13/13, Default Posture & License Domain 8/8, Tamper Test
+  Inactive 3/3, Fail-Closed Token Cases 4/4, Active Positive Test &
+  Deactivation Hash Removal 7/7, UI 4.6.12 11/11, Functional Regression 9/9,
+  Final Cleanup 8/8; final boot `60f5994d-3be9-4197-9e06-677876d2e38d`, 0
+  failed units, 10 core services `NRestarts=0`, 0 App/Journal ERROR; prep
+  guard dev-build 33/33 with exact rollback to 4.6.11); prep checks Maven
+  3176 icapserver (7 skipped) + 86 certificate-validator + baseconfig 0,
+  Vitest 695/695 in 52 files, Go license-server 129 PASS lines, CI
+  release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+  CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8; no new 4.6.12 RPi/VM
+  images (user decision), no Pi verification, latest RPi image remains
+  `4.6.8.20261225021754`, latest VM image remains 4.6.4; manifests/context
+  unchanged (`rpi/SHA256SUMS` 7/7, `images/SHA256SUMS` 12/12,
+  `artifacts/SHA256SUMS` 4 lines, context `SHA256SUMS` 4/4; no 4.6.12
+  entries). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 * **4.6.11 final release (historical published snapshot; no image, no Pi verification):** release
   `v4.6.11` (`4.6.11.20261231043649`, lists `3.1.0~daily+20261231043748`,
   CoreDNS `0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, Developer Mode +
@@ -1233,7 +1289,7 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   `images/SHA256SUMS` 12/12, `artifacts/SHA256SUMS` 4 lines, context
   `SHA256SUMS` 4/4; no 4.6.11 entries). At 4.6.11 finalization main
   additionally carried the merged 4.6.12 boot-time guard (PR #62/merge
-  `750bec2c`; now part of the 4.6.12 preparation above). Evidence:
+  `750bec2c`; now part of the 4.6.12 release above). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 * **4.6.10 final release (historical published snapshot; no image, no Pi verification):** release
   `v4.6.10` (`4.6.10.20261230164612`, CoreDNS `0.9-12`, OpenSSH

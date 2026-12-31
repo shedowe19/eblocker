@@ -3,8 +3,8 @@
 ## Supported versions
 
 The current release line in this repository is **4.6.x** (published release
-`v4.6.11`; project version `4.6.12` in the 4.6.12 release preparation on
-`release/4.6.12`, adding the boot-time Developer-Mode guard; JDK 21 build
+`v4.6.12`; project version `4.6.12`, adding the boot-time Developer-Mode
+guard on top of the 4.6.11 Developer Mode/license service; JDK 21 build
 toolchain, Java 17 runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12
 codebase).
 
@@ -61,7 +61,7 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
-* **4.6.11 Developer Mode and license service (PR #58/#60, published release `v4.6.11`; historical for 4.6.12 preparation):**
+* **4.6.11 Developer Mode and license service (PR #58/#60, final release `v4.6.11`; historical for 4.6.12):**
   online activation against `tools/license-server` (container
   `eblocker-license-server` on the APT host `10.0.17.83:18091`, state
   `/var/lib/eblocker-license/`, fail-closed `DOCKER-USER` firewall allowing
@@ -118,8 +118,8 @@ before relying on a release):
   services `NRestarts=0`). **No new 4.6.11 VM/RPi images** (latest VM 4.6.4,
   latest RPi 4.6.8; Pi off/not on site). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
-* **4.6.12 boot-time guard (PR #62, merge `750bec2c`, commit `3548c364`; part
-  of the 4.6.12 release preparation on `release/4.6.12`, not yet released):**
+* **4.6.12 boot-time guard and final release (PR #62, merge `750bec2c`, commit
+  `3548c364`; released 2026-12-31 as `v4.6.12`):**
   adds `eblocker-developer-guard.service` (`Type=oneshot`,
   `DefaultDependencies=no`, `After=local-fs.target
   systemd-remount-fs.service`, `Before=sysinit.target ssh.service
@@ -151,10 +151,24 @@ before relying on a release):
   Maven 3176 icapserver tests; live VM106 verification of the dev build
   `4.6.11~dev20261231` passed **33/33 PASS, 0 FAIL** (install/reboot 11/11,
   inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact
-  rollback to 4.6.11 5/5; no product defects). No new 4.6.12 VM/RPi images
-  (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site); published
-  release remains `v4.6.11`. See `docs/DEVELOPER_MODE.md`,
-  `docs/RUNBOOK.md`, `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`
+  rollback to 4.6.11 5/5; no product defects). Final 4.6.12 release: tag
+  `v4.6.12` object `5f4749ae…` → merge `e475fbdb` (hotfix PR #66 HaGeZi
+  mirror, cleanup PR #68 lists retention; first release run `52912607028`
+  failed on upstream HTTP 404), GitHub Release ID `505019748` (42 assets,
+  `SHA256SUMS` `6a646b54…835c`, 41/41 OK, `Release packages` run
+  `52918479932` success Attempt 1), APT sync `v4.6.12` (41/41
+  byte-identical, 505 checks OK, attempt 1 in 19 s). Final live verification
+  on VM106 with the released packages passed **63/63 PASS, 0 FAIL**
+  (Before-Baseline & APT Upgrade/Reboot 13/13, Default Posture & License
+  Domain 8/8 including shadow root fields exactly `!`, Tamper Test Inactive
+  3/3, Fail-Closed Token Cases 4/4, Active Positive Test & Deactivation
+  Hash Removal 7/7, UI 4.6.12 11/11, Functional Regression 9/9, Final
+  Cleanup 8/8; final boot `60f5994d-3be9-4197-9e06-677876d2e38d`, 0 failed
+  units, 10 core services `NRestarts=0`, 0 App/Journal ERROR; defects none).
+  No new 4.6.12 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi
+  off/not on site; manifests/context unchanged). See `docs/DEVELOPER_MODE.md`,
+  `docs/RUNBOOK.md`,
+  `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
   and `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`.
 * **4.6.10 security hardening (PR #56):** ICAP binds loopback-only
   `127.0.0.1:1344` by default (`icapBindAddress`, configurable; no external
