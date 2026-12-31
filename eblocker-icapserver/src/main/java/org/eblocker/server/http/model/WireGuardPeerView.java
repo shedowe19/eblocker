@@ -28,6 +28,9 @@ public class WireGuardPeerView {
     private WireGuardTunnelMode tunnelMode = WireGuardTunnelMode.FULL_TUNNEL;
     private List<String> customAllowedIps = new ArrayList<>();
     private List<String> resolvedAllowedIps = new ArrayList<>();
+    private boolean authorized = true;
+    private String authorizationReason = "UNBOUND";
+    private Integer assignedUserId;
 
     public WireGuardPeerView() {
     }
@@ -51,7 +54,15 @@ public class WireGuardPeerView {
                 peer.getTunnelMode(), peer.getCustomAllowedIps()));
         view.setResolvedAllowedIps(resolvedAllowedIps == null
                 ? new ArrayList<>() : new ArrayList<>(resolvedAllowedIps));
+        view.setAuthorized(true);
+        view.setAuthorizationReason("UNBOUND");
         return view;
+    }
+
+    public void applyAuthorization(boolean authorized, String authorizationReason, Integer assignedUserId) {
+        this.authorized = authorized;
+        this.authorizationReason = authorizationReason == null ? "UNBOUND" : authorizationReason;
+        this.assignedUserId = assignedUserId;
     }
 
     public int getId() {
@@ -133,5 +144,29 @@ public class WireGuardPeerView {
     public void setResolvedAllowedIps(List<String> resolvedAllowedIps) {
         this.resolvedAllowedIps = resolvedAllowedIps == null
                 ? new ArrayList<>() : new ArrayList<>(resolvedAllowedIps);
+    }
+
+    public boolean isAuthorized() {
+        return authorized;
+    }
+
+    public void setAuthorized(boolean authorized) {
+        this.authorized = authorized;
+    }
+
+    public String getAuthorizationReason() {
+        return authorizationReason;
+    }
+
+    public void setAuthorizationReason(String authorizationReason) {
+        this.authorizationReason = authorizationReason;
+    }
+
+    public Integer getAssignedUserId() {
+        return assignedUserId;
+    }
+
+    public void setAssignedUserId(Integer assignedUserId) {
+        this.assignedUserId = assignedUserId;
     }
 }

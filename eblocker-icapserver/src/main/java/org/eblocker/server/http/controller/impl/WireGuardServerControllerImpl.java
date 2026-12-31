@@ -9,14 +9,19 @@ import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.data.wireguard.WireGuardTunnelMode;
 import org.eblocker.server.http.controller.WireGuardServerController;
+import org.eblocker.server.http.model.WireGuardAuthorizationOverviewView;
+import org.eblocker.server.http.model.WireGuardAuthorizationView;
 import org.eblocker.server.http.model.WireGuardClientConfigurationView;
 import org.eblocker.server.http.model.WireGuardModeRequest;
+import org.eblocker.server.http.model.WireGuardPeerAuthorization;
 import org.eblocker.server.http.model.WireGuardPeerCreateRequest;
+import org.eblocker.server.http.model.WireGuardPeerDeviceRequest;
 import org.eblocker.server.http.model.WireGuardPeerRoutingRequest;
 import org.eblocker.server.http.model.WireGuardPeerView;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardServerStatusView;
 import org.eblocker.server.http.service.DeveloperModeService;
+import org.eblocker.server.http.service.WireGuardAuthorizationManagementService;
 import org.eblocker.server.http.service.WireGuardClientConfigurationService;
 import org.eblocker.server.http.service.WireGuardModeConflictException;
 import org.eblocker.server.http.service.WireGuardPeerService;
@@ -48,16 +53,26 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     private final WireGuardServerService serverService;
     private final WireGuardPeerService peerService;
     private final WireGuardClientConfigurationService clientConfigurationService;
+    private final WireGuardAuthorizationManagementService authorizationManagementService;
 
     @Inject
     public WireGuardServerControllerImpl(DeveloperModeService developerModeService,
                                          WireGuardServerService serverService,
                                          WireGuardPeerService peerService,
-                                         WireGuardClientConfigurationService clientConfigurationService) {
+                                         WireGuardClientConfigurationService clientConfigurationService,
+                                         WireGuardAuthorizationManagementService authorizationManagementService) {
         this.developerModeService = developerModeService;
         this.serverService = serverService;
         this.peerService = peerService;
         this.clientConfigurationService = clientConfigurationService;
+        this.authorizationManagementService = authorizationManagementService;
+    }
+
+    public WireGuardServerControllerImpl(DeveloperModeService developerModeService,
+                                         WireGuardServerService serverService,
+                                         WireGuardPeerService peerService,
+                                         WireGuardClientConfigurationService clientConfigurationService) {
+        this(developerModeService, serverService, peerService, clientConfigurationService, null);
     }
 
     @Override
@@ -147,7 +162,9 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName");
         }
         try {
-            WireGuardPeer peer = peerService.createPeer(body.getName(), serverService.getMode());
+            WireGuardPeer peer = body.getDeviceId() != null
+                    ? peerService.createPeer(body.getName(), serverService.getMode(), body.getDeviceId())
+                    : peerService.createPeer(body.getName(), serverService.getMode());
             response.setResponseCode(HttpResponseStatus.CREATED.code());
             return toPeerView(peer);
         } catch (IllegalArgumentException e) {
@@ -193,6 +210,113 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
             throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
         }
         return toPeerView(peer);
+    }
+
+    @Override
+    public WireGuardPeerView setPeerDevice(Request request, Response response) {
+        requireActive();
+        requireLiteOrFullMode();
+        int id = parsePeerId(request);
+        WireGuardPeerDeviceRequest body = request.getBodyAs(WireGuardPeerDeviceRequest.class);
+        if (body == null) {
+            throw new BadRequestException("adminconsole.developer.error.invalidRequest");
+        }
+        try {
+            if (!peerService.setDeviceBinding(id, body.getDeviceId())) {
+                throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice", e);
+        } catch (IllegalStateException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardPeerUpdateFailed", e);
+        }
+        WireGuardPeer peer = peerService.getPeer(id);
+        if (peer == null) {
+            throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
+        }
+        return toPeerView(peer);
+    }
+
+    @Override
+    public WireGuardAuthorizationOverviewView getDeviceAuthorizations(Request request, Response response) {
+        requireActive();
+        if (authorizationManagementService == null) {
+            throw new ServiceException("adminconsole.developer.error.wireguardAuthorizationFailed");
+        }
+        return authorizationManagementService.getDeviceAuthorizations();
+    }
+
+    @Override
+    public WireGuardAuthorizationView getDeviceAuthorization(Request request, Response response) {
+        requireActive();
+        if (authorizationManagementService == null) {
+            throw new ServiceException("adminconsole.developer.error.wireguardAuthorizationFailed");
+        }
+        String deviceId = requireTextHeader(request, "deviceId",
+                "adminconsole.developer.error.wireguardInvalidDevice");
+        WireGuardAuthorizationView view = authorizationManagementService.getDeviceAuthorization(deviceId);
+        if (view == null) {
+            throw new NotFoundException("adminconsole.developer.error.wireguardDeviceNotFound");
+        }
+        return view;
+    }
+
+    @Override
+    public WireGuardAuthorizationView setDeviceAuthorization(Request request, Response response) {
+        requireActive();
+        if (authorizationManagementService == null) {
+            throw new ServiceException("adminconsole.developer.error.wireguardAuthorizationFailed");
+        }
+        String deviceId = requireTextHeader(request, "deviceId",
+                "adminconsole.developer.error.wireguardInvalidDevice");
+        Boolean enabled = request.getBodyAs(Boolean.class);
+        if (enabled == null) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidAuthorization");
+        }
+        try {
+            if (!authorizationManagementService.setDeviceAuthorization(deviceId, enabled)) {
+                throw new NotFoundException("adminconsole.developer.error.wireguardDeviceNotFound");
+            }
+        } catch (IllegalStateException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardAuthorizationFailed", e);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidDevice", e);
+        }
+        return authorizationManagementService.getDeviceAuthorization(deviceId);
+    }
+
+    @Override
+    public boolean setUserAuthorization(Request request, Response response) {
+        requireActive();
+        if (authorizationManagementService == null) {
+            throw new ServiceException("adminconsole.developer.error.wireguardAuthorizationFailed");
+        }
+        String value = requireTextHeader(request, "userId",
+                "adminconsole.developer.error.wireguardInvalidAuthorization");
+        int userId;
+        try {
+            userId = Integer.parseInt(value.trim());
+            if (userId < 0) {
+                throw new NumberFormatException("negative user id");
+            }
+        } catch (NumberFormatException e) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidAuthorization", e);
+        }
+        Boolean enabled = request.getBodyAs(Boolean.class);
+        if (enabled == null) {
+            throw new BadRequestException("adminconsole.developer.error.wireguardInvalidAuthorization");
+        }
+        try {
+            return authorizationManagementService.setUserAuthorization(userId, enabled);
+        } catch (IllegalArgumentException e) {
+            String message = e.getMessage() == null ? "" : e.getMessage();
+            if (message.contains("system")) {
+                throw new BadRequestException("adminconsole.developer.error.wireguardUserSystemNotAllowed", e);
+            }
+            throw new BadRequestException("adminconsole.developer.error.wireguardUserNotFound", e);
+        } catch (IllegalStateException e) {
+            throw new ConflictException("adminconsole.developer.error.wireguardAuthorizationFailed", e);
+        }
     }
 
     @Override
@@ -275,7 +399,25 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     }
 
     private WireGuardPeerView toPeerView(WireGuardPeer peer) {
-        return WireGuardPeerView.fromPeer(peer, clientConfigurationService.resolveAllowedIps(peer));
+        WireGuardPeerView view = WireGuardPeerView.fromPeer(peer,
+                clientConfigurationService.resolveAllowedIps(peer));
+        if (authorizationManagementService != null) {
+            WireGuardPeerAuthorization authorization =
+                    authorizationManagementService.getPeerAuthorization(peer);
+            if (authorization != null) {
+                view.applyAuthorization(authorization.isAuthorized(), authorization.getReason(),
+                        authorization.getAssignedUserId());
+            }
+        }
+        return view;
+    }
+
+    private String requireTextHeader(Request request, String headerName, String errorKey) {
+        String value = request.getHeader(headerName);
+        if (value == null || value.trim().isEmpty()) {
+            throw new BadRequestException(errorKey);
+        }
+        return value.trim();
     }
 
     private void requireActive() {

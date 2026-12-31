@@ -27,22 +27,30 @@ public class WireGuardPeerSyncService {
     private final ScriptRunner scriptRunner;
     private final String wireGuardServerCommand;
     private final Path transferDirectory;
+    private final WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector;
 
     @Inject
     public WireGuardPeerSyncService(ScriptRunner scriptRunner,
                                     @Named("wireguard.server.command") String wireGuardServerCommand,
-                                    @Named("tmpDir") String tmpDir) {
-        this.scriptRunner = scriptRunner;
-        this.wireGuardServerCommand = wireGuardServerCommand;
-        this.transferDirectory = Paths.get(tmpDir).toAbsolutePath().normalize();
+                                    @Named("tmpDir") String tmpDir,
+                                    WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector) {
+        this(scriptRunner, wireGuardServerCommand, Paths.get(tmpDir), runtimePeerSelector);
     }
 
     WireGuardPeerSyncService(ScriptRunner scriptRunner,
                              String wireGuardServerCommand,
                              Path transferDirectory) {
+        this(scriptRunner, wireGuardServerCommand, transferDirectory, null);
+    }
+
+    WireGuardPeerSyncService(ScriptRunner scriptRunner,
+                             String wireGuardServerCommand,
+                             Path transferDirectory,
+                             WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector) {
         this.scriptRunner = scriptRunner;
         this.wireGuardServerCommand = wireGuardServerCommand;
         this.transferDirectory = transferDirectory.toAbsolutePath().normalize();
+        this.runtimePeerSelector = runtimePeerSelector;
     }
 
     /**
@@ -57,7 +65,9 @@ public class WireGuardPeerSyncService {
         Path peerFile = null;
         try {
             String ula = dualStack ? WireGuardIpv6Addressing.canonicalUlaPrefix(ulaPrefix) : null;
-            String content = renderPeerConfiguration(peers, dualStack, ula);
+            List<WireGuardPeer> runtimePeers = runtimePeerSelector == null
+                    ? peers : runtimePeerSelector.select(peers);
+            String content = renderPeerConfiguration(runtimePeers, dualStack, ula);
             peerFile = Files.createTempFile(transferDirectory, "eblocker-wireguard-peers-", ".conf");
             try {
                 Files.setPosixFilePermissions(peerFile,

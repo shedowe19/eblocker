@@ -505,6 +505,12 @@
                 "WIREGUARD_INVALID_MODE": "Ungültiger WireGuard-Modus.",
                 "WIREGUARD_INVALID_ENDPOINT": "Ungültiger WireGuard-Endpunkt.",
                 "WIREGUARD_INVALID_PEER_NAME": "Ungültiger WireGuard-Peer-Name.",
+                "WIREGUARD_INVALID_DEVICE": "Ungültige WireGuard-Gerätezuordnung.",
+                "WIREGUARD_DEVICE_NOT_FOUND": "WireGuard-Gerät nicht gefunden.",
+                "WIREGUARD_INVALID_AUTHORIZATION": "Ungültige WireGuard-Autorisierungsanfrage.",
+                "WIREGUARD_USER_NOT_FOUND": "WireGuard-Benutzer nicht gefunden.",
+                "WIREGUARD_USER_SYSTEM_NOT_ALLOWED": "Die WireGuard-Autorisierung kann für integrierte Systembenutzer nicht geändert werden.",
+                "WIREGUARD_AUTHORIZATION_FAILED": "Die WireGuard-Autorisierung wurde geändert, aber die Laufzeit konnte nicht aktualisiert werden. WireGuard wurde ausfallsicher gestoppt.",
                 "WIREGUARD_PEER_CREATE_FAILED": "Der WireGuard-Peer konnte nicht erstellt werden.",
                 "WIREGUARD_PEER_DELETE_FAILED": "Der WireGuard-Peer konnte nicht gelöscht werden.",
                 "WIREGUARD_PEER_UPDATE_FAILED": "Der WireGuard-Peer konnte nicht aktualisiert werden.",
@@ -1044,6 +1050,7 @@
                     "IPV6_LITE_LEAK": "Lite ist nur IPv4: IPv6-Verkehr verbundener Clients wird nicht getunnelt und kann den Tunnel umgehen. Full bietet IPv6-Tunnel, NAT66 und DNS-Push.",
                     "IPV6_ULA": "Gespeichertes WireGuard-ULA-/64-Präfix (gültig, ohne Überlappung mit LAN-Präfixen oder wird bei Aktivierung erzeugt).",
                     "IPV6_MTU": "Dual-Stack-WireGuard-MTU (1280, IPv6-Minimum).",
+                    "AUTHORIZATION": "An Geräte gebundene WireGuard-Server-Peers folgen den Geräte-/Benutzer-Autorisierungen; ungebundene Admin-Peers bleiben zulässig.",
                     "DNS_RESOLVER": "Lokaler eBlocker-DNS-Listener auf Port 5300 ist für Tunnel-DNS erreichbar."
                 },
                 "CONFLICT": {

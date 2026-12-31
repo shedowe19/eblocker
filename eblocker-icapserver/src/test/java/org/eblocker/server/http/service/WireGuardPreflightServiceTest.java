@@ -108,6 +108,69 @@ class WireGuardPreflightServiceTest {
     }
 
     @Test
+    void preflightReportsAuthorizationStateAndWarnsForDeniedBoundPeers() {
+        org.eblocker.server.common.data.wireguard.WireGuardPeer allowed =
+                new org.eblocker.server.common.data.wireguard.WireGuardPeer();
+        allowed.setId(1);
+        allowed.setDeviceId("device:allowed");
+        org.eblocker.server.common.data.wireguard.WireGuardPeer denied =
+                new org.eblocker.server.common.data.wireguard.WireGuardPeer();
+        denied.setId(2);
+        denied.setDeviceId("device:denied");
+        org.eblocker.server.common.data.wireguard.WireGuardPeer unbound =
+                new org.eblocker.server.common.data.wireguard.WireGuardPeer();
+        unbound.setId(3);
+        Mockito.when(dataSource.getAll(org.eblocker.server.common.data.wireguard.WireGuardPeer.class))
+                .thenReturn(List.of(allowed, denied, unbound));
+        WireGuardAuthorizedRuntimePeerSelector selector =
+                Mockito.mock(WireGuardAuthorizedRuntimePeerSelector.class);
+        org.eblocker.server.common.data.Device allowedDevice =
+                new org.eblocker.server.common.data.Device();
+        allowedDevice.setId("device:allowed");
+        allowedDevice.setWireGuardEnabled(true);
+        org.eblocker.server.common.data.Device deniedDevice =
+                new org.eblocker.server.common.data.Device();
+        deniedDevice.setId("device:denied");
+        UserService userService = Mockito.mock(UserService.class);
+        Mockito.when(userService.getUserById(10)).thenReturn(
+                new org.eblocker.server.common.data.UserModule(10, 1, "system", "SYSTEM",
+                        null, null, true, null, null, null, null, null));
+        org.eblocker.server.http.model.WireGuardPeerAuthorization allowedAuthorization =
+                org.eblocker.server.http.model.WireGuardPeerAuthorization.fromDecision(allowed,
+                        "device:allowed", true,
+                        new WireGuardAuthorizationService(dataSource, userService)
+                                .evaluateDevicePolicy(deviceWithSystemGrant(allowedDevice)));
+        org.eblocker.server.http.model.WireGuardPeerAuthorization deniedAuthorization =
+                org.eblocker.server.http.model.WireGuardPeerAuthorization.missingDevice(denied,
+                        "device:denied");
+        org.eblocker.server.http.model.WireGuardPeerAuthorization unboundAuthorization =
+                org.eblocker.server.http.model.WireGuardPeerAuthorization.unbound(unbound);
+        Mockito.when(selector.evaluate(allowed)).thenReturn(allowedAuthorization);
+        Mockito.when(selector.evaluate(denied)).thenReturn(deniedAuthorization);
+        Mockito.when(selector.evaluate(unbound)).thenReturn(unboundAuthorization);
+        service.setWireGuardPeerSelector(selector);
+
+        WireGuardPreflightReport report = service.evaluate(WireGuardExperimentMode.LITE,
+                WireGuardExperimentMode.AUS);
+
+        WireGuardPreflightCheck authorization = check(report, "authorization");
+        assertEquals(org.eblocker.server.http.model.WireGuardPreflightCheck.WARN,
+                authorization.getStatus());
+        assertEquals("allowed=1,unbound=1,denied=1", authorization.getValue());
+        assertEquals("adminconsole.developer.wireguard.check.authorization",
+                authorization.getMessageKey());
+        assertTrue(report.isRequiresConfirmation());
+    }
+
+    private org.eblocker.server.common.data.Device deviceWithSystemGrant(
+            org.eblocker.server.common.data.Device device) {
+        device.setDefaultSystemUser(10);
+        device.setAssignedUser(10);
+        device.setWireGuardEnabled(true);
+        return device;
+    }
+
+    @Test
     void openvpnServerActiveBlocksPreflight() {
         Mockito.when(dataSource.getOpenVpnServerState()).thenReturn(true);
         WireGuardPreflightReport report = service.evaluate(WireGuardExperimentMode.LITE,

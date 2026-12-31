@@ -18,6 +18,8 @@ public class WireGuardServerStatusView {
     private WireGuardStatus runtime;
     private String serverPublicKey;
     private int peerCount;
+    private int authorizedPeerCount;
+    private int deniedPeerCount;
     private String lastError;
     private WireGuardIpv6Status ipv6 = new WireGuardIpv6Status();
     private WireGuardCapabilities capabilities = new WireGuardCapabilities();
@@ -71,6 +73,22 @@ public class WireGuardServerStatusView {
 
     public void setPeerCount(int peerCount) {
         this.peerCount = peerCount;
+    }
+
+    public int getAuthorizedPeerCount() {
+        return authorizedPeerCount;
+    }
+
+    public void setAuthorizedPeerCount(int authorizedPeerCount) {
+        this.authorizedPeerCount = authorizedPeerCount;
+    }
+
+    public int getDeniedPeerCount() {
+        return deniedPeerCount;
+    }
+
+    public void setDeniedPeerCount(int deniedPeerCount) {
+        this.deniedPeerCount = deniedPeerCount;
     }
 
     public String getLastError() {

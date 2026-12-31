@@ -86,6 +86,11 @@ public class Device extends ModelObject {
     private boolean controlBarAutoMode = true;
     private boolean mobileState = true;
     private boolean mobilePrivateNetworkAccess;
+    /**
+     * Independent WireGuard server peer authorization grant for this device.
+     * Defaults to false for old data; generic enabled/paused state is orthogonal.
+     */
+    private boolean wireGuardEnabled;
     private Instant lastSeen;
 
     public Device() {
@@ -503,6 +508,14 @@ public class Device extends ModelObject {
 
     public void setMobilePrivateNetworkAccess(boolean mobilePrivateNetworkAccess) {
         this.mobilePrivateNetworkAccess = mobilePrivateNetworkAccess;
+    }
+
+    public boolean isWireGuardEnabled() {
+        return wireGuardEnabled;
+    }
+
+    public void setWireGuardEnabled(boolean wireGuardEnabled) {
+        this.wireGuardEnabled = wireGuardEnabled;
     }
 
     public boolean isDomainRecordingEnabled() {

@@ -1,6 +1,8 @@
 package org.eblocker.server.common.data.wireguard;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.UserModule;
 import org.eblocker.crypto.CryptoService;
 import org.eblocker.crypto.CryptoServiceFactory;
 import org.eblocker.crypto.json.JsonEncryptionModule;
@@ -93,6 +95,25 @@ class WireGuardDataModelTest {
         assertEquals(PRIVATE_KEY, restored.getPrivateKey());
         assertEquals(PRESHARED_KEY, restored.getPresharedKey());
         assertNotNull(restored.getTunnelMode());
+    }
+
+    @Test
+    void legacyDeviceAndUserJsonDefaultsWireGuardAuthorizationToDisabled() throws Exception {
+        ObjectMapper mapper = new ObjectMapper()
+                .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        Device legacyDevice = mapper.readValue("{\"id\":\"device:001122334455\"}", Device.class);
+        assertFalse(legacyDevice.isWireGuardEnabled());
+        Device enabledDevice = new Device();
+        enabledDevice.setId("device:001122334455");
+        enabledDevice.setWireGuardEnabled(true);
+        String deviceJson = mapper.writeValueAsString(enabledDevice);
+        assertTrue(mapper.readValue(deviceJson, Device.class).isWireGuardEnabled());
+
+        UserModule legacyUser = mapper.readValue("{\"id\":20,\"name\":\"Alice\"}", UserModule.class);
+        assertFalse(legacyUser.isWireGuardEnabled());
+        legacyUser.setWireGuardEnabled(true);
+        String userJson = mapper.writeValueAsString(legacyUser);
+        assertTrue(mapper.readValue(userJson, UserModule.class).isWireGuardEnabled());
     }
 
     @Test

@@ -179,6 +179,10 @@ import org.eblocker.server.http.service.RestoreFromBackupService;
 import org.eblocker.server.http.service.ShutdownExecutorService;
 import org.eblocker.server.http.service.SystemStatusService;
 import org.eblocker.server.http.service.UserService;
+import org.eblocker.server.http.service.WireGuardAuthorizationManagementService;
+import org.eblocker.server.http.service.WireGuardAuthorizationService;
+import org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector;
+import org.eblocker.server.http.service.WireGuardPeerService;
 import org.eblocker.server.http.service.WireGuardProviderService;
 import org.eblocker.server.http.service.WireGuardServerService;
 import org.eblocker.server.icap.filter.FilterManager;
@@ -316,6 +320,10 @@ public class EblockerModule extends BaseModule {
         bind(UserService.class);
         bind(WireGuardServerService.class);
         bind(WireGuardProviderService.class);
+        bind(WireGuardAuthorizationService.class);
+        bind(WireGuardAuthorizedRuntimePeerSelector.class);
+        bind(WireGuardAuthorizationManagementService.class);
+        bind(WireGuardPeerService.class);
 
         install(new FactoryModuleBuilder().build(OpenVpnChannelFactory.class));
         install(new FactoryModuleBuilder().build(OpenVpnClientFactory.class));

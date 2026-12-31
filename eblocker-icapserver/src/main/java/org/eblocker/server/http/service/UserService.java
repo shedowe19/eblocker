@@ -166,12 +166,52 @@ public class UserService {
             updatedUser = updateRegularUser(id, associatedProfileId, name, nameKey, birthday, userRole, newPin, null, existingUser);
         }
 
+        // WireGuard authorization is independent from generic profile/name
+        // updates and is changed only through the dedicated authorization API.
+        updatedUser.setWireGuardEnabled(existingUser.isWireGuardEnabled());
+
         // ** First update the user, then get the dashboard:
         // We need the dashboard based on the new associatedProfileId
         DashboardColumnsView dashboardColumnsView = getDashboardForUser(updatedUser, userRole);
         updatedUser.setDashboardColumnsView(dashboardColumnsView);
 
         UserModule savedUser = dataSource.save(updatedUser, updatedUser.getId());
+        cacheUser(savedUser);
+        notifyListeners(savedUser);
+        return savedUser;
+    }
+
+    /**
+     * Persists the independent WireGuard authorization grant of a real
+     * (non-system) user. Built-in system users are authorized only through
+     * the device-specific grant of their device.
+     */
+    public UserModule setWireGuardEnabled(Integer userId, boolean wireGuardEnabled) {
+        if (userId == null) {
+            throw new BadRequestException("Cannot update WireGuard authorization without user id.");
+        }
+        UserModule user = getUserById(userId);
+        if (user == null) {
+            throw new BadRequestException("Cannot update WireGuard authorization for unknown user " + userId + ".");
+        }
+        if (user.isSystem()) {
+            throw new BadRequestException("WireGuard user authorization does not apply to built-in system users.");
+        }
+        if (user.isWireGuardEnabled() == wireGuardEnabled) {
+            return user;
+        }
+        boolean previousValue = user.isWireGuardEnabled();
+        user.setWireGuardEnabled(wireGuardEnabled);
+        UserModule savedUser;
+        try {
+            savedUser = dataSource.save(user, user.getId());
+            if (savedUser == null) {
+                throw new IllegalStateException("Could not persist WireGuard user authorization.");
+            }
+        } catch (RuntimeException persistenceException) {
+            user.setWireGuardEnabled(previousValue);
+            throw persistenceException;
+        }
         cacheUser(savedUser);
         notifyListeners(savedUser);
         return savedUser;
@@ -217,6 +257,7 @@ public class UserService {
                 dashboardColumnsView,
                 oldUser.getCustomBlacklistId(),
                 oldUser.getCustomWhitelistId());
+        user.setWireGuardEnabled(oldUser.isWireGuardEnabled());
         return user;
     }
 
@@ -261,6 +302,7 @@ public class UserService {
         if (newPin != null) {
             user.changePin(newPin);
         }
+        user.setWireGuardEnabled(oldUser.isWireGuardEnabled());
         return user;
     }
 
@@ -567,6 +609,7 @@ public class UserService {
                     defaultSystemUser.getCustomBlacklistId(),
                     defaultSystemUser.getCustomWhitelistId()
             );
+            restoredDefaultSystemUser.setWireGuardEnabled(defaultSystemUser.isWireGuardEnabled());
         }
         defaultSystemUser = saveAndCacheUser(restoredDefaultSystemUser);
         notifyListeners(defaultSystemUser);
@@ -599,6 +642,7 @@ public class UserService {
                 null,
                 user.getCustomBlacklistId(),
                 user.getCustomWhitelistId());
+        updatedUser.setWireGuardEnabled(user.isWireGuardEnabled());
         updatedUser.setDashboardColumnsView(getDashboardForUser(updatedUser, updatedUser.getUserRole()));
         UserModule savedUser = saveAndCacheUser(updatedUser);
         notifyListeners(savedUser);
@@ -648,6 +692,7 @@ public class UserService {
                 null,
                 template.getCustomBlacklistId(),
                 template.getCustomWhitelistId());
+        restoredUser.setWireGuardEnabled(template.isWireGuardEnabled());
         restoredUser.setDashboardColumnsView(getDashboardForUser(restoredUser, restoredUser.getUserRole()));
         UserModule savedUser = saveAndCacheUser(restoredUser);
         notifyListeners(savedUser);
@@ -669,6 +714,7 @@ public class UserService {
                 null,
                 template.getCustomBlacklistId(),
                 template.getCustomWhitelistId());
+        restoredUser.setWireGuardEnabled(template.isWireGuardEnabled());
         restoredUser.setDashboardColumnsView(getDashboardForUser(restoredUser, restoredUser.getUserRole()));
         UserModule savedUser = saveAndCacheUser(restoredUser);
         notifyListeners(savedUser);

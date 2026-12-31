@@ -322,6 +322,12 @@ public class DeviceControllerImpl implements DeviceController {
             throw new NotFoundException("Device " + device.getId() + " not found in datastore.");
         }
 
+        // WireGuard authorization is security-sensitive and is changed only
+        // through the dedicated WireGuard authorization API (or the internal
+        // DeviceService.updateWireGuardAuthorization seam). Generic device
+        // updates must preserve the persisted value even if old clients omit it.
+        device.setWireGuardEnabled(current.isWireGuardEnabled());
+
         /*
          * The default system user must not be changed. EB1-2220 describes an issue where possible two eBlockers
          * in the network may have caused a device of one eBlocker to be updated in Redis of another, causing the
