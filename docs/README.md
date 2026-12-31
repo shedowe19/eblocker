@@ -17,27 +17,47 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.13
-  preparation entry** (2026-12-31): CalimerO76 backlog fixes and features —
-  firewall/DNS/device-switch fixes (PR #65/merge `68139679`), backend data
-  quality (PR #67/merge `5b619518`), backup/restore/factory-reset security
-  incl. reset gating and REST-01/02/03 (PR #69/merge `c425cc9c`), UI features
-  (PR #70/merge `d0fa43ab`), central domain rules (PR #72/merge `4bd0e0ca`),
-  UI/table/navigation/a11y fixes (PR #74/merge `c16376ee`), `eblocker-coredns`
-  `0.9-13` package bump/rebuild with `cachestats` (from `0.9-12`), 4.6.12 docs
-  finalization PR #71/merge `0a01c286` and README rewrite PR #73/merge
-  `4401dddc`; all 4.6.12 contents retained (boot-time guard PR #62/merge
-  `750bec2c`, Developer Mode/license service PR #58/merge `2fbe6af4`,
-  license-domain PR #60/merge `3fd859b0`); project version `4.6.13`, DE/EN
-  release notes 4 highlights link `v4.6.13`, tests (Maven 3247 icapserver
-  incl. 7 skipped + 86 certificate-validator + baseconfig 0, Vitest 760/760
-  in 60 files, Go license-server 129 PASS lines, CoreDNS Go 6 packages, CI
-  release-assets 7/7, developer-scripts 35/35 etc.), **no new 4.6.13 images**
-  (latest VM 4.6.4, RPi 4.6.8), history 4.6.12/…/4.6.1 retained,
-  `[Unreleased]` empty; published snapshot remains `v4.6.12`; evidence
-  `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
-  The historical **final 4.6.12 release entry** (published snapshot;
-  historical for 4.6.13 preparation; 2026-12-31): boot-time Developer Mode guard (PR #62,
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **final 4.6.14
+  hotfix release entry** (published snapshot; 2026-12-31; `[Unreleased]`
+  empty): device list export fix for the 4.6.13 regression DEFECT-1 (PR
+  #78/commit `0878e9ee`/merge `3da3eaf6`; raw `.noSerialization()` response,
+  non-conflicting `type` query parameter, strict `Format.fromString`, real
+  HTTP `DeviceExportHttpIntegrationTest`), all 4.6.13 contents retained
+  (CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74, README rewrite PR #73,
+  CoreDNS `0.9-13` with `cachestats`), release `v4.6.14` (tag object
+  `55d1fb47…` → merge `f033ec54`, Release ID `505269868`, 42 assets =
+  41 `.deb` + `SHA256SUMS`, 249,449,142 B, `SHA256SUMS`
+  `cd181d67…ea1b`, `Release packages` run `52953828081` success Attempt 1
+  12m06s, APT sync 505 checks OK, VM106 **65/65 PASS** incl. DEFECT-1 fix
+  proof, project version `4.6.14`, DE/EN release notes 3 highlights link
+  `v4.6.14`, tests Maven 3251 icapserver incl. 7 skipped + 86
+  certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, Go
+  license-server 129 PASS lines, CoreDNS Go 6 packages, CI release-assets
+  7/7, developer-scripts 35/35 etc.), **no new 4.6.14 images** (latest VM
+  4.6.4, RPi 4.6.8), history 4.6.13/…/4.6.1 retained; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.14/{device-export-fix,prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+  The historical **final 4.6.13 release entry** (released as `v4.6.13`,
+  superseded by the 4.6.14 hotfix; 2026-12-31): CalimerO76 backlog fixes and
+  features — firewall/DNS/device-switch fixes (PR #65/merge `68139679`),
+  backend data quality (PR #67/merge `5b619518`), backup/restore/factory-reset
+  security incl. reset gating and REST-01/02/03 (PR #69/merge `c425cc9c`), UI
+  features (PR #70/merge `d0fa43ab`), central domain rules (PR #72/merge
+  `4bd0e0ca`), UI/table/navigation/a11y fixes (PR #74/merge `c16376ee`),
+  `eblocker-coredns` `0.9-13` package bump/rebuild with `cachestats` (PR #76
+  `ad4d12b4`/merge `1b4644b5`), 4.6.12 docs finalization PR #71/merge
+  `0a01c286` and README rewrite PR #73/merge `4401dddc`; all 4.6.12 contents
+  retained; release `v4.6.13` (tag object `d7849c74…` → merge `1b4644b5`,
+  Release ID `505189937`, 42 assets, 249,468,388 B, `SHA256SUMS`
+  `52c01c57…5678`, `Release packages` run `52942846949` success Attempt 1
+  12m15s, APT sync 505 checks OK attempt 1 in 20 s, VM106 live **61/65 PASS**
+  with 4 FAIL = DEFECT-1 device export, fixed in 4.6.14), prep tests (Maven
+  3247 icapserver incl. 7 skipped + 86 certificate-validator + baseconfig 0,
+  Vitest 760/760 in 60 files, Go license-server 129 PASS lines, CoreDNS Go 6
+  packages, CI release-assets 7/7, developer-scripts 35/35 etc.), **no new
+  4.6.13 images** (latest VM 4.6.4, RPi 4.6.8); evidence
+  `/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
+  The historical **final 4.6.12 release entry** (historical for
+  4.6.13/4.6.14; 2026-12-31): boot-time Developer Mode guard (PR #62,
   merge `750bec2c`, commit `3548c364`; `eblocker-developer-guard.service` +
   `developer_boot_guard`/`developer_shadow_lock`, offline `activation.json`
   verification with root-owned public key/device id, fail-closed lockdown
@@ -256,11 +276,14 @@ depending on external repositories or concurrent work are marked
   license service architecture/license-domain follow-up, 4.6.12 boot-time
   Developer-Mode guard (offline verification/lockdown, released in 4.6.12,
   final VM106 63/63, prep guard 33/33; HaGeZi mirror hotfix PR #66; lists
-  cleanup PR #68), 4.6.13 preparation (firewall/DNS/device-switch, backend
-  data quality, reset gating, central domain rules, cachestats, UI features),
+  cleanup PR #68), 4.6.13 final release (firewall/DNS/device-switch, backend
+  data quality, reset gating, central domain rules, cachestats, UI features;
+  VM106 live 61/65 with DEFECT-1 device export), 4.6.14 final hotfix
+  (device export over real HTTP: raw response, non-conflicting `type`
+  parameter, real HTTP integration tests; VM106 live 65/65, DEFECT-1 fixed),
   data stores, root scripts via `script_wrapper`, external
-  services/egress, verified-vs-to-verify summary (4.6.13 prep local checks,
-  no VM106 live verification; 4.6.12 final VM106 63/63; 4.6.11 historical
+  services/egress, verified-vs-to-verify summary (4.6.14 final VM106 65/65;
+  4.6.13 final VM106 61/65; 4.6.12 final VM106 63/63; 4.6.11 historical
   VM106 72/72; 4.6.10 historical VM106 285/285).
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
@@ -271,8 +294,10 @@ depending on external repositories or concurrent work are marked
   request only new outbound call, no device registry/heartbeat/statistics,
   token `0600` offline, canonical license URL/temporary `/etc/hosts`),
   4.6.12 boot-time guard (released, local-only offline verification, no new
-  egress; final VM106 63/63), 4.6.13 preparation (local-only central rules/
-  cachestats/export, no new egress), and code-verified vs inferred.
+  egress; final VM106 63/63), 4.6.13 final (local-only central rules/
+  cachestats/export, no new egress; VM106 61/65), 4.6.14 final hotfix (device
+  export raw response over real HTTP via `?type=`, no new egress; VM106
+  65/65), and code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
@@ -284,8 +309,10 @@ depending on external repositories or concurrent work are marked
   device activation `activation.json` `0600`, Developer tabs/web console,
   default SSH lockdown/sandbox limits; 4.6.12 boot-time guard released,
   final VM106 live 63/63 with released packages (prep guard 33/33); 4.6.13
-  preparation diagnostics for reset gating, network restore, central domain
-  rules, DNS cache/resolver info, device export/recording),
+  final diagnostics for reset gating, network restore, central domain
+  rules, DNS cache/resolver info, device export/recording (VM106 61/65);
+  4.6.14 final hotfix diagnostics for device export `?type=` raw response and
+  400/401/405 cases, verified live 65/65),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation

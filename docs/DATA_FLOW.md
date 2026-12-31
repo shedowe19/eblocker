@@ -155,10 +155,12 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (published snapshot: final 4.6.12 build `4.6.12.20261231064930`
-  and APT snapshot `v4.6.12`; previous 4.6.11 build
+  version (published snapshot: final 4.6.14 hotfix build
+  `4.6.14.20261231111111` and APT snapshot `v4.6.14`; previous 4.6.13 build
+  `4.6.13.20261231095159` and APT snapshot `v4.6.13`; historical 4.6.12
+  build `4.6.12.20261231064930`; previous 4.6.11 build
   `4.6.11.20261231043649`; previous 4.6.10 build
-  `4.6.10.20261230164612`; 4.6.13 preparation has no package build) and
+  `4.6.10.20261230164612`) and
   `publish.sh`
   rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
@@ -540,7 +542,7 @@ unless exported via backup/diagnostics.
   mobile and accessible keyboard/ARIA behavior. Evidence:
   `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
-### Developer Mode and license service (4.6.11, historical for 4.6.12/4.6.13) **[verified]**
+### Developer Mode and license service (4.6.11, historical for 4.6.12/4.6.13/4.6.14) **[verified]**
 
 * **Activation request (only new outbound call):** the admin console posts
   `{key, deviceId, deviceName, appVersion}` to
@@ -584,7 +586,7 @@ unless exported via backup/diagnostics.
   ticket, 15 min idle, terminated on close/disconnect); no raw config editors,
   arbitrary command execution API or packet capture. Deactivate/invalid
   token/factory reset remove all privileged state.
-* **Final release verification and limits (historical; superseded by 4.6.12/4.6.13):** released as `v4.6.11` (tag
+* **Final release verification and limits (historical; superseded by 4.6.12/4.6.13/4.6.14):** released as `v4.6.11` (tag
   object `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
   249,332,422 B, notes 29,099 B, `Release packages` run `52902391039`
   success Attempt 1), APT sync 505 checks OK/41/41 byte-identical/attempt 1
@@ -622,7 +624,39 @@ unless exported via backup/diagnostics.
   `/var/lib/eblocker-license/`. Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-### 4.6.13 preparation: backlog fixes, central rules and cache statistics **[verified in code]**
+### 4.6.14 final hotfix release: device export over real HTTP (PR #78, merge `3da3eaf6`; tag `v4.6.14` → `f033ec54`) **[verified in code and live]**
+
+* **No new egress:** `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx`
+  (default CSV, unknown -> HTTP 400) exports device data locally from the
+  authenticated admin console; the route now returns the raw CSV/TSV/XLSX
+  response (`.noSerialization()`) instead of passing a Netty `ByteBuf` through
+  Jackson, and uses the non-conflicting `type` parameter because the HTTP
+  server reserves `format` for media-type negotiation. Authentication remains
+  the admin-console session (401 anonymous/wrong context, 405 POST); no
+  external service or new data flow. `DeviceExportHttpIntegrationTest` proves
+  the endpoint over the real Jetty/`EblockerHttpsServer` route table.
+* **Verification:** Maven 3251 icapserver tests (0 failures/errors, 7 skipped)
+  + 86 certificate-validator + baseconfig 0, Vitest 760/760 in 60 files,
+  typecheck/five SPAs, Go license-server 129 PASS lines, CoreDNS Go tests 6
+  packages, CI release-assets 7/7, developer-scripts 35/35, security-hardening
+  9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8.
+  Released as `v4.6.14` (tag object `55d1fb47…` → merge `f033ec54`, Release
+  ID `505269868`, 42 assets, 249,449,142 B, `SHA256SUMS` `cd181d67…ea1b`,
+  `Release packages` run `52953828081` success Attempt 1 12m06s, APT sync
+  `v4.6.14` 505 checks OK attempt 1 in 19 s). Final VM106 live verification
+  with released packages: **65/65 PASS, 0 FAIL**, DEFECT-1 fixed live —
+  API `?type=csv` 200 `devices.csv` 4,537 B (19-column header, 16×19 rows
+  lossless vs devices API), `?type=tsv` 200 `devices.tsv` 4,533 B 17×19,
+  `?type=xlsx` 200 valid OOXML `devices.xlsx` 4,669 B (openpyxl sheet
+  `Devices`, 17×19), default 200 CSV, `type=pdf`/`format=csv` 400, no auth
+  401, POST 405, search/columns/page leave the full 16-device export; UI
+  CSV/TSV/XLSX buttons downloaded the real files without errors and
+  exported all 16 devices with active search "OpenClaw"; DNS cache info and
+  central rules sanity PASS. No new 4.6.14 images (latest VM 4.6.4, latest
+  RPi 4.6.8; Pi off). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/{device-export-fix,prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+
+### 4.6.13 final release: backlog fixes, central rules and cache statistics (tag `v4.6.13` → `1b4644b5`; historical for 4.6.14) **[verified in code and live]**
 
 * **No new egress:** the 4.6.13 fixes keep all data local to the appliance or
   the existing admin/license/APT paths. Central domain rules are stored in the
@@ -649,11 +683,20 @@ unless exported via backup/diagnostics.
   certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, Go
   license-server 129 PASS lines, CoreDNS Go tests 6 packages, CI scripts
   release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
-  CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; no VM106
-  live/dev-build verification of 4.6.13 in prep; no new 4.6.13 images
-  (latest VM 4.6.4, latest RPi 4.6.8; Pi off).
+  CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; released as
+  `v4.6.13` (tag object `d7849c74…` → merge `1b4644b5`, Release ID
+  `505189937`, 42 assets, 249,468,388 B, `SHA256SUMS` `52c01c57…5678`,
+  `Release packages` run `52942846949` success Attempt 1 12m15s, APT sync
+  `v4.6.13` 505 checks OK attempt 1 in 20 s). Final VM106 live verification
+  with released packages: **61/65 PASS, 4 FAIL = DEFECT-1 device export**
+  (DNS cache info and central rules PASS; `GET
+  /api/adminconsole/devices/export?format=…` HTTP 400 reserved `format`,
+  without `format` HTTP 500 nesting depth because the route lacked
+  `.noSerialization()`; fixed in 4.6.14); no new 4.6.13 images (latest VM
+  4.6.4, latest RPi 4.6.8; Pi off). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-### Developer Mode boot-time guard (4.6.12, released; published snapshot; historical for 4.6.13 preparation) **[verified]**
+### Developer Mode boot-time guard (4.6.12, released; historical for 4.6.13/4.6.14) **[verified]**
 
 
 * **No new egress:** `eblocker-developer-guard.service` runs

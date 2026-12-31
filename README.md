@@ -12,7 +12,7 @@ UI at the root plus the former sibling projects under
 **Links:** [Releases](https://github.com/shedowe19/eblocker/releases) · [Documentation](docs/README.md) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE.md)
 
-Current release: **4.6.13** ([release notes](CHANGELOG.md), [GitHub Release](https://github.com/shedowe19/eblocker/releases/tag/v4.6.13)).
+Current release: **4.6.14** ([release notes](CHANGELOG.md), [GitHub Release](https://github.com/shedowe19/eblocker/releases/tag/v4.6.14)).
 
 ## For users
 
@@ -276,10 +276,10 @@ backup/restore) are in [docs/RUNBOOK.md](docs/RUNBOOK.md). Common local issues:
 
 ### Releases, CI and operations
 
-- **Current release:** 4.6.13 — see [CHANGELOG.md](CHANGELOG.md) and
-  [GitHub Releases](https://github.com/shedowe19/eblocker/releases/tag/v4.6.13);
-  release history and verification records live in [CHANGELOG.md](CHANGELOG.md),
-  [docs/](docs/README.md) and [evidence/](evidence).
+- **Current release:** 4.6.14 (hotfix for the 4.6.13 device-export regression;
+  released 2026-12-31, 42 assets, no new images) — see [CHANGELOG.md](CHANGELOG.md)
+  and [GitHub Releases](https://github.com/shedowe19/eblocker/releases/tag/v4.6.14);
+  history and verification records: [docs/](docs/README.md), [evidence/](evidence).
 - **CI:** `.github/workflows/verify.yml` runs Go/C/UI/backend tests, CI helper
   scripts and `mvn -B -ntp verify` on pull requests and `main`; release,
   lists, CodeQL, dependency-review and OSV workflows are in
