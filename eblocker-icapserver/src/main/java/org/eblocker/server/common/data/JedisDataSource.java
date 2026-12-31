@@ -314,6 +314,21 @@ public class JedisDataSource implements DataSource {
         }
     }
 
+    @Override
+    public int getIdSequence(Class<?> entityClass) {
+        try (Jedis jedis = pool.getResource()) {
+            String value = jedis.get(getIdSequenceKey(entityClass));
+            if (value == null) {
+                return 0;
+            }
+            try {
+                return Integer.parseInt(value.trim());
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+    }
+
     /* specific database access methods */
 
     @Override

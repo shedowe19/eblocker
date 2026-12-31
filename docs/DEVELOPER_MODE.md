@@ -549,10 +549,13 @@ is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`).
   ipv6_prerequisites_missing`, no `wg0`/v6 rules and mode `FULL` kept for a
   later start. Start failures use `wireguardEnableFailed` /
   `wireguardDisableFailed` and roll back. Developer Mode deactivation,
-  reset, factory reset and backup restore (until #94) stop `wg0` and wipe
-  peers/endpoint/keys/ULA/prefix/IPv6 state/DNS peer mapping/temp files and
-  refresh both firewalls; firewall apply failures propagate through
-  `NetworkStateMachine.updateFirewall()`.
+  reset and factory reset stop `wg0` and wipe peers/endpoint/keys/ULA/
+  prefix/IPv6 state/DNS peer mapping/temp files and refresh both firewalls;
+  v7 backup restore quiesces and wipes the runtime first, restores the
+  backed-up mode/endpoint/keys/ULA/peers/routing/ID sequence (see
+  [WireGuard backup contract](#wireguard-backup-contract-phase-3c)) and
+  restarts `wg0` only while Developer Mode is active; firewall apply failures
+  propagate through `NetworkStateMachine.updateFirewall()`.
 * **API under `/api/adminconsole/developer/wireguard`:** gating and error
   statuses are unchanged (403 inactive; `AUS` returns 409
   `wireguardModeInactive` for endpoint/peers/LAN/client-config/qrcode;
@@ -671,10 +674,10 @@ is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`).
   the server controls unchanged. DE/EN parity, labels, focus and 44 px touch
   targets are covered by Vitest and a mocked-API Playwright check (EN 1280
   px, DE 390 px).
-* **Exclusions:** outgoing provider Phase 3c (backup contract hardening),
-  #94 backup provider (restore hook wipes IPv6 state/ULA and provider
-  state), Device/User authorization (Phase 4), VM106 live
-  IPv6/NAT66/CoreDNS/MTU/kill-switch/switch matrix (QA scope).
+* **Exclusions:** Device/User authorization (Phase 4), VM106 live
+  IPv6/NAT66/CoreDNS/MTU/kill-switch/switch/backup-restore matrix (QA scope).
+  The outgoing provider backup contract and #94 format hardening are
+  documented below.
 
 ### WireGuard outgoing provider (developer experiment, Phase 3b, dual-stack)
 
@@ -903,15 +906,60 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
 * **Coexistence and teardown:** server `PUT /mode` returns
   `409 wireguard_provider_active` while any provider profile is enabled or
   active (including `SWITCHING`/`DEGRADED`); OpenVPN Mobile warns only.
-  Developer Mode deactivation, factory reset, backup restore and boot
-  without Developer Mode wipe provider profiles/state/runtime/routes/Squid
-  ACLs/resolvers; boot with `enabled=true` re-runs the start flow.
-  Device assignment exclusivity with Tor/VPN Connect is unchanged, and
-  generator rules defensively exclude conflicting devices.
-* **Deferred to 3c/follow-up:** #94 backup provider contract (restore
-  teardown hook already wipes provider state), VM106 live
-  dual-stack/kill-switch/switch E2E (no live VM run), and Phase 4 hardening
-  (device/user authorization, diagnostics polish).
+  Developer Mode deactivation, factory reset and boot without Developer
+  Mode wipe provider profiles/state/runtime/routes/Squid ACLs/resolvers;
+  boot with `enabled=true` re-runs the start flow. v7 backup restore
+  quiesces/wipes the provider and restores profiles/active intent (see
+  backup contract below); `includeKeys=false` leaves the provider disabled
+  with `NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED`. Device assignment
+  exclusivity with Tor/VPN Connect is unchanged, and generator rules
+  defensively exclude conflicting devices.
+* **Deferred to follow-up:** VM106 live dual-stack/kill-switch/switch/
+  backup-restore E2E (no live VM run), and Phase 4 hardening (device/user
+  authorization, diagnostics polish).
+
+### WireGuard backup contract (Phase 3c)
+
+v7 backups carry `eblocker-config/wireGuardState.json` (server + provider
+blocks, format marker `shedowe-wireguard-backup-v1`). Server state covers
+mode (`AUS`/`LITE`/`FULL`), endpoint, private/public server key, ULA `/64`,
+peers (ID/name/keys/allowedIp/allowedIp6/deviceId/allowLanAccess/tunnelMode/
+customAllowedIps) and peer ID sequence; provider state covers all profiles
+(ID/name/description/keys/addresses/DNS servers/`dnsMode`/MTU/routing mode/
+custom CIDRs/killSwitch/`acceptDnsLeak`/deviceIds/peers with public key,
+endpoint, port, keepalive and PSK), enabled/active profile intent and profile
+ID sequence. All private/preshared keys use `@JsonEncrypt` and are encrypted
+with the backup password (AES-256-GCM); export without a `CryptoService`
+fails closed (`EncryptionUnavailableException`), so plaintext secrets never
+reach a v7 archive. Runtime files (`wg0.conf`, `wg1.conf`, ip rules/routes)
+are never exported.
+
+Restore hook order: archive format/entry audit and a full dry-run validation
+pass run first (no teardown, no mutation); then the restore teardown hook
+stops `wg0`/`wg1` and clears helper state, keys, tables/rules, guard marks,
+resolvers, Squid ACLs and firewall; then the WireGuard provider validates
+server/provider payloads, keys/CIDRs/endpoints, archived device references
+(unknown device, Tor or VPN Connect conflict rejected), duplicate profile
+assignments and server↔provider exclusivity before restoring persisted state
+with original IDs and sequences. The server restarts only when Developer
+Mode is active (FULL keeps the boot IPv6-prerequisite fail-closed rule);
+the provider starts its enabled profile only when Developer Mode is active
+and server mode is `AUS`, rebuilding routes/tables/guard/firewall/Squid/DNS.
+Start failures leave the server `AUS` or provider disabled with runtime
+absent and no stale rules. A no-password / `includeKeys=false` import skips
+both blocks with `NO_PASSWORD_WIREGUARD_NOT_IMPORTED` and
+`NO_PASSWORD_WIREGUARD_PROVIDER_NOT_IMPORTED`, leaving the server `AUS` and
+provider disabled.
+
+#94 format hardening: archive format is detected explicitly from manifest
+metadata and entries. Classic `VERSION_6_WITH_WIREGUARD` (`wireGuard.json`,
+unsigned version 6) is rejected with the localized unsupported-format error
+(`adminconsole.config_backup.error.unsupported_format`) as are unknown
+version 6/7 formats without authentication metadata, foreign/extra entries
+(`wireGuard.json` in Shedowe v6/v7 or `wireGuardState.json` in v5/v6),
+duplicate and out-of-order entries — always before teardown or any provider
+mutation. Shedowe v1–v5, v6 signed and v7 encrypted archives (including older
+v7 archives without the WireGuard entry) remain readable.
 
 ### Provider UI (Developer → WireGuard → Provider)
 

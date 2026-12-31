@@ -8,12 +8,15 @@ import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
+import org.eblocker.server.common.data.wireguard.Ipv6Cidr;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.network.NetworkStateMachine;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
+import org.eblocker.server.http.backup.WireGuardServerBackup;
 import org.eblocker.server.http.model.WireGuardCapabilities;
 import org.eblocker.server.http.model.WireGuardIpv6Status;
 import org.eblocker.server.http.model.WireGuardPreflightCheck;
@@ -34,6 +37,8 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +57,10 @@ import java.util.Set;
 public class WireGuardServerService {
 
     private static final Logger LOG = LoggerFactory.getLogger(WireGuardServerService.class);
+    // Mirrors validate_ula_value in wireguard-server-control: four explicit
+    // hextets after the fdXX prefix, canonical lower-case, no leading zeros.
+    private static final java.util.regex.Pattern HELPER_ULA_PATTERN = java.util.regex.Pattern.compile(
+            "^fd[0-9a-f]{2}(:(0|[1-9a-f][0-9a-f]{0,3})){3}::/64$");
 
     public static final String MODE_FILE_NAME = "wireguard-experiment.json";
     private static final int PHASE = 2;
@@ -553,6 +562,427 @@ public class WireGuardServerService {
         synchronized (lock) {
             wipeInternal(true);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Configuration backup (#94) export / validate / restore
+    // ------------------------------------------------------------------
+
+    /**
+     * Captures the persisted WireGuard server state for the v7 backup.
+     * Secrets are encrypted by the backup provider's ObjectMapper, never
+     * persisted or logged here.
+     */
+    public WireGuardServerBackup exportBackupState() {
+        synchronized (lock) {
+            WireGuardServerBackup backup = new WireGuardServerBackup();
+            backup.setMode(mode.name());
+            WireGuardEndpointConfig endpoint = dataSource.get(WireGuardEndpointConfig.class);
+            if (endpoint != null) {
+                backup.setEndpoint(new WireGuardEndpointConfig(endpoint.getType(), endpoint.getHost()));
+            }
+            String privateKey = null;
+            try {
+                privateKey = controlService.exportPrivateKeyForBackup();
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("Could not export WireGuard server key for backup.", e);
+            }
+            backup.setPrivateKey(privateKey);
+            String publicKey = null;
+            try {
+                publicKey = controlService.getPublicKey();
+            } catch (RuntimeException ignored) {
+                // A server without keys yet has no public key.
+            }
+            backup.setPublicKey(publicKey);
+            String ula = null;
+            try {
+                ula = controlService.getUlaPrefix();
+            } catch (RuntimeException ignored) {
+                // Fall back to the DataSource mirror below.
+            }
+            if (ula == null) {
+                ula = dataSource.getWireGuardIpv6Prefix();
+            }
+            if (ula != null) {
+                try {
+                    ula = WireGuardIpv6Addressing.canonicalUlaPrefix(ula);
+                } catch (IllegalArgumentException e) {
+                    LOG.warn("Ignoring invalid WireGuard ULA prefix during backup export.");
+                    ula = null;
+                }
+            }
+            backup.setUlaPrefix(ula);
+            List<WireGuardPeer> peers = new ArrayList<>();
+            int maxId = 0;
+            List<WireGuardPeer> storedPeers = dataSource.getAll(WireGuardPeer.class);
+            if (storedPeers != null) {
+                storedPeers.stream()
+                        .filter(peer -> peer != null)
+                        .sorted(Comparator.comparingInt(WireGuardPeer::getId))
+                        .map(WireGuardServerService::copyPeer)
+                        .forEach(peers::add);
+            }
+            for (WireGuardPeer peer : peers) {
+                maxId = Math.max(maxId, peer.getId());
+            }
+            backup.setPeers(peers);
+            int sequence = 0;
+            try {
+                sequence = dataSource.getIdSequence(WireGuardPeer.class);
+            } catch (RuntimeException ignored) {
+                // Fall back to the maximum peer id below.
+            }
+            backup.setPeerIdSequence(Math.max(sequence, maxId));
+            return backup;
+        }
+    }
+
+    /**
+     * Structural validation of a WireGuard server backup block. Pure: never
+     * touches runtime, helper or persisted state. Throws
+     * {@link IllegalArgumentException} on invalid or ambiguous data.
+     */
+    public void validateBackupState(WireGuardServerBackup backup) {
+        if (backup == null) {
+            return;
+        }
+        WireGuardExperimentMode restoredMode = parseBackupMode(backup.getMode());
+        if (backup.getEndpoint() != null) {
+            try {
+                WireGuardEndpointValidator.normalize(backup.getEndpoint());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("WireGuard endpoint in backup is invalid.", e);
+            }
+        }
+        String privateKey = normalizeOptionalKey(backup.getPrivateKey());
+        String publicKey = normalizeOptionalKey(backup.getPublicKey());
+        String ula = null;
+        if (backup.getUlaPrefix() != null) {
+            try {
+                ula = WireGuardIpv6Addressing.canonicalUlaPrefix(backup.getUlaPrefix());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("WireGuard ULA prefix in backup is invalid.", e);
+            }
+            if (!HELPER_ULA_PATTERN.matcher(ula).matches()) {
+                throw new IllegalArgumentException(
+                        "WireGuard ULA prefix in backup is not accepted by the root helper.");
+            }
+            if (preflightService != null && !preflightService.isWireGuardUlaAcceptable(ula)) {
+                throw new IllegalArgumentException(
+                        "WireGuard ULA prefix in backup is invalid or overlaps a LAN prefix.");
+            }
+        }
+        boolean full = restoredMode == WireGuardExperimentMode.FULL;
+        if (restoredMode != WireGuardExperimentMode.AUS && privateKey == null) {
+            throw new IllegalArgumentException("WireGuard server backup has no private key for mode "
+                    + restoredMode);
+        }
+        if (full && ula == null) {
+            throw new IllegalArgumentException("WireGuard server backup has no ULA prefix for FULL mode.");
+        }
+        Set<Integer> peerIds = new HashSet<>();
+        Set<String> allowedIp4s = new HashSet<>();
+        Set<String> allowedIp6s = new HashSet<>();
+        for (WireGuardPeer peer : backup.getPeers()) {
+            if (peer == null) {
+                throw new IllegalArgumentException("WireGuard peer in backup is null.");
+            }
+            if (peer.getId() < 1 || !peerIds.add(peer.getId())) {
+                throw new IllegalArgumentException("WireGuard peer id in backup is invalid or duplicated.");
+            }
+            String name = peer.getName();
+            if (name == null || name.trim().isEmpty() || name.length() > 64 || hasControlCharacters(name)) {
+                throw new IllegalArgumentException("WireGuard peer name in backup is invalid.");
+            }
+            if (normalizeOptionalKey(peer.getPrivateKey()) == null) {
+                throw new IllegalArgumentException("WireGuard peer private key in backup is invalid.");
+            }
+            if (normalizeOptionalKey(peer.getPublicKey()) == null) {
+                throw new IllegalArgumentException("WireGuard peer public key in backup is invalid.");
+            }
+            if (peer.getPresharedKey() != null && normalizeOptionalKey(peer.getPresharedKey()) == null) {
+                throw new IllegalArgumentException("WireGuard peer preshared key in backup is invalid.");
+            }
+            if (!WireGuardIpv6Addressing.isValidIpv4PeerAddress(peer.getAllowedIp())
+                    || !allowedIp4s.add(peer.getAllowedIp().trim())) {
+                throw new IllegalArgumentException("WireGuard peer IPv4 address in backup is invalid or duplicated.");
+            }
+            if (peer.getAllowedIp6() != null) {
+                String ip6 = peer.getAllowedIp6().trim();
+                if (ula != null) {
+                    if (!WireGuardIpv6Addressing.isPeerIpv6ForIpv4(ip6, ula, peer.getAllowedIp().trim())) {
+                        throw new IllegalArgumentException("WireGuard peer IPv6 address in backup does not match ULA and IPv4 address.");
+                    }
+                } else {
+                    try {
+                        Ipv6Cidr cidr = Ipv6Cidr.parse(ip6);
+                        if (cidr.getPrefixLength() != 128) {
+                            throw new IllegalArgumentException("WireGuard peer IPv6 address in backup must be a /128.");
+                        }
+                    } catch (IllegalArgumentException e) {
+                        throw new IllegalArgumentException("WireGuard peer IPv6 address in backup is invalid.", e);
+                    }
+                }
+                if (!allowedIp6s.add(ip6)) {
+                    throw new IllegalArgumentException("WireGuard peer IPv6 address in backup is duplicated.");
+                }
+            }
+            try {
+                WireGuardCustomRouteValidator.validateAndNormalize(peer.getTunnelMode(), peer.getCustomAllowedIps());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("WireGuard peer routing policy in backup is invalid.", e);
+            }
+            String deviceId = peer.getDeviceId();
+            if (deviceId != null && (deviceId.trim().isEmpty() || deviceId.length() > 256
+                    || hasControlCharacters(deviceId))) {
+                throw new IllegalArgumentException("WireGuard peer device assignment in backup is invalid.");
+            }
+        }
+    }
+
+    /**
+     * Restores the WireGuard server state from a v7 backup block. Always
+     * quiesces and wipes the running runtime first, persists the restored
+     * state, and starts wg0 only when Developer Mode is active (FULL checks
+     * IPv6 prerequisites like boot). Peers absent from the backup (revoked or
+     * deleted) are not restored; the backed-up id sequence is preserved so
+     * revoked ids are not reused. Runtime start failures leave the experiment
+     * AUS with no stale keys/runtime and refresh IPv4+IPv6 firewall.
+     */
+    public void restoreBackupState(WireGuardServerBackup backup) {
+        if (backup != null) {
+            validateBackupState(backup);
+        }
+        synchronized (lock) {
+            WireGuardExperimentMode requestedMode = backup == null
+                    ? WireGuardExperimentMode.AUS : parseBackupMode(backup.getMode());
+            if (backup != null && requestedMode != WireGuardExperimentMode.AUS) {
+                // Reserve the transition before checking the provider or
+                // mutating state so a concurrent provider enable/restore sees
+                // isProviderActivationBlocked() and cannot start wg1.
+                reservedMode = requestedMode;
+            }
+            try {
+                if (backup != null && requestedMode != WireGuardExperimentMode.AUS && isProviderActive()) {
+                    LOG.warn("Cannot restore WireGuard server state while provider is active; leaving AUS");
+                    try {
+                        wipeInternal(false);
+                    } catch (RuntimeException wipeException) {
+                        LOG.warn("Could not clean WireGuard server state after provider conflict: {}",
+                                wipeException.getClass().getSimpleName());
+                    }
+                    mode = WireGuardExperimentMode.AUS;
+                    lastError = "wireguard_provider_active";
+                    refreshFirewallSafe();
+                    return;
+                }
+                try {
+                    wipeInternal(false);
+                    // Refresh IPv4+IPv6 firewall immediately after teardown so no
+                    // stale WG/NAT66 rules remain while the restored state is applied.
+                    networkStateMachine.updateFirewall();
+                } catch (RuntimeException e) {
+                    mode = WireGuardExperimentMode.AUS;
+                    lastError = "restore_failed";
+                    refreshFirewallSafe();
+                    LOG.warn("Could not quiesce WireGuard server before backup restore: {}",
+                            e.getClass().getSimpleName());
+                    return;
+                }
+                if (backup == null) {
+                    mode = WireGuardExperimentMode.AUS;
+                    lastError = null;
+                    refreshFirewallSafe();
+                    return;
+                }
+                try {
+                    WireGuardExperimentMode restoredMode = requestedMode;
+                    String privateKey = normalizeOptionalKey(backup.getPrivateKey());
+                    String publicKey = normalizeOptionalKey(backup.getPublicKey());
+                    String ula = backup.getUlaPrefix() == null ? null
+                            : WireGuardIpv6Addressing.canonicalUlaPrefix(backup.getUlaPrefix());
+                    if (privateKey != null) {
+                        controlService.restorePrivateKeyForBackup(privateKey);
+                    }
+                    if (privateKey != null && publicKey != null) {
+                        String derived = null;
+                        try {
+                            derived = controlService.getPublicKey();
+                        } catch (RuntimeException ignored) {
+                            // Verification is best-effort when the helper is not available in tests.
+                        }
+                        if (derived != null && !derived.equals(publicKey)) {
+                            throw new IllegalStateException(
+                                    "Restored WireGuard server key does not match backed-up public key.");
+                        }
+                    }
+                    if (ula != null) {
+                        controlService.restoreUlaPrefixForBackup(ula);
+                        dataSource.setWireGuardIpv6Prefix(ula);
+                    } else {
+                        dataSource.deleteWireGuardIpv6Prefix();
+                    }
+                    if (backup.getEndpoint() != null) {
+                        dataSource.save(WireGuardEndpointValidator.normalize(backup.getEndpoint()));
+                    } else {
+                        dataSource.delete(WireGuardEndpointConfig.class);
+                    }
+                    dataSource.deleteAll(WireGuardPeer.class);
+                    int maxId = 0;
+                    for (WireGuardPeer source : backup.getPeers()) {
+                        WireGuardPeer peer = copyPeer(source);
+                        peer.setName(peer.getName().trim());
+                        peer.setPrivateKey(normalizeOptionalKey(peer.getPrivateKey()));
+                        peer.setPublicKey(normalizeOptionalKey(peer.getPublicKey()));
+                        peer.setPresharedKey(normalizeOptionalKey(peer.getPresharedKey()));
+                        peer.setAllowedIp(peer.getAllowedIp().trim());
+                        if (peer.getAllowedIp6() == null && ula != null) {
+                            int host = WireGuardIpv6Addressing.ipv4PeerHost(peer.getAllowedIp());
+                            if (host >= 0) {
+                                peer.setAllowedIp6(WireGuardIpv6Addressing.peerAddressCidr(ula, host));
+                            }
+                        } else if (peer.getAllowedIp6() != null) {
+                            peer.setAllowedIp6(peer.getAllowedIp6().trim());
+                        }
+                        peer.setCustomAllowedIps(WireGuardCustomRouteValidator.validateAndNormalize(
+                                peer.getTunnelMode(), peer.getCustomAllowedIps()));
+                        dataSource.save(peer, peer.getId());
+                        maxId = Math.max(maxId, peer.getId());
+                    }
+                    dataSource.setIdSequence(WireGuardPeer.class, Math.max(backup.getPeerIdSequence(), maxId));
+                    peerService.refreshPeerDnsMapping();
+                    mode = restoredMode;
+                    dataSource.setWireGuardServerState(false);
+                    dataSource.setWireGuardIpv6State(false);
+                    if (restoredMode == WireGuardExperimentMode.AUS) {
+                        deleteModeFile();
+                        lastError = null;
+                    } else {
+                        writeModeFile(restoredMode);
+                        boolean developerActive = developerModeService != null && developerModeService.isActive();
+                        if (!developerActive) {
+                            lastError = null;
+                        } else {
+                            try {
+                                startRestoredRuntime(restoredMode);
+                            } catch (RuntimeException startException) {
+                                if ("wireguard_provider_active".equals(startException.getMessage())) {
+                                    LOG.warn("Restored WireGuard {} start blocked by active provider; leaving AUS",
+                                            restoredMode);
+                                    wipeInternal(false);
+                                    mode = WireGuardExperimentMode.AUS;
+                                    lastError = "wireguard_provider_active";
+                                } else {
+                                    LOG.warn("Could not start restored WireGuard {} runtime; leaving AUS: {}",
+                                            restoredMode, startException.getClass().getSimpleName());
+                                    wipeInternal(false);
+                                    mode = WireGuardExperimentMode.AUS;
+                                    lastError = "restore_start_failed";
+                                }
+                            }
+                        }
+                    }
+                    networkStateMachine.updateFirewall();
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not restore WireGuard server state from backup: {}",
+                            e.getClass().getSimpleName());
+                    try {
+                        wipeInternal(false);
+                    } catch (RuntimeException wipeException) {
+                        suppress(e, wipeException);
+                    }
+                    mode = WireGuardExperimentMode.AUS;
+                    lastError = "restore_failed";
+                    refreshFirewallSafe();
+                }
+            } finally {
+                reservedMode = null;
+            }
+        }
+    }
+
+    private void startRestoredRuntime(WireGuardExperimentMode restoreMode) {
+        // The restore path reserves the server transition before calling this
+        // method; re-check the provider under server -> provider lock order
+        // so a concurrently active provider can never coexist with wg0.
+        if (isProviderActive()) {
+            throw new IllegalStateException("wireguard_provider_active");
+        }
+        boolean full = restoreMode == WireGuardExperimentMode.FULL;
+        if (full && preflightService != null && !preflightService.isFullIpv6Ready()) {
+            LOG.warn("Restored WireGuard Full runtime blocked: IPv6/DNS prerequisites are not available");
+            lastError = "ipv6_prerequisites_missing";
+            try {
+                controlService.stop();
+            } catch (RuntimeException e) {
+                LOG.warn("Could not stop WireGuard runtime after IPv6 prerequisite failure: {}",
+                        e.getClass().getSimpleName());
+            }
+            dataSource.setWireGuardServerState(false);
+            dataSource.setWireGuardIpv6State(false);
+            return;
+        }
+        String ula = null;
+        if (full) {
+            ula = ensureUlaForFull();
+            peerService.assignIpv6Addresses(ula);
+        }
+        peerService.reconcilePeers(full, ula);
+        if (isProviderActive()) {
+            throw new IllegalStateException("wireguard_provider_active");
+        }
+        controlService.start(full);
+        dataSource.setWireGuardServerState(true);
+        dataSource.setWireGuardIpv6State(full);
+        lastError = null;
+    }
+
+    private static WireGuardExperimentMode parseBackupMode(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException("WireGuard mode in backup is required.");
+        }
+        try {
+            return WireGuardExperimentMode.parse(value);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("WireGuard mode in backup is invalid.", e);
+        }
+    }
+
+    private static String normalizeOptionalKey(String value) {
+        if (value == null) {
+            return null;
+        }
+        String normalized = value.trim();
+        if (normalized.isEmpty() || !WireGuardProviderValidator.WIREGUARD_KEY.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("WireGuard key in backup has invalid format.");
+        }
+        return normalized;
+    }
+
+    private static boolean hasControlCharacters(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isISOControl(value.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static WireGuardPeer copyPeer(WireGuardPeer source) {
+        WireGuardPeer copy = new WireGuardPeer();
+        copy.setId(source.getId());
+        copy.setName(source.getName());
+        copy.setPrivateKey(source.getPrivateKey());
+        copy.setPublicKey(source.getPublicKey());
+        copy.setPresharedKey(source.getPresharedKey());
+        copy.setAllowedIp(source.getAllowedIp());
+        copy.setAllowedIp6(source.getAllowedIp6());
+        copy.setDeviceId(source.getDeviceId());
+        copy.setAllowLanAccess(source.isAllowLanAccess());
+        copy.setTunnelMode(source.getTunnelMode());
+        copy.setCustomAllowedIps(source.getCustomAllowedIps());
+        return copy;
     }
 
     private void onDeveloperModeDeactivated() {

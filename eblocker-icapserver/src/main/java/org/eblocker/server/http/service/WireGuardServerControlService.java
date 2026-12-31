@@ -211,6 +211,20 @@ public class WireGuardServerControlService {
         }
     }
 
+    /**
+     * Restores the per-install ULA /64 prefix into the root helper state
+     * ({@code /etc/wireguard/wg0.ip6}) for the #94 backup contract.
+     */
+    public void restoreUlaPrefixForBackup(String prefix) {
+        String canonical;
+        try {
+            canonical = WireGuardIpv6Addressing.canonicalUlaPrefix(prefix);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("WireGuard ULA prefix has invalid format.", e);
+        }
+        runControlCommand("import-ula", canonical);
+    }
+
     public void restorePrivateKeyForBackup(String privateKey) {
         if (privateKey == null) {
             runControlCommand("clear-private-key");

@@ -23,6 +23,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
 import java.util.jar.JarOutputStream;
@@ -41,6 +42,7 @@ import java.util.jar.JarOutputStream;
 public abstract class BackupProvider extends BackupSerializer {
     final private List<BackupWarning> warnings = new ArrayList<>();
     private boolean sessionInvalidated;
+    private Map<String, byte[]> archiveEntries = Map.of();
 
     public BackupProvider() {
         super();
@@ -104,6 +106,21 @@ public abstract class BackupProvider extends BackupSerializer {
 
     protected void addWarning(BackupWarning warning) {
         warnings.add(warning);
+    }
+
+    /**
+     * Provides read-only access to all archive entries for the current
+     * verify/import action. Used for cross-provider validation (e.g. the
+     * WireGuard provider validates device assignments against the archived
+     * users/devices entry). Never contains decrypted secrets beyond what the
+     * archive already carries.
+     */
+    public void setArchiveEntries(Map<String, byte[]> archiveEntries) {
+        this.archiveEntries = archiveEntries == null ? Map.of() : Map.copyOf(archiveEntries);
+    }
+
+    protected Map<String, byte[]> getArchiveEntries() {
+        return archiveEntries;
     }
 
     public List<BackupWarning> getWarnings() {

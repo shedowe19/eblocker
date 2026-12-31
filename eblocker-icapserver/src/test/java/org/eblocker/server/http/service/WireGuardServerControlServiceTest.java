@@ -65,6 +65,26 @@ class WireGuardServerControlServiceTest {
     }
 
     @Test
+    void restoreUlaPrefixForBackupCallsImportUlaWithCanonicalPrefix() throws Exception {
+        ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
+        Mockito.when(scriptRunner.runScript(COMMAND, "import-ula", "fd12:3456:789a:1::/64")).thenReturn(0);
+
+        service(scriptRunner).restoreUlaPrefixForBackup("FD12:3456:789A:1::/64");
+
+        Mockito.verify(scriptRunner).runScript(COMMAND, "import-ula", "fd12:3456:789a:1::/64");
+    }
+
+    @Test
+    void restoreUlaPrefixForBackupRejectsInvalidPrefixWithoutCallingHelper() throws Exception {
+        ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
+        assertThrows(IllegalArgumentException.class,
+                () -> service(scriptRunner).restoreUlaPrefixForBackup("fc00::/64"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service(scriptRunner).restoreUlaPrefixForBackup(null));
+        Mockito.verifyNoInteractions(scriptRunner);
+    }
+
+    @Test
     void nonzeroExitCodeIsRejectedWithoutLeakingOutput() throws Exception {
         ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
         Mockito.when(scriptRunner.runScript(COMMAND, "start", "ipv4")).thenReturn(5);

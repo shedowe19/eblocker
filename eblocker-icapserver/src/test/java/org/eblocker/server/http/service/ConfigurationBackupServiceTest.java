@@ -44,6 +44,7 @@ import org.eblocker.server.http.backup.TorConfigBackupProvider;
 import org.eblocker.server.http.backup.UnsignedBackupRejectedException;
 import org.eblocker.server.http.backup.UnsupportedBackupVersionException;
 import org.eblocker.server.http.backup.UsersBackupProvider;
+import org.eblocker.server.http.backup.WireGuardBackupProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -84,6 +85,7 @@ public class ConfigurationBackupServiceTest {
     private BlockersBackupProvider blockersBP;
     private DnsBackupProvider dnsBP;
     private NetworkBackupProvider networkBP;
+    private WireGuardBackupProvider wireGuardBP;
 
     private final List<CryptoService> providerCryptoCalls = new ArrayList<>();
 
@@ -107,6 +109,7 @@ public class ConfigurationBackupServiceTest {
         blockersBP = Mockito.mock(BlockersBackupProvider.class);
         dnsBP = Mockito.mock(DnsBackupProvider.class);
         networkBP = Mockito.mock(NetworkBackupProvider.class);
+        wireGuardBP = Mockito.mock(WireGuardBackupProvider.class);
         providerCryptoCalls.clear();
 
         BackupProviderFactory providerFactory = new BackupProviderFactory() {
@@ -174,6 +177,12 @@ public class ConfigurationBackupServiceTest {
             @Override
             public NetworkBackupProvider createNetworkBackupProvider() {
                 return networkBP;
+            }
+
+            @Override
+            public WireGuardBackupProvider createWireGuardBackupProvider(CryptoService cryptoService) {
+                providerCryptoCalls.add(cryptoService);
+                return wireGuardBP;
             }
         };
         service = new ConfigurationBackupService(dataSource, providerFactory);
