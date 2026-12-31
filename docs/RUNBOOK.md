@@ -642,7 +642,17 @@ withheld in `SUPPORT` (`withheld`).
   with hostname `dev`). Discovered names are replaced even when followed by
   `.`, `:`, `_` or `-` punctuation; FQDN detection covers `.localdomain`, real
   TLDs, numeric/digit last labels and hostnames after `/` while keeping known
-  non-TLD file/systemd suffixes. Non-personal syslog service/process names
+  non-TLD file/systemd suffixes. JVM `-D` dotted property names (e.g.
+  `-Djdk.lang.Process.launchMechanism=FORK`,
+  `-Dio.netty.allocator.numDirectArenas=8`, quoted or space-separated `-D`) and
+  dotted tokens whose final label is mixed-case/camelCase (property or Java
+  class names such as `launchMechanism`, `numDirectArenas`,
+  `AsyncLoggerContextSelector`) are not treated as hostnames; real hostnames in
+  the same lines remain detected, including values after `=` (`host=server.example.com`,
+  `-Dhost=evil.example.com`) and hostnames preceded by `-` (`-pc.lan`), and the
+  FQDN pattern accepts full 63-character labels without matching a dotted prefix
+  of a longer label. Time/date masking (numeric labels, `123Z` fragments,
+  RFC3339 timestamps) is unchanged. Non-personal syslog service/process names
   (e.g. `eblocker-coredns`, `systemd`) remain literal by design.
 * Fail-closed verification: after redaction/summarization each `SHORT`/
   `SUPPORT` section is re-scanned by an independent scanner (SecretGuard

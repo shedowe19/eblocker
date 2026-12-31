@@ -84,10 +84,14 @@ final class FreeTextRedactor {
 
     // Last label allows letters/digits/hyphens (e.g. "example2"); pure
     // numeric labels and numeric+Z timestamp fragments ("123", "123Z") are
-    // rejected in isFqdnCandidate, as are all-numeric versions ("4.6.14").
-    private static final Pattern FQDN = Pattern.compile(
-            "(?<![A-Za-z0-9._-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+"
-                    + "[A-Za-z0-9][A-Za-z0-9-]{1,23}(?![A-Za-z0-9_-])");
+    // rejected in isFqdnCandidate, as are all-numeric versions ("4.6.14") and
+    // mixed-case labels (camelCase/PascalCase JVM property or class names).
+    // A leading hyphen or underscore is allowed as a delimiter so
+    // "-host.example.com" / "_host.example.com" still match; "-D..." JVM
+    // property names are excluded by context below.
+    static final Pattern FQDN = Pattern.compile(
+            "(?<![A-Za-z0-9.])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+"
+                    + "[A-Za-z0-9][A-Za-z0-9-]{1,62}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])");
 
     private static final Pattern FOR_USER = Pattern.compile("(?i)(\\bfor user\\s+)([A-Za-z0-9._-]+)");
     private static final Pattern USER_KEY = Pattern.compile(
@@ -571,15 +575,65 @@ final class FreeTextRedactor {
         return new String[]{value.substring(0, end), value.substring(end)};
     }
 
-    static boolean isFqdnCandidate(String value) {
-        String lower = value.toLowerCase(Locale.ROOT);
-        while (lower.endsWith(".")) {
-            lower = lower.substring(0, lower.length() - 1);
+    static boolean isFqdnMatch(String text, int start, String value) {
+        if (isJvmPropertyName(text, start)) {
+            return false;
         }
+        return isFqdnCandidate(value);
+    }
+
+    // JVM system property names (-Dkey.path=value or "-D key.path=value") look
+    // like dotted hostnames but are configuration identifiers, not hosts. Only
+    // the property-name token is excluded: values after '=' (including
+    // "-Dhost=evil.example.com") are still treated as potential hostnames.
+    static boolean isJvmPropertyName(String text, int matchStart) {
+        if (text == null || matchStart < 0 || matchStart > text.length()) {
+            return false;
+        }
+        int start = matchStart;
+        while (start > 0 && isFqdnTokenChar(text.charAt(start - 1))) {
+            start--;
+        }
+        int end = matchStart;
+        while (end < text.length() && isFqdnTokenChar(text.charAt(end))) {
+            end++;
+        }
+        String token = text.substring(start, end);
+        if (token.startsWith("-D") && token.length() > 2 && isArgBoundary(text, start - 1)) {
+            return true;
+        }
+        int j = start - 1;
+        while (j >= 0 && (Character.isWhitespace(text.charAt(j))
+                || text.charAt(j) == '\'' || text.charAt(j) == '"')) {
+            j--;
+        }
+        return j >= 1 && text.charAt(j) == 'D' && text.charAt(j - 1) == '-'
+                && isArgBoundary(text, j - 2);
+    }
+
+    private static boolean isFqdnTokenChar(char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+                || c == '.' || c == '_' || c == '-';
+    }
+
+    private static boolean isArgBoundary(String text, int index) {
+        if (index < 0) {
+            return true;
+        }
+        char c = text.charAt(index);
+        return !(Character.isLetterOrDigit(c) || c == '_' || c == '.' || c == '-');
+    }
+
+    static boolean isFqdnCandidate(String value) {
+        String trimmed = value;
+        while (trimmed.endsWith(".")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
         if (lower.isEmpty() || ALLOWED_HOSTS.contains(lower)) {
             return false;
         }
-        int dot = lower.lastIndexOf('.');
+        int dot = trimmed.lastIndexOf('.');
         if (dot < 0) {
             return false;
         }
@@ -590,7 +644,28 @@ final class FreeTextRedactor {
         if (!lastLabel.matches(".*[a-z].*") || lastLabel.matches("\\d+") || lastLabel.matches("\\d+[z]")) {
             return false;
         }
+        // Valid TLD/hostname-suffix shape is all-lowercase or all-uppercase.
+        // Mixed-case final labels are camelCase/PascalCase JVM property or
+        // class names ("launchMechanism", "numDirectArenas", "Process").
+        String rawLastLabel = trimmed.substring(dot + 1);
+        if (isMixedCaseLabel(rawLastLabel)) {
+            return false;
+        }
         return !EXCLUDED_EXTENSIONS.contains(lastLabel);
+    }
+
+    private static boolean isMixedCaseLabel(String label) {
+        boolean hasUpper = false;
+        boolean hasLower = false;
+        for (int i = 0; i < label.length(); i++) {
+            char c = label.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                hasUpper = true;
+            } else if (c >= 'a' && c <= 'z') {
+                hasLower = true;
+            }
+        }
+        return hasUpper && hasLower;
     }
 
     private String redactFqdns(String text) {
@@ -599,7 +674,7 @@ final class FreeTextRedactor {
         int last = 0;
         while (matcher.find()) {
             String raw = matcher.group();
-            if (!isFqdnCandidate(raw)) {
+            if (!isFqdnMatch(text, matcher.start(), raw)) {
                 continue;
             }
             String token = context.tokenFor(RedactionContext.Category.HOST, raw);

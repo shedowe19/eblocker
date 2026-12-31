@@ -11,6 +11,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics report: fix SUPPORT status-log withholding from JVM property FQDN false positives (DEFECT-05):**
+  FQDN/host residual detection now shares one candidate rule between the free-text
+  redactor and the independent residual scanner: JVM `-D` dotted system-property
+  names (e.g. `-Djdk.lang.Process.launchMechanism=FORK`,
+  `-Dio.netty.allocator.numDirectArenas=8`, `-Dio.netty.allocator.numHeapArenas=8`,
+  `-Djava.net.preferIPv4Stack=true`, `-Dlog4j2.configurationFile=...`, also quoted
+  or space-separated `-D`) and dotted tokens with mixed-case/camelCase final labels
+  (camelCase/PascalCase property or class names such as `launchMechanism`,
+  `numDirectArenas`, `AsyncLoggerContextSelector`) are no longer treated as
+  FQDN/host residuals, so SUPPORT includes `eblocker-status.log` as REDACTED
+  instead of withholding it as `verification_failed`. Real FQDNs/hostnames in the
+  same contexts (`.localdomain`, `.network`, `.com`/`.lan`, digit/hyphen labels,
+  values after `=` such as `host=server.example.com` and
+  `-Dhost=evil.example.com`, hostnames preceded by `-` such as `-pc.lan`) are still
+  detected and redacted; numeric/timestamp reassembly and all other profiles are
+  unchanged. The FQDN pattern also accepts full 63-character DNS labels and no
+  longer matches a dotted prefix before a longer label.
 - **Diagnostics report: fix SUPPORT over-withholding from generic labels (DEFECT-04):**
   non-identifying generic directory/resolver labels (`client`/`server` from
   OpenVPN listings, `dhcp`/`tor` and other generic resolver/config names)
