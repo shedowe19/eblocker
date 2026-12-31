@@ -24,6 +24,7 @@ import org.eblocker.server.common.data.Ip6Address;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.NetworkStateId;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerConfig;
 import org.eblocker.server.common.data.dns.EblockerDnsServerState;
@@ -1273,6 +1274,63 @@ public class EblockerDnsServerTest {
                         new NameServer(NameServer.Protocol.UDP, Ip6Address.parse("2001:4860:4802:32::a"), 53),
                         new NameServer(NameServer.Protocol.UDP, Ip6Address.parse("2001:4860:4802:34::a"), 53)),
                 config.getResolverConfigs().get("dhcp").getNameServers());
+    }
+
+
+    @Test
+    public void testWireGuardPeersRegisterIpv4Ipv6ResolverAndFilteredSetMapping() {
+        WireGuardPeer bound = new WireGuardPeer();
+        bound.setId(1);
+        bound.setDeviceId("id");
+        bound.setAllowedIp("10.13.13.2/32");
+        bound.setAllowedIp6("fd12:3456:789a:1::2/128");
+        WireGuardPeer unbound = new WireGuardPeer();
+        unbound.setId(2);
+        unbound.setAllowedIp("10.13.13.3/32");
+        unbound.setAllowedIp6("fd12:3456:789a:1::3/128");
+        WireGuardPeer invalid = new WireGuardPeer();
+        invalid.setId(3);
+        invalid.setAllowedIp("not-an-address");
+        invalid.setAllowedIp6("garbage");
+        setupDnsServer();
+        Mockito.reset(dataSource, pubSubService);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(bound, unbound, invalid));
+        DnsServerConfig storedConfig = new DnsServerConfig();
+        storedConfig.setFilteredPeers(Collections.emptySet());
+        storedConfig.setFilteredPeerDefaultAllow(Collections.emptySet());
+        storedConfig.setResolverConfigs(new HashMap<>());
+        storedConfig.setResolverConfigNameByIp(new HashMap<>());
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(storedConfig);
+
+        eblockerDnsServer.addVpnResolver(9, List.of("10.0.0.53"), "10.13.13.1");
+        eblockerDnsServer.useVpnResolver(device, 9);
+        eblockerDnsServer.setFilteredPeers(Set.of(IpAddress.parse("192.168.3.3")), Collections.emptySet());
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        Mockito.verify(dataSource, Mockito.atLeastOnce()).save(captor.capture());
+        DnsServerConfig config = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("192.168.3.3"));
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("10.13.13.2"));
+        Assertions.assertEquals("vpn-9", config.getResolverConfigNameByIp().get("fd12:3456:789a:1::2"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("10.13.13.3"));
+        Assertions.assertNull(config.getResolverConfigNameByIp().get("fd12:3456:789a:1::3"));
+        Assertions.assertTrue(config.getFilteredPeers().contains("10.13.13.2"));
+        Assertions.assertTrue(config.getFilteredPeers().contains("fd12:3456:789a:1::2"));
+        Assertions.assertTrue(config.getFilteredPeersDefaultAllow().contains("10.13.13.3"));
+        Assertions.assertTrue(config.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::3"));
+        Assertions.assertFalse(config.getFilteredPeers().contains("not-an-address"));
+        Assertions.assertFalse(config.getFilteredPeersDefaultAllow().contains("garbage"));
+
+        WireGuardPeer unboundNew = new WireGuardPeer();
+        unboundNew.setId(4);
+        unboundNew.setAllowedIp("10.13.13.4/32");
+        unboundNew.setAllowedIp6("fd12:3456:789a:1::4/128");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(bound, unboundNew));
+        eblockerDnsServer.refreshWireGuardDnsState();
+        DnsServerConfig refreshed = filterLast(captor, DnsServerConfig.class);
+        Assertions.assertTrue(refreshed.getFilteredPeersDefaultAllow().contains("10.13.13.4"));
+        Assertions.assertTrue(refreshed.getFilteredPeersDefaultAllow().contains("fd12:3456:789a:1::4"));
+        Assertions.assertFalse(refreshed.getFilteredPeersDefaultAllow().contains("10.13.13.3"));
     }
 
     @Test

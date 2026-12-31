@@ -245,12 +245,23 @@ class WireGuardServerControllerImplTest {
                 ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers"), new Response());
         assertEquals(1, peers.size());
 
-        when(peerService.createPeer("Phone")).thenReturn(peer);
+        when(peerService.createPeer("Phone", WireGuardExperimentMode.LITE)).thenReturn(peer);
         Response createResponse = new Response();
         Object created = controller.createPeer(ControllerTestUtils.createRequest(
                 "{\"name\":\"Phone\"}", HttpMethod.POST, BASE + "/peers"), createResponse);
         assertEquals(HttpResponseStatus.CREATED, createResponse.getResponseStatus());
         assertEquals(7, ((org.eblocker.server.http.model.WireGuardPeerView) created).getId());
+        verify(peerService).createPeer("Phone", WireGuardExperimentMode.LITE);
+
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.FULL);
+        when(peerService.createPeer("FullPhone", WireGuardExperimentMode.FULL)).thenReturn(peer);
+        Response fullResponse = new Response();
+        Object fullCreated = controller.createPeer(ControllerTestUtils.createRequest(
+                "{\"name\":\"FullPhone\"}", HttpMethod.POST, BASE + "/peers"), fullResponse);
+        assertEquals(HttpResponseStatus.CREATED, fullResponse.getResponseStatus());
+        assertEquals(7, ((org.eblocker.server.http.model.WireGuardPeerView) fullCreated).getId());
+        verify(peerService).createPeer("FullPhone", WireGuardExperimentMode.FULL);
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.LITE);
 
         assertThrows(BadRequestException.class, () -> controller.createPeer(ControllerTestUtils.createRequest(
                 "{\"name\":\" \"}", HttpMethod.POST, BASE + "/peers"), new Response()));

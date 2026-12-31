@@ -37,6 +37,9 @@ import org.eblocker.server.common.data.dns.NameServer;
 import org.eblocker.server.common.data.dns.ResolverConfig;
 import org.eblocker.server.common.data.dns.SecureDnsConfig;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
+import org.eblocker.server.common.data.wireguard.Ipv6Cidr;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.network.DhcpBindListener;
 import org.eblocker.server.common.network.DhcpUtils;
@@ -128,6 +131,8 @@ public class EblockerDnsServer {
     private List<String> dhcpLeaseNameServers = Collections.emptyList();
     private List<String> routerAdvertisedNameServers = Collections.emptyList();
     private EblockerDnsServerState state;
+    private Set<IpAddress> baseFilteredPeers;
+    private Set<IpAddress> baseFilteredDefaultAllow;
 
     @Inject
     public EblockerDnsServer(@Named("dns.server.channel.command.flush") String flushCommand,
@@ -646,9 +651,32 @@ public class EblockerDnsServer {
         }
     }
 
-    public void setFilteredPeers(Set<IpAddress> peerIps, Set<IpAddress> peerDefaultAllowIps) {
-        Set<String> peers = mapIpAddressesToStrings(peerIps);
-        Set<String> peersDefaultAllow = mapIpAddressesToStrings(peerDefaultAllowIps);
+    public synchronized void setFilteredPeers(Set<IpAddress> peerIps, Set<IpAddress> peerDefaultAllowIps) {
+        Set<IpAddress> safePeerIps = peerIps == null ? Collections.emptySet() : new HashSet<>(peerIps);
+        Set<IpAddress> safeDefaultAllow = peerDefaultAllowIps == null
+                ? Collections.emptySet() : new HashSet<>(peerDefaultAllowIps);
+        baseFilteredPeers = safePeerIps;
+        baseFilteredDefaultAllow = safeDefaultAllow;
+        applyFilteredPeersWithWireGuard(safePeerIps, safeDefaultAllow);
+    }
+
+    /**
+     * Recomputes the WireGuard peer IP mapping for per-device resolvers and
+     * filtered peers. Called whenever persisted peers or the runtime mode
+     * change.
+     */
+    public synchronized void refreshWireGuardDnsState() {
+        updateResolverByIpMapping();
+        if (baseFilteredPeers != null && baseFilteredDefaultAllow != null) {
+            applyFilteredPeersWithWireGuard(baseFilteredPeers, baseFilteredDefaultAllow);
+        }
+    }
+
+    private void applyFilteredPeersWithWireGuard(Set<IpAddress> parentalDeviceIps,
+                                                 Set<IpAddress> defaultAllowDeviceIps) {
+        Set<String> peers = mapIpAddressesToStrings(parentalDeviceIps);
+        Set<String> peersDefaultAllow = mapIpAddressesToStrings(defaultAllowDeviceIps);
+        augmentFilteredPeersWithWireGuard(peers, peersDefaultAllow);
 
         DnsServerConfig config = getConfig();
         if (!peers.equals(config.getFilteredPeers()) || !(peersDefaultAllow.equals(config.getFilteredPeersDefaultAllow()))) {
@@ -656,6 +684,65 @@ public class EblockerDnsServer {
             config.setFilteredPeerDefaultAllow(peersDefaultAllow);
             saveConfig(config);
         }
+    }
+
+    private void augmentFilteredPeersWithWireGuard(Set<String> filteredPeers,
+                                                   Set<String> filteredPeersDefaultAllow) {
+        List<WireGuardPeer> peers = dataSource.getAll(WireGuardPeer.class);
+        if (peers == null || peers.isEmpty()) {
+            return;
+        }
+        for (WireGuardPeer peer : peers) {
+            if (peer == null) {
+                continue;
+            }
+            List<String> addresses = wireGuardPeerAddresses(peer);
+            if (addresses.isEmpty()) {
+                continue;
+            }
+            String deviceId = peer.getDeviceId();
+            Device device = deviceId == null || deviceId.trim().isEmpty()
+                    ? null : deviceService.getDeviceById(deviceId);
+            if (device == null) {
+                // Unbound peers use the default filtered peer set so tunnel
+                // DNS stays subject to domain filtering.
+                filteredPeersDefaultAllow.addAll(addresses);
+                continue;
+            }
+            Set<String> deviceIps = device.getIpAddresses().stream()
+                    .map(IpAddress::toString)
+                    .collect(Collectors.toSet());
+            if (deviceIps.stream().anyMatch(filteredPeers::contains)) {
+                filteredPeers.addAll(addresses);
+            } else if (deviceIps.stream().anyMatch(filteredPeersDefaultAllow::contains)) {
+                filteredPeersDefaultAllow.addAll(addresses);
+            }
+        }
+    }
+
+    private List<String> wireGuardPeerAddresses(WireGuardPeer peer) {
+        List<String> addresses = new ArrayList<>();
+        String allowedIp = peer.getAllowedIp();
+        int host = WireGuardIpv6Addressing.ipv4PeerHost(allowedIp);
+        if (host < 0) {
+            return addresses;
+        }
+        addresses.add(allowedIp.substring(0, allowedIp.length() - "/32".length()));
+        String allowedIp6 = peer.getAllowedIp6();
+        if (allowedIp6 != null) {
+            try {
+                Ipv6Cidr cidr = Ipv6Cidr.parse(allowedIp6);
+                if (cidr.getPrefixLength() == 128) {
+                    String ula = WireGuardIpv6Addressing.ulaPrefixFromPeerCidr(allowedIp6);
+                    if (WireGuardIpv6Addressing.isPeerIpv6For(allowedIp6, ula, host)) {
+                        addresses.add(cidr.getNetworkAddress());
+                    }
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Invalid stored peer addresses are not registered for DNS mapping.
+            }
+        }
+        return addresses;
     }
 
     public void flushCache() {
@@ -736,9 +823,30 @@ public class EblockerDnsServer {
 
     private Map<String, String> createResolverConfigNameByIpMapping() {
         Map<String, String> nameByIp = new HashMap<>();
+        Map<String, List<String>> peerAddressesByDeviceId = new HashMap<>();
+        List<WireGuardPeer> peers = dataSource.getAll(WireGuardPeer.class);
+        if (peers != null) {
+            for (WireGuardPeer peer : peers) {
+                if (peer == null || peer.getDeviceId() == null || peer.getDeviceId().trim().isEmpty()) {
+                    continue;
+                }
+                List<String> addresses = wireGuardPeerAddresses(peer);
+                if (!addresses.isEmpty()) {
+                    peerAddressesByDeviceId
+                            .computeIfAbsent(peer.getDeviceId(), key -> new ArrayList<>())
+                            .addAll(addresses);
+                }
+            }
+        }
         for (Map.Entry<String, String> e : state.getResolverByDeviceId().entrySet()) {
             Device device = deviceService.getDeviceById(e.getKey());
-            device.getIpAddresses().forEach(ip -> nameByIp.put(ip.toString(), e.getValue()));
+            if (device != null) {
+                device.getIpAddresses().forEach(ip -> nameByIp.put(ip.toString(), e.getValue()));
+            }
+            List<String> peerAddresses = peerAddressesByDeviceId.get(e.getKey());
+            if (peerAddresses != null) {
+                peerAddresses.forEach(address -> nameByIp.put(address, e.getValue()));
+            }
         }
         return nameByIp;
     }

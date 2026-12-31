@@ -231,13 +231,15 @@ public abstract class NetworkServicesBase implements NetworkServices {
                                               boolean enableEblockerDns,
                                               boolean enableEblockerMobile,
                                               boolean enableWireGuardServer,
+                                              boolean enableWireGuardIpv6,
+                                              String wireGuardIpv6Prefix,
                                               boolean enableMalwareSet);
 
     protected boolean enableFirewall(Set<Device> allDevices, Collection<OpenVpnClientState> vpnClients,
                                      boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
                                      boolean enableEblockerMobile, boolean enableMalwareSet) {
         return enableFirewall(allDevices, vpnClients, Collections.emptyList(), masquerade, enableSSL,
-                enableEblockerDns, enableEblockerMobile, false, enableMalwareSet);
+                enableEblockerDns, enableEblockerMobile, false, false, null, enableMalwareSet);
     }
 
     @Override
@@ -251,8 +253,11 @@ public abstract class NetworkServicesBase implements NetworkServices {
         Set<Device> allDevices = getDevices();
         Collection<OpenVpnClientState> vpnClients = dataSource.getAll(OpenVpnClientState.class);
         Collection<WireGuardPeer> wireGuardPeers = dataSource.getAll(WireGuardPeer.class);
+        boolean wireGuardIpv6 = enableWireGuardServer && dataSource.getWireGuardIpv6State();
+        String wireGuardIpv6Prefix = dataSource.getWireGuardIpv6Prefix();
         return enableFirewall(allDevices, vpnClients, wireGuardPeers, masquerade, enableSSL,
-                eblockerDnsServer.isEnabled(), enableEblockerMobile, enableWireGuardServer, enableMalwareSet);
+                eblockerDnsServer.isEnabled(), enableEblockerMobile, enableWireGuardServer,
+                wireGuardIpv6, wireGuardIpv6Prefix, enableMalwareSet);
     }
 
     public boolean healDevice(Device device) {

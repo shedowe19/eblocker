@@ -45,10 +45,11 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
     private NetworkServicesUnix networkServices;
     private DeviceService deviceService;
     private FeatureToggleRouter featureToggleRouter;
+    private DataSource dataSource;
 
     @BeforeEach
     public void setUp() {
-        DataSource dataSource = Mockito.mock(DataSource.class);
+        dataSource = Mockito.mock(DataSource.class);
         firewallConfiguration = Mockito.mock(FirewallConfigurationIp4.class);
         firewallConfigurationIp6 = Mockito.mock(FirewallConfigurationIp6.class);
         scriptRunner = Mockito.mock(ScriptRunner.class);
@@ -56,7 +57,8 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
         featureToggleRouter = Mockito.mock(FeatureToggleRouter.class);
         networkServices = new NetworkServicesUnix(dataSource, null, null, null, firewallConfiguration, firewallConfigurationIp6,
                 null, null, null, scriptRunner, featureToggleRouter, 0, 0,
-                APPLY_NETWORK_CONFIG_COMMAND, APPLY_FIREWALL_COMMAND, ENABLE_IP6_COMMAND, null, deviceService);
+                APPLY_NETWORK_CONFIG_COMMAND, APPLY_FIREWALL_COMMAND, ENABLE_IP6_COMMAND,
+                Mockito.mock(EblockerDnsServer.class), deviceService);
     }
 
     @Test
@@ -81,9 +83,10 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
                 Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any()))
                 .thenAnswer(invocation -> ((Supplier<Boolean>) invocation.getArgument(9)).get());
         Mockito.when(firewallConfigurationIp6.enable(Mockito.anySet(), Mockito.anySet(),
-                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyCollection(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any(),
                 Mockito.anyBoolean(), Mockito.any()))
-                .thenAnswer(invocation -> ((Supplier<Boolean>) invocation.getArgument(7)).get());
+                .thenAnswer(invocation -> ((Supplier<Boolean>) invocation.getArgument(11)).get());
     }
 
     @Test
@@ -98,7 +101,10 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
                 Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
                 Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
         Assertions.assertTrue(captor.getValue().get());
-        Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
+        Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyCollection(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.nullable(String.class),
+                Mockito.anyBoolean(), captor.capture());
         Assertions.assertTrue(captor.getValue().get());
     }
 
@@ -114,7 +120,10 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
                 Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
                 Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
         Assertions.assertFalse(captor.getValue().get());
-        Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), captor.capture());
+        Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyCollection(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.nullable(String.class),
+                Mockito.anyBoolean(), captor.capture());
         Assertions.assertFalse(captor.getValue().get());
     }
 
@@ -125,12 +134,14 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
                 Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any()))
                 .thenThrow(new IOException("write failed"));
         Mockito.when(firewallConfigurationIp6.enable(Mockito.anySet(), Mockito.anySet(),
-                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyCollection(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any(),
                 Mockito.anyBoolean(), Mockito.any())).thenReturn(true);
         Assertions.assertFalse(networkServices.enableFirewall(new HashSet<>(), new HashSet<>(),
                 false, false, false, false, false));
         Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(),
-                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyCollection(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any(),
                 Mockito.anyBoolean(), Mockito.any());
     }
 
@@ -144,8 +155,12 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
         peer.setAllowedIp("10.13.13.2/32");
         peer.setAllowLanAccess(true);
         java.util.List<org.eblocker.server.common.data.wireguard.WireGuardPeer> peers = java.util.List.of(peer);
+        Mockito.when(dataSource.getAll(org.eblocker.server.common.data.wireguard.WireGuardPeer.class)).thenReturn(peers);
+        Mockito.when(deviceService.getDevices(true)).thenReturn(java.util.Set.of());
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn("fd12:3456:789a:1::/64");
         Assertions.assertTrue(networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), peers,
-                false, false, false, false, true, false));
+                false, false, false, false, true, true, "fd12:3456:789a:1::/64", false));
 
         ArgumentCaptor<java.util.Collection<org.eblocker.server.common.data.wireguard.WireGuardPeer>> peerCaptor =
                 ArgumentCaptor.forClass(java.util.Collection.class);
@@ -156,7 +171,8 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
         Assertions.assertEquals(peers, new java.util.ArrayList<>(peerCaptor.getValue()));
         Assertions.assertTrue(captor.getValue().get());
         Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(),
-                Mockito.eq(false), Mockito.eq(false), Mockito.eq(false), Mockito.eq(false),
+                Mockito.eq(peers), Mockito.eq(false), Mockito.eq(false), Mockito.eq(false), Mockito.eq(false),
+                Mockito.eq(true), Mockito.eq(true), Mockito.eq("fd12:3456:789a:1::/64"),
                 Mockito.eq(false), captor.capture());
         Assertions.assertTrue(captor.getValue().get());
     }

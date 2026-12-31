@@ -177,6 +177,54 @@ class TableGeneratorIp4WireGuardTest extends TableGeneratorTestBase {
         assertTrue(nat != null && filter != null && mangle != null);
     }
 
+    @Test
+    void enabledServerRedirectsWireGuardDnsToCoreDnsWithDnsFirewall() {
+        generator.setWireGuardServerEnabled(true);
+        createTablesAndSimulators(generator);
+        natPre.setInput(WG_INTERFACE);
+        assertEquals(Action.redirectTo("10.13.13.1", localDnsPort),
+                natPre.udpPacket(WG_PEER, "10.13.13.1", 53));
+        assertEquals(Action.redirectTo("10.13.13.1", localDnsPort),
+                natPre.tcpPacket(WG_PEER, "10.13.13.1", 53));
+        assertEquals(Action.redirectTo("10.13.13.1", localDnsPort),
+                natPre.udpPacket(WG_PEER, EXTERNAL, 53));
+        assertEquals(Action.redirectTo("10.13.13.1", localDnsPort),
+                natPre.tcpPacket(WG_PEER, EXTERNAL, 53));
+        // No proxy/Tor redirects for wg0 peers.
+        assertEquals(Action.returnFromChain(), natPre.tcpPacket(WG_PEER, EXTERNAL, 80));
+        assertEquals(Action.returnFromChain(), natPre.tcpPacket(WG_PEER, EXTERNAL, 443));
+        assertEquals(Action.returnFromChain(), natPre.tcpPacket(WG_PEER, EXTERNAL, torPort));
+
+        String rules = renderedRules(natTable);
+        assertTrue(rules.contains("-i wg0 -p udp -m udp --dport 53 -j DNAT --to-destination 10.13.13.1:" + localDnsPort));
+    }
+
+    @Test
+    void dnsFirewallDisabledKeepsOnlyExplicitWireGuardResolverRedirect() {
+        generator.setWireGuardServerEnabled(true);
+        generator.setDnsEnabled(false);
+        createTablesAndSimulators(generator);
+        natPre.setInput(WG_INTERFACE);
+        assertEquals(Action.redirectTo("10.13.13.1", localDnsPort),
+                natPre.udpPacket(WG_PEER, "10.13.13.1", 53));
+        assertEquals(Action.returnFromChain(), natPre.udpPacket(WG_PEER, EXTERNAL, 53));
+    }
+
+    @Test
+    void disabledServerHasNoWireGuardDnsRules() {
+        generator.setWireGuardServerEnabled(false);
+        createTablesAndSimulators(generator);
+        natPre.setInput(WG_INTERFACE);
+        assertEquals(Action.returnFromChain(), natPre.udpPacket(WG_PEER, "10.13.13.1", 53));
+        assertFalse(renderedRules(natTable).contains("-i wg0"));
+    }
+
+    private String renderedRules(Table table) {
+        return table.getChains().stream()
+                .flatMap(chain -> chain.getRulesAsStrings().stream())
+                .collect(java.util.stream.Collectors.joining("\n"));
+    }
+
     private WireGuardPeer peer(String allowedIp, boolean allowLan) {
         WireGuardPeer peer = new WireGuardPeer();
         peer.setAllowedIp(allowedIp);

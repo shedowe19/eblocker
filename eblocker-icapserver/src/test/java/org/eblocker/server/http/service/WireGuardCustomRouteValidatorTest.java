@@ -49,13 +49,15 @@ class WireGuardCustomRouteValidatorTest {
     }
 
     @Test
-    void customAcceptsFullIpv6RouteAndRequiresAtLeastOneIpv4InPhaseTwoA() {
+    void customAcceptsIpv6OnlyRoutesSincePhaseTwoB() {
         assertEquals(List.of("10.0.0.0/8", "::/0"), WireGuardCustomRouteValidator.validateAndNormalize(
                 WireGuardTunnelMode.CUSTOM, List.of("10.0.0.0/8", "::/0")));
-        assertThrows(IllegalArgumentException.class, () -> WireGuardCustomRouteValidator.validateAndNormalize(
+        assertEquals(List.of("::/0"), WireGuardCustomRouteValidator.validateAndNormalize(
                 WireGuardTunnelMode.CUSTOM, List.of("::/0")));
-        assertThrows(IllegalArgumentException.class, () -> WireGuardCustomRouteValidator.validateAndNormalize(
-                WireGuardTunnelMode.CUSTOM, List.of("fd00::/8")));
+        assertEquals(List.of("fd00::/8"), WireGuardCustomRouteValidator.validateAndNormalize(
+                WireGuardTunnelMode.CUSTOM, List.of("FD00:0:0:0::1/8")));
+        assertEquals(List.of("fd00::/8", "2001:db8::/32"), WireGuardCustomRouteValidator.validateAndNormalize(
+                WireGuardTunnelMode.CUSTOM, List.of("fd00::/8", "2001:db8::/32")));
     }
 
     @Test

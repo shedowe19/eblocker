@@ -12,6 +12,7 @@ public class WireGuardStatus {
     private String error;
     private boolean moduleAvailable;
     private boolean toolsAvailable;
+    private String ula;
     private List<WireGuardPeerTelemetry> peerTelemetry = new ArrayList<>();
 
     public WireGuardStatus() {
@@ -79,6 +80,14 @@ public class WireGuardStatus {
 
     public void setToolsAvailable(boolean toolsAvailable) {
         this.toolsAvailable = toolsAvailable;
+    }
+
+    public String getUla() {
+        return ula;
+    }
+
+    public void setUla(String ula) {
+        this.ula = ula;
     }
 
     public List<WireGuardPeerTelemetry> getPeerTelemetry() {

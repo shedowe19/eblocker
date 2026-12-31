@@ -483,6 +483,16 @@ public interface DataSource {
 
     boolean getWireGuardServerState();
 
+    void setWireGuardIpv6State(boolean state);
+
+    boolean getWireGuardIpv6State();
+
+    void setWireGuardIpv6Prefix(String prefix);
+
+    String getWireGuardIpv6Prefix();
+
+    void deleteWireGuardIpv6Prefix();
+
     void setOpenVpnServerFirstRun(boolean state);
 
     boolean getOpenVpnServerFirstRun();

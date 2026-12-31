@@ -216,7 +216,7 @@ public class NetworkServicesUnix extends NetworkServicesBase {
                                                   boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
                                                   boolean enableEblockerMobile, boolean enableMalwareSet) {
         return enableFirewall(allDevices, vpnClients, Collections.emptyList(), masquerade, enableSSL,
-                enableEblockerDns, enableEblockerMobile, false, enableMalwareSet);
+                enableEblockerDns, enableEblockerMobile, false, false, null, enableMalwareSet);
     }
 
     @Override
@@ -228,6 +228,8 @@ public class NetworkServicesUnix extends NetworkServicesBase {
                                                   boolean enableEblockerDns,
                                                   boolean enableEblockerMobile,
                                                   boolean enableWireGuardServer,
+                                                  boolean enableWireGuardIpv6,
+                                                  String wireGuardIpv6Prefix,
                                                   boolean enableMalwareSet) {
         boolean ipv4Applied = false;
         try {
@@ -237,12 +239,14 @@ public class NetworkServicesUnix extends NetworkServicesBase {
         } catch (IOException e) {
             log.error("i/o error applying firewall rules for IPv4", e);
         }
-        // Phase 2a (Lite and Full) is IPv4-only at the firewall layer: IPv6
-        // receives no WireGuard rules/NAT66 until the IPv6 tunnel in Phase 2b.
+        // IPv6 receives WireGuard DNS DNAT/NAT66/FORWARD policy only in Full
+        // (Lite and AUS never add WG rules to ip6tables).
         boolean ipv6Applied = false;
         try {
-            ipv6Applied = firewallConfigurationIp6.enable(allDevices, vpnClients, masquerade, enableSSL, enableEblockerDns,
-                    enableEblockerMobile, enableMalwareSet, () -> executeCommand(applyFirewallConfigurationCommand, "IPv6") == 0);
+            ipv6Applied = firewallConfigurationIp6.enable(allDevices, vpnClients, wireGuardPeers,
+                    masquerade, enableSSL, enableEblockerDns, enableEblockerMobile,
+                    enableWireGuardServer, enableWireGuardIpv6, wireGuardIpv6Prefix, enableMalwareSet,
+                    () -> executeCommand(applyFirewallConfigurationCommand, "IPv6") == 0);
         } catch (IOException e) {
             log.error("i/o error applying firewall rules for IPv6", e);
         }

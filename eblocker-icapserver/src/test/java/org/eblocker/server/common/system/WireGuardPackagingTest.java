@@ -81,6 +81,174 @@ class WireGuardPackagingTest {
         assertFalse(script.contains("/tmp/eblocker-wireguard-peers-"));
         assertFalse(script.contains("cat \"$WG_PRIV\" >&2"));
         assertFalse(script.contains("echo \"$PRIVATE_KEY\""));
+        assertTrue(script.contains("WG_IP6=\"${WG_DIR}/${WG_IF}.ip6\""));
+        assertTrue(script.contains("ensure_ula"));
+        assertTrue(script.contains("MTU = 1280"));
+        assertTrue(script.contains("ensure-ula"));
+        assertTrue(script.contains("cleanup_transfer_files"));
+        assertTrue(script.contains("PEER_FILE=\"${1:-}\""));
+        assertTrue(script.contains("trap 'rm -f \"${TMP_CONF:-}\" \"${PEER_FILE:-}\"' EXIT INT TERM"));
+    }
+
+    @Test
+    void helperScriptRemovesPeerTransferFileWhenApplyPeersFails() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-helper-apply-fail-test");
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        try {
+            Path peerFile = tempDir.resolve("eblocker-wireguard-peers-fail.conf");
+            String psk = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+            Files.writeString(peerFile, "[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"
+                    + "PresharedKey = " + psk + "\nAllowedIPs = 10.13.13.2/32\n\n", StandardCharsets.UTF_8);
+            String shell = "set -euo pipefail; source <(sed -n '1,/^MODE=/p' " + script + "); "
+                    + "WG_DIR=\"$1\"; WG_TRANSFER_DIR=\"$1\"; WG_IF=wg0; WG_CONF=\"$1/wg0.conf\"; "
+                    + "WG_PRIV=\"$1/wg0.key\"; WG_PUB=\"$1/wg0.pub\"; WG_IP6=\"$1/wg0.ip6\"; "
+                    + "ensure_keys() { :; }; validate_transfer_file() { :; }; "
+                    + "validate_peer_content() { :; }; write_conf_from_parts() { return 1; }; "
+                    + "apply_peers \"$2\" ipv4";
+            ProcessResult result = run("bash", "-c", shell, "wgtest",
+                    tempDir.toString(), peerFile.toString());
+            assertTrue(result.exitCode != 0, "forced apply-peers failure must fail");
+            assertFalse(Files.exists(peerFile), "peer transfer file with PSK must be removed on failure");
+            assertFalse(Files.exists(tempDir.resolve("wg0.conf")), "no partial wg0.conf must remain");
+            try (var leftovers = Files.list(tempDir)) {
+                assertEquals(0, leftovers.count(), "no temporary config or peer files must remain");
+            }
+            assertFalse(result.output.contains(psk), "helper output must not leak PSK");
+        } finally {
+            try (var files = Files.list(tempDir)) {
+                for (Path file : files.toList()) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperScriptValidatesUlaPrefixFormat() throws Exception {
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        String shell = "source <(sed -n '/^validate_ula_value()/,/^}/p' " + script + "); "
+                + "for v in \"$@\"; do if validate_ula_value \"$v\"; then echo ok; else echo bad; fi; done";
+        ProcessResult result = run("bash", "-c", shell, "wgtest",
+                "fd12:3456:789a:1::/64",
+                "fd00:1:2:3::/64",
+                "fc00::/64",
+                "fd12::/64",
+                "fd12:3456:789a:1::/48",
+                "FD12:3456:789a:1::/64",
+                "fd12:3456:789a:1::1/64");
+        assertEquals(0, result.exitCode, result.output);
+        assertEquals("ok\nok\nbad\nbad\nbad\nbad\nbad\n", result.output.replace("\r\n", "\n"));
+    }
+
+    @Test
+    void helperScriptGeneratesPersistentCanonicalUlaOnce() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-helper-ula-test");
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        try {
+            String shell = "set -euo pipefail; source <(sed -n '/^random_hex_byte()/,/^}/p; /^random_hextet()/,/^}/p; /^validate_ula_value()/,/^}/p; /^ula_prefix()/,/^}/p; /^ensure_ula()/,/^}/p' "
+                    + script + "); "
+                    + "WG_DIR=\"$1\"; WG_IF=wg0; WG_IP6=\"$1/wg0.ip6\"; "
+                    + "first=\"$(ensure_ula)\"; second=\"$(ensure_ula)\"; "
+                    + "stored=\"$(cat \"$WG_IP6\")\"; mode=\"$(stat -c '%a' \"$WG_IP6\")\"; "
+                    + "printf '%s|%s|%s|%s\\n' \"$first\" \"$second\" \"$stored\" \"$mode\"";
+            ProcessResult result = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, result.exitCode, result.output);
+            String[] parts = result.output.trim().split("\\|");
+            assertEquals(4, parts.length, result.output);
+            assertTrue(parts[0].matches("^fd[0-9a-f]{2}(:([0-9a-f]{1,4})){3}::/64$"), parts[0]);
+            assertEquals(parts[0], parts[1]);
+            assertEquals(parts[0], parts[2]);
+            assertEquals("600", parts[3]);
+        } finally {
+            Files.deleteIfExists(tempDir.resolve("wg0.ip6"));
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperScriptRendersIpv4AndDualStackInterfaceConfig() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-helper-conf-test");
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        try {
+            Path priv = tempDir.resolve("wg0.key");
+            Path ip6 = tempDir.resolve("wg0.ip6");
+            Path peers = tempDir.resolve("peers.conf");
+            Files.writeString(priv, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n", StandardCharsets.US_ASCII);
+            Files.writeString(ip6, "fd12:3456:789a:1::/64\n", StandardCharsets.US_ASCII);
+            String key = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+            Files.writeString(peers, "[Peer]\nPublicKey = " + key + "\nPresharedKey = " + key
+                    + "\nAllowedIPs = 10.13.13.2/32, fd12:3456:789a:1::2/128\n\n", StandardCharsets.UTF_8);
+            String shell = "set -euo pipefail; source <(sed -n '/^validate_ula_value()/,/^}/p; /^ula_prefix()/,/^}/p; /^write_conf_from_parts()/,/^}/p' "
+                    + script + "); "
+                    + "WG_PRIV=\"$1/wg0.key\"; WG_IP6=\"$1/wg0.ip6\"; "
+                    + "write_conf_from_parts dual \"$1/peers.conf\" \"$1/dual.conf\"; "
+                    + "write_conf_from_parts ipv4 \"$1/peers.conf\" \"$1/ipv4.conf\"";
+            ProcessResult result = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, result.exitCode, result.output);
+            String dual = Files.readString(tempDir.resolve("dual.conf"));
+            assertTrue(dual.contains("Address = 10.13.13.1/24, fd12:3456:789a:1::1/64\n"));
+            assertTrue(dual.contains("ListenPort = 51820\nMTU = 1280\n"));
+            assertTrue(dual.contains("PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"));
+            String ipv4 = Files.readString(tempDir.resolve("ipv4.conf"));
+            String ipv4Interface = ipv4.substring(0, ipv4.indexOf("[Peer]"));
+            assertTrue(ipv4Interface.contains("Address = 10.13.13.1/24\nListenPort = 51820\n"));
+            assertFalse(ipv4Interface.contains("MTU ="));
+            assertFalse(ipv4Interface.contains("fd12:3456"));
+        } finally {
+            try (var files = Files.list(tempDir)) {
+                for (Path file : files.toList()) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperScriptValidatesDualStackPeerContent() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-helper-dual-test");
+        try {
+            String ula = "fd12:3456:789a:1::/64";
+            String key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            String psk = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+            Path valid = tempDir.resolve("valid.conf");
+            Files.writeString(valid, "[Peer]\nPublicKey = " + key + "\nPresharedKey = " + psk
+                    + "\nAllowedIPs = 10.13.13.10/32, fd12:3456:789a:1::a/128\n", StandardCharsets.UTF_8);
+            Path wrongHost = tempDir.resolve("wrong-host.conf");
+            Files.writeString(wrongHost, "[Peer]\nPublicKey = " + key + "\nPresharedKey = " + psk
+                    + "\nAllowedIPs = 10.13.13.10/32, fd12:3456:789a:1::10/128\n", StandardCharsets.UTF_8);
+            Path wrongUla = tempDir.resolve("wrong-ula.conf");
+            Files.writeString(wrongUla, "[Peer]\nPublicKey = " + key + "\nPresharedKey = " + psk
+                    + "\nAllowedIPs = 10.13.13.10/32, fd00::a/128\n", StandardCharsets.UTF_8);
+            assertTrue(runValidatePeerContent(valid, "dual", ula).exitCode == 0);
+            ProcessResult wrongHostResult = runValidatePeerContent(wrongHost, "dual", ula);
+            assertTrue(wrongHostResult.exitCode != 0);
+            assertFalse(wrongHostResult.output.contains(key));
+            assertTrue(runValidatePeerContent(wrongUla, "dual", ula).exitCode != 0);
+            // IPv4 mode rejects dual-stack lines.
+            assertTrue(runValidatePeerContent(valid, "ipv4", "").exitCode != 0);
+        } finally {
+            try (var files = Files.list(tempDir)) {
+                for (Path file : files.toList()) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    private ProcessResult runValidatePeerContent(Path peerFile, String mode, String ula) throws Exception {
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        String shell = "source <(sed -n '/^validate_peer_content()/,/^}/p' " + script + "); "
+                + "validate_peer_content \"$1\" \"$2\" \"$3\"";
+        return run("bash", "-c", shell, "wgtest",
+                peerFile.toString(), mode, ula);
     }
 
     @Test

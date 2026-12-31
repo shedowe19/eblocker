@@ -147,7 +147,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName");
         }
         try {
-            WireGuardPeer peer = peerService.createPeer(body.getName());
+            WireGuardPeer peer = peerService.createPeer(body.getName(), serverService.getMode());
             response.setResponseCode(HttpResponseStatus.CREATED.code());
             return toPeerView(peer);
         } catch (IllegalArgumentException e) {
