@@ -11,6 +11,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device list: mobile identifier and independent IP columns (#88):** the name
+  column now counts as a device identifier, so both IP columns can be hidden
+  on desktop while the name stays visible; hiding the last remaining of name,
+  IPv4 and IPv6 is still prevented and selections without any identifier fall
+  back to showing the name. On small screens the name is always visible, or a
+  readable fallback identifier (name, vendor with address, hostname, MAC or
+  device id) is shown when the name column is hidden.
 - **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
   `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
   commits):**

@@ -1001,6 +1001,7 @@
                     "IP": "IP-Adresse",
                     "IP_ANON": "IP-Anon",
                     "NAME": "Name",
+                    "IDENTIFIER": "Kennung",
                     "STATUS": "Status",
                     "USER_ASSIGN": "Besitzer",
                     "ONLINE": "Zuletzt online",

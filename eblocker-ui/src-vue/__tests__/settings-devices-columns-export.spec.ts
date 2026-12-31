@@ -122,13 +122,41 @@ describe('Settings device list columns, export and personal firewall recording',
         expect(laptop().text()).toContain('192.168.3.50');
         expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.columns.v1')!)).toMatchObject({ ipv4: true, ipv6: false });
 
-        // The last remaining identifier cannot be hidden.
+        // With the name column visible, both IP columns can be hidden.
+        expect(toggle('ipv4').attributes('aria-disabled')).toBe('false');
+        await toggle('ipv4').setValue(false);
+        await nextTick();
+        expect(headers()).not.toContain('IPv4');
+        expect(headers()).not.toContain('IPv6');
+        expect(laptop().text()).not.toContain('192.168.3.50');
+        expect(laptop().text()).not.toContain('fec0::50');
+        expect(laptop().text()).toContain('Laptop');
+        expect(JSON.parse(localStorage.getItem('eblocker.settings.devices.columns.v1')!))
+            .toMatchObject({ name: true, ipv4: false, ipv6: false });
+
+        // The name is now the last remaining identifier and cannot be hidden.
+        expect(toggle('name').attributes('aria-disabled')).toBe('true');
+        await toggle('name').setValue(false);
+        await nextTick();
+        expect((toggle('name').element as HTMLInputElement).checked).toBe(true);
+        expect(laptop().text()).toContain('Laptop');
+
+        // With IPv4 visible the name can be hidden; IPv4 then is the last identifier.
+        await toggle('ipv4').setValue(true);
+        await nextTick();
+        await toggle('name').setValue(false);
+        await nextTick();
+        expect(headers()).not.toContain('Name');
+        expect(laptop().find('td[data-column="name"]').exists()).toBe(false);
+        expect(laptop().text()).toContain('192.168.3.50');
+        // The mobile-only fallback identifier cell stays out of the desktop row.
+        expect(laptop().find('td[data-column="mobile-identifier"]').classes()).toContain('show-sm');
         expect(toggle('ipv4').attributes('aria-disabled')).toBe('true');
         await toggle('ipv4').setValue(false);
         await nextTick();
         expect((toggle('ipv4').element as HTMLInputElement).checked).toBe(true);
-        expect(laptop().text()).toContain('192.168.3.50');
 
+        await toggle('name').setValue(true);
         await toggle('ipv6').setValue(true);
         await nextTick();
         await toggle('ipv4').setValue(false);
@@ -136,13 +164,12 @@ describe('Settings device list columns, export and personal firewall recording',
         expect(headers()).not.toContain('IPv4');
         expect(laptop().text()).not.toContain('192.168.3.50');
         expect(laptop().text()).toContain('fec0::50');
-        expect(toggle('ipv6').attributes('aria-disabled')).toBe('true');
+        expect(toggle('ipv6').attributes('aria-disabled')).toBe('false');
 
         await toggle('hostname').setValue(false);
         await toggle('manufacturer').setValue(false);
         await toggle('profile').setValue(false);
         await toggle('ipv4').setValue(true);
-        await toggle('ipv6').setValue(true);
         await nextTick();
         expect(headers()).not.toContain('Hostname');
         expect(laptop().text()).not.toContain('laptop.lan');
