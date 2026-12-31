@@ -316,6 +316,39 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
     }
 
     @Test
+    public void setNameserverAddressesOmitsMissingGatewayInsteadOfWritingNull() throws IOException {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setDnsServer(false);
+
+        networkService.setNameserverAddresses(config);
+
+        Mockito.verify(dnsConfiguration).setNameserverAddresses(Collections.emptyList());
+    }
+
+    @Test
+    public void setNameserverAddressesKeepsIpv6AndSkipsBlankEntries() throws IOException {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setNameServerPrimary("2001:db8::53");
+        config.setNameServerSecondary(" ");
+
+        networkService.setNameserverAddresses(config);
+
+        Mockito.verify(dnsConfiguration).setNameserverAddresses(Arrays.asList("2001:db8::53"));
+    }
+
+    @Test
+    public void setNameserverAddressesFallsBackToGatewayOnlyWhenGatewayIsPresent() throws IOException {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setNameServerPrimary("  ");
+        config.setNameServerSecondary(null);
+        config.setGateway("192.168.0.1");
+
+        networkService.setNameserverAddresses(config);
+
+        Mockito.verify(dnsConfiguration).setNameserverAddresses(Arrays.asList("192.168.0.1"));
+    }
+
+    @Test
     public void TestConfigureDhcp() {
         TestDeviceFactory tdf = new TestDeviceFactory(deviceService);
         tdf.addDevice("0123456789ab", "10.2.3.4", true);
