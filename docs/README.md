@@ -9,9 +9,10 @@ depending on external repositories or concurrent work are marked
 
 ## Getting started
 
-* [README.md](../README.md) — what eBlocker is, module overview,
-  prerequisites, Maven GitHub Packages auth, build/test commands, local
-  development setup and troubleshooting.
+* [README.md](../README.md) — what eBlocker is, user-facing install/update
+  and Developer Mode overview, repository/module layout, prerequisites,
+  self-contained build and test commands, local development setup and links
+  to detailed docs.
 * [CONTRIBUTING.md](../CONTRIBUTING.md) — development workflow, branch/PR
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
