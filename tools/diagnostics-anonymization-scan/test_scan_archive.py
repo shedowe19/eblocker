@@ -229,6 +229,28 @@ class ScanArchiveTest(unittest.TestCase):
         self.assertTrue(any("manifestSha256 mismatch" in e for e in result["manifest"]["errors"]),
                         result["manifest"]["errors"])
 
+    def test_fractional_manifest_timestamp_scans_clean_and_markers_still_detected(self):
+        entries = default_entries("SHORT")
+        manifest_bytes = make_manifest_bytes(
+            "SHORT", entries,
+            extra_manifest_fields={"generatedAt": "2026-12-31T12:00:00.123456789Z"},
+        )
+        archive = write_archive(self.dir / "SHORT-fractional-timestamp.zip", "SHORT", entries, manifest_bytes)
+        result = scan_archive.scan_archive(archive, self.rules, "SHORT")
+        self.assertEqual("PASS", result["verdict"], result["failures"])
+        self.assertEqual([], result["manifest"]["errors"])
+        self.assertEqual(0, result["catch_all_hits"])
+
+        entries[STATUS_PATH] = entries[STATUS_PATH] + b"leak EBMARK-target.example\n"
+        manifest_bytes = make_manifest_bytes(
+            "SHORT", entries,
+            extra_manifest_fields={"generatedAt": "2026-12-31T12:00:00.123456789Z"},
+        )
+        archive = write_archive(self.dir / "SHORT-fractional-timestamp-leak.zip", "SHORT", entries, manifest_bytes)
+        result = scan_archive.scan_archive(archive, self.rules, "SHORT")
+        self.assertEqual("FAIL", result["verdict"])
+        self.assertGreater(result["catch_all_hits"], 0)
+
     def test_entry_content_tamper_detected(self):
         entries = default_entries("SHORT")
         manifest_bytes = make_manifest_bytes("SHORT", entries)

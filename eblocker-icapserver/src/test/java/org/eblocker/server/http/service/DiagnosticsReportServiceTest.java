@@ -142,7 +142,7 @@ public class DiagnosticsReportServiceTest {
                 .thenReturn(new JsonWebToken(SYSTEM_TOKEN, AppContext.SYSTEM, Long.MAX_VALUE, false));
 
         tmpDir = Files.createTempDirectory(null);
-        clock = new MutableClock(Instant.parse("2026-12-31T12:00:00Z"));
+        clock = new MutableClock(Instant.parse("2026-12-31T12:00:00.123456789Z"));
 
         eventService = Mockito.mock(EventService.class);
         Mockito.when(eventService.getEvents()).thenReturn(List.of(Events.serverIcapServerStarted()));
@@ -257,6 +257,7 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertEquals(DiagnosticsJobState.FINISHED, reportService.getStatus().getState());
 
         PreviewResponse preview = reportService.getPreview();
+        Assertions.assertEquals("2026-12-31T12:00:00.123456789Z", preview.getManifest().getGeneratedAt());
         Assertions.assertEquals("DETAIL", preview.getProfile().name());
         Assertions.assertEquals("FULL", preview.getManifest().getScope().name());
         Assertions.assertEquals("NONE", preview.getManifest().getAnonymization().name());
@@ -266,6 +267,8 @@ public class DiagnosticsReportServiceTest {
         byte[] report = reportService.downloadReport(jobId);
         Map<String, byte[]> entries = readZip(report);
 
+        Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY))
+                .contains("\"generatedAt\":\"2026-12-31T12:00:00.123456789Z\""));
         Assertions.assertEquals(8, entries.size());
         Assertions.assertTrue(text(entries.get(DiagnosticsReportService.CUSTOM_LISTS_ENTRY)).contains("blank_lines"));
         Assertions.assertNull(entries.get(DiagnosticsReportService.PREFIX));

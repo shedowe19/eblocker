@@ -82,8 +82,9 @@ final class FreeTextRedactor {
             "enabled", "disabled", "hidden", "mode", "name", "list", "and", "or", "set", "none",
             "unknown", "null", "true", "false"));
 
-    // Last label allows digits and hyphens (e.g. "example2"); all-numeric
-    // dotted tokens (versions like 4.6.14) are filtered in isFqdnCandidate.
+    // Last label allows letters/digits/hyphens (e.g. "example2"); pure
+    // numeric labels and numeric+Z timestamp fragments ("123", "123Z") are
+    // rejected in isFqdnCandidate, as are all-numeric versions ("4.6.14").
     private static final Pattern FQDN = Pattern.compile(
             "(?<![A-Za-z0-9._-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+"
                     + "[A-Za-z0-9][A-Za-z0-9-]{1,23}(?![A-Za-z0-9_-])");
@@ -585,7 +586,11 @@ final class FreeTextRedactor {
         if (lower.matches("\\d+(?:\\.\\d+)+")) {
             return false;
         }
-        return !EXCLUDED_EXTENSIONS.contains(lower.substring(dot + 1));
+        String lastLabel = lower.substring(dot + 1);
+        if (!lastLabel.matches(".*[a-z].*") || lastLabel.matches("\\d+") || lastLabel.matches("\\d+[z]")) {
+            return false;
+        }
+        return !EXCLUDED_EXTENSIONS.contains(lastLabel);
     }
 
     private String redactFqdns(String text) {
