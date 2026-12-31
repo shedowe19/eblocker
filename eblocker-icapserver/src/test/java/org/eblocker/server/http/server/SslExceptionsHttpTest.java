@@ -330,6 +330,7 @@ class SslExceptionsHttpTest {
         assertTrue(response.body().contains("\"rawErrors\":[\"crtvd:27:X509_V_ERR_CERT_UNTRUSTED\"]"), response.body());
         assertTrue(response.body().contains("\"kind\":\"HOST\""), response.body());
         assertTrue(response.body().contains("\"totalCount\":12"), response.body());
+        assertTrue(response.body().contains("\"occurrenceCount\":12"), response.body());
         assertTrue(response.body().contains("\"windowDays\":7"), response.body());
         assertTrue(response.body().contains("\"existingRules\""), response.body());
         assertTrue(response.body().contains("\"devices\""), response.body());

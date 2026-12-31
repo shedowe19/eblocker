@@ -52,10 +52,12 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -79,6 +81,8 @@ class SslExceptionServiceTest {
     private TestClock clock;
     private Consumer<Boolean> recordingListener;
     private DeviceService.DeviceChangeListener deviceListener;
+    private Runnable scheduledSweepTask;
+    private ScheduledFuture<?> scheduledFuture;
     private Path exactHostPath;
     private Path exactIpPath;
     private Path tempAclDir;
@@ -117,8 +121,12 @@ class SslExceptionServiceTest {
         sslService = Mockito.mock(SslService.class);
         when(sslService.isSslEnabled()).thenReturn(true);
         executorService = Mockito.mock(ScheduledExecutorService.class);
+        scheduledFuture = Mockito.mock(ScheduledFuture.class);
         when(executorService.scheduleWithFixedDelay(any(Runnable.class), Mockito.anyLong(), Mockito.anyLong(),
-                Mockito.any(TimeUnit.class))).thenReturn(Mockito.mock(ScheduledFuture.class));
+                Mockito.any(TimeUnit.class))).thenAnswer(inv -> {
+                    scheduledSweepTask = inv.getArgument(0);
+                    return scheduledFuture;
+                });
         clock = new TestClock(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC);
 
         exactHostPath = tempDir.resolve("sslexactexceptions");
@@ -569,6 +577,183 @@ class SslExceptionServiceTest {
         request.setHost("api.example.com");
         SslExceptionPreviewView view = service.preview(request);
         assertTrue(view.getWarnings().contains("LEGACY_SUBDOMAIN_RULE"), view.getWarnings().toString());
+    }
+
+    @Test
+    void expiryObservedByRevokeCleansAclAndTriggersReload() throws Exception {
+        SslTempExceptionRequest request = tempRequest("revoke-expire.example.com", "device:laptop");
+        request.setDurationMinutes(5);
+        SslTempExceptionResult created = service.createTemporary(request, "admin");
+        assertTrue(Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf")).contains("ssl_tmp_host_1"));
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 6 * 60L));
+        Mockito.clearInvocations(squidReloadingService);
+
+        ServiceException gone = assertThrows(ServiceException.class,
+                () -> service.revokeTemporary(created.getException().getId(), "admin"));
+        assertEquals(HttpResponseStatus.GONE, gone.getHttpStatus());
+        String include = Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf"));
+        assertFalse(include.contains("ssl_tmp_host_1"), include);
+        assertFalse(Files.exists(tempAclDir.resolve("ssl-tmp-host-1")));
+        Mockito.verify(squidReloadingService, Mockito.atLeastOnce()).tellSquidToReloadConfig();
+    }
+
+    @Test
+    void expiryObservedBySuggestionLookupCleansAclAndTriggersReload() throws Exception {
+        SslTempExceptionRequest request = tempRequest("lookup-expire.example.com", "device:laptop");
+        request.setDurationMinutes(5);
+        service.createTemporary(request, "admin");
+        assertTrue(Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf")).contains("ssl_tmp_host_1"));
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 6 * 60L));
+        Mockito.clearInvocations(squidReloadingService);
+
+        assertNull(service.getActiveTestForHost("lookup-expire.example.com"));
+        String include = Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf"));
+        assertFalse(include.contains("ssl_tmp_host_1"), include);
+        assertFalse(Files.exists(tempAclDir.resolve("ssl-tmp-host-1")));
+    }
+
+    @Test
+    void schedulerOnlyExpiryCleansAclAndPrunesInactivePersisted() throws Exception {
+        SslTempExceptionRequest request = tempRequest("scheduler-expire.example.com", "device:laptop");
+        request.setDurationMinutes(5);
+        service.createTemporary(request, "admin");
+        service.init();
+        assertNotNull(scheduledSweepTask);
+        clock.setInstant(Instant.ofEpochSecond(1_700_000_000L + 6 * 60L));
+        Mockito.clearInvocations(squidReloadingService);
+
+        scheduledSweepTask.run();
+        String include = Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf"));
+        assertFalse(include.contains("ssl_tmp_host_1"), include);
+        SslTempExceptionsEntity persisted = (SslTempExceptionsEntity) store.get(SslTempExceptionsEntity.class);
+        assertEquals(SslTempException.State.EXPIRED, persisted.getExceptions().get(0).getState());
+
+        // Scheduler prune removes old EXPIRED/REVOKED entries (by expiresAt/revokedAt) and persists the pruned list.
+        SslTempException oldExpired = new SslTempException();
+        oldExpired.setId("tmp-90");
+        oldExpired.setHost("old-expired.example.com");
+        oldExpired.setState(SslTempException.State.EXPIRED);
+        oldExpired.setCreatedAt(clock.instant().minus(Duration.ofHours(30)));
+        oldExpired.setExpiresAt(clock.instant().minus(Duration.ofHours(29)));
+        SslTempException oldRevoked = new SslTempException();
+        oldRevoked.setId("tmp-91");
+        oldRevoked.setHost("old-revoked.example.com");
+        oldRevoked.setState(SslTempException.State.REVOKED);
+        oldRevoked.setCreatedAt(clock.instant().minus(Duration.ofHours(30)));
+        oldRevoked.setExpiresAt(clock.instant().minus(Duration.ofHours(20)));
+        oldRevoked.setRevokedAt(clock.instant().minus(Duration.ofHours(25)));
+        SslTempException recent = new SslTempException();
+        recent.setId("tmp-92");
+        recent.setHost("recent.example.com");
+        recent.setState(SslTempException.State.REVOKED);
+        recent.setCreatedAt(clock.instant().minus(Duration.ofHours(2)));
+        recent.setExpiresAt(clock.instant().minus(Duration.ofHours(1)));
+        recent.setRevokedAt(clock.instant().minus(Duration.ofHours(1)));
+        store.put(SslTempExceptionsEntity.class, new SslTempExceptionsEntity(List.of(oldExpired, oldRevoked, recent)));
+        scheduledSweepTask.run();
+        SslTempExceptionsEntity pruned = (SslTempExceptionsEntity) store.get(SslTempExceptionsEntity.class);
+        List<String> remainingIds = pruned.getExceptions().stream().map(SslTempException::getId)
+                .collect(Collectors.toList());
+        assertFalse(remainingIds.contains("tmp-90"), remainingIds.toString());
+        assertFalse(remainingIds.contains("tmp-91"), remainingIds.toString());
+        assertTrue(remainingIds.contains("tmp-92"), remainingIds.toString());
+    }
+
+    @Test
+    void artifactWriteFailureRollsBackMutationsAndRetrySucceeds() throws Exception {
+        SslTempExceptionResult first = service.createTemporary(tempRequest("rollback-one.example.com", "device:laptop"), "admin");
+        assertTrue(Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf")).contains("ssl_tmp_host_1"));
+        int auditBefore = findAllAudit().size();
+
+        service.setArtifactFileWriter((path, content) -> {
+            throw new java.io.IOException("injected artifact failure");
+        });
+        ServiceException createFailure = assertThrows(ServiceException.class,
+                () -> service.createTemporary(tempRequest("rollback-two.example.com", "device:laptop"), "admin"));
+        assertEquals(HttpResponseStatus.INTERNAL_SERVER_ERROR, createFailure.getHttpStatus());
+        assertEquals("SSL_EXCEPTION_ARTIFACT_FAILED", createFailure.getMessage());
+        assertEquals(1, service.getOverview().getTempExceptions().size());
+        assertEquals("rollback-one.example.com", service.getOverview().getTempExceptions().get(0).getHost());
+        assertEquals(auditBefore, findAllAudit().size());
+        String includeAfterCreateFailure = Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf"));
+        assertTrue(includeAfterCreateFailure.contains("ssl_tmp_host_1"));
+        assertFalse(includeAfterCreateFailure.contains("ssl_tmp_host_2"));
+
+        // Restore writer and let next scheduled sweep retry any dirty artifacts.
+        service.setArtifactFileWriter(null);
+        scheduledSweepTask = null;
+        service.init();
+        scheduledSweepTask.run();
+
+        // Revocation artifact failure must roll back REVOKED state/audit and keep old ACL coherent.
+        service.setArtifactFileWriter((path, content) -> {
+            throw new java.io.IOException("injected artifact failure");
+        });
+        ServiceException revokeFailure = assertThrows(ServiceException.class,
+                () -> service.revokeTemporary(first.getException().getId(), "admin"));
+        assertEquals(HttpResponseStatus.INTERNAL_SERVER_ERROR, revokeFailure.getHttpStatus());
+        assertEquals(1, service.getOverview().getTempExceptions().size());
+        assertEquals(SslTempException.State.ACTIVE, service.getOverview().getTempExceptions().get(0).getState());
+        assertEquals(auditBefore, findAllAudit().size());
+        assertTrue(Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf")).contains("ssl_tmp_host_1"));
+
+        service.setArtifactFileWriter(null);
+        SslTempException revoked = service.revokeTemporary(first.getException().getId(), "admin");
+        assertEquals(SslTempException.State.REVOKED, revoked.getState());
+        assertFalse(Files.readString(tempAclDir.resolve("ssl-temp-exceptions.conf")).contains("ssl_tmp_host_1"));
+        assertEquals(0, service.getOverview().getTempExceptions().size());
+    }
+
+    @Test
+    void exactIdReuseDoesNotRemoveNewExceptionOnOldAuditUndo() {
+        SslExactExceptionRequest firstRequest = new SslExactExceptionRequest();
+        firstRequest.setHost("a.example.com");
+        SslExactExceptionResult first = service.createExact(firstRequest, "admin");
+        assertEquals("exact-1", first.getException().getId());
+        service.deleteExact(first.getException().getId(), "admin");
+
+        SslExactExceptionRequest secondRequest = new SslExactExceptionRequest();
+        secondRequest.setHost("b.example.com");
+        SslExactExceptionResult second = service.createExact(secondRequest, "admin");
+        assertEquals("exact-2", second.getException().getId());
+        assertNotEquals(first.getException().getId(), second.getException().getId());
+
+        ConflictException oldUndo = assertThrows(ConflictException.class,
+                () -> service.undo(first.getAuditId(), "admin"));
+        assertEquals("UNDO_CONFLICT", oldUndo.getMessage());
+        assertEquals(1, service.getOverview().getExactExceptions().size());
+        assertEquals("b.example.com", service.getOverview().getExactExceptions().get(0).getHost());
+
+        SslTempExceptionResult temp1 = service.createTemporary(tempRequest("t1.example.com"), "admin");
+        service.revokeTemporary(temp1.getException().getId(), "admin");
+        SslTempExceptionResult temp2 = service.createTemporary(tempRequest("t2.example.com"), "admin");
+        assertNotEquals(temp1.getException().getId(), temp2.getException().getId());
+        assertEquals("tmp-2", temp2.getException().getId());
+    }
+
+    @Test
+    void undoTempRevokeConflictsWithNewDuplicateActiveAndUndoDismissConflictsWithNewerDismissal() {
+        SslTempExceptionResult temp = service.createTemporary(tempRequest("dup.example.com", "device:laptop"), "admin");
+        service.revokeTemporary(temp.getException().getId(), "admin");
+        SslExceptionAuditEntry revokeAudit = findAudit("TEMP_REVOKE");
+        assertNotNull(revokeAudit);
+        SslTempExceptionResult replacement = service.createTemporary(tempRequest("dup.example.com", "device:laptop"), "admin");
+        assertNotEquals(temp.getException().getId(), replacement.getException().getId());
+        ConflictException duplicateUndo = assertThrows(ConflictException.class,
+                () -> service.undo(revokeAudit.getId(), "admin"));
+        assertEquals("UNDO_CONFLICT", duplicateUndo.getMessage());
+        assertEquals(1, service.getOverview().getTempExceptions().size());
+        assertEquals(replacement.getException().getId(), service.getOverview().getTempExceptions().get(0).getId());
+
+        service.dismissSuggestion("dismiss.example.com", "admin");
+        SslExceptionAuditEntry firstDismiss = findAudit("DISMISS");
+        assertNotNull(firstDismiss);
+        clock.setInstant(clock.instant().plusSeconds(5));
+        service.dismissSuggestion("dismiss.example.com", "admin");
+        ConflictException dismissUndo = assertThrows(ConflictException.class,
+                () -> service.undo(firstDismiss.getId(), "admin"));
+        assertEquals("UNDO_CONFLICT", dismissUndo.getMessage());
+        assertTrue(service.isDismissed("dismiss.example.com", clock.instant()));
     }
 
     @Test

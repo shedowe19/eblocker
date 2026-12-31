@@ -1325,7 +1325,12 @@ The backend for the SSL-failure decision rows is enabled without UI changes
   DataSource (host/device IDs only, no URLs/secrets). Expiry is server-side
   (startup purge + 10 s low-priority sweep on `Clock`), recording-off revokes
   active temp entries with `RECORDING_DISABLED` audit, and `clearErrors`
-  leaves exceptions/audit intact.
+  leaves exceptions/audit intact. Every expiry observation path regenerates
+  artifacts and reloads Squid synchronously on state change; artifact write
+  failures return `500 SSL_EXCEPTION_ARTIFACT_FAILED`, roll back the mutation
+  and restore previous ACL files (next 10 s sweep retries); inactive
+  EXPIRED/REVOKED entries are pruned persistently at 24 h/100. Suggestion
+  JSON carries `occurrenceCount` plus the legacy `totalCount` alias.
 - Squid artifacts: source files under `/opt/eblocker-icap/network/`
   (`sslexactexceptions` anchored `^host$` regex lines, `sslexactips` exact IP
   `dst`, `ssl-temp-exceptions/ssl-temp-exceptions.conf` + `ssl-tmp-host-<n>`

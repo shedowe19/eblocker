@@ -1876,7 +1876,11 @@ points:
   `/etc/squid/ssl-temp-exceptions.conf`. `factory_reset` removes the artifacts.
   Verify with `squid -k parse` and `GET /api/adminconsole/ssl/exceptions`
   after creating/revoking a temp/exact entry; temp entries expire server-side
-  without a UI call and are never written once expired/revoked.
+  without a UI call and are never written once expired/revoked. Any expiry
+  observation path (revoke 410, suggestion lookup, overview, scheduler)
+  rewrites the artifacts and triggers a Squid reload; artifact write failures
+  return `500 SSL_EXCEPTION_ARTIFACT_FAILED` and roll back/restore the previous
+  ACL files for retry by the next 10 s sweep (reload itself is asynchronous).
 * Cache/CA mismatch after CA regeneration: `clear_certificate_cache`
   recreates `/var/lib/ssl_db` with `security_file_certgen` and chowns it to
   `proxy`.

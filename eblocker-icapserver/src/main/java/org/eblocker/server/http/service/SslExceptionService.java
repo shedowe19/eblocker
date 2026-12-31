@@ -114,6 +114,13 @@ public class SslExceptionService {
     private final Object lock = new Object();
     private ScheduledFuture<?> sweepTask;
     private AppModuleService appModuleService;
+    private volatile boolean artifactRetryRequired;
+    private ArtifactFileWriter artifactFileWriter = this::writeAtomic;
+
+    @FunctionalInterface
+    interface ArtifactFileWriter {
+        boolean write(Path path, String content) throws IOException;
+    }
 
     @Inject
     public SslExceptionService(DataSource dataSource,
@@ -171,16 +178,22 @@ public class SslExceptionService {
         this.appModuleService = appModuleService;
     }
 
+    void setArtifactFileWriter(ArtifactFileWriter artifactFileWriter) {
+        this.artifactFileWriter = artifactFileWriter != null ? artifactFileWriter : this::writeAtomic;
+    }
+
     @SubSystemInit
     public void init() {
         synchronized (lock) {
             if (sweepTask != null) {
                 return;
             }
-            boolean changed = sweepExpiredLocked();
-            changed |= regenerateAclArtifactsLocked();
-            if (changed && squidReloadingService != null) {
-                squidReloadingService.tellSquidToReloadConfig();
+            try {
+                sweepExpiredLocked();
+                regenerateAndReloadLocked();
+            } catch (RuntimeException e) {
+                artifactRetryRequired = true;
+                LOG.error("Could not initialize SSL exception ACL artifacts: {}", e.getMessage());
             }
             if (executorService != null) {
                 sweepTask = executorService.scheduleWithFixedDelay(this::sweepScheduled,
@@ -191,36 +204,34 @@ public class SslExceptionService {
 
     private void sweepScheduled() {
         synchronized (lock) {
-            boolean changed = sweepExpiredLocked();
-            changed |= pruneInactiveTempLocked();
-            if (changed) {
-                persistTempLocked();
-                changed |= regenerateAclArtifactsLocked();
-                if (changed && squidReloadingService != null) {
-                    squidReloadingService.tellSquidToReloadConfig();
+            try {
+                boolean expired = sweepExpiredLocked();
+                boolean pruned = pruneInactiveTempLocked();
+                if (expired || artifactRetryRequired) {
+                    regenerateAndReloadLocked();
                 }
+            } catch (RuntimeException e) {
+                artifactRetryRequired = true;
+                LOG.error("Scheduled SSL exception sweep/artifact refresh failed: {}", e.getMessage());
             }
         }
     }
 
     private void refreshDeviceArtifacts() {
         synchronized (lock) {
-            if (regenerateAclArtifactsLocked() && squidReloadingService != null) {
-                squidReloadingService.tellSquidToReloadConfig();
+            try {
+                if (regenerateAclArtifactsLocked() && squidReloadingService != null) {
+                    squidReloadingService.tellSquidToReloadConfig();
+                }
+            } catch (RuntimeException e) {
+                LOG.error("Could not refresh SSL exception ACL artifacts after device change: {}", e.getMessage());
             }
         }
     }
 
     public SslExceptionsOverview getOverview() {
         synchronized (lock) {
-            boolean changed = sweepExpiredLocked();
-            if (changed) {
-                persistTempLocked();
-                regenerateAclArtifactsLocked();
-                if (squidReloadingService != null) {
-                    squidReloadingService.tellSquidToReloadConfig();
-                }
-            }
+            sweepExpiredAndSyncLocked();
             SslExceptionsOverview overview = new SslExceptionsOverview();
             overview.setTempExceptions(activeTemp(loadTempLocked()));
             List<SslExactException> exact = loadExactLocked().stream()
@@ -250,7 +261,7 @@ public class SslExceptionService {
                 ? SslTempException.Scope.ALL_DEVICES : SslTempException.Scope.DEVICES;
         List<String> effectiveDeviceIds = scope == SslTempException.Scope.DEVICES ? deviceIds : new ArrayList<>();
         synchronized (lock) {
-            sweepExpiredLocked();
+            sweepExpiredAndSyncLocked();
             List<SslTempException> temp = loadTempLocked();
             Instant now = clock.instant();
             for (SslTempException existing : activeTemp(temp)) {
@@ -271,9 +282,10 @@ public class SslExceptionService {
                 throw new ConflictException("TEMP_HOST_LIMIT");
             }
             List<SslExceptionAuditEntry> audit = loadAuditLocked();
+            StoreSnapshot before = snapshotStoresLocked();
             String auditId = nextId("audit", auditIds(audit));
             SslTempException exception = new SslTempException();
-            exception.setId(nextId("tmp", tempIds(temp)));
+            exception.setId(nextId("tmp", idsWithAudit(tempIds(temp), audit)));
             exception.setHost(normalized.host());
             exception.setScope(scope);
             exception.setDeviceIds(effectiveDeviceIds);
@@ -287,10 +299,10 @@ public class SslExceptionService {
             audit.add(newAuditEntry(auditId, ACTION_TEMP_CREATE, exception.getId(), exception.getHost(),
                     exception.getDeviceIds(), actorRef, null, now));
             temp.add(exception);
-            pruneInactiveTempLocked(temp);
+            pruneInactiveTempList(temp);
             saveTempLocked(temp);
             saveAuditLocked(audit);
-            regenerateAndReloadLocked();
+            syncArtifactsOrRollbackLocked(before);
             return new SslTempExceptionResult(exception.copy(), auditId,
                     tempEffect(exception.getHost(), exception.getScope(), exception.getDeviceIds(), duration));
         }
@@ -299,7 +311,7 @@ public class SslExceptionService {
     public SslTempException revokeTemporary(String id, String actorRef) {
         String tempId = requireId(id, "TEMP_ID_REQUIRED");
         synchronized (lock) {
-            sweepExpiredLocked();
+            sweepExpiredAndSyncLocked();
             List<SslTempException> temp = loadTempLocked();
             SslTempException exception = findTemp(temp, tempId);
             if (exception == null) {
@@ -311,6 +323,7 @@ public class SslExceptionService {
             if (exception.getState() == SslTempException.State.REVOKED) {
                 return exception.copy();
             }
+            StoreSnapshot storesBefore = snapshotStoresLocked();
             Map<String, Object> before = snapshotTemp(exception);
             exception.setState(SslTempException.State.REVOKED);
             exception.setRevokedAt(clock.instant());
@@ -320,7 +333,7 @@ public class SslExceptionService {
                     exception.getDeviceIds(), actorRef, before, clock.instant()));
             saveTempLocked(temp);
             saveAuditLocked(audit);
-            regenerateAndReloadLocked();
+            syncArtifactsOrRollbackLocked(storesBefore);
             return exception.copy();
         }
     }
@@ -340,9 +353,10 @@ public class SslExceptionService {
                 }
             }
             List<SslExceptionAuditEntry> audit = loadAuditLocked();
+            StoreSnapshot storesBefore = snapshotStoresLocked();
             String auditId = nextId("audit", auditIds(audit));
             SslExactException exception = new SslExactException();
-            exception.setId(nextId("exact", exactIds(exact)));
+            exception.setId(nextId("exact", idsWithAudit(exactIds(exact), audit)));
             exception.setHost(normalized.host());
             exception.setLabel(label);
             exception.setCreatedBy(actorRef);
@@ -354,7 +368,7 @@ public class SslExceptionService {
             exact.add(exception);
             saveExactLocked(exact);
             saveAuditLocked(audit);
-            regenerateAndReloadLocked();
+            syncArtifactsOrRollbackLocked(storesBefore);
             return new SslExactExceptionResult(exception.copy(), auditId);
         }
     }
@@ -367,6 +381,7 @@ public class SslExceptionService {
             if (existing == null) {
                 throw new NotFoundException("EXACT_EXCEPTION_NOT_FOUND");
             }
+            StoreSnapshot storesBefore = snapshotStoresLocked();
             Map<String, Object> before = snapshotExact(existing);
             exact.remove(existing);
             List<SslExceptionAuditEntry> audit = loadAuditLocked();
@@ -375,7 +390,7 @@ public class SslExceptionService {
                     List.of(), actorRef, before, clock.instant()));
             saveExactLocked(exact);
             saveAuditLocked(audit);
-            regenerateAndReloadLocked();
+            syncArtifactsOrRollbackLocked(storesBefore);
             return existing.copy();
         }
     }
@@ -436,6 +451,7 @@ public class SslExceptionService {
             if (entry.isUndone() || (entry.getExpiresAt() != null && !now.isBefore(entry.getExpiresAt()))) {
                 throw new ConflictException("UNDO_CONFLICT");
             }
+            StoreSnapshot storesBefore = snapshotStoresLocked();
             boolean changedArtifacts = false;
             switch (entry.getAction() == null ? "" : entry.getAction()) {
                 case ACTION_TEMP_CREATE -> changedArtifacts = undoTempCreate(entry, now);
@@ -450,7 +466,7 @@ public class SslExceptionService {
             entry.setUndoneAt(now);
             saveAuditLocked(audit);
             if (changedArtifacts) {
-                regenerateAndReloadLocked();
+                syncArtifactsOrRollbackLocked(storesBefore);
             }
             return new SslUndoResponse(entry.getId(), entry.getAction(), entry.getTargetId(), true);
         }
@@ -459,7 +475,9 @@ public class SslExceptionService {
     private boolean undoTempCreate(SslExceptionAuditEntry entry, Instant now) {
         List<SslTempException> temp = loadTempLocked();
         SslTempException exception = findTemp(temp, entry.getTargetId());
-        if (exception == null || exception.getState() != SslTempException.State.ACTIVE) {
+        if (exception == null || exception.getState() != SslTempException.State.ACTIVE
+                || !Objects.equals(exception.getAuditId(), entry.getId())
+                || !Objects.equals(exception.getHost(), entry.getHost())) {
             throw new ConflictException("UNDO_CONFLICT");
         }
         exception.setState(SslTempException.State.REVOKED);
@@ -471,10 +489,24 @@ public class SslExceptionService {
     private boolean undoTempRevoke(SslExceptionAuditEntry entry, Instant now) {
         List<SslTempException> temp = loadTempLocked();
         SslTempException exception = findTemp(temp, entry.getTargetId());
-        if (exception == null || exception.getState() != SslTempException.State.REVOKED) {
+        if (exception == null || exception.getState() != SslTempException.State.REVOKED
+                || !Objects.equals(exception.getHost(), entry.getHost())) {
             throw new ConflictException("UNDO_CONFLICT");
         }
         if (exception.getExpiresAt() != null && !now.isBefore(exception.getExpiresAt())) {
+            throw new ConflictException("UNDO_CONFLICT");
+        }
+        List<SslTempException> active = activeTemp(temp);
+        boolean duplicateActive = active.stream().anyMatch(activeEntry -> activeEntry != exception
+                && Objects.equals(activeEntry.getHost(), exception.getHost())
+                && activeEntry.getScope() == exception.getScope()
+                && Objects.equals(sorted(activeEntry.getDeviceIds()), sorted(exception.getDeviceIds())));
+        if (duplicateActive || active.size() >= MAX_ACTIVE_TEMP) {
+            throw new ConflictException("UNDO_CONFLICT");
+        }
+        long distinctHosts = active.stream().map(SslTempException::getHost).filter(Objects::nonNull).distinct().count();
+        boolean hostExists = active.stream().anyMatch(e -> Objects.equals(e.getHost(), exception.getHost()));
+        if (!hostExists && distinctHosts >= MAX_TEMP_HOSTS) {
             throw new ConflictException("UNDO_CONFLICT");
         }
         exception.setState(SslTempException.State.ACTIVE);
@@ -486,7 +518,9 @@ public class SslExceptionService {
     private boolean undoExactCreate(SslExceptionAuditEntry entry) {
         List<SslExactException> exact = loadExactLocked();
         SslExactException exception = findExact(exact, entry.getTargetId());
-        if (exception == null || !exception.isEnabled()) {
+        if (exception == null || !exception.isEnabled()
+                || !Objects.equals(exception.getAuditId(), entry.getId())
+                || !Objects.equals(exception.getHost(), entry.getHost())) {
             throw new ConflictException("UNDO_CONFLICT");
         }
         exact.remove(exception);
@@ -526,7 +560,8 @@ public class SslExceptionService {
             }
             dismissals.add(restored);
         } else {
-            if (existing == null) {
+            if (existing == null || entry.getCreatedAt() == null
+                    || !entry.getCreatedAt().equals(existing.getDismissedAt())) {
                 throw new ConflictException("UNDO_CONFLICT");
             }
             dismissals.remove(existing);
@@ -689,7 +724,7 @@ public class SslExceptionService {
             return null;
         }
         synchronized (lock) {
-            sweepExpiredLocked();
+            sweepExpiredAndSyncLocked();
             for (SslTempException exception : activeTemp(loadTempLocked())) {
                 if (Objects.equals(exception.getHost(), host)) {
                     return new SslActiveTest(exception);
@@ -750,6 +785,7 @@ public class SslExceptionService {
             if (active.isEmpty()) {
                 return;
             }
+            StoreSnapshot storesBefore = snapshotStoresLocked();
             Instant now = clock.instant();
             List<SslExceptionAuditEntry> audit = loadAuditLocked();
             boolean changed = false;
@@ -765,7 +801,7 @@ public class SslExceptionService {
             if (changed) {
                 saveTempLocked(temp);
                 saveAuditLocked(audit);
-                regenerateAndReloadLocked();
+                syncArtifactsOrRollbackLocked(storesBefore);
             }
         }
     }
@@ -921,54 +957,102 @@ public class SslExceptionService {
         return changed;
     }
 
+    private boolean sweepExpiredAndSyncLocked() {
+        boolean expired = sweepExpiredLocked();
+        if (expired) {
+            regenerateAndReloadLocked();
+        }
+        return expired;
+    }
+
     private boolean pruneInactiveTempLocked() {
         List<SslTempException> temp = loadTempLocked();
-        Instant cutoff = clock.instant().minus(UNDO_WINDOW);
-        List<SslTempException> active = new ArrayList<>();
-        List<SslTempException> inactive = new ArrayList<>();
-        for (SslTempException e : temp) {
-            if (e == null) {
-                continue;
-            }
-            if (e.getState() == SslTempException.State.ACTIVE) {
-                active.add(e);
-            } else {
-                Instant stamp = e.getRevokedAt() != null ? e.getRevokedAt() : e.getExpiresAt();
-                if (stamp == null || !stamp.isBefore(cutoff)) {
-                    inactive.add(e);
-                }
-            }
-        }
-        inactive.sort(Comparator.comparing(SslTempException::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())));
-        while (inactive.size() > 100) {
-            inactive.remove(0);
-        }
-        List<SslTempException> kept = new ArrayList<>(active);
-        kept.addAll(inactive);
-        boolean changed = kept.size() != temp.size();
+        boolean changed = pruneInactiveTempList(temp);
         if (changed) {
-            temp.clear();
-            temp.addAll(kept);
+            saveTempLocked(temp);
         }
         return changed;
     }
 
-    private void pruneInactiveTempLocked(List<SslTempException> temp) {
+    private boolean pruneInactiveTempList(List<SslTempException> temp) {
         Instant cutoff = clock.instant().minus(UNDO_WINDOW);
-        temp.removeIf(e -> e != null && e.getState() != SslTempException.State.ACTIVE
-                && e.getRevokedAt() != null && e.getRevokedAt().isBefore(cutoff));
-        List<SslTempException> inactive = temp.stream().filter(e -> e != null && e.getState() != SslTempException.State.ACTIVE)
-                .sorted(Comparator.comparing(SslTempException::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+        int originalSize = temp.size();
+        temp.removeIf(e -> {
+            if (e == null || e.getState() == SslTempException.State.ACTIVE) {
+                return false;
+            }
+            Instant stamp = inactiveTimestamp(e);
+            return stamp != null && stamp.isBefore(cutoff);
+        });
+        List<SslTempException> inactive = temp.stream()
+                .filter(e -> e != null && e.getState() != SslTempException.State.ACTIVE)
+                .sorted(Comparator.comparing(SslExceptionService::inactiveTimestamp,
+                                Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(SslTempException::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .collect(Collectors.toList());
         while (inactive.size() > 100) {
             SslTempException oldest = inactive.remove(0);
             temp.remove(oldest);
         }
+        temp.removeIf(Objects::isNull);
+        return temp.size() != originalSize;
+    }
+
+    private static Instant inactiveTimestamp(SslTempException exception) {
+        if (exception.getState() == SslTempException.State.REVOKED && exception.getRevokedAt() != null) {
+            return exception.getRevokedAt();
+        }
+        if (exception.getExpiresAt() != null) {
+            return exception.getExpiresAt();
+        }
+        return exception.getCreatedAt();
     }
 
     private void regenerateAndReloadLocked() {
         if (regenerateAclArtifactsLocked() && squidReloadingService != null) {
             squidReloadingService.tellSquidToReloadConfig();
+        }
+    }
+
+    private static final class StoreSnapshot {
+        private final List<SslExactException> exact;
+        private final List<SslTempException> temp;
+        private final List<SslSuggestionDismissal> dismissals;
+        private final List<SslExceptionAuditEntry> audit;
+
+        private StoreSnapshot(List<SslExactException> exact, List<SslTempException> temp,
+                              List<SslSuggestionDismissal> dismissals, List<SslExceptionAuditEntry> audit) {
+            this.exact = exact;
+            this.temp = temp;
+            this.dismissals = dismissals;
+            this.audit = audit;
+        }
+    }
+
+    private StoreSnapshot snapshotStoresLocked() {
+        return new StoreSnapshot(loadExactLocked(), loadTempLocked(), loadDismissalsLocked(), loadAuditLocked());
+    }
+
+    private void restoreStoresLocked(StoreSnapshot snapshot) {
+        saveExactLocked(snapshot.exact);
+        saveTempLocked(snapshot.temp);
+        saveDismissalsLocked(snapshot.dismissals);
+        saveAuditLocked(snapshot.audit);
+    }
+
+    private void syncArtifactsOrRollbackLocked(StoreSnapshot before) {
+        try {
+            regenerateAndReloadLocked();
+        } catch (RuntimeException e) {
+            restoreStoresLocked(before);
+            try {
+                regenerateAclArtifactsLocked();
+            } catch (RuntimeException restoreError) {
+                artifactRetryRequired = true;
+                LOG.error("Could not restore SSL exception ACL artifacts after rollback: {}",
+                        restoreError.getMessage());
+            }
+            throw e;
         }
     }
 
@@ -1000,8 +1084,15 @@ public class SslExceptionService {
 
     private boolean regenerateAclArtifactsLocked() {
         boolean changed = false;
+        Map<Path, byte[]> backups = new LinkedHashMap<>();
         try {
             Files.createDirectories(tempDirectoryPath);
+            backupArtifact(exactHostAclPath, backups);
+            backupArtifact(exactIpAclPath, backups);
+            backupArtifact(tempDirectoryPath.resolve(TEMP_INCLUDE_NAME), backups);
+            try (var existing = Files.list(tempDirectoryPath)) {
+                existing.filter(Files::isRegularFile).forEach(path -> backupArtifactUnchecked(path, backups));
+            }
             List<SslExactException> exact = loadExactLocked().stream()
                     .filter(e -> e != null && e.isEnabled() && e.getHost() != null)
                     .sorted(Comparator.comparing(SslExactException::getHost))
@@ -1015,8 +1106,8 @@ public class SslExceptionService {
                     hostRegexes.add(SslExceptionHostValidator.exactHostRegex(entry.getHost()));
                 }
             }
-            changed |= writeAtomic(exactHostAclPath, linesContent(hostRegexes));
-            changed |= writeAtomic(exactIpAclPath, linesContent(ips));
+            changed |= artifactFileWriter.write(exactHostAclPath, linesContent(hostRegexes));
+            changed |= artifactFileWriter.write(exactIpAclPath, linesContent(ips));
 
             List<SslTempException> active = activeTemp(loadTempLocked());
             if (active.size() > MAX_ACTIVE_TEMP) {
@@ -1031,7 +1122,9 @@ public class SslExceptionService {
                 String hostFile = "ssl-tmp-host-" + index;
                 String regexFileContent = linesContent(List.of(
                         SslExceptionHostValidator.exactHostRegex(entry.getHost())));
-                changed |= writeAtomic(tempDirectoryPath.resolve(hostFile), regexFileContent);
+                Path hostPath = tempDirectoryPath.resolve(hostFile);
+                backupArtifact(hostPath, backups);
+                changed |= artifactFileWriter.write(hostPath, regexFileContent);
                 expectedFiles.add(hostFile);
                 String aclName = "ssl_tmp_host_" + index;
                 includeLines.add("acl " + aclName + " ssl::server_name_regex \""
@@ -1042,7 +1135,9 @@ public class SslExceptionService {
                     for (String deviceId : entry.getDeviceIds()) {
                         addresses.addAll(deviceAddresses(deviceId));
                     }
-                    changed |= writeAtomic(tempDirectoryPath.resolve(devFile), linesContent(new ArrayList<>(addresses)));
+                    Path devPath = tempDirectoryPath.resolve(devFile);
+                    backupArtifact(devPath, backups);
+                    changed |= artifactFileWriter.write(devPath, linesContent(new ArrayList<>(addresses)));
                     expectedFiles.add(devFile);
                     String devAcl = "ssl_tmp_dev_" + index;
                     includeLines.add("acl " + devAcl + " src \"" + INSTALLED_SQUID_DIR + "/" + devFile + "\"");
@@ -1055,7 +1150,9 @@ public class SslExceptionService {
                 }
                 index++;
             }
-            changed |= writeAtomic(tempDirectoryPath.resolve(TEMP_INCLUDE_NAME), linesContent(includeLines));
+            Path includePath = tempDirectoryPath.resolve(TEMP_INCLUDE_NAME);
+            backupArtifact(includePath, backups);
+            changed |= artifactFileWriter.write(includePath, linesContent(includeLines));
             List<Path> stale = new ArrayList<>();
             try (var stream = Files.list(tempDirectoryPath)) {
                 stream.filter(Files::isRegularFile).forEach(path -> {
@@ -1066,18 +1163,57 @@ public class SslExceptionService {
                 });
             }
             for (Path path : stale) {
-                try {
-                    if (Files.deleteIfExists(path)) {
-                        changed = true;
-                    }
-                } catch (IOException e) {
-                    LOG.warn("Could not remove stale SSL temp ACL {}: {}", path.getFileName(), e.getMessage());
+                if (Files.deleteIfExists(path)) {
+                    changed = true;
                 }
             }
+            artifactRetryRequired = false;
         } catch (IOException e) {
+            restoreArtifactBackups(backups);
+            artifactRetryRequired = true;
             LOG.error("Could not regenerate SSL exception ACL artifacts", e);
+            throw new ServiceException(HttpResponseStatus.INTERNAL_SERVER_ERROR,
+                    "SSL_EXCEPTION_ARTIFACT_FAILED");
         }
         return changed;
+    }
+
+    private void backupArtifact(Path path, Map<Path, byte[]> backups) throws IOException {
+        if (!backups.containsKey(path)) {
+            backups.put(path, Files.exists(path) ? Files.readAllBytes(path) : null);
+        }
+    }
+
+    private void backupArtifactUnchecked(Path path, Map<Path, byte[]> backups) {
+        try {
+            backupArtifact(path, backups);
+        } catch (IOException e) {
+            LOG.debug("Could not back up SSL exception artifact {}: {}", path.getFileName(), e.getMessage());
+        }
+    }
+
+    private void restoreArtifactBackups(Map<Path, byte[]> backups) {
+        for (Map.Entry<Path, byte[]> entry : backups.entrySet()) {
+            Path path = entry.getKey();
+            byte[] content = entry.getValue();
+            try {
+                if (content == null) {
+                    Files.deleteIfExists(path);
+                } else {
+                    if (!Files.exists(path) || !java.util.Arrays.equals(Files.readAllBytes(path), content)) {
+                        Files.write(path, content);
+                    }
+                    try {
+                        Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-r--r--"));
+                    } catch (UnsupportedOperationException | IOException ignored) {
+                        // Non-POSIX filesystem.
+                    }
+                }
+            } catch (IOException restoreError) {
+                LOG.warn("Could not restore SSL exception artifact {}: {}", path.getFileName(),
+                        restoreError.getMessage());
+            }
+        }
     }
 
     private static String linesContent(List<String> lines) {
@@ -1269,10 +1405,6 @@ public class SslExceptionService {
         }
     }
 
-    private void persistTempLocked() {
-        saveTempLocked(loadTempLocked());
-    }
-
     private List<SslSuggestionDismissal> loadDismissalsLocked() {
         SslSuggestionDismissalsEntity entity = dataSource == null ? null
                 : dataSource.get(SslSuggestionDismissalsEntity.class);
@@ -1361,6 +1493,15 @@ public class SslExceptionService {
                 ids.add(entry.getTargetId());
             }
         }
+        return ids;
+    }
+
+    private List<String> idsWithAudit(Collection<String> existing, List<SslExceptionAuditEntry> audit) {
+        List<String> ids = new ArrayList<>();
+        if (existing != null) {
+            ids.addAll(existing);
+        }
+        ids.addAll(auditIds(audit));
         return ids;
     }
 

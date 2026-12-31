@@ -51,6 +51,8 @@ public class SslModuleSuggestion extends FailedConnection {
     public List<String> getErrorCategories() { return errorCategories == null ? new ArrayList<>() : errorCategories; }
     @JsonProperty("rawErrors")
     public List<String> getRawErrors() { return super.getErrors(); }
+    @JsonProperty("occurrenceCount")
+    public int getOccurrenceCount() { return getTotalCount(); }
     @Override
     @JsonIgnore
     public List<String> getErrors() { return super.getErrors(); }

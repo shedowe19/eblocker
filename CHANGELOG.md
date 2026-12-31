@@ -32,8 +32,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `squid.ssl.template` adds exact-host/IP splice ACLs after the legacy
   whitelist pairs before `ssl_bump bump` and includes
   `/etc/squid/ssl-temp-exceptions.conf`; `squid_reconfigure` copies/prunes
-  the new artifacts and `factory_reset` cleans them. No UI changes; Vue
-  follow-up consumes `api-contract.md`.
+  the new artifacts and `factory_reset` cleans them. Review follow-ups expose
+  suggestion `occurrenceCount` (plus legacy `totalCount`), make all expiry
+  observation paths rewrite ACL artifacts/reload immediately, keep exact/temp
+  IDs monotonic across audit history, roll back state and restore ACL files on
+  artifact write failure (`500 SSL_EXCEPTION_ARTIFACT_FAILED`), persist
+  scheduled inactive pruning and add duplicate/dismissal undo conflict checks.
+  No UI changes; Vue follow-up consumes `api-contract.md`.
 
 - **WireGuard Phase 4 UI: peer device binding, authorization display and device/user grant panel (Developer → WireGuard → Server):**
   adds an optional device binding selector to the server peer create form

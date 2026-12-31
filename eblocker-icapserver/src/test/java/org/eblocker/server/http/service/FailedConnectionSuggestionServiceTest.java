@@ -266,6 +266,7 @@ public class FailedConnectionSuggestionServiceTest {
         assertEquals("api.example-app.com", domain.getDomain());
         assertEquals(7, domain.getWindowDays());
         assertEquals(25, domain.getTotalCount());
+        assertEquals(25, domain.getOccurrenceCount());
         assertEquals(List.of(t1, t2, t3), domain.getOccurrences());
         assertEquals(t1, domain.getFirstOccurrence());
         assertEquals(t3, domain.getLastOccurrence());
@@ -310,6 +311,7 @@ public class FailedConnectionSuggestionServiceTest {
         json.get("rawErrors").forEach(node -> rawJsonErrors.add(node.asText()));
         assertEquals(Set.of(certError, resetError), rawJsonErrors);
         assertEquals(25, json.get("totalCount").asInt());
+        assertEquals(25, json.get("occurrenceCount").asInt());
         assertEquals(7, json.get("windowDays").asInt());
         assertTrue(json.get("occurrences").isArray());
         assertTrue(json.get("deviceIds").isArray());
@@ -343,6 +345,7 @@ public class FailedConnectionSuggestionServiceTest {
         assertEquals("Module App", module.getName());
         assertFalse(module.isEnabled());
         assertEquals(9, module.getTotalCount());
+        assertEquals(9, module.getOccurrenceCount());
         assertEquals(List.of(t1, t2), module.getOccurrences());
         assertEquals(t1, module.getFirstOccurrence());
         assertEquals(t2, module.getLastOccurrence());
@@ -359,6 +362,8 @@ public class FailedConnectionSuggestionServiceTest {
         assertEquals(12, json.get("id").asInt());
         assertEquals("Module App", json.get("name").asText());
         assertEquals("TLS_RESET", json.get("errors").get(0).asText());
+        assertEquals(9, json.get("occurrenceCount").asInt());
+        assertEquals(9, json.get("totalCount").asInt());
         assertTrue(json.get("existingRules").isArray());
         assertTrue(json.get("domains").isArray());
         assertTrue(json.get("devices").isArray());
