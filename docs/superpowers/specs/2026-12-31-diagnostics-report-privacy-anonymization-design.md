@@ -691,6 +691,17 @@ preview + scanner for one marker class) should land first to de-risk P2.
     service (proposal) rather than a client-side pre-processing step; the
     archive scan and preview guarantee depend on it.
 
+## Maintainer decisions (2026-12-31)
+
+- **Q1 NG concept:** the proposed `(scope, anonymization)` preset table is
+  confirmed as the working basis; the NG concept is requested from the reporter
+  in parallel and the profiles are reconciled if/when it arrives.
+- **Q3 Support logs:** `SUPPORT` includes capped, redacted log excerpts (up to
+  500 lines per file); secrets remain excluded in every profile.
+- **Q4 Network topology:** pseudonymized IPv4/IPv6 preserve subnet grouping
+  (`net-1` plus host index `host-n`).
+- The remaining questions stay open with the defaults proposed above.
+
 ## Checks run for this design PR
 
 - `git diff --check` clean; only files under `docs/superpowers/specs/` and the
