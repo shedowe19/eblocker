@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 427
+**Keys:** 431
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -444,6 +444,10 @@ generation time.
 | `tls.forwarder.max.body.bytes` | `16777216` |  |
 | `developer.license.server.url` | `https://apt-eblocker.clawsucht.eu/license` | Developer Mode: base URL of the license service activation API (no trailing slash). |
 | `developer.mode.state.dir` | `/opt/eblocker-icap/developer` | Developer Mode: directory for the activation token (activation.json) and debug state. |
+| `analysis.retention.seconds` | `604800` | Diagnostics/statistics analysis context and diagnostic run lifecycle (P0). |
+| `analysis.run.ttlSeconds` | `3600` |  |
+| `analysis.run.maxConcurrent` | `2` |  |
+| `analysis.run.maintenanceIntervalSeconds` | `30` |  |
 
 ---
 
