@@ -43,10 +43,18 @@ async function loadCustomDomainFilter(): Promise<void> {
     user.value = ctx.customDomainFilter.getUserName();
 }
 
+function syncCustomDomainFilterFromService(): void {
+    customDomainFilter.value = {
+        blacklistedDomains: (ctx.customDomainFilter.customDomainFilter.blacklistedDomains || []).slice(),
+        whitelistedDomains: (ctx.customDomainFilter.customDomainFilter.whitelistedDomains || []).slice()
+    };
+}
+
 async function updateBlocklist(domains: string[]): Promise<unknown> {
     updating = true;
     try {
         const response = await ctx.customDomainFilter.updateBlocklist(domains);
+        syncCustomDomainFilterFromService();
         ctx.events.emit(EVENTS.CUSTOM_DOMAIN_FILTER_UPDATED);
         return response;
     } catch (reason) {
@@ -61,6 +69,7 @@ async function updatePasslist(domains: string[]): Promise<unknown> {
     updating = true;
     try {
         const response = await ctx.customDomainFilter.updatePasslist(domains);
+        syncCustomDomainFilterFromService();
         ctx.events.emit(EVENTS.CUSTOM_DOMAIN_FILTER_UPDATED);
         return response;
     } catch (reason) {

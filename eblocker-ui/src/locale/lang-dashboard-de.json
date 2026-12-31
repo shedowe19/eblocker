@@ -183,6 +183,14 @@
                 "SELECT_ACTION": "Aktion auswählen",
                 "SELECT_DOMAIN": "{{domain}} auswählen"
             },
+            "CONFIRM_SWITCH": {
+                "ACTION": {
+                    "CANCEL": "Abbrechen",
+                    "OK": "Regel wechseln"
+                },
+                "TEXT": "Die ausgewählten Domains stehen bereits auf der entgegengesetzten Liste. Sie werden in einem Schritt von dieser Liste entfernt und zu dieser Liste hinzugefügt.",
+                "TITLE": "Regel wechseln?"
+            },
             "LEGEND": {
                 "BLOCK": "Alle Anfragen wurden blockiert.",
                 "FILTER": "Einige Anfragen wurden vom Pattern Blocker blockiert.",
@@ -192,7 +200,8 @@
                 "BLOCK": "{{numberOfDomains}} Domain(s) zur Blockierliste hinzugefügt",
                 "BLOCK_USER": "{{numberOfDomains}} Domain(s) zur Blockierliste von {{userName}} hinzugefügt",
                 "ALLOW": "{{numberOfDomains}} Domain(s) zur Ausnahmeliste hinzugefügt",
-                "ALLOW_USER": "{{numberOfDomains}} Domain(s) zur Ausnahmeliste von {{userName}} hinzugefügt"
+                "ALLOW_USER": "{{numberOfDomains}} Domain(s) zur Ausnahmeliste von {{userName}} hinzugefügt",
+                "ERROR": "Die Änderungen konnten nicht gespeichert werden."
             },
             "RECORDING": {
                 "DISABLED": "Nicht aufzeichnen",

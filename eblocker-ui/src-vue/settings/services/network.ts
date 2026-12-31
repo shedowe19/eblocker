@@ -118,6 +118,12 @@ function PATH_NETWORK_PATH(): string {
 const DNS_PATH = '/api/adminconsole/dns';
 const PATH_STATUS = DNS_PATH + '/status';
 const PATH_CACHE = DNS_PATH + '/cache';
+
+export interface DnsCacheFlushResult {
+    requested?: boolean;
+    confirmed?: boolean;
+    status?: string;
+}
 const PATH_CONFIG_RESOLVE = DNS_PATH + '/config/resolvers';
 const PATH_TEST_RESOLVE = DNS_PATH + '/config/resolvers/test';
 const PATH_CONFIG_RECORD = DNS_PATH + '/config/records';
@@ -185,10 +191,18 @@ export class DnsService {
         });
     }
 
-    flushDnsCache(): Promise<ApiResponse<unknown>> {
-        return this.api.delete(PATH_CACHE).finally(() => {
+    flushDnsCache(): Promise<ApiResponse<DnsCacheFlushResult>> {
+        return this.api.delete<DnsCacheFlushResult>(PATH_CACHE).finally(() => {
             this.invalidateCache();
         });
+    }
+
+    isDnsCacheFlushConfirmed(response: ApiResponse<unknown> | undefined): boolean {
+        if (!response || !response.data || typeof response.data !== 'object') {
+            return false;
+        }
+        const data = response.data as DnsCacheFlushResult;
+        return data.confirmed === true || data.status === 'confirmed';
     }
 
     loadDnsConfiguration(): Promise<DnsConfiguration> {

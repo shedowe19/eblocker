@@ -86,12 +86,16 @@ public class RecordedDomainCounter {
     }
 
     /**
-     * Merge two counters. The blocked state of the given counter overwrites the existing blocked state.
+     * Merge two counters. Only a counter that actually recorded DNS requests may overwrite the
+     * existing blocked state; pattern-only counters (count == 0) keep their default blocked=false
+     * and must not reset the last DNS state.
      * @param counter
      */
     public void update(RecordedDomainCounter counter) {
+        if (counter.count > 0) {
+            blocked = counter.blocked;
+        }
         count += counter.count;
-        blocked = counter.blocked;
         patternPassed += counter.patternPassed;
         patternBlocked += counter.patternBlocked;
     }

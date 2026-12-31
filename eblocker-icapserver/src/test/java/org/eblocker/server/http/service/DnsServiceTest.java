@@ -18,6 +18,7 @@ package org.eblocker.server.http.service;
 
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.NetworkConfiguration;
+import org.eblocker.server.common.data.dns.DnsCacheFlushResult;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
 import org.eblocker.server.common.data.dns.NameServerStats;
@@ -144,9 +145,11 @@ public class DnsServiceTest {
     @Test
     public void testFlushCache() {
         DnsService service = new DnsService(networkServices, networkStateMachine, dnsServer, dnsStatisticsService);
-        service.flushCache();
+        DnsCacheFlushResult result = service.flushCache();
 
         Mockito.verify(dnsServer).flushCache();
+        Assertions.assertTrue(result.isRequested());
+        Assertions.assertFalse(result.isConfirmed());
     }
 
     @Test

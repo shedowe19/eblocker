@@ -19,6 +19,7 @@ package org.eblocker.server.http.service;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.NetworkConfiguration;
+import org.eblocker.server.common.data.dns.DnsCacheFlushResult;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
 import org.eblocker.server.common.data.dns.LocalDnsZone;
@@ -207,8 +208,9 @@ public class DnsService {
         return dnsServer.isEnabled();
     }
 
-    public void flushCache() {
+    public DnsCacheFlushResult flushCache() {
         dnsServer.flushCache();
+        return DnsCacheFlushResult.requested();
     }
 
     public Object getResolverStats(String resolver, int hours, String lengthValue) {
