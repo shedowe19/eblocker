@@ -10,6 +10,14 @@ import { NotificationStore } from '../shared/notifications/NotificationStore';
 import { settingsContextKey, type SettingsContext } from '../settings/context';
 import DiagnosticsPage from '../settings/components/pages/DiagnosticsPage.vue';
 import {
+    countSecretSpans,
+    localizeServerWarning,
+    localizeWithheldReason,
+    redactionLabel,
+    replacementSummaryItems,
+    sortRedactionKeys
+} from '../settings/utils/diagnosticsReport';
+import {
     createMockFetch,
     settle,
     type MockFetch,
@@ -1071,6 +1079,8 @@ describe('Diagnostics report privacy flow', () => {
                 'Withheld entries: 4 (pending_redaction=3, unclassified=0, key_material=1, withheld=0).',
                 'Unclassified entries included in DETAIL: 2. Review manifest.json before sharing.',
                 'SecretGuard: 5 secret span(s) excluded.',
+                'SUPPORT replaces identifiers with consistent tokens and includes curated log excerpts of at most 500 lines per file. Free-text redaction is heuristic; review manifest.json before sharing.',
+                'Post-redaction verification failed for 2 section(s); they were withheld fail-closed.',
                 'Unknown server warning stays verbatim.'
             ]
         });
@@ -1092,7 +1102,7 @@ describe('Diagnostics report privacy flow', () => {
         await vi.advanceTimersByTimeAsync(1000);
         await settle();
 
-        expect(wrapper.get('[data-testid="diag-redaction-summary"]').text()).toContain('1 IPv4, 2 Dateien, 3 Resolver');
+        expect(wrapper.get('[data-testid="diag-redaction-summary"]').text()).toContain('1 IPv4, 3 Resolver, 2 Dateien');
         const labels = wrapper.findAll('.diag-snippet pre').map((pre) => pre.attributes('aria-label'));
         expect(labels).toEqual([
             'Berichtsübersicht',
@@ -1102,13 +1112,19 @@ describe('Diagnostics report privacy flow', () => {
         ]);
         const warnings = wrapper.get('.diag-warnings').text();
         expect(warnings).toContain('Die Detailanalyse enthält rohe lokale Diagnosedaten');
-        expect(warnings).toContain('werden 3 Abschnitt(e) zurückgehalten');
+        expect(warnings).toContain('werden 3 Abschnitte zurückgehalten');
         expect(warnings).toContain('Zurückgehaltene Einträge: 4 (pending_redaction=3, unclassified=0, key_material=1, withheld=0).');
         expect(warnings).toContain('Nicht klassifizierte Einträge in der Detailanalyse enthalten: 2');
-        expect(warnings).toContain('SecretGuard: 5 Secret-Fundstelle(n) entfernt.');
+        expect(warnings).toContain('SecretGuard: 5 Secret-Fundstellen entfernt.');
+        expect(warnings).toContain('SUPPORT ersetzt identifizierende Werte durch konsistente Tokens');
+        expect(warnings).toContain('Die Prüfung nach der Redaktion ist für 2 Abschnitte fehlgeschlagen; sie wurden fail-closed zurückgehalten.');
         expect(warnings).toContain('Unknown server warning stays verbatim.');
         expect(warnings).not.toContain('DETAIL profile contains raw local diagnostic data');
         expect(warnings).not.toContain('SecretGuard: 5 secret span(s) excluded.');
+        expect(warnings).not.toContain('Abschnitt(e)');
+        expect(warnings).not.toContain('Secret-Fundstelle(n)');
+        expect(warnings).not.toContain('Free-text redaction is heuristic');
+        expect(warnings).not.toContain('Post-redaction verification failed');
     });
 
     it('uses German labels and terminology', async () => {
@@ -1135,6 +1151,133 @@ describe('Diagnostics report privacy flow', () => {
         expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeUndefined();
     });
 
+    it('renders manifest schema v2 sections, curation fields and verification_failed withholding without rendering withheld content', async () => {
+        const preview = makePreview('SUPPORT', {
+            manifest: {
+                ...makePreview('SUPPORT').manifest,
+                schemaVersion: 2,
+                sections: [
+                    {
+                        id: 'journal',
+                        title: 'Journal',
+                        entryPath: 'eblocker-diagnostics-report/journal_catalog.log',
+                        bytes: 4096,
+                        status: 'REDACTED',
+                        redactions: { ipv4: 2, host: 1 },
+                        originalLines: 10000,
+                        includedLines: 500,
+                        lineLimit: 500,
+                        curation: 'tail+severity'
+                    },
+                    {
+                        id: 'devices',
+                        title: 'Devices',
+                        entryPath: 'eblocker-diagnostics-report/devices.json',
+                        bytes: 0,
+                        status: 'WITHHELD',
+                        withheldCount: 1,
+                        content: 'WITHHELD-RAW-CONTENT-MUST-NOT-RENDER'
+                    }
+                ],
+                redactionCounts: {
+                    url: 1, ipv6: 2, ipv4: 3, net: 4, mac: 5, bssid: 6, email: 7, host: 8,
+                    device: 9, user: 10, ssid: 11, serial: 12, devid: 13, client: 14,
+                    gateway: 15, dns: 16, resolver: 17, list: 18, file: 19, fields_dropped: 20,
+                    gw: 21, ip: 22, ip6: 23, mystery_class: 24, zero_class: 0, secrets: 25,
+                    secret_total: 5
+                },
+                withheld: [
+                    { sectionId: 'devices', reason: 'verification_failed' },
+                    { sectionId: 'orphan', reason: 'future_unknown_reason' }
+                ]
+            }
+        });
+        const harness = mountTracked({
+            routes: {
+                'POST /api/adminconsole/diagnostics/report': {
+                    status: 202,
+                    body: { jobId: 'job-1', profile: 'SUPPORT', state: 'RUNNING' }
+                },
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SUPPORT', state: 'FINISHED' }
+                },
+                'GET /api/adminconsole/diagnostics/preview': { body: preview }
+            }
+        });
+        const { wrapper } = harness;
+        await submitProfile(harness, 'SUPPORT');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+
+        const summary = wrapper.get('[data-testid="diag-redaction-summary"]').text();
+        expect(summary).toContain('3 IPv4, 22 IPv4, 2 IPv6, 23 IPv6, 4 Networks, 5 MACs, 6 BSSIDs, 8 Hostnames, '
+            + '9 Devices, 10 Users, 7 E-mail addresses, 11 SSIDs, 14 Clients, 15 Gateways, 21 Gateways, '
+            + '16 DNS servers, 17 Resolvers, 1 URLs, 12 Serial numbers, 13 Device IDs, 18 Lists, 19 Files, '
+            + '20 Unknown fields dropped, 24 mystery_class');
+        expect(summary).not.toContain('zero_class');
+        expect(summary).toContain('2 entries withheld');
+        expect(summary).toContain('30 secrets found / excluded');
+
+        const table = wrapper.get('table.diag-file-table');
+        const rows = table.findAll('tbody tr');
+        expect(rows).toHaveLength(3);
+        expect(rows[0].text()).toContain('journal_catalog.log');
+        expect(rows[0].text()).toContain('4 KB');
+        expect(rows[0].text()).toContain('IPv4: 2, Hostnames: 1');
+        expect(rows[1].text()).toContain('devices.json');
+        expect(rows[1].text()).toContain('Verification failed (withheld fail-closed)');
+        expect(rows[2].text()).toContain('orphan');
+        expect(rows[2].text()).toContain('future_unknown_reason');
+        expect(wrapper.text()).not.toContain('WITHHELD-RAW-CONTENT-MUST-NOT-RENDER');
+
+        const scroll = wrapper.get('.diag-table-scroll');
+        expect(scroll.attributes('tabindex')).toBe('0');
+        expect(scroll.attributes('role')).toBe('region');
+        expect(scroll.attributes('aria-label')).toBe('Scrollable report sections table (3 entries)');
+    });
+
+    it('renders new warning sentences as localized escaped plain text and keeps unknown warnings verbatim', async () => {
+        const xssWarning = '<img src=x onerror="window.__xss=1"> Unexpected warning';
+        const preview = makePreview('SUPPORT', {
+            warnings: [
+                'SUPPORT replaces identifiers with consistent tokens and includes curated log excerpts of at most 500 lines per file. Free-text redaction is heuristic; review manifest.json before sharing.',
+                'Post-redaction verification failed for 1 section(s); they were withheld fail-closed.',
+                'Unclassified entries included in DETAIL: 1. Review manifest.json before sharing.',
+                'SecretGuard: 1 secret span(s) excluded.',
+                'Withheld entries: 1 (pending_redaction=1, unclassified=0, key_material=0, withheld=0).',
+                xssWarning
+            ]
+        });
+        const harness = mountTracked({
+            routes: {
+                'POST /api/adminconsole/diagnostics/report': {
+                    status: 202,
+                    body: { jobId: 'job-1', profile: 'SUPPORT', state: 'RUNNING' }
+                },
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SUPPORT', state: 'FINISHED' }
+                },
+                'GET /api/adminconsole/diagnostics/preview': { body: preview }
+            }
+        });
+        const { wrapper } = harness;
+        await submitProfile(harness, 'SUPPORT');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+
+        const items = wrapper.findAll('.diag-warnings li').map((li) => li.text());
+        expect(items).toEqual([
+            'SUPPORT replaces identifiers with consistent tokens and includes curated log excerpts of at most 500 lines per file. Free-text redaction is heuristic; review manifest.json before sharing.',
+            'Post-redaction verification failed for 1 section; it was withheld fail-closed.',
+            'Unclassified entry included in DETAIL: 1. Review manifest.json before sharing.',
+            'SecretGuard: 1 secret span excluded.',
+            'Withheld entry: 1 (pending_redaction=1, unclassified=0, key_material=0, withheld=0).',
+            xssWarning
+        ]);
+        expect(wrapper.findAll('.diag-warnings img')).toHaveLength(0);
+        expect((window as any).__xss).toBeUndefined();
+    });
+
     it('maps API errors to localized keys', () => {
         expect(diagnosticsErrorKey({ status: 400 })).toBe('ADMINCONSOLE.REPORT.ERROR.UNKNOWN');
         expect(diagnosticsErrorKey(new ApiError(0, 'timeout', undefined))).toBe('ADMINCONSOLE.REPORT.ERROR.TIMEOUT');
@@ -1155,5 +1298,106 @@ describe('Diagnostics report privacy flow', () => {
             profile: 'SHORT',
             state: 'RUNNING'
         });
+    });
+});
+
+
+describe('Diagnostics report P2/P3 formatting helpers', () => {
+    const en = createI18n(settingsMessages, 'en');
+    const de = createI18n(settingsMessages, 'de');
+
+    it('orders and localizes every backend redaction counter class and falls back for unknown keys', () => {
+        const counts: Record<string, unknown> = {
+            fields_dropped: 30, file: 29, list: 28, devid: 27, serial: 26, url: 25, resolver: 24,
+            dns: 23, gateway: 22, client: 21, ssid: 20, email: 19, user: 18, device: 17, host: 16,
+            bssid: 15, mac: 14, net: 13, ipv6: 12, ipv4: 11, secrets: 31, other_secret_count: 4,
+            mysteryB: 41, mysteryA: 42, zero: 0, negative: -1, text: 'nope', notANumber: null
+        };
+        const items = replacementSummaryItems(counts, en);
+        expect(items.map((item) => item.key)).toEqual([
+            'ipv4', 'ipv6', 'net', 'mac', 'bssid', 'host', 'device', 'user', 'email', 'ssid',
+            'client', 'gateway', 'dns', 'resolver', 'url', 'serial', 'devid', 'list', 'file',
+            'fields_dropped', 'mysteryA', 'mysteryB'
+        ]);
+        expect(items.map((item) => item.label)).toEqual([
+            'IPv4', 'IPv6', 'Networks', 'MACs', 'BSSIDs', 'Hostnames', 'Devices', 'Users',
+            'E-mail addresses', 'SSIDs', 'Clients', 'Gateways', 'DNS servers', 'Resolvers', 'URLs',
+            'Serial numbers', 'Device IDs', 'Lists', 'Files', 'Unknown fields dropped',
+            'mysteryA', 'mysteryB'
+        ]);
+        expect(countSecretSpans(counts)).toBe(35);
+        expect(countSecretSpans(undefined)).toBe(0);
+        expect(replacementSummaryItems(undefined, en)).toEqual([]);
+
+        expect(redactionLabel('gw', en)).toBe('Gateways');
+        expect(redactionLabel('ip', en)).toBe('IPv4');
+        expect(redactionLabel('ip6', en)).toBe('IPv6');
+        expect(redactionLabel('network', en)).toBe('Networks');
+        expect(redactionLabel('list', de)).toBe('Listen');
+        expect(redactionLabel('mystery_class', de)).toBe('mystery_class');
+        expect(sortRedactionKeys(['zzz', 'list', 'ipv6', 'aaa', 'ipv4'])).toEqual([
+            'ipv4', 'ipv6', 'list', 'aaa', 'zzz'
+        ]);
+    });
+
+    it('localizes all P2 backend warnings in EN and DE with singular/plural forms and verbatim fallback', () => {
+        const detailRaw = 'DETAIL profile contains raw local diagnostic data. Keep this archive local and do not upload it. Secrets are removed by SecretGuard in every profile.';
+        const supportInfo = 'SUPPORT replaces identifiers with consistent tokens and includes curated log excerpts of at most 500 lines per file. Free-text redaction is heuristic; review manifest.json before sharing.';
+        const pendingOne = 'This build withholds 1 section(s) whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.';
+        const pendingMany = 'This build withholds 3 section(s) whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.';
+        const verificationOne = 'Post-redaction verification failed for 1 section(s); they were withheld fail-closed.';
+        const verificationMany = 'Post-redaction verification failed for 2 section(s); they were withheld fail-closed.';
+        const withheldOne = 'Withheld entries: 1 (pending_redaction=1, unclassified=0, key_material=0, withheld=0).';
+        const withheldMany = 'Withheld entries: 4 (pending_redaction=3, unclassified=0, key_material=1, withheld=0).';
+        const unclassifiedOne = 'Unclassified entries included in DETAIL: 1. Review manifest.json before sharing.';
+        const unclassifiedMany = 'Unclassified entries included in DETAIL: 2. Review manifest.json before sharing.';
+        const secretsOne = 'SecretGuard: 1 secret span(s) excluded.';
+        const secretsMany = 'SecretGuard: 5 secret span(s) excluded.';
+
+        expect(localizeServerWarning(detailRaw, en)).toBe(en.t('ADMINCONSOLE.REPORT.SERVER_WARNING.DETAIL_RAW'));
+        expect(localizeServerWarning(supportInfo, en)).toBe(en.t('ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_INFO'));
+        expect(localizeServerWarning(pendingOne, en)).toBe('This build withholds 1 section whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.');
+        expect(localizeServerWarning(pendingMany, en)).toBe('This build withholds 3 sections whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.');
+        expect(localizeServerWarning(verificationOne, en)).toBe('Post-redaction verification failed for 1 section; it was withheld fail-closed.');
+        expect(localizeServerWarning(verificationMany, en)).toBe('Post-redaction verification failed for 2 sections; they were withheld fail-closed.');
+        expect(localizeServerWarning(withheldOne, en)).toBe('Withheld entry: 1 (pending_redaction=1, unclassified=0, key_material=0, withheld=0).');
+        expect(localizeServerWarning(withheldMany, en)).toBe('Withheld entries: 4 (pending_redaction=3, unclassified=0, key_material=1, withheld=0).');
+        expect(localizeServerWarning(unclassifiedOne, en)).toBe('Unclassified entry included in DETAIL: 1. Review manifest.json before sharing.');
+        expect(localizeServerWarning(unclassifiedMany, en)).toBe('Unclassified entries included in DETAIL: 2. Review manifest.json before sharing.');
+        expect(localizeServerWarning(secretsOne, en)).toBe('SecretGuard: 1 secret span excluded.');
+        expect(localizeServerWarning(secretsMany, en)).toBe('SecretGuard: 5 secret spans excluded.');
+
+        expect(localizeServerWarning(detailRaw, de)).toContain('Die Detailanalyse enthält rohe lokale Diagnosedaten');
+        expect(localizeServerWarning(supportInfo, de)).toContain('SUPPORT ersetzt identifizierende Werte durch konsistente Tokens');
+        expect(localizeServerWarning(pendingOne, de)).toBe('In diesem Stand wird 1 Abschnitt zurückgehalten, dessen automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.');
+        expect(localizeServerWarning(pendingMany, de)).toBe('In diesem Stand werden 3 Abschnitte zurückgehalten, deren automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.');
+        expect(localizeServerWarning(verificationOne, de)).toBe('Die Prüfung nach der Redaktion ist für 1 Abschnitt fehlgeschlagen; er wurde fail-closed zurückgehalten.');
+        expect(localizeServerWarning(verificationMany, de)).toBe('Die Prüfung nach der Redaktion ist für 2 Abschnitte fehlgeschlagen; sie wurden fail-closed zurückgehalten.');
+        expect(localizeServerWarning(withheldOne, de)).toBe('Zurückgehaltener Eintrag: 1 (pending_redaction=1, unclassified=0, key_material=0, withheld=0).');
+        expect(localizeServerWarning(withheldMany, de)).toBe('Zurückgehaltene Einträge: 4 (pending_redaction=3, unclassified=0, key_material=1, withheld=0).');
+        expect(localizeServerWarning(unclassifiedOne, de)).toBe('Nicht klassifizierter Eintrag in der Detailanalyse enthalten: 1. Prüfe manifest.json vor der Weitergabe.');
+        expect(localizeServerWarning(unclassifiedMany, de)).toBe('Nicht klassifizierte Einträge in der Detailanalyse enthalten: 2. Prüfe manifest.json vor der Weitergabe.');
+        expect(localizeServerWarning(secretsOne, de)).toBe('SecretGuard: 1 Secret-Fundstelle entfernt.');
+        expect(localizeServerWarning(secretsMany, de)).toBe('SecretGuard: 5 Secret-Fundstellen entfernt.');
+
+        expect(localizeServerWarning('  SecretGuard:   2   secret span(s) excluded.  ', en)).toBe('SecretGuard: 2 secret spans excluded.');
+        expect(localizeServerWarning('SecretGuard: 2 secret spans excluded.', en)).toBe('SecretGuard: 2 secret spans excluded.');
+        expect(localizeServerWarning('Post-redaction verification failed for 2 sections; they were withheld fail-closed.', en)).toBe('Post-redaction verification failed for 2 sections; they were withheld fail-closed.');
+        const unknown = 'Brand new backend warning <img src=x onerror="alert(1)">: 7 things';
+        expect(localizeServerWarning(unknown, en)).toBe(unknown);
+        expect(localizeServerWarning(unknown, de)).toBe(unknown);
+        expect(localizeServerWarning(undefined, en)).toBe('');
+    });
+
+    it('localizes withheld reasons including verification_failed and preserves unknown reasons', () => {
+        expect(localizeWithheldReason('pending_redaction', en)).toBe('Automatic redaction pending (withheld)');
+        expect(localizeWithheldReason('unclassified', en)).toBe('Unclassified entry (withheld)');
+        expect(localizeWithheldReason('key_material', en)).toBe('Key material (never included)');
+        expect(localizeWithheldReason('withheld', de)).toBe('In diesem Profil nicht enthalten');
+        expect(localizeWithheldReason('verification_failed', en)).toBe('Verification failed (withheld fail-closed)');
+        expect(localizeWithheldReason('verification_failed', de)).toBe('Prüfung fehlgeschlagen (fail-closed zurückgehalten)');
+        expect(localizeWithheldReason('future_reason_x', en)).toBe('future_reason_x');
+        expect(localizeWithheldReason('', en)).toBe('No reason given');
+        expect(localizeWithheldReason(undefined, de)).toBe('Kein Grund angegeben');
     });
 });
