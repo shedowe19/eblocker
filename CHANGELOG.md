@@ -62,6 +62,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `vpn.iproute2.rttables.provider.prefix` configuration keys, DE/EN locale
   keys and docs. No live VM106 verification in this PR.
 
+- **Diagnostics P3 UI polish (issues #102/#103):** the diagnostics preview now
+  localizes every P2 backend warning sentence in DE/EN — including the new
+  SUPPORT token/curated-log and post-redaction verification-failed warnings —
+  with correct singular/plural forms; unrecognized warnings render verbatim
+  as escaped plain text. The redaction summary handles all backend counter
+  classes (`url`, `ipv6`, `ipv4`, `net`, `mac`, `bssid`, `email`, `host`,
+  `device`, `user`, `ssid`, `serial`, `devid`, `client`, `gateway`, `dns`,
+  `resolver`, `list`, `file`, `fields_dropped`) plus `gw`/`ip`/`ip6`/`network`
+  aliases in a stable order with DE/EN labels and a raw-key fallback for
+  unknown classes. Manifest schema v2 types and rendering accept optional
+  section curation fields and `withheld.sectionId`; `verification_failed` and
+  unknown withheld reasons are shown textually without ever rendering withheld
+  content. Accessibility/mobile polish adds a focusable labelled table scroll
+  region, visible focus outlines for preview/done/error headings and ≥44px
+  acknowledgement targets on coarse pointers. `settings-diagnostics-privacy`
+  tests cover all classes/warnings/schema v2/fallbacks and RUNBOOK §7 is
+  updated; no backend changes.
 - **Diagnostics anonymization verification harness (issue #103, P4):** adds a
   generated synthetic fixture (`DiagnosticsAnonymizationFixture`, TEST-NET +
   `EBMARK` markers only, no realistic logs/keys), a parameterized

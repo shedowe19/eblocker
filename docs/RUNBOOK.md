@@ -639,15 +639,23 @@ withheld in `SUPPORT` (`withheld`).
 * Preview snippets are built only from post-redaction content/metadata:
   overview, README, manifest excerpt, section status and either a summary
   excerpt (`SHORT`), a redacted content sample (`SUPPORT`, never raw), or
-  none (`DETAIL`); truncated to 20 lines / 2 KiB, max 6 snippets. New
-  backend warnings/keys (DE/EN locale keys `SERVER_WARNING.SUPPORT_INFO`,
-  `SERVER_WARNING.VERIFICATION_FAILED`, `WITHHELD_REASON.VERIFICATION_FAILED`,
-  `REDACTION_CLASS.client|gateway|dns|fields_dropped`) are documented for the
-  UI follow-up; the current Vue page already localizes the new redaction
-  classes and withheld reason, while the two new warning sentences render
-  verbatim until wired in the UI. Manifest section objects add optional
-  `originalLines`, `includedLines`, `lineLimit`, `curation`; manifest schema
-  version is now `2`.
+  none (`DETAIL`); truncated to 20 lines / 2 KiB, max 6 snippets. The Vue
+  diagnostics page renders every `redactionCounts`/per-section class
+  (`url`, `ipv6`, `ipv4`, `net`, `mac`, `bssid`, `email`, `host`, `device`,
+  `user`, `ssid`, `client`, `gateway`, `dns`, `resolver`, `list`, `file`,
+  `serial`, `devid`, `fields_dropped`, plus role/token aliases
+  `gw`/`ip`/`ip6`/`network`) in a stable order with DE/EN labels and falls
+  back to the raw key for unknown classes. It localizes all backend warning
+  sentences (DETAIL raw-data warning, SUPPORT token/curated-log warning,
+  pending-redaction count, verification-failed count, unclassified-in-DETAIL
+  count, SecretGuard span count, withheld summary) with singular/plural
+  forms; unknown warnings render verbatim as escaped plain text. Withheld
+  entries show localized `WITHHELD_REASON.*` labels (including
+  `verification_failed`) or the raw reason for unknown values, never withheld
+  content; manifest section objects add optional `originalLines`,
+  `includedLines`, `lineLimit`, `curation`, withheld entries add
+  `sectionId`, and manifest schema version is `2` (UI types accept these
+  optional v2 fields).
 
 **Archive layout:** entries under prefix `eblocker-diagnostics-report/`,
 including `README.txt` (profile, token scheme, SecretGuard, verification,

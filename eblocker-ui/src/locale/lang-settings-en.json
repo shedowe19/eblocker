@@ -3692,6 +3692,7 @@
                 "SNIPPET_LABEL" : "Preview snippet {index}",
                 "SNIPPETS_TITLE" : "Preview snippets (already redacted)",
                 "TABLE_CAPTION" : "Report sections incl. withheld entries ({count} entries)",
+                "TABLE_SCROLL_ARIA" : "Scrollable report sections table ({count} entries)",
                 "WARNINGS_TITLE" : "Warnings",
                 "WITHHELD_COUNT" : "{count} entries withheld"
             },
@@ -3744,6 +3745,7 @@
                 "host" : "Hostnames",
                 "ipv4" : "IPv4",
                 "ipv6" : "IPv6",
+                "list" : "Lists",
                 "mac" : "MACs",
                 "net" : "Networks",
                 "network" : "Networks",
@@ -3760,12 +3762,12 @@
             },
             "SERVER_WARNING" : {
                 "DETAIL_RAW" : "DETAIL profile contains raw local diagnostic data. Keep this archive local and do not upload it. Secrets are removed by SecretGuard in every profile.",
-                "PENDING_REDACTION" : "This build withholds {count} section(s) whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.",
-                "SECRETS_EXCLUDED" : "SecretGuard: {count} secret span(s) excluded.",
+                "PENDING_REDACTION" : "{count, select, 1{This build withholds {count} section whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.} other{This build withholds {count} sections whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.}}",
+                "SECRETS_EXCLUDED" : "{count, select, 1{SecretGuard: {count} secret span excluded.} other{SecretGuard: {count} secret spans excluded.}}",
                 "SUPPORT_INFO" : "SUPPORT replaces identifiers with consistent tokens and includes curated log excerpts of at most 500 lines per file. Free-text redaction is heuristic; review manifest.json before sharing.",
-                "UNCLASSIFIED_DETAIL" : "Unclassified entries included in DETAIL: {count}. Review manifest.json before sharing.",
-                "VERIFICATION_FAILED" : "Post-redaction verification failed for {count} section(s); they were withheld fail-closed.",
-                "WITHHELD_SUMMARY" : "Withheld entries: {count} (pending_redaction={pending}, unclassified={unclassified}, key_material={keyMaterial}, withheld={withheld})."
+                "UNCLASSIFIED_DETAIL" : "{count, select, 1{Unclassified entry included in DETAIL: {count}. Review manifest.json before sharing.} other{Unclassified entries included in DETAIL: {count}. Review manifest.json before sharing.}}",
+                "VERIFICATION_FAILED" : "{count, select, 1{Post-redaction verification failed for {count} section; it was withheld fail-closed.} other{Post-redaction verification failed for {count} sections; they were withheld fail-closed.}}",
+                "WITHHELD_SUMMARY" : "{count, select, 1{Withheld entry: {count} (pending_redaction={pending}, unclassified={unclassified}, key_material={keyMaterial}, withheld={withheld}).} other{Withheld entries: {count} (pending_redaction={pending}, unclassified={unclassified}, key_material={keyMaterial}, withheld={withheld}).}}"
             },
             "SNIPPET_TITLE" : {
                 "MANIFEST" : "Manifest excerpt",

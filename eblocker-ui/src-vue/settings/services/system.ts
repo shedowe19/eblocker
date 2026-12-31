@@ -140,15 +140,22 @@ export interface DiagnosticsSection {
     sha256?: string;
     redactions?: Record<string, number>;
     withheldCount?: number;
+    originalLines?: number;
+    includedLines?: number;
+    lineLimit?: number;
+    curation?: string;
 }
 
 export interface DiagnosticsWithheldEntry {
+    sectionId?: string;
     entryPath?: string;
     reason?: string;
 }
 
 export interface DiagnosticsManifest {
     schemaVersion?: number;
+    // Schema version 2 adds net/fields_dropped counters, log curation fields on
+    // sections and the verification_failed withheld reason.
     reportId?: string;
     profile?: DiagnosticsProfile;
     scope?: string;
