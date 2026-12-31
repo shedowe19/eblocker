@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.12` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.13` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -232,7 +232,7 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   test not weakened), H4 explicit forward proxy 3128 pre-existing intercept
   behavior, F2/F3 backup-import follow-ups.
 
-#### Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12)
+#### Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12/4.6.13)
 
 * **License service on the APT host:** standalone Go module
   `tools/license-server` (container `eblocker-license-server`, host port
@@ -278,7 +278,7 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   diagnostic fallbacks only, and internal tests where OPNsense does not
   resolve/hairpin the domain use a temporary `/etc/hosts` entry
   (`10.0.17.138 apt-eblocker.clawsucht.eu`) restored afterwards.
-* **Verification (final release `v4.6.11`, historical; superseded by 4.6.12):** released as `v4.6.11` (tag
+* **Verification (final release `v4.6.11`, historical; superseded by 4.6.12/4.6.13):** released as `v4.6.11` (tag
   object `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
   249,332,422 B, notes 29,099 B, `Release packages` run `52902391039`
   success Attempt 1), canonical `final-release-4.6.11` 41/41 OK
@@ -305,7 +305,62 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   `750bec2c`, commit `3548c364`; now part of the 4.6.12 release below). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-#### Developer Mode boot-time guard and final release (4.6.12, PR #62)
+#### 4.6.13 preparation: CalimerO76 backlog (PRs #65/#67/#69/#70/#72/#74)
+
+* **Firewall, DNS cache and device switch (PR #65, merge `68139679`):** device
+  firewall responses are scoped to the current device/request and stale
+  responses after device switch are ignored; failed block/passlist saves do
+  not leak into later requests and show inline errors; switching a rule
+  removes the opposite entry atomically after confirmation. DNS cache flush
+  returns `DnsCacheFlushResult` (`requested`/`confirmed`) and only locks the
+  UI button while the request is in flight; local DNS record failures no
+  longer leak into the next save and duplicate checks trim whitespace;
+  `RecordedDomainCounter` keeps the last DNS blocked state for pattern-only
+  bins.
+* **Backend data quality (PR #67, merge `5b619518`):** `TransactionRecorder`
+  keeps the running device/limits on rejected second starts, counts recorded
+  bytes and stops persistently at the size limit. `ParentalControlUsageService`
+  accounts real elapsed time across DST fall-back and splits intervals across
+  midnight. `DeviceService` re-checks activity before delete, is idempotent
+  on repeated deletions and no longer deletes the stored eBlocker device while
+  listing devices. `DnsStatisticsService` uses the true middle value for odd
+  samples, keeps IPv6 resolver addresses complete and computes custom interval
+  windows over the requested period; `FilterStatisticsService` handles DST
+  boundaries, pre-reset buffered counters and total blocked percentage. The
+  local DNS zone cache does not report failed cached delivery as a hit and
+  replaces keys in a full cache without evicting another entry.
+* **Backup/restore/factory-reset security (PR #69, merge `c425cc9c`):**
+  `ConfigurationBackupService` records a SHA-256 archive digest and a
+  deterministic configuration fingerprint; `POST
+  /api/adminconsole/factoryreset/verify` verifies upload + mandatory password
+  (full v7 keys, certificate/private-key decryption, exact 11-module
+  completeness, digest and unchanged fingerprint) and issues a 5-minute
+  one-time token; `POST /api/adminconsole/factoryreset` requires the token and
+  re-checks the fingerprint (HTTP 400 on mismatch/stale/incomplete).
+  `NetworkBackupProvider` restores general network configuration incl. IPv6
+  `routerAdvertisementsEnabled`; `RegistrationBackupProvider` reports
+  `localLicense`/`registrationBackedUp` and warnings;
+  `ConfigBackupImportResult.sessionInvalidated` plus
+  `/api/adminconsole/restore/status` (`importCompleted`/warnings) preserve USB
+  restore completion across re-login; absent CA/renewal CA downloads return
+  404; `SquidConfigController` guards pre-init network events and writes the
+  first prepared config in `init()`.
+* **Central domain rules (PR #72, merge `4bd0e0ca`):** global
+  `CentralDomainRulesConfig` (Redis) with preview/apply/undo/remove admin API,
+  atomic serialized writes, conflict confirmation, undo snapshots,
+  `CentralDomainRuleOverrideFilter` around the ad/tracker/custom-domain branch
+  of `DomainBlockingService`, URL pattern whitelist precedence and unchanged
+  malware/parental-control outer pipeline (details in the Central domain rules
+  section below, now part of the 4.6.13 preparation).
+* **UI features and fixes (PR #70, merge `d0fa43ab`; PR #74, merge
+  `c16376ee`):** `DeviceExportService` (CSV/TSV/XLSX), device list column
+  persistence, `DevicePersonalFirewall.vue`/device recording API, partially
+  blocked explanation, CoreDNS `cachestats` plugin + `DnsCacheInfo` API, events
+  filter/pagination, embedded IPv6 section, 25 quick-help answers,
+  `settings/utils/tableSort.ts` numeric IPv6 sorting/full-cell headers, sticky
+  sidebar at >=1280 px, action-specific errors and accessibility labels.
+
+#### Developer Mode boot-time guard and final release (4.6.12, PR #62; published snapshot; historical for 4.6.13 preparation)
 
 * **Unit and ordering:** `eblocker-developer-guard.service` (`Type=oneshot`,
   `DefaultDependencies=no`, `After=local-fs.target
@@ -1316,7 +1371,20 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.12 final release): backend **3176 icapserver tests** (0
+* Local runs (4.6.13 preparation, based on `c16376ee`): backend **3247
+  icapserver tests** (0 failures/errors, 7 skipped) + 86
+  certificate-validator tests + baseconfig 0 tests, UI **760 Vitest tests in
+  60 files**, typecheck/five SPAs PASS, Go license-server `go test ./...`/`go
+  vet ./...` PASS (129 PASS lines), CoreDNS Go tests 6 packages PASS, CI
+  release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+  CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helper tests 8/8 + 8/8,
+  shellcheck 0 warnings, config-reference 426 keys, markdown links 0
+  missing; no new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8;
+  Pi off/not on site); no package/image build, release workflow, tag,
+  GitHub release or APT sync; published snapshot remains `v4.6.12`; no
+  VM106 live/dev-build verification of 4.6.13 in prep. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+* Local runs (4.6.12 final release, historical; published snapshot; superseded by 4.6.13 preparation): backend **3176 icapserver tests** (0
   failures/errors, 7 skipped; incl. `DeveloperBootGuardPackagingTest` 4
   tests), 86 certificate-validator tests, baseconfig 0 tests, UI **695
   Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server
@@ -1339,7 +1407,7 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   off/not on site). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
   and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
-* Local runs (4.6.11 final, historical; superseded by 4.6.12): backend 3172 icapserver tests (0
+* Local runs (4.6.11 final, historical; superseded by 4.6.12/4.6.13): backend 3172 icapserver tests (0
   failures/errors, 7 skipped; +144 vs 4.6.10 from 13 Developer-Mode test
   classes), 86 certificate-validator tests, baseconfig 0 tests, UI **695
   Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server

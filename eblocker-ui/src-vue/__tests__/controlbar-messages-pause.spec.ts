@@ -277,52 +277,45 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.12');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.12');
-        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.12: boot-time Developer Mode guard for root and SSH. On every boot eblocker-developer-guard.service runs /opt/eblocker-icap/scripts/developer_boot_guard as root outside the icapserver sandbox before SSH and verifies /opt/eblocker-icap/developer/activation.json offline with the packaged root-owned /opt/eblocker-icap/scripts/developer-signing-public.pem and the deviceId from /opt/eblocker-icap/registration/registration.properties (token eb1.[payload].[signature] raw base64url, v=1, kid=1, non-empty jti, 64-byte Ed25519 signature via openssl pkeyutl -verify -rawin, device id match, no expiry). Missing, unreadable, malformed or invalid state, missing device id or public key, bad signature, unknown kid or missing python3/openssl fail closed. When not validly activated, the guard sets the root field in /etc/shadow and /etc/shadow- to ! via developer_shadow_lock (hash removed, owner/mode preserved), removes /root/.ssh/authorized_keys*, developer drop-in and keys, stops/disables ssh.service and ssh.socket and removes enable links; a valid token leaves everything unchanged (PR #62, merge 750bec2c, commit 3548c364). developer_root_lock now also removes the hash via developer_shadow_lock (deactivation/factory reset). Known limit: boot-time and manual unit start; runtime systemctl start ssh as root while inactive is corrected only at the next boot. VM106 live verification of the dev build passed 33/33 (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact rollback to 4.6.11 5/5) with no product defects. Tests: Maven 3176 icapserver tests (7 skipped) incl. DeveloperBootGuardPackagingTest (4 tests) + 86 certificate-validator + baseconfig 0; Go license-server 129 PASS lines; Vitest 695/695 in 52 files; typecheck and five SPAs PASS; CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site). All 4.6.11 contents (Developer Mode + license service PR #58/merge 2fbe6af4, license-domain redirect PR #60/merge 3fd859b0 with canonical https://apt-eblocker.clawsucht.eu/license/ and GET /license/ 302 to /license/admin) as well as 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. Open follow-ups: Debian Bookworm OpenSSL (announced for 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, CI timing flake tests/ci/test-squid-boot-race.sh, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.13');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.13');
+        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.13: CalimerO76 backlog fixes and features on top of 4.6.12. 1) Firewall/DNS/device-switch fixes: device firewall ignores stale responses after device switch, failed block/passlist saves no longer leak and show inline errors, opposite rules are removed atomically after confirmation, DNS cache flush only locks while in flight and reports request state until confirmed, local DNS record errors no longer leak and duplicate checks trim whitespace, RecordedDomainCounter keeps the last DNS blocked state; backend data quality: transaction recorder keeps device/limits and stops at the size limit, parental-control usage handles DST fall-back and midnight, device cleanup re-checks activity and is idempotent, resolver stats use the true middle value and complete IPv6 addresses, filter stats handle DST/reset/total percentage, local DNS zone cache fixes (PR #65 merge 68139679, PR #67 merge 5b619518). 2) Backup/restore/reset security: factory reset requires a current complete export with mandatory password (full v7 keys/certificate decryption, 11-module completeness, archive digest, unchanged configuration fingerprint) and a short-lived one-time token; network backup restores general network configuration including IPv6 routerAdvertisementsEnabled; registration/local-license export flags and warnings; session invalidation and USB restore completion across re-login; CA downloads return 404; REST-01/02/03 fixes (PR #69 merge c425cc9c). Central domain rules in device details for a device or user list with normalized-domain preview, affected devices, conflicts, protection requirements, atomic apply, undo/restore and precedence over local rules while malware/parental-control are never bypassed; not yet in the configuration backup (PR #72 merge 4bd0e0ca). 3) UI features/fixes: persisted device list columns and CSV/TSV/XLSX export, personal firewall recording tab, partially-blocked explanation, DNS cache info (CoreDNS cachestats), events filter/pagination, IPv6 network section, 25 quick-help answers, table sorting incl. numeric IPv6 and full-cell headers, unique fallback addresses, localized relative times, sticky sidebar, action-specific errors, accessible labels, distinct shutdown/restart titles (PR #70 merge d0fa43ab, PR #74 merge c16376ee). README rewritten for users and developers (PR #73 merge 4401dddc). All 4.6.12 contents retained (boot-time guard PR #62/merge 750bec2c, Developer Mode/license service PR #58/merge 2fbe6af4, license-domain PR #60/merge 3fd859b0) as well as 4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Tests: Maven 3247 icapserver (7 skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; typecheck and five SPAs PASS; Go license-server 129 PASS lines/go vet; CoreDNS Go tests PASS; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open, CI timing flake tests/ci/test-squid-boot-race.sh, Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, snapshot helper split, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.12');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.13');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.12');
         expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.11');
         expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.10');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         const enMsg = rows[1].find('.message-content').text();
-        expect(enMsg).toContain("boot-time Developer Mode guard for root and SSH");
-        expect(enMsg).toContain("eblocker-developer-guard.service");
-        expect(enMsg).toContain("developer_boot_guard");
-        expect(enMsg).toContain("developer-signing-public.pem");
-        expect(enMsg).toContain("registration.properties");
-        expect(enMsg).toContain("developer_shadow_lock");
-        expect(enMsg).toContain("/etc/shadow and /etc/shadow- to !");
-        expect(enMsg).toContain("hash removed, owner/mode preserved");
-        expect(enMsg).toContain("ssh.service and ssh.socket");
-        expect(enMsg).toContain("fail closed");
-        expect(enMsg).toContain("PR #62, merge 750bec2c, commit 3548c364");
-        expect(enMsg).toContain("runtime systemctl start ssh as root while inactive is corrected only at the next boot");
-        expect(enMsg).toContain("VM106 live verification of the dev build passed 33/33");
-        expect(enMsg).toContain("inactive/tamper 6/6");
-        expect(enMsg).toContain("fail-closed 4/4");
-        expect(enMsg).toContain("active/deactivation 7/7");
-        expect(enMsg).toContain("exact rollback to 4.6.11 5/5");
-        expect(enMsg).toContain("Maven 3176 icapserver tests (7 skipped)");
-        expect(enMsg).toContain("DeveloperBootGuardPackagingTest (4 tests)");
-        expect(enMsg).toContain("86 certificate-validator");
-        expect(enMsg).toContain("Vitest 695/695 in 52 files");
-        expect(enMsg).toContain("No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site)");
-        expect(enMsg).toContain("All 4.6.11 contents");
-        expect(enMsg).toContain("Developer Mode + license service PR #58/merge 2fbe6af4");
-        expect(enMsg).toContain("license-domain redirect PR #60/merge 3fd859b0");
-        expect(enMsg).toContain("https://apt-eblocker.clawsucht.eu/license/");
-        expect(enMsg).toContain("GET /license/ 302 to /license/admin");
-        expect(enMsg).toContain("4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
-        expect(enMsg).toContain("Open follow-ups: Debian Bookworm OpenSSL (announced for 2026-01-26)/sudo/glibc/polkit");
-        expect(enMsg).toContain("CI timing flake tests/ci/test-squid-boot-race.sh");
-        expect(enMsg).toContain("F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects");
-        expect(enMsg).toContain("H4 explicit forward proxy 3128");
-        expect(enMsg).toContain("npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0)");
+        expect(enMsg).toContain("CalimerO76 backlog fixes and features on top of 4.6.12");
+        expect(enMsg).toContain("device firewall ignores stale responses after device switch");
+        expect(enMsg).toContain("DNS cache flush only locks while in flight");
+        expect(enMsg).toContain("RecordedDomainCounter keeps the last DNS blocked state");
+        expect(enMsg).toContain("PR #65 merge 68139679, PR #67 merge 5b619518");
+        expect(enMsg).toContain("factory reset requires a current complete export with mandatory password");
+        expect(enMsg).toContain("routerAdvertisementsEnabled");
+        expect(enMsg).toContain("REST-01/02/03 fixes (PR #69 merge c425cc9c)");
+        expect(enMsg).toContain("Central domain rules in device details");
+        expect(enMsg).toContain("malware/parental-control are never bypassed");
+        expect(enMsg).toContain("not yet in the configuration backup (PR #72 merge 4bd0e0ca)");
+        expect(enMsg).toContain("personal firewall recording tab");
+        expect(enMsg).toContain("partially-blocked explanation");
+        expect(enMsg).toContain("DNS cache info (CoreDNS cachestats)");
+        expect(enMsg).toContain("25 quick-help answers");
+        expect(enMsg).toContain("PR #70 merge d0fa43ab, PR #74 merge c16376ee");
+        expect(enMsg).toContain("README rewritten for users and developers (PR #73 merge 4401dddc)");
+        expect(enMsg).toContain("All 4.6.12 contents retained");
+        expect(enMsg).toContain("No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off)");
+        expect(enMsg).toContain("Maven 3247 icapserver (7 skipped)");
+        expect(enMsg).toContain("Vitest 760/760 in 60 files");
+        expect(enMsg).toContain("CI release-assets 7/7");
+        expect(enMsg).toContain("Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open");
+        expect(enMsg).not.toContain('New in eBlockerOS 4.6.12');
         expect(enMsg).not.toContain('New in eBlockerOS 4.6.11');
         expect(enMsg).not.toContain('New in eBlockerOS 4.6.10');
-        expect(enMsg).not.toContain('Developer Mode for the eBlocker');
+        expect(enMsg).not.toContain('boot-time Developer Mode guard for root and SSH');
+        expect(enMsg).not.toContain('No new 4.6.12 VM/RPi images');
         expect(enMsg).not.toContain('security hardening across the local eBlocker services');
         expect(rows[1].find('a button').text()).toBe('More...');
         expect(rows[2].text()).toContain('New update installed: eBlockerOS');
@@ -375,7 +368,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.12' },
+                    context: { version: '4.6.13' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -428,7 +421,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.12 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.13 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -438,7 +431,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.12' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.13' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -448,52 +441,48 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.12');
-        expect(row.text()).toContain('Neu in eBlockerOS 4.6.12');
-        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.12: Boot-Zeit-Guard für Root und SSH im Developer Mode. Bei jedem Boot führt eblocker-developer-guard.service /opt/eblocker-icap/scripts/developer_boot_guard als Root außerhalb der icapserver-Sandbox vor SSH aus und prüft /opt/eblocker-icap/developer/activation.json offline mit dem mitgelieferten, root-eigenen /opt/eblocker-icap/scripts/developer-signing-public.pem und der deviceId aus /opt/eblocker-icap/registration/registration.properties (Token eb1.[payload].[signature] rohes base64url, v=1, kid=1, nicht-leere jti, 64-Byte-Ed25519-Signatur via openssl pkeyutl -verify -rawin, Geräte-ID-Übereinstimmung, kein Ablaufdatum). Fehlender, unlesbarer, fehlerhafter oder ungültiger Zustand, fehlende Geräte-ID oder fehlender Public Key, ungültige Signatur, unbekannte kid oder fehlendes python3/openssl führen fail-closed in den Lockdown. Ohne gültige Aktivierung setzt der Guard das Root-Feld in /etc/shadow und /etc/shadow- über developer_shadow_lock auf ! (Hash entfernt, Besitzer/Rechte erhalten), entfernt /root/.ssh/authorized_keys*, Developer-Drop-in und Schlüssel, stoppt/deaktiviert ssh.service und ssh.socket und entfernt Enable-Links; ein gültiges Token lässt alles unverändert (PR #62, Merge 750bec2c, Commit 3548c364). developer_root_lock entfernt den Hash jetzt ebenfalls über developer_shadow_lock (Deaktivierung/Factory-Reset). Bekannte Grenze: Bootzeitpunkt und manueller Unit-Start; ein systemctl start ssh als Root im laufenden Betrieb bei inaktivem Developer Mode wird erst beim nächsten Boot korrigiert. Die VM106-Live-Verifikation des Dev-Builds bestand 33/33 (Installation/Reboot 11/11, Inaktiv/Tamper 6/6, Fail-closed 4/4, Aktiv/Deaktivierung 7/7, exakter Rollback auf 4.6.11 5/5) ohne Produktfehler. Tests: Maven 3176 icapserver-Tests (7 übersprungen) inkl. DeveloperBootGuardPackagingTest (4 Tests) + 86 certificate-validator + baseconfig 0; Go license-server 129 PASS-Zeilen; Vitest 695/695 in 52 Dateien; Typecheck und fünf SPAs PASS; CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC-Unit 6/6, Helfer 8/8 + 8/8; shellcheck 0 Warnungen, Konfig-Referenz 426 Keys, Markdown-Links 0 fehlend. Es werden keine neuen 4.6.12 VM-/RPi-Images gebaut (letztes VM-Image 4.6.4, letztes RPi-Image 4.6.8; Pi aus/nicht vor Ort). Alle 4.6.11-Inhalte (Developer Mode + Lizenzdienst PR #58/Merge 2fbe6af4, Lizenz-Domain-Redirect PR #60/Merge 3fd859b0 mit kanonischem https://apt-eblocker.clawsucht.eu/license/ und GET /license/ 302 auf /license/admin) sowie 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten. Offene Follow-ups: Debian-Bookworm-OpenSSL (angekündigt für 2026-01-26)/sudo/glibc/polkit, RPi-Kernel 6.12.25, Trennung der script_wrapper-Helfer, CI-Timing-Flake tests/ci/test-squid-boot-race.sh, F2-Backup-Import includeKeys=true/SSL-Context-Rebind und F3 UsersBackupProvider/importDevices-Seiteneffekte, H4 expliziter Forward-Proxy 3128, npm 5 moderate Dev-Ketten-Advisories (npm audit --omit=dev: 0), Betreiber-Verwahrung von Lizenz-Signierschlüssel/Rotationsgeheimnis/Admin-Passwort-Hash sowie die Boot-Zeit-Grenze des Guards.");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.12');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.13');
+        expect(row.text()).toContain('Neu in eBlockerOS 4.6.13');
+        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.13: CalimerO76-Backlog-Fixes und -Features auf Basis von 4.6.12. 1) Firewall-/DNS-/Gerätewechsel-Fixes: Geräte-Firewall ignoriert veraltete Antworten nach Gerätewechsel, fehlgeschlagene Block-/Passlist-Speicherungen gelangen nicht mehr weiter und zeigen Inline-Fehler, gegenteilige Regeln werden nach Bestätigung atomar entfernt, DNS-Cache-Leerung sperrt nur während der Anfrage und meldet den Anforderungsstatus bis zur Bestätigung, Fehler lokaler DNS-Einträge gelangen nicht mehr weiter und Duplikatprüfungen trimmen Leerzeichen, RecordedDomainCounter behält den letzten DNS-Blockstatus; Backend-Datenqualität: Transaktionsrekorder behält Gerät/Limits und stoppt am Größenlimit, Parental-Control-Nutzung berücksichtigt DST-Zurückstellung und Mitternacht, Gerätebereinigung prüft Aktivität erneut und ist idempotent, Resolver-Statistiken nutzen den echten Mittelwert und vollständige IPv6-Adressen, Filter-Statistiken behandeln DST/Reset/Gesamtprozentsatz, lokale DNS-Zonen-Cache-Fixes (PR #65 Merge 68139679, PR #67 Merge 5b619518). 2) Sicherheit für Backup/Wiederherstellung/Reset: Factory-Reset verlangt einen aktuellen vollständigen Export mit Pflicht-Passwort (vollständige v7-Schlüssel/Zertifikatsentschlüsselung, Vollständigkeit der 11 Module, Archiv-Digest, unveränderter Konfigurations-Fingerabdruck) und ein kurzlebiges Einmal-Token; Netzwerk-Backup stellt die allgemeine Netzwerkkonfiguration inklusive IPv6 routerAdvertisementsEnabled wieder her; Registrierungs-/Local-License-Export-Flags und Warnungen; Session-Invalidierung und USB-Restore-Abschluss über Neuanmeldung; CA-Downloads liefern 404; REST-01/02/03-Fixes (PR #69 Merge c425cc9c). Zentrale Domain-Regeln in den Gerätedetails für ein Gerät oder eine Benutzerliste mit Vorschau der normalisierten Domain, betroffenen Geräten, Konflikten, Schutzanforderungen, atomarem Anwenden, Undo/Wiederherstellen und Vorrang vor lokalen Regeln, während Malware/Parental-Control nie umgangen werden; noch nicht im Konfigurations-Backup (PR #72 Merge 4bd0e0ca). 3) UI-Features/Fixes: gespeicherte Gerätelisten-Spalten und CSV/TSV/XLSX-Export, Tab Persönliche Firewall, Erklärung „Teilweise blockiert“, DNS-Cache-Infos (CoreDNS cachestats), Ereignisse-Filter/Paginierung, IPv6-Netzwerkbereich, 25 Schnellhilfe-Antworten, Tabellensortierung inkl. numerischem IPv6 und vollflächigen Spaltenköpfen, eindeutige Fallback-Adressen, lokalisierte relative Zeiten, sticky Sidebar, aktionsspezifische Fehler, zugängliche Bezeichnungen, unterschiedliche Herunterfahren-/Neustart-Titel (PR #70 Merge d0fa43ab, PR #74 Merge c16376ee). README für Anwender und Entwickler neu geschrieben (PR #73 Merge 4401dddc). Alle 4.6.12-Inhalte erhalten (Boot-Zeit-Guard PR #62/Merge 750bec2c, Developer Mode/Lizenzdienst PR #58/Merge 2fbe6af4, Lizenz-Domain PR #60/Merge 3fd859b0) sowie 4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten. Keine neuen 4.6.13 VM-/RPi-Images (letztes VM 4.6.4, letztes RPi 4.6.8; Pi aus). Tests: Maven 3247 icapserver (7 übersprungen) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 Dateien; Typecheck und fünf SPAs PASS; Go license-server 129 PASS-Zeilen/go vet; CoreDNS-Go-Tests PASS; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC-Unit 6/6, Helfer 8/8 + 8/8; shellcheck 0 Warnungen, Konfig-Referenz 426 Keys, Markdown-Links 0 fehlend. Offene Follow-ups: zentrale Regeln noch nicht im Backup, APP-01-Fenster-Mapping im VM-Image nicht belegt, Developer-Mode-Accessibility-Erreichbarkeit offen, CI-Timing-Flake tests/ci/test-squid-boot-race.sh, Debian-Bookworm-OpenSSL (angekündigt für 2026-01-26)/sudo/glibc/polkit, RPi-Kernel 6.12.25, Trennung der snapshot-Helfer, F2-Backup-Import includeKeys=true/SSL-Context-Rebind und F3 UsersBackupProvider/importDevices-Seiteneffekte, H4 expliziter Forward-Proxy 3128, npm 5 moderate Dev-Ketten-Advisories (npm audit --omit=dev: 0), Betreiber-Verwahrung von Lizenz-Signierschlüssel/Rotationsgeheimnis/Admin-Passwort-Hash sowie die Boot-Zeit-Grenze des Guards.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.13');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.12');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.11');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('Mehr...');
         const deMsg = row.find('.message-content').text();
-        expect(deMsg).toContain("Boot-Zeit-Guard für Root und SSH im Developer Mode");
-        expect(deMsg).toContain("eblocker-developer-guard.service");
-        expect(deMsg).toContain("developer_boot_guard");
-        expect(deMsg).toContain("developer-signing-public.pem");
-        expect(deMsg).toContain("registration.properties");
-        expect(deMsg).toContain("developer_shadow_lock");
-        expect(deMsg).toContain("/etc/shadow und /etc/shadow-");
-        expect(deMsg).toContain("auf ! (Hash entfernt, Besitzer/Rechte erhalten)");
-        expect(deMsg).toContain("ssh.service und ssh.socket");
-        expect(deMsg).toContain("fail-closed");
-        expect(deMsg).toContain("PR #62, Merge 750bec2c, Commit 3548c364");
-        expect(deMsg).toContain("systemctl start ssh als Root im laufenden Betrieb bei inaktivem Developer Mode wird erst beim nächsten Boot korrigiert");
-        expect(deMsg).toContain("33/33");
-        expect(deMsg).toContain("Installation/Reboot 11/11, Inaktiv/Tamper 6/6, Fail-closed 4/4, Aktiv/Deaktivierung 7/7, exakter Rollback auf 4.6.11 5/5");
-        expect(deMsg).toContain("Maven 3176 icapserver-Tests (7 übersprungen)");
-        expect(deMsg).toContain("DeveloperBootGuardPackagingTest (4 Tests)");
-        expect(deMsg).toContain("86 certificate-validator");
-        expect(deMsg).toContain("Vitest 695/695 in 52 Dateien");
-        expect(deMsg).toContain("keine neuen 4.6.12 VM-/RPi-Images gebaut (letztes VM-Image 4.6.4, letztes RPi-Image 4.6.8; Pi aus/nicht vor Ort)");
-        expect(deMsg).toContain("Alle 4.6.11-Inhalte");
-        expect(deMsg).toContain("Developer Mode + Lizenzdienst PR #58/Merge 2fbe6af4");
-        expect(deMsg).toContain("Lizenz-Domain-Redirect PR #60/Merge 3fd859b0");
-        expect(deMsg).toContain("https://apt-eblocker.clawsucht.eu/license/");
-        expect(deMsg).toContain("302 auf /license/admin");
-        expect(deMsg).toContain("4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten");
-        expect(deMsg).toContain("Offene Follow-ups: Debian-Bookworm-OpenSSL (angekündigt für 2026-01-26)/sudo/glibc/polkit");
-        expect(deMsg).toContain("CI-Timing-Flake tests/ci/test-squid-boot-race.sh");
-        expect(deMsg).toContain("F2-Backup-Import includeKeys=true/SSL-Context-Rebind und F3 UsersBackupProvider/importDevices-Seiteneffekte");
-        expect(deMsg).toContain("H4 expliziter Forward-Proxy 3128");
-        expect(deMsg).toContain("npm 5 moderate Dev-Ketten-Advisories (npm audit --omit=dev: 0)");
+        expect(deMsg).toContain("CalimerO76-Backlog-Fixes und -Features auf Basis von 4.6.12");
+        expect(deMsg).toContain("Geräte-Firewall ignoriert veraltete Antworten nach Gerätewechsel");
+        expect(deMsg).toContain("DNS-Cache-Leerung sperrt nur während der Anfrage");
+        expect(deMsg).toContain("RecordedDomainCounter behält den letzten DNS-Blockstatus");
+        expect(deMsg).toContain("PR #65 Merge 68139679, PR #67 Merge 5b619518");
+        expect(deMsg).toContain("Factory-Reset verlangt einen aktuellen vollständigen Export mit Pflicht-Passwort");
+        expect(deMsg).toContain("routerAdvertisementsEnabled");
+        expect(deMsg).toContain("REST-01/02/03-Fixes (PR #69 Merge c425cc9c)");
+        expect(deMsg).toContain("Zentrale Domain-Regeln in den Gerätedetails");
+        expect(deMsg).toContain("Malware/Parental-Control nie umgangen werden");
+        expect(deMsg).toContain("noch nicht im Konfigurations-Backup (PR #72 Merge 4bd0e0ca)");
+        expect(deMsg).toContain("Tab Persönliche Firewall");
+        expect(deMsg).toContain("Erklärung „Teilweise blockiert“");
+        expect(deMsg).toContain("DNS-Cache-Infos (CoreDNS cachestats)");
+        expect(deMsg).toContain("25 Schnellhilfe-Antworten");
+        expect(deMsg).toContain("PR #70 Merge d0fa43ab, PR #74 Merge c16376ee");
+        expect(deMsg).toContain("README für Anwender und Entwickler neu geschrieben (PR #73 Merge 4401dddc)");
+        expect(deMsg).toContain("Alle 4.6.12-Inhalte erhalten");
+        expect(deMsg).toContain("Keine neuen 4.6.13 VM-/RPi-Images (letztes VM 4.6.4, letztes RPi 4.6.8; Pi aus)");
+        expect(deMsg).toContain("Maven 3247 icapserver (7 übersprungen)");
+        expect(deMsg).toContain("Vitest 760/760 in 60 Dateien");
+        expect(deMsg).toContain("CI release-assets 7/7");
+        expect(deMsg).toContain("Offene Follow-ups: zentrale Regeln noch nicht im Backup, APP-01-Fenster-Mapping im VM-Image nicht belegt, Developer-Mode-Accessibility-Erreichbarkeit offen");
+        expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.12');
         expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.11');
         expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.10');
-        expect(deMsg).not.toContain('Developer Mode (Entwicklermodus) für den eBlocker');
+        expect(deMsg).not.toContain('Boot-Zeit-Guard für Root und SSH im Developer Mode');
+        expect(deMsg).not.toContain('keine neuen 4.6.12 VM-/RPi-Images');
         expect(deMsg).not.toContain('Sicherheits-Härtung der lokalen eBlocker-Dienste');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.12 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.13 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -502,7 +491,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.12' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.13' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -512,29 +501,31 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.12');
-        expect(row.text()).toContain('New in eBlockerOS 4.6.12');
-        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.12: boot-time Developer Mode guard for root and SSH. On every boot eblocker-developer-guard.service runs /opt/eblocker-icap/scripts/developer_boot_guard as root outside the icapserver sandbox before SSH and verifies /opt/eblocker-icap/developer/activation.json offline with the packaged root-owned /opt/eblocker-icap/scripts/developer-signing-public.pem and the deviceId from /opt/eblocker-icap/registration/registration.properties (token eb1.[payload].[signature] raw base64url, v=1, kid=1, non-empty jti, 64-byte Ed25519 signature via openssl pkeyutl -verify -rawin, device id match, no expiry). Missing, unreadable, malformed or invalid state, missing device id or public key, bad signature, unknown kid or missing python3/openssl fail closed. When not validly activated, the guard sets the root field in /etc/shadow and /etc/shadow- to ! via developer_shadow_lock (hash removed, owner/mode preserved), removes /root/.ssh/authorized_keys*, developer drop-in and keys, stops/disables ssh.service and ssh.socket and removes enable links; a valid token leaves everything unchanged (PR #62, merge 750bec2c, commit 3548c364). developer_root_lock now also removes the hash via developer_shadow_lock (deactivation/factory reset). Known limit: boot-time and manual unit start; runtime systemctl start ssh as root while inactive is corrected only at the next boot. VM106 live verification of the dev build passed 33/33 (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact rollback to 4.6.11 5/5) with no product defects. Tests: Maven 3176 icapserver tests (7 skipped) incl. DeveloperBootGuardPackagingTest (4 tests) + 86 certificate-validator + baseconfig 0; Go license-server 129 PASS lines; Vitest 695/695 in 52 files; typecheck and five SPAs PASS; CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site). All 4.6.11 contents (Developer Mode + license service PR #58/merge 2fbe6af4, license-domain redirect PR #60/merge 3fd859b0 with canonical https://apt-eblocker.clawsucht.eu/license/ and GET /license/ 302 to /license/admin) as well as 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. Open follow-ups: Debian Bookworm OpenSSL (announced for 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, CI timing flake tests/ci/test-squid-boot-race.sh, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.12');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.13');
+        expect(row.text()).toContain('New in eBlockerOS 4.6.13');
+        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.13: CalimerO76 backlog fixes and features on top of 4.6.12. 1) Firewall/DNS/device-switch fixes: device firewall ignores stale responses after device switch, failed block/passlist saves no longer leak and show inline errors, opposite rules are removed atomically after confirmation, DNS cache flush only locks while in flight and reports request state until confirmed, local DNS record errors no longer leak and duplicate checks trim whitespace, RecordedDomainCounter keeps the last DNS blocked state; backend data quality: transaction recorder keeps device/limits and stops at the size limit, parental-control usage handles DST fall-back and midnight, device cleanup re-checks activity and is idempotent, resolver stats use the true middle value and complete IPv6 addresses, filter stats handle DST/reset/total percentage, local DNS zone cache fixes (PR #65 merge 68139679, PR #67 merge 5b619518). 2) Backup/restore/reset security: factory reset requires a current complete export with mandatory password (full v7 keys/certificate decryption, 11-module completeness, archive digest, unchanged configuration fingerprint) and a short-lived one-time token; network backup restores general network configuration including IPv6 routerAdvertisementsEnabled; registration/local-license export flags and warnings; session invalidation and USB restore completion across re-login; CA downloads return 404; REST-01/02/03 fixes (PR #69 merge c425cc9c). Central domain rules in device details for a device or user list with normalized-domain preview, affected devices, conflicts, protection requirements, atomic apply, undo/restore and precedence over local rules while malware/parental-control are never bypassed; not yet in the configuration backup (PR #72 merge 4bd0e0ca). 3) UI features/fixes: persisted device list columns and CSV/TSV/XLSX export, personal firewall recording tab, partially-blocked explanation, DNS cache info (CoreDNS cachestats), events filter/pagination, IPv6 network section, 25 quick-help answers, table sorting incl. numeric IPv6 and full-cell headers, unique fallback addresses, localized relative times, sticky sidebar, action-specific errors, accessible labels, distinct shutdown/restart titles (PR #70 merge d0fa43ab, PR #74 merge c16376ee). README rewritten for users and developers (PR #73 merge 4401dddc). All 4.6.12 contents retained (boot-time guard PR #62/merge 750bec2c, Developer Mode/license service PR #58/merge 2fbe6af4, license-domain PR #60/merge 3fd859b0) as well as 4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Tests: Maven 3247 icapserver (7 skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; typecheck and five SPAs PASS; Go license-server 129 PASS lines/go vet; CoreDNS Go tests PASS; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open, CI timing flake tests/ci/test-squid-boot-race.sh, Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, snapshot helper split, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.13');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.12');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.11');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('More...');
         const enPatch = row.find('.message-content').text();
-        expect(enPatch).toContain("boot-time Developer Mode guard for root and SSH");
-        expect(enPatch).toContain("developer_shadow_lock");
-        expect(enPatch).toContain("ssh.service and ssh.socket");
-        expect(enPatch).toContain("PR #62, merge 750bec2c, commit 3548c364");
-        expect(enPatch).toContain("33/33");
-        expect(enPatch).toContain("Maven 3176 icapserver tests (7 skipped)");
-        expect(enPatch).toContain("Vitest 695/695 in 52 files");
-        expect(enPatch).toContain("No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site)");
-        expect(enPatch).toContain("All 4.6.11 contents");
-        expect(enPatch).toContain("https://apt-eblocker.clawsucht.eu/license/");
-        expect(enPatch).toContain("GET /license/ 302 to /license/admin");
-        expect(enPatch).toContain("4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
+        expect(enPatch).toContain("CalimerO76 backlog fixes and features on top of 4.6.12");
+        expect(enPatch).toContain("factory reset requires a current complete export with mandatory password");
+        expect(enPatch).toContain("Central domain rules in device details");
+        expect(enPatch).toContain("PR #69 merge c425cc9c");
+        expect(enPatch).toContain("PR #72 merge 4bd0e0ca");
+        expect(enPatch).toContain("PR #70 merge d0fa43ab, PR #74 merge c16376ee");
+        expect(enPatch).toContain("Maven 3247 icapserver (7 skipped)");
+        expect(enPatch).toContain("Vitest 760/760 in 60 files");
+        expect(enPatch).toContain("No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off)");
+        expect(enPatch).toContain("All 4.6.12 contents retained");
+        expect(enPatch).toContain("README rewritten for users and developers (PR #73 merge 4401dddc)");
+        expect(enPatch).not.toContain('New in eBlockerOS 4.6.12');
         expect(enPatch).not.toContain('New in eBlockerOS 4.6.11');
         expect(enPatch).not.toContain('New in eBlockerOS 4.6.10');
-        expect(enPatch).not.toContain('Developer Mode for the eBlocker');
+        expect(enPatch).not.toContain('boot-time Developer Mode guard for root and SSH');
+        expect(enPatch).not.toContain('No new 4.6.12 VM/RPi images');
         expect(enPatch).not.toContain('security hardening across the local eBlocker services');
     });
 

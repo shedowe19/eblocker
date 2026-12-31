@@ -158,7 +158,8 @@ registration (`registration.cloud.enabled=true`).
   version (published snapshot: final 4.6.12 build `4.6.12.20261231064930`
   and APT snapshot `v4.6.12`; previous 4.6.11 build
   `4.6.11.20261231043649`; previous 4.6.10 build
-  `4.6.10.20261230164612`) and `publish.sh`
+  `4.6.10.20261230164612`; 4.6.13 preparation has no package build) and
+  `publish.sh`
   rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
@@ -539,7 +540,7 @@ unless exported via backup/diagnostics.
   mobile and accessible keyboard/ARIA behavior. Evidence:
   `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
-### Developer Mode and license service (4.6.11, historical for 4.6.12) **[verified]**
+### Developer Mode and license service (4.6.11, historical for 4.6.12/4.6.13) **[verified]**
 
 * **Activation request (only new outbound call):** the admin console posts
   `{key, deviceId, deviceName, appVersion}` to
@@ -583,7 +584,7 @@ unless exported via backup/diagnostics.
   ticket, 15 min idle, terminated on close/disconnect); no raw config editors,
   arbitrary command execution API or packet capture. Deactivate/invalid
   token/factory reset remove all privileged state.
-* **Final release verification and limits (historical; superseded by 4.6.12):** released as `v4.6.11` (tag
+* **Final release verification and limits (historical; superseded by 4.6.12/4.6.13):** released as `v4.6.11` (tag
   object `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
   249,332,422 B, notes 29,099 B, `Release packages` run `52902391039`
   success Attempt 1), APT sync 505 checks OK/41/41 byte-identical/attempt 1
@@ -621,7 +622,38 @@ unless exported via backup/diagnostics.
   `/var/lib/eblocker-license/`. Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-### Developer Mode boot-time guard (4.6.12, released) **[verified]**
+### 4.6.13 preparation: backlog fixes, central rules and cache statistics **[verified in code]**
+
+* **No new egress:** the 4.6.13 fixes keep all data local to the appliance or
+  the existing admin/license/APT paths. Central domain rules are stored in the
+  Redis key `CentralDomainRulesConfig` and evaluated inside
+  `DomainBlockingService`/`CentralDomainRuleOverrideFilter`; preview and
+  conflict resolution use existing Redis-backed device/user/custom-filter
+  data. The CoreDNS `cachestats` plugin writes only to the local Redis hash
+  `dns_cache_stats` and serves `GET /api/adminconsole/dns/cache/info`.
+* **Backup/restore/factory reset:** reset verification runs entirely locally
+  on the uploaded `.eblcfg` (password, full v7 key and certificate/private-key
+  decryption, 11-module completeness, archive digest, configuration
+  fingerprint) and issues a short-lived one-time token; no license-server call
+  and no license-server hint on the reset page. Backups now include network
+  configuration with IPv6 `routerAdvertisementsEnabled`; registration exports
+  report local-license state (`OK_UNREGISTERED`, `localLicense`,
+  `registrationBackedUp`) without adding cloud calls.
+* **Device export and UI features:** `GET
+  /api/adminconsole/devices/export?format=csv|tsv|xlsx` exports device data
+  from the authenticated admin console locally (no external service); device
+  firewall/transaction recording and DNS cache/resolver/local-zone info read
+  local data; events filter/pagination and quick help are client-side.
+* **Verification:** prep checks Maven 3247 icapserver tests (7 skipped) + 86
+  certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, Go
+  license-server 129 PASS lines, CoreDNS Go tests 6 packages, CI scripts
+  release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+  CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; no VM106
+  live/dev-build verification of 4.6.13 in prep; no new 4.6.13 images
+  (latest VM 4.6.4, latest RPi 4.6.8; Pi off).
+
+### Developer Mode boot-time guard (4.6.12, released; published snapshot; historical for 4.6.13 preparation) **[verified]**
+
 
 * **No new egress:** `eblocker-developer-guard.service` runs
   `/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot

@@ -740,7 +740,7 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    weakened), H4 explicit forward proxy 3128 pre-existing intercept behavior,
    F2/F3 backup-import follow-ups.
 
-#### Diagnose Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12)
+#### Diagnose Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12/4.6.13)
 
 1. **License service on the APT host:** `curl -fsS
    http://10.0.17.83:18091/license/healthz` -> `{"status":"ok"}`; external
@@ -827,7 +827,7 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    services `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal
    ERROR during regression mode toggling, non-blocking); APT sync 505 checks
    OK, 41/41 byte-identical, attempt 1 in 19 s; no new 4.6.11 images.
-7. **Boot-time guard (4.6.12, released, `eblocker-developer-guard.service`):** runs as
+7. **Boot-time guard (4.6.12, released/published snapshot; historical for 4.6.13 preparation, `eblocker-developer-guard.service`):** runs as
    root on every boot before `ssh.service`/`ssh.socket`, independent of
    `icapserver` and network. It verifies
    `/opt/eblocker-icap/developer/activation.json` offline with
@@ -896,7 +896,54 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
    and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
+### 4.6.13 preparation diagnostics (unreleased; published snapshot remains 4.6.12)
+
+The 4.6.13 preparation bundles the CalimerO76 backlog (PR #65 firewall/DNS/
+device switch, PR #67 backend data quality, PR #69 backup/restore/reset
+security, PR #70 UI features, PR #72 central domain rules, PR #74 UI/table/
+accessibility fixes) and retains all 4.6.12 contents. New diagnostic entry
+points:
+
+* **Factory reset rejected (HTTP 400):** the reset requires a current,
+  complete export selected on the reset page and its password. `POST
+  /api/adminconsole/factoryreset/verify` checks the archive (v7 keys,
+  certificate/private-key decryption, 11 modules, digest matching the last
+  complete export, unchanged configuration fingerprint) and returns a
+  short-lived one-time token; `POST /api/adminconsole/factoryreset` consumes
+  it after re-checking the fingerprint. Create a fresh backup first if the
+  configuration changed, and remove/abort a stale upload to clear the proof.
+* **Network backup restore:** normal imports restore general network
+  configuration including IPv6 `routerAdvertisementsEnabled`;
+  registration/local-license exports show `OK_UNREGISTERED`, `localLicense`
+  and `registrationBackedUp` flags/warnings; after `sessionInvalidated=true`
+  the UI re-logs in and returns to the completion step, `GET
+  /api/adminconsole/restore/status` reports `importCompleted`/warnings.
+  Absent CA/renewal CA downloads return 404.
+* **Central domain rules:** use the Central rules tab in Settings -> Devices
+  -> device (preview shows normalized domain, affected devices, conflicts and
+  protection requirements; central rules override local allow/block and
+  pattern whitelists while malware/parental-control stay active; undo restores
+  replaced rules). Central rules are not yet part of the backup.
+* **DNS cache and resolver statistics:** `GET /api/adminconsole/dns/cache/info`
+  reports cache window/flush/restart markers, resolver statistics and local
+  zone statistics separately; DNS cache flush returns requested/confirmed
+  state and surfaces errors.
+* **Device list export/recording:** `GET
+  /api/adminconsole/devices/export?format=csv|tsv|xlsx` exports all devices;
+  Settings -> Devices -> device -> Personal firewall shows recording data
+  (no auto-start; 403 shown separately). Table sorting uses
+  `settings/utils/tableSort.ts` (numeric IPv6 sort, full-cell headers).
+* **Prep verification:** Maven 3247 icapserver tests (7 skipped) + 86
+  certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; Go
+  license-server 129 PASS lines; CoreDNS Go tests 6 packages; CI
+  release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+  CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; no new
+  4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off); no
+  VM106 live/dev-build verification of 4.6.13 in prep. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+
 ### UI features (device list, personal firewall, DNS cache, events, network, help)
+
 
 * **Device list columns and export:** IPv4 and IPv6 are separate toggleable columns; the
   selection is stored in browser local storage (`eblocker.settings.devices.columns.v1`),
