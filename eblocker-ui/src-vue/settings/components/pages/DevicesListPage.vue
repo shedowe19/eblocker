@@ -244,6 +244,7 @@ function deleteSelected(): void {
                 await ctx.device.deleteDevice(device.id);
             } catch (e) {
                 ctx.logger.error('Could not delete device', e);
+                ctx.notifications.error('ADMINCONSOLE.DEVICES_LIST.NOTIFICATION.ERROR_DELETE', e);
             }
         }
         await getAll(true);

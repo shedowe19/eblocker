@@ -75,6 +75,29 @@ public class ModernEasyListAndUboParityTest {
     }
 
     @Test
+    public void testThirdPartyRuleTextAndContextStayAligned() {
+        NetworkFilterIndex thirdPartyIndex = NetworkFilterIndex.fromFilters(parseRules(
+                "||third-party.example^$third-party"
+        ));
+        Assertions.assertEquals("||third-party.example^$third-party", thirdPartyIndex.filter(
+                new TestContext("https://third-party.example/a.js", "https://news.example/", "*/*")
+                        .withSecFetchDest("script").withSecFetchSite("cross-site")).getDecider().getDefinition());
+        Assertions.assertEquals(Decision.NO_DECISION, thirdPartyIndex.filter(
+                new TestContext("https://third-party.example/a.js", "https://third-party.example/", "*/*")
+                        .withSecFetchDest("script").withSecFetchSite("same-origin")).getDecision());
+
+        NetworkFilterIndex firstPartyIndex = NetworkFilterIndex.fromFilters(parseRules(
+                "||first-party.example^$1p,script"
+        ));
+        Assertions.assertEquals("||first-party.example^$1p,script", firstPartyIndex.filter(
+                new TestContext("https://first-party.example/app.js", "https://first-party.example/", "*/*")
+                        .withSecFetchDest("script").withSecFetchSite("same-origin")).getDecider().getDefinition());
+        Assertions.assertEquals(Decision.NO_DECISION, firstPartyIndex.filter(
+                new TestContext("https://first-party.example/app.js", "https://news.example/", "*/*")
+                        .withSecFetchDest("script").withSecFetchSite("cross-site")).getDecision());
+    }
+
+    @Test
     public void testExplicitDocumentAndAllRulesBlockTopLevelNavigations() {
         NetworkFilterIndex index = NetworkFilterIndex.fromFilters(parseRules(
                 "||malware.example^$document",

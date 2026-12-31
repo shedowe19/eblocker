@@ -302,6 +302,32 @@ public class DeviceServiceTest {
     }
 
     @Test
+    public void testDeleteRechecksActivityImmediatelyBeforeDeleting() {
+        Device device = devices.get(3);
+        Device cached = deviceService.getDeviceById(device.getId());
+        Assertions.assertNotNull(cached);
+        cached.setOnline(false);
+        Mockito.when(clock.instant()).thenReturn(Instant.ofEpochMilli(100000L));
+        cached.setLastSeen(Instant.ofEpochMilli(99000L));
+
+        Device result = deviceService.delete(device);
+
+        Assertions.assertNull(result);
+        Mockito.verify(dataSource, Mockito.never()).delete(Mockito.any(Device.class));
+        Assertions.assertNotNull(deviceService.getDeviceById(device.getId()));
+        Assertions.assertTrue(cached.isOnline());
+    }
+
+    @Test
+    public void testRepeatedDeleteIsIdempotentWithoutException() {
+        Device device = devices.get(3);
+        Assertions.assertNotNull(deviceService.delete(device));
+        Assertions.assertDoesNotThrow(() -> deviceService.delete(device));
+        Assertions.assertNull(deviceService.delete(device));
+        Mockito.verify(dataSource, Mockito.times(1)).delete(device);
+    }
+
+    @Test
     public void testUpdate() {
         // ensure original device is in cache
         Device device = devices.get(0);

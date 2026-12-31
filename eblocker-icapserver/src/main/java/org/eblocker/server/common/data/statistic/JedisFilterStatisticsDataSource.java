@@ -31,6 +31,7 @@ import java.io.Closeable;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -51,8 +52,8 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
     private static final Logger log = LoggerFactory.getLogger(JedisFilterStatisticsDataSource.class);
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("uuuuMMddHHmm");
 
-    private static final String KEY_PATTERN_COUNTER = "*_stats:[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]:*";
-    private static final String KEY_PATTERN_COUNTER_FORMAT = "%s_stats:[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]:%s:*";
+    private static final String KEY_PATTERN_COUNTER = "*_stats:*:*:*";
+    private static final String KEY_PATTERN_COUNTER_FORMAT = "%s_stats:*:%s:*";
 
     private static final String KEY_TOTAL_RESET = "stats_total_reset";
     private static final String KEY_PATTERN_COUNTER_TOTAL = "stats_total:*";
@@ -176,7 +177,7 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
     private StatisticsCounter mapKeyValueToCounter(String key, String value) {
         String[] splitKey = key.split(":");
         String type = splitKey[0].replace("_stats", "");
-        Instant instant = LocalDateTime.parse(splitKey[1], DATE_TIME_FORMATTER).atZone(ZoneId.systemDefault()).toInstant();
+        Instant instant = parseCounterTimestamp(splitKey[1]);
         IpAddress ipAddress = keyToIp(splitKey[2]);
         String name = splitKey[3];
         String reason = splitKey.length == 5 ? splitKey[4] : null;
@@ -184,16 +185,35 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
         return new StatisticsCounter(instant, type, ipAddress, name, reason, count);
     }
 
+    private Instant parseCounterTimestamp(String timestamp) {
+        if (timestamp.endsWith("Z")) {
+            return LocalDateTime.parse(timestamp.substring(0, timestamp.length() - 1), DATE_TIME_FORMATTER)
+                    .toInstant(ZoneOffset.UTC);
+        }
+        return LocalDateTime.parse(timestamp, DATE_TIME_FORMATTER).atZone(ZoneId.systemDefault()).toInstant();
+    }
+
     private Tuple<String, Integer> mapCounterToKeyValue(StatisticsCounter counter) {
         Tuple<String, Integer> tuple = new Tuple<>();
         tuple.key = String.format("%s_stats:%s:%s:%s%s",
                 counter.getType(),
-                DATE_TIME_FORMATTER.format(ZonedDateTime.ofInstant(counter.getInstant(), ZoneId.systemDefault())),
+                formatCounterTimestamp(counter.getInstant()),
                 ipToKey(counter.getIpAddress()),
                 counter.getName(),
                 counter.getReason() != null ? ":" + counter.getReason() : "");
         tuple.value = counter.getValue();
         return tuple;
+    }
+
+    private String formatCounterTimestamp(Instant instant) {
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDateTime local = LocalDateTime.ofInstant(instant, zone);
+        if (zone.getRules().getValidOffsets(local).size() > 1) {
+            // Local timestamps are ambiguous during the fall-back overlap; store UTC
+            // with an explicit marker so both hours remain distinct and ordered.
+            return DATE_TIME_FORMATTER.format(LocalDateTime.ofInstant(instant, ZoneOffset.UTC)) + "Z";
+        }
+        return DATE_TIME_FORMATTER.format(local);
     }
 
     private class Tuple<K, V> {
@@ -277,18 +297,18 @@ public class JedisFilterStatisticsDataSource implements FilterStatisticsDataSour
     }
 
     private class KeyDateTimePredicate implements Predicate<String> {
-        private final String begin;
-        private final String end;
+        private final Instant begin;
+        private final Instant end;
 
         KeyDateTimePredicate(Instant begin, Instant end) {
-            this.begin = DATE_TIME_FORMATTER.format(ZonedDateTime.ofInstant(begin, ZoneId.systemDefault()));
-            this.end = DATE_TIME_FORMATTER.format(ZonedDateTime.ofInstant(end, ZoneId.systemDefault()));
+            this.begin = begin;
+            this.end = end;
         }
 
         @Override
         public boolean test(String s) {
-            String t = s.split(":")[1];
-            return t.compareTo(begin) >= 0 && t.compareTo(end) < 0;
+            Instant timestamp = parseCounterTimestamp(s.split(":")[1]);
+            return !timestamp.isBefore(begin) && timestamp.isBefore(end);
         }
     }
 }

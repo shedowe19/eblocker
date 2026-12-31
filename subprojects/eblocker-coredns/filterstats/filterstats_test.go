@@ -188,7 +188,6 @@ func TestBackgroundCounter(t *testing.T) {
 		time.Sleep(100 * time.Microsecond) // Allow the background goroutine to read the increment channel
 	}
 	counter.stop()
-	time.Sleep(100 * time.Microsecond) // Allow the background goroutine to put counts in the DB
 	expected := map[string]int{
 		"key0": 250, "key1": 250, "key2": 250, "key3": 250,
 	}

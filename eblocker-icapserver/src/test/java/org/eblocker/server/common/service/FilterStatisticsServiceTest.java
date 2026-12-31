@@ -240,6 +240,21 @@ public class FilterStatisticsServiceTest {
     }
 
     @Test
+    public void testResetTotalStatisticsDiscardsBufferedCounters() {
+        clock.setInstant(instantOf(2018, 5, 22, 13, 30, 0, 0));
+        filterStatisticsService.countQuery("dns", IpAddress.parse("10.10.10.99"));
+        filterStatisticsService.countBlocked("dns", IpAddress.parse("10.10.10.99"), "ADS");
+
+        filterStatisticsService.resetTotalStatistics();
+        filterStatisticsService.updateCounters();
+
+        ArgumentCaptor<List<TotalCounter>> totalCaptor = ArgumentCaptor.forClass(List.class);
+        Mockito.verify(filterStatisticsDataSource).incrementTotalCounters(totalCaptor.capture());
+        Assertions.assertTrue(totalCaptor.getValue().isEmpty());
+        Mockito.verify(filterStatisticsDataSource, Mockito.times(2)).resetTotalCounters();
+    }
+
+    @Test
     public void testInitTotalStatisticsReset() {
         // init is already called in setup
         Mockito.verify(filterStatisticsDataSource).resetTotalCounters();

@@ -137,7 +137,10 @@ func (lz *LocalZones) ServeDNS(ctx context.Context, w dns.ResponseWriter, r *dns
 		cached.Id = r.Id
 		cached.Response = true
 		cached.AuthenticatedData = false
-		_ = w.WriteMsg(cached)
+		if err := w.WriteMsg(cached); err != nil {
+			lz.stats.RecordError(rule.Zone, "response write failed", time.Since(start))
+			return dns.RcodeServerFailure, nil
+		}
 		lz.stats.RecordHit(rule.Zone, time.Since(start))
 		return dns.RcodeSuccess, nil
 	}

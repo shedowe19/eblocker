@@ -24,6 +24,7 @@ import org.eblocker.server.common.data.UsageChangeEvent;
 import org.eblocker.server.common.data.UsageChangeEvents;
 import org.eblocker.server.common.data.UserModule;
 import org.eblocker.server.common.data.UserProfileModule;
+import org.eblocker.server.common.data.UsageAccount;
 import org.eblocker.server.common.network.TrafficAccounter;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -268,6 +269,53 @@ public class ParentalControlUsageServiceTest {
         clock.setZonedDateTime(ZonedDateTime.of(2017, 10, 29, 6, 0, 0, 0, ZoneId.of("Europe/Berlin")));
         service.stopUsage(device);
         Assertions.assertEquals(Duration.ofHours(7), service.getUsageAccount(device).getAccountedTime());
+    }
+
+    @Test
+    public void testDaylightSavingTimeEndAmbiguousHourCountsRealDuration() {
+        service.init();
+        ZoneId berlin = ZoneId.of("Europe/Berlin");
+        ZonedDateTime start = ZonedDateTime.of(2017, 10, 29, 2, 30, 0, 0, berlin);
+        clock.setZonedDateTime(start);
+        service.startUsage(device);
+
+        clock.setInstant(start.toInstant().plus(70, ChronoUnit.MINUTES));
+        service.stopUsage(device);
+
+        Assertions.assertEquals(Duration.ofMinutes(70), service.getUsageAccount(device).getAccountedTime());
+        Assertions.assertEquals(Duration.ofMinutes(70), service.getUsageAccount(device).getUsedTime());
+    }
+
+    @Test
+    public void testRunningUsageAcrossMidnightIsSplitBetweenDays() {
+        service.init();
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 6, 23, 45, 0, 0));
+        service.startUsage(device);
+
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 6, 23, 59, 0, 0));
+        service.accountUsages(Collections.singleton(device));
+        Assertions.assertEquals(Duration.ofMinutes(14), service.getUsageAccount(device).getAccountedTime());
+
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 7, 0, 15, 0, 0));
+        service.accountUsages(Collections.singleton(device));
+        UsageAccount account = service.getUsageAccount(device);
+        Assertions.assertTrue(account.isActive());
+        Assertions.assertEquals(Duration.ofMinutes(15), account.getAccountedTime());
+        Assertions.assertEquals(Duration.ofMinutes(15), account.getUsedTime());
+    }
+
+    @Test
+    public void testStoppingExactlyAtMidnightDoesNotThrow() {
+        service.init();
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 6, 23, 45, 0, 0));
+        service.startUsage(device);
+
+        clock.setLocalDateTime(LocalDateTime.of(2017, 3, 7, 0, 0, 0, 0));
+        Assertions.assertDoesNotThrow(() -> service.stopUsage(device));
+        service.accountUsages(Collections.singleton(device));
+
+        Assertions.assertEquals(Duration.ZERO, service.getUsageAccount(device).getAccountedTime());
+        Assertions.assertEquals(Duration.ZERO, service.getUsageAccount(device).getUsedTime());
     }
 
     @Test

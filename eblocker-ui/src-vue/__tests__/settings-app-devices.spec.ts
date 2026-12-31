@@ -304,6 +304,26 @@ describe('Settings Vue app - devices pages', () => {
         expect(wrapper!.find('.settings-devices-table').text()).not.toContain('Phone');
     });
 
+    it('shows a notification when deleting a device fails', async () => {
+        const devices = makeDevices();
+        const routes = baseDeviceRoutes(devices, {
+            'DELETE /api/adminconsole/devices/2': { status: 409, statusText: 'Conflict', body: 'error.device.online' }
+        });
+        const mock = await start('#!/devices/list', routes);
+        await wrapper!.findAll('.settings-action-bar .eb-button-flat')
+            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        const phoneRow = wrapper!.findAll('.settings-devices-table tbody tr').find((row) => row.text().includes('Phone'));
+        await phoneRow!.get('input[type="checkbox"]').setValue(true);
+        await wrapper!.findAll('.settings-action-bar button').find((button) => button.text().includes('Remove'))!.trigger('click');
+        await nextTick();
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/adminconsole/devices/2')).toBe(1);
+        expect(wrapper!.find('.settings-notification').text()).toContain('Could not delete device');
+        expect(wrapper!.find('.settings-devices-table').text()).toContain('Phone');
+    });
+
     it('sorts devices by column, exposes aria-sort and remembers sort state after returning from details', async () => {
         const devices = makeDevices();
         (devices[0] as Record<string, any>).lastSeen = 500;

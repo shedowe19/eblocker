@@ -298,6 +298,34 @@ public class DeviceControllerImplTest {
     }
 
     @Test
+    public void testDeleteOnlineDeviceReportsConflict() {
+        Request request = Mockito.mock(Request.class);
+        Mockito.when(request.getHeader("deviceId")).thenReturn("device:112233445566");
+        Response response = Mockito.mock(Response.class);
+        Mockito.when(deviceService.delete(Mockito.any(Device.class))).thenReturn(null);
+        Device online = TestDeviceFactory.createDevice("112233445566", "10.2.3.9", true);
+        Mockito.when(deviceService.getDeviceById("device:112233445566")).thenReturn(online);
+
+        assertThrows(org.eblocker.server.http.web.exception.ConflictException.class,
+                () -> controller.deleteDevice(request, response));
+        Mockito.verifyNoInteractions(networkStateMachine);
+    }
+
+    @Test
+    public void testGetAllDevicesDoesNotDeleteStoredEblockerDevice() {
+        Device storedEblocker = TestDeviceFactory.createDevice("eb0000000000", "10.9.9.9", true);
+        Device normalDevice = TestDeviceFactory.createDevice("0123456789ab", "10.2.3.4", true);
+        Mockito.when(deviceService.getDevices(true)).thenReturn(new java.util.ArrayList<>(java.util.Arrays.asList(
+                normalDevice, storedEblocker)));
+
+        List<Device> devices = controller.getAllDevices(null, null);
+
+        Mockito.verify(deviceService, never()).delete(Mockito.any(Device.class));
+        assertFalse(devices.stream().anyMatch(d -> d.getIpAddresses().contains(IpAddress.parse("10.9.9.9"))));
+        assertEquals(2, devices.size());
+    }
+
+    @Test
     public void testDeleteInvalidDevice() {
         Request request = Mockito.mock(Request.class);
         Mockito.when(request.getHeader("deviceId")).thenReturn("device:112233445566");

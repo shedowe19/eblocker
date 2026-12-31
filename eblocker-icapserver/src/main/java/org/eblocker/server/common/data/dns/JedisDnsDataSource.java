@@ -43,7 +43,7 @@ public class JedisDnsDataSource implements DnsDataSource {
     private static final Logger log = LoggerFactory.getLogger(JedisDnsDataSource.class);
 
     private static final String KEY_PREFIX_EVENTS = "dns_stats:";
-    private static final String KEY_PATTERN_EVENTS = "dns_stats:[a-z]*";
+    private static final String KEY_PATTERN_EVENTS = "dns_stats:*";
     private static final String KEY_PREFIX_LOCAL_ZONE_STATS = "dns_localzone_stats:";
     private static final String KEY_PATTERN_LOCAL_ZONE_STATS = KEY_PREFIX_LOCAL_ZONE_STATS + "*";
 
@@ -58,7 +58,8 @@ public class JedisDnsDataSource implements DnsDataSource {
     public List<ResolverEvent> getEventsByResolver(String resolver) {
         try (Jedis jedis = jedisPool.getResource()) {
             Map<String, List<ResolverEvent>> eventsByResolver = getEventsByResolver(jedis, Collections.singleton(KEY_PREFIX_EVENTS + resolver));
-            return eventsByResolver.get(resolver);
+            List<ResolverEvent> events = eventsByResolver.get(resolver);
+            return events != null ? events : Collections.emptyList();
         }
     }
 
@@ -83,7 +84,9 @@ public class JedisDnsDataSource implements DnsDataSource {
     private Map<String, List<ResolverEvent>> getEventsByResolver(Jedis jedis, Collection<String> keys) {
         Pipeline pipeline = jedis.pipelined();
         Map<String, Response<List<String>>> responsesByKeys = keys.stream()
-                .collect(Collectors.toMap(key -> key.split(":")[1], key -> pipeline.lrange(key, 0, -1)));
+                .collect(Collectors.toMap(
+                        key -> key.startsWith(KEY_PREFIX_EVENTS) ? key.substring(KEY_PREFIX_EVENTS.length()) : key.split(":")[1],
+                        key -> pipeline.lrange(key, 0, -1)));
         pipeline.sync();
 
         return responsesByKeys.entrySet().stream()

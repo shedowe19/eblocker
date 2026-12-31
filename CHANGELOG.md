@@ -27,6 +27,27 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   duplicate checks trim whitespace; `RecordedDomainCounter` keeps the last DNS
   blocked state when merging pattern-only bins (`count == 0`). Frontend and
   backend regression tests added.
+- **Backend quality fixes and regression tests (4.6.10 backlog item 2/4):**
+  - Transaction recorder keeps the running device and limits on rejected
+    second starts, counts recorded bytes, and stops with a persistent stop
+    reason when the size limit is reached; the analysis UI keeps the running
+    settings when a start is rejected.
+  - Parental-control usage accounts real elapsed time across the DST fall-back
+    overlap (including the repeated hour) and safely splits running intervals
+    across midnight.
+  - Device cleanup re-checks activity immediately before deleting, treats
+    repeated deletion idempotently, reports rejected deletions to the UI, and
+    no longer deletes the stored eBlocker device during device list reads.
+  - DNS resolver statistics use the true middle value for odd samples, keep
+    IPv6 resolver addresses complete, and compute custom interval windows over
+    the requested period; filter statistics keep all counters across the DST
+    boundary, discard buffered pre-reset counters, and show the backend total
+    blocked percentage when categories are omitted.
+  - Local DNS zone cache no longer reports failed cached response delivery as
+    a hit and replaces existing keys in a full cache without evicting another
+    entry; CoreDNS background stats tests wait for flush completion; EasyList
+    rule/context regression coverage and certificate/blocklist expiry checks
+    were reviewed.
 
 ## [4.6.12] - 2026-12-31
 

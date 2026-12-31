@@ -79,7 +79,8 @@ public class DnsStatisticsService {
     }
 
     public ResolverStats getResolverStatistics(String resolver, Instant start) {
-        Queue<ResolverEvent> events = new LinkedList<>(dnsDataSource.getEventsByResolver(resolver));
+        List<ResolverEvent> resolverEvents = dnsDataSource.getEventsByResolver(resolver);
+        Queue<ResolverEvent> events = new LinkedList<>(resolverEvents != null ? resolverEvents : java.util.Collections.emptyList());
 
         // drop all times before start
         eventsBefore(events, start);
@@ -89,7 +90,8 @@ public class DnsStatisticsService {
     }
 
     public List<ResolverStats> getResolverStatistics(String resolver, Instant start, long interval, ChronoUnit unit) {
-        Queue<ResolverEvent> events = new LinkedList<>(dnsDataSource.getEventsByResolver(resolver));
+        List<ResolverEvent> resolverEvents = dnsDataSource.getEventsByResolver(resolver);
+        Queue<ResolverEvent> events = new LinkedList<>(resolverEvents != null ? resolverEvents : java.util.Collections.emptyList());
 
         // drop all times before start
         eventsBefore(events, start);
@@ -202,12 +204,16 @@ public class DnsStatisticsService {
             return null;
         }
 
-        boolean odd = size % 2 == 1;
         Iterator<Long> i = values.iterator();
-        for (int left = size / 2; left > 1; --left) {
+        int skip = (size - 1) / 2;
+        for (int left = 0; left < skip; ++left) {
             i.next();
         }
-        return odd ? i.next() : (i.next() + i.next()) / 2;
+        long lower = i.next();
+        if (size % 2 == 1) {
+            return lower;
+        }
+        return (lower + i.next()) / 2;
     }
 
     private DnsResponseTimeRating rateResponseTime(long t) {

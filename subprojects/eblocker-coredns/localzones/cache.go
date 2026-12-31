@@ -174,15 +174,15 @@ func (c *zoneCache) put(key string, msg *dns.Msg, ttl uint32, now time.Time) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.entries) >= c.max {
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.max {
 		for k, e := range c.entries {
 			if !now.Before(e.expires) {
 				delete(c.entries, k)
 			}
 		}
 	}
-	if len(c.entries) >= c.max {
-		// Evict the oldest entry.
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.max {
+		// Evict the oldest entry only when inserting a new key.
 		var oldestKey string
 		var oldest time.Time
 		for k, e := range c.entries {
