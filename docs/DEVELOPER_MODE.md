@@ -497,13 +497,19 @@ clients must re-trust the new CA) and clear certificate cache (existing
   64 KB output cap.
 * System status summary: uptime, load, memory, disk and interfaces/routes.
 
-### WireGuard (developer experiment, Phase 1 Lite backend)
+### WireGuard (developer experiment, Phase 1 Lite)
 
-Phase 1 provides the **server Lite** backend only: developer-gated,
-IPv4-only (`wg0` `10.13.13.1/24`, UDP/51820), full-tunnel client profiles
-(`AllowedIPs = 0.0.0.0/0`), no DNS directive, no IPv6 tunnel and no provider
-mode. The Developer page's WireGuard tab/Vue UI is a follow-up PR; the
-backend/API contract below is complete and documented for that UI.
+Phase 1 provides the **server Lite** backend and its Developer page
+**WireGuard** tab: developer-gated, IPv4-only (`wg0` `10.13.13.1/24`,
+UDP/51820), full-tunnel client profiles (`AllowedIPs = 0.0.0.0/0`), no DNS
+directive, no IPv6 tunnel and no provider mode. The tab exposes the `AUS` /
+`LITE` switch with preflight checks and an explicit IPv6 leak warning,
+endpoint editing, peer creation/deletion, LAN access, client-config
+download and QR display (both private-key material with `no-store`, never
+logged), telemetry and a confirmed reset. Everything is gated by active
+Developer Mode (403 `adminconsole.developer.error.inactive` shows an
+inactive gating state and performs no API calls). The API contract below is
+the one used by that UI.
 
 * **Mode and persistence:** experiment mode (`AUS` default, `LITE`; `FULL`
   is rejected fail-closed with 409 `mode_full_not_supported` in Phase 1) is
@@ -571,12 +577,13 @@ backend/API contract below is complete and documented for that UI.
   independent of global masquerade, per-peer RFC1918/link-local allow rules
   only for valid canonical `10.13.13.2-254/32` peers with `allowLanAccess`,
   and reject otherwise; `wg0` has no IPv6 rules in Lite.
-* **Phase 1 exclusions / seams:** no Vue UI (follow-up), no per-peer routing
-  editor/API behavior (`FULL`, Phase 2a), no IPv6 tunnel/NAT66/DNS push
-  (Phase 2b), no outgoing provider (Phase 3), no #94 backup provider (save
-  seam only: helper export/import commands + restore teardown), no Device/
-  User authorization schema (Phase 4). Live handshake/tunnel verification is
-  a separate VM106 QA step; see the Phase 1 evidence report.
+* **Phase 1 exclusions / seams:** no per-peer routing editor/API behavior
+  (`FULL`, Phase 2a), no IPv6 tunnel/NAT66/DNS push (Phase 2b), no outgoing
+  provider (Phase 3), no #94 backup provider (save seam only: helper
+  export/import commands + restore teardown), no Device/User authorization
+  schema (Phase 4), no dashboard card or provider sub-tab. Live
+  handshake/tunnel verification is a separate VM106 QA step; see the Phase 1
+  evidence report.
 
 ## Security model and limits
 

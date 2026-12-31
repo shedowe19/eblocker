@@ -47,9 +47,28 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   admin-authenticated and requires active Developer Mode; preflight/status
   surface IPv6 facts and the Lite IPv6 leak warning; OpenVPN Mobile active
   blocks enabling with 409 `openvpn_server_active`; start/disable/teardown
-  roll back on failure. Phase 1 excludes Vue UI (follow-up PR), per-peer
-  routing (`FULL`), IPv6 tunnel/DNS, provider mode, #94 backup and
-  Device/User authorization.
+  roll back on failure. Phase 1 excludes per-peer routing (`FULL`), IPv6
+  tunnel/DNS, provider mode, #94 backup and Device/User authorization.
+- **WireGuard Phase 1 Server Lite Developer UI (issues #93/#107):** new
+  **WireGuard** tab in the developer-only Developer page
+  (`DeveloperWireGuardTab.vue`), gated by Developer Mode with a dedicated
+  inactive state (no API calls while inactive and a gating alert on 403).
+  The tab covers the IPv4-only Lite experiment: `AUS` / `LITE` mode switch
+  with a preflight panel (read-only checks incl. IPv6 facts, textual
+  PASS/WARN/FAIL labels, re-run, blocked/conflict handling), explicit
+  confirmation dialogs with a persistent IPv6 leak warning, 409 mode
+  conflicts (e.g. OpenVPN Mobile active) shown without optimistic state,
+  server endpoint editor (`FIXED_IP` / `DYN_DNS` / `EBLOCKER_DYN_DNS`,
+  fixed UDP 51820), peer list with public key, handshake/RX/TX telemetry,
+  create/delete with confirmation, per-peer LAN access toggle,
+  on-demand client-config blob download (`wireguard-<id>.conf`) and QR code
+  display with a private-key warning, focus handling and object-URL
+  revocation (never logged or kept in state/DOM), and a confirmed
+  reset/teardown danger zone. Loading, empty, error/retry, offline and
+  unavailable states cover status, preflight, endpoint, peers and reset.
+  No routing editor, IPv6 tunnel/DNS controls, provider sub-tab, device
+  authorization, backup or dashboard card in Phase 1. DE/EN strings added
+  with parity.
 - **Diagnostics report privacy profiles, preview flow and SecretGuard backend
   (issue #102/#103, P1):** diagnostics reports now support three
   scope/anonymization presets (`SHORT` default = `MINIMAL`/`AGGREGATE`,
