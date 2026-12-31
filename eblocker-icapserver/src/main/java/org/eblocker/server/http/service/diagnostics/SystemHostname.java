@@ -19,20 +19,35 @@ import java.util.Set;
  */
 public final class SystemHostname {
     public static final String DEFAULT_PATH = "/etc/hostname";
+    public static final String DEFAULT_FALLBACK_PATH = "/proc/sys/kernel/hostname";
 
     private static final Set<String> IGNORED = new HashSet<>(Arrays.asList(
             "localhost", "localhost.localdomain", "localdomain", "local",
             "ip6-localhost", "ip6-loopback", "unknown", "none", "default"));
 
+    // Linux hostnames may contain underscores (and valid DNS labels); non-ASCII
+    // / IDN names are rejected fail-safe and surfaced as a SUPPORT warning.
     private static final java.util.regex.Pattern VALID = java.util.regex.Pattern.compile(
-            "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
-                    + "(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*");
+            "[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?"
+                    + "(?:\\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?)*");
 
     private SystemHostname() {
     }
 
     public static String readDefault() {
-        return read(Paths.get(DEFAULT_PATH));
+        return readDefault(Paths.get(DEFAULT_PATH), Paths.get(DEFAULT_FALLBACK_PATH));
+    }
+
+    /**
+     * Reads the primary hostname file and falls back to the kernel hostname
+     * file when the primary is absent, empty, unreadable or invalid.
+     */
+    public static String readDefault(Path primary, Path fallback) {
+        String value = read(primary);
+        if (value != null) {
+            return value;
+        }
+        return read(fallback);
     }
 
     /**
@@ -85,5 +100,22 @@ public final class SystemHostname {
             return null;
         }
         return value;
+    }
+
+    /**
+     * Returns the validated short label for a dotted FQDN hostname candidate,
+     * or null when the candidate is not a dotted FQDN or the short label is
+     * not a valid non-localhost candidate.
+     */
+    public static String shortName(String candidate) {
+        String full = normalizeCandidate(candidate);
+        if (full == null) {
+            return null;
+        }
+        int dot = full.indexOf('.');
+        if (dot <= 0) {
+            return null;
+        }
+        return normalizeCandidate(full.substring(0, dot));
     }
 }

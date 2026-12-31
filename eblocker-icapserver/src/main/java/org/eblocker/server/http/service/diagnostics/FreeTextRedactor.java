@@ -687,7 +687,7 @@ final class FreeTextRedactor {
             int last = 0;
             boolean changed = false;
             while (matcher.find()) {
-                if (isInsideEmittedToken(result, matcher.start(), matcher.end())) {
+                if (!strict && isInsideEmittedToken(result, matcher.start(), matcher.end())) {
                     continue;
                 }
                 changed = true;

@@ -562,6 +562,11 @@ class DiagnosticsAnonymizationProfileTest {
         MarkerLeakScanner.Rules rules = MarkerLeakScanner.load();
         for (String prose : new String[]{
                 "2026-12-31T12:00:02 warn Basic authentication.",
+                "Basic configuration.",
+                "Basic connectivity.",
+                "Bearer documentation.",
+                "Bearer provisioning.",
+                "Basic /usr/share/eblocker/config",
                 "Bearer token",
                 "Basic auth",
                 "Bearer authentication.",
@@ -573,11 +578,21 @@ class DiagnosticsAnonymizationProfileTest {
         }
         for (String credential : new String[]{
                 "Authorization: Bearer EBMARK-BEARER-TOKEN",
+                "Authorization: Bearer token-abc123456789",
+                "Authorization: Bearer auth-token-abcdef123456",
                 "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
                 "Authorization: Basic dXNlcjpwYXNzd29yZA==",
                 "inline Bearer AbCdEf1234567890",
                 "inline Basic dXNlcjpwYXNz",
+                "inline Bearer abcdefghijklmnop",
+                "Bearer auth-token-abcdef123456",
+                "Bearer error-abc123456789",
+                "Bearer required-xyz123456789",
+                "Bearer scheme-abc123456789",
                 "standalone eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+                "password=changeme",
+                "API_KEY=example",
+                "secret=value",
                 "password=Hunter2Secret"}) {
             assertTrue(rules.secretRules.stream().anyMatch(rule -> rule.pattern.matcher(credential).find()),
                     "credential not detected: " + credential);

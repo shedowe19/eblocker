@@ -12,120 +12,43 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 ## [Unreleased]
 
 - **Diagnostics report: redact local OS hostname in SUPPORT (DEFECT-02):**
-  the local system hostname (e.g. syslog/journal prefix) is now read from
-  `/etc/hostname` through an injectable, testable source, validated (empty,
-  too short/long, invalid syntax, IP literals and localhost-like values are
-  ignored safely) and registered as a known host identity with strict token
-  boundaries. Bare hostname occurrences in SUPPORT logs (syslog prefixes,
-  before `:`/punctuation/pid, end-of-line) are replaced consistently with the
-  existing `host-N` token and counted; substring words such as
-  `my-host`/`host_extra`/`host2` and service names like `eblocker-icap.service`
-  (for hostname `eblocker`) are not rewritten; the independent verifier checks
-  the OS hostname with the same strict boundary so an unredacted prefix fails
-  closed. SHORT remains aggregate-only (no hostname), DETAIL remains raw by
-  design; non-personal syslog service/process names stay literal and are
-  documented. Adds source-validation, syslog/prefix/token-consistency,
-  negative-boundary, verifier and SHORT/DETAIL tests plus P4 fixture coverage.
+  the local system hostname (e.g. syslog/journal prefix) is read from
+  `/etc/hostname` with `/proc/sys/kernel/hostname` fallback through an
+  injectable, testable source and validated: BOM/trailing dot stripped;
+  underscores allowed; empty, <2/>253 chars, invalid syntax, IP literals and
+  `localhost`/`localhost.localdomain`/`localdomain`/`local`/`ip6-localhost`/
+  `ip6-loopback`/generic values are ignored; non-ASCII/IDN input is rejected
+  fail-safe and an unresolved hostname produces an explicit SUPPORT warning
+  (`SUPPORT could not determine the local OS hostname ...`) instead of silent
+  blind redaction. For a dotted FQDN hostname (`vmhost.example.test`) both the
+  full FQDN and its validated short label (`vmhost`) are registered. Generated
+  tokens never equal a raw known value (e.g. hostname `host-1`/`device-1` gets
+  the next free token), and the emitted-token skip no longer hides strict OS
+  hostname values in redactor/verifier. Registered as known HOST identities
+  with strict token boundaries (`[A-Za-z0-9_-]` excluded; whitespace, `:`, `,`,
+  `.`, parentheses, `/`, EOL still redact), consistent `host-N` tokens/counters;
+  substring words (`my-host`, `host_extra`, `host2`) and service names
+  (`eblocker-icap.service` for hostname `eblocker`) are not rewritten; the
+  independent verifier checks full+short OS hostname with strict boundary so an
+  unredacted prefix fails closed. SHORT stays aggregate-only, DETAIL stays raw
+  by design; non-personal syslog service/process names stay literal. Generic
+  short hostnames (e.g. `dev`) can over-redact standalone words/paths (e.g.
+  `/dev/sda` → `/host-N/sda`) — fail-safe, documented in RUNBOOK. Adds
+  validation/fallback/FQDN-short/underscore/token-collision/verifier/SHORT/
+  DETAIL tests plus P4 fixture coverage.
 - **Diagnostics P4 scanner: fix `bearer_credential` prose false positives (DEFECT-03):**
-  `tools/diagnostics-anonymization-scan/rules.json` no longer flags ordinary
-  prose such as `Basic authentication.`, `Bearer token` or `Basic auth`:
-  the inline Bearer/Basic credential rule now requires credential-like
-  length/entropy and excludes sentence-ending punctuation and prose words;
-  `authorization_bearer` and `credential_assignment_unredacted` similarly
-  exclude common prose placeholders while still detecting real headers
-  (`Authorization: Bearer <token/JWT>`, `Authorization: Basic <base64>`),
-  inline opaque tokens/JWTs and credential assignments. Adds Python and JVM
-  mirror negative prose / positive credential tests; P4 profile matrix/export
-  scanner still passes for SHORT/SUPPORT/DETAIL (including DETAIL prose lines).
-- **Diagnostics report: fractional manifest timestamps no longer fail verification (DEFECT-01):**
-  every real report job previously ended `FAILED / generation_failed` because
-  `generatedAt` is formatted with `ISO_INSTANT` (fractional seconds on a real
-  clock, e.g. `2026-12-31T18:36:46.123581517Z`) and the independent residual
-  FQDN detector misread the `.123Z`/`.123456789Z` fragment as a hostname, so
-  generated-manifest verification threw `Generated diagnostics manifest failed
-  safety verification`. The verifier now masks RFC3339/ISO-8601 timestamp spans
-  (any fractional digits, `Z` or `±HH:MM` offsets, space or `T` separator) before
-  FQDN scanning and rejects pure-numeric / numeric+`Z` last labels as TLD-like
-  fragments; real FQDNs/hostnames (including `.localdomain`, digit-containing
-  last labels and hosts after `/`) are still detected. The shared free-text
-  FQDN heuristic uses the same rule so timestamps in logs are not over-redacted.
-  Adds regression tests for timestamp variants, positive host leaks, realistic
-  generated metadata (semver, sizes, tokens, UUIDs, IP literals), fractional
-  clocks in service and P4 fixture tests across SHORT/SUPPORT/DETAIL, and a
-  Python scanner fractional-`generatedAt` test. Manifest timestamp format is
-  unchanged (timestamps are legitimate data).
-- **WireGuard Phase 3a provider round-2 review fixes (PR #138):** restores
-  race-safe server↔provider mutual exclusion without reintroducing the ABBA
-  deadlock: the server publishes a volatile transition reservation before
-  preflight and re-checks provider activity before `wg0` start; the provider
-  re-checks the server mode/reservation after preflight before persisting
-  `enabled=true`/starting `wg1`, so exactly one side wins (loser gets 409
-  `wireguard_provider_active`/`wireguard_server_active`); deadlock and
-  race tests are barrier/latch-based (no sleep reliance). Provider policy
-  rule/table cleanup now works on real iproute2: rules are deleted by
-  deterministic priority (`vpn_policy_reconfigure --delete-prefs offset id`)
-  and `wireguard_provider_routes` uses/flushes numeric table ids
-  (101–354 skipping rt_tables-mapped ids such as `openvpn<id>`) instead of
-  unreachable names. Imports reject any IPv6 `AllowedIPs` CIDR (including
-  dual-stack `LAN_ONLY`) when `Address` has no IPv6 address
-  (`ipv6_runtime_deferred`). ERROR-with-guard runtime now follows device
-  edits, provider→provider `force` reassignment, routing edits and renames
-  (guard inputs/CIDRs/ACL/name updated without tunnel restart); a failed
-  `syncConf` after rename reverts both DB and runtime name. Fake-`ip`
-  unknown-table-name tests and repeated win/lose concurrency tests added.
-  Still Phase 3a only; 3b/3c scope unchanged.
-
-- **WireGuard Phase 3a provider review fixes (PR #138):** fixes independent
-  review findings: `squid_reconfigure` now copies `wireguard-provider-*.acl`
-  alongside `vpn*.acl` into `/etc/squid` (and Java/factory reset clean the
-  installed copy on disable/reset/teardown) so the provider ACL and
-  `tcp_outgoing_mark` actually load; server mode is read as a volatile
-  snapshot (server→provider lock order only, server provider-active check
-  fails closed) removing the ABBA deadlock; disabling an inactive provider
-  profile no longer tears down the active tunnel/route/ACL; provider→provider
-  `force` device reassignment refreshes the source active profile's Squid
-  ACL; deleting the last provider route and boot restore clean stale
-  `wireguard<id>` policy rules/tables (cleanup sweeps the shared id pool);
-  a failed double restart keeps the previous profile's device ids/CIDRs in
-  `ERROR` so `guardActive=true` is truthful (documented: 3a guard covers only
-  IPv4 `FORWARD`, Squid HTTP(S) and eBlocker DNS still use WAN); masked
-  `presharedKey` without an existing PSK is rejected; importing `::/0`
-  without an IPv6 `Address` is rejected (`ipv6_runtime_deferred`); helper
-  validates args before installing its cleanup trap and transfer files are
-  created 0600 before writing secrets; active renames update status. Adds
-  regression tests and docs/RUNBOOK caveats; still Phase 3a scope only.
-
-- **WireGuard Phase 3a outgoing provider core (IPv4, backend):** adds
-  developer-gated provider profiles (`WireGuardProviderProfile`/`Peer`,
-  DataSource persistence with `@JsonEncrypt` keys, strict 64 KiB JSON model
-  validation/canonicalization and secret masking/`clearPresharedKey`), a
-  strict wg-quick `.conf` importer (rejects hooks/unknown keys/non-host
-  addresses/differing peer AllowedIPs, `ListenPort` warning, secret-free
-  preview + commit) and the root helper `wireguard-provider-control`
-  (`up/down/syncconf/status-json/delete/genkey`, owner-`icapd` transfer
-  files, `wg1.conf` 0600, direct `ip`/`wg` without wg-quick). Adds the
-  `WireGuardProviderService` IPv4 state machine (serialized enable,
-  preflight, first-handshake ≤15 s verification + rollback, disable as
-  intentional fail-open, delete/reset/teardown/boot cleanup), shared fwmark
-  allocation and `wireguard<id>` policy tables/rules (`RoutingController`,
-  `vpn_policy_reconfigure`, `wireguard_provider_routes`), `TableGeneratorIp4`
-  provider marks/OUTPUT mark/`MASQUERADE -o wg1`/`OUTPUT accept`/early
-  `provider-guard` chain, Squid provider ACL + `tcp_outgoing_mark`, device
-  assignment with Tor/VPN Connect conflict confirmation (`force`) and
-  bidirectional server/provider exclusion (`409 wireguard_server_active` /
-  `409 wireguard_provider_active`), and the developer API under
-  `/api/adminconsole/developer/wireguard/provider/*` (status, profiles,
-  import, keypair, routing, devices, enabled, preflight, reset,
-  client-config/qrcode with `Cache-Control: no-store`). Phase 3b/3c remain
-  deferred and are reported truthfully via status capabilities: IPv6
-  provider runtime and fail-closed IPv6 block, DNS resolver modes/leak
-  validation/`acceptDnsLeak`, `DEGRADED`/retry/kill-switch policy, profile
-  switching `SWITCHING` rollback, #94 backup contract, VM106 E2E and Vue UI.
-  Adds `wireguard.provider.command`,
-  `wireguard.provider.routes.command` and
-  `vpn.iproute2.rttables.provider.prefix` configuration keys, DE/EN locale
-  keys and docs. No live VM106 verification in this PR.
-
+  `rules.json` no longer flags ordinary prose such as `Basic authentication.`,
+  `Basic configuration.`, `Bearer documentation.` or `Basic /usr/share/eblocker/config`:
+  `bearer_credential` requires a non-path token start, ≥12 chars, case-sensitive
+  entropy (digit/symbol, ≥2 uppercase letters, or ≥16-char opaque token), and
+  excludes prose words only when not continued by credential characters (so
+  `Bearer token-abc...`/`auth-token-...` still match) plus sentence-ending
+  periods. `authorization_bearer` keeps real header credentials with the same
+  prose-continuation rule; `credential_assignment_unredacted` is restored to
+  flag weak/default assignments too (`password=changeme`, `API_KEY=example`,
+  `secret=value`). JVM `MarkerLeakScanner` loads the same rules; Python and
+  JVM prose/positive-credential tests added, P4 profile matrix/export scanner
+  passes for SHORT/SUPPORT/DETAIL including DETAIL prose lines.
 - **Diagnostics P3 UI polish (issues #102/#103):** the diagnostics preview now
   localizes every P2 backend warning sentence in DE/EN — including the new
   SUPPORT token/curated-log and post-redaction verification-failed warnings —

@@ -33,8 +33,8 @@ class SystemHostnameRedactionTest {
         Path dir = Files.createTempDirectory("hostname-test");
         try {
             Path file = dir.resolve("hostname");
-            Files.writeString(file, "eblocker-vm\n", StandardCharsets.UTF_8);
-            assertEquals("eblocker-vm", SystemHostname.read(file));
+            Files.writeString(file, "eblocker-test-vm\n", StandardCharsets.UTF_8);
+            assertEquals("eblocker-test-vm", SystemHostname.read(file));
             Files.writeString(file, "\uFEFFfixture.example.\n", StandardCharsets.UTF_8);
             assertEquals("fixture.example", SystemHostname.read(file));
             Files.writeString(file, "  eblocker  \n\n", StandardCharsets.UTF_8);
@@ -42,6 +42,10 @@ class SystemHostnameRedactionTest {
             Files.writeString(file, "", StandardCharsets.UTF_8);
             assertNull(SystemHostname.read(file));
             Files.writeString(file, "  \n\t\n", StandardCharsets.UTF_8);
+            assertNull(SystemHostname.read(file));
+            Files.writeString(file, "my_host\n", StandardCharsets.UTF_8);
+            assertEquals("my_host", SystemHostname.read(file));
+            Files.writeString(file, "m\u00fcnchen\n", StandardCharsets.UTF_8);
             assertNull(SystemHostname.read(file));
             Files.writeString(file, "bad host name\n", StandardCharsets.UTF_8);
             assertNull(SystemHostname.read(file));
@@ -63,28 +67,43 @@ class SystemHostnameRedactionTest {
             assertNull(SystemHostname.read(file));
             assertNull(SystemHostname.read(dir.resolve("missing")));
             assertNull(SystemHostname.read(null));
+
+            // Fallback source (/proc/sys/kernel/hostname equivalent) when primary is absent/empty/invalid.
+            Path primary = dir.resolve("missing-primary");
+            Path fallback = dir.resolve("kernel-hostname");
+            Files.writeString(fallback, "kernel-host\n", StandardCharsets.UTF_8);
+            assertEquals("kernel-host", SystemHostname.readDefault(primary, fallback));
+            Files.writeString(file, "", StandardCharsets.UTF_8);
+            assertEquals("kernel-host", SystemHostname.readDefault(file, fallback));
+            Files.writeString(file, "primary-host\n", StandardCharsets.UTF_8);
+            assertEquals("primary-host", SystemHostname.readDefault(file, fallback));
+            assertNull(SystemHostname.readDefault(dir.resolve("missing-primary"), dir.resolve("missing-fallback")));
+            assertEquals("vmhost.example.test", SystemHostname.normalizeCandidate("vmhost.example.test"));
+            assertEquals("vmhost", SystemHostname.shortName("vmhost.example.test"));
+            assertNull(SystemHostname.shortName("singlelabel"));
         } finally {
             Files.deleteIfExists(dir.resolve("hostname"));
+            Files.deleteIfExists(dir.resolve("kernel-hostname"));
             Files.deleteIfExists(dir);
         }
     }
 
     @Test
     void supportRedactsBareSyslogHostnameWithStrictBoundariesAndConsistentToken() throws IOException {
-        String host = "eblocker-vm";
+        String host = "eblocker-test-vm";
         List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
         fixture.add(entry("devices.json", "[{\"id\":\"device:021a2b3c4d5e\",\"name\":\"EBMARK-Device-1\","
                 + "\"enabled\":true,\"ipAddresses\":[\"203.0.113.17\"]}]"));
         fixture.add(entry("dns-service-errors.log", ""
-                + "2026-12-31T12:00:00.123Z eblocker-vm eblocker-coredns[57132]: [ERROR] lookup EBMARK-target.example\n"
-                + "2026-12-31T12:00:01.987654321Z eblocker-vm eblocker-coredns[57132]: [ERROR] timeout 203.0.113.17\n"
-                + "Dec 31 12:00:02 eblocker-vm kernel: message\n"));
+                + "2026-12-31T12:00:00.123Z eblocker-test-vm eblocker-coredns[57132]: [ERROR] lookup EBMARK-target.example\n"
+                + "2026-12-31T12:00:01.987654321Z eblocker-test-vm eblocker-coredns[57132]: [ERROR] timeout 203.0.113.17\n"
+                + "Dec 31 12:00:02 eblocker-test-vm kernel: message\n"));
         fixture.add(entry("journal_catalog.log", ""
-                + "Dec 31 12:00:03 eblocker-vm systemd[1]: Started eblocker-icap.service\n"
-                + "Dec 31 12:00:04 eblocker-vm: colon message\n"
-                + "Dec 31 12:00:05 host eblocker-vm, comma (eblocker-vm) end\n"
-                + "Dec 31 12:00:06 eblocker-vm\n"
-                + "Dec 31 12:00:07 my-eblocker-vm eblocker-vm_backup eblocker-vm2 xeblocker-vm stay\n"));
+                + "Dec 31 12:00:03 eblocker-test-vm systemd[1]: Started eblocker-icap.service\n"
+                + "Dec 31 12:00:04 eblocker-test-vm: colon message\n"
+                + "Dec 31 12:00:05 host eblocker-test-vm, comma (eblocker-test-vm) end\n"
+                + "Dec 31 12:00:06 eblocker-test-vm\n"
+                + "Dec 31 12:00:07 my-eblocker-test-vm eblocker-test-vm_backup eblocker-test-vm2 xeblocker-test-vm stay\n"));
         fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\nGateway: 10.77.88.1\n"
                 + "unit eblocker-icap.service running\n"));
 
@@ -99,10 +118,10 @@ class SystemHostnameRedactionTest {
         assertFalse(standalone.matcher(previewText(report, DiagnosticsProfile.SUPPORT)).find());
         // Substring words must not be corrupted.
         String journal = text(entries.get(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
-        assertTrue(journal.contains("my-eblocker-vm"), journal);
-        assertTrue(journal.contains("eblocker-vm_backup"), journal);
-        assertTrue(journal.contains("eblocker-vm2"), journal);
-        assertTrue(journal.contains("xeblocker-vm"), journal);
+        assertTrue(journal.contains("my-eblocker-test-vm"), journal);
+        assertTrue(journal.contains("eblocker-test-vm_backup"), journal);
+        assertTrue(journal.contains("eblocker-test-vm2"), journal);
+        assertTrue(journal.contains("xeblocker-test-vm"), journal);
         assertTrue(journal.contains("eblocker-icap.service"), journal);
         // Syslog prefixes and delimiters are replaced with a consistent host token.
         String dnsErrors = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
@@ -187,6 +206,109 @@ class SystemHostnameRedactionTest {
         }
         assertTrue(other.verifiableKnownValues().isEmpty());
         assertTrue(IndependentResidualScanner.scan("localhost message", "journal_catalog.log", other, true).isEmpty());
+    }
+
+    @Test
+    void fqdnHostnameAlsoRedactsAndVerifiesShortSyslogLabel() throws IOException {
+        String fqdn = "vmhost.example.test";
+        String shortLabel = "vmhost";
+        List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+        fixture.add(entry("dns-service-errors.log", ""
+                + "2026-12-31T12:00:00.123Z vmhost eblocker-coredns[57132]: [ERROR] lookup 203.0.113.17\n"
+                + "2026-12-31T12:00:01.123Z vmhost.example.test eblocker-coredns[57132]: [ERROR] full fqdn\n"));
+        fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\n"));
+        DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, fqdn);
+        Map<String, byte[]> entries = readZip(report.getZipBytes());
+        String dnsErrors = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
+        assertFalse(Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(shortLabel) + "(?![A-Za-z0-9_-])")
+                .matcher(dnsErrors).find(), "short label leaked: " + dnsErrors);
+        assertFalse(Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(fqdn) + "(?![A-Za-z0-9_-])")
+                .matcher(dnsErrors).find(), "full FQDN leaked: " + dnsErrors);
+        String token = Pattern.compile("host-\\d+").matcher(dnsErrors).results()
+                .findFirst().map(m -> m.group()).orElseThrow();
+        assertTrue(dnsErrors.contains(token + " eblocker-coredns[57132]"), dnsErrors);
+        assertTrue(report.getManifest().getRedactionCounts().get("host") >= 2);
+        assertEquals(0, report.getManifest().getWithheld().stream()
+                .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count());
+
+        // Verifier knows both the full FQDN and the derived short label.
+        RedactionContext context = new RedactionContext();
+        assertNotNull(context.registerOsHostname(fqdn));
+        assertTrue(IndependentResidualScanner.scan(
+                "2026-12-31T12:00:00.123Z vmhost eblocker-coredns[1]: x", "dns-service-errors.log", context, true)
+                .contains("known_value"));
+        assertTrue(IndependentResidualScanner.scan(
+                "2026-12-31T12:00:00.123Z vmhost.example.test eblocker-coredns[1]: x",
+                "dns-service-errors.log", context, true).contains("known_value"));
+        // Neither label is redacted inside unrelated longer tokens.
+        String text = new FreeTextRedactor(context).redact(
+                "vmhost: msg my-vmhost vmhost_backup // vmhost.example.test. end");
+        assertTrue(text.matches("host-\\d+: msg my-vmhost vmhost_backup // host-\\d+\\. end"), text);
+        assertTrue(text.contains("my-vmhost"), text);
+        assertTrue(text.contains("vmhost_backup"), text);
+        assertFalse(Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(shortLabel)
+                + "(?![A-Za-z0-9_-])").matcher(text).find(), text);
+        assertFalse(text.contains(fqdn + "."), text);
+    }
+
+    @Test
+    void underscoreHostnameIsRegisteredAndMissingHostnameWarns() throws IOException {
+        String host = "my_host";
+        List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+        fixture.add(entry("dns-service-errors.log",
+                "2026-12-31T12:00:00.123Z my_host eblocker-coredns[1]: [ERROR] lookup 203.0.113.17\n"
+                        + "Dec 31 12:00:01 my_host my_host_extra stay\n"));
+        fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\n"));
+        DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, host);
+        Map<String, byte[]> entries = readZip(report.getZipBytes());
+        String dns = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
+        assertFalse(Pattern.compile("(?<![A-Za-z0-9_-])my_host(?![A-Za-z0-9_-])").matcher(dns).find(), dns);
+        assertTrue(dns.contains("my_host_extra"), dns);
+        assertTrue(dns.contains("host-"), dns);
+        assertTrue(report.getManifest().getRedactionCounts().get("host") >= 2);
+
+        RedactionContext context = new RedactionContext();
+        assertNotNull(context.registerOsHostname(host));
+        assertTrue(IndependentResidualScanner.scan("2026-12-31T12:00:00.123Z my_host eblocker-coredns[1]: x",
+                "dns-service-errors.log", context, true).contains("known_value"));
+
+        // Undetermined/invalid hostname yields an explicit SUPPORT warning (non-ASCII rejected fail-safe).
+        DiagnosticsReportBuilder.BuiltReport noHost = build(DiagnosticsProfile.SUPPORT, fixture, null);
+        assertTrue(noHost.getWarnings().stream().anyMatch(w -> w.contains("OS hostname")), noHost.getWarnings().toString());
+        DiagnosticsReportBuilder.BuiltReport nonAscii = build(DiagnosticsProfile.SUPPORT, fixture, "m\u00fcnchen");
+        assertTrue(nonAscii.getWarnings().stream().anyMatch(w -> w.contains("OS hostname")),
+                nonAscii.getWarnings().toString());
+        assertNull(SystemHostname.normalizeCandidate("m\u00fcnchen"));
+    }
+
+    @Test
+    void tokenShapedHostnamesDoNotCollideWithGeneratedTokens() throws IOException {
+        for (String host : new String[]{"host-1", "device-1"}) {
+            List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+            fixture.add(entry("dns-service-errors.log",
+                    "2026-12-31T12:00:00.123Z " + host + " eblocker-coredns[57132]: [ERROR] lookup 203.0.113.17\n"
+                            + "Dec 31 12:00:01 " + host + ": second line\n"));
+            fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\n"));
+            RedactionContext context = new RedactionContext();
+            String token = context.registerOsHostname(host);
+            assertNotNull(token);
+            assertFalse(token.equalsIgnoreCase(host), "token must differ from raw hostname " + host);
+            assertTrue(token.matches("host-\\d+"), token);
+            assertTrue(IndependentResidualScanner.scan("2026-12-31T12:00:00.123Z " + host
+                    + " eblocker-coredns[1]: x", "dns-service-errors.log", context, true).contains("known_value"),
+                    "verifier must catch raw token-shaped hostname " + host);
+
+            DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, host);
+            Map<String, byte[]> entries = readZip(report.getZipBytes());
+            String dns = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
+            assertFalse(Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(host) + "(?![A-Za-z0-9_-])")
+                    .matcher(dns).find(), host + " leaked: " + dns);
+            assertTrue(dns.contains(token + " eblocker-coredns[57132]"), dns);
+            assertTrue(dns.contains(token + ": second line"), dns);
+            assertEquals(2, report.getManifest().getRedactionCounts().get("host"));
+            assertEquals(0, report.getManifest().getWithheld().stream()
+                    .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count());
+        }
     }
 
     @Test

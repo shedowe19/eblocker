@@ -348,7 +348,8 @@ final class IndependentResidualScanner {
             if (raw == null || raw.isEmpty()) {
                 continue;
             }
-            if (context.isEmittedToken(raw)) {
+            boolean strictValue = context.hasStrictTokenBoundary(known.getCanonical());
+            if (!strictValue && context.isEmittedToken(raw)) {
                 continue;
             }
             String rawLower = Normalizer.normalize(raw, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
@@ -365,17 +366,16 @@ final class IndependentResidualScanner {
                 }
                 continue;
             }
-            if (context.hasStrictTokenBoundary(known.getCanonical())) {
+            if (strictValue) {
                 // OS hostname: token boundary matching avoids false failures on
-                // unrelated words containing the hostname as a substring.
+                // unrelated words containing the hostname as a substring. Do not
+                // skip matches inside emitted-token spans: a raw hostname equal to
+                // a generated token must never be hidden by the token skip.
                 Pattern strict = Pattern.compile(
                         "(?<![A-Za-z0-9_-])" + Pattern.quote(raw) + "(?![A-Za-z0-9_-])",
                         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-                Matcher matcher = strict.matcher(text);
-                while (matcher.find()) {
-                    if (!insideAnySpan(emittedSpans, matcher.start(), matcher.end())) {
-                        return true;
-                    }
+                if (strict.matcher(text).find()) {
+                    return true;
                 }
                 continue;
             }

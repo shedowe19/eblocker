@@ -614,11 +614,18 @@ withheld in `SUPPORT` (`withheld`).
   by ordered passes plus exact replacement of values discovered from
   structured sources (devices, DNS, DHCP, custom lists, status/registration,
   last logins; short/generic discovered values such as `guest`/`admin` are
-  included too). The local OS hostname is read from `/etc/hostname` (invalid,
-  empty, IP-literal and localhost-like values are ignored) and registered as a
+  included too). The local OS hostname is read from `/etc/hostname` with
+  `/proc/sys/kernel/hostname` fallback (invalid, empty, IP-literal,
+  localhost-like and non-ASCII/IDN values are ignored; underscores are allowed;
+  an unresolved hostname adds an explicit SUPPORT warning) and registered as a
   host identity with strict token boundaries so bare syslog/journal prefix
   occurrences are tokenized without rewriting unrelated names such as
-  `eblocker-icap.service`. Discovered names are replaced even when followed by
+  `eblocker-icap.service`. Dotted FQDN hostnames also register their validated
+  short label (syslog often prints the short hostname), generated tokens never
+  collide with raw hostname values (e.g. `host-1` receives the next free
+  token), and generic short hostnames may fail-safe over-redact standalone
+  identifiers (e.g. `/dev/sda` with hostname `dev`). Discovered names are
+  replaced even when followed by
   `.`, `:`, `_` or `-` punctuation; FQDN detection covers `.localdomain`, real
   TLDs, numeric/digit last labels and hostnames after `/` while keeping known
   non-TLD file/systemd suffixes. Non-personal syslog service/process names

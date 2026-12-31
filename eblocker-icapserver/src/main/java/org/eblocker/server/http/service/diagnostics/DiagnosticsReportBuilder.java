@@ -380,7 +380,8 @@ public final class DiagnosticsReportBuilder {
         List<PreviewSnippet> snippets = buildSnippets(profile, reportId, generatedAt, manifest, readme,
                 sections, summaries, redactedSamples, redactionCounts, zipBytes.length, fileCount);
         snippets = filterSafeSnippets(snippets, systemToken);
-        List<String> warnings = buildWarnings(profile, withheld, sections, redactionCounts.getOrDefault("secrets", 0));
+        List<String> warnings = buildWarnings(profile, withheld, sections,
+                redactionCounts.getOrDefault("secrets", 0), osHostname);
         return new BuiltReport(zipBytes, manifest, snippets, warnings, fileCount);
     }
 
@@ -609,8 +610,13 @@ public final class DiagnosticsReportBuilder {
     }
 
     private static List<String> buildWarnings(DiagnosticsProfile profile, List<WithheldEntry> withheld,
-                                              List<SectionStatus> sections, int totalSecrets) {
+                                              List<SectionStatus> sections, int totalSecrets,
+                                              String osHostname) {
         List<String> warnings = new ArrayList<>();
+        if (profile == DiagnosticsProfile.SUPPORT && SystemHostname.normalizeCandidate(osHostname) == null) {
+            warnings.add("SUPPORT could not determine the local OS hostname (/etc/hostname or "
+                    + "/proc/sys/kernel/hostname); bare hostname redaction may be incomplete.");
+        }
         if (profile == DiagnosticsProfile.DETAIL) {
             warnings.add("DETAIL profile contains raw local diagnostic data. Keep this archive local and "
                     + "do not upload it. Secrets are removed by SecretGuard in every profile.");
