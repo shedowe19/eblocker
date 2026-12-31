@@ -38,10 +38,19 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `wireGuardEnabled` on devices/users (old archives load false: unbound
   peers stay active, bound peers fail closed until granted); device
   CSV/TSV/XLSX export adds `WireGuard enabled`. `developer_boot_guard`
-  now also stops/removes runtime `wg0` and `wg1` configs and helper
-  transfer files when Developer Mode is inactive at boot. DE/EN locale
-  keys added for authorization errors/check; backend-only, Vue selectors
-  follow in a separate frontend step.
+  now stops/downs `wg0` and `wg1` first, reports unit/provider/link
+  failures truthfully and only then removes runtime configs/helper transfer
+  files when Developer Mode is inactive at boot. Server start/restore holds
+  the shared peer lock and re-checks the authorization peer signature after
+  `serverState=true` so a revocation racing enable/restore cannot leave a
+  denied peer in `wg0`; LITE<->FULL switches reconcile target-mode peers
+  before writing the interface config so Address/MTU/ULA changes restart
+  `wg-quick@wg0` (`wg syncconf` only for peer-only changes). Authorization
+  reconciliation failure transitions consistently to `AUS`/disabled with
+  `lastError=authorization_reconcile_failed` and allows same-mode re-apply
+  and provider use. DE/EN locale keys added for authorization
+  errors/check; backend-only, Vue selectors follow in a separate frontend
+  step.
 - **Diagnostics report: fix SUPPORT status-log withholding from JVM property FQDN false positives (DEFECT-05):**
   FQDN/host residual detection now shares one candidate rule between the free-text
   redactor and the independent residual scanner: JVM `-D` dotted system-property

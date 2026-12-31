@@ -175,6 +175,24 @@ class WireGuardServerBackupTest {
     }
 
     @Test
+    void revocationDuringRestoreReconcilesAgainAfterStateTrueAndBeforeFirewall() {
+        Mockito.when(peerService.getLastAppliedAuthorizationSignature()).thenReturn("allowed");
+        Mockito.when(peerService.currentAuthorizationSignature()).thenReturn("denied");
+
+        service.restoreBackupState(backup(WireGuardExperimentMode.FULL));
+
+        assertTrue(serverState.get());
+        assertTrue(ipv6State.get());
+        InOrder order = Mockito.inOrder(controlService, peerService, networkStateMachine);
+        order.verify(peerService).reconcilePeers(true, ULA);
+        order.verify(controlService).start(true);
+        order.verify(peerService).reconcilePeers(true, ULA);
+        order.verify(networkStateMachine).updateFirewall();
+        order.verify(peerService).refreshPeerDnsMapping();
+        Mockito.verify(peerService, Mockito.times(2)).reconcilePeers(true, ULA);
+    }
+
+    @Test
     void revokedPeersStayDeletedAndIdSequenceIsPreserved() {
         WireGuardServerBackup backup = backup(WireGuardExperimentMode.LITE);
         backup.setUlaPrefix(null);

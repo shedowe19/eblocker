@@ -32,6 +32,7 @@ class WireGuardAuthorizationManagementServiceTest {
     private WireGuardPeerService peerService;
     private WireGuardServerControlService controlService;
     private NetworkStateMachine networkStateMachine;
+    private WireGuardServerService serverService;
     private WireGuardAuthorizationManagementService service;
     private DeviceService.DeviceChangeListener listener;
 
@@ -45,8 +46,10 @@ class WireGuardAuthorizationManagementServiceTest {
         peerService = Mockito.mock(WireGuardPeerService.class);
         controlService = Mockito.mock(WireGuardServerControlService.class);
         networkStateMachine = Mockito.mock(NetworkStateMachine.class);
+        serverService = Mockito.mock(WireGuardServerService.class);
         service = new WireGuardAuthorizationManagementService(dataSource, deviceService, userService,
-                authorizationService, runtimePeerSelector, peerService, controlService, networkStateMachine);
+                authorizationService, runtimePeerSelector, peerService, controlService, networkStateMachine,
+                serverService);
         ArgumentCaptor<DeviceService.DeviceChangeListener> captor =
                 ArgumentCaptor.forClass(DeviceService.DeviceChangeListener.class);
         Mockito.verify(deviceService).addListener(captor.capture());
@@ -121,6 +124,8 @@ class WireGuardAuthorizationManagementServiceTest {
         Mockito.verify(controlService).stop();
         Mockito.verify(networkStateMachine).updateFirewall();
         Mockito.verify(peerService).refreshPeerDnsMapping();
+        Mockito.verify(serverService)
+                .failClosedAfterAuthorizationReconcileFailure("authorization_reconcile_failed");
     }
 
     @Test
@@ -207,7 +212,7 @@ class WireGuardAuthorizationManagementServiceTest {
         WireGuardAuthorizationService realAuth = new WireGuardAuthorizationService(dataSource, userService);
         WireGuardAuthorizationManagementService realService = new WireGuardAuthorizationManagementService(
                 dataSource, deviceService, userService, realAuth, runtimePeerSelector,
-                peerService, controlService, networkStateMachine);
+                peerService, controlService, networkStateMachine, serverService);
         Mockito.when(deviceService.getDevices(true)).thenReturn(List.of(device));
 
         WireGuardAuthorizationOverviewView overview = realService.getDeviceAuthorizations();

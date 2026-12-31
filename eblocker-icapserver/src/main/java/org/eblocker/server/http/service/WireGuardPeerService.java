@@ -39,6 +39,7 @@ public class WireGuardPeerService {
     private final String wireGuardCommand;
     private final DeviceService deviceService;
     private final WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector;
+    private String lastAppliedAuthorizationSignature;
 
     @Inject
     public WireGuardPeerService(DataSource dataSource,
@@ -136,6 +137,7 @@ public class WireGuardPeerService {
 
         try {
             peerSyncService.synchronize(desiredPeers, dualStack, ula);
+            lastAppliedAuthorizationSignature = buildAuthorizationSignature(desiredPeers);
             networkStateMachine.updateFirewall();
             refreshDnsMapping();
         } catch (RuntimeException syncException) {
@@ -166,6 +168,7 @@ public class WireGuardPeerService {
 
         // Revoke runtime access before deleting the source-of-truth entry.
         peerSyncService.synchronize(desiredPeers, dualStack, ula);
+        lastAppliedAuthorizationSignature = buildAuthorizationSignature(desiredPeers);
 
         try {
             dataSource.delete(WireGuardPeer.class, id);
@@ -190,7 +193,42 @@ public class WireGuardPeerService {
     }
 
     public synchronized void reconcilePeers(boolean dualStack, String ulaPrefix) {
-        peerSyncService.synchronize(currentPeers(), dualStack, ulaPrefix);
+        List<WireGuardPeer> peers = currentPeers();
+        peerSyncService.synchronize(peers, dualStack, ulaPrefix);
+        lastAppliedAuthorizationSignature = buildAuthorizationSignature(peers);
+    }
+
+    /**
+     * Signature of the runtime-relevant projection of the peers last sent to
+     * the root helper. A concurrent authorization/binding change while wg0 is
+     * starting is detected by comparing this with the current signature and
+     * re-reconciling before the server is considered enabled.
+     */
+    public synchronized String getLastAppliedAuthorizationSignature() {
+        return lastAppliedAuthorizationSignature;
+    }
+
+    public synchronized String currentAuthorizationSignature() {
+        return buildAuthorizationSignature(currentPeers());
+    }
+
+    private String buildAuthorizationSignature(List<WireGuardPeer> peers) {
+        List<WireGuardPeer> selected = runtimePeerSelector == null ? peers : runtimePeerSelector.select(peers);
+        List<WireGuardPeer> sorted = new ArrayList<>(selected);
+        sorted.sort((a, b) -> Integer.compare(a == null ? 0 : a.getId(), b == null ? 0 : b.getId()));
+        StringBuilder signature = new StringBuilder();
+        for (WireGuardPeer peer : sorted) {
+            if (peer == null) {
+                continue;
+            }
+            signature.append(peer.getId()).append('|')
+                    .append(peer.getPublicKey() == null ? "" : peer.getPublicKey().trim()).append('|')
+                    .append(peer.getAllowedIp() == null ? "" : peer.getAllowedIp().trim()).append('|')
+                    .append(peer.getAllowedIp6() == null ? "" : peer.getAllowedIp6().trim()).append('|')
+                    .append(peer.isAllowLanAccess()).append('|')
+                    .append(peer.getDeviceId() == null ? "" : peer.getDeviceId().trim()).append('\n');
+        }
+        return signature.toString();
     }
 
     /**
@@ -295,7 +333,9 @@ public class WireGuardPeerService {
     public synchronized void reconcileAuthorizedRuntime() {
         boolean dualStack = isDualStackRuntimeActive();
         String ula = dualStack ? dataSource.getWireGuardIpv6Prefix() : null;
-        peerSyncService.synchronize(currentPeers(), dualStack, ula);
+        List<WireGuardPeer> peers = currentPeers();
+        peerSyncService.synchronize(peers, dualStack, ula);
+        lastAppliedAuthorizationSignature = buildAuthorizationSignature(peers);
         networkStateMachine.updateFirewall();
         refreshDnsMapping();
     }

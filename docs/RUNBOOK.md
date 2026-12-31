@@ -974,11 +974,24 @@ before sharing; share only through trusted support channels. Secrets
   `filteredPeersDefaultAllow`. Device resolver mappings for LAN addresses
   remain intact for the outgoing provider.
 * **Boot guard:** on invalid Developer Mode activation at boot,
-  `developer_boot_guard` removes `/etc/wireguard/wg0.conf` and `wg1.conf`,
-  stops `wg-quick@wg0`/`wg-quick@wg1` and provider `wg1` (helper `down`/`ip
-  link del`), and cleans helper transfer files before SSH; keys/ULA/state
-  are wiped by the inactive backend teardown. Valid activation leaves the
+  `developer_boot_guard` stops/downs interfaces first (`wg-quick@wg0`/
+  `wg-quick@wg1`, provider helper `down` when `wg1` runtime artifacts exist,
+  then force-deletes leftover `wg0`/`wg1` links), then removes
+  `/etc/wireguard/wg0.conf`/`wg1.conf` and helper transfer files; unit/
+  provider/link failures are logged and return non-zero. Keys/ULA/state are
+  wiped by the inactive backend teardown. Valid activation leaves the
   runtime unchanged.
+* **Fail-closed auth reconciliation:** if an authorization/binding change
+  fails while `wg0` is active, `wg0` is stopped and the server transitions to
+  `AUS`/`enabled=false` with `lastError=authorization_reconcile_failed`
+  (mode file `AUS`, firewall/DNS cleared, provider coexistence unblocked).
+  Re-apply the desired mode to restart with the authorized peer set; check
+  `GET /status` and `authorization/devices` afterward.
+* **Mode switch/start races:** LITE<->FULL reconciles target-mode peers
+  before writing the interface config so `wg-quick@wg0` restarts with new
+  Address/MTU/ULA; start/restore re-checks the authorization peer signature
+  after `serverState=true` under the shared peer lock so a racing revocation
+  removes the denied peer from `wg0`, firewall and DNS before settling.
 * **Backup/export:** v7 `users.json` preserves `Device`/`UserModule`
   `wireGuardEnabled`; device CSV/TSV/XLSX export adds `WireGuard enabled`.
   Old archives load the fields as `false`: unbound peers stay active, bound

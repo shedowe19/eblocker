@@ -712,10 +712,17 @@ backend contract.
 * **Runtime reconciliation and fail-closed:** authorization/binding changes
   are persisted first, then `wg0` peers (`WireGuardPeerSyncService`),
   IPv4+IPv6 firewall and DNS mapping are reconciled atomically (helper uses
-  `wg syncconf` for peer-only changes, no interface flap; address/MTU/mode
-  changes still restart). If reconciliation fails while the server runtime
-  is enabled, `wg0` is stopped fail-closed and the firewall/DNS mapping
-  refreshed instead of rolling a revocation back to an allowed state. Peer
+  `wg syncconf` for peer-only changes when the `[Interface]` section is
+  unchanged, no interface flap; address/MTU/mode changes always restart
+  `wg-quick@wg0`). Server start/restore holds the shared peer monitor across
+  peer reconcile, `wg0` start, `serverState=true` and an authorization
+  signature re-check, so a revocation racing enable/restore is re-reconciled
+  before firewall/DNS settle and the denied peer cannot stay in `wg0`. If
+  reconciliation fails while enabled, `wg0` is stopped fail-closed, the
+  firewall/DNS mapping refreshed, and the server transitions consistently to
+  `AUS`/`enabled=false` with `lastError=authorization_reconcile_failed`
+  (mode file updated, provider coexistence unblocked, status truthful);
+  applying the same mode again restarts with the authorized peer set. Peer
   deletion persists after runtime revocation; device/user delete/reset
   listeners also trigger reconciliation.
 * **Authorization API:**
@@ -742,10 +749,13 @@ backend contract.
   Device CSV/TSV/XLSX export adds a `WireGuard enabled` column. v7 backup
   validation rejects a device bound to more than one server peer.
 * **Boot guard:** on invalid/missing Developer Mode activation,
-  `developer_boot_guard` now stops/removes both `wg0` (`wg-quick@wg0`) and
-  `wg1` (provider helper `down`/`ip link del`) runtime configs and helper
-  transfer files before SSH, then the backend inactive boot teardown wipes
-  keys/ULA/peers/state. Valid activation leaves runtime untouched.
+  `developer_boot_guard` stops/downs live interfaces first (`wg-quick@wg0`/
+  `wg-quick@wg1` units, provider helper `down` when `wg1` artifacts exist,
+  then force-deletes any remaining `wg0`/`wg1` links) and only then removes
+  runtime configs and helper transfer files; provider/unit/link failures are
+  logged and make the guard return non-zero instead of claiming success.
+  Backend inactive boot teardown then wipes keys/ULA/peers/state. Valid
+  activation leaves runtime untouched.
 * **IPv6 DNS mapping polish:** `EblockerDnsServer` maps peer IPv4 and (only
   while Full IPv6 runtime state is active and the peer `/128` matches the
   persisted server ULA `/64`) IPv6 addresses to bound-device resolver/filter
@@ -754,6 +764,11 @@ backend contract.
   explicit filter set fall back to the default filtered set. Mappings are
   rebuilt on every refresh and cleared on authorization revoke, delete,
   Lite/Full downgrade, server AUS/disable, teardown and restore.
+* **Mode switch ordering:** LITE<->FULL switches reconcile/apply peers
+  (target mode) before `controlService.init` writes the new interface config,
+  so `apply-peers` detects Address/MTU/ULA changes against the old config and
+  restarts `wg-quick@wg0`; `wg syncconf` is only selected for peer-only
+  changes with an unchanged `[Interface]` section.
 * **Peer name limit:** the existing 64-character/control-character
   validation in `WireGuardPeerService` remains the enforced limit.
 

@@ -24,10 +24,14 @@ import java.util.stream.Collectors;
  *
  * Persistent authorization is the source of truth. If runtime reconciliation
  * fails while WireGuard is globally enabled, the runtime server is stopped
- * fail-closed instead of rolling a revocation back to an allowed state.
+ * fail-closed and WireGuardServerService transitions to a consistent AUS/
+ * disabled state with lastError=authorization_reconcile_failed instead of
+ * rolling a revocation back to an allowed state.
  */
 @Singleton
 public class WireGuardAuthorizationManagementService {
+
+    public static final String AUTHORIZATION_RECONCILE_FAILED = "authorization_reconcile_failed";
 
     private final DataSource dataSource;
     private final DeviceService deviceService;
@@ -38,6 +42,7 @@ public class WireGuardAuthorizationManagementService {
     private final WireGuardPeerService peerService;
     private final WireGuardServerControlService controlService;
     private final NetworkStateMachine networkStateMachine;
+    private final WireGuardServerService serverService;
 
     /**
      * Last observed facts that can change effective WireGuard device policy.
@@ -55,7 +60,8 @@ public class WireGuardAuthorizationManagementService {
                                                    WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector,
                                                    WireGuardPeerService peerService,
                                                    WireGuardServerControlService controlService,
-                                                   NetworkStateMachine networkStateMachine) {
+                                                   NetworkStateMachine networkStateMachine,
+                                                   WireGuardServerService serverService) {
         this.dataSource = dataSource;
         this.deviceService = deviceService;
         this.userService = userService;
@@ -64,6 +70,7 @@ public class WireGuardAuthorizationManagementService {
         this.peerService = peerService;
         this.controlService = controlService;
         this.networkStateMachine = networkStateMachine;
+        this.serverService = serverService;
 
         this.deviceService.addListener(new DeviceService.DeviceChangeListener() {
             @Override
@@ -94,6 +101,18 @@ public class WireGuardAuthorizationManagementService {
                 }
             }
         });
+    }
+
+    public WireGuardAuthorizationManagementService(DataSource dataSource,
+                                                   DeviceService deviceService,
+                                                   UserService userService,
+                                                   WireGuardAuthorizationService authorizationService,
+                                                   WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector,
+                                                   WireGuardPeerService peerService,
+                                                   WireGuardServerControlService controlService,
+                                                   NetworkStateMachine networkStateMachine) {
+        this(dataSource, deviceService, userService, authorizationService, runtimePeerSelector,
+                peerService, controlService, networkStateMachine, null);
     }
 
     public WireGuardAuthorizationOverviewView getDeviceAuthorizations() {
@@ -127,29 +146,32 @@ public class WireGuardAuthorizationManagementService {
         return WireGuardAuthorizationView.from(device, assignedUser, globalEnabled, decision);
     }
 
-    public synchronized boolean setDeviceAuthorization(String deviceId, boolean enabled) {
+    public boolean setDeviceAuthorization(String deviceId, boolean enabled) {
+        ReconcileFailure failure = null;
         synchronized (peerService) {
             Device device = deviceService.getDeviceById(deviceId);
             if (device == null) {
                 return false;
             }
-            if (device.isWireGuardEnabled() == enabled) {
-                reconcileRuntimeIfEnabled();
-                return true;
+            if (device.isWireGuardEnabled() != enabled) {
+                boolean previousSuppress = Boolean.TRUE.equals(suppressListenerReconcile.get());
+                suppressListenerReconcile.set(true);
+                try {
+                    deviceService.updateWireGuardAuthorization(device, enabled);
+                } finally {
+                    suppressListenerReconcile.set(previousSuppress);
+                }
             }
-            boolean previousSuppress = Boolean.TRUE.equals(suppressListenerReconcile.get());
-            suppressListenerReconcile.set(true);
-            try {
-                deviceService.updateWireGuardAuthorization(device, enabled);
-            } finally {
-                suppressListenerReconcile.set(previousSuppress);
-            }
-            reconcileRuntimeIfEnabled();
-            return true;
+            failure = reconcileRuntimeIfEnabledLocked();
         }
+        if (failure != null) {
+            throw failClosed(failure.cause);
+        }
+        return true;
     }
 
-    public synchronized boolean setUserAuthorization(int userId, boolean enabled) {
+    public boolean setUserAuthorization(int userId, boolean enabled) {
+        ReconcileFailure failure = null;
         synchronized (peerService) {
             UserModule user = userService.getUserById(userId);
             if (user == null) {
@@ -159,14 +181,15 @@ public class WireGuardAuthorizationManagementService {
                 throw new IllegalArgumentException(
                         "WireGuard user authorization does not apply to built-in system users.");
             }
-            if (user.isWireGuardEnabled() == enabled) {
-                reconcileRuntimeIfEnabled();
-                return enabled;
+            if (user.isWireGuardEnabled() != enabled) {
+                userService.setWireGuardEnabled(userId, enabled);
             }
-            userService.setWireGuardEnabled(userId, enabled);
-            reconcileRuntimeIfEnabled();
-            return enabled;
+            failure = reconcileRuntimeIfEnabledLocked();
         }
+        if (failure != null) {
+            throw failClosed(failure.cause);
+        }
+        return enabled;
     }
 
     private boolean devicePolicyChanged(Device device) {
@@ -188,29 +211,41 @@ public class WireGuardAuthorizationManagementService {
     }
 
     private void reconcileRuntimeIfEnabled() {
+        ReconcileFailure failure;
         synchronized (peerService) {
-            if (!dataSource.getWireGuardServerState()) {
-                try {
-                    peerService.refreshPeerDnsMapping();
-                } catch (RuntimeException dnsException) {
-                    throw new IllegalStateException(
-                            "WireGuard authorization was persisted, but the DNS peer mapping could not be refreshed.",
-                            dnsException);
-                }
-                return;
-            }
-            try {
-                peerService.reconcileAuthorizedRuntime();
-            } catch (RuntimeException reconcileException) {
-                failClosedAfterReconcileFailure(reconcileException);
-                throw new IllegalStateException(
-                        "WireGuard authorization was persisted, but runtime reconciliation failed. WireGuard runtime was stopped fail-closed.",
-                        reconcileException);
-            }
+            failure = reconcileRuntimeIfEnabledLocked();
+        }
+        if (failure != null) {
+            throw failClosed(failure.cause);
         }
     }
 
-    private void failClosedAfterReconcileFailure(RuntimeException originalException) {
+    /**
+     * Must be called while holding the peerService monitor (the same monitor
+     * WireGuardServerService holds across peer reconcile, wg0 start and
+     * serverState=true, preventing a revocation from racing server start).
+     */
+    private ReconcileFailure reconcileRuntimeIfEnabledLocked() {
+        if (!dataSource.getWireGuardServerState()) {
+            try {
+                peerService.refreshPeerDnsMapping();
+            } catch (RuntimeException dnsException) {
+                throw new IllegalStateException(
+                        "WireGuard authorization was persisted, but the DNS peer mapping could not be refreshed.",
+                        dnsException);
+            }
+            return null;
+        }
+        try {
+            peerService.reconcileAuthorizedRuntime();
+            return null;
+        } catch (RuntimeException reconcileException) {
+            stopRuntimeFailClosedLocked(reconcileException);
+            return new ReconcileFailure(reconcileException);
+        }
+    }
+
+    private void stopRuntimeFailClosedLocked(RuntimeException originalException) {
         if (controlService != null) {
             try {
                 controlService.stop();
@@ -233,6 +268,30 @@ public class WireGuardAuthorizationManagementService {
             if (dnsException != originalException) {
                 originalException.addSuppressed(dnsException);
             }
+        }
+    }
+
+    /**
+     * Called outside the peerService monitor: failClosedServerState acquires
+     * the server monitor then the peerService monitor (server -> peer lock
+     * order), so it must not run while this thread still holds peerService.
+     */
+    private IllegalStateException failClosed(RuntimeException cause) {
+        if (serverService != null) {
+            serverService.failClosedAfterAuthorizationReconcileFailure(AUTHORIZATION_RECONCILE_FAILED);
+        } else {
+            stopRuntimeFailClosedLocked(cause);
+        }
+        return new IllegalStateException(
+                "WireGuard authorization was persisted, but runtime reconciliation failed. WireGuard runtime was stopped fail-closed.",
+                cause);
+    }
+
+    private static final class ReconcileFailure {
+        private final RuntimeException cause;
+
+        private ReconcileFailure(RuntimeException cause) {
+            this.cause = cause;
         }
     }
 
