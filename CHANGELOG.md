@@ -15,14 +15,19 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   v7 backup no longer fails with HTTP 500 `adminconsole.config_backup.error.import_failure`
   when a system/built-in user (e.g. `Parent/Eltern`) is assigned to a custom
   profile, or when a non-system user is still assigned to an online device.
-  Restore now detaches non-system users from remaining devices before deleting
-  users, resets system users referencing custom profiles to a built-in profile
-  before deleting those profiles, restores system users with their backed-up
-  profile mapping (including built-in default profile updates), and removes
-  obsolete system users after devices reference the restored users. Backup
-  contents are validated before any mutation and devices are only updated or
-  deleted after users and profiles have been restored, so the previous
-  half-deleted state (devices already deleted before the failure) is avoided.
+  Restore now detaches non-system users from remaining devices (temporarily
+  updating device user references) before deleting users, resets system users
+  referencing custom profiles to a built-in profile before deleting those
+  profiles, restores system users with their backed-up profile mapping
+  (including built-in default profile updates), and removes obsolete system
+  users after devices reference the restored users. Backup contents are
+  validated before any mutation; no device is deleted before users and
+  profiles have been restored, and complete device creation/update/deletion
+  only runs after user/profile restore succeeded, so the previous device loss
+  (devices already deleted before the failure) is avoided. The Redis-backed
+  data store has no cross-entity transaction: unexpected storage failures
+  during user/profile replacement can still leave user/profile state partially
+  restored and device user references detached, but no device is deleted.
   Adds regression tests for the online-device/user case, the system-user custom
   profile roundtrip with built-in profile updates, and invalid-backup safety.
 - **WireGuard Developer API controller injection fix:** `WireGuardServerController`
