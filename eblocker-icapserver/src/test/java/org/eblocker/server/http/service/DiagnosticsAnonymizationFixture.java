@@ -354,6 +354,8 @@ final class DiagnosticsAnonymizationFixture {
                 + "#################################\n"
                 + "OpenVPN server directory (/etc/openvpn):\n"
                 + "/etc/openvpn/:\n"
+                + "/etc/openvpn/client/:\n"
+                + "/etc/openvpn/server/:\n"
                 + "total 8\n"
                 + "-rw------- 1 root root 1234 Dec 31 12:00 " + FILE1 + "\n"
                 + "-rw------- 1 root root  512 Dec 31 12:00 " + FILE2 + "\n"
@@ -516,7 +518,8 @@ final class DiagnosticsAnonymizationFixture {
         return "Dec 31 12:00:00 warn " + DEVICE1 + " " + IP1 + " " + HOST_TARGET + "\n"
                 + "Dec 31 12:00:01 warn second line SSID='" + SSID + "'\n"
                 + "2026-12-31T12:00:02 warn Basic authentication. Bearer token.\n"
-                + "2026-12-31T12:00:03 warn Basic misconfiguration. Bearer authorization-header.\n";
+                + "2026-12-31T12:00:03 warn Basic misconfiguration. Bearer authorization-header.\n"
+                + "2026-12-31T12:00:04 warn nameservers monitor factor torrent dhcp tor client server\n";
     }
 
     private static String dnsServiceErrors() {

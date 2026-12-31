@@ -76,7 +76,27 @@ final class RedactionContext {
     // discovered values, including short or common names such as "guest" or
     // "admin", are replaced and verified.
     private static final Set<String> RESOLVER_GENERIC = new HashSet<>(Arrays.asList(
-            "default", "local", "auto", "none", "unknown", "other", "system", "public"));
+            "default", "local", "auto", "none", "unknown", "other", "system", "public",
+            "custom", "secure", "dot", "doh", "plain", "tcp", "udp", "round_robin", "random",
+            "doh3", "dns-over-tls", "dns-over-https", "cloudflare", "quad9"));
+
+    // Generic service/directory/resolver/transport/protocol labels that are not
+    // identifying on their own (e.g. /etc/openvpn/client, resolver "dhcp"/"tor"/
+    // "custom"/"secure"/"dot"/"doh", secure DNS transport/protocol/mode values
+    // "plain"/"DOH"/"DOT"/"UDP"/"TCP"/"random"/"round_robin" and built-in provider
+    // labels "cloudflare"/"quad9"). They are skipped for discovery and known-text
+    // replacement/verification so they cannot trigger substring/raw-copied
+    // collisions ("nameservers", "monitor", "torrent", devices vendor/nameSource,
+    // transport/protocol/mode/custom-list category fields). Real identities
+    // discovered under DEVICE/USER/HOST/SSID/LIST (or a later upgrade) are not
+    // affected by this FILE/RESOLVER-only exclusion.
+    private static final Set<String> GENERIC_LABELS = new HashSet<>(Arrays.asList(
+            "client", "clients", "server", "servers", "dhcp", "tor", "default", "local", "auto",
+            "none", "unknown", "other", "system", "public", "private", "keys", "certs", "cert",
+            "config", "configs", "openvpn", "easy-rsa", "ta", "ccd", "crl", "issued", "newcerts",
+            "pkcs12", "proxy", "dns", "http", "https", "custom", "secure", "dot", "doh", "plain",
+            "tcp", "udp", "round_robin", "random", "doh3", "dns-over-tls", "dns-over-https",
+            "cloudflare", "quad9"));
 
     // Pseudo user names emitted by `last` for reboot/shutdown records, not
     // actual login accounts.
@@ -175,8 +195,19 @@ final class RedactionContext {
         return value == null || PSEUDO_LOGINS.contains(value.trim().toLowerCase(Locale.ROOT));
     }
 
+    static boolean isGenericLabel(String value) {
+        if (value == null) {
+            return false;
+        }
+        String canonical = Normalizer.normalize(value.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        return !canonical.isEmpty() && GENERIC_LABELS.contains(canonical);
+    }
+
     private static boolean shouldSkipKnownText(Category category, String raw, String canonical) {
         if (category == Category.USER && isAllowedUsername(raw)) {
+            return true;
+        }
+        if ((category == Category.FILE || category == Category.RESOLVER) && isGenericLabel(raw)) {
             return true;
         }
         return category == Category.RESOLVER && (RESOLVER_GENERIC.contains(canonical)
@@ -454,14 +485,20 @@ final class RedactionContext {
     }
 
     private void registerKnown(Category category, String raw, String canonical, String token) {
-        if (knownByCanonical.containsKey(canonical)) {
-            return;
+        boolean skip = shouldSkipKnownText(category, raw, canonical);
+        KnownValue existing = knownByCanonical.get(canonical);
+        if (existing != null) {
+            // Never downgrade a real identity to a skipped generic label; but if a
+            // generic FILE/RESOLVER label was seen first, a real identity discovered
+            // later (e.g. a device actually named "client") must still be replaced
+            // and verified.
+            if (existing.isReplaceInText() || existing.isVerify() || skip) {
+                return;
+            }
         }
         knownRawLowerValues.add(canonical);
-        boolean skip = shouldSkipKnownText(category, raw, canonical);
-        boolean replace = !skip;
-        boolean verify = !skip;
-        knownByCanonical.put(canonical, new KnownValue(category, raw, canonical, token, replace, verify));
+        boolean active = !skip;
+        knownByCanonical.put(canonical, new KnownValue(category, raw, canonical, token, active, active));
         sortedReplacements = null;
     }
 
