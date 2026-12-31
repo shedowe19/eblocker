@@ -662,6 +662,7 @@ withheld in `SUPPORT` (`withheld`).
   `gw`/`ip`/`ip6`/`network`) in a stable order with DE/EN labels and falls
   back to the raw key for unknown classes. It localizes all backend warning
   sentences (DETAIL raw-data warning, SUPPORT token/curated-log warning,
+  SUPPORT unresolved-hostname and unresolved-short-label warnings,
   pending-redaction count, verification-failed count, unclassified-in-DETAIL
   count, SecretGuard span count, withheld summary) with singular/plural
   forms; unknown warnings render verbatim as escaped plain text. Withheld

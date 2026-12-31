@@ -40,6 +40,17 @@ const DETAIL_RAW_WARNING = 'DETAIL profile contains raw local diagnostic data. K
     + 'upload it. Secrets are removed by SecretGuard in every profile.';
 const SUPPORT_INFO_WARNING = 'SUPPORT replaces identifiers with consistent tokens and includes curated log excerpts '
     + 'of at most 500 lines per file. Free-text redaction is heuristic; review manifest.json before sharing.';
+const SUPPORT_HOSTNAME_MISSING_WARNING = 'SUPPORT could not determine the local OS hostname (/etc/hostname or '
+    + '/proc/sys/kernel/hostname); bare hostname redaction may be incomplete.';
+const SUPPORT_SHORT_HOSTNAME_MISSING_WARNING = 'SUPPORT could not determine the short hostname label; '
+    + 'bare short-hostname redaction may be incomplete.';
+
+const STATIC_SERVER_WARNING_KEYS = new Map<string, string>([
+    [DETAIL_RAW_WARNING, 'ADMINCONSOLE.REPORT.SERVER_WARNING.DETAIL_RAW'],
+    [SUPPORT_INFO_WARNING, 'ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_INFO'],
+    [SUPPORT_HOSTNAME_MISSING_WARNING, 'ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_HOSTNAME_MISSING'],
+    [SUPPORT_SHORT_HOSTNAME_MISSING_WARNING, 'ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_SHORT_HOSTNAME_MISSING']
+]);
 
 const PENDING_REDACTION_PATTERN = /^This build withholds (\d+) section(?:\(s\)|s)? whose automatic redaction or summarization is pending \(fail-closed\)\. See manifest withheld entries\.$/;
 const VERIFICATION_FAILED_PATTERN = /^Post-redaction verification failed for (\d+) section(?:\(s\)|s)?; they were withheld fail-closed\.$/;
@@ -147,11 +158,9 @@ export function localizeServerWarning(warning: unknown, i18n: I18n): string {
         return warning === undefined || warning === null ? '' : String(warning);
     }
     const normalized = warning.trim().replace(/\s+/g, ' ');
-    if (normalized === DETAIL_RAW_WARNING) {
-        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.DETAIL_RAW');
-    }
-    if (normalized === SUPPORT_INFO_WARNING) {
-        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.SUPPORT_INFO');
+    const staticKey = STATIC_SERVER_WARNING_KEYS.get(normalized);
+    if (staticKey) {
+        return i18n.t(staticKey);
     }
     let match = PENDING_REDACTION_PATTERN.exec(normalized);
     if (match) {
