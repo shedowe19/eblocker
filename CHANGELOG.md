@@ -33,6 +33,16 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   identities followed/preceded by punctuation/underscore/hyphen, short
   generic identities and an unredacted OS hostname) are still caught
   fail-closed.
+- **Diagnostics P3 UI follow-up (PR #139 review nits / PR #142 warnings):**
+  localizes the two new SUPPORT hostname warnings (unresolved local OS
+  hostname and unresolved short hostname label) in EN/DE with escaped
+  verbatim fallback for unknown warnings; makes
+  `ADMINCONSOLE.REPORT.PREVIEW.TABLE_SCROLL_ARIA` count-aware
+  singular/plural in EN/DE; clarifies that manifest schema v2 curation
+  fields are accepted by UI types but not displayed.
+  `settings-diagnostics-privacy` tests cover EN/DE hostname warnings,
+  unknown fallback and 1-vs-many table labels; RUNBOOK §7 updated.
+  UI/locales/tests/docs only; no backend changes.
 - **WireGuard Phase 3b Provider Vue UI (Developer → WireGuard → Provider):**
   adds the outgoing provider sub-tab alongside the unchanged server
   experiment controls (`Server (incoming)` / `Provider (outgoing)`,
@@ -68,7 +78,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   offline/error states with retry; EN/DE locale parity for all new
   `ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.*`/`SUBTAB.*` keys and server
   `CONFLICT.WIREGUARD_PROVIDER_ACTIVE`; Vitest service/component/i18n tests
-  (+31 provider tests, full UI 74 files/958 tests), `vue-tsc` clean,
+  (adds 37 provider UI tests; full UI suite 74 files/964 tests), `vue-tsc` clean,
   settings SPA build clean, mocked-API Playwright check (EN 1280, DE 390)
   with screenshots; docs `DEVELOPER_MODE.md`/`RUNBOOK.md` updated. No
   backend changes; no live VM106 provider run (UI verified against the
@@ -321,8 +331,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `device`, `user`, `ssid`, `serial`, `devid`, `client`, `gateway`, `dns`,
   `resolver`, `list`, `file`, `fields_dropped`) plus `gw`/`ip`/`ip6`/`network`
   aliases in a stable order with DE/EN labels and a raw-key fallback for
-  unknown classes. Manifest schema v2 types and rendering accept optional
-  section curation fields and `withheld.sectionId`; `verification_failed` and
+  unknown classes. Manifest schema v2 UI types accept optional section
+  curation fields (`originalLines`, `includedLines`, `lineLimit`, `curation`;
+  not displayed) and `withheld.sectionId`; `verification_failed` and
   unknown withheld reasons are shown textually without ever rendering withheld
   content. Accessibility/mobile polish adds a focusable labelled table scroll
   region, visible focus outlines for preview/done/error headings and ≥44px
