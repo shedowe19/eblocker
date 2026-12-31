@@ -104,6 +104,7 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
     public void TestGetCurrentConfiguration() throws IOException {
         TestGetCurrentConfigurationSetup();
         Mockito.when(dataSource.areRouterAdvertisementsEnabled()).thenReturn(true);
+        Mockito.when(dataSource.arePrivacyExtensionsEnabled()).thenReturn(true);
         apply();
 
         NetworkConfiguration config = networkService.getCurrentNetworkConfiguration();
@@ -112,6 +113,7 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
         assertEquals("255.255.255.0", config.getNetworkMask());
         assertTrue(config.isDnsServer());
         assertEquals(Boolean.TRUE, config.getRouterAdvertisementsEnabled());
+        assertEquals(Boolean.TRUE, config.getPrivacyExtensionsEnabled());
     }
 
     @Test
@@ -126,6 +128,19 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
     }
 
     @Test
+    public void restoresChangedPrivacyExtensionsAndAppliesIp6State() throws IOException, InterruptedException {
+        featureToggleRouter = Mockito.mock(FeatureToggleRouter.class);
+        Mockito.when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        Mockito.when(featureToggleRouter.arePrivacyExtensionsEnabled()).thenReturn(true);
+        apply();
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setPrivacyExtensionsEnabled(true);
+        networkService.applyNetworkConfiguration(config);
+        Mockito.verify(dataSource).setPrivacyExtensionsEnabled(true);
+        Mockito.verify(scriptRunner).runScript("enable_ip6", "true", "true");
+    }
+
+    @Test
     public void TestApplyLegacyNetworkConfigurationWithoutRouterAdvertisementsDoesNotOverwriteSetting() throws IOException, InterruptedException {
         Mockito.when(scriptRunner.runScript("applyNetworkConfigurationCommand")).thenReturn(0);
         NetworkConfiguration config = new NetworkConfiguration();
@@ -133,6 +148,7 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
         networkService.applyNetworkConfiguration(config);
 
         Mockito.verify(dataSource, Mockito.never()).setRouterAdvertisementsEnabled(Mockito.anyBoolean());
+        Mockito.verify(dataSource, Mockito.never()).setPrivacyExtensionsEnabled(Mockito.anyBoolean());
     }
 
     @Test

@@ -141,6 +141,7 @@ public abstract class NetworkServicesBase implements NetworkServices {
         config.setIpFixedByDefault(dataSource.isIpFixedByDefault());
         config.setExpertMode(dataSource.isExpertMode());
         config.setRouterAdvertisementsEnabled(dataSource.areRouterAdvertisementsEnabled());
+        config.setPrivacyExtensionsEnabled(dataSource.arePrivacyExtensionsEnabled());
         config.setAdvisedNameServer(getAdvisedNameServer(nameserverAddresses));
         if (dataSource.getDhcpLeaseTime() != null) {
             config.setDhcpLeaseTime(dataSource.getDhcpLeaseTime());
@@ -166,6 +167,9 @@ public abstract class NetworkServicesBase implements NetworkServices {
         dataSource.setGateway(configuration.getGateway());
         if (configuration.getRouterAdvertisementsEnabled() != null) {
             dataSource.setRouterAdvertisementsEnabled(configuration.getRouterAdvertisementsEnabled());
+        }
+        if (configuration.getPrivacyExtensionsEnabled() != null) {
+            applyPrivacyExtensions(configuration.getPrivacyExtensionsEnabled());
         }
     }
 
@@ -282,9 +286,12 @@ public abstract class NetworkServicesBase implements NetworkServices {
     @Override
     public void updateNetworkIp6Configuration(NetworkIp6Configuration networkIp6Configuration) {
         dataSource.setRouterAdvertisementsEnabled(networkIp6Configuration.isRouterAdvertisementsEnabled());
-        // Privacy extensions updated?
-        if (dataSource.arePrivacyExtensionsEnabled() != networkIp6Configuration.isPrivacyExtensionsEnabled()) {
-            dataSource.setPrivacyExtensionsEnabled(networkIp6Configuration.isPrivacyExtensionsEnabled());
+        applyPrivacyExtensions(networkIp6Configuration.isPrivacyExtensionsEnabled());
+    }
+
+    private void applyPrivacyExtensions(boolean enabled) {
+        if (dataSource.arePrivacyExtensionsEnabled() != enabled) {
+            dataSource.setPrivacyExtensionsEnabled(enabled);
             updateIp6State();
         }
     }
