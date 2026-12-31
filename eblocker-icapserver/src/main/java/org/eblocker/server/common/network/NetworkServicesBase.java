@@ -164,7 +164,12 @@ public abstract class NetworkServicesBase implements NetworkServices {
         if (!configuration.isExpertMode()) {
             dataSource.setDhcpLeaseTime(null);
         }
-        dataSource.setGateway(configuration.getGateway());
+        // An automatic network may have no gateway yet. Redis SET rejects null.
+        // Leave the target gateway untouched until a value is available.
+        String gateway = configuration.getGateway();
+        if (gateway != null && !gateway.isBlank()) {
+            dataSource.setGateway(gateway);
+        }
         if (configuration.getRouterAdvertisementsEnabled() != null) {
             dataSource.setRouterAdvertisementsEnabled(configuration.getRouterAdvertisementsEnabled());
         }

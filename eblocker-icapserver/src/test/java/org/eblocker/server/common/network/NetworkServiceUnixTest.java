@@ -128,6 +128,19 @@ public class NetworkServiceUnixTest { // FIXME: there is also a NetworkServicesU
     }
 
     @Test
+    public void restoreWithoutGatewayStillAppliesIp6AndPreservesExistingRoute() {
+        NetworkConfiguration config = new NetworkConfiguration();
+        config.setAutomatic(true);
+        config.setRouterAdvertisementsEnabled(false);
+        networkService.applyNetworkConfiguration(config);
+        Mockito.verify(dataSource, Mockito.never()).setGateway(Mockito.any());
+        Mockito.verify(dataSource).setRouterAdvertisementsEnabled(false);
+        config.setGateway("192.0.2.1");
+        networkService.applyNetworkConfiguration(config);
+        Mockito.verify(dataSource).setGateway("192.0.2.1");
+    }
+
+    @Test
     public void restoresChangedPrivacyExtensionsAndAppliesIp6State() throws IOException, InterruptedException {
         featureToggleRouter = Mockito.mock(FeatureToggleRouter.class);
         Mockito.when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
