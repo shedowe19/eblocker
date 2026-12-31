@@ -78,7 +78,8 @@ public final class DeviceExportService {
             "Mobile enabled",
             "IP anonymization",
             "Paused",
-            "Domain recording"
+            "Domain recording",
+            "WireGuard enabled"
     };
 
     private DeviceExportService() {
@@ -146,7 +147,8 @@ public final class DeviceExportService {
                             ? (device.isRoutedThroughTor() ? "tor" : "vpn")
                             : "off",
                     Boolean.toString(device.isPaused()),
-                    Boolean.toString(device.isDomainRecordingEnabled())
+                    Boolean.toString(device.isDomainRecordingEnabled()),
+                    Boolean.toString(device.isWireGuardEnabled())
             });
         }
         return rows;

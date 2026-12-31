@@ -674,10 +674,88 @@ is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`).
   the server controls unchanged. DE/EN parity, labels, focus and 44 px touch
   targets are covered by Vitest and a mocked-API Playwright check (EN 1280
   px, DE 390 px).
-* **Exclusions:** Device/User authorization (Phase 4), VM106 live
-  IPv6/NAT66/CoreDNS/MTU/kill-switch/switch/backup-restore matrix (QA scope).
-  The outgoing provider backup contract and #94 format hardening are
-  documented below.
+* **Exclusions:** Vue UI selectors for Device/User authorization follow in a
+  separate frontend step (the backend API contract is documented below);
+  VM106 live IPv6/NAT66/CoreDNS/MTU/kill-switch/switch/backup-restore matrix
+  is QA scope. The outgoing provider backup contract, #94 format hardening
+  and Phase 4 backend hardening are documented below.
+
+### WireGuard device/user authorization (Phase 4 backend)
+
+Phase 4 adds authorization for server peers bound to eBlocker devices. All
+new routes stay under `/api/adminconsole/developer/wireguard/*` and require
+active Developer Mode (403 `adminconsole.developer.error.inactive`). The Vue
+selectors are intentionally deferred to a separate frontend step; this is the
+backend contract.
+
+* **Model and semantics (`wireGuardEnabled`):** `Device.wireGuardEnabled`
+  (persisted in Redis as `wireGuardEnabled`, default `false` for old data)
+  and `UserModule.wireGuardEnabled` (serialized in Redis/backups, default
+  `false`) are independent authorization grants. Effective policy is
+  global WireGuard runtime -> (`device.wireGuardEnabled` OR real assigned
+  user's `wireGuardEnabled`). The transient `operatingUser` is ignored.
+  Built-in system users carry no real-user grant: only the device-specific
+  grant applies; a missing/foreign system user fails closed. Generic
+  `Device.enabled`/`paused` state is orthogonal to WireGuard authorization.
+  Generic device/user update APIs preserve the persisted grant; only the
+  dedicated authorization endpoints (or the internal service seam) change it.
+* **Peer binding:** `POST /peers` accepts an optional `deviceId`;
+  `PUT /peers/{id}/device` with `{"deviceId":"device:..."}` binds a peer
+  to exactly one tracked device (409 if another peer already uses it, 400
+  for unknown device) and `{"deviceId":null}` unbinds it. Unbound
+  legacy/admin peers remain eligible (backward compatibility with existing
+  peers and archives). Bound peers whose device/user is not authorized, or
+  whose bound device is missing, are denied and absent from `wg0` runtime
+  AllowedIPs, IPv4+IPv6 firewall/rules and per-device DNS mapping. Existing
+  old archives without the new fields load `false`: unbound peers stay
+  eligible, bound peers fail closed until granted.
+* **Runtime reconciliation and fail-closed:** authorization/binding changes
+  are persisted first, then `wg0` peers (`WireGuardPeerSyncService`),
+  IPv4+IPv6 firewall and DNS mapping are reconciled atomically (helper uses
+  `wg syncconf` for peer-only changes, no interface flap; address/MTU/mode
+  changes still restart). If reconciliation fails while the server runtime
+  is enabled, `wg0` is stopped fail-closed and the firewall/DNS mapping
+  refreshed instead of rolling a revocation back to an allowed state. Peer
+  deletion persists after runtime revocation; device/user delete/reset
+  listeners also trigger reconciliation.
+* **Authorization API:**
+  - `GET /authorization/devices` -> `{globalEnabled, devices:[{deviceId,
+    globalEnabled, deviceEnabled, deviceWireGuardEnabled, assignedUserId,
+    userPermissionRequired, userEnabled, allowed, reason}]}`
+  - `GET /authorization/devices/{deviceId}` (404 if unknown)
+  - `PUT /authorization/devices/{deviceId}` body `true|false` -> view
+  - `PUT /authorization/users/{userId}` body `true|false` -> boolean
+    (400 `wireguardUserNotFound` / `wireguardUserSystemNotAllowed`)
+  `reason` is one of `ALLOWED`, `ALLOWED_NO_ASSIGNED_USER`,
+  `GLOBAL_DISABLED`, `DEVICE_DISABLED`, `DEVICE_NOT_FOUND`, `USER_NOT_FOUND`,
+  `USER_INCONSISTENT`, `USER_DISABLED`. Peer views add `authorized`,
+  `authorizationReason` (`UNBOUND`, `ALLOWED*`, `DEVICE_DISABLED`,
+  `DEVICE_NOT_FOUND`, `USER_*`), `assignedUserId` alongside `deviceId`;
+  `GET /status` adds `authorizedPeerCount` and `deniedPeerCount` while
+  runtime `peerTelemetry` remains derived from `wg show`. Preflight adds
+  check `authorization` (`PASS` or confirmable `WARN` when denied bound
+  peers exist, value `allowed=..,unbound=..,denied=..`); enabling a server
+  with denied bound peers therefore requires warning confirmation.
+* **Backup/export:** `WireGuardPeer.deviceId` remains in the v7 WireGuard
+  block; `Device.wireGuardEnabled` and `UserModule.wireGuardEnabled` ride in
+  `eblocker-config/users.json`, preserving them through v7 export/import.
+  Device CSV/TSV/XLSX export adds a `WireGuard enabled` column. v7 backup
+  validation rejects a device bound to more than one server peer.
+* **Boot guard:** on invalid/missing Developer Mode activation,
+  `developer_boot_guard` now stops/removes both `wg0` (`wg-quick@wg0`) and
+  `wg1` (provider helper `down`/`ip link del`) runtime configs and helper
+  transfer files before SSH, then the backend inactive boot teardown wipes
+  keys/ULA/peers/state. Valid activation leaves runtime untouched.
+* **IPv6 DNS mapping polish:** `EblockerDnsServer` maps peer IPv4 and (only
+  while Full IPv6 runtime state is active and the peer `/128` matches the
+  persisted server ULA `/64`) IPv6 addresses to bound-device resolver/filter
+  sets; unbound peers use the default filtered set; bound peers with missing
+  devices or denied authorization are omitted; bound devices without an
+  explicit filter set fall back to the default filtered set. Mappings are
+  rebuilt on every refresh and cleared on authorization revoke, delete,
+  Lite/Full downgrade, server AUS/disable, teardown and restore.
+* **Peer name limit:** the existing 64-character/control-character
+  validation in `WireGuardPeerService` remains the enforced limit.
 
 ### WireGuard outgoing provider (developer experiment, Phase 3b, dual-stack)
 
@@ -915,8 +993,9 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   exclusivity with Tor/VPN Connect is unchanged, and generator rules
   defensively exclude conflicting devices.
 * **Deferred to follow-up:** VM106 live dual-stack/kill-switch/switch/
-  backup-restore E2E (no live VM run), and Phase 4 hardening (device/user
-  authorization, diagnostics polish).
+  backup-restore E2E (no live VM run), Vue UI selectors for Phase 4
+  device/user authorization (backend API is ready; see the Phase 4 section
+  below), and telemetry/diagnostics UI polish.
 
 ### WireGuard backup contract (Phase 3c)
 

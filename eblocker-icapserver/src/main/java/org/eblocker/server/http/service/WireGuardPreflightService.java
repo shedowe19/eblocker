@@ -11,6 +11,7 @@ import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointType;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.WireGuardSystemProbe;
@@ -19,6 +20,7 @@ import org.eblocker.server.common.service.FeatureToggleRouter;
 import org.eblocker.server.common.util.Ip6Utils;
 import org.eblocker.server.http.model.WireGuardIpv6Status;
 import org.eblocker.server.http.model.WireGuardPreflightCheck;
+import org.eblocker.server.http.model.WireGuardPeerAuthorization;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardStatus;
 
@@ -47,6 +49,7 @@ public class WireGuardPreflightService {
     private final DynDnsService dynDnsService;
     private final WireGuardSystemProbe systemProbe;
     private final Ip6PrefixMonitor ip6PrefixMonitor;
+    private WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector;
 
     @Inject
     public WireGuardPreflightService(DeveloperModeService developerModeService,
@@ -79,6 +82,11 @@ public class WireGuardPreflightService {
                                      WireGuardSystemProbe systemProbe) {
         this(developerModeService, dataSource, controlService, featureToggleRouter, networkInterface,
                 eblockerDnsServer, dynDnsService, systemProbe, null);
+    }
+
+    @Inject(optional = true)
+    public void setWireGuardPeerSelector(WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector) {
+        this.wireGuardPeerSelector = wireGuardPeerSelector;
     }
 
     public WireGuardPreflightReport evaluate(WireGuardExperimentMode targetMode,
@@ -131,6 +139,7 @@ public class WireGuardPreflightService {
                     "staleInterface", runtimeStatus != null && runtimeStatus.getWg() != null ? runtimeStatus.getWg() : "unknown");
 
             evaluateEndpoint(checks, targetMode);
+            evaluateAuthorization(checks);
             evaluateDns(checks, facts, fullTarget);
             evaluateVpnConnect(checks);
         }
@@ -194,6 +203,39 @@ public class WireGuardPreflightService {
         } catch (IllegalArgumentException e) {
             add(checks, "endpoint", WireGuardPreflightCheck.FAIL, "endpointInvalid", "invalid");
         }
+    }
+
+    private void evaluateAuthorization(List<WireGuardPreflightCheck> checks) {
+        List<WireGuardPeer> peers = dataSource != null ? dataSource.getAll(WireGuardPeer.class) : null;
+        int unbound = 0;
+        int allowed = 0;
+        int denied = 0;
+        if (peers != null) {
+            for (WireGuardPeer peer : peers) {
+                if (peer == null) {
+                    continue;
+                }
+                if (wireGuardPeerSelector == null) {
+                    unbound++;
+                    continue;
+                }
+                WireGuardPeerAuthorization authorization = wireGuardPeerSelector.evaluate(peer);
+                if (authorization == null) {
+                    continue;
+                }
+                if (!authorization.isAuthorized()) {
+                    denied++;
+                } else if (authorization.getDeviceId() == null) {
+                    unbound++;
+                } else {
+                    allowed++;
+                }
+            }
+        }
+        String value = "allowed=" + allowed + ",unbound=" + unbound + ",denied=" + denied;
+        add(checks, "authorization",
+                denied > 0 ? WireGuardPreflightCheck.WARN : WireGuardPreflightCheck.PASS,
+                "authorization", value);
     }
 
     private void evaluateDns(List<WireGuardPreflightCheck> checks, Ip6Facts facts, boolean fullTarget) {

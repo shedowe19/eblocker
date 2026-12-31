@@ -1,6 +1,7 @@
 package org.eblocker.server.http.service;
 
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.network.NetworkStateMachine;
@@ -412,6 +413,157 @@ class WireGuardPeerServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> service(fakeWg).assignIpv6Addresses(ULA));
         assertEquals(null, missing.getAllowedIp6());
+    }
+
+    @Test
+    void setDeviceBindingPersistsAndReconcilesRuntimeFirewallAndDns() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.when(dataSource.save(existing, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        Device device = new Device();
+        device.setId("device:abc");
+        Mockito.when(deviceService.getDeviceById("device:abc")).thenReturn(device);
+
+        assertTrue(service(fakeWg, deviceService).setDeviceBinding(7, " device:abc "));
+
+        assertEquals("device:abc", existing.getDeviceId());
+        Mockito.verify(dataSource).save(existing, 7);
+        Mockito.verify(peerSyncService).synchronize(List.of(existing), false, null);
+        Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+    }
+
+    @Test
+    void setDeviceBindingUnknownDeviceAndDuplicateBindingAreRejectedWithoutMutation() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        WireGuardPeer other = peer(8, "10.13.13.3/32");
+        other.setDeviceId("device:abc");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing, other));
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        Mockito.when(deviceService.getDeviceById("device:unknown")).thenReturn(null);
+        Device device = new Device();
+        device.setId("device:abc");
+        Mockito.when(deviceService.getDeviceById("device:abc")).thenReturn(device);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service(fakeWg, deviceService).setDeviceBinding(7, "device:unknown"));
+        assertThrows(IllegalStateException.class,
+                () -> service(fakeWg, deviceService).setDeviceBinding(7, "device:abc"));
+        assertEquals(null, existing.getDeviceId());
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine, dnsServer);
+    }
+
+    @Test
+    void setDeviceBindingPersistenceFailureRollsBackInMemoryBinding() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        existing.setDeviceId("device:old");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.when(dataSource.save(existing, 7)).thenThrow(new IllegalStateException("redis down"));
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        Mockito.when(deviceService.getDeviceById("device:new")).thenReturn(new Device());
+
+        assertThrows(IllegalStateException.class,
+                () -> service(fakeWg, deviceService).setDeviceBinding(7, "device:new"));
+        assertEquals("device:old", existing.getDeviceId());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine, dnsServer);
+    }
+
+    @Test
+    void setDeviceBindingReconcileFailureStopsRuntimeFailClosed() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.when(dataSource.save(existing, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        Mockito.when(deviceService.getDeviceById("device:abc")).thenReturn(new Device());
+        Mockito.doThrow(new IllegalStateException("sync failed"))
+                .when(peerSyncService).synchronize(Mockito.anyList(), Mockito.anyBoolean(), Mockito.any());
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service(fakeWg, deviceService).setDeviceBinding(7, "device:abc"));
+
+        assertTrue(exception.getMessage().contains("stopped fail-closed"));
+        assertEquals("device:abc", existing.getDeviceId());
+        Mockito.verify(controlService).stop();
+        Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+    }
+
+    @Test
+    void setDeviceBindingWhileServerInactiveOnlyRefreshesDnsMapping() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        existing.setDeviceId("device:abc");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.when(dataSource.save(existing, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(false);
+
+        assertTrue(service(fakeWg, Mockito.mock(DeviceService.class)).setDeviceBinding(7, null));
+
+        assertEquals(null, existing.getDeviceId());
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
+    void createPeerWithDeviceIdPersistsBindingAndSyncs() throws Exception {
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(Collections.emptyList());
+        Mockito.when(dataSource.nextId(WireGuardPeer.class)).thenReturn(9);
+        Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.eq(9)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        Device device = new Device();
+        device.setId("device:abc");
+        Mockito.when(deviceService.getDeviceById("device:abc")).thenReturn(device);
+
+        WireGuardPeer created = service(fakeWg, deviceService).createPeer("Phone",
+                WireGuardExperimentMode.LITE, "device:abc");
+
+        assertEquals("device:abc", created.getDeviceId());
+        ArgumentCaptor<List<WireGuardPeer>> captor = ArgumentCaptor.forClass(List.class);
+        Mockito.verify(peerSyncService).synchronize(captor.capture(), Mockito.eq(false), Mockito.isNull());
+        assertEquals(List.of(created), captor.getValue());
+    }
+
+    @Test
+    void authorizedAndDeniedPeerCountsUseSelector() {
+        List<WireGuardPeer> peers = List.of(peer(1, "10.13.13.2/32"), peer(2, "10.13.13.3/32"),
+                peer(3, "10.13.13.4/32"));
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(peers);
+        WireGuardAuthorizedRuntimePeerSelector selector = Mockito.mock(WireGuardAuthorizedRuntimePeerSelector.class);
+        Mockito.when(selector.select(peers)).thenReturn(List.of(peers.get(0)));
+        WireGuardPeerService service = new WireGuardPeerService(dataSource, peerSyncService,
+                networkStateMachine, fakeWg.toString(), controlService, dnsServer, null, selector);
+
+        assertEquals(1, service.countAuthorizedPeers());
+        assertEquals(2, service.countDeniedPeers());
+        assertEquals(List.of(peers.get(0)), service.getAuthorizedPeers());
+    }
+
+    @Test
+    void reconcileAuthorizedRuntimeUsesRunningFullMode() {
+        List<WireGuardPeer> peers = List.of(peer(1, "10.13.13.2/32"));
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(peers);
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ULA);
+
+        service(fakeWg).reconcileAuthorizedRuntime();
+
+        Mockito.verify(peerSyncService).synchronize(peers, true, ULA);
+        Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+    }
+
+    private WireGuardPeerService service(Path wg, DeviceService deviceService) {
+        return new WireGuardPeerService(dataSource, peerSyncService, networkStateMachine,
+                wg.toString(), controlService, dnsServer, deviceService, null);
     }
 
     private WireGuardPeerService service(Path wg) {

@@ -214,7 +214,12 @@ public class EblockerHttpsServer implements Preprocessor {
     public static final String WIREGUARD_PEERS_CREATE_ROUTE = "adminconsole.developer.wireguard.peers.create";
     public static final String WIREGUARD_PEER_DELETE_ROUTE = "adminconsole.developer.wireguard.peer.delete";
     public static final String WIREGUARD_PEER_LAN_ACCESS_ROUTE = "adminconsole.developer.wireguard.peer.lanAccess.put";
+    public static final String WIREGUARD_PEER_DEVICE_ROUTE = "adminconsole.developer.wireguard.peer.device.put";
     public static final String WIREGUARD_PEER_ROUTING_ROUTE = "adminconsole.developer.wireguard.peer.routing.put";
+    public static final String WIREGUARD_AUTHORIZATION_DEVICES_GET_ROUTE = "adminconsole.developer.wireguard.authorization.devices.get";
+    public static final String WIREGUARD_AUTHORIZATION_DEVICE_GET_ROUTE = "adminconsole.developer.wireguard.authorization.device.get";
+    public static final String WIREGUARD_AUTHORIZATION_DEVICE_PUT_ROUTE = "adminconsole.developer.wireguard.authorization.device.put";
+    public static final String WIREGUARD_AUTHORIZATION_USER_PUT_ROUTE = "adminconsole.developer.wireguard.authorization.user.put";
     public static final String WIREGUARD_PEER_CLIENT_CONFIG_ROUTE = "adminconsole.developer.wireguard.peer.clientConfig.get";
     public static final String WIREGUARD_PEER_QRCODE_ROUTE = "adminconsole.developer.wireguard.peer.qrcode.get";
     public static final String WIREGUARD_RESET_ROUTE = "adminconsole.developer.wireguard.reset";
@@ -1492,9 +1497,29 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("setLanAccess", HttpMethod.PUT)
                 .name(WIREGUARD_PEER_LAN_ACCESS_ROUTE);
         server
+                .uri("/api/adminconsole/developer/wireguard/peers/{id}/device", wireGuardServerController)
+                .action("setPeerDevice", HttpMethod.PUT)
+                .name(WIREGUARD_PEER_DEVICE_ROUTE);
+        server
                 .uri("/api/adminconsole/developer/wireguard/peers/{id}/routing", wireGuardServerController)
                 .action("setRouting", HttpMethod.PUT)
                 .name(WIREGUARD_PEER_ROUTING_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/devices", wireGuardServerController)
+                .action("getDeviceAuthorizations", HttpMethod.GET)
+                .name(WIREGUARD_AUTHORIZATION_DEVICES_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/devices/{deviceId}", wireGuardServerController)
+                .action("getDeviceAuthorization", HttpMethod.GET)
+                .name(WIREGUARD_AUTHORIZATION_DEVICE_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/devices/{deviceId}", wireGuardServerController)
+                .action("setDeviceAuthorization", HttpMethod.PUT)
+                .name(WIREGUARD_AUTHORIZATION_DEVICE_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/authorization/users/{userId}", wireGuardServerController)
+                .action("setUserAuthorization", HttpMethod.PUT)
+                .name(WIREGUARD_AUTHORIZATION_USER_PUT_ROUTE);
         server
                 .uri("/api/adminconsole/developer/wireguard/peers/{id}/client-config", wireGuardServerController)
                 .action("getClientConfig", HttpMethod.GET)

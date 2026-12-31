@@ -459,8 +459,9 @@ apply_peers() {
     PEER_FILE="${1:-}"
     local mode="${2:-ipv4}"
     TMP_CONF=""
+    TMP_STRIP=""
 
-    trap 'rm -f "${TMP_CONF:-}" "${PEER_FILE:-}"' EXIT INT TERM
+    trap 'rm -f "${TMP_CONF:-}" "${TMP_STRIP:-}" "${PEER_FILE:-}"' EXIT INT TERM
 
     case "$mode" in
         ipv4|dual)
@@ -501,15 +502,49 @@ apply_peers() {
         return 0
     fi
 
+    local can_sync=0
+    if [ -s "$WG_CONF" ] \
+        && "$SYSTEMCTL_COMMAND" is-active --quiet "$WG_SERVICE" 2>/dev/null \
+        && "$WG_COMMAND" show "$WG_IF" >/dev/null 2>&1
+    then
+        # Peer-only changes (same [Interface] section: mode/Address/MTU/key
+        # unchanged) are applied live with `wg syncconf` without flapping
+        # wg0. Changes to the interface section still require a restart.
+        local old_iface new_iface
+        old_iface="$(awk '/^\[Peer\][[:space:]]*$/ { exit } { print }' "$WG_CONF")"
+        new_iface="$(awk '/^\[Peer\][[:space:]]*$/ { exit } { print }' "$TMP_CONF")"
+        if [ "$old_iface" = "$new_iface" ]; then
+            can_sync=1
+        fi
+    fi
+
     mv "$TMP_CONF" "$WG_CONF"
+
+    if [ "$can_sync" -eq 1 ]; then
+        TMP_STRIP="$(mktemp "$WG_DIR/.${WG_IF}.sync.XXXXXX")"
+        chmod 600 "$TMP_STRIP"
+        if "$WG_QUICK_COMMAND" strip "$WG_CONF" > "$TMP_STRIP" 2>/dev/null \
+            && "$WG_COMMAND" syncconf "$WG_IF" "$TMP_STRIP"
+        then
+            rm -f "$TMP_STRIP" "$PEER_FILE"
+            TMP_STRIP=""
+            trap - EXIT INT TERM
+            return 0
+        fi
+        rm -f "$TMP_STRIP"
+        TMP_STRIP=""
+    fi
+
     rm -f "$PEER_FILE"
-    trap - EXIT INT TERM
 
     if "$SYSTEMCTL_COMMAND" is-active \
         --quiet "$WG_SERVICE" 2>/dev/null
     then
         restart_server "$mode"
     fi
+
+    rm -f "$TMP_CONF" "$TMP_STRIP"
+    trap - EXIT INT TERM
 }
 
 validate_key_transfer_file() {

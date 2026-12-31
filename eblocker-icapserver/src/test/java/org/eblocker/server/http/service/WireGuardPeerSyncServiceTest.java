@@ -1,5 +1,8 @@
 package org.eblocker.server.http.service;
 
+import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.UserModule;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.system.ScriptRunner;
 import org.junit.jupiter.api.Test;
@@ -193,6 +196,77 @@ class WireGuardPeerSyncServiceTest {
         } finally {
             Thread.interrupted();
         }
+    }
+
+    @Test
+    void synchronizeExcludesDeniedAndMissingBoundPeersButKeepsAllowedAndUnbound() throws Exception {
+        ScriptRunner scriptRunner = Mockito.mock(ScriptRunner.class);
+        AtomicReference<String> contentRef = new AtomicReference<>();
+        Mockito.when(scriptRunner.runScript(Mockito.eq(COMMAND), Mockito.eq("apply-peers"),
+                Mockito.anyString(), Mockito.eq("ipv4"))).thenAnswer(invocation -> {
+            Path path = Path.of(invocation.getArgument(2, String.class));
+            contentRef.set(Files.readString(path, StandardCharsets.UTF_8));
+            return 0;
+        });
+
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        UserService userService = Mockito.mock(UserService.class);
+        DataSource dataSource = Mockito.mock(DataSource.class);
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        Device allowedDevice = new Device();
+        allowedDevice.setId("device:allowed");
+        allowedDevice.setDefaultSystemUser(10);
+        allowedDevice.setAssignedUser(10);
+        allowedDevice.setWireGuardEnabled(true);
+        Device deniedDevice = new Device();
+        deniedDevice.setId("device:denied");
+        deniedDevice.setDefaultSystemUser(20);
+        deniedDevice.setAssignedUser(20);
+        deniedDevice.setWireGuardEnabled(false);
+        Mockito.when(deviceService.getDeviceById("device:allowed")).thenReturn(allowedDevice);
+        Mockito.when(deviceService.getDeviceById("device:denied")).thenReturn(deniedDevice);
+        Mockito.when(userService.getUserById(10)).thenReturn(systemUser(10));
+        Mockito.when(userService.getUserById(20)).thenReturn(systemUser(20));
+
+        WireGuardAuthorizationService authorizationService =
+                new WireGuardAuthorizationService(dataSource, userService);
+        WireGuardAuthorizedRuntimePeerSelector selector =
+                new WireGuardAuthorizedRuntimePeerSelector(deviceService, authorizationService);
+
+        WireGuardPeer allowed = peer(PUBLIC_KEY_1, PSK_1, "10.13.13.2/32");
+        allowed.setDeviceId("device:allowed");
+        WireGuardPeer denied = peer(PUBLIC_KEY_2, PSK_2, "10.13.13.3/32");
+        denied.setDeviceId("device:denied");
+        WireGuardPeer missing = new WireGuardPeer();
+        missing.setId(3);
+        missing.setPublicKey("EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE=");
+        missing.setPresharedKey(PSK_2);
+        missing.setAllowedIp("10.13.13.4/32");
+        missing.setDeviceId("device:missing");
+        WireGuardPeer unbound = new WireGuardPeer();
+        unbound.setId(4);
+        unbound.setPublicKey("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF=");
+        unbound.setPresharedKey(PSK_1);
+        unbound.setAllowedIp("10.13.13.5/32");
+
+        WireGuardPeerSyncService service = new WireGuardPeerSyncService(
+                scriptRunner, COMMAND, tempDir, selector);
+        service.synchronize(List.of(allowed, denied, missing, unbound));
+
+        String content = contentRef.get();
+        assertTrue(content.contains(PUBLIC_KEY_1));
+        assertTrue(content.contains("10.13.13.2/32"));
+        assertFalse(content.contains(PUBLIC_KEY_2));
+        assertFalse(content.contains("10.13.13.3/32"));
+        assertFalse(content.contains("EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE="));
+        assertFalse(content.contains("10.13.13.4/32"));
+        assertTrue(content.contains("FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF="));
+        assertTrue(content.contains("10.13.13.5/32"));
+    }
+
+    private UserModule systemUser(int id) {
+        return new UserModule(id, 1, "system-" + id, "SYSTEM", null, null,
+                true, null, null, null, null, null);
     }
 
     private WireGuardPeer peer(String publicKey, String presharedKey, String allowedIp) {

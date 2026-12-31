@@ -114,31 +114,58 @@ public class DeviceService {
     }
 
     public void updateDevice(Device device) {
-        // Check ID of operating user actually references an existing user
-        if (datasource.get(UserModule.class, device.getOperatingUser()) == null
-                || datasource.get(UserModule.class, device.getAssignedUser()) == null) {
-            throw new BadRequestException("Device "
-                    + device.getUserFriendlyName()
-                    + " references non-existing operating user "
-                    + device.getOperatingUser()
-                    + " or non-existing assigned user "
-                    + device.getAssignedUser());
+        updateDevice(device, null);
+    }
+
+    /**
+     * Persists a WireGuard device authorization grant. On validation or
+     * persistence failure the in-memory flag is rolled back before the
+     * exception propagates. Listener/runtime failures after persistence must
+     * not roll a saved revocation or grant back (fail-closed runtime handling
+     * is owned by WireGuardAuthorizationManagementService).
+     */
+    public void updateWireGuardAuthorization(Device device, boolean enabled) {
+        boolean previousWireGuardEnabled = device.isWireGuardEnabled();
+        device.setWireGuardEnabled(enabled);
+        updateDevice(device, previousWireGuardEnabled);
+    }
+
+    private void updateDevice(Device device, Boolean previousWireGuardEnabled) {
+        Device prepared;
+        try {
+            // Check ID of operating user actually references an existing user
+            if (datasource.get(UserModule.class, device.getOperatingUser()) == null
+                    || datasource.get(UserModule.class, device.getAssignedUser()) == null) {
+                throw new BadRequestException("Device "
+                        + device.getUserFriendlyName()
+                        + " references non-existing operating user "
+                        + device.getOperatingUser()
+                        + " or non-existing assigned user "
+                        + device.getAssignedUser());
+            }
+
+            normalizeEnabledPausedState(device);
+
+            // handle icon visibility (if in auto mode) depending on device and global SSL status
+            prepared = updateIconStatus(device);
+
+            if (!prepared.isSslEnabled()) {
+                userAgentService.turnOffCloakingForDevice(prepared.getAssignedUser(), prepared.getId());
+            }
+
+            datasource.save(prepared);
+        } catch (RuntimeException persistenceException) {
+            if (previousWireGuardEnabled != null) {
+                device.setWireGuardEnabled(previousWireGuardEnabled);
+            }
+            throw persistenceException;
         }
 
-        normalizeEnabledPausedState(device);
-
-        // handle icon visibility (if in auto mode) depending on device and global SSL status
-        device = updateIconStatus(device);
-
-        if (!device.isSslEnabled()) {
-            userAgentService.turnOffCloakingForDevice(device.getAssignedUser(), device.getId());
-        }
-
-        datasource.save(device);
-
-        resolveIpAddressConflicts(device);
-        cacheDevice(device);
-        notifyListeners(device);
+        // Listener failures happen after persistence: never undo a saved grant
+        // or revocation merely because runtime reconciliation failed.
+        resolveIpAddressConflicts(prepared);
+        cacheDevice(prepared);
+        notifyListeners(prepared);
         // ip may have been changed
         removeStaleIpAddressEntries();
     }

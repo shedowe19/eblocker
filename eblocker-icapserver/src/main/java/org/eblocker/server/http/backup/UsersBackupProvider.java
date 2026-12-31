@@ -508,17 +508,30 @@ public class UsersBackupProvider extends BackupProvider {
     private void importUsers(List<UserModule> users, Map<Integer, Integer> userIdMapping) {
         for (UserModule user : users) {
             Integer oldId = user.getId();
+            UserModule newUser;
             if (user.isSystem()) {
-                UserModule newUser = userService.restoreSystemUser(user);
+                newUser = userService.restoreSystemUser(user);
                 userIdMapping.put(oldId, newUser.getId());
             } else {
-                UserModule newUser = userService.createUser(user.getAssociatedProfileId(), user.getName(), user.getNameKey(), user.getBirthday(), user.getUserRole(), null);
+                newUser = userService.createUser(user.getAssociatedProfileId(), user.getName(), user.getNameKey(), user.getBirthday(), user.getUserRole(), null);
                 userIdMapping.put(oldId, newUser.getId());
+                boolean needsSave = false;
                 // to avoid hashing the already hashed PIN again, re-save the new user:
                 if (user.getPin() != null) {
                     newUser.setPin(user.getPin());
+                    needsSave = true;
+                }
+                if (newUser.isWireGuardEnabled() != user.isWireGuardEnabled()) {
+                    newUser.setWireGuardEnabled(user.isWireGuardEnabled());
+                    needsSave = true;
+                }
+                if (needsSave) {
                     dataSource.save(newUser, newUser.getId());
                 }
+            }
+            if (newUser.isWireGuardEnabled() != user.isWireGuardEnabled()) {
+                newUser.setWireGuardEnabled(user.isWireGuardEnabled());
+                dataSource.save(newUser, newUser.getId());
             }
         }
     }

@@ -8,12 +8,16 @@ import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointType;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.http.model.WireGuardAuthorizationOverviewView;
+import org.eblocker.server.http.model.WireGuardAuthorizationView;
 import org.eblocker.server.http.model.WireGuardClientConfigurationView;
+import org.eblocker.server.http.model.WireGuardPeerAuthorization;
 import org.eblocker.server.http.model.WireGuardPeerView;
 import org.eblocker.server.http.model.WireGuardPreflightCheck;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardServerStatusView;
 import org.eblocker.server.http.service.DeveloperModeService;
+import org.eblocker.server.http.service.WireGuardAuthorizationManagementService;
 import org.eblocker.server.http.service.WireGuardClientConfigurationService;
 import org.eblocker.server.http.service.WireGuardModeConflictException;
 import org.eblocker.server.http.service.WireGuardPeerService;
@@ -81,7 +85,12 @@ class WireGuardServerControllerImplTest {
         assertThrows(ForbiddenException.class, () -> controller.createPeer(empty, response));
         assertThrows(ForbiddenException.class, () -> controller.deletePeer(empty, response));
         assertThrows(ForbiddenException.class, () -> controller.setLanAccess(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.setPeerDevice(empty, response));
         assertThrows(ForbiddenException.class, () -> controller.setRouting(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.getDeviceAuthorizations(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.getDeviceAuthorization(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.setDeviceAuthorization(empty, response));
+        assertThrows(ForbiddenException.class, () -> controller.setUserAuthorization(empty, response));
         assertThrows(ForbiddenException.class, () -> controller.getClientConfig(empty, response));
         assertThrows(ForbiddenException.class, () -> controller.getPeerQrCode(empty, response));
         assertThrows(ForbiddenException.class, () -> controller.reset(empty, response));
@@ -498,6 +507,126 @@ class WireGuardServerControllerImplTest {
         when(serverService.reset()).thenReturn(status);
         assertEquals(status, controller.reset(
                 ControllerTestUtils.createRequest("", HttpMethod.POST, BASE + "/reset"), new Response()));
+    }
+
+    @Test
+    void peerDeviceBindingAndAuthorizationEndpointsDelegateAndMapErrors() {
+        WireGuardAuthorizationManagementService management =
+                Mockito.mock(WireGuardAuthorizationManagementService.class);
+        WireGuardServerControllerImpl authController = new WireGuardServerControllerImpl(
+                modeService, serverService, peerService, clientConfigService, management);
+        WireGuardPeer peer = peer(7, false);
+        when(peerService.setDeviceBinding(7, "device:abc")).thenReturn(true);
+        when(peerService.getPeer(7)).thenReturn(peer);
+        when(management.getPeerAuthorization(peer)).thenReturn(WireGuardPeerAuthorization.unbound(peer));
+        Request bind = ControllerTestUtils.createRequest("{\"deviceId\":\"device:abc\"}",
+                HttpMethod.PUT, BASE + "/peers/7/device");
+        bind.addHeader("id", "7");
+        WireGuardPeerView boundView = authController.setPeerDevice(bind, new Response());
+        assertEquals(7, boundView.getId());
+        assertTrue(boundView.isAuthorized());
+        verify(peerService).setDeviceBinding(7, "device:abc");
+
+        when(peerService.setDeviceBinding(7, "device:missing"))
+                .thenThrow(new IllegalArgumentException("not found"));
+        Request badDevice = ControllerTestUtils.createRequest("{\"deviceId\":\"device:missing\"}",
+                HttpMethod.PUT, BASE + "/peers/7/device");
+        badDevice.addHeader("id", "7");
+        BadRequestException badRequest = assertThrows(BadRequestException.class,
+                () -> authController.setPeerDevice(badDevice, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardInvalidDevice", badRequest.getMessage());
+
+        when(peerService.setDeviceBinding(7, "device:other"))
+                .thenThrow(new IllegalStateException("already bound"));
+        Request conflictBind = ControllerTestUtils.createRequest("{\"deviceId\":\"device:other\"}",
+                HttpMethod.PUT, BASE + "/peers/7/device");
+        conflictBind.addHeader("id", "7");
+        ConflictException conflict = assertThrows(ConflictException.class,
+                () -> authController.setPeerDevice(conflictBind, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardPeerUpdateFailed", conflict.getMessage());
+
+        WireGuardAuthorizationOverviewView overview =
+                new WireGuardAuthorizationOverviewView(true, List.of());
+        when(management.getDeviceAuthorizations()).thenReturn(overview);
+        assertEquals(overview, authController.getDeviceAuthorizations(
+                ControllerTestUtils.createRequest("", HttpMethod.GET,
+                        BASE + "/authorization/devices"), new Response()));
+
+        WireGuardAuthorizationView deviceView = new WireGuardAuthorizationView(
+                "device:abc", true, true, true, 10, true, true, true, "ALLOWED");
+        when(management.getDeviceAuthorization("device:abc")).thenReturn(deviceView);
+        Request getDevice = ControllerTestUtils.createRequest("", HttpMethod.GET,
+                BASE + "/authorization/devices/device:abc");
+        getDevice.addHeader("deviceId", "device:abc");
+        assertEquals(deviceView, authController.getDeviceAuthorization(getDevice, new Response()));
+
+        Request noBody = ControllerTestUtils.createRequest("", HttpMethod.PUT,
+                BASE + "/authorization/devices/device:abc");
+        noBody.addHeader("deviceId", "device:abc");
+        assertThrows(BadRequestException.class,
+                () -> authController.setDeviceAuthorization(noBody, new Response()));
+
+        when(management.setDeviceAuthorization("device:abc", true)).thenReturn(true);
+        Request putDevice = ControllerTestUtils.createRequest("true", HttpMethod.PUT,
+                BASE + "/authorization/devices/device:abc");
+        putDevice.addHeader("deviceId", "device:abc");
+        assertEquals(deviceView, authController.setDeviceAuthorization(putDevice, new Response()));
+
+        when(management.getDeviceAuthorization("device:missing")).thenReturn(null);
+        Request missingGet = ControllerTestUtils.createRequest("", HttpMethod.GET,
+                BASE + "/authorization/devices/device:missing");
+        missingGet.addHeader("deviceId", "device:missing");
+        assertThrows(NotFoundException.class,
+                () -> authController.getDeviceAuthorization(missingGet, new Response()));
+
+        when(management.setUserAuthorization(20, true)).thenReturn(true);
+        Request putUser = ControllerTestUtils.createRequest("true", HttpMethod.PUT,
+                BASE + "/authorization/users/20");
+        putUser.addHeader("userId", "20");
+        assertTrue(authController.setUserAuthorization(putUser, new Response()));
+
+        when(management.setUserAuthorization(10, true))
+                .thenThrow(new IllegalArgumentException("built-in system users"));
+        Request systemUser = ControllerTestUtils.createRequest("true", HttpMethod.PUT,
+                BASE + "/authorization/users/10");
+        systemUser.addHeader("userId", "10");
+        BadRequestException systemError = assertThrows(BadRequestException.class,
+                () -> authController.setUserAuthorization(systemUser, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardUserSystemNotAllowed", systemError.getMessage());
+
+        when(management.setUserAuthorization(99, true))
+                .thenThrow(new IllegalArgumentException("WireGuard user not found."));
+        Request missingUser = ControllerTestUtils.createRequest("true", HttpMethod.PUT,
+                BASE + "/authorization/users/99");
+        missingUser.addHeader("userId", "99");
+        BadRequestException missingError = assertThrows(BadRequestException.class,
+                () -> authController.setUserAuthorization(missingUser, new Response()));
+        assertEquals("adminconsole.developer.error.wireguardUserNotFound", missingError.getMessage());
+
+        Request negativeUser = ControllerTestUtils.createRequest("true", HttpMethod.PUT,
+                BASE + "/authorization/users/-1");
+        negativeUser.addHeader("userId", "-1");
+        assertThrows(BadRequestException.class,
+                () -> authController.setUserAuthorization(negativeUser, new Response()));
+    }
+
+    @Test
+    void peerViewsCarryAuthorizationStateAndIds() {
+        WireGuardAuthorizationManagementService management =
+                Mockito.mock(WireGuardAuthorizationManagementService.class);
+        WireGuardServerControllerImpl authController = new WireGuardServerControllerImpl(
+                modeService, serverService, peerService, clientConfigService, management);
+        WireGuardPeer peer = peer(7, false);
+        peer.setDeviceId("device:abc");
+        when(peerService.getPeers()).thenReturn(List.of(peer));
+        when(clientConfigService.resolveAllowedIps(peer)).thenReturn(List.of("0.0.0.0/0"));
+        WireGuardPeerAuthorization denied = WireGuardPeerAuthorization.missingDevice(peer, "device:abc");
+        when(management.getPeerAuthorization(peer)).thenReturn(denied);
+        List<?> views = authController.getPeers(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers"), new Response());
+        WireGuardPeerView view = (WireGuardPeerView) views.get(0);
+        assertFalse(view.isAuthorized());
+        assertEquals("DEVICE_NOT_FOUND", view.getAuthorizationReason());
     }
 
     private WireGuardPeer peer(int id, boolean lanAccess) {

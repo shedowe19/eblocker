@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -99,6 +100,62 @@ public class DeveloperBootGuardPackagingTest {
     }
 
     @Test
+    public void guardScriptStopsWireGuardServerAndProviderRuntimeWhenInactive() throws IOException {
+        String script = readProjectFile(GUARD_SCRIPT);
+        assertTrue(script.contains("cleanup_wireguard_runtime"));
+        assertTrue(script.contains("wg-quick@wg0.service"));
+        assertTrue(script.contains("wg-quick@wg1.service"));
+        assertTrue(script.contains("wireguard-provider-control down"));
+        assertTrue(script.contains("ip link del dev wg0"));
+        assertTrue(script.contains("ip link del dev wg1"));
+        assertTrue(script.contains("/etc/wireguard/wg0.conf"));
+        assertTrue(script.contains("/etc/wireguard/wg1.conf"));
+        assertTrue(script.contains("eblocker-wireguard-provider-*.conf"));
+        assertTrue(script.contains("eblocker-wireguard-peers-*.conf"));
+        // Cleanup only runs in the invalid-activation lockdown branch.
+        int validIndex = script.indexOf("Developer Mode activation is valid");
+        int cleanupCall = script.indexOf("if ! cleanup_wireguard_runtime; then");
+        assertTrue(validIndex > 0 && cleanupCall > validIndex);
+    }
+
+    @Test
+    public void guardWireGuardCleanupRemovesRuntimeConfigsAndTransferFilesOffline() throws Exception {
+        Path root = Files.createTempDirectory("developer-guard-wg-test");
+        try {
+            Path wgDir = root.resolve("etc/wireguard");
+            Files.createDirectories(wgDir);
+            Files.writeString(wgDir.resolve("wg0.conf"), "[Interface]\n", StandardCharsets.UTF_8);
+            Files.writeString(wgDir.resolve("wg1.conf"), "[Interface]\n", StandardCharsets.UTF_8);
+            Files.writeString(wgDir.resolve("wg0.key"), "secret", StandardCharsets.UTF_8);
+            Files.writeString(wgDir.resolve("wg1.key"), "secret", StandardCharsets.UTF_8);
+            Path tmpDir = root.resolve("opt/eblocker-icap/tmp");
+            Files.createDirectories(tmpDir);
+            Files.writeString(tmpDir.resolve("eblocker-wireguard-peers-test.conf"), "[Peer]\n", StandardCharsets.UTF_8);
+            Files.writeString(tmpDir.resolve("eblocker-wireguard-provider-test.conf"), "[Peer]\n", StandardCharsets.UTF_8);
+            String script = projectRoot().resolve(GUARD_SCRIPT).toString();
+            String shell = "source <(sed -n '/^cleanup_wireguard_runtime()/,/^}/p' " + script + "); "
+                    + "ROOT_DIR=\"$1\"; ROOT_PREFIX=\"$1\"; log() { :; }; cleanup_wireguard_runtime";
+            ProcessResult result = run("bash", "-c", shell, "guardtest", root.toString());
+            assertEquals(0, result.exitCode, result.output);
+            assertFalse(Files.exists(wgDir.resolve("wg0.conf")));
+            assertFalse(Files.exists(wgDir.resolve("wg1.conf")));
+            assertTrue(Files.exists(wgDir.resolve("wg0.key")));
+            assertTrue(Files.exists(wgDir.resolve("wg1.key")));
+            assertFalse(Files.exists(tmpDir.resolve("eblocker-wireguard-peers-test.conf")));
+            assertFalse(Files.exists(tmpDir.resolve("eblocker-wireguard-provider-test.conf")));
+        } finally {
+            try (var paths = Files.walk(root)) {
+                paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+                    try {
+                        Files.deleteIfExists(path);
+                    } catch (IOException ignored) {
+                    }
+                });
+            }
+        }
+    }
+
+    @Test
     public void shadowLockRemovesHashAndRootLockUsesIt() throws IOException {
         String shadowLock = readProjectFile(SHADOW_LOCK_SCRIPT);
         assertTrue(shadowLock.contains("\"root\""));
@@ -131,5 +188,24 @@ public class DeveloperBootGuardPackagingTest {
         assertTrue(pom.contains("src/main/resources/developer/developer-signing-public.pem"));
         assertTrue(pom.contains("<prefix>/opt/eblocker-icap/scripts</prefix>"));
         assertTrue(pom.contains("<filemode>644</filemode>"));
+    }
+
+    private ProcessResult run(String... command) throws Exception {
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.redirectErrorStream(true);
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        int exitCode = process.waitFor();
+        return new ProcessResult(exitCode, output);
+    }
+
+    private static class ProcessResult {
+        final int exitCode;
+        final String output;
+
+        ProcessResult(int exitCode, String output) {
+            this.exitCode = exitCode;
+            this.output = output;
+        }
     }
 }

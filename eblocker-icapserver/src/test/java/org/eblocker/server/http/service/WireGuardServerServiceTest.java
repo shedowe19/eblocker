@@ -970,6 +970,7 @@ class WireGuardServerServiceTest {
         runtime.setPeerTelemetry(List.of(new WireGuardPeerTelemetry(PUBLIC_KEY, 100L, 200L, 300L)));
         Mockito.when(controlService.getStatus()).thenReturn(runtime);
         Mockito.when(peerService.getPeers()).thenReturn(List.of(new WireGuardPeer()));
+        Mockito.when(peerService.countAuthorizedPeers()).thenReturn(1);
         WireGuardIpv6Status ipv6 = new WireGuardIpv6Status();
         ipv6.setFeatureEnabled(true);
         ipv6.setGlobalAddressPresent(true);
@@ -986,6 +987,8 @@ class WireGuardServerServiceTest {
         assertTrue(status.isEnabled());
         assertEquals(PUBLIC_KEY, status.getServerPublicKey());
         assertEquals(1, status.getPeerCount());
+        assertEquals(1, status.getAuthorizedPeerCount());
+        assertEquals(0, status.getDeniedPeerCount());
         assertEquals(1, status.getRuntime().getPeerTelemetry().size());
         assertTrue(status.getIpv6().isAvailable());
         assertTrue(status.getIpv6().isLeakWarning());
@@ -1002,6 +1005,18 @@ class WireGuardServerServiceTest {
         String json = new ObjectMapper().writeValueAsString(status);
         assertFalse(json.contains("privateKey"));
         assertFalse(json.contains("presharedKey"));
+    }
+
+    @Test
+    void statusReportsAuthorizedAndDeniedPeerCounts() {
+        Mockito.when(peerService.getPeers()).thenReturn(List.of(new WireGuardPeer(), new WireGuardPeer()));
+        Mockito.when(peerService.countAuthorizedPeers()).thenReturn(1);
+
+        WireGuardServerStatusView status = service.getStatus();
+
+        assertEquals(2, status.getPeerCount());
+        assertEquals(1, status.getAuthorizedPeerCount());
+        assertEquals(1, status.getDeniedPeerCount());
     }
 
     @Test

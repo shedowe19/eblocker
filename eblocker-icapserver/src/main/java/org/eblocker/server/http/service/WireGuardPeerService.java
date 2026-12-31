@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -36,6 +37,8 @@ public class WireGuardPeerService {
     private final WireGuardServerControlService controlService;
     private final EblockerDnsServer dnsServer;
     private final String wireGuardCommand;
+    private final DeviceService deviceService;
+    private final WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector;
 
     @Inject
     public WireGuardPeerService(DataSource dataSource,
@@ -43,20 +46,34 @@ public class WireGuardPeerService {
                                 NetworkStateMachine networkStateMachine,
                                 @Named("wireguard.command") String wireGuardCommand,
                                 WireGuardServerControlService controlService,
-                                EblockerDnsServer dnsServer) {
+                                EblockerDnsServer dnsServer,
+                                DeviceService deviceService,
+                                WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector) {
         this.dataSource = dataSource;
         this.peerSyncService = peerSyncService;
         this.networkStateMachine = networkStateMachine;
         this.wireGuardCommand = wireGuardCommand;
         this.controlService = controlService;
         this.dnsServer = dnsServer;
+        this.deviceService = deviceService;
+        this.runtimePeerSelector = runtimePeerSelector;
+    }
+
+    public WireGuardPeerService(DataSource dataSource,
+                                WireGuardPeerSyncService peerSyncService,
+                                NetworkStateMachine networkStateMachine,
+                                @Named("wireguard.command") String wireGuardCommand,
+                                WireGuardServerControlService controlService,
+                                EblockerDnsServer dnsServer) {
+        this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand,
+                controlService, dnsServer, null, null);
     }
 
     public WireGuardPeerService(DataSource dataSource,
                                 WireGuardPeerSyncService peerSyncService,
                                 NetworkStateMachine networkStateMachine,
                                 String wireGuardCommand) {
-        this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand, null, null);
+        this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand, null, null, null, null);
     }
 
     /**
@@ -67,7 +84,12 @@ public class WireGuardPeerService {
     }
 
     public synchronized WireGuardPeer createPeer(String name, WireGuardExperimentMode mode) {
+        return createPeer(name, mode, null);
+    }
+
+    public synchronized WireGuardPeer createPeer(String name, WireGuardExperimentMode mode, String deviceId) {
         String normalizedName = validateName(name);
+        String normalizedDeviceId = normalizeAndValidateDeviceBinding(deviceId, null);
         boolean dualStack = mode == WireGuardExperimentMode.FULL;
         List<WireGuardPeer> existingPeers = currentPeers();
         int host = allocateNextHost(existingPeers);
@@ -96,6 +118,7 @@ public class WireGuardPeerService {
         peer.setName(normalizedName);
         peer.setAllowedIp(allowedIp);
         peer.setAllowedIp6(allowedIp6);
+        peer.setDeviceId(normalizedDeviceId);
         peer.setAllowLanAccess(false);
         peer.setTunnelMode(WireGuardTunnelMode.FULL_TUNNEL);
         peer.setCustomAllowedIps(new ArrayList<>());
@@ -225,6 +248,76 @@ public class WireGuardPeerService {
         refreshDnsMapping();
     }
 
+    /**
+     * Binds this peer to exactly one eBlocker device or unbinds it when
+     * {@code deviceId} is null/blank. Persisted binding is the source of
+     * truth; runtime/firewall/DNS are reconciled immediately and failures
+     * stop wg0 fail-closed instead of rolling a possible revocation back to
+     * an allowed state.
+     */
+    public synchronized boolean setDeviceBinding(int id, String deviceId) {
+        WireGuardPeer peer = dataSource.get(WireGuardPeer.class, id);
+        if (peer == null) {
+            return false;
+        }
+        String normalizedDeviceId = normalizeAndValidateDeviceBinding(deviceId, id);
+        String previousDeviceId = peer.getDeviceId();
+        if (Objects.equals(previousDeviceId, normalizedDeviceId)) {
+            return true;
+        }
+        peer.setDeviceId(normalizedDeviceId);
+        try {
+            WireGuardPeer saved = dataSource.save(peer, peer.getId());
+            if (saved == null) {
+                throw new IllegalStateException("Could not persist WireGuard peer device binding.");
+            }
+        } catch (RuntimeException persistenceException) {
+            peer.setDeviceId(previousDeviceId);
+            throw new IllegalStateException("Could not persist WireGuard peer device binding.",
+                    persistenceException);
+        }
+        try {
+            if (dataSource.getWireGuardServerState()) {
+                reconcileAuthorizedRuntime();
+            } else {
+                refreshDnsMapping();
+            }
+        } catch (RuntimeException reconcileException) {
+            failClosedAfterPeerChange(reconcileException);
+        }
+        return true;
+    }
+
+    /**
+     * Re-synchronizes runtime wg0 peers (authorization-filtered), IPv4+IPv6
+     * firewall rules and the DNS peer mapping for the currently running mode.
+     */
+    public synchronized void reconcileAuthorizedRuntime() {
+        boolean dualStack = isDualStackRuntimeActive();
+        String ula = dualStack ? dataSource.getWireGuardIpv6Prefix() : null;
+        peerSyncService.synchronize(currentPeers(), dualStack, ula);
+        networkStateMachine.updateFirewall();
+        refreshDnsMapping();
+    }
+
+    public synchronized List<WireGuardPeer> getAuthorizedPeers() {
+        List<WireGuardPeer> peers = currentPeers();
+        if (runtimePeerSelector == null) {
+            return peers;
+        }
+        return runtimePeerSelector.select(peers);
+    }
+
+    public synchronized int countAuthorizedPeers() {
+        return getAuthorizedPeers().size();
+    }
+
+    public synchronized int countDeniedPeers() {
+        int total = currentPeers().size();
+        int authorized = getAuthorizedPeers().size();
+        return Math.max(0, total - authorized);
+    }
+
     public WireGuardPeer getPeer(int id) {
         return dataSource.get(WireGuardPeer.class, id);
     }
@@ -325,6 +418,55 @@ public class WireGuardPeerService {
             throw new IllegalStateException("Could not persist WireGuard routing policy.");
         }
         return true;
+    }
+
+    private String normalizeAndValidateDeviceBinding(String deviceId, Integer peerId) {
+        String normalized = WireGuardAuthorizedRuntimePeerSelector.normalizeDeviceId(deviceId);
+        if (normalized == null) {
+            return null;
+        }
+        if (deviceService == null || deviceService.getDeviceById(normalized) == null) {
+            throw new IllegalArgumentException("WireGuard target device not found.");
+        }
+        for (WireGuardPeer other : currentPeers()) {
+            if (other == null || other.getId() == (peerId == null ? -1 : peerId)) {
+                continue;
+            }
+            String otherDeviceId = WireGuardAuthorizedRuntimePeerSelector.normalizeDeviceId(other.getDeviceId());
+            if (normalized.equals(otherDeviceId)) {
+                throw new IllegalStateException("Device is already bound to another WireGuard peer.");
+            }
+        }
+        return normalized;
+    }
+
+    private void failClosedAfterPeerChange(RuntimeException originalException) {
+        if (controlService != null) {
+            try {
+                controlService.stop();
+            } catch (RuntimeException stopException) {
+                if (stopException != originalException) {
+                    originalException.addSuppressed(stopException);
+                }
+            }
+        }
+        try {
+            networkStateMachine.updateFirewall();
+        } catch (RuntimeException firewallException) {
+            if (firewallException != originalException) {
+                originalException.addSuppressed(firewallException);
+            }
+        }
+        try {
+            refreshDnsMapping();
+        } catch (RuntimeException dnsException) {
+            if (dnsException != originalException) {
+                originalException.addSuppressed(dnsException);
+            }
+        }
+        throw new IllegalStateException(
+                "WireGuard peer change was persisted, but runtime reconciliation failed. WireGuard runtime was stopped fail-closed.",
+                originalException);
     }
 
     private boolean isDualStackRuntimeActive() {

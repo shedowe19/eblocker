@@ -147,6 +147,7 @@ public class WireGuardServerService {
                 safeSetServerState(false);
                 safeSetIpv6State(false);
                 lastError = null;
+                safeRefreshDnsMapping();
                 return;
             }
             restoreRuntime(mode);
@@ -180,6 +181,7 @@ public class WireGuardServerService {
             dataSource.setWireGuardServerState(true);
             dataSource.setWireGuardIpv6State(full);
             networkStateMachine.updateFirewall();
+            peerService.refreshPeerDnsMapping();
             lastError = null;
         } catch (RuntimeException e) {
             LOG.warn("Could not restore WireGuard {} runtime at boot: {}", restoreMode, e.getClass().getSimpleName());
@@ -360,6 +362,7 @@ public class WireGuardServerService {
             writeModeFile(targetMode);
             mode = targetMode;
             networkStateMachine.updateFirewall();
+            peerService.refreshPeerDnsMapping();
             lastError = null;
             return buildStatus();
         } catch (WireGuardModeConflictException e) {
@@ -405,6 +408,7 @@ public class WireGuardServerService {
             writeModeFile(targetMode);
             mode = targetMode;
             networkStateMachine.updateFirewall();
+            peerService.refreshPeerDnsMapping();
             lastError = null;
             return buildStatus();
         } catch (RuntimeException e) {
@@ -441,6 +445,11 @@ public class WireGuardServerService {
             writeModeFile(previousMode);
             mode = previousMode;
             networkStateMachine.updateFirewall();
+            try {
+                peerService.refreshPeerDnsMapping();
+            } catch (RuntimeException dnsException) {
+                suppress(originalException, dnsException);
+            }
         } catch (RuntimeException rollbackException) {
             suppress(originalException, rollbackException);
             LOG.error("Could not restore WireGuard {} runtime after failed mode switch", previousMode);
@@ -489,6 +498,11 @@ public class WireGuardServerService {
         } catch (RuntimeException rollbackException) {
             suppress(originalException, rollbackException);
         }
+        try {
+            peerService.refreshPeerDnsMapping();
+        } catch (RuntimeException rollbackException) {
+            suppress(originalException, rollbackException);
+        }
         if (previousState && previousMode != WireGuardExperimentMode.AUS) {
             lastError = "apply_failed";
         }
@@ -506,6 +520,7 @@ public class WireGuardServerService {
             mode = WireGuardExperimentMode.AUS;
             lastError = null;
             networkStateMachine.updateFirewall();
+            peerService.refreshPeerDnsMapping();
             return buildStatus();
         } catch (RuntimeException e) {
             LOG.error("Could not switch WireGuard to AUS: {}", e.getClass().getSimpleName());
@@ -523,6 +538,11 @@ public class WireGuardServerService {
                     writeModeFile(previousMode);
                     mode = previousMode;
                     networkStateMachine.updateFirewall();
+                    try {
+                        peerService.refreshPeerDnsMapping();
+                    } catch (RuntimeException dnsException) {
+                        suppress(e, dnsException);
+                    }
                 } catch (RuntimeException rollbackException) {
                     suppress(e, rollbackException);
                     lastError = "disable_failed";
@@ -684,6 +704,7 @@ public class WireGuardServerService {
         Set<Integer> peerIds = new HashSet<>();
         Set<String> allowedIp4s = new HashSet<>();
         Set<String> allowedIp6s = new HashSet<>();
+        Set<String> boundDeviceIds = new HashSet<>();
         for (WireGuardPeer peer : backup.getPeers()) {
             if (peer == null) {
                 throw new IllegalArgumentException("WireGuard peer in backup is null.");
@@ -737,6 +758,9 @@ public class WireGuardServerService {
             if (deviceId != null && (deviceId.trim().isEmpty() || deviceId.length() > 256
                     || hasControlCharacters(deviceId))) {
                 throw new IllegalArgumentException("WireGuard peer device assignment in backup is invalid.");
+            }
+            if (deviceId != null && !boundDeviceIds.add(deviceId.trim())) {
+                throw new IllegalArgumentException("WireGuard device is bound to multiple peers in backup.");
             }
         }
     }
@@ -851,7 +875,6 @@ public class WireGuardServerService {
                         maxId = Math.max(maxId, peer.getId());
                     }
                     dataSource.setIdSequence(WireGuardPeer.class, Math.max(backup.getPeerIdSequence(), maxId));
-                    peerService.refreshPeerDnsMapping();
                     mode = restoredMode;
                     dataSource.setWireGuardServerState(false);
                     dataSource.setWireGuardIpv6State(false);
@@ -884,6 +907,7 @@ public class WireGuardServerService {
                         }
                     }
                     networkStateMachine.updateFirewall();
+                    peerService.refreshPeerDnsMapping();
                 } catch (RuntimeException e) {
                     LOG.warn("Could not restore WireGuard server state from backup: {}",
                             e.getClass().getSimpleName());
@@ -1116,6 +1140,15 @@ public class WireGuardServerService {
         }
     }
 
+    private void safeRefreshDnsMapping() {
+        try {
+            peerService.refreshPeerDnsMapping();
+        } catch (RuntimeException dnsException) {
+            LOG.warn("Could not refresh WireGuard DNS peer mapping: {}",
+                    dnsException.getClass().getSimpleName());
+        }
+    }
+
     public WireGuardServerStatusView getStatus() {
         synchronized (lock) {
             return buildStatus();
@@ -1140,9 +1173,15 @@ public class WireGuardServerService {
             view.setServerPublicKey(null);
         }
         try {
-            view.setPeerCount(peerService.getPeers().size());
+            int peerCount = peerService.getPeers().size();
+            int authorizedPeerCount = peerService.countAuthorizedPeers();
+            view.setPeerCount(peerCount);
+            view.setAuthorizedPeerCount(authorizedPeerCount);
+            view.setDeniedPeerCount(Math.max(0, peerCount - authorizedPeerCount));
         } catch (RuntimeException e) {
             view.setPeerCount(0);
+            view.setAuthorizedPeerCount(0);
+            view.setDeniedPeerCount(0);
         }
         boolean full = mode == WireGuardExperimentMode.FULL;
         WireGuardIpv6Status ipv6 = preflightService.getIpv6Status(mode);

@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -87,7 +88,9 @@ class WireGuardPackagingTest {
         assertTrue(script.contains("ensure-ula"));
         assertTrue(script.contains("cleanup_transfer_files"));
         assertTrue(script.contains("PEER_FILE=\"${1:-}\""));
-        assertTrue(script.contains("trap 'rm -f \"${TMP_CONF:-}\" \"${PEER_FILE:-}\"' EXIT INT TERM"));
+        assertTrue(script.contains("trap 'rm -f \"${TMP_CONF:-}\" \"${TMP_STRIP:-}\" \"${PEER_FILE:-}\"' EXIT INT TERM"));
+        assertTrue(script.contains("syncconf"));
+        assertTrue(script.contains("$WG_QUICK_COMMAND\" strip \"$WG_CONF\""));
         assertTrue(script.contains("import-ula)"));
         assertTrue(script.contains("import_ula()"));
         assertTrue(script.contains("validate_ula_value \"$value\""));
@@ -320,6 +323,73 @@ class WireGuardPackagingTest {
                 "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
         ProcessResult result = run("bash", "-n", script.toString());
         assertEquals(0, result.exitCode, result.output);
+    }
+
+    @Test
+    void helperScriptUsesWgSyncconfForPeerOnlyChangesWithoutRestart() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-helper-syncconf-test");
+        try {
+            String key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+            String oldKey = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+            String psk = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=";
+            String newKey = "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD=";
+            Files.writeString(tempDir.resolve("wg0.key"), key + "\n", StandardCharsets.UTF_8);
+            Files.writeString(tempDir.resolve("wg0.conf"),
+                    "[Interface]\nPrivateKey = " + key + "\nAddress = 10.13.13.1/24\nListenPort = 51820\n\n"
+                            + "[Peer]\nPublicKey = " + oldKey + "\nPresharedKey = " + psk
+                            + "\nAllowedIPs = 10.13.13.9/32\n\n", StandardCharsets.UTF_8);
+            Path peerFile = tempDir.resolve("eblocker-wireguard-peers-sync.conf");
+            Files.writeString(peerFile,
+                    "[Peer]\nPublicKey = " + newKey + "\nPresharedKey = " + psk
+                            + "\nAllowedIPs = 10.13.13.2/32\n\n", StandardCharsets.UTF_8);
+            Path log = tempDir.resolve("commands.log");
+            Path fakeSystemctl = tempDir.resolve("fake-systemctl");
+            Files.writeString(fakeSystemctl, "#!/bin/sh\n"
+                    + "if [ \"$1\" = \"is-active\" ]; then exit 0; fi\n"
+                    + "echo \"systemctl $*\" >> \"" + log + "\"\nexit 0\n", StandardCharsets.UTF_8);
+            Path fakeWg = tempDir.resolve("fake-wg");
+            Files.writeString(fakeWg, "#!/bin/sh\n"
+                    + "if [ \"$1\" = \"show\" ]; then exit 0; fi\n"
+                    + "if [ \"$1\" = \"syncconf\" ]; then echo \"syncconf $2 $3\" >> \"" + log + "\"; exit 0; fi\n"
+                    + "exit 2\n", StandardCharsets.UTF_8);
+            Path fakeWgQuick = tempDir.resolve("fake-wg-quick");
+            Files.writeString(fakeWgQuick, "#!/bin/sh\n"
+                    + "if [ \"$1\" = \"strip\" ]; then cat \"$2\"; exit 0; fi\n"
+                    + "exit 2\n", StandardCharsets.UTF_8);
+            for (Path executable : new Path[]{fakeSystemctl, fakeWg, fakeWgQuick}) {
+                Files.setPosixFilePermissions(executable,
+                        PosixFilePermissions.fromString("rwx------"));
+            }
+            String script = projectRoot().resolve(
+                    "eblocker-icapserver/src/main/package/scripts/wireguard-server-control").toString();
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script + "); "
+                    + "WG_DIR=\"$1\"; WG_TRANSFER_DIR=\"$1\"; WG_IF=wg0; WG_CONF=\"$1/wg0.conf\"; "
+                    + "WG_PRIV=\"$1/wg0.key\"; WG_PUB=\"$1/wg0.pub\"; WG_IP6=\"$1/wg0.ip6\"; "
+                    + "WG_COMMAND=\"$1/fake-wg\"; WG_QUICK_COMMAND=\"$1/fake-wg-quick\"; "
+                    + "SYSTEMCTL_COMMAND=\"$1/fake-systemctl\"; "
+                    + "ensure_keys() { :; }; validate_transfer_file() { :; }; validate_peer_content() { :; }; "
+                    + "apply_peers \"$2\" ipv4";
+            ProcessResult result = run("bash", "-c", shell, "wgtest",
+                    tempDir.toString(), peerFile.toString());
+            assertEquals(0, result.exitCode, result.output);
+            String commands = Files.readString(log, StandardCharsets.UTF_8);
+            assertTrue(commands.contains("syncconf wg0 "), commands);
+            assertFalse(commands.contains("systemctl restart"), commands);
+            String conf = Files.readString(tempDir.resolve("wg0.conf"), StandardCharsets.UTF_8);
+            assertTrue(conf.contains(newKey));
+            assertFalse(conf.contains(oldKey));
+            assertFalse(Files.exists(peerFile));
+            try (var leftovers = Files.list(tempDir)) {
+                assertFalse(leftovers.anyMatch(path -> path.getFileName().toString().contains(".sync.")));
+            }
+        } finally {
+            try (var files = Files.list(tempDir)) {
+                for (Path file : files.toList()) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            Files.deleteIfExists(tempDir);
+        }
     }
 
     @Test

@@ -1,0 +1,258 @@
+package org.eblocker.server.http.service;
+
+import com.google.inject.Inject;
+import com.google.inject.Singleton;
+import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.data.UserModule;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.network.NetworkStateMachine;
+import org.eblocker.server.http.model.WireGuardAuthorizationOverviewView;
+import org.eblocker.server.http.model.WireGuardAuthorizationView;
+import org.eblocker.server.http.model.WireGuardPeerAuthorization;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+/**
+ * Persists WireGuard device/user authorization changes and immediately
+ * reconciles runtime wg0 peers, IPv4+IPv6 firewall rules and DNS mapping.
+ *
+ * Persistent authorization is the source of truth. If runtime reconciliation
+ * fails while WireGuard is globally enabled, the runtime server is stopped
+ * fail-closed instead of rolling a revocation back to an allowed state.
+ */
+@Singleton
+public class WireGuardAuthorizationManagementService {
+
+    private final DataSource dataSource;
+    private final DeviceService deviceService;
+    private final UserService userService;
+    private final WireGuardAuthorizationService authorizationService;
+    private final WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector;
+    // Also the coordination monitor used by WireGuardPeerService/ServerService.
+    private final WireGuardPeerService peerService;
+    private final WireGuardServerControlService controlService;
+    private final NetworkStateMachine networkStateMachine;
+
+    /**
+     * Last observed facts that can change effective WireGuard device policy.
+     * DeviceService.onChange() is broader and also reports operational
+     * changes such as newly learned IP addresses.
+     */
+    private final Map<String, DevicePolicyState> devicePolicyStates = new ConcurrentHashMap<>();
+    private final ThreadLocal<Boolean> suppressListenerReconcile = ThreadLocal.withInitial(() -> false);
+
+    @Inject
+    public WireGuardAuthorizationManagementService(DataSource dataSource,
+                                                   DeviceService deviceService,
+                                                   UserService userService,
+                                                   WireGuardAuthorizationService authorizationService,
+                                                   WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector,
+                                                   WireGuardPeerService peerService,
+                                                   WireGuardServerControlService controlService,
+                                                   NetworkStateMachine networkStateMachine) {
+        this.dataSource = dataSource;
+        this.deviceService = deviceService;
+        this.userService = userService;
+        this.authorizationService = authorizationService;
+        this.runtimePeerSelector = runtimePeerSelector;
+        this.peerService = peerService;
+        this.controlService = controlService;
+        this.networkStateMachine = networkStateMachine;
+
+        this.deviceService.addListener(new DeviceService.DeviceChangeListener() {
+            @Override
+            public void onChange(Device device) {
+                if (Boolean.TRUE.equals(suppressListenerReconcile.get())) {
+                    return;
+                }
+                if (devicePolicyChanged(device)) {
+                    reconcileRuntimeIfEnabled();
+                }
+            }
+
+            @Override
+            public void onDelete(Device device) {
+                forgetDevicePolicyState(device);
+                if (!Boolean.TRUE.equals(suppressListenerReconcile.get())) {
+                    reconcileRuntimeIfEnabled();
+                }
+            }
+
+            @Override
+            public void onReset(Device device) {
+                // onReset precedes replacement persistence/cache publication.
+                // Force the following onChange to project the saved replacement.
+                forgetDevicePolicyState(device);
+                if (!Boolean.TRUE.equals(suppressListenerReconcile.get())) {
+                    reconcileRuntimeIfEnabled();
+                }
+            }
+        });
+    }
+
+    public WireGuardAuthorizationOverviewView getDeviceAuthorizations() {
+        boolean globalEnabled = dataSource.getWireGuardServerState();
+        java.util.Collection<Device> currentDevices = deviceService.getDevices(true);
+        List<Device> devices = currentDevices == null
+                ? new ArrayList<>() : new ArrayList<>(currentDevices);
+        List<WireGuardAuthorizationView> views = devices.stream()
+                .filter(device -> device != null && device.getId() != null)
+                .sorted(Comparator.comparing(Device::getId))
+                .map(device -> toAuthorizationView(device, globalEnabled))
+                .collect(Collectors.toList());
+        return new WireGuardAuthorizationOverviewView(globalEnabled, views);
+    }
+
+    public WireGuardAuthorizationView getDeviceAuthorization(String deviceId) {
+        Device device = deviceService.getDeviceById(deviceId);
+        if (device == null) {
+            return null;
+        }
+        return toAuthorizationView(device, dataSource.getWireGuardServerState());
+    }
+
+    public WireGuardPeerAuthorization getPeerAuthorization(WireGuardPeer peer) {
+        return runtimePeerSelector == null ? null : runtimePeerSelector.evaluate(peer);
+    }
+
+    private WireGuardAuthorizationView toAuthorizationView(Device device, boolean globalEnabled) {
+        WireGuardAuthorizationService.Decision decision = authorizationService.evaluate(device, globalEnabled);
+        UserModule assignedUser = userService.getUserById(device.getAssignedUser());
+        return WireGuardAuthorizationView.from(device, assignedUser, globalEnabled, decision);
+    }
+
+    public synchronized boolean setDeviceAuthorization(String deviceId, boolean enabled) {
+        synchronized (peerService) {
+            Device device = deviceService.getDeviceById(deviceId);
+            if (device == null) {
+                return false;
+            }
+            if (device.isWireGuardEnabled() == enabled) {
+                reconcileRuntimeIfEnabled();
+                return true;
+            }
+            boolean previousSuppress = Boolean.TRUE.equals(suppressListenerReconcile.get());
+            suppressListenerReconcile.set(true);
+            try {
+                deviceService.updateWireGuardAuthorization(device, enabled);
+            } finally {
+                suppressListenerReconcile.set(previousSuppress);
+            }
+            reconcileRuntimeIfEnabled();
+            return true;
+        }
+    }
+
+    public synchronized boolean setUserAuthorization(int userId, boolean enabled) {
+        synchronized (peerService) {
+            UserModule user = userService.getUserById(userId);
+            if (user == null) {
+                throw new IllegalArgumentException("WireGuard user not found.");
+            }
+            if (user.isSystem()) {
+                throw new IllegalArgumentException(
+                        "WireGuard user authorization does not apply to built-in system users.");
+            }
+            if (user.isWireGuardEnabled() == enabled) {
+                reconcileRuntimeIfEnabled();
+                return enabled;
+            }
+            userService.setWireGuardEnabled(userId, enabled);
+            reconcileRuntimeIfEnabled();
+            return enabled;
+        }
+    }
+
+    private boolean devicePolicyChanged(Device device) {
+        if (device == null || device.getId() == null) {
+            return true;
+        }
+        DevicePolicyState current = DevicePolicyState.from(device);
+        DevicePolicyState previous = devicePolicyStates.put(device.getId(), current);
+        // The first observation is intentionally relevant once. This keeps
+        // authorization fail-closed without constructor-time persistence reads.
+        return previous == null || !previous.samePolicyAs(current);
+    }
+
+    private void forgetDevicePolicyState(Device device) {
+        if (device == null || device.getId() == null) {
+            return;
+        }
+        devicePolicyStates.remove(device.getId());
+    }
+
+    private void reconcileRuntimeIfEnabled() {
+        synchronized (peerService) {
+            if (!dataSource.getWireGuardServerState()) {
+                try {
+                    peerService.refreshPeerDnsMapping();
+                } catch (RuntimeException dnsException) {
+                    throw new IllegalStateException(
+                            "WireGuard authorization was persisted, but the DNS peer mapping could not be refreshed.",
+                            dnsException);
+                }
+                return;
+            }
+            try {
+                peerService.reconcileAuthorizedRuntime();
+            } catch (RuntimeException reconcileException) {
+                failClosedAfterReconcileFailure(reconcileException);
+                throw new IllegalStateException(
+                        "WireGuard authorization was persisted, but runtime reconciliation failed. WireGuard runtime was stopped fail-closed.",
+                        reconcileException);
+            }
+        }
+    }
+
+    private void failClosedAfterReconcileFailure(RuntimeException originalException) {
+        if (controlService != null) {
+            try {
+                controlService.stop();
+            } catch (RuntimeException stopException) {
+                if (stopException != originalException) {
+                    originalException.addSuppressed(stopException);
+                }
+            }
+        }
+        try {
+            networkStateMachine.updateFirewall();
+        } catch (RuntimeException firewallException) {
+            if (firewallException != originalException) {
+                originalException.addSuppressed(firewallException);
+            }
+        }
+        try {
+            peerService.refreshPeerDnsMapping();
+        } catch (RuntimeException dnsException) {
+            if (dnsException != originalException) {
+                originalException.addSuppressed(dnsException);
+            }
+        }
+    }
+
+    private static final class DevicePolicyState {
+        private final boolean wireGuardEnabled;
+        private final int assignedUser;
+
+        private DevicePolicyState(boolean wireGuardEnabled, int assignedUser) {
+            this.wireGuardEnabled = wireGuardEnabled;
+            this.assignedUser = assignedUser;
+        }
+
+        private static DevicePolicyState from(Device device) {
+            return new DevicePolicyState(device.isWireGuardEnabled(), device.getAssignedUser());
+        }
+
+        private boolean samePolicyAs(DevicePolicyState other) {
+            return other != null
+                    && wireGuardEnabled == other.wireGuardEnabled
+                    && assignedUser == other.assignedUser;
+        }
+    }
+}
