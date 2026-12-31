@@ -78,6 +78,10 @@ public class WireGuardServerService {
     // strictly server -> provider; provider code must never block on server
     // locks (prevents an ABBA deadlock between mode switch and provider enable).
     private volatile WireGuardExperimentMode mode = WireGuardExperimentMode.AUS;
+    // Published while a non-AUS mode transition (preflight + start/switch) is
+    // in progress so a concurrent provider enable sees the server reservation
+    // via isProviderActivationBlocked() without taking the server monitor.
+    private volatile WireGuardExperimentMode reservedMode;
     private String lastError;
 
     @Inject
@@ -185,6 +189,16 @@ public class WireGuardServerService {
         return mode;
     }
 
+    /**
+     * Lock-free exclusion check for the provider service: true while the
+     * server experiment is active (LITE/FULL) or a mode transition is
+     * reserved/in progress. Never acquires the server monitor, preserving the
+     * server -> provider lock order and avoiding an ABBA deadlock.
+     */
+    public boolean isProviderActivationBlocked() {
+        return mode != WireGuardExperimentMode.AUS || reservedMode != null;
+    }
+
     public boolean isEnabled() {
         synchronized (lock) {
             return mode != WireGuardExperimentMode.AUS && dataSource.getWireGuardServerState();
@@ -222,42 +236,62 @@ public class WireGuardServerService {
                 return transitionToAus();
             }
             if (isProviderActive()) {
-                WireGuardPreflightReport report = preflightService.evaluate(targetMode, mode);
-                report.setError("wireguard_provider_active");
-                throw new WireGuardModeConflictException("wireguard_provider_active", report);
+                throw providerActiveConflict(targetMode);
             }
             boolean running = dataSource.getWireGuardServerState();
             if (mode == targetMode && running) {
                 return buildStatus();
             }
-            // Every activation and upgrade (AUS -> LITE/FULL, LITE -> FULL)
-            // runs preflight, warning confirmation and the OpenVPN Mobile
-            // conflict check. A running FULL -> LITE downgrade switches the
-            // runtime without preflight.
-            boolean downgrade = mode == WireGuardExperimentMode.FULL
-                    && targetMode == WireGuardExperimentMode.LITE && running;
-            if (!downgrade) {
-                WireGuardPreflightReport report = preflightService.evaluate(targetMode, mode);
-                if (report.isBlocked()) {
-                    String code = blockedCode(report);
-                    report.setError(code);
-                    throw new WireGuardModeConflictException(code, report);
+            // Reserve the transition before preflight so a concurrent provider
+            // enable (which never takes the server monitor) observes the
+            // reservation via isProviderActivationBlocked() and gets 409
+            // wireguard_server_active instead of starting wg1 alongside wg0.
+            reservedMode = targetMode;
+            try {
+                // Every activation and upgrade (AUS -> LITE/FULL, LITE -> FULL)
+                // runs preflight, warning confirmation and the OpenVPN Mobile
+                // conflict check. A running FULL -> LITE downgrade switches the
+                // runtime without preflight.
+                boolean downgrade = mode == WireGuardExperimentMode.FULL
+                        && targetMode == WireGuardExperimentMode.LITE && running;
+                if (!downgrade) {
+                    WireGuardPreflightReport report = preflightService.evaluate(targetMode, mode);
+                    if (report.isBlocked()) {
+                        String code = blockedCode(report);
+                        report.setError(code);
+                        throw new WireGuardModeConflictException(code, report);
+                    }
+                    if (report.isRequiresConfirmation() && !confirmWarnings) {
+                        report.setError("warnings_require_confirmation");
+                        throw new WireGuardModeConflictException("warnings_require_confirmation", report);
+                    }
+                    if (dataSource.getOpenVpnServerState()) {
+                        WireGuardPreflightReport openVpnReport = preflightService.evaluate(targetMode, mode);
+                        openVpnReport.setError("openvpn_server_active");
+                        throw new WireGuardModeConflictException("openvpn_server_active", openVpnReport);
+                    }
                 }
-                if (report.isRequiresConfirmation() && !confirmWarnings) {
-                    report.setError("warnings_require_confirmation");
-                    throw new WireGuardModeConflictException("warnings_require_confirmation", report);
+                // Re-check after preflight while the reservation is still held:
+                // a provider enable that raced past its own initial check either
+                // completes before this lock acquisition (and loses the race)
+                // or sees reservedMode in its post-preflight re-check.
+                if (isProviderActive()) {
+                    throw providerActiveConflict(targetMode);
                 }
-                if (dataSource.getOpenVpnServerState()) {
-                    WireGuardPreflightReport openVpnReport = preflightService.evaluate(targetMode, mode);
-                    openVpnReport.setError("openvpn_server_active");
-                    throw new WireGuardModeConflictException("openvpn_server_active", openVpnReport);
+                if (running) {
+                    return switchRunningMode(targetMode);
                 }
+                return transitionToRunning(targetMode);
+            } finally {
+                reservedMode = null;
             }
-            if (running) {
-                return switchRunningMode(targetMode);
-            }
-            return transitionToRunning(targetMode);
         }
+    }
+
+    private WireGuardModeConflictException providerActiveConflict(WireGuardExperimentMode targetMode) {
+        WireGuardPreflightReport report = preflightService.evaluate(targetMode, mode);
+        report.setError("wireguard_provider_active");
+        return new WireGuardModeConflictException("wireguard_provider_active", report);
     }
 
     private String blockedCode(WireGuardPreflightReport report) {
@@ -305,6 +339,12 @@ public class WireGuardServerService {
                 peerService.assignIpv6Addresses(ula);
             }
             peerService.reconcilePeers(full, ula);
+            // Final provider re-check under the server lock immediately before
+            // starting wg0, while reservedMode is still held (server -> provider
+            // lock order; the provider never blocks on the server monitor).
+            if (isProviderActive()) {
+                throw providerActiveConflict(targetMode);
+            }
             controlService.start(full);
             dataSource.setWireGuardServerState(true);
             dataSource.setWireGuardIpv6State(full);
@@ -313,6 +353,10 @@ public class WireGuardServerService {
             networkStateMachine.updateFirewall();
             lastError = null;
             return buildStatus();
+        } catch (WireGuardModeConflictException e) {
+            lastError = "apply_failed";
+            rollbackEnable(previousMode, previousState, e);
+            throw e;
         } catch (RuntimeException e) {
             LOG.error("Could not start WireGuard {}; rolling back: {}", targetMode, e.getClass().getSimpleName());
             lastError = "apply_failed";
@@ -330,6 +374,9 @@ public class WireGuardServerService {
      */
     private WireGuardServerStatusView switchRunningMode(WireGuardExperimentMode targetMode) {
         requireDeveloperActive();
+        if (isProviderActive()) {
+            throw providerActiveConflict(targetMode);
+        }
         WireGuardExperimentMode previousMode = mode;
         boolean previousDual = previousMode == WireGuardExperimentMode.FULL;
         boolean previousIpv6State = dataSource.getWireGuardIpv6State();

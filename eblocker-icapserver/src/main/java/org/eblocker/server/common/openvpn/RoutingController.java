@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.SortedSet;
@@ -65,6 +66,10 @@ public class RoutingController {
     private SortedSet<Integer> availableRoutes;
     private SortedSet<Integer> allocatedRoutes;
     private final SortedSet<Integer> providerRoutes = new TreeSet<>();
+    // Provider route ids found in rt_tables at startup (before the generated
+    // section was rewritten), used to delete stale policy rules by explicit
+    // priority even when the wireguard<id> name is no longer resolvable.
+    private final SortedSet<Integer> staleProviderRoutes = new TreeSet<>();
     // True while provider policy rules may exist in the kernel, so removing
     // the last provider route still reconciles the wireguard prefix with an
     // empty id list instead of silently leaving stale rules behind.
@@ -98,8 +103,28 @@ public class RoutingController {
         this.providerRoutesScript = providerRoutesScript;
         this.scriptRunner = scriptRunner;
 
+        parseStaleProviderRoutes();
         initializeRoutes(ipRouteRtTablesRouteMin, ipRouteRtTablesRouteMax);
         updateRoutes();
+    }
+
+    private void parseStaleProviderRoutes() {
+        try {
+            for (String line : ResourceHandler.readLines(new SimpleResource(ipRouteRtTablesFile))) {
+                String trimmed = line.trim();
+                if (!trimmed.matches("^[0-9]+\\s+wireguard[0-9]+$")) {
+                    continue;
+                }
+                String suffix = trimmed.substring(trimmed.indexOf("wireguard") + "wireguard".length());
+                int id = Integer.parseInt(suffix);
+                if (id >= 1 && id <= 254) {
+                    staleProviderRoutes.add(id);
+                }
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Could not inspect rt_tables for stale WireGuard provider routes: {}",
+                    e.getClass().getSimpleName());
+        }
     }
 
     public RoutingController(String ipRouteRtTablesFile,
@@ -175,8 +200,13 @@ public class RoutingController {
             logger.warn("Could not clear provider table for route {}: {}", route, e.getClass().getSimpleName());
         }
         providerRoutes.remove(route);
+        staleProviderRoutes.remove(route);
         allocatedRoutes.remove(route);
         availableRoutes.add(route);
+        // Delete the policy rule by its deterministic priority (offset+id)
+        // before rt_tables is rewritten without the wireguard<id> name; name
+        // based cleanup alone is a no-op once iproute2 prints numeric tables.
+        deleteProviderRulePrefs(List.of(route));
         updateRoutes();
     }
 
@@ -191,6 +221,7 @@ public class RoutingController {
      */
     public synchronized void releaseAllWireGuardProviderRoutes() {
         boolean hadProviderRules = providerRulesConfigured || !providerRoutes.isEmpty();
+        SortedSet<Integer> released = new TreeSet<>(providerRoutes);
         for (Integer id : new ArrayList<>(providerRoutes)) {
             allocatedRoutes.remove(id);
             availableRoutes.add(id);
@@ -198,7 +229,7 @@ public class RoutingController {
         providerRoutes.clear();
         providerRulesConfigured = hadProviderRules;
         updateRoutes();
-        cleanupStaleWireGuardProviderRoutes();
+        cleanupStaleWireGuardProviderRoutes(released);
     }
 
     public synchronized List<Integer> getAllocatedProviderRoutes() {
@@ -247,6 +278,27 @@ public class RoutingController {
      * touching OpenVPN {@code openvpn<id>} tables or rules.
      */
     public synchronized void cleanupStaleWireGuardProviderRoutes() {
+        cleanupStaleWireGuardProviderRoutes(List.of());
+    }
+
+    /**
+     * Cleans stale provider tables and policy rules. In addition to the
+     * name-based wireguard prefix reconciliation, policy rules are deleted by
+     * their explicit priority (offset+id) for provider ids found in rt_tables
+     * at startup, in-memory released provider routes and any extra ids passed
+     * by the caller (e.g. the persisted runtime route id across a restart).
+     * This works even after rt_tables no longer contains the wireguard names.
+     */
+    public synchronized void cleanupStaleWireGuardProviderRoutes(Collection<Integer> extraProviderRouteIds) {
+        SortedSet<Integer> explicitIds = new TreeSet<>(staleProviderRoutes);
+        if (extraProviderRouteIds != null) {
+            for (Integer id : extraProviderRouteIds) {
+                if (id != null && id >= 1 && id <= 254) {
+                    explicitIds.add(id);
+                }
+            }
+        }
+        deleteProviderRulePrefs(explicitIds);
         try {
             scriptRunner.runScript(providerRoutesScript, "cleanup");
         } catch (Exception e) {
@@ -261,8 +313,35 @@ public class RoutingController {
                         ipVersionFlag, e.getClass().getSimpleName());
             }
         }
+        staleProviderRoutes.clear();
         if (providerRoutes.isEmpty()) {
             providerRulesConfigured = false;
+        }
+    }
+
+    private void deleteProviderRulePrefs(Collection<Integer> routeIds) {
+        if (routeIds == null || routeIds.isEmpty()) {
+            return;
+        }
+        for (String ipVersionFlag : List.of("-4", "-6")) {
+            List<String> arguments = new ArrayList<>();
+            arguments.add(ipVersionFlag);
+            arguments.add("--delete-prefs");
+            arguments.add(String.valueOf(ipRouteRtTablesOffset));
+            for (Integer id : routeIds) {
+                if (id != null && id >= 1 && id <= 254) {
+                    arguments.add(String.valueOf(id));
+                }
+            }
+            if (arguments.size() <= 3) {
+                continue;
+            }
+            try {
+                scriptRunner.runScript(reconfigurePolicyScript, arguments.toArray(new String[0]));
+            } catch (Exception e) {
+                logger.warn("Could not delete WireGuard provider policy rules by pref ({}): {}",
+                        ipVersionFlag, e.getClass().getSimpleName());
+            }
         }
     }
 

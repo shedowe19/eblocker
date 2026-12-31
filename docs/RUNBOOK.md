@@ -872,9 +872,10 @@ before sharing; share only through trusted support channels. Secrets
   disable/reset/teardown/factory reset remove the installed
   `/etc/squid/wireguard-provider-<id>.acl` copy as well. Verify both files
   exist after enable and `squid -k parse` / reload succeeds.
-* Phase 3a is IPv4-only: IPv6 profiles are rejected at enable, importing
-  `::/0` without an IPv6 tunnel `Address` is rejected (`ipv6_runtime_deferred`),
-  DNS resolver attachment (profile DNS via tunnel) and
+* Phase 3a is IPv4-only: IPv6 profiles are rejected at enable, importing any
+  IPv6 `AllowedIPs` CIDR (e.g. `::/0` or dual-stack LAN `fc00::/7,
+  fe80::/10`) without an IPv6 tunnel `Address` is rejected
+  (`ipv6_runtime_deferred`), DNS resolver attachment (profile DNS via tunnel) and
   `DEGRADED`/retry/kill-switch policy are deferred to Phase 3b. Selected
   devices keep the eBlocker default resolver via WAN in 3a and must not be
   assigned to Tor or VPN Connect (force reassignment via
@@ -884,8 +885,14 @@ before sharing; share only through trusted support channels. Secrets
   after a failed double restart), Squid-proxied HTTP(S) and
   eBlocker-originated DNS are not part of the guard and still use WAN; it is
   not yet a complete kill switch (3b). Stale provider policy rules/tables are
-  cleaned when the last provider route is deleted and on boot restore/init
-  (`wireguard_provider_routes cleanup` sweeps the shared id pool).
+  cleaned when the last provider route is deleted and on boot restore/init:
+  rules are deleted by explicit priority `offset+id`
+  (`vpn_policy_reconfigure --delete-prefs`), and
+  `wireguard_provider_routes cleanup` flushes numeric table ids 101–354
+  while skipping ids still mapped in rt_tables (e.g. `openvpn<id>`). While
+  a failed restart leaves the provider in `ERROR` with a live guard, device
+  reassignment/edits and routing edits update runtime guard inputs and
+  status `assignedDeviceIds` without restarting `wg1`.
 * Check routing: `ip rule | grep wireguard`, `ip route show table
   wireguard<id>`, `iptables -t mangle -S vpn-router`, `iptables -t nat -S |
   grep wg1`, `iptables -S provider-guard`, `ip link show wg1`.

@@ -14,6 +14,7 @@ set -euo pipefail
 
 IP_COMMAND="/usr/sbin/ip"
 TABLE_PREFIX="wireguard"
+ROUTE_TABLE_OFFSET=100
 RT_TABLES_FILE="/etc/iproute2/rt_tables"
 
 validate_route_id() {
@@ -52,7 +53,9 @@ set_routes() {
         return 2
     fi
 
-    local table="${TABLE_PREFIX}${route_id}"
+    # The numeric table id (offset 100 + route id) is used directly so route
+    # setup/cleanup works even if the wireguard<id> rt_tables name is absent.
+    local table_id=$((ROUTE_TABLE_OFFSET + route_id))
     local cidr
     local cidrs=()
     for cidr in "$@"; do
@@ -60,34 +63,41 @@ set_routes() {
         cidrs+=("$cidr")
     done
 
-    "$IP_COMMAND" route flush table "$table" 2>/dev/null || true
+    "$IP_COMMAND" route flush table "$table_id" 2>/dev/null || true
     for cidr in "${cidrs[@]}"; do
-        "$IP_COMMAND" route replace "$cidr" dev "$iface" table "$table"
+        "$IP_COMMAND" route replace "$cidr" dev "$iface" table "$table_id"
     done
 }
 
 clear_routes() {
     local route_id="${1:-}"
     validate_route_id "$route_id"
-    local table="${TABLE_PREFIX}${route_id}"
-    "$IP_COMMAND" route flush table "$table" 2>/dev/null || true
+    local table_id=$((ROUTE_TABLE_OFFSET + route_id))
+    "$IP_COMMAND" route flush table "$table_id" 2>/dev/null || true
 }
 
 cleanup_routes() {
-    local table
+    local table table_id
+    local -A mapped=()
     if [ -r "$RT_TABLES_FILE" ]; then
-        while read -r _id table; do
+        while read -r table_id table; do
+            [[ "$table_id" =~ ^[0-9]+$ ]] || continue
+            [ -n "${table:-}" ] || continue
+            mapped["$table_id"]="$table"
             if [[ "$table" =~ ^wireguard[0-9]+$ ]]; then
                 "$IP_COMMAND" route flush table "$table" 2>/dev/null || true
             fi
-        done < <(grep -E '^[0-9]+[[:space:]]+wireguard[0-9]+$' "$RT_TABLES_FILE" || true)
+        done < <(grep -E '^[0-9]+[[:space:]]+[^[:space:]]+' "$RT_TABLES_FILE" || true)
     fi
-    # Also sweep the bounded shared id pool so stale provider tables are
-    # flushed even after RoutingController rewrote rt_tables without old
-    # wireguard<id> names at startup.
-    local id
-    for id in $(seq 1 254); do
-        "$IP_COMMAND" route flush table "${TABLE_PREFIX}${id}" 2>/dev/null || true
+    # Sweep the bounded shared id pool by numeric table id (offset+1..offset+254)
+    # so stale provider tables are flushed even after RoutingController rewrote
+    # rt_tables without old wireguard<id> names; skip any id still mapped in
+    # rt_tables (e.g. openvpn<id> or custom tables) so other roles are untouched.
+    local pool_id
+    for pool_id in $(seq $((ROUTE_TABLE_OFFSET + 1)) $((ROUTE_TABLE_OFFSET + 254))); do
+        if [ -z "${mapped[$pool_id]:-}" ]; then
+            "$IP_COMMAND" route flush table "$pool_id" 2>/dev/null || true
+        fi
     done
 }
 

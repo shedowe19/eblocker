@@ -88,7 +88,7 @@ class WireGuardProviderPackagingTest {
     @Test
     void providerScriptsPassBashSyntaxCheck() throws Exception {
         for (String name : new String[]{"wireguard-provider-control", "wireguard_provider_routes",
-                "vpn_policy_reconfigure", "factory_reset"}) {
+                "vpn_policy_reconfigure", "factory_reset", "squid_reconfigure"}) {
             Result result = run("bash", "-n", script(name).toString());
             assertEquals(0, result.exitCode, name + ": " + result.output);
         }
@@ -355,20 +355,56 @@ class WireGuardProviderPackagingTest {
         Path tempDir = Files.createTempDirectory("wg-provider-routes-test");
         try {
             Path fakeIp = tempDir.resolve("ip");
-            Files.writeString(fakeIp, "#!/bin/bash\necho \"$*\" >> \"" + tempDir.resolve("ip.log") + "\"\n",
+            // Fake iproute2 that emulates real iproute2 behavior: flushing a
+            // table by name fails when the name is not registered in rt_tables.
+            Files.writeString(fakeIp, "#!/bin/bash\n"
+                    + "if [ \"$1\" = \"route\" ] && [ \"$2\" = \"flush\" ] && [ \"$3\" = \"table\" ]; then\n"
+                    + "  table=\"$4\"\n"
+                    + "  if [[ ! \"$table\" =~ ^[0-9]+$ ]]; then\n"
+                    + "    if ! grep -qE \"^[0-9]+[[:space:]]+${table}$\" \"${FAKE_RT_TABLES:-/nonexistent}\" 2>/dev/null; then\n"
+                    + "      echo \"Error: argument \\\"$table\\\" is wrong: table id value is invalid\" >&2\n"
+                    + "      exit 2\n"
+                    + "    fi\n"
+                    + "  fi\n"
+                    + "fi\n"
+                    + "echo \"$*\" >> \"" + tempDir.resolve("ip.log") + "\"\n",
                     StandardCharsets.UTF_8);
             Files.setPosixFilePermissions(fakeIp, PosixFilePermissions.fromString("rwx------"));
+            Path rtTables = tempDir.resolve("rt_tables");
+            Files.writeString(rtTables, "255 local\n101  openvpn1\n103  wireguard3\n", StandardCharsets.UTF_8);
             String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard_provider_routes") + "); "
                     + "IP_COMMAND=\"$1/ip\"; RT_TABLES_FILE=\"$1/rt_tables\"; "
+                    + "export FAKE_RT_TABLES=\"$1/rt_tables\"; "
                     + "set_routes 7 wg1 0.0.0.0/0 10.0.0.0/8; clear_routes 7; cleanup_routes";
             Result valid = run("bash", "-c", shell, "wgtest", tempDir.toString());
             assertEquals(0, valid.exitCode, valid.output);
             String log = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
-            assertTrue(log.contains("route flush table wireguard7"), log);
-            assertTrue(log.contains("route replace 0.0.0.0/0 dev wg1 table wireguard7"), log);
-            assertTrue(log.contains("route replace 10.0.0.0/8 dev wg1 table wireguard7"), log);
-            assertTrue(log.contains("route flush table wireguard1"), log);
-            assertTrue(log.contains("route flush table wireguard254"), log);
+            // Numeric table ids (offset 100 + route id) are used for set/clear/cleanup.
+            assertTrue(log.contains("route flush table 107"), log);
+            assertTrue(log.contains("route replace 0.0.0.0/0 dev wg1 table 107"), log);
+            assertTrue(log.contains("route replace 10.0.0.0/8 dev wg1 table 107"), log);
+            // cleanup flushes registered wireguard name and numeric unmapped pool ids;
+            // mapped openvpn (101) and wireguard (103) ids are not flushed numerically.
+            assertTrue(log.contains("route flush table wireguard3"), log);
+            assertTrue(log.contains("route flush table 102"), log);
+            assertTrue(log.contains("route flush table 354"), log);
+            assertFalse(log.contains("route flush table 101\n"), log);
+            assertFalse(log.contains("route flush table 103\n"), log);
+
+            // Simulate RoutingController having rewritten rt_tables without the
+            // stale wireguard5 name: numeric sweep still flushes table 105 while
+            // leaving mapped openvpn table 101 alone.
+            Files.writeString(rtTables, "255 local\n101  openvpn1\n", StandardCharsets.UTF_8);
+            Files.writeString(tempDir.resolve("ip.log"), "", StandardCharsets.UTF_8);
+            Result sweep = run("bash", "-c", "source <(sed -n '1,/^MODE=/p' "
+                    + script("wireguard_provider_routes") + "); "
+                    + "IP_COMMAND=\"$1/ip\"; RT_TABLES_FILE=\"$1/rt_tables\"; "
+                    + "export FAKE_RT_TABLES=\"$1/rt_tables\"; cleanup_routes",
+                    "wgtest", tempDir.toString());
+            assertEquals(0, sweep.exitCode, sweep.output);
+            String sweepLog = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
+            assertTrue(sweepLog.contains("route flush table 105"), sweepLog);
+            assertFalse(sweepLog.contains("route flush table 101\n"), sweepLog);
 
             for (String[] args : new String[][]{
                     {"set", "0", "wg1", "0.0.0.0/0"},
@@ -385,9 +421,42 @@ class WireGuardProviderPackagingTest {
                 assertTrue(rejected.exitCode != 0, String.join(" ", args));
             }
         } finally {
-            for (String name : new String[]{"ip", "ip.log"}) {
+            for (String name : new String[]{"ip", "ip.log", "rt_tables"}) {
                 Files.deleteIfExists(tempDir.resolve(name));
             }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void vpnPolicyReconfigureDeletesExplicitPrefsWithoutTableNames() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-policy-prefs-test");
+        try {
+            Path binDir = Files.createDirectories(tempDir.resolve("bin"));
+            Path fakeIp = binDir.resolve("ip");
+            Path log = tempDir.resolve("ip.log");
+            Files.writeString(fakeIp, "#!/bin/bash\necho \"$*\" >> \"" + log + "\"\n",
+                    StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeIp, PosixFilePermissions.fromString("rwx------"));
+            Result result = run("bash", "-c",
+                    "PATH=\"$1:$PATH\"; export PATH; bash \"$2\" -4 --delete-prefs 100 2 5",
+                    "wgtest", binDir.toString(), script("vpn_policy_reconfigure").toString());
+            assertEquals(0, result.exitCode, result.output);
+            String calls = Files.readString(log, StandardCharsets.UTF_8);
+            assertTrue(calls.contains("-4 rule del pref 102"), calls);
+            assertTrue(calls.contains("-4 rule del pref 105"), calls);
+            assertTrue(calls.contains("-4 route flush cache"), calls);
+
+            Files.writeString(log, "", StandardCharsets.UTF_8);
+            Result invalid = run("bash", "-c",
+                    "PATH=\"$1:$PATH\"; export PATH; bash \"$2\" -4 --delete-prefs 100 0",
+                    "wgtest", binDir.toString(), script("vpn_policy_reconfigure").toString());
+            assertTrue(invalid.exitCode != 0);
+            assertTrue(Files.readString(log).isEmpty(), "invalid id must be rejected before invoking ip");
+        } finally {
+            Files.deleteIfExists(tempDir.resolve("bin/ip"));
+            Files.deleteIfExists(tempDir.resolve("bin"));
+            Files.deleteIfExists(tempDir.resolve("ip.log"));
             Files.deleteIfExists(tempDir);
         }
     }

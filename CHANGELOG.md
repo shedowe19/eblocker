@@ -11,6 +11,27 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3a provider round-2 review fixes (PR #138):** restores
+  race-safe server↔provider mutual exclusion without reintroducing the ABBA
+  deadlock: the server publishes a volatile transition reservation before
+  preflight and re-checks provider activity before `wg0` start; the provider
+  re-checks the server mode/reservation after preflight before persisting
+  `enabled=true`/starting `wg1`, so exactly one side wins (loser gets 409
+  `wireguard_provider_active`/`wireguard_server_active`); deadlock and
+  race tests are barrier/latch-based (no sleep reliance). Provider policy
+  rule/table cleanup now works on real iproute2: rules are deleted by
+  deterministic priority (`vpn_policy_reconfigure --delete-prefs offset id`)
+  and `wireguard_provider_routes` uses/flushes numeric table ids
+  (101–354 skipping rt_tables-mapped ids such as `openvpn<id>`) instead of
+  unreachable names. Imports reject any IPv6 `AllowedIPs` CIDR (including
+  dual-stack `LAN_ONLY`) when `Address` has no IPv6 address
+  (`ipv6_runtime_deferred`). ERROR-with-guard runtime now follows device
+  edits, provider→provider `force` reassignment, routing edits and renames
+  (guard inputs/CIDRs/ACL/name updated without tunnel restart); a failed
+  `syncConf` after rename reverts both DB and runtime name. Fake-`ip`
+  unknown-table-name tests and repeated win/lose concurrency tests added.
+  Still Phase 3a only; 3b/3c scope unchanged.
+
 - **WireGuard Phase 3a provider review fixes (PR #138):** fixes independent
   review findings: `squid_reconfigure` now copies `wireguard-provider-*.acl`
   alongside `vpn*.acl` into `/etc/squid` (and Java/factory reset clean the

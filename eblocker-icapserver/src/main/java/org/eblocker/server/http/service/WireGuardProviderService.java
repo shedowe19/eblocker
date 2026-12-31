@@ -192,7 +192,8 @@ public class WireGuardProviderService {
             // stale provider tables/rules before allocating a fresh route for
             // the restored profile.
             try {
-                routingController.cleanupStaleWireGuardProviderRoutes();
+                routingController.cleanupStaleWireGuardProviderRoutes(
+                        runtime.getRoute() == null ? List.of() : List.of(runtime.getRoute()));
             } catch (RuntimeException e) {
                 LOG.warn("Could not clean stale WireGuard provider routes before boot restore: {}",
                         e.getClass().getSimpleName());
@@ -357,17 +358,22 @@ public class WireGuardProviderService {
                 throw new ServiceException("adminconsole.developer.error.wireguardProviderSaveFailed");
             }
             boolean active = isActiveProfile(id);
+            boolean runtimeOwned = isRuntimeProfile(id);
             if (active) {
-                runtime.setActiveProfileName(candidate.getName());
-                persistRuntime();
-            }
-            if (active && (identityChanged || keyChanged)) {
-                restartActiveProfile(previous, candidate);
-            } else if (active && peersChanged) {
-                syncActiveProfilePeers(previous, candidate);
-            }
-            if (active && devicesChanged) {
-                applyActiveDevices(candidate);
+                if (identityChanged || keyChanged) {
+                    restartActiveProfile(previous, candidate);
+                } else if (peersChanged) {
+                    syncActiveProfilePeers(previous, candidate);
+                }
+                if (devicesChanged) {
+                    applyActiveDevices(candidate);
+                }
+                if (!Objects.equals(runtime.getActiveProfileName(), candidate.getName())) {
+                    runtime.setActiveProfileName(candidate.getName());
+                    persistRuntime();
+                }
+            } else if (runtimeOwned) {
+                applyRuntimeOwnedProfileUpdate(candidate, identityChanged || keyChanged, devicesChanged);
             }
             return toView(candidate);
         }
@@ -381,7 +387,7 @@ public class WireGuardProviderService {
             if (profile == null) {
                 return false;
             }
-            if (profile.isEnabled() || isActiveProfile(id)) {
+            if (profile.isEnabled() || isRuntimeProfile(id)) {
                 disableInternal(profile);
             }
             squidConfigController.clearWireGuardProviderDevicesAcl(id);
@@ -507,6 +513,8 @@ public class WireGuardProviderService {
             }
             if (active) {
                 restartActiveProfile(previous, candidate);
+            } else if (isRuntimeProfile(id)) {
+                applyRuntimeOwnedProfileUpdate(candidate, true, false);
             }
             return toRoutingView(candidate);
         }
@@ -530,7 +538,7 @@ public class WireGuardProviderService {
                 if (saved == null) {
                     throw new ServiceException("adminconsole.developer.error.wireguardProviderSaveFailed");
                 }
-                if (isActiveProfile(id)) {
+                if (isRuntimeProfile(id)) {
                     applyActiveDevices(candidate);
                 }
                 return toView(candidate);
@@ -555,13 +563,8 @@ public class WireGuardProviderService {
                     && Integer.valueOf(id).equals(runtime.getActiveProfileId())) {
                 return buildStatus();
             }
-            if (serverService != null && serverService.getMode() != WireGuardExperimentMode.AUS) {
-                WireGuardProviderErrorResponse error = new WireGuardProviderErrorResponse(
-                        "wireguard_server_active",
-                        "adminconsole.developer.error.wireguardProviderServerActive");
-                error.setProfileId(id);
-                error.setReason("server_mode_" + serverService.getMode().name());
-                throw new WireGuardProviderConflictException(409, error);
+            if (isServerActivationBlocked()) {
+                throw serverActiveConflict(id);
             }
             if (hasOtherActiveProfile(id)) {
                 WireGuardProviderErrorResponse error = new WireGuardProviderErrorResponse(
@@ -586,6 +589,14 @@ public class WireGuardProviderService {
             if (preflight.isBlocked()) {
                 String reason = firstFailureValue(preflight);
                 throw profileInvalid(id, List.of(), reason, preflight);
+            }
+            // Re-check the server mode/reservation after preflight and before
+            // persisting enabled=true or starting wg1. This closes the race
+            // with a concurrent server AUS -> LITE/FULL transition while
+            // keeping the lock-free server mode read (no server lock taken
+            // while holding the provider lock).
+            if (isServerActivationBlocked()) {
+                throw serverActiveConflict(id);
             }
             Integer route = routingController.createWireGuardProviderRoute();
             if (route == null) {
@@ -986,6 +997,7 @@ public class WireGuardProviderService {
     }
 
     private void cleanupStaleRuntimeInternal(boolean refreshFirewall) {
+        Integer staleRoute = runtime.getRoute();
         try {
             controlService.delete();
         } catch (RuntimeException e) {
@@ -993,6 +1005,9 @@ public class WireGuardProviderService {
         }
         try {
             routingController.releaseAllWireGuardProviderRoutes();
+            if (staleRoute != null) {
+                routingController.cleanupStaleWireGuardProviderRoutes(List.of(staleRoute));
+            }
         } catch (RuntimeException e) {
             LOG.warn("Could not clean stale WireGuard provider routes at init: {}", e.getClass().getSimpleName());
         }
@@ -1016,6 +1031,7 @@ public class WireGuardProviderService {
     }
 
     private void wipeInternal(boolean refreshFirewall) {
+        Integer staleRoute = runtime.getRoute();
         try {
             controlService.delete();
         } catch (RuntimeException e) {
@@ -1023,6 +1039,9 @@ public class WireGuardProviderService {
         }
         try {
             routingController.releaseAllWireGuardProviderRoutes();
+            if (staleRoute != null) {
+                routingController.cleanupStaleWireGuardProviderRoutes(List.of(staleRoute));
+            }
         } catch (RuntimeException e) {
             LOG.warn("Could not clean WireGuard provider routes during wipe: {}", e.getClass().getSimpleName());
         }
@@ -1135,6 +1154,9 @@ public class WireGuardProviderService {
     private void applyActiveDevices(WireGuardProviderProfile candidate) {
         runtime.setDeviceIds(new ArrayList<>(candidate.getDeviceIds()));
         runtime.setEffectiveIpv4Cidrs(WireGuardProviderValidator.effectiveIpv4AllowedIps(candidate));
+        if (runtime.stateEnum() == WireGuardProviderState.ERROR) {
+            runtime.setGuardActive(runtime.isKillSwitch() && !candidate.getDeviceIds().isEmpty());
+        }
         persistRuntime();
         try {
             refreshSquidAcl(candidate);
@@ -1301,8 +1323,12 @@ public class WireGuardProviderService {
                         ids.remove(conflict.getDeviceId());
                         updated.setDeviceIds(ids);
                         safeSave(updated);
-                        if (isActiveProfile(updated.getId())) {
+                        if (isRuntimeProfile(updated.getId())) {
                             runtime.setDeviceIds(new ArrayList<>(updated.getDeviceIds()));
+                            if (runtime.stateEnum() == WireGuardProviderState.ERROR) {
+                                runtime.setGuardActive(runtime.isKillSwitch()
+                                        && !updated.getDeviceIds().isEmpty());
+                            }
                             persistRuntime();
                             try {
                                 refreshSquidAcl(updated);
@@ -1355,10 +1381,11 @@ public class WireGuardProviderService {
         add(checks, "developer_mode", WireGuardPreflightCheck.PASS, "active");
         WireGuardExperimentMode serverMode = serverService == null
                 ? WireGuardExperimentMode.AUS : serverService.getMode();
+        boolean serverBlocked = isServerActivationBlocked();
         add(checks, "server_mode_exclusion",
-                serverMode == WireGuardExperimentMode.AUS ? WireGuardPreflightCheck.PASS
-                        : WireGuardPreflightCheck.FAIL,
-                serverMode == null ? "AUS" : serverMode.name());
+                !serverBlocked ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
+                serverMode != null && serverMode != WireGuardExperimentMode.AUS
+                        ? serverMode.name() : (serverBlocked ? "transitioning" : "AUS"));
 
         WireGuardProviderProfile profile = null;
         boolean profileValid = false;
@@ -1671,6 +1698,64 @@ public class WireGuardProviderService {
         return Integer.valueOf(id).equals(runtime.getActiveProfileId())
                 && (runtime.stateEnum() == WireGuardProviderState.CONNECTED
                 || runtime.stateEnum() == WireGuardProviderState.STARTING);
+    }
+
+    /**
+     * Applies profile edits that affect the runtime guard inputs while the
+     * profile is in a non-ACTIVE but runtime-owned state (ERROR-with-route/
+     * guard, DEGRADED). No tunnel restart is attempted; runtime device ids,
+     * CIDRs, routing mode, endpoint and guard flag are updated and persisted
+     * so provider-guard and status stay consistent with the profile.
+     */
+    private void applyRuntimeOwnedProfileUpdate(WireGuardProviderProfile candidate,
+                                                boolean guardInputsChanged, boolean devicesChanged) {
+        runtime.setActiveProfileName(candidate.getName());
+        runtime.setDeviceIds(new ArrayList<>(candidate.getDeviceIds()));
+        runtime.setEffectiveIpv4Cidrs(WireGuardProviderValidator.effectiveIpv4AllowedIps(candidate));
+        runtime.setTunnelIpv4Addresses(ipv4TunnelAddresses(candidate));
+        runtime.setRoutingMode(candidate.getRoutingMode().name());
+        runtime.setKillSwitch(candidate.isKillSwitch());
+        if (runtime.stateEnum() == WireGuardProviderState.ERROR) {
+            runtime.setGuardActive(candidate.isKillSwitch() && !candidate.getDeviceIds().isEmpty());
+        }
+        WireGuardProviderPeer firstPeer = candidate.getPeers().isEmpty() ? null : candidate.getPeers().get(0);
+        if (firstPeer != null) {
+            runtime.setEndpointHost(firstPeer.getEndpoint());
+            runtime.setEndpointPort(firstPeer.getPort());
+        }
+        persistRuntime();
+        if (devicesChanged) {
+            try {
+                refreshSquidAcl(candidate);
+            } catch (RuntimeException e) {
+                LOG.warn("Could not refresh Squid ACL in runtime-owned provider state: {}",
+                        e.getClass().getSimpleName());
+            }
+        }
+        if (guardInputsChanged || devicesChanged) {
+            refreshFirewallSafe();
+        }
+    }
+
+    private boolean isServerActivationBlocked() {
+        if (serverService == null) {
+            return false;
+        }
+        WireGuardExperimentMode mode = serverService.getMode();
+        return (mode != null && mode != WireGuardExperimentMode.AUS)
+                || serverService.isProviderActivationBlocked();
+    }
+
+    private WireGuardProviderConflictException serverActiveConflict(int profileId) {
+        WireGuardExperimentMode mode = serverService == null ? WireGuardExperimentMode.AUS
+                : serverService.getMode();
+        WireGuardProviderErrorResponse error = new WireGuardProviderErrorResponse(
+                "wireguard_server_active",
+                "adminconsole.developer.error.wireguardProviderServerActive");
+        error.setProfileId(profileId);
+        error.setReason(mode != null && mode != WireGuardExperimentMode.AUS
+                ? "server_mode_" + mode.name() : "server_transition_active");
+        return new WireGuardProviderConflictException(409, error);
     }
 
     /**

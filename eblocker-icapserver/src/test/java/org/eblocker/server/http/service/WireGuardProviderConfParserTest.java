@@ -131,7 +131,8 @@ class WireGuardProviderConfParserTest {
         assertEquals(0, parsedLan.getProfile().getPeers().get(0).getPersistentKeepalive());
         assertTrue(parsedLan.getWarnings().stream().anyMatch(w -> "persistent_keepalive_zero".equals(w.getCode())));
 
-        String custom = "[Interface]\nPrivateKey = " + PRIVATE_KEY + "\nAddress = 10.99.0.2/32\n"
+        String custom = "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                + "\nAddress = 10.99.0.2/32, fd00::2/128\n"
                 + "[Peer]\nPublicKey = " + PEER_KEY + "\nEndpoint = 203.0.113.5:51820\n"
                 + "AllowedIPs = 10.20.0.0/16, fd00:1::/64, 10.20.0.0/16\n";
         WireGuardProviderConfParser.ParsedConf parsedCustom = parse(custom);
@@ -207,6 +208,32 @@ class WireGuardProviderConfParserTest {
                 .map(WireGuardProviderFieldError::getCode).toList().toString());
         assertEquals(WireGuardProviderRoutingMode.FULL_TUNNEL, parsed.getProfile().getRoutingMode());
         assertEquals(List.of("0.0.0.0/0", "::/0"),
+                WireGuardProviderValidator.effectiveAllowedIps(parsed.getProfile()));
+        assertTrue(WireGuardProviderValidator.hasIpv6RuntimeRequirement(parsed.getProfile()));
+    }
+
+    @Test
+    void rejectsDualStackLanOnlyAllowedIpsWithIpv4OnlyAddress() {
+        String lanIps = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, fc00::/7, fe80::/10";
+        String ipv4Only = "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                + "\nAddress = 10.99.0.2/32\n"
+                + "[Peer]\nPublicKey = " + PEER_KEY + "\nEndpoint = vpn.example.com:51820\n"
+                + "AllowedIPs = " + lanIps + "\nPersistentKeepalive = 25\n";
+        WireGuardProviderConfParser.ParsedConf rejected = parse(ipv4Only);
+        assertFalse(rejected.isValid());
+        assertTrue(errorCodes(rejected.getErrors()).contains("ipv6_runtime_deferred@7"),
+                errorCodes(rejected.getErrors()));
+
+        String dualStack = "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                + "\nAddress = 10.99.0.2/32, fd00::2/128\n"
+                + "[Peer]\nPublicKey = " + PEER_KEY + "\nEndpoint = vpn.example.com:51820\n"
+                + "AllowedIPs = " + lanIps + "\nPersistentKeepalive = 25\n";
+        WireGuardProviderConfParser.ParsedConf parsed = parse(dualStack);
+        assertTrue(parsed.isValid(), parsed.getErrors().stream()
+                .map(WireGuardProviderFieldError::getCode).toList().toString());
+        assertEquals(WireGuardProviderRoutingMode.LAN_ONLY, parsed.getProfile().getRoutingMode());
+        assertEquals(List.of("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+                        "fc00::/7", "fe80::/10"),
                 WireGuardProviderValidator.effectiveAllowedIps(parsed.getProfile()));
         assertTrue(WireGuardProviderValidator.hasIpv6RuntimeRequirement(parsed.getProfile()));
     }

@@ -100,9 +100,15 @@ class WireGuardServerProviderDeadlockTest {
         DataSource providerDataSource = mock(DataSource.class);
         when(providerDataSource.getAll(WireGuardProviderProfile.class)).thenReturn(List.of());
         when(providerDataSource.get(any(Class.class))).thenReturn(null);
+        CountDownLatch providerInsideLock = new CountDownLatch(1);
         WireGuardProviderControlService providerControl = mock(WireGuardProviderControlService.class);
-        when(providerControl.getStatus()).thenReturn(new org.eblocker.server.common.data.wireguard
-                .WireGuardProviderRuntimeStatus());
+        when(providerControl.getStatus()).thenAnswer(inv -> {
+            // Called while getPreflight holds the provider lock (after reading
+            // the lock-free server mode): signals that the provider side is
+            // inside its critical section without any timing sleep.
+            providerInsideLock.countDown();
+            return new org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeStatus();
+        });
         RoutingController routingController = mock(RoutingController.class);
         when(routingController.hasAvailableRoute()).thenReturn(true);
         SquidConfigController squidConfigController = mock(SquidConfigController.class);
@@ -139,9 +145,12 @@ class WireGuardServerProviderDeadlockTest {
         }, "provider-preflight");
         providerThread.setDaemon(true);
         providerThread.start();
-        // Give the provider thread time to take its lock and read the server mode.
-        Thread.sleep(150);
-        releaseServer.countDown();
+        try {
+            assertTrue(providerInsideLock.await(5, TimeUnit.SECONDS),
+                    "provider thread did not acquire its lock and reach the server-mode read marker");
+        } finally {
+            releaseServer.countDown();
+        }
         serverThread.join(5000);
         providerThread.join(5000);
 

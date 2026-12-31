@@ -19,17 +19,35 @@
 # This script creates the policy based routing rules. It expects the routing tables to be already registered and named with a common prefix.
 #
 # Usage:
-#   openvpn_policy [-4|-6] prefix offset [id...]
+#   vpn_policy_reconfigure [-4|-6] prefix offset [id...]
+#   vpn_policy_reconfigure [-4|-6] --delete-prefs offset id...
 # where
 #   prefix is the routing table prefix (e.g. openvpn)
 #   offset each rule is given a priority of offset + id
+#   --delete-prefs deletes rules by deterministic priority offset + id without
+#   relying on table-name resolution in rt_tables (used for removed provider
+#   routes whose wireguard<id> rt_tables name was already dropped)
 #
 
 if [ $# -ge '3' ];
 then
+    IP_VERSION=$1
+    if [ "$2" = "--delete-prefs" ]; then
+        OFFSET=$3
+        shift 3
+        for route_id in "$@"; do
+            if [[ ! "$route_id" =~ ^([1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-4])$ ]]; then
+                echo "Invalid route id" >&2
+                exit 2
+            fi
+            ip $IP_VERSION rule del pref $(($OFFSET+$route_id)) 2>/dev/null || true
+        done
+        ip $IP_VERSION route flush cache
+        exit 0
+    fi
+
     # Policy Routing Rules:
     # add policy routing rules
-    IP_VERSION=$1
     TABLE_NAME_PREFIX=$2
     OFFSET=$3
 
