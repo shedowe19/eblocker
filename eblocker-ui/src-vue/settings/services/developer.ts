@@ -496,22 +496,24 @@ export function isValidWireGuardPeerName(name: unknown): boolean {
     if (normalized.length === 0 || normalized.length > 64) {
         return false;
     }
-    return !/[\u0000-\u001f\u007f]/.test(normalized);
+    // Mirrors Java Character.isISOControl: C0, DEL and C1 control characters.
+    return !/[\u0000-\u001f\u007f-\u009f]/.test(normalized);
 }
 
 export function wireGuardConflictReport(error: unknown): WireGuardPreflightReport | undefined {
-    const candidate: unknown = error instanceof ApiError
-        ? error.data
-        : error && typeof error === 'object' && 'data' in error
-            ? (error as { data?: unknown }).data
-            : undefined;
-    if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
-        const record = candidate as Record<string, unknown>;
-        if (Array.isArray(record.checks) || typeof record.error === 'string') {
-            return record as unknown as WireGuardPreflightReport;
-        }
+    // Only a 409 mode conflict with a preflight report body may replace the preflight state.
+    if (!(error instanceof ApiError) || error.status !== 409) {
+        return undefined;
     }
-    return undefined;
+    const candidate = error.data;
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+        return undefined;
+    }
+    const record = candidate as Record<string, unknown>;
+    if (!Array.isArray(record.checks)) {
+        return undefined;
+    }
+    return record as unknown as WireGuardPreflightReport;
 }
 
 export function wireGuardModeErrorKey(error: unknown): string {
@@ -526,7 +528,22 @@ export function wireGuardModeErrorKey(error: unknown): string {
     if (error instanceof ApiError && error.status === 409 && report) {
         return 'ADMINCONSOLE.DEVELOPER.WIREGUARD.CONFLICT.UNKNOWN';
     }
-    return developerErrorKey(error);
+    return wireGuardErrorKey(error);
+}
+
+export const WIREGUARD_LITE_REQUIRED_ERROR_KEY = 'ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.LITE_REQUIRED';
+
+export function wireGuardGatedErrorKey(error: unknown): string {
+    if (error instanceof ApiError && error.status === 409) {
+        if (typeof error.data === 'string') {
+            const mapped = developerErrorKey(error.data);
+            if (mapped !== DEVELOPER_ERROR_PREFIX + 'UNKNOWN') {
+                return mapped;
+            }
+        }
+        return WIREGUARD_LITE_REQUIRED_ERROR_KEY;
+    }
+    return wireGuardErrorKey(error);
 }
 
 export function wireGuardErrorKey(error: unknown): string {

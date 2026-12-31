@@ -513,6 +513,7 @@
                 "UNKNOWN": "Developer Mode request failed. Please try again."
             },
             "WIREGUARD": {
+                "GATED_HINT": "Enable WireGuard Lite to manage the server endpoint and peers.",
                 "CHECK": {
                     "DEVELOPER_MODE": "Developer Mode is active.",
                     "MODE_SUPPORTED": "The selected experiment mode is available in this phase.",
@@ -571,6 +572,8 @@
                     "LAST_ERROR_APPLY_FAILED": "Starting WireGuard Lite failed; the previous state was restored.",
                     "LAST_ERROR_DISABLE_FAILED": "Stopping WireGuard Lite failed.",
                     "LAST_ERROR_BOOT_FAILED": "WireGuard could not be started at boot.",
+                    "RUNTIME_TITLE": "Runtime status",
+                    "LAST_ERROR_MODE_FULL_NOT_SUPPORTED": "Full mode is not supported in Phase 1; WireGuard was reset to Off (AUS).",
                     "RUNTIME_STATUS_UNAVAILABLE": "WireGuard runtime status is currently unavailable."
                 },
                 "SCOPE": {
@@ -579,6 +582,7 @@
                     "FULL_LABEL": "Full"
                 },
                 "MODE": {
+                    "TITLE": "Mode and preflight",
                     "LEGEND": "Experiment mode",
                     "HINT": "Select Off or Lite and apply the change. Nothing changes until Apply is confirmed.",
                     "AUS_TITLE": "Off (AUS)",
@@ -707,6 +711,7 @@
                     "ACTION_FAILED": "The WireGuard action failed.",
                     "LOAD_FAILED": "WireGuard data could not be loaded.",
                     "RETRY": "Try again",
+                    "LITE_REQUIRED": "WireGuard Lite must be enabled first. Refresh the status and enable Lite to manage the endpoint and peers.",
                     "OFFLINE": "The request failed. The eBlocker may be unreachable or the request timed out."
                 }
             },

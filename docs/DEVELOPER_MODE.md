@@ -506,10 +506,12 @@ directive, no IPv6 tunnel and no provider mode. The tab exposes the `AUS` /
 `LITE` switch with preflight checks and an explicit IPv6 leak warning,
 endpoint editing, peer creation/deletion, LAN access, client-config
 download and QR display (both private-key material with `no-store`, never
-logged), telemetry and a confirmed reset. Everything is gated by active
-Developer Mode (403 `adminconsole.developer.error.inactive` shows an
-inactive gating state and performs no API calls). The API contract below is
-the one used by that UI.
+logged), telemetry and a confirmed reset. In mode `AUS` the gated
+endpoint/peer/LAN/config/QR endpoints are not called; the tab shows a hint
+to enable Lite first and reloads them after switching to Lite. Everything is
+gated by active Developer Mode (403 `adminconsole.developer.error.inactive`
+shows an inactive gating state and performs no API calls). The API contract
+below is the one used by that UI.
 
 * **Mode and persistence:** experiment mode (`AUS` default, `LITE`; `FULL`
   is rejected fail-closed with 409 `mode_full_not_supported` in Phase 1) is

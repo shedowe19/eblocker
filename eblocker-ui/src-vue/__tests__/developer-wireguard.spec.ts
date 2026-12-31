@@ -16,7 +16,9 @@ import {
     wireGuardCheckLabelKey,
     wireGuardConflictReport,
     wireGuardErrorKey,
-    wireGuardModeErrorKey
+    wireGuardGatedErrorKey,
+    wireGuardModeErrorKey,
+    WIREGUARD_LITE_REQUIRED_ERROR_KEY
 } from '../settings/services/developer';
 import DeveloperWireGuardTab from '../settings/components/developer/DeveloperWireGuardTab.vue';
 import { createMockFetch, makeResponse, settle, type MockFetch } from './helpers';
@@ -158,6 +160,7 @@ function makeDeveloperStub(state: { active: boolean }, overrides: Record<string,
 interface SetupOptions {
     language?: 'en' | 'de';
     active?: boolean;
+    mode?: 'AUS' | 'LITE';
     developerOverrides?: Record<string, any>;
     confirm?: (options?: Record<string, any>) => Promise<true>;
     triggerDownload?: (blob: Blob, contentType: string, filename: string) => boolean;
@@ -167,7 +170,18 @@ const wrappers: VueWrapper[] = [];
 
 function setup(options: SetupOptions = {}) {
     const state = reactive({ active: options.active !== false });
-    const developer = makeDeveloperStub(state, options.developerOverrides || {});
+    const overrides = { ...(options.developerOverrides || {}) };
+    const developer = makeDeveloperStub(state, overrides);
+    if (options.mode === 'LITE' && !overrides.getWireGuardStatus) {
+        developer.getWireGuardStatus = vi.fn(async () => ({
+            data: makeStatus({
+                mode: 'LITE',
+                enabled: true,
+                serverPublicKey: PUBLIC_KEY,
+                runtime: { service: 'active', wg: 'up' }
+            })
+        }));
+    }
     const i18n = createI18n(settingsMessages, options.language || 'en');
     const notifications = { info: vi.fn(), warning: vi.fn(), error: vi.fn() };
     const confirm = vi.fn(options.confirm || (async () => true as const));
@@ -423,6 +437,40 @@ describe('DeveloperService WireGuard API', () => {
             .toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE');
         expect(wireGuardErrorKey('ADMINCONSOLE.DEVELOPER.ERROR.INACTIVE'))
             .toBe('ADMINCONSOLE.DEVELOPER.ERROR.INACTIVE');
+
+        // Mode errors use the same offline mapping as every other WireGuard call.
+        expect(wireGuardModeErrorKey(new ApiError(0, 'timeout', undefined)))
+            .toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE');
+        expect(wireGuardModeErrorKey(new ApiError(503, 'Service Unavailable', null)))
+            .toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE');
+        expect(wireGuardModeErrorKey(new ApiError(403, 'Forbidden', 'adminconsole.developer.error.inactive')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.INACTIVE');
+        expect(wireGuardModeErrorKey(new ApiError(500, 'Internal Server Error', null)))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.UNKNOWN');
+
+        // Only a 409 mode conflict carrying a preflight report (checks array) is a conflict report.
+        const report = makeReport({ error: 'openvpn_server_active' });
+        expect(wireGuardConflictReport(new ApiError(409, 'Conflict', report))).toMatchObject({
+            error: 'openvpn_server_active'
+        });
+        expect(wireGuardConflictReport(new ApiError(500, 'Internal Server Error', report))).toBeUndefined();
+        expect(wireGuardConflictReport(new ApiError(409, 'Conflict', { error: 'not a report' }))).toBeUndefined();
+        expect(wireGuardConflictReport({ data: report })).toBeUndefined();
+
+        // Stale Lite-required 409s map to LITE_REQUIRED while known backend keys keep their mapping.
+        expect(wireGuardGatedErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardPeerCreateFailed')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_PEER_CREATE_FAILED');
+        expect(wireGuardGatedErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardLiteRequired')))
+            .toBe(WIREGUARD_LITE_REQUIRED_ERROR_KEY);
+        expect(wireGuardGatedErrorKey(new ApiError(409, 'Conflict', { error: 'lite required' })))
+            .toBe(WIREGUARD_LITE_REQUIRED_ERROR_KEY);
+        expect(wireGuardGatedErrorKey(new ApiError(0, 'timeout', undefined)))
+            .toBe('ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE');
+
+        // C1 control characters are rejected like Character.isISOControl on the backend.
+        expect(isValidWireGuardPeerName('bad\u0085name')).toBe(false);
+        expect(isValidWireGuardPeerName('bad\u009fname')).toBe(false);
+        expect(isValidWireGuardPeerName('normal-name')).toBe(true);
     });
 });
 
@@ -443,7 +491,9 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
         h.state.active = true;
         await flush();
         expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(1);
-        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(1);
+        expect(h.developer.getWireGuardPreflight).toHaveBeenCalledTimes(1);
+        expect(h.developer.getWireGuardPeers).not.toHaveBeenCalled();
+        expect(h.developer.getWireGuardEndpoint).not.toHaveBeenCalled();
         expect(h.wrapper.find('.settings-wireguard-gating').exists()).toBe(false);
         expect(h.wrapper.find('.settings-wireguard-status').exists()).toBe(true);
     });
@@ -619,7 +669,7 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
     it('shows offline errors with retry and hides a failed endpoint load until retry succeeds', async () => {
         const statusMock = vi.fn()
             .mockRejectedValueOnce(new ApiError(0, 'timeout', undefined))
-            .mockResolvedValueOnce({ data: makeStatus() });
+            .mockResolvedValueOnce({ data: makeStatus({ mode: 'LITE', enabled: true, runtime: { service: 'active', wg: 'up' } }) });
         const endpointMock = vi.fn()
             .mockRejectedValueOnce('ADMINCONSOLE.DEVELOPER.ERROR.UNKNOWN')
             .mockResolvedValueOnce({ data: { type: 'DYN_DNS', host: 'retry.example.com' } });
@@ -639,8 +689,8 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
             .toContain('The request failed. The eBlocker may be unreachable or the request timed out.');
         await buttonByText(h.wrapper.get('.settings-wireguard-status'), 'Try again').trigger('click');
         await flush();
-        expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
-        expect(h.wrapper.find('.settings-wireguard-status [role="alert"]').exists()).toBe(false);
+        expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Lite (IPv4)');
+        expect(h.wrapper.find('.settings-wireguard-status .settings-wireguard-alert').exists()).toBe(false);
 
         const endpoint = h.wrapper.get('.settings-wireguard-endpoint');
         expect(endpoint.get('[role="alert"]').text()).toContain('Developer Mode request failed');
@@ -827,6 +877,11 @@ describe('DeveloperWireGuardTab mode switch and preflight', () => {
         expect(h.developer.setWireGuardMode).toHaveBeenCalledWith('AUS', false);
         expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
         expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('No');
+        expect(h.wrapper.find('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').exists()).toBe(false);
+        expect(h.wrapper.get('.settings-wireguard-endpoint [data-testid="wireguard-endpoint-gated"]').text())
+            .toContain('Enable WireGuard Lite to manage the server endpoint and peers.');
+        expect(h.wrapper.find('.settings-wireguard-peers tbody').exists()).toBe(false);
+        expect(h.wrapper.find('.settings-wireguard-peers [data-testid="wireguard-peers-gated"]').exists()).toBe(true);
     });
 
     it('shows the gating state when mode apply fails with 403 inactive', async () => {
@@ -849,7 +904,7 @@ describe('DeveloperWireGuardTab mode switch and preflight', () => {
 
 describe('DeveloperWireGuardTab endpoint', () => {
     it('saves valid hosts, supports EBLOCKER_DYN_DNS and blocks invalid input locally', async () => {
-        const h = setup();
+        const h = setup({ mode: 'LITE' });
         await flush();
         const endpoint = h.wrapper.get('.settings-wireguard-endpoint');
 
@@ -881,6 +936,7 @@ describe('DeveloperWireGuardTab endpoint', () => {
 
     it('shows the mapped backend error and notification when saving the endpoint fails', async () => {
         const h = setup({
+            mode: 'LITE',
             developerOverrides: {
                 setWireGuardEndpoint: vi.fn(async () => {
                     throw 'ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_ENDPOINT';
@@ -901,7 +957,7 @@ describe('DeveloperWireGuardTab endpoint', () => {
 
 describe('DeveloperWireGuardTab peers, client config and QR', () => {
     it('validates peer names, creates a peer and refreshes status without logging secrets', async () => {
-        const h = setup();
+        const h = setup({ mode: 'LITE' });
         await flush();
         const peers = h.wrapper.get('.settings-wireguard-peers');
         expect(peers.text()).toContain('No peers yet');
@@ -943,6 +999,7 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
 
     it('deletes a peer only after confirmation and keeps the row on failure', async () => {
         const h = setup({
+            mode: 'LITE',
             developerOverrides: {
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
             },
@@ -990,6 +1047,7 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
 
     it('toggles LAN access through the API and reverts the checkbox on failure', async () => {
         const h = setup({
+            mode: 'LITE',
             developerOverrides: {
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
             }
@@ -1025,6 +1083,7 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
             resolveConfig = resolve;
         });
         const h = setup({
+            mode: 'LITE',
             developerOverrides: {
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] })),
                 getWireGuardClientConfig: vi.fn(() => deferred)
@@ -1066,6 +1125,7 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
             .mockReturnValueOnce('blob:wireguard-qr-1')
             .mockReturnValueOnce('blob:wireguard-qr-2');
         const h = setup({
+            mode: 'LITE',
             developerOverrides: {
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1, PEER_2] }))
             }
@@ -1101,6 +1161,7 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:wireguard-qr-2');
 
         const failing = setup({
+            mode: 'LITE',
             developerOverrides: {
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] })),
                 getWireGuardPeerQrCode: vi.fn(async () => {
@@ -1123,6 +1184,7 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
 describe('DeveloperWireGuardTab reset and German localization', () => {
     it('resets WireGuard data only after confirmation, clears QR and resets local state', async () => {
         const h = setup({
+            mode: 'LITE',
             developerOverrides: {
                 getWireGuardStatus: vi.fn(async () => ({
                     data: makeStatus({
@@ -1161,14 +1223,18 @@ describe('DeveloperWireGuardTab reset and German localization', () => {
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:wireguard-qr');
         expect(h.wrapper.find('.settings-wireguard-qr').exists()).toBe(false);
         expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
-        expect(h.wrapper.get('.settings-wireguard-peers').text()).toContain('No peers yet');
-        expect((h.wrapper.get('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').element as HTMLInputElement).value).toBe('');
+        expect(h.wrapper.get('.settings-wireguard-peers [data-testid="wireguard-peers-gated"]').text())
+            .toContain('Enable WireGuard Lite to manage the server endpoint and peers.');
+        expect(h.wrapper.find('.settings-wireguard-endpoint [data-testid="wireguard-endpoint-gated"]').exists()).toBe(true);
+        expect(h.wrapper.find('.settings-wireguard-peers tbody').exists()).toBe(false);
+        expect(h.wrapper.find('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').exists()).toBe(false);
         const notice = h.wrapper.get('.settings-wireguard-reset [role="status"]');
         expect(notice.text()).toBe('WireGuard data was reset.');
         expect(document.activeElement).toBe(notice.element);
         expect(h.notifications.info).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.WIREGUARD.RESET.DONE');
 
         const failing = setup({
+            mode: 'LITE',
             developerOverrides: {
                 resetWireGuard: vi.fn(async () => {
                     throw new ApiError(500, 'Internal Server Error', null);
@@ -1187,23 +1253,19 @@ describe('DeveloperWireGuardTab reset and German localization', () => {
     it('renders German strings, labels, headings and warnings with parity', async () => {
         const h = setup({
             language: 'de',
+            mode: 'LITE',
             developerOverrides: {
-                getWireGuardStatus: vi.fn(async () => ({
-                    data: makeStatus({
-                        mode: 'AUS',
-                        enabled: false,
-                        ipv6: { featureEnabled: true, globalAddressPresent: false, leakWarning: false }
-                    })
-                })),
                 getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
             }
         });
         await flush();
         const root = h.wrapper;
         expect(root.get('.settings-wireguard-status h4').text()).toBe('WireGuard-Server-Experiment');
-        expect(root.get('.settings-wireguard-status').text()).toContain('Aus (AUS)');
+        expect(root.get('.settings-wireguard-status h5').text()).toBe('Laufzeitstatus');
+        expect(root.get('.settings-wireguard-status').text()).toContain('Lite (IPv4)');
         expect(root.get('.settings-wireguard-status').text()).toContain('Ja');
         expect(root.get('.settings-wireguard-status').text()).toContain('IPv6 (nur lesend)');
+        expect(root.get('#wireguard-mode-title').text()).toBe('Modus und Vorprüfung');
         const legend = root.get('.settings-wireguard-mode-fieldset legend').text();
         expect(legend).toBe('Experimentmodus');
         const modeOptions = root.findAll('.settings-wireguard-mode-option');
@@ -1211,11 +1273,11 @@ describe('DeveloperWireGuardTab reset and German localization', () => {
         expect(modeOptions[1].text()).toContain('Lite (nur IPv4)');
         expect(root.get('.settings-wireguard-mode').text()).toContain('Der Full-Modus');
 
-        await root.get('input[name="wireguardMode"][value="LITE"]').setValue();
-        await settle();
         const leak = root.get('.settings-wireguard-mode .settings-wireguard-leak-warning');
         expect(leak.attributes('role')).toBe('alert');
         expect(leak.text()).toContain('Warnung vor IPv6-Leck');
+        expect(leak.text()).toContain('den Tunnel');
+        expect(leak.text()).not.toContain('das Tunnel');
         expect(root.get('.settings-wireguard-preflight').text())
             .toContain('Nur lesende Prüfungen für den Start von WireGuard Lite');
         expect(root.get('.settings-wireguard-preflight tbody tr').text()).toContain('Bestanden');
@@ -1226,5 +1288,293 @@ describe('DeveloperWireGuardTab reset and German localization', () => {
             .toBe('LAN-Zugriff für laptop-alice erlauben');
         expect(root.get('.settings-wireguard-reset').text()).toContain('Gefahrenbereich');
         expect(buttonByText(root, 'WireGuard-Daten zurücksetzen')).toBeDefined();
+    });
+});
+
+describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
+    it('maps mode-apply network/timeout errors to the offline message', async () => {
+        const h = setup({
+            developerOverrides: {
+                setWireGuardMode: vi.fn(async () => {
+                    throw new ApiError(0, 'timeout', undefined);
+                })
+            }
+        });
+        await flush();
+        await h.wrapper.get('input[name="wireguardMode"][value="LITE"]').setValue();
+        await settle();
+        await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
+        await flush();
+
+        const alert = h.wrapper.get('.settings-wireguard-mode [role="alert"]');
+        expect(alert.text()).toBe('The request failed. The eBlocker may be unreachable or the request timed out.');
+        expect(h.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE');
+        expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
+        expect(document.activeElement).toBe(alert.element);
+    });
+
+    it('does not create or leak a QR object URL or download when the request resolves after unmount', async () => {
+        let resolveQr: ((value: Blob) => void) | undefined;
+        const qrDeferred = new Promise<Blob>((resolve) => {
+            resolveQr = resolve;
+        });
+        const qrSetup = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] })),
+                getWireGuardPeerQrCode: vi.fn(() => qrDeferred)
+            }
+        });
+        await flush();
+        await buttonByText(qrSetup.wrapper.get('.settings-wireguard-peers'), 'Show QR code').trigger('click');
+        await settle();
+        expect(qrSetup.developer.getWireGuardPeerQrCode).toHaveBeenCalledWith(1);
+        qrSetup.wrapper.unmount();
+        await settle();
+        resolveQr!(new Blob(['late-qr'], { type: 'image/png' }));
+        await flush();
+        expect(createObjectURL).not.toHaveBeenCalled();
+        expect(revokeObjectURL).not.toHaveBeenCalled();
+        expect(qrSetup.wrapper.find('.settings-wireguard-qr').exists()).toBe(false);
+
+        let resolveConfig: ((value: { data: { peerId: number; configuration: string } }) => void) | undefined;
+        const configDeferred = new Promise<{ data: { peerId: number; configuration: string } }>((resolve) => {
+            resolveConfig = resolve;
+        });
+        const configSetup = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] })),
+                getWireGuardClientConfig: vi.fn(() => configDeferred)
+            }
+        });
+        await flush();
+        await buttonByText(configSetup.wrapper.get('.settings-wireguard-peers'), 'Download config').trigger('click');
+        await settle();
+        expect(configSetup.developer.getWireGuardClientConfig).toHaveBeenCalledWith(1);
+        configSetup.wrapper.unmount();
+        await settle();
+        resolveConfig!({ data: { peerId: 1, configuration: SECRET_CONFIG } });
+        await flush();
+        expect(configSetup.triggerDownload).not.toHaveBeenCalled();
+        expect(configSetup.notifications.error).not.toHaveBeenCalled();
+    });
+
+    it('does not overwrite the preflight report with a non-conflict object error', async () => {
+        const h = setup({
+            developerOverrides: {
+                getWireGuardPreflight: vi.fn(async () => ({ data: makeReport({ warnings: 0 }) })),
+                setWireGuardMode: vi.fn(async () => {
+                    throw new ApiError(500, 'Internal Server Error', { error: 'boom' });
+                })
+            }
+        });
+        await flush();
+        expect(h.wrapper.get('.settings-wireguard-preflight tbody').findAll('tr')).toHaveLength(3);
+        await h.wrapper.get('input[name="wireguardMode"][value="LITE"]').setValue();
+        await settle();
+        await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
+        await flush();
+
+        expect(h.wrapper.get('.settings-wireguard-mode [role="alert"]').text())
+            .toContain('Developer Mode request failed');
+        expect(h.wrapper.get('.settings-wireguard-preflight tbody').findAll('tr')).toHaveLength(3);
+        expect(h.wrapper.get('.settings-wireguard-preflight-summary').text()).toBe('Preflight passed.');
+        expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
+    });
+
+    it('re-checks Developer Mode after confirmation dialogs before sending requests', async () => {
+        const modeSetup = setup({
+            developerOverrides: {
+                getWireGuardStatus: vi.fn(async () => ({ data: makeStatus({ mode: 'AUS' }) })),
+                setWireGuardMode: vi.fn(async (mode: string) => ({ data: makeStatus({ mode }) }))
+            }
+        });
+        // Deactivate Developer Mode while the confirmation dialog is open.
+        modeSetup.confirm.mockImplementationOnce(async () => {
+            modeSetup.state.active = false;
+            return true as const;
+        });
+        await flush();
+        await modeSetup.wrapper.get('input[name="wireguardMode"][value="LITE"]').setValue();
+        await settle();
+        await modeSetup.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
+        await flush();
+        expect(modeSetup.developer.setWireGuardMode).not.toHaveBeenCalled();
+        expect(modeSetup.wrapper.find('.settings-wireguard-gating [role="alert"]').exists()).toBe(true);
+
+        const deleteSetup = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
+            }
+        });
+        deleteSetup.confirm.mockImplementationOnce(async () => {
+            deleteSetup.state.active = false;
+            return true as const;
+        });
+        await flush();
+        await buttonByText(deleteSetup.wrapper.get('.settings-wireguard-peers'), 'Delete').trigger('click');
+        await flush();
+        expect(deleteSetup.developer.deleteWireGuardPeer).not.toHaveBeenCalled();
+        expect(deleteSetup.wrapper.find('.settings-wireguard-gating [role="alert"]').exists()).toBe(true);
+
+        const resetSetup = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
+            }
+        });
+        resetSetup.confirm.mockImplementationOnce(async () => {
+            resetSetup.state.active = false;
+            return true as const;
+        });
+        await flush();
+        await resetSetup.wrapper.get('[data-testid="wireguard-reset"]').trigger('click');
+        await flush();
+        expect(resetSetup.developer.resetWireGuard).not.toHaveBeenCalled();
+        expect(resetSetup.wrapper.find('.settings-wireguard-gating [role="alert"]').exists()).toBe(true);
+    });
+
+    it('skips all gated endpoints in AUS and shows the Lite-required hint', async () => {
+        const h = setup();
+        await flush();
+
+        expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(1);
+        expect(h.developer.getWireGuardPreflight).toHaveBeenCalledTimes(1);
+        expect(h.developer.getWireGuardEndpoint).not.toHaveBeenCalled();
+        expect(h.developer.getWireGuardPeers).not.toHaveBeenCalled();
+        expect(h.developer.getWireGuardClientConfig).not.toHaveBeenCalled();
+        expect(h.developer.getWireGuardPeerQrCode).not.toHaveBeenCalled();
+        const status = h.wrapper.get('.settings-wireguard-status').text();
+        expect(status).toContain('Off (AUS)');
+        expect(h.wrapper.get('.settings-wireguard-endpoint [data-testid="wireguard-endpoint-gated"]').text())
+            .toBe('Enable WireGuard Lite to manage the server endpoint and peers.');
+        expect(h.wrapper.find('.settings-wireguard-endpoint form').exists()).toBe(false);
+        expect(h.wrapper.find('[data-testid="wireguard-save-endpoint"]').exists()).toBe(false);
+        expect(h.wrapper.get('.settings-wireguard-peers [data-testid="wireguard-peers-gated"]').text())
+            .toBe('Enable WireGuard Lite to manage the server endpoint and peers.');
+        expect(h.wrapper.find('.settings-wireguard-peer-form').exists()).toBe(false);
+        expect(h.wrapper.find('[data-testid="wireguard-create-peer"]').exists()).toBe(false);
+        expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(false);
+        // Mode switch, preflight, status refresh and reset remain available in AUS.
+        expect(h.wrapper.find('[data-testid="wireguard-apply-mode"]').exists()).toBe(true);
+        expect(h.wrapper.find('[data-testid="wireguard-run-preflight"]').exists()).toBe(true);
+        expect(h.wrapper.find('[data-testid="wireguard-reset"]').exists()).toBe(true);
+        expect(h.wrapper.find('input[name="wireguardMode"][value="LITE"]').attributes('disabled')).toBeUndefined();
+    });
+
+    it('loads endpoint and peers only after AUS → LITE and hides them again on LITE → AUS', async () => {
+        let mode: 'AUS' | 'LITE' = 'AUS';
+        const h = setup({
+            mode: 'AUS',
+            developerOverrides: {
+                getWireGuardStatus: vi.fn(async () => ({
+                    data: makeStatus({
+                        mode,
+                        enabled: mode === 'LITE',
+                        runtime: { service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down' }
+                    })
+                })),
+                setWireGuardMode: vi.fn(async (target: string) => {
+                    mode = target === 'LITE' ? 'LITE' : 'AUS';
+                    return {
+                        data: makeStatus({
+                            mode,
+                            enabled: mode === 'LITE',
+                            runtime: { service: mode === 'LITE' ? 'active' : 'inactive', wg: mode === 'LITE' ? 'up' : 'down' }
+                        })
+                    };
+                })
+            }
+        });
+        await flush();
+        expect(h.developer.getWireGuardEndpoint).not.toHaveBeenCalled();
+        expect(h.developer.getWireGuardPeers).not.toHaveBeenCalled();
+
+        await h.wrapper.get('input[name="wireguardMode"][value="LITE"]').setValue();
+        await settle();
+        await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
+        await flush();
+        expect(h.developer.setWireGuardMode).toHaveBeenCalledWith('LITE', true);
+        expect(h.developer.getWireGuardEndpoint).toHaveBeenCalledTimes(1);
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(1);
+        expect((h.wrapper.get('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').element as HTMLInputElement).value)
+            .toBe('vpn.example.com');
+        expect(h.wrapper.get('.settings-wireguard-peers').text()).toContain('No peers yet');
+        expect(h.wrapper.find('[data-testid="wireguard-peers-gated"]').exists()).toBe(false);
+
+        await h.wrapper.get('input[name="wireguardMode"][value="AUS"]').setValue();
+        await settle();
+        await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
+        await flush();
+        expect(h.developer.setWireGuardMode).toHaveBeenLastCalledWith('AUS', false);
+        expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
+        expect(h.wrapper.find('.settings-wireguard-endpoint input[name="wireguardEndpointHost"]').exists()).toBe(false);
+        expect(h.wrapper.find('[data-testid="wireguard-peers-gated"]').exists()).toBe(true);
+        expect(h.developer.getWireGuardEndpoint).toHaveBeenCalledTimes(1);
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(1);
+    });
+
+    it('handles stale 409 Lite-required responses gracefully and reconciles status', async () => {
+        const h = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardPeers: vi.fn(async () => ({ data: [PEER_1] }))
+            }
+        });
+        await flush();
+        expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(true);
+        h.developer.getWireGuardStatus.mockResolvedValueOnce({ data: makeStatus({ mode: 'AUS' }) });
+        h.developer.createWireGuardPeer.mockRejectedValueOnce(
+            new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardLiteRequired')
+        );
+        await h.wrapper.get('.settings-wireguard-peers input[name="wireguardPeerName"]').setValue('stale-peer');
+        await h.wrapper.get('.settings-wireguard-peers form').trigger('submit');
+        await flush();
+
+        expect(h.developer.createWireGuardPeer).toHaveBeenCalledWith('stale-peer');
+        expect(h.notifications.error).toHaveBeenCalledWith(WIREGUARD_LITE_REQUIRED_ERROR_KEY);
+        expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
+        expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(false);
+        expect(h.wrapper.find('[data-testid="wireguard-peers-gated"]').exists()).toBe(true);
+        expect(h.wrapper.find('.settings-wireguard-endpoint form').exists()).toBe(false);
+
+        const loadStale = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardStatus: vi.fn()
+                    .mockResolvedValueOnce({
+                        data: makeStatus({ mode: 'LITE', enabled: true, runtime: { service: 'active', wg: 'up' } })
+                    })
+                    .mockResolvedValueOnce({ data: makeStatus({ mode: 'AUS' }) }),
+                getWireGuardEndpoint: vi.fn(async () => {
+                    throw new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardLiteRequired');
+                })
+            }
+        });
+        await flush();
+        expect(loadStale.notifications.error).toHaveBeenCalledWith(WIREGUARD_LITE_REQUIRED_ERROR_KEY);
+        expect(loadStale.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
+        expect(loadStale.wrapper.find('[data-testid="wireguard-endpoint-gated"]').exists()).toBe(true);
+        expect(loadStale.wrapper.find('.settings-wireguard-endpoint form').exists()).toBe(false);
+    });
+
+    it('localizes mode_full_not_supported and uses distinct status/mode headings', async () => {
+        const h = setup({
+            developerOverrides: {
+                getWireGuardStatus: vi.fn(async () => ({
+                    data: makeStatus({ mode: 'AUS', lastError: 'mode_full_not_supported' })
+                }))
+            }
+        });
+        await flush();
+        const statusText = h.wrapper.get('.settings-wireguard-status').text();
+        expect(statusText).toContain('Full mode is not supported in Phase 1; WireGuard was reset to Off (AUS).');
+        expect(statusText).not.toContain('mode_full_not_supported');
+        expect(h.wrapper.get('.settings-wireguard-status h4').text()).toBe('WireGuard server experiment');
+        expect(h.wrapper.get('.settings-wireguard-status h5').text()).toBe('Runtime status');
+        expect(h.wrapper.get('#wireguard-mode-title').text()).toBe('Mode and preflight');
+        expect(h.wrapper.get('.settings-wireguard-mode-fieldset legend').text()).toBe('Experiment mode');
     });
 });

@@ -12,7 +12,9 @@ import {
     wireGuardCheckLabelKey,
     wireGuardConflictReport,
     wireGuardErrorKey,
+    wireGuardGatedErrorKey,
     wireGuardModeErrorKey,
+    WIREGUARD_LITE_REQUIRED_ERROR_KEY,
     type WireGuardEndpointConfig,
     type WireGuardEndpointType,
     type WireGuardMode,
@@ -33,7 +35,10 @@ const ENDPOINT_TYPES: WireGuardEndpointType[] = ['FIXED_IP', 'DYN_DNS', 'EBLOCKE
 
 const gated = ref(false);
 const initialized = ref(false);
+const gatedDataLoaded = ref(false);
 let initializing = false;
+let gatedDataLoading = false;
+let disposed = false;
 
 const developerActive = computed(() => {
     const developer = ctx.developer;
@@ -126,6 +131,7 @@ function modeLabel(mode: string): string {
 
 const currentMode = computed<WireGuardMode>(() => normalizeWireGuardMode(currentModeRaw()));
 const isLite = computed(() => currentMode.value === 'LITE');
+const isLiteMode = computed(() => currentMode.value === 'LITE');
 const canApplyMode = computed(() =>
     status.value !== null
     && !statusLoading.value
@@ -170,6 +176,9 @@ const lastErrorText = computed(() => {
     }
     if (raw === 'boot_start_failed') {
         return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_BOOT_FAILED');
+    }
+    if (raw === 'mode_full_not_supported') {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_MODE_FULL_NOT_SUPPORTED');
     }
     return raw;
 });
@@ -367,13 +376,51 @@ function setInactive(): void {
     peersError.value = '';
     resetError.value = '';
     resetNotice.value = '';
+    gatedDataLoaded.value = false;
     focusRef(gatingAlert);
+}
+
+function clearGatedState(): void {
+    clearQr();
+    peers.value = [];
+    peerBusy.value = {};
+    peerName.value = '';
+    peerNameError.value = '';
+    peersError.value = '';
+    peerActionError.value = '';
+    peerActionNotice.value = '';
+    endpoint.value = { type: 'FIXED_IP', host: '' };
+    endpointType.value = 'FIXED_IP';
+    endpointHost.value = '';
+    endpointHostError.value = '';
+    endpointError.value = '';
+    endpointSaved.value = false;
+    endpointLoaded.value = false;
+    gatedDataLoaded.value = false;
 }
 
 function applyStatus(data: WireGuardServerStatus | null | undefined, syncSelection: boolean = true): void {
     status.value = data && typeof data === 'object' ? data : {};
+    const mode = normalizeWireGuardMode(status.value.mode);
     if (syncSelection) {
-        selectedMode.value = normalizeWireGuardMode(status.value.mode);
+        selectedMode.value = mode;
+    }
+    if (mode !== 'LITE') {
+        // Endpoint/peers/LAN/config/QR endpoints are only available while Lite is active.
+        clearGatedState();
+    }
+}
+
+async function loadGatedData(): Promise<void> {
+    if (isDeveloperInactive.value || !isLiteMode.value || gatedDataLoading) {
+        return;
+    }
+    gatedDataLoading = true;
+    gatedDataLoaded.value = true;
+    try {
+        await Promise.allSettled([loadEndpoint(), loadPeers()]);
+    } finally {
+        gatedDataLoading = false;
     }
 }
 
@@ -393,12 +440,14 @@ async function loadStatus(): Promise<void> {
     }
     statusLoading.value = true;
     statusError.value = '';
+    let shouldLoadGated = false;
     try {
         const response = await ctx.developer.getWireGuardStatus();
         if (isDeveloperInactive.value) {
             return;
         }
         applyStatus(response.data, true);
+        shouldLoadGated = isLiteMode.value && !gatedDataLoaded.value && !gatedDataLoading;
     } catch (error) {
         const key = wireGuardErrorKey(error);
         if (handleInactiveKey(key)) {
@@ -408,6 +457,9 @@ async function loadStatus(): Promise<void> {
         focusRef(statusAlert);
     } finally {
         statusLoading.value = false;
+    }
+    if (shouldLoadGated) {
+        await loadGatedData();
     }
 }
 
@@ -535,8 +587,11 @@ async function applyMode(): Promise<void> {
                 return;
             }
         }
+        if (disposed || isDeveloperInactive.value) {
+            return;
+        }
         const confirmed = await confirmModeChange(target, report);
-        if (!confirmed) {
+        if (!confirmed || disposed || isDeveloperInactive.value) {
             return;
         }
         try {
@@ -546,6 +601,11 @@ async function applyMode(): Promise<void> {
             }
             clearQr();
             applyStatus(response.data, true);
+            if (isLiteMode.value) {
+                await loadGatedData();
+            } else {
+                clearGatedState();
+            }
             modeNotice.value = WIREGUARD_KEY_PREFIX + 'MODE.APPLIED';
             modeNoticeParams.value = { mode: modeLabelText.value };
             ctx.notifications.info(modeNotice.value, modeNoticeParams.value);
@@ -570,7 +630,7 @@ async function applyMode(): Promise<void> {
 }
 
 async function loadEndpoint(): Promise<void> {
-    if (isDeveloperInactive.value || endpointLoading.value) {
+    if (isDeveloperInactive.value || !isLiteMode.value || endpointLoading.value) {
         return;
     }
     endpointLoading.value = true;
@@ -583,8 +643,17 @@ async function loadEndpoint(): Promise<void> {
         applyEndpoint(response.data);
         endpointSaved.value = false;
     } catch (error) {
-        const key = wireGuardErrorKey(error);
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
+            return;
+        }
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            ctx.notifications.error(key);
+            await loadStatus();
+            if (!isDeveloperInactive.value && isLiteMode.value) {
+                endpointError.value = key;
+                focusRef(endpointAlert);
+            }
             return;
         }
         endpointError.value = key;
@@ -595,7 +664,7 @@ async function loadEndpoint(): Promise<void> {
 }
 
 async function saveEndpoint(): Promise<void> {
-    if (endpointSaving.value || endpointLoading.value || !endpointLoaded.value || isDeveloperInactive.value) {
+    if (endpointSaving.value || endpointLoading.value || !endpointLoaded.value || isDeveloperInactive.value || !isLiteMode.value) {
         return;
     }
     endpointError.value = '';
@@ -624,20 +693,23 @@ async function saveEndpoint(): Promise<void> {
         ctx.notifications.info(WIREGUARD_KEY_PREFIX + 'ENDPOINT.SAVED');
         focusRef(endpointNoticeRef);
     } catch (error) {
-        const key = wireGuardErrorKey(error);
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
         }
         endpointError.value = key;
         ctx.notifications.error(key);
         focusRef(endpointAlert);
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            void loadStatus();
+        }
     } finally {
         endpointSaving.value = false;
     }
 }
 
 async function loadPeers(): Promise<void> {
-    if (isDeveloperInactive.value || peersLoading.value) {
+    if (isDeveloperInactive.value || !isLiteMode.value || peersLoading.value) {
         return;
     }
     peersLoading.value = true;
@@ -652,8 +724,17 @@ async function loadPeers(): Promise<void> {
             clearQr();
         }
     } catch (error) {
-        const key = wireGuardErrorKey(error);
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
+            return;
+        }
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            ctx.notifications.error(key);
+            await loadStatus();
+            if (!isDeveloperInactive.value && isLiteMode.value) {
+                peersError.value = key;
+                focusRef(peersAlert);
+            }
             return;
         }
         peersError.value = key;
@@ -664,7 +745,7 @@ async function loadPeers(): Promise<void> {
 }
 
 async function createPeer(): Promise<void> {
-    if (peerCreating.value || isDeveloperInactive.value) {
+    if (peerCreating.value || isDeveloperInactive.value || !isLiteMode.value) {
         return;
     }
     peerNameError.value = '';
@@ -707,20 +788,23 @@ async function createPeer(): Promise<void> {
         focusRef(peerNoticeRef);
         await loadStatusSilently();
     } catch (error) {
-        const key = wireGuardErrorKey(error);
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
         }
         peerActionError.value = key;
         ctx.notifications.error(key);
         focusRef(peerAlert);
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            void loadStatus();
+        }
     } finally {
         peerCreating.value = false;
     }
 }
 
 async function deletePeer(peer: WireGuardPeer): Promise<void> {
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
         return;
     }
     const name = peerDisplayName(peer);
@@ -736,6 +820,9 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
             danger: true
         });
     } catch (cancelled) {
+        return;
+    }
+    if (disposed || isDeveloperInactive.value || !isLiteMode.value) {
         return;
     }
     setPeerBusy(peer.id, 'delete');
@@ -754,13 +841,16 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
         focusRef(peerNoticeRef);
         await loadStatusSilently();
     } catch (error) {
-        const key = wireGuardErrorKey(error);
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
         }
         peerActionError.value = key;
         ctx.notifications.error(key);
         focusRef(peerAlert);
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            void loadStatus();
+        }
     } finally {
         clearPeerBusy(peer.id);
     }
@@ -769,7 +859,7 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
 async function onLanAccessChange(peer: WireGuardPeer, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement | null;
     const requested = input ? input.checked === true : false;
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
         if (input) {
             input.checked = peer.allowLanAccess === true;
         }
@@ -802,20 +892,23 @@ async function onLanAccessChange(peer: WireGuardPeer, event: Event): Promise<voi
         if (input) {
             input.checked = peer.allowLanAccess === true;
         }
-        const key = wireGuardErrorKey(error);
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
         }
         peerActionError.value = key;
         ctx.notifications.error(key);
         focusRef(peerAlert);
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            void loadStatus();
+        }
     } finally {
         clearPeerBusy(peer.id);
     }
 }
 
 async function downloadClientConfig(peer: WireGuardPeer): Promise<void> {
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
         return;
     }
     peerActionError.value = '';
@@ -823,7 +916,7 @@ async function downloadClientConfig(peer: WireGuardPeer): Promise<void> {
     setPeerBusy(peer.id, 'config');
     try {
         const response = await ctx.developer.getWireGuardClientConfig(peer.id);
-        if (isDeveloperInactive.value) {
+        if (disposed || isDeveloperInactive.value || !isLiteMode.value) {
             return;
         }
         const configuration = response.data && typeof response.data.configuration === 'string'
@@ -843,20 +936,26 @@ async function downloadClientConfig(peer: WireGuardPeer): Promise<void> {
         ctx.notifications.info(peerActionNotice.value);
         focusRef(peerNoticeRef);
     } catch (error) {
-        const key = wireGuardErrorKey(error);
+        if (disposed) {
+            return;
+        }
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
         }
         peerActionError.value = key;
         ctx.notifications.error(key);
         focusRef(peerAlert);
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            void loadStatus();
+        }
     } finally {
         clearPeerBusy(peer.id);
     }
 }
 
 async function showQr(peer: WireGuardPeer): Promise<void> {
-    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value) {
+    if (peerBusyAction(peer.id) !== '' || isDeveloperInactive.value || !isLiteMode.value) {
         return;
     }
     peerActionError.value = '';
@@ -865,7 +964,7 @@ async function showQr(peer: WireGuardPeer): Promise<void> {
     setPeerBusy(peer.id, 'qr');
     try {
         const blob = await ctx.developer.getWireGuardPeerQrCode(peer.id);
-        if (isDeveloperInactive.value) {
+        if (disposed || isDeveloperInactive.value || !isLiteMode.value) {
             return;
         }
         if (!blob || typeof blob.size !== 'number' || blob.size === 0) {
@@ -878,13 +977,19 @@ async function showQr(peer: WireGuardPeer): Promise<void> {
         qr.value = { peerId: peer.id, peerName: peerDisplayName(peer), url };
         focusRef(qrHeading);
     } catch (error) {
-        const key = wireGuardErrorKey(error);
+        if (disposed) {
+            return;
+        }
+        const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
         }
         peerActionError.value = key;
         ctx.notifications.error(key);
         focusRef(peerAlert);
+        if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
+            void loadStatus();
+        }
     } finally {
         clearPeerBusy(peer.id);
     }
@@ -905,6 +1010,9 @@ async function resetWireGuard(): Promise<void> {
             danger: true
         });
     } catch (cancelled) {
+        return;
+    }
+    if (disposed || isDeveloperInactive.value) {
         return;
     }
     resetBusy.value = true;
@@ -930,7 +1038,6 @@ async function resetWireGuard(): Promise<void> {
         endpointHostError.value = '';
         endpointError.value = '';
         endpointSaved.value = false;
-        endpointLoaded.value = true;
         applyStatus(response.data, true);
         resetNotice.value = WIREGUARD_KEY_PREFIX + 'RESET.DONE';
         ctx.notifications.info(resetNotice.value);
@@ -952,7 +1059,11 @@ async function refreshAll(): Promise<void> {
     if (isDeveloperInactive.value || statusLoading.value) {
         return;
     }
-    await Promise.allSettled([loadStatus(), loadPeers()]);
+    const hadGatedData = gatedDataLoaded.value;
+    await loadStatus();
+    if (!isDeveloperInactive.value && isLiteMode.value && hadGatedData && !gatedDataLoading) {
+        await Promise.allSettled([loadEndpoint(), loadPeers()]);
+    }
 }
 
 async function loadInitial(): Promise<void> {
@@ -962,12 +1073,9 @@ async function loadInitial(): Promise<void> {
     initializing = true;
     initialized.value = true;
     try {
-        await Promise.allSettled([
-            loadStatus(),
-            loadEndpoint(),
-            loadPeers(),
-            fetchPreflightReport('LITE')
-        ]);
+        const preflightPromise = fetchPreflightReport('LITE');
+        await loadStatus();
+        await preflightPromise;
     } finally {
         initializing = false;
     }
@@ -991,6 +1099,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    disposed = true;
     clearQr();
 });
 </script>
@@ -1062,7 +1171,7 @@ onBeforeUnmount(() => {
                 </p>
 
                 <template v-if="status">
-                    <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.TITLE') }}</h5>
+                    <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.RUNTIME_TITLE') }}</h5>
                     <dl class="settings-definition-grid settings-wireguard-status-grid">
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.MODE') }}</dt>
@@ -1152,7 +1261,7 @@ onBeforeUnmount(() => {
             </section>
 
             <section class="config-frame settings-wireguard-mode" aria-labelledby="wireguard-mode-title">
-                <h4 id="wireguard-mode-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.LEGEND') }}</h4>
+                <h4 id="wireguard-mode-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.TITLE') }}</h4>
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.HINT') }}</p>
                 <div
                     v-if="modeError"
@@ -1286,6 +1395,14 @@ onBeforeUnmount(() => {
             <section class="config-frame settings-wireguard-endpoint" aria-labelledby="wireguard-endpoint-title">
                 <h4 id="wireguard-endpoint-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.TITLE') }}</h4>
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.HINT') }}</p>
+                <p
+                    v-if="!isLiteMode"
+                    class="settings-info-text settings-wireguard-lite-hint"
+                    data-testid="wireguard-endpoint-gated"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.GATED_HINT') }}
+                </p>
+                <template v-if="isLiteMode">
                 <p v-if="endpointLoading && !endpointLoaded" class="settings-info-text" role="status">
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.LOADING') }}
                 </p>
@@ -1383,12 +1500,21 @@ onBeforeUnmount(() => {
                         </button>
                     </div>
                 </form>
+                </template>
             </section>
 
             <section class="config-frame settings-wireguard-peers" aria-labelledby="wireguard-peers-title">
                 <h4 id="wireguard-peers-title">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.TITLE') }}</h4>
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.HINT') }}</p>
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.LAN_ACCESS_HINT') }}</p>
+                <p
+                    v-if="!isLiteMode"
+                    class="settings-info-text settings-wireguard-lite-hint"
+                    data-testid="wireguard-peers-gated"
+                >
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.GATED_HINT') }}
+                </p>
+                <template v-if="isLiteMode">
 
                 <div
                     v-if="peersError"
@@ -1569,6 +1695,7 @@ onBeforeUnmount(() => {
                         </tbody>
                     </table>
                 </div>
+                </template>
             </section>
 
             <section class="config-frame settings-wireguard-reset" aria-labelledby="wireguard-reset-title">

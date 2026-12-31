@@ -513,6 +513,7 @@
                 "UNKNOWN": "Die Anfrage für den Entwicklermodus ist fehlgeschlagen. Bitte versuchen Sie es erneut."
             },
             "WIREGUARD": {
+                "GATED_HINT": "Aktivieren Sie WireGuard Lite, um Server-Endpunkt und Peers zu verwalten.",
                 "CHECK": {
                     "DEVELOPER_MODE": "Der Entwicklermodus ist aktiv.",
                     "MODE_SUPPORTED": "Der gewählte Experimentmodus ist in dieser Phase verfügbar.",
@@ -530,7 +531,7 @@
                     "IPV6_GLOBAL_ADDRESS": "Globale IPv6-Adresse am Uplink (nur lesend).",
                     "IPV6_FORWARDING": "IPv6-Forwarding-Status (nur lesend).",
                     "IPV6_NAT": "ip6tables-NAT66-Verfügbarkeit (nur lesend).",
-                    "IPV6_LITE_LEAK": "Lite ist nur IPv4: IPv6-Verkehr des Clients wird nicht getunnelt und kann das Tunnel umgehen."
+                    "IPV6_LITE_LEAK": "Lite ist nur IPv4: IPv6-Verkehr des Clients wird nicht getunnelt und kann den Tunnel umgehen."
                 },
                 "CONFLICT": {
                     "OPENVPN_SERVER_ACTIVE": "Der eBlocker Mobile OpenVPN-Server ist aktiv. Deaktivieren Sie ihn, bevor Sie WireGuard Lite starten.",
@@ -571,6 +572,8 @@
                     "LAST_ERROR_APPLY_FAILED": "Das Starten von WireGuard Lite ist fehlgeschlagen; der vorherige Zustand wurde wiederhergestellt.",
                     "LAST_ERROR_DISABLE_FAILED": "Das Stoppen von WireGuard Lite ist fehlgeschlagen.",
                     "LAST_ERROR_BOOT_FAILED": "WireGuard konnte beim Systemstart nicht gestartet werden.",
+                    "RUNTIME_TITLE": "Laufzeitstatus",
+                    "LAST_ERROR_MODE_FULL_NOT_SUPPORTED": "Der Full-Modus wird in Phase 1 nicht unterstützt; WireGuard wurde auf Aus (AUS) zurückgesetzt.",
                     "RUNTIME_STATUS_UNAVAILABLE": "Der WireGuard-Laufzeitstatus ist derzeit nicht verfügbar."
                 },
                 "SCOPE": {
@@ -579,6 +582,7 @@
                     "FULL_LABEL": "Full"
                 },
                 "MODE": {
+                    "TITLE": "Modus und Vorprüfung",
                     "LEGEND": "Experimentmodus",
                     "HINT": "Wählen Sie Aus oder Lite und wenden Sie die Änderung an. Nichts ändert sich, bis Anwenden bestätigt wurde.",
                     "AUS_TITLE": "Aus (AUS)",
@@ -591,7 +595,7 @@
                     "APPLIED": "Modus auf {mode} gesetzt.",
                     "CURRENT": "Aktueller Modus",
                     "SELECTED": "Gewähltes Ziel",
-                    "IPV6_WARNING": "Warnung vor IPv6-Leck: Lite ist nur IPv4. IPv6-Verkehr verbundener Clients wird nicht getunnelt und kann das Tunnel umgehen. Deaktivieren Sie IPv6 auf den Clients oder akzeptieren Sie dieses Leck.",
+                    "IPV6_WARNING": "Warnung vor IPv6-Leck: Lite ist nur IPv4. IPv6-Verkehr verbundener Clients wird nicht getunnelt und kann den Tunnel umgehen. Deaktivieren Sie IPv6 auf den Clients oder akzeptieren Sie dieses Leck.",
                     "CONFIRM": {
                         "LITE_TITLE": "WireGuard Lite starten?",
                         "LITE_TEXT": "Der Wechsel zu Lite startet wg0 auf UDP 51820 und aktualisiert die Firewall. Die Vorprüfung meldet {count} Warnung(en), die Sie mit dieser Aktion bestätigen.",
@@ -707,6 +711,7 @@
                     "ACTION_FAILED": "Die WireGuard-Aktion ist fehlgeschlagen.",
                     "LOAD_FAILED": "Die WireGuard-Daten konnten nicht geladen werden.",
                     "RETRY": "Erneut versuchen",
+                    "LITE_REQUIRED": "WireGuard Lite muss zuerst aktiviert werden. Aktualisieren Sie den Status und aktivieren Sie Lite, um Endpunkt und Peers zu verwalten.",
                     "OFFLINE": "Die Anfrage ist fehlgeschlagen. Der eBlocker ist möglicherweise nicht erreichbar oder die Anfrage hat das Zeitlimit überschritten."
                 }
             },
