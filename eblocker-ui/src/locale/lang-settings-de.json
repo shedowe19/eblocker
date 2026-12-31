@@ -846,6 +846,9 @@
             "EBLOCKER_DISABLED": "eBlocker deaktiviert",
             "LABEL": "Geräteliste",
             "LABEL_CURRENT_DEVICE": "(Dein aktuelles Gerät)",
+            "NOTIFICATION" : {
+                "ERROR_DELETE" : "Gerät konnte nicht gelöscht werden."
+            },
             "TABLE": {
                 "COLUMN": {
                     "IP": "IP-Adresse",

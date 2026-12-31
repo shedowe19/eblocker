@@ -158,6 +158,45 @@ public class DnsStatisticsServiceTest {
 
     }
 
+    @Test
+    public void testOddSampleReturnsMiddleSortedValueAsMedian() {
+        List<ResolverEvent> events = new ArrayList<>();
+        events.add(new ResolverEvent(instantOf(2017, 11, 20, 12, 0, 0, 0), "2001:db8::1", "valid", 100L));
+        events.add(new ResolverEvent(instantOf(2017, 11, 20, 12, 1, 0, 0), "2001:db8::1", "valid", 20L));
+        events.add(new ResolverEvent(instantOf(2017, 11, 20, 12, 2, 0, 0), "2001:db8::1", "valid", 30L));
+        Mockito.when(dnsDataSource.getEventsByResolver("v6")).thenReturn(events);
+        testClock.setInstant(instantOf(2017, 11, 20, 12, 10, 0, 0));
+
+        ResolverStats stats = dnsStatisticsService.getResolverStatistics("v6", instantOf(2017, 11, 20, 11, 0, 0, 0));
+
+        Assertions.assertEquals(1, stats.getNameServerStats().size());
+        NameServerStats nameServerStats = stats.getNameServerStats().get(0);
+        Assertions.assertEquals("2001:db8::1", nameServerStats.getNameServer());
+        Assertions.assertEquals(30L, nameServerStats.getResponseTimeMedian());
+    }
+
+    @Test
+    public void testCustomIntervalReturnsExactRequestedWindows() {
+        List<ResolverEvent> events = new ArrayList<>();
+        events.add(new ResolverEvent(instantOf(2017, 11, 20, 12, 2, 0, 0), "8.8.8.8", "valid", 10L));
+        events.add(new ResolverEvent(instantOf(2017, 11, 20, 12, 6, 0, 0), "8.8.8.8", "valid", 20L));
+        events.add(new ResolverEvent(instantOf(2017, 11, 20, 12, 7, 0, 0), "8.8.8.8", "valid", 30L));
+        events.add(new ResolverEvent(instantOf(2017, 11, 20, 12, 12, 0, 0), "8.8.8.8", "valid", 40L));
+        Mockito.when(dnsDataSource.getEventsByResolver("test")).thenReturn(events);
+        testClock.setInstant(instantOf(2017, 11, 20, 12, 12, 0, 0));
+
+        List<ResolverStats> stats = dnsStatisticsService.getResolverStatistics("test",
+                instantOf(2017, 11, 20, 12, 2, 0, 0), 5, ChronoUnit.MINUTES);
+
+        Assertions.assertEquals(2, stats.size());
+        Assertions.assertEquals(instantOf(2017, 11, 20, 12, 2, 0, 0), stats.get(0).getFrom());
+        Assertions.assertEquals(instantOf(2017, 11, 20, 12, 7, 0, 0), stats.get(0).getTo());
+        Assertions.assertEquals(instantOf(2017, 11, 20, 12, 7, 0, 0), stats.get(1).getFrom());
+        Assertions.assertEquals(instantOf(2017, 11, 20, 12, 12, 0, 0), stats.get(1).getTo());
+        Assertions.assertEquals(2, stats.get(0).getNameServerStats().get(0).getValid());
+        Assertions.assertEquals(1, stats.get(1).getNameServerStats().get(0).getValid());
+    }
+
     private void assertNameServerStat(int valid, int invalid, int timeout, int error, NameServerStats stats) {
         Assertions.assertEquals(valid, stats.getValid());
         Assertions.assertEquals(invalid, stats.getInvalid());

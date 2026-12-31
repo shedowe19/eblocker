@@ -214,9 +214,10 @@ public class DnsService {
     public Object getResolverStats(String resolver, int hours, String lengthValue) {
         if (lengthValue != null) {
             int length = Integer.parseInt(lengthValue);
-            ZonedDateTime start = ZonedDateTime.now().truncatedTo(ChronoUnit.HOURS);
-            int nextQuarters = start.getMinute() % length + 1;
-            start = start.plusMinutes(nextQuarters * length).minusHours(hours);
+            if (length <= 0) {
+                throw new IllegalArgumentException("interval length must be positive");
+            }
+            ZonedDateTime start = ZonedDateTime.now().truncatedTo(ChronoUnit.MINUTES).minusHours(hours);
             return dnsStatisticsService.getResolverStatistics(resolver, start.toInstant(), length, ChronoUnit.MINUTES);
         } else {
             return dnsStatisticsService.getResolverStatistics(resolver,

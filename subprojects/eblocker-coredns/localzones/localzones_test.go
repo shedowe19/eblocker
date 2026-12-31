@@ -2,6 +2,7 @@ package localzones
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"strconv"
@@ -722,5 +723,71 @@ func TestViewRuleEndpoint(t *testing.T) {
 	linkLocal := ViewRule{Zone: "lan.", Target: "fe80::1", Addr: mustAddr("fe80::1"), Port: 5353, Interface: "eth0"}
 	if linkLocal.Endpoint() != "[fe80::1%eth0]:5353" {
 		t.Fatalf("unexpected link-local endpoint %q", linkLocal.Endpoint())
+	}
+}
+
+func TestCacheFullReplacesExistingKeyWithoutEvictingOther(t *testing.T) {
+	cache := newZoneCache(2)
+	now := time.Unix(1700000000, 0)
+	msgA := new(dns.Msg)
+	msgA.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: "a.example.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.ParseIP("192.168.1.1").To4()}}
+	msgA2 := new(dns.Msg)
+	msgA2.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: "a.example.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.ParseIP("192.168.1.9").To4()}}
+	msgB := new(dns.Msg)
+	msgB.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: "b.example.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.ParseIP("192.168.1.2").To4()}}
+
+	cache.put("a", msgA, 60, now)
+	cache.put("b", msgB, 60, now.Add(time.Second))
+	cache.put("a", msgA2, 60, now.Add(2*time.Second))
+
+	if cache.len() != 2 {
+		t.Fatalf("expected cache size 2, got %d", cache.len())
+	}
+	gotB := cache.get("b", now.Add(3*time.Second))
+	if gotB == nil || len(gotB.Answer) != 1 {
+		t.Fatalf("expected key b to remain in full cache, got %v", gotB)
+	}
+	gotA := cache.get("a", now.Add(3*time.Second))
+	if gotA == nil || len(gotA.Answer) != 1 || !gotA.Answer[0].(*dns.A).A.Equal(net.ParseIP("192.168.1.9")) {
+		t.Fatalf("expected key a to be replaced, got %v", gotA)
+	}
+}
+
+type failingResponseWriter struct {
+	test.ResponseWriter
+}
+
+func (f *failingResponseWriter) WriteMsg(*dns.Msg) error {
+	return errors.New("delivery failed")
+}
+
+func TestCachedHitDeliveryFailureIsRecordedAsErrorNotHit(t *testing.T) {
+	resolver := startMockResolver(t, answeringHandler(60, false), nil)
+	recorder := &recordingStats{}
+	lz := NewLocalZones(&testNext{}, []ViewRule{mustRule(t, "fritz.box.", resolver.addr)}, "pass", "", recorder)
+
+	_, rcode := runQuery(t, lz, "device.fritz.box.", dns.TypeA, false)
+	if rcode != dns.RcodeSuccess || recorder.hits.Load() != 1 || recorder.errors.Load() != 0 {
+		t.Fatalf("expected priming query to succeed with one hit, rcode=%s hits=%d errors=%d",
+			dns.RcodeToString[rcode], recorder.hits.Load(), recorder.errors.Load())
+	}
+
+	req := new(dns.Msg)
+	req.SetQuestion("device.fritz.box.", dns.TypeA)
+	rcode, err := lz.ServeDNS(context.Background(), &failingResponseWriter{}, req)
+	if err != nil {
+		t.Fatalf("ServeDNS returned unexpected error: %v", err)
+	}
+	if rcode != dns.RcodeServerFailure {
+		t.Fatalf("expected SERVFAIL on cached response write failure, got %s", dns.RcodeToString[rcode])
+	}
+	if recorder.hits.Load() != 1 || recorder.errors.Load() != 1 {
+		t.Fatalf("expected delivery failure to count as error only, hits=%d errors=%d", recorder.hits.Load(), recorder.errors.Load())
+	}
+	if recorder.lastReason != "response write failed" {
+		t.Fatalf("expected write failure reason, got %q", recorder.lastReason)
+	}
+	if resolver.udpCount.Load() != 1 {
+		t.Fatalf("expected cached response not to query upstream again, queries=%d", resolver.udpCount.Load())
 	}
 }

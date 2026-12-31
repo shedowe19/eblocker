@@ -20,8 +20,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coredns/coredns/plugin"
@@ -82,6 +86,8 @@ type BackgroundLogger struct {
 	eventChannel chan string
 	dbKey        string
 	db           Database
+	mu           sync.Mutex
+	done         chan struct{}
 }
 
 // Database receives events in a slice. The events are to be stored in a Redis list under the given key.
@@ -116,7 +122,7 @@ func (stats *ResolverStats) ServeDNS(ctx context.Context, writer dns.ResponseWri
 	if upstream != nil {
 		resolver := stats.serverLabel
 		if resolver == "" {
-			resolver = strings.Split(upstream(), ":")[0]
+			resolver = resolverFromUpstream(upstream())
 		} // legacy key format
 		event := fmt.Sprintf("%f,%s,%s,%f", float64(time.Now().UnixMicro())/1e6, resolver, state, duration)
 		stats.eventLogger.append(event)
@@ -135,14 +141,25 @@ func (bglog *BackgroundLogger) append(event string) {
 	}
 }
 
-// stop stops the BackgroundLogger
+// stop stops the BackgroundLogger and waits until buffered events have been flushed.
 func (bglog *BackgroundLogger) stop() {
 	close(bglog.eventChannel)
+	bglog.mu.Lock()
+	done := bglog.done
+	bglog.mu.Unlock()
+	if done != nil {
+		<-done
+	}
 }
 
 // start runs the BackgroundLogger. Events are collected in a slice and
 // written periodically to the database.
 func (bglog *BackgroundLogger) start(ctx context.Context) {
+	done := make(chan struct{})
+	bglog.mu.Lock()
+	bglog.done = done
+	bglog.mu.Unlock()
+	defer close(done)
 	log.Debugf("Starting event logger")
 	newSlice := func() []string { return make([]string, 0, bufferSize) }
 	events := newSlice()
@@ -186,4 +203,23 @@ func (rdb *RedisDatabase) append(ctx context.Context, key string, events []strin
 	if err != nil {
 		log.Warningf("Could not trim events for key '%s' in Redis: %v", key, err)
 	}
+}
+
+// resolverFromUpstream extracts the resolver address without truncating IPv6
+// literals at a colon.
+func resolverFromUpstream(upstream string) string {
+	if ip, err := netip.ParseAddr(upstream); err == nil {
+		return ip.String()
+	}
+	if host, _, err := net.SplitHostPort(upstream); err == nil {
+		return host
+	}
+	if idx := strings.LastIndexByte(upstream, ':'); idx > 0 {
+		if port, err := strconv.Atoi(upstream[idx+1:]); err == nil && port >= 0 && port <= 65535 {
+			if ip, err := netip.ParseAddr(upstream[:idx]); err == nil {
+				return ip.String()
+			}
+		}
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(upstream, "["), "]")
 }

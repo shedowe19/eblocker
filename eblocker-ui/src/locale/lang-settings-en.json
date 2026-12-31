@@ -846,6 +846,9 @@
             "EBLOCKER_DISABLED" : "eBlocker disabled",
             "LABEL" : "Device list",
             "LABEL_CURRENT_DEVICE" : "(Your current device)",
+            "NOTIFICATION" : {
+                "ERROR_DELETE" : "Could not delete device."
+            },
             "TABLE" : {
                 "COLUMN" : {
                     "IP" : "IP Address",

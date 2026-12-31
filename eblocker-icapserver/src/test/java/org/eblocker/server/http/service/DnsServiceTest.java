@@ -156,10 +156,15 @@ public class DnsServiceTest {
         String lengthValue = "11";
 
         DnsService service = new DnsService(networkServices, networkStateMachine, dnsServer, dnsStatisticsService);
+        Instant before = Instant.now().minus(hours, ChronoUnit.HOURS);
         service.getResolverStats(resolver, hours, lengthValue);
+        Instant after = Instant.now().minus(hours, ChronoUnit.HOURS);
 
-        Mockito.verify(dnsStatisticsService).getResolverStatistics(Mockito.eq(resolver), Mockito.any(Instant.class),
+        org.mockito.ArgumentCaptor<Instant> startCaptor = org.mockito.ArgumentCaptor.forClass(Instant.class);
+        Mockito.verify(dnsStatisticsService).getResolverStatistics(Mockito.eq(resolver), startCaptor.capture(),
                 Mockito.eq(Long.parseLong(lengthValue)), Mockito.eq(ChronoUnit.MINUTES));
+        Assertions.assertFalse(startCaptor.getValue().isBefore(before.minus(java.time.Duration.ofMinutes(1))));
+        Assertions.assertFalse(startCaptor.getValue().isAfter(after));
     }
 
 }

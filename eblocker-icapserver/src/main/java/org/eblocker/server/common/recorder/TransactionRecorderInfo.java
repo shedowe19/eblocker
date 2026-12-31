@@ -35,6 +35,19 @@ public class TransactionRecorderInfo {
 
     private final int gatheredRequests;
 
+    private final String stopReason;
+
+    public TransactionRecorderInfo(
+            String deviceId,
+            Long timeLimitSeconds,
+            Long sizeLimitBytes,
+            Boolean active,
+            Long runningTime,
+            Long gatheredBytes,
+            Integer gatheredRequests) {
+        this(deviceId, timeLimitSeconds, sizeLimitBytes, active, runningTime, gatheredBytes, gatheredRequests, null);
+    }
+
     @JsonCreator
     public TransactionRecorderInfo(
             @JsonProperty("deviceId") String deviceId,
@@ -43,7 +56,8 @@ public class TransactionRecorderInfo {
             @JsonProperty("active") Boolean active,
             @JsonProperty("runningTime") Long runningTime,
             @JsonProperty("gatheredBytes") Long gatheredBytes,
-            @JsonProperty("gatheredRequests") Integer gatheredRequests) {
+            @JsonProperty("gatheredRequests") Integer gatheredRequests,
+            @JsonProperty("stopReason") String stopReason) {
         this.deviceId = deviceId;
         this.timeLimitSeconds = timeLimitSeconds == null ? -1 : timeLimitSeconds;
         this.sizeLimitBytes = sizeLimitBytes == null ? -1 : sizeLimitBytes;
@@ -51,6 +65,7 @@ public class TransactionRecorderInfo {
         this.runningTime = runningTime == null ? 0 : runningTime;
         this.gatheredBytes = gatheredBytes == null ? 0 : gatheredBytes;
         this.gatheredRequests = gatheredRequests == null ? 0 : gatheredRequests;
+        this.stopReason = stopReason;
     }
 
     public String getDeviceId() {
@@ -79,5 +94,9 @@ public class TransactionRecorderInfo {
 
     public int getGatheredRequests() {
         return gatheredRequests;
+    }
+
+    public String getStopReason() {
+        return stopReason;
     }
 }

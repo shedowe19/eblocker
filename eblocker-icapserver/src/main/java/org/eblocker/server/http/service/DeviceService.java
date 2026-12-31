@@ -227,12 +227,33 @@ public class DeviceService {
      * @return the deleted device or null (if the given device is online)
      */
     public Device delete(Device device) {
+        if (device == null || device.getId() == null) {
+            return null;
+        }
         Device deviceFromCache = devicesById.get(device.getId());
-        if (deviceFromCache != null && deviceFromCache.isOnline()) {
+        if (deviceFromCache == null) {
+            // Already deleted or never known - deletion is idempotent.
+            return null;
+        }
+        if (device != deviceFromCache && device.getLastSeen() != null
+                && (deviceFromCache.getLastSeen() == null
+                || device.getLastSeen().isAfter(deviceFromCache.getLastSeen()))) {
+            deviceFromCache.setLastSeen(device.getLastSeen());
+        }
+        // Re-evaluate activity immediately before deleting instead of trusting a stale online flag.
+        boolean wasOnline = deviceFromCache.isOnline() || (device != deviceFromCache && device.isOnline());
+        setOnlineStatus(deviceFromCache);
+        if (wasOnline) {
+            deviceFromCache.setOnline(true);
+        }
+        if (deviceFromCache.isOnline()) {
             return null;
         }
         datasource.delete(device);
         Device cachedDevice = devicesById.remove(device.getId());
+        if (cachedDevice == null) {
+            return null;
+        }
         cachedDevice.getIpAddresses().forEach(devicesByIp::remove);
         listeners.forEach(listener -> listener.onDelete(cachedDevice));
         return cachedDevice;

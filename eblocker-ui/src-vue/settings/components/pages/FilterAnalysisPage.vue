@@ -51,15 +51,46 @@ function updateTable(): void {
     });
 }
 
+function applyRecorderInfo(info: Record<string, any>): void {
+    if (!info) {
+        return;
+    }
+    Object.assign(transactionRecorderInfo, info);
+    if (info.active) {
+        if (info.deviceId !== undefined) {
+            const matchingDevice = devices.value.find((device) => String(device.id) === String(info.deviceId));
+            if (matchingDevice) {
+                selectedDevice.value = matchingDevice;
+            }
+        }
+        if (typeof info.timeLimitSeconds === 'number' && info.timeLimitSeconds > 0) {
+            timeLimitSeconds.value = info.timeLimitSeconds;
+        }
+        if (typeof info.sizeLimitBytes === 'number' && info.sizeLimitBytes > 0) {
+            sizeLimitBytes.value = info.sizeLimitBytes;
+        }
+    }
+}
+
 function start(): void {
     if (!selectedDevice.value) {
         return;
     }
-    transactionRecorderInfo.deviceId = selectedDevice.value.id;
-    transactionRecorderInfo.timeLimitSeconds = timeLimitSeconds.value;
-    transactionRecorderInfo.sizeLimitBytes = sizeLimitBytes.value;
-    ctx.analysisTool.start({ ...transactionRecorderInfo }).then((started) => {
-        transactionRecorderInfo.active = started;
+    const request = {
+        deviceId: selectedDevice.value.id,
+        timeLimitSeconds: timeLimitSeconds.value,
+        sizeLimitBytes: sizeLimitBytes.value
+    };
+    ctx.analysisTool.start(request).then((started) => {
+        if (started) {
+            transactionRecorderInfo.deviceId = request.deviceId;
+            transactionRecorderInfo.timeLimitSeconds = request.timeLimitSeconds;
+            transactionRecorderInfo.sizeLimitBytes = request.sizeLimitBytes;
+            transactionRecorderInfo.active = true;
+        } else {
+            // Keep the settings of a recording that is already running unchanged.
+            ctx.analysisTool.checkStatus(applyRecorderInfo);
+        }
     });
 }
 
@@ -163,9 +194,7 @@ onMounted(() => {
         });
         devices.value = list;
     }).catch(() => undefined).then(() => {
-        ctx.analysisTool.activateStatusCheck((info) => {
-            Object.assign(transactionRecorderInfo, info);
-        });
+        ctx.analysisTool.activateStatusCheck(applyRecorderInfo);
         initializing.value = false;
     });
     ctx.analysisTool.getWhatIfMode().then((mode) => {

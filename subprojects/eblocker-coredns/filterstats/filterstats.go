@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coredns/coredns/plugin"
@@ -58,6 +59,8 @@ type Counter interface {
 type BackgroundCounter struct {
 	incrChannel chan string
 	db          Database
+	mu          sync.Mutex
+	done        chan struct{}
 }
 
 // Database receives counts of keys in a map.
@@ -131,14 +134,25 @@ func (counter *BackgroundCounter) increment(key string) {
 	}
 }
 
-// stop stops the BackgroundCounter
+// stop stops the BackgroundCounter and waits until buffered counts have been flushed.
 func (counter *BackgroundCounter) stop() {
 	close(counter.incrChannel)
+	counter.mu.Lock()
+	done := counter.done
+	counter.mu.Unlock()
+	if done != nil {
+		<-done
+	}
 }
 
 // start runs the BackgroundCounter. Counts are collected in a map and
 // written periodically to the database.
 func (counter *BackgroundCounter) start(ctx context.Context) {
+	done := make(chan struct{})
+	counter.mu.Lock()
+	counter.done = done
+	counter.mu.Unlock()
+	defer close(done)
 	log.Debugf("Starting counter")
 	counts := make(map[string]int)
 	tick := time.NewTicker(writeInterval * time.Second)

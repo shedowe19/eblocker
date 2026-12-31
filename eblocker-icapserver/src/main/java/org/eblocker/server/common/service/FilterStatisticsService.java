@@ -54,6 +54,7 @@ public class FilterStatisticsService {
     private final FilterStatisticsDataSource statisticsDataSource;
     private final ParentalControlFilterListsService filterListsService;
     private final Queue<StatisticsCounter> counters = new ConcurrentLinkedQueue<>();
+    private final Queue<StatisticsCounter> totalCounters = new ConcurrentLinkedQueue<>();
 
     @Inject
     public FilterStatisticsService(@Named("filter.stats.days") int maxAgeDays,
@@ -74,11 +75,15 @@ public class FilterStatisticsService {
     }
 
     public void countQuery(String protocol, IpAddress ipAddress) {
-        counters.add(new StatisticsCounter(clock.instant(), protocol, ipAddress, "queries", null, 1));
+        StatisticsCounter counter = new StatisticsCounter(clock.instant(), protocol, ipAddress, "queries", null, 1);
+        counters.add(counter);
+        totalCounters.add(counter);
     }
 
     public void countBlocked(String protocol, IpAddress ipAddress, String reason) {
-        counters.add(new StatisticsCounter(clock.instant(), protocol, ipAddress, "blocked_queries", reason, 1));
+        StatisticsCounter counter = new StatisticsCounter(clock.instant(), protocol, ipAddress, "blocked_queries", reason, 1);
+        counters.add(counter);
+        totalCounters.add(counter);
     }
 
     public FilterStats getStatistics(Instant start, Instant end, int binSizeMinutes, String type, List<IpAddress> ipAddresses) {
@@ -137,16 +142,18 @@ public class FilterStatisticsService {
         statisticsDataSource.deleteCountersBefore(t);
     }
 
-    public void updateCounters() {
+    public synchronized void updateCounters() {
         List<StatisticsCounter> updateCounters = new ArrayList<>();
-        List<TotalCounter> totalCounters = new ArrayList<>();
         StatisticsCounter counter;
         while ((counter = counters.poll()) != null) {
             updateCounters.add(counter);
-            totalCounters.add(new TotalCounter(counter.getType(), counter.getName(), counter.getReason(), counter.getValue()));
+        }
+        List<TotalCounter> updateTotalCounters = new ArrayList<>();
+        while ((counter = totalCounters.poll()) != null) {
+            updateTotalCounters.add(new TotalCounter(counter.getType(), counter.getName(), counter.getReason(), counter.getValue()));
         }
         statisticsDataSource.incrementCounters(updateCounters);
-        statisticsDataSource.incrementTotalCounters(totalCounters);
+        statisticsDataSource.incrementTotalCounters(updateTotalCounters);
     }
 
     public FilterStats getTotalStatistics(String type) {
@@ -170,7 +177,9 @@ public class FilterStatisticsService {
         return new FilterStats(lastReset, now, summary, Collections.singletonList(summary));
     }
 
-    public void resetTotalStatistics() {
+    public synchronized void resetTotalStatistics() {
+        // Discard buffered pre-reset counters so they cannot reappear in the total statistics.
+        totalCounters.clear();
         statisticsDataSource.resetTotalCounters();
     }
 
