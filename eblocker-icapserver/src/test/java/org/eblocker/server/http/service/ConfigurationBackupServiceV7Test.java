@@ -83,6 +83,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -106,6 +107,11 @@ class ConfigurationBackupServiceV7Test {
     private static final String OPENVPN_CLIENT_SOURCE_CONFIG_SECRET = "V7_OPENVPN_CLIENT_SOURCE_CONFIG_SECRET";
     private static final String OPENVPN_CLIENT_SOURCE_CONFIG =
             "client\nremote v7.example 1194\n<ca>" + OPENVPN_CLIENT_SOURCE_CONFIG_SECRET + "</ca>";
+    private static final String OPENVPN_CLIENT_PASSWORD_TWO = "V7_OPENVPN_CLIENT_PASSWORD_TWO";
+    private static final String OPENVPN_CLIENT_KEY_TWO = "V7_OPENVPN_CLIENT_KEY_TWO";
+    private static final String OPENVPN_CLIENT_SOURCE_CONFIG_SECRET_TWO = "V7_OPENVPN_CLIENT_SOURCE_CONFIG_SECRET_TWO";
+    private static final String OPENVPN_CLIENT_SOURCE_CONFIG_TWO =
+            "client\nremote v7-two.example 1194\n<ca>" + OPENVPN_CLIENT_SOURCE_CONFIG_SECRET_TWO + "</ca>";
     private static final char[] REGISTRATION_KEYSTORE_PASSWORD = "V7_REGISTRATION_KEYSTORE_PASSWORD".toCharArray();
     private static final byte[] CONSOLE_PASSWORD_HASH = "V7_CONSOLE_PASSWORD_HASH".getBytes(StandardCharsets.UTF_8);
     private static final LocaleSettings LOCALE = new LocaleSettings("English (United States)", "US", "en", "America/New_York", false);
@@ -347,6 +353,89 @@ class ConfigurationBackupServiceV7Test {
         Mockito.verify(target.dataSource).setPasswordHash(CONSOLE_PASSWORD_HASH);
         Mockito.verify(target.dataSource, Mockito.never()).deletePasswordHash();
         Mockito.verify(target.tokenRevocationService).revokeAll();
+    }
+
+    @Test
+    void testV7MultiProfileOpenVpnClientBackupEncryptedAndRestored() throws Exception {
+        source.addSecondVpnProfile();
+        currentEnvironment.set(source);
+        byte[] backup = exportBackup();
+
+        Map<String, byte[]> entries = readEntries(backup);
+        byte[] clientsEntry = entries.get(OpenVpnClientBackupProvider.OPENVPN_CLIENTS_ENTRY);
+        assertNotNull(clientsEntry);
+        String clientsJson = new String(clientsEntry, StandardCharsets.UTF_8);
+        for (String secret : List.of(
+                OPENVPN_CLIENT_PASSWORD,
+                OPENVPN_CLIENT_PASSWORD_TWO,
+                OPENVPN_CLIENT_KEY,
+                OPENVPN_CLIENT_KEY_TWO,
+                OPENVPN_CLIENT_SOURCE_CONFIG_SECRET,
+                OPENVPN_CLIENT_SOURCE_CONFIG_SECRET_TWO)) {
+            assertFalse(clientsJson.contains(secret),
+                    "OpenVPN client entry must not contain plaintext secret " + secret);
+        }
+        assertFalse(clientsJson.contains("\"sourceConfig\""));
+        assertFalse(clientsJson.contains("\"inlinedContentByName\""));
+        assertFalse(clientsJson.contains("\"userOptions\""));
+        JsonNode backups = new ObjectMapper().readTree(clientsEntry);
+        assertEquals(2, backups.size());
+        assertEquals(2, clientsJson.split("\"configuration\":\"", -1).length - 1);
+        for (JsonNode backupNode : backups) {
+            JsonNode configuration = backupNode.get("configuration");
+            assertNotNull(configuration);
+            assertTrue(configuration.isTextual(), "Every profile configuration must be encrypted");
+        }
+        assertNotEquals(backups.get(0).get("configuration").asText(),
+                backups.get(1).get("configuration").asText());
+
+        // includeKeys=false verifies the archive but restores neither profile.
+        currentEnvironment.set(target);
+        ConfigBackupImportResult verifyWithoutKeys = service.verifyConfiguration(
+                new ByteArrayInputStream(backup), PASSWORD, false, false);
+        assertTrue(verifyWithoutKeys.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED)));
+        assertNoTargetMutations();
+
+        ConfigBackupImportResult importWithoutKeys = service.importConfiguration(
+                new ByteArrayInputStream(backup), PASSWORD, false, false);
+        assertTrue(importWithoutKeys.getWarnings().contains(
+                new BackupWarning(BackupWarning.Id.NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED)));
+        assertKeysNotRestored();
+
+        // Import with the password restores both profiles and their configurations.
+        AtomicInteger nextId = new AtomicInteger(42);
+        Mockito.when(target.openVpnService.saveProfile(Mockito.any())).thenAnswer(invocation -> {
+            OpenVpnProfile profile = invocation.getArgument(0);
+            if (profile.getId() == null) {
+                profile.setId(nextId.getAndIncrement());
+            }
+            return profile;
+        });
+        service.importConfiguration(new ByteArrayInputStream(backup), PASSWORD);
+
+        Mockito.verify(target.openVpnService).setProfileClientConfig(42, OPENVPN_CLIENT_SOURCE_CONFIG);
+        Mockito.verify(target.openVpnService).setProfileClientConfig(43, OPENVPN_CLIENT_SOURCE_CONFIG_TWO);
+        ArgumentCaptor<byte[]> firstKeyCaptor = ArgumentCaptor.forClass(byte[].class);
+        Mockito.verify(target.openVpnService).setProfileClientConfigOptionFile(
+                Mockito.eq(42), Mockito.eq("key"), firstKeyCaptor.capture());
+        assertArrayEquals(OPENVPN_CLIENT_KEY.getBytes(StandardCharsets.UTF_8), firstKeyCaptor.getValue());
+        ArgumentCaptor<byte[]> secondKeyCaptor = ArgumentCaptor.forClass(byte[].class);
+        Mockito.verify(target.openVpnService).setProfileClientConfigOptionFile(
+                Mockito.eq(43), Mockito.eq("ca"), secondKeyCaptor.capture());
+        assertArrayEquals(OPENVPN_CLIENT_KEY_TWO.getBytes(StandardCharsets.UTF_8), secondKeyCaptor.getValue());
+
+        ArgumentCaptor<OpenVpnProfile> profileCaptor = ArgumentCaptor.forClass(OpenVpnProfile.class);
+        Mockito.verify(target.openVpnService, Mockito.atLeast(2)).saveProfile(profileCaptor.capture());
+        Map<String, OpenVpnProfile> restoredByName = new HashMap<>();
+        for (OpenVpnProfile profile : profileCaptor.getAllValues()) {
+            if (profile.getName() != null) {
+                restoredByName.put(profile.getName(), profile);
+            }
+        }
+        assertEquals(OPENVPN_CLIENT_PASSWORD, restoredByName.get("V7 VPN").getLoginCredentials().getPassword());
+        assertEquals(OPENVPN_CLIENT_PASSWORD_TWO,
+                restoredByName.get("V7 VPN Two").getLoginCredentials().getPassword());
     }
 
     @Test
@@ -679,6 +768,7 @@ class ConfigurationBackupServiceV7Test {
         final Path openVpnCaPath;
         final Path openVpnProfilesPath;
         final OpenVpnProfileFiles openVpnProfileFiles;
+        OpenVpnProfile primaryVpnProfile;
 
         TestEnvironment(boolean exportSource) throws Exception {
             openVpnServerPath = createTempDirectory("v7-openvpn-server");
@@ -731,6 +821,7 @@ class ConfigurationBackupServiceV7Test {
             openVpnProfileFiles.createProfileDirectory(23);
             openVpnProfileFiles.writeConfigOptionFile(23, "key",
                     OPENVPN_CLIENT_KEY.getBytes(StandardCharsets.UTF_8));
+            primaryVpnProfile = profile;
             Mockito.when(openVpnService.getVpnProfiles()).thenReturn(List.of(profile));
             Mockito.when(openVpnService.getOpenVpnProfileById(23)).thenReturn(profile);
             Mockito.when(openVpnService.getProfileClientConfig(23)).thenReturn(configuration);
@@ -747,6 +838,26 @@ class ConfigurationBackupServiceV7Test {
             Mockito.when(squidWarningService.isEnabled()).thenReturn(true);
             Mockito.when(settingsService.getLocaleSettings()).thenReturn(LOCALE);
             Mockito.when(productInfoService.get()).thenReturn(PRODUCT_INFO);
+        }
+
+        void addSecondVpnProfile() throws IOException {
+            OpenVpnProfile profile = new OpenVpnProfile(24, "V7 VPN Two");
+            VpnLoginCredentials credentials = new VpnLoginCredentials();
+            credentials.setUsername("v7user2");
+            credentials.setPassword(OPENVPN_CLIENT_PASSWORD_TWO);
+            profile.setLoginCredentials(credentials);
+            OpenVpnConfiguration configuration = new OpenVpnConfiguration();
+            configuration.setSourceConfig(OPENVPN_CLIENT_SOURCE_CONFIG_TWO);
+            Map<String, String> inlined = new HashMap<>();
+            inlined.put("ca", null);
+            configuration.setInlinedContentByName(inlined);
+            openVpnProfileFiles.createProfileDirectory(24);
+            openVpnProfileFiles.writeConfigOptionFile(24, "ca",
+                    OPENVPN_CLIENT_KEY_TWO.getBytes(StandardCharsets.UTF_8));
+            primaryVpnProfile = primaryVpnProfile != null ? primaryVpnProfile : new OpenVpnProfile(23, "V7 VPN");
+            Mockito.when(openVpnService.getVpnProfiles()).thenReturn(List.of(primaryVpnProfile, profile));
+            Mockito.when(openVpnService.getOpenVpnProfileById(24)).thenReturn(profile);
+            Mockito.when(openVpnService.getProfileClientConfig(24)).thenReturn(configuration);
         }
 
         private void setUpAsTarget() throws Exception {

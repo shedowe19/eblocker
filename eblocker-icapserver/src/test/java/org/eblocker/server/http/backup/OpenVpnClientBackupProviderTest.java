@@ -17,6 +17,8 @@
 package org.eblocker.server.http.backup;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Charsets;
 import org.eblocker.server.common.data.Device;
@@ -56,8 +58,10 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
     private OpenVpnService openVpnService;
     private OpenVpnProfile openVpnProfile;
     private OpenVpnProfile newProfile;
+    private OpenVpnProfile secondProfile;
     private OpenVpnProfileFiles profileFiles;
     private OpenVpnConfiguration openVpnConfiguration;
+    private OpenVpnConfiguration secondConfiguration;
     private VpnLoginCredentials credentials;
     private DeviceService deviceService;
     private Device device;
@@ -72,6 +76,12 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
     private static final String sourceConfigSecret = "SOURCE_CONFIG_SECRET";
     private static final String inlineContentSecret = "INLINE_PROFILE_SECRET";
     private static final int nextProfileId = 42;
+    private static final int secondProfileId = 24;
+    private static final String secondPassword = "SecondPassword";
+    private static final String secondPrivateKey = "second private key";
+    private static final String secondSourceConfigSecret = "SECOND_SOURCE_CONFIG_SECRET";
+    private static final String secondSourceConfig = "client\nremote second.example 1194\n<ca>" + secondSourceConfigSecret + "</ca>";
+    private static final String secondInlineContentSecret = "SECOND_INLINE_PROFILE_SECRET";
     private Path openVpnDir;
 
     @BeforeEach
@@ -112,6 +122,28 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
         Mockito.when(openVpnService.getOpenVpnProfileById(profileId)).thenReturn(openVpnProfile);
         Mockito.when(openVpnService.getProfileClientConfig(profileId)).thenReturn(openVpnConfiguration);
         Mockito.when(openVpnService.saveProfile(Mockito.argThat((profile) -> profile.getId() == null))).thenReturn(newProfile);
+    }
+
+    private void addSecondVpnProfile() throws IOException {
+        secondProfile = new OpenVpnProfile(secondProfileId, "Second VPN");
+        VpnLoginCredentials secondCredentials = new VpnLoginCredentials();
+        secondCredentials.setUsername("SecondUser");
+        secondCredentials.setPassword(secondPassword);
+        secondProfile.setLoginCredentials(secondCredentials);
+        secondConfiguration = new OpenVpnConfiguration();
+        secondConfiguration.setSourceConfig(secondSourceConfig);
+        secondConfiguration.setUserOptions(List.of(
+                new SimpleOption(3, "remote", new String[]{"second.example", "1194"}),
+                new SimpleOption(4, "cipher", new String[]{"AES-256-GCM"})
+        ));
+        Map<String, String> secondInlineContent = new HashMap<>();
+        secondInlineContent.put("ca", secondInlineContentSecret);
+        secondConfiguration.setInlinedContentByName(secondInlineContent);
+        profileFiles.createProfileDirectory(secondProfileId);
+        profileFiles.writeConfigOptionFile(secondProfileId, "ca", secondPrivateKey.getBytes(Charsets.UTF_8));
+        Mockito.when(openVpnService.getVpnProfiles()).thenReturn(List.of(openVpnProfile, secondProfile));
+        Mockito.when(openVpnService.getOpenVpnProfileById(secondProfileId)).thenReturn(secondProfile);
+        Mockito.when(openVpnService.getProfileClientConfig(secondProfileId)).thenReturn(secondConfiguration);
     }
 
     private void setUpDeviceService() {
@@ -155,6 +187,99 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
         assertEquals(2, restoredConfiguration.getUserOptions().size());
         assertEquals(password, backups.get(0).getProfile().getLoginCredentials().getPassword());
         assertArrayEquals(privateKey.getBytes(Charsets.UTF_8), backups.get(0).getExternalFiles().get(0).getContent());
+    }
+
+    @Test
+    void multipleProfilesAreAllEncryptedAndRestore() throws IOException {
+        addSecondVpnProfile();
+        byte[] backup = exportBackup(provider);
+        String rawJson = readEntry(backup);
+        for (String secret : List.of(
+                sourceConfigSecret,
+                inlineContentSecret,
+                privateKey,
+                password,
+                secondSourceConfigSecret,
+                secondInlineContentSecret,
+                secondPrivateKey,
+                secondPassword)) {
+            assertFalse(rawJson.contains(secret), "Raw archive must not contain plaintext secret " + secret);
+        }
+        assertFalse(rawJson.contains("\"sourceConfig\""));
+        assertFalse(rawJson.contains("\"inlinedContentByName\""));
+        assertFalse(rawJson.contains("\"userOptions\""));
+
+        JsonNode backups = new ObjectMapper().readTree(rawJson);
+        assertEquals(2, backups.size());
+        assertEquals(2, rawJson.split("\"configuration\":\"", -1).length - 1);
+        for (JsonNode backupNode : backups) {
+            JsonNode configuration = backupNode.get("configuration");
+            assertNotNull(configuration);
+            assertTrue(configuration.isTextual(), "Every profile configuration must be encrypted");
+        }
+        assertNotEquals(backups.get(0).get("configuration").asText(), backups.get(1).get("configuration").asText());
+
+        OpenVpnClientBackupProvider decryptingProvider = new OpenVpnClientBackupProvider(
+                openVpnService, profileFiles, deviceService, createCryptoService("top secret!!!"));
+        List<OpenVpnClientBackup> decoded = readBackups(backup, decryptingProvider);
+        assertEquals(2, decoded.size());
+        assertConfigurationRestored(decoded.get(0), sourceConfig, inlineContentSecret, "remote", password);
+        assertConfigurationRestored(decoded.get(1), secondSourceConfig, secondInlineContentSecret, "remote", secondPassword);
+        assertArrayEquals(privateKey.getBytes(Charsets.UTF_8), decoded.get(0).getExternalFiles().get(0).getContent());
+        assertArrayEquals(secondPrivateKey.getBytes(Charsets.UTF_8), decoded.get(1).getExternalFiles().get(0).getContent());
+        assertEquals("remote", decoded.get(1).getConfiguration().getUserOptions().get(0).getName());
+        assertEquals("cipher", decoded.get(1).getConfiguration().getUserOptions().get(1).getName());
+        assertArrayEquals(new String[]{"second.example", "1194"},
+                ((SimpleOption) decoded.get(1).getConfiguration().getUserOptions().get(0)).getArguments());
+    }
+
+    @Test
+    void repeatedExportWithSameProviderKeepsEncryption() throws IOException {
+        byte[] firstBackup = exportBackup(provider);
+        byte[] secondBackup = exportBackup(provider);
+        for (byte[] backup : List.of(firstBackup, secondBackup)) {
+            String rawJson = readEntry(backup);
+            assertTrue(rawJson.contains("\"configuration\":\""));
+            assertFalse(rawJson.contains("\"sourceConfig\""));
+            assertFalse(rawJson.contains("\"inlinedContentByName\""));
+            assertFalse(rawJson.contains("\"userOptions\""));
+            assertFalse(rawJson.contains(sourceConfigSecret));
+            assertFalse(rawJson.contains(inlineContentSecret));
+            assertFalse(rawJson.contains(password));
+            assertFalse(rawJson.contains(privateKey));
+            JsonNode backups = new ObjectMapper().readTree(rawJson);
+            assertEquals(1, backups.size());
+            assertTrue(backups.get(0).get("configuration").isTextual());
+        }
+        OpenVpnClientBackupProvider decryptingProvider = new OpenVpnClientBackupProvider(
+                openVpnService, profileFiles, deviceService, createCryptoService("top secret!!!"));
+        List<OpenVpnClientBackup> decoded = readBackups(secondBackup, decryptingProvider);
+        assertEquals(sourceConfig, decoded.get(0).getConfiguration().getSourceConfig());
+        assertEquals(inlineContentSecret, decoded.get(0).getConfiguration().getInlinedContentByName().get("key"));
+    }
+
+    @Test
+    void wrongPasswordFailsAtConfigurationDecryptionWithoutLeakingSecrets() throws IOException {
+        // Omit earlier encrypted fields (password, external files) so decryption reaches configuration first.
+        openVpnProfile.setLoginCredentials(null);
+        openVpnConfiguration.setInlinedContentByName(new HashMap<>());
+        byte[] backup = exportBackup(provider);
+        String rawJson = readEntry(backup);
+        assertFalse(rawJson.contains("\"password\""));
+        assertFalse(rawJson.contains("\"sourceConfig\""));
+        assertFalse(rawJson.contains(sourceConfigSecret));
+        assertTrue(rawJson.contains("\"configuration\":\""));
+
+        OpenVpnClientBackupProvider wrongPasswordProvider = new OpenVpnClientBackupProvider(
+                openVpnService, profileFiles, deviceService, createCryptoService("wrong password"));
+        IOException exception = assertThrows(IOException.class, () -> importBackup(backup, wrongPasswordProvider));
+        assertTrue(referencesConfiguration(exception),
+                "Expected failure while decrypting configuration: " + exception);
+        assertNoSecretInThrowable(exception, sourceConfigSecret);
+        assertNoSecretInThrowable(exception, inlineContentSecret);
+        assertNoSecretInThrowable(exception, privateKey);
+        assertNoSecretInThrowable(exception, password);
+        Mockito.verify(openVpnService, Mockito.never()).setProfileClientConfig(Mockito.anyInt(), Mockito.anyString());
     }
 
     @Test
@@ -252,6 +377,42 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
     @Test
     public void testExportVerifyImport() throws IOException {
         exportVerifyImport(provider);
+    }
+
+    private static void assertConfigurationRestored(OpenVpnClientBackup backup, String expectedSourceConfig,
+                                                   String expectedInlineSecret, String expectedOptionName,
+                                                   String expectedPassword) {
+        OpenVpnConfiguration configuration = backup.getConfiguration();
+        assertNotNull(configuration);
+        assertEquals(expectedSourceConfig, configuration.getSourceConfig());
+        assertTrue(configuration.getInlinedContentByName().containsValue(expectedInlineSecret));
+        assertFalse(configuration.getUserOptions().isEmpty());
+        assertTrue(configuration.getUserOptions().get(0) instanceof SimpleOption);
+        assertEquals(expectedOptionName, configuration.getUserOptions().get(0).getName());
+        assertEquals(expectedPassword, backup.getProfile().getLoginCredentials().getPassword());
+    }
+
+    private static boolean referencesConfiguration(Throwable throwable) {
+        for (Throwable current = throwable; current != null; current = current.getCause()) {
+            if (String.valueOf(current.getMessage()).contains("configuration")) {
+                return true;
+            }
+            if (current instanceof JsonMappingException) {
+                for (JsonMappingException.Reference reference : ((JsonMappingException) current).getPath()) {
+                    if ("configuration".equals(reference.getFieldName())) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void assertNoSecretInThrowable(Throwable throwable, String secret) {
+        for (Throwable current = throwable; current != null; current = current.getCause()) {
+            String message = String.valueOf(current.getMessage());
+            assertFalse(message.contains(secret), "Exception must not leak plaintext: " + message);
+        }
     }
 
     private String readEntry(byte[] backup) throws IOException {
