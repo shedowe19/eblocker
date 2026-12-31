@@ -155,8 +155,8 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.11.<timestamp>` preparation; published 4.6.10 build
-  `4.6.10.20261230164612` and APT snapshot `v4.6.10`) and `publish.sh`
+  version (final 4.6.11 build `4.6.11.20261231043649` and APT snapshot
+  `v4.6.11`; previous 4.6.10 build `4.6.10.20261230164612`) and `publish.sh`
   rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
@@ -581,19 +581,42 @@ unless exported via backup/diagnostics.
   ticket, 15 min idle, terminated on close/disconnect); no raw config editors,
   arbitrary command execution API or packet capture. Deactivate/invalid
   token/factory reset remove all privileged state.
-* **Verification and limits:** no new 4.6.11 VM/RPi images (latest VM 4.6.4,
-  latest RPi 4.6.8; Pi off/not on site); prep checks Vitest 695/695 in 52
-  files, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test ./...`/`go vet ./...`,
-  CI release-assets/developer-scripts/security-hardening/CoreDNS/Squid/QUIC/
-  helper checks PASS. Token/activation is an application-level gate plus OS
-  lockdown, not protection against physical console/root/OS modification;
-  `script_wrapper` executes `developer_*` helpers regardless of the Java gate
-  (any `icapd` code execution is already equivalent to Developer Mode); a
-  valid token stays active until local deactivation/factory reset; lost
-  signing key only affects new tokens. Operator follow-ups: key/state backup
-  encrypted root-only under `/var/lib/eblocker-license/`, and keeping the
-  deployment host/VM changes out of this preparation. Evidence:
-  `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+* **Final release verification and limits:** released as `v4.6.11` (tag
+  object `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
+  249,332,422 B, notes 29,099 B, `Release packages` run `52902391039`
+  success Attempt 1), APT sync 505 checks OK/41/41 byte-identical/attempt 1
+  in 19 s, external via `37.221.92.10` HTTP 200 `verify=0` bytes identical;
+  final VM106 live verification with released packages **72/72 PASS, 0 FAIL**
+  (Upgrade & Baseline 17/17, Default Posture & License Domain 8/8: inactive,
+  default domain URL, 19/19 protected endpoints 403, `/license/` 302 →
+  `/license/admin`, `healthz` 200, admin 200 system CA verify=0, `/etc/hosts`
+  unchanged `5c2f3d2b…0616`; Developer Mode Activation/Features/Teardown
+  16/16: token `0600`/`0700` Ed25519/device-bound reboot-persistent, root
+  password/SSH key+drop-in/console ticket/debug on-off, UI deactivation
+  teardown; UI 4.6.11 11/11; Functional Regression 9/9; Final Cleanup 11/11:
+  final boot `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`, dpkg hash
+  `07375489…1f29`, counts 16/18/8/19/14/7, Corefile `4ed8ecaa…44f8` and
+  `/etc/hosts` `5c2f3d2b…0616` byte-identical, 0 failed units, 10 core
+  services `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal
+  ERROR during regression mode toggling, non-blocking; no rollback). Prep
+  checks at release: Vitest 695/695 in 52 files, Maven 3172 icapserver tests
+  (0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0,
+  Go license-server 129 PASS lines/`go vet` PASS, CI
+  release-assets/developer-scripts/security-hardening/CoreDNS/Squid/QUIC/
+  helper checks PASS. **No new 4.6.11 VM/RPi images** (latest VM 4.6.4,
+  latest RPi 4.6.8; Pi off/not on site; manifests/context unchanged). Token/
+  activation is an application-level gate plus OS lockdown, not protection
+  against physical console/root/OS modification; `script_wrapper` executes
+  `developer_*` helpers regardless of the Java gate (any `icapd` code
+  execution is already equivalent to Developer Mode); a valid token stays
+  active until local deactivation/factory reset; lost signing key only
+  affects new tokens. Main additionally carries the merged 4.6.12 boot-time
+  Developer-Mode guard (PR #62, merge `750bec2c`, commit `3548c364`;
+  `DeveloperBootGuardPackagingTest` 4 tests, main 3176 icapserver tests;
+  `[Unreleased]`, live VM106 verification scheduled separately). Operator
+  follow-ups: key/state backup encrypted root-only under
+  `/var/lib/eblocker-license/`. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 ### Security hardening and package updates (4.6.10, historical) **[verified]**
 

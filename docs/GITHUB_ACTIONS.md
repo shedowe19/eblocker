@@ -1,12 +1,14 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-31 (updated: 4.6.11 preparation on `release/4.6.11` based on
-`origin/main` `3fd859b0`; project version `4.6.11`, CoreDNS `0.9-12`, OpenSSH
-`1:10.7p2-1+deb12u0.eblocker1`, no new 4.6.11 images; published snapshot
-remains `v4.6.10` (merge `89321ba0`, Actions-artifact `Release packages` run
-`52794273972` success, Release ID `504233110`, 42 assets, APT sync state
-`v4.6.10` with 505 checks OK, VM106 live 285/285);
-4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4 historical).
+Date: 2026-12-31 (updated: final 4.6.11 release `v4.6.11`, tag object
+`494d79df…` → merge `204299e7`; project version `4.6.11`, CoreDNS `0.9-12`,
+OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, no new 4.6.11 images; release
+published via Actions-artifact `Release packages` run `52902391039` success
+(Release ID `504918617`, 42 assets, 249,332,422 B, notes 29,099 B); APT sync
+state `v4.6.11` with 505 checks OK; VM106 live 72/72; 4.6.10/4.6.9/4.6.8/
+4.6.7/4.6.6/4.6.5/4.6.4 historical; main additionally carries the merged
+4.6.12 boot-time Developer-Mode guard PR #62/merge `750bec2c` under
+`[Unreleased]`).
 The eBlocker monorepo
 is hosted as a public GitHub repository:
 
@@ -101,13 +103,14 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages. The
-4.6.11 preparation uses the same 41-package layout with CoreDNS `0.9-12`,
-OpenSSH `1:10.7p2-1+deb12u0.eblocker1` and will build app packages
-`4.6.11.<timestamp>`; the latest published release set remains `v4.6.10`
-(app packages `4.6.10.20261230164612`),
-42 assets = 41 `.deb` + `SHA256SUMS` (248,829,532 B, `SHA256SUMS`
-`9f7c4ebe…2959a`, 41/41 OK); the historical 4.6.9
-release set as `v4.6.9`,
+final 4.6.11 release uses the 41-package layout with CoreDNS `0.9-12`,
+OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, app packages
+`4.6.11.20261231043649` and lists `3.1.0~daily+20261231043748`; the latest
+published release set is `v4.6.11`, 42 assets = 41 `.deb` + `SHA256SUMS`
+(249,332,422 B, `SHA256SUMS` `a51e27d3…6113`, 41/41 OK); the historical
+4.6.10 release set is `v4.6.10` (app packages `4.6.10.20261230164612`,
+248,829,532 B, `SHA256SUMS` `9f7c4ebe…2959a`, 41/41 OK); the historical
+4.6.9 release set as `v4.6.9`,
 4.6.8 as `v4.6.8`, 4.6.7 as `v4.6.7`, 4.6.6 as `v4.6.6`, 4.6.5 as `v4.6.5`,
 4.6.4 as `v4.6.4`, 4.6.3 as `v4.6.3`, each with 42 assets):
 
@@ -246,7 +249,59 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### 4.6.11 preparation (unreleased; current project version 4.6.11)
+#### Final 4.6.11 release (current; published 2026-12-31)
+
+Release `v4.6.11` (annotated tag object
+`494d79dfd3c57eaa84c541013a65789878232f16` dereferencing to merge commit
+`204299e70309e2294184e40b941e6bff2424efd5`, parents `3fd859b0` +
+`0d2cdcb8`, PR #61; prep commit `0d2cdcb8`; PR Verify run `52899775207`
+success Attempt 1, main Verify run `52901017236` success Attempt 1) is the
+latest published release: GitHub Release ID `504918617`, title
+`eBlocker v4.6.11`, published 2026-12-31T04:45:51Z as latest, not
+draft/prerelease, **42 assets** (41 `.deb` + `SHA256SUMS`, total
+249,332,422 B; `SHA256SUMS` 4,690 B SHA-256
+`a51e27d38cb5385039fc262cb07992ef905cbe56795350d83834fe18ffe26113`,
+41/41 OK; release notes 29,099 B, Full Changelog `v4.6.10...v4.6.11`). The
+Actions-artifact `Release packages` workflow run `52902391039`
+(`completed/success`, Attempt 1, 2026-12-31T04:35:37Z–04:45:54Z, 10m17s,
+all seven jobs green including `Publish release assets`, triggered by push
+of tag `v4.6.11`) built and published it. Canonical package set
+`/var/lib/eblocker-vm/final-release-4.6.11/` (41 `.deb` + `SHA256SUMS`,
+41/41 OK): app/UI/baseconfig/certificate-validator
+`4.6.11.20261231043649`, lists `3.1.0~daily+20261231043748`, CoreDNS
+`0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid
+`7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports versions-equal to
+4.6.10. APT sync state `tag=v4.6.11`/`requested_release=v4.6.11` (42
+assets, 41 packages): source/pool/canonical 41/41 byte-identical, 0 old
+entries, 24 stanzas/arch, **505 checks OK**, 0 failures, attempt 1 exit 0
+in 19 s, gpgv/13 key/source files/`eblocker-apt.gpg`/`final-release-4.6.10`
+unchanged; external via `37.221.92.10` HTTP 200 `verify=0` bytes identical
+with 24 stanzas/app `4.6.11.20261231043649` and `InRelease` gpgv exit 0,
+LAN/internal HTTP 200, simulation 24/24 with 234 newly installed. Final
+VM106 live verification with released packages: **72/72 PASS, 0 FAIL**
+(Upgrade & Baseline 17/17; Default Posture & License Domain 8/8; Developer
+Mode Activation/Features/Teardown 16/16; UI 4.6.11 11/11; Functional
+Regression 9/9; Final Cleanup & Verification 11/11; 5 upgrades + 2 expected
+new `openssh-server`/`openssh-sftp-server` from baseconfig Depends, 0
+removals; final boot ID `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`, counts
+16/18/8/19/14/7, Corefile `4ed8ecaa…44f8` and `/etc/hosts` `5c2f3d2b…0616`
+byte-identical, 0 failed units, 10 core services `NRestarts=0`, 0
+App/Journal ERROR; non-blocking 4 transient Squid journal ERROR during
+regression mode toggle, final clean boot 0). **No new 4.6.11 VM/RPi images**
+(latest VM image 4.6.4, latest RPi image 4.6.8; Pi off/not on site;
+`images/SHA256SUMS` 12/12, `rpi/SHA256SUMS` 7/7, `artifacts/SHA256SUMS`
+4 lines, context `SHA256SUMS` 4/4 unchanged; no 4.6.11 image entries).
+Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+Main additionally carries the merged 4.6.12 boot-time Developer-Mode guard
+(PR #62 `feat(developer-mode): boot-time root/SSH lockdown guard`, commit
+`3548c364`, merge `750bec2c`; CI Attempt 1 hit the known
+`tests/ci/test-squid-boot-race.sh` timing flake, Attempt 2 success;
+`DeveloperBootGuardPackagingTest` 4 tests, main now 3176 icapserver tests;
+`[Unreleased]`, no version/release/notes change and live VM106 verification
+scheduled separately).
+
+#### 4.6.11 preparation (historical; final release above)
 
 The `release/4.6.11` preparation is based on `origin/main` `3fd859b0`
 (Merge PR #60 `fix/license-domain-url`, commit `fbcdb70a`; PR #58
@@ -286,10 +341,10 @@ CI release-assets 6/6, developer-scripts 24/24, security-hardening 9/9,
 CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8. **No new
 4.6.11 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on
 site); no tag/push/GitHub release/package build/APT sync in this prep;
-published snapshot remains `v4.6.10`. Evidence:
+at preparation time the published snapshot remained `v4.6.10`. Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
 
-#### Final 4.6.10 release (published snapshot; 4.6.11 preparation history)
+#### Final 4.6.10 release (historical; superseded by final 4.6.11 release)
 
 Release `v4.6.10` (annotated tag object
 `186880e995b0bedd0ba700d608de80328b3cf588` dereferencing to merge commit

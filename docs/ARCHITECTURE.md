@@ -278,13 +278,34 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   diagnostic fallbacks only, and internal tests where OPNsense does not
   resolve/hairpin the domain use a temporary `/etc/hosts` entry
   (`10.0.17.138 apt-eblocker.clawsucht.eu`) restored afterwards.
-* **Verification (prep):** Vitest 695/695 in 52 files, typecheck/five SPAs,
-  Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test ./...`/`go vet ./...`, CI
+* **Verification (final release `v4.6.11`):** released as `v4.6.11` (tag
+  object `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
+  249,332,422 B, notes 29,099 B, `Release packages` run `52902391039`
+  success Attempt 1), canonical `final-release-4.6.11` 41/41 OK
+  (`SHA256SUMS` `a51e27d3…6113`), APT sync 505 checks OK/41/41
+  byte-identical/attempt 1 in 19 s, external via `37.221.92.10` HTTP 200
+  `verify=0` bytes identical; final VM106 live verification with released
+  packages **72/72 PASS, 0 FAIL** (Upgrade & Baseline 17/17, Default
+  Posture & License Domain 8/8, Developer Mode Activation/Features/Teardown
+  16/16, UI 4.6.11 11/11, Functional Regression 9/9, Final Cleanup 11/11;
+  default posture inactive/19/19 403/default domain URL, `/license/` 302 →
+  `/license/admin`/`healthz` 200/admin 200 system CA verify=0, token
+  `0600`/`0700` Ed25519 reboot-persistent, full UI deactivation teardown,
+  final boot `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`, 0 failed units, 10
+  services `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal
+  ERROR during regression mode toggling, non-blocking). Prep checks at
+  release: Vitest 695/695 in 52 files, typecheck/five SPAs, Maven 3172
+  icapserver tests (0 failures/errors, 7 skipped) + 86 certificate-validator
+  + baseconfig 0, Go license-server 129 PASS lines/`go vet` PASS, CI
   release-assets 6/6, developer-scripts 24/24, security-hardening 9/9,
-  CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8 PASS; no new
-  4.6.11 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on
-  site); no package/image build, APT sync or VM106 change; evidence
-  `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+  CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8. **No new 4.6.11
+  VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site;
+  manifests/context unchanged). Main additionally carries the merged 4.6.12
+  boot-time Developer-Mode guard (PR #62, merge `750bec2c`, commit
+  `3548c364`; `DeveloperBootGuardPackagingTest` 4 tests, main 3176
+  icapserver tests; `[Unreleased]`, live VM106 verification scheduled
+  separately). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 ### Startup model (Guice + subsystems)
 
@@ -1143,13 +1164,27 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.11 preparation): backend `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, UI **695
+* Local runs (4.6.11 final): backend 3172 icapserver tests (0
+  failures/errors, 7 skipped; +144 vs 4.6.10 from 13 Developer-Mode test
+  classes), 86 certificate-validator tests, baseconfig 0 tests, UI **695
   Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server
-  `go test ./...`/`go vet ./...` PASS, CI release-assets 6/6,
-  developer-scripts 24/24, security-hardening 9/9, CoreDNS 4/4, Squid
-  boot-race 8/8, QUIC unit 6/6, helper tests 8/8 + 8/8; no new 4.6.11
-  VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site);
-  published release remains `v4.6.10`.
+  `go test ./...`/`go vet ./...` PASS (129 PASS lines = 44 top-level + 85
+  subtests), CI release-assets 6/6, developer-scripts 24/24,
+  security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6,
+  helper tests 8/8 + 8/8; final VM106 live verification with released 4.6.11
+  packages **72/72 PASS** (Upgrade & Baseline 17/17, Default Posture &
+  License Domain 8/8, Developer Mode 16/16, UI 4.6.11 11/11, Functional
+  Regression 9/9, Final Cleanup 11/11; final boot
+  `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`, 0 failed units, 10 core services
+  `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal ERROR during
+  regression mode toggling, non-blocking); APT sync **505 checks OK**, 41/41
+  byte-identical, attempt 1 in 19 s; release `v4.6.11` (tag object
+  `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
+  canonical 41/41 OK); **no new 4.6.11 VM/RPi images** (latest VM 4.6.4,
+  latest RPi 4.6.8; Pi off/not on site); 4.6.12 boot-time guard merged on
+  main (PR #62, merge `750bec2c`, commit `3548c364`;
+  `DeveloperBootGuardPackagingTest` 4 tests, main 3176 icapserver tests,
+  `[Unreleased]`, live VM106 verification scheduled separately).
 * Local runs (4.6.10 final, historical): backend **3028 icapserver tests**
   (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
   Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/
