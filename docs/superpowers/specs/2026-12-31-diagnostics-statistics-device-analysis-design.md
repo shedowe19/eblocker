@@ -806,7 +806,7 @@ separately behind existing Developer Mode gating.
 | **P2 Doctor tools (#98)** | Doctor views, registry UI, active-run indicator, end/cancel, stats deep links + `returnTo`, wrap diagnosis/system info/report/manual recording/PF/SSL; dev tools as runs | 5–6 d | P0, P1 |
 | **P3 Tor-Doktor (#92)** | `TorControlClient`, telemetry ring, Tor/DNS path, IPv4/IPv6 probes, GeoIP, strict mode + abort test, Tor view, live VPN/Tor hub data | 6–9 d | P0, F4, P2; strict-mode decision |
 | **P4 Device analysis (#99) 1** | Start card, pre-roll, marker, timeline (DNS/CNAME where available/resolver/IP/filter/TCP/TLS/abort), rule+list, missing markers, end/cancel/expiry, retention | 5–7 d | P0.5, P2 |
-| **P4 Device analysis (#99) 2** | Bounded exception + expiry + before/after; optional TLS-forwarder/QUIC-proxy event sink (CNAME/QUIC/TLS detail) | 4–6 d | P4.1, question 7 |
+| **P4 Device analysis (#99) 2** | Bounded exception + expiry + before/after; TLS-forwarder/QUIC-proxy event sink (CNAME/QUIC/TLS detail; firmly planned by maintainer decision 2026-12-31) | 4–6 d | P4.1, question 7 |
 | **P5 Polish/docs** | i18n DE/EN, help topics, responsive/a11y, performance drills | 2–3 d | P1–P4 |
 
 Total rough: **35–48 dev-days**; usable increments ship after P0+P1 (hub
@@ -889,6 +889,22 @@ Top 3 for the next round: **Q1 (strict mode)**, **Q4 (temporary exception)**,
 14. **Terminology/i18n:** confirm "Doktor", "Werkzeuge", "Aufzeichnungen",
     "Wiedergabestart markieren", "Strikter Modus", "Seit Neustart" + English
     labels before implementation.
+
+## Maintainer decisions (2026-12-31)
+
+The maintainer answered the top three open questions; the remaining questions
+stay open with the defaults proposed above.
+
+- **Q1 Strict mode (#92):** per device, opt-in, fail-closed. On Tor outage all
+  traffic of the device is blocked, including LAN/admin traffic, except DNS to
+  the eBlocker; IPv6 and QUIC are blocked by default in strict mode.
+- **Q4 Temporary exception (#99):** one blocked target on one device, default
+  5 minutes (maximum 30 minutes), ends automatically with the run; applies to
+  the DNS/pattern, PF and HTTPS layers, banner-labelled, never persisted.
+- **Q7 Instrumentation scope (#99):** v1 ships with existing sources; CNAME,
+  QUIC and TLS stages are marked `not_instrumented`. The P4.2 event sink in
+  `eblocker-tls-forwarder` and `eblocker-quic-proxy` is firmly planned (no
+  longer optional) and follows directly after P4.1.
 
 ## References
 
