@@ -65,6 +65,7 @@ import {
 import { HttpsShieldService } from './services/httpsShield';
 import { DnsService, NetworkService } from './services/network';
 import { LocalDnsZonesService } from './services/localDnsZones';
+import { CentralDomainRulesService } from './services/centralDomainRules';
 import {
     DoctorService,
     TorService,
@@ -205,6 +206,7 @@ const httpsShield = new HttpsShieldService(api, logger);
 const sslSuggestions = new SslSuggestionsService(trustedApps, device, ssl);
 const dns = new DnsService(api, i18n, logger);
 const localDnsZones = new LocalDnsZonesService(api);
+const centralDomainRules = new CentralDomainRulesService(api);
 const network = new NetworkService(api, i18n);
 const tor = new TorService(api, logger);
 const vpn = new VpnService(api, logger);
@@ -453,6 +455,7 @@ const ctx: SettingsContext = {
     httpsShield,
     dns,
     localDnsZones,
+    centralDomainRules,
     network,
     tor,
     vpn,

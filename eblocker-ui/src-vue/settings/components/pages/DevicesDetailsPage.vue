@@ -8,6 +8,14 @@ import { settingsContextKey } from '../../context';
 import { isIpv4Address } from '../../services/utils';
 import type { DeviceData, UserData, VpnProfile } from '../../types';
 import DevicePersonalFirewall from '../DevicePersonalFirewall.vue';
+import type {
+    CentralConflict,
+    CentralDomainRulePreview,
+    CentralDomainRuleRequest,
+    CentralDomainRuleView,
+    CentralProtectionRequirement
+} from '../../services/centralDomainRules';
+import { centralRuleErrorText } from '../../services/centralDomainRules';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -97,6 +105,7 @@ const tabs = computed(() => {
     });
     result.push({ id: 'filters', labelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.FILTERS.TAB_LABEL', disabled: !hasFeature('PRO') });
     result.push({ id: 'personalFirewall', labelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.PERSONAL_FIREWALL.TAB_LABEL', disabled: !hasFeature('PRO') });
+    result.push({ id: 'rules', labelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.TAB_LABEL' });
     if (sslGloballyEnabled.value) {
         result.push({ id: 'https', labelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.HTTPS.TAB_LABEL', disabled: !hasFeature('PRO') });
     }
@@ -141,8 +150,291 @@ function goBack(): void {
 
 function onChangeDevice(entry: DeviceData): void {
     setupDevice(entry);
+    initCentralRulesForDevice(entry);
     resetPauseTimer();
     updateAnonData();
+}
+
+/* ***** central domain rules ***** */
+const centralDomain = ref('');
+const centralAction = ref<'ALLOW' | 'BLOCK'>('BLOCK');
+const centralIncludeSubdomains = ref(false);
+const centralScope = ref<'DEVICE' | 'USER'>('DEVICE');
+const centralTargetUserId = ref<number | undefined>(undefined);
+const centralRules = ref<CentralDomainRuleView[]>([]);
+const centralRulesLoading = ref(false);
+const centralRulesError = ref('');
+const centralPreview = ref<CentralDomainRulePreview | null>(null);
+const centralPreviewRequest = ref<CentralDomainRuleRequest | null>(null);
+const centralBusy = ref(false);
+const centralFormError = ref('');
+const centralNotice = ref('');
+const centralLastAppliedRuleId = ref<number | null>(null);
+let centralDeviceId: string | undefined;
+let centralRulesRequestId = 0;
+let centralPreviewRequestId = 0;
+
+function initCentralRulesForDevice(entry: DeviceData | undefined): void {
+    centralDeviceId = entry && entry.id !== undefined && entry.id !== null ? String(entry.id) : undefined;
+    const targetUser = entry ? (entry.operatingUser ?? entry.assignedUser ?? entry.defaultSystemUser) : undefined;
+    centralTargetUserId.value = typeof targetUser === 'number' ? targetUser : undefined;
+    centralDomain.value = '';
+    centralAction.value = 'BLOCK';
+    centralIncludeSubdomains.value = false;
+    centralScope.value = 'DEVICE';
+    centralPreview.value = null;
+    centralPreviewRequest.value = null;
+    centralFormError.value = '';
+    centralNotice.value = '';
+    centralLastAppliedRuleId.value = null;
+    centralBusy.value = false;
+    centralPreviewRequestId++;
+    void loadCentralRules();
+}
+
+function userDisplayName(userId: number | undefined): string {
+    if (userId === undefined || userId === null) {
+        return '-';
+    }
+    const user = users.value.find((entry) => entry.id === userId);
+    if (!user) {
+        return '#' + userId;
+    }
+    if (typeof user.name === 'string' && user.name.length > 0) {
+        return user.name;
+    }
+    if (typeof user.nameKey === 'string' && user.nameKey.length > 0) {
+        return i18n.t(user.nameKey, { name: user.name || '' });
+    }
+    return '#' + userId;
+}
+
+async function loadCentralRules(): Promise<void> {
+    const requestId = ++centralRulesRequestId;
+    centralRulesLoading.value = true;
+    centralRulesError.value = '';
+    try {
+        const list = await ctx.centralDomainRules.listRules();
+        if (requestId !== centralRulesRequestId) {
+            return;
+        }
+        centralRules.value = Array.isArray(list) ? list : [];
+    } catch (error) {
+        if (requestId === centralRulesRequestId) {
+            ctx.logger.error('Could not load central domain rules', error);
+            centralRulesError.value = centralRuleErrorText(i18n, error, 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.LOAD_ERROR');
+        }
+    } finally {
+        if (requestId === centralRulesRequestId) {
+            centralRulesLoading.value = false;
+        }
+    }
+}
+
+function buildCentralRuleRequest(confirmConflict: boolean): CentralDomainRuleRequest {
+    return {
+        domain: centralDomain.value,
+        action: centralAction.value,
+        includeSubdomains: centralIncludeSubdomains.value,
+        scope: centralScope.value,
+        deviceId: centralDeviceId,
+        userId: centralScope.value === 'USER' ? centralTargetUserId.value : undefined,
+        confirmConflict
+    };
+}
+
+async function previewCentralRule(): Promise<void> {
+    if (centralBusy.value) {
+        return;
+    }
+    centralFormError.value = '';
+    centralNotice.value = '';
+    if (!centralDomain.value || centralDomain.value.trim().length === 0) {
+        centralFormError.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.DOMAIN_REQUIRED');
+        return;
+    }
+    const request = buildCentralRuleRequest(false);
+    const requestId = ++centralPreviewRequestId;
+    const requestDeviceId = centralDeviceId;
+    centralBusy.value = true;
+    try {
+        const preview = await ctx.centralDomainRules.preview(request);
+        if (requestId !== centralPreviewRequestId || requestDeviceId !== centralDeviceId) {
+            return;
+        }
+        if (!preview || !preview.domain) {
+            centralFormError.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.INVALID');
+            centralPreview.value = null;
+            centralPreviewRequest.value = null;
+            return;
+        }
+        centralPreview.value = preview;
+        centralPreviewRequest.value = request;
+    } catch (error) {
+        if (requestId === centralPreviewRequestId && requestDeviceId === centralDeviceId) {
+            ctx.logger.error('Could not preview central domain rule', error);
+            centralFormError.value = centralRuleErrorText(i18n, error, 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.PREVIEW');
+            centralPreview.value = null;
+            centralPreviewRequest.value = null;
+        }
+    } finally {
+        if (requestId === centralPreviewRequestId) {
+            centralBusy.value = false;
+        }
+    }
+}
+
+function cancelCentralPreview(): void {
+    centralPreviewRequestId++;
+    centralPreview.value = null;
+    centralPreviewRequest.value = null;
+    centralFormError.value = '';
+}
+
+async function confirmCentralRule(): Promise<void> {
+    const preview = centralPreview.value;
+    const baseRequest = centralPreviewRequest.value;
+    if (!preview || !baseRequest || centralBusy.value) {
+        return;
+    }
+    if (preview.blocked) {
+        centralFormError.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.DUPLICATE');
+        return;
+    }
+    const request: CentralDomainRuleRequest = {
+        ...baseRequest,
+        confirmConflict: preview.requiresConfirmation === true
+    };
+    const requestDeviceId = centralDeviceId;
+    centralBusy.value = true;
+    centralFormError.value = '';
+    centralNotice.value = '';
+    try {
+        const response = await ctx.centralDomainRules.apply(request);
+        if (requestDeviceId !== centralDeviceId) {
+            return;
+        }
+        const saved = response.data;
+        centralPreview.value = null;
+        centralPreviewRequest.value = null;
+        centralDomain.value = '';
+        centralIncludeSubdomains.value = false;
+        centralLastAppliedRuleId.value = saved && saved.rule && typeof saved.rule.id === 'number' ? saved.rule.id : null;
+        centralNotice.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.APPLY_SUCCESS', { domain: preview.domain });
+        await loadCentralRules();
+    } catch (error) {
+        if (requestDeviceId === centralDeviceId) {
+            ctx.logger.error('Could not apply central domain rule', error);
+            centralFormError.value = centralRuleErrorText(i18n, error, 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.APPLY');
+            centralPreview.value = null;
+            centralPreviewRequest.value = null;
+            await loadCentralRules();
+        }
+    } finally {
+        centralBusy.value = false;
+    }
+}
+
+async function undoCentralRule(ruleId?: number | null): Promise<void> {
+    const id = ruleId === undefined || ruleId === null ? centralLastAppliedRuleId.value : ruleId;
+    if (id === null || id === undefined || centralBusy.value) {
+        return;
+    }
+    const requestDeviceId = centralDeviceId;
+    centralBusy.value = true;
+    centralFormError.value = '';
+    centralNotice.value = '';
+    try {
+        await ctx.centralDomainRules.undoRule(id);
+        if (requestDeviceId !== centralDeviceId) {
+            return;
+        }
+        centralLastAppliedRuleId.value = null;
+        centralNotice.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.UNDO_SUCCESS');
+        await loadCentralRules();
+    } catch (error) {
+        if (requestDeviceId === centralDeviceId) {
+            ctx.logger.error('Could not undo central domain rule', error);
+            centralFormError.value = centralRuleErrorText(i18n, error, 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.UNDO');
+            await loadCentralRules();
+        }
+    } finally {
+        centralBusy.value = false;
+    }
+}
+
+async function removeCentralRule(ruleId?: number): Promise<void> {
+    if (ruleId === undefined || ruleId === null || centralBusy.value) {
+        return;
+    }
+    const requestDeviceId = centralDeviceId;
+    centralBusy.value = true;
+    centralFormError.value = '';
+    centralNotice.value = '';
+    try {
+        await ctx.centralDomainRules.deleteRule(ruleId);
+        if (requestDeviceId !== centralDeviceId) {
+            return;
+        }
+        if (centralLastAppliedRuleId.value === ruleId) {
+            centralLastAppliedRuleId.value = null;
+        }
+        centralNotice.value = i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.REMOVE_SUCCESS');
+        await loadCentralRules();
+    } catch (error) {
+        if (requestDeviceId === centralDeviceId) {
+            ctx.logger.error('Could not remove central domain rule', error);
+            centralFormError.value = centralRuleErrorText(i18n, error, 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ERROR.REMOVE');
+            await loadCentralRules();
+        }
+    } finally {
+        centralBusy.value = false;
+    }
+}
+
+function centralConflictText(conflict: CentralConflict): string {
+    const base = 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.CONFLICTS.';
+    const domain = conflict.domain || '';
+    const action = conflict.action === 'ALLOW'
+        ? i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.ALLOW')
+        : i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.BLOCK');
+    switch (conflict.type) {
+        case 'DUPLICATE':
+            return i18n.t(base + 'DUPLICATE', { domain });
+        case 'OPPOSITE_CENTRAL':
+            return i18n.t(base + 'OPPOSITE_CENTRAL', { domain, action, id: conflict.ruleId ?? '' });
+        case 'SAME_ACTION_OVERLAP':
+            return i18n.t(base + 'SAME_ACTION_OVERLAP', { domain, action, id: conflict.ruleId ?? '' });
+        case 'LOCAL_ALLOW':
+            return i18n.t(base + 'LOCAL_ALLOW', { domain, user: conflict.localUserName || ('#' + (conflict.localUserId ?? '')) });
+        case 'LOCAL_BLOCK':
+            return i18n.t(base + 'LOCAL_BLOCK', { domain, user: conflict.localUserName || ('#' + (conflict.localUserId ?? '')) });
+        default:
+            return '';
+    }
+}
+
+function centralProtectionText(requirement: CentralProtectionRequirement): string {
+    const key = 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PROTECTION.' + requirement.code;
+    return i18n.t(key, { device: requirement.deviceName || requirement.deviceId || '' });
+}
+
+function deviceMatchLabel(matchedBy: string[] | undefined): string {
+    const labels: string[] = [];
+    (matchedBy || []).forEach((code) => {
+        if (code === 'OPERATING_USER') {
+            labels.push(i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.VIA_OPERATING_USER'));
+        } else if (code === 'ASSIGNED_USER') {
+            labels.push(i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.VIA_ASSIGNED_USER'));
+        } else {
+            labels.push(i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.VIA_DEVICE'));
+        }
+    });
+    return labels.join(', ');
+}
+
+function affectedDeviceNames(devices: Array<{ id?: string; name?: string }> | undefined): string {
+    return (devices || []).map((device) => device.name || device.id || '-').join(', ');
 }
 
 /* ***** device setup ***** */
@@ -894,6 +1186,7 @@ onMounted(async () => {
         // keep defaults
     }
     setupDevice(entry, false);
+    initCentralRulesForDevice(entry);
     updateAnonData();
     resetPauseTimer();
     startUpdateDevice();
@@ -1173,6 +1466,176 @@ onBeforeUnmount(stopPollers);
 
                 <div v-else-if="selectedTab === 'personalFirewall'">
                     <DevicePersonalFirewall :device="device" />
+                </div>
+
+                <div v-else-if="selectedTab === 'rules'" class="settings-central-rules">
+                    <h4>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.HEADING') }}</h4>
+                    <p class="settings-muted">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.INTRO') }}</p>
+                    <p class="settings-info-text central-rules-precedence">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PRECEDENCE') }}</p>
+                    <div class="settings-field">
+                        <label for="central-rule-domain" class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.DOMAIN.LABEL') }}</label>
+                        <input id="central-rule-domain" v-model="centralDomain" class="settings-input" type="text"
+                               :disabled="centralBusy" :placeholder="i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.DOMAIN.PLACEHOLDER')"
+                               @keyup.enter="previewCentralRule">
+                    </div>
+                    <div class="settings-field">
+                        <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.LABEL') }}</span>
+                        <label class="settings-radio">
+                            <input v-model="centralAction" type="radio" value="BLOCK" :disabled="centralBusy">
+                            <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.BLOCK') }}</span>
+                        </label>
+                        <label class="settings-radio">
+                            <input v-model="centralAction" type="radio" value="ALLOW" :disabled="centralBusy">
+                            <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.ALLOW') }}</span>
+                        </label>
+                    </div>
+                    <label class="settings-switch-row">
+                        <input id="central-rule-subdomains" v-model="centralIncludeSubdomains" type="checkbox" :disabled="centralBusy">
+                        <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SUBDOMAINS.LABEL') }}</span>
+                    </label>
+                    <div class="settings-field">
+                        <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SCOPE.LABEL') }}</span>
+                        <label class="settings-radio">
+                            <input v-model="centralScope" type="radio" value="DEVICE" :disabled="centralBusy">
+                            <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SCOPE.DEVICE') }}</span>
+                        </label>
+                        <label class="settings-radio">
+                            <input v-model="centralScope" type="radio" value="USER" :disabled="centralBusy">
+                            <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SCOPE.USER') }}</span>
+                        </label>
+                        <label v-if="centralScope === 'USER'" class="settings-field">
+                            <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.SCOPE.USER_SELECT') }}</span>
+                            <select id="central-rule-user" v-model="centralTargetUserId" class="settings-select" :disabled="centralBusy">
+                                <option v-for="user in users" :key="String(user.id)" :value="user.id">{{ userDisplayName(user.id) }}</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p v-if="centralFormError" class="settings-field-error central-rules-error" role="alert">{{ centralFormError }}</p>
+                    <p v-if="centralNotice" class="settings-success-text central-rules-notice" role="status">
+                        {{ centralNotice }}
+                        <button v-if="centralLastAppliedRuleId !== null" type="button" class="eb-button eb-button-flat central-rules-undo-last"
+                                :disabled="centralBusy" @click="undoCentralRule()">
+                            {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.UNDO') }}
+                        </button>
+                    </p>
+                    <div class="settings-inline-actions">
+                        <button type="button" class="eb-button eb-button-primary central-rules-preview" :disabled="centralBusy" @click="previewCentralRule">
+                            {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.PREVIEW') }}
+                        </button>
+                    </div>
+
+                    <div v-if="centralPreview" class="settings-warning-banner central-rules-preview-panel" role="region">
+                        <h5>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.HEADING') }}</h5>
+                        <div class="settings-definition-grid">
+                            <div class="settings-label-value">
+                                <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.DOMAIN') }}</span>
+                                <span class="settings-value central-rules-preview-domain">{{ centralPreview.domain }}</span>
+                            </div>
+                            <div class="settings-label-value">
+                                <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.ACTION') }}</span>
+                                <span class="settings-value central-rules-preview-action">
+                                    {{ i18n.t(centralPreview.action === 'ALLOW'
+                                        ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.ALLOW'
+                                        : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.BLOCK') }}
+                                </span>
+                            </div>
+                            <div class="settings-label-value">
+                                <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.SUBDOMAINS') }}</span>
+                                <span class="settings-value central-rules-preview-subdomains">
+                                    {{ i18n.t(centralPreview.includeSubdomains
+                                        ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.YES'
+                                        : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.NO') }}
+                                </span>
+                            </div>
+                            <div class="settings-label-value">
+                                <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.AFFECTED_DEVICES') }}</span>
+                                <span class="settings-value">
+                                    <ul class="central-rules-affected">
+                                        <li v-for="affected in centralPreview.affectedDevices" :key="String(affected.id)">
+                                            {{ affected.name || affected.id }}
+                                            <span class="settings-muted">({{ deviceMatchLabel(affected.matchedBy) }})</span>
+                                        </li>
+                                    </ul>
+                                </span>
+                            </div>
+                            <div class="settings-label-value">
+                                <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.CONFLICTS') }}</span>
+                                <span class="settings-value">
+                                    <ul v-if="centralPreview.conflicts.length > 0" class="central-rules-conflicts">
+                                        <li v-for="(conflict, index) in centralPreview.conflicts" :key="index">{{ centralConflictText(conflict) }}</li>
+                                    </ul>
+                                    <span v-else class="central-rules-no-conflicts">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.NO_CONFLICTS') }}</span>
+                                </span>
+                            </div>
+                            <div class="settings-label-value">
+                                <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.PROTECTION') }}</span>
+                                <span class="settings-value">
+                                    <ul class="central-rules-protection">
+                                        <li v-for="(requirement, index) in centralPreview.protectionRequirements" :key="index">{{ centralProtectionText(requirement) }}</li>
+                                    </ul>
+                                </span>
+                            </div>
+                        </div>
+                        <p v-if="centralPreview.blocked" class="settings-field-error central-rules-blocked">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.BLOCKED_DUPLICATE') }}</p>
+                        <p v-else-if="centralPreview.requiresConfirmation" class="settings-warning-text central-rules-confirm-warning">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.PREVIEW.CONFIRM_REQUIRED') }}</p>
+                        <div class="settings-inline-actions">
+                            <button type="button" class="eb-button eb-button-primary central-rules-confirm"
+                                    :disabled="centralBusy || centralPreview.blocked" @click="confirmCentralRule">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.CONFIRM') }}
+                            </button>
+                            <button type="button" class="eb-button eb-button-flat central-rules-cancel" :disabled="centralBusy" @click="cancelCentralPreview">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.BUTTON.CANCEL') }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <hr class="settings-card-divider">
+                    <h5>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.HEADING') }}</h5>
+                    <p v-if="centralRulesLoading" class="settings-info-text central-rules-loading">
+                        <span class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
+                        {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.LOADING') }}
+                    </p>
+                    <p v-else-if="centralRulesError" class="settings-field-error central-rules-list-error">
+                        {{ centralRulesError }}
+                        <button type="button" class="eb-button eb-button-flat central-rules-retry" :disabled="centralBusy" @click="loadCentralRules">
+                            {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.RETRY') }}
+                        </button>
+                    </p>
+                    <p v-else-if="centralRules.length === 0" class="settings-muted central-rules-empty">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.EMPTY') }}</p>
+                    <ul v-else class="central-rules-list">
+                        <li v-for="entry in centralRules" :key="String(entry.rule.id)" class="central-rules-item">
+                            <div class="central-rules-item-head">
+                                <strong class="central-rules-item-title">
+                                    {{ i18n.t(entry.rule.action === 'ALLOW'
+                                        ? 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.ALLOW'
+                                        : 'ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.ACTION.BLOCK') }}
+                                    {{ entry.rule.domain }}
+                                    <span v-if="entry.rule.includeSubdomains">({{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.SUBDOMAINS') }})</span>
+                                </strong>
+                                <span class="settings-muted central-rules-item-scope">
+                                    {{ entry.rule.scope === 'USER'
+                                        ? i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.SCOPE_USER') + ': ' + userDisplayName(entry.rule.userId)
+                                        : i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.SCOPE_DEVICE') + ': ' + affectedDeviceNames(entry.affectedDevices) }}
+                                </span>
+                            </div>
+                            <div class="settings-muted central-rules-item-affected">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.AFFECTED') }}: {{ affectedDeviceNames(entry.affectedDevices) }}
+                            </div>
+                            <ul v-if="entry.conflicts && entry.conflicts.length > 0" class="settings-warning-text central-rules-item-conflicts">
+                                <li v-for="(conflict, index) in entry.conflicts" :key="index">{{ centralConflictText(conflict) }}</li>
+                            </ul>
+                            <div class="settings-inline-actions">
+                                <button v-if="entry.canUndo" type="button" class="eb-button eb-button-flat central-rules-item-undo"
+                                        :disabled="centralBusy" @click="undoCentralRule(entry.rule.id)">
+                                    {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.UNDO_RESTORE') }}
+                                </button>
+                                <button type="button" class="eb-button eb-button-danger-outline central-rules-item-remove"
+                                        :disabled="centralBusy" @click="removeCentralRule(entry.rule.id)">
+                                    {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.DETAILS.RULES.LIST.REMOVE') }}
+                                </button>
+                            </div>
+                        </li>
+                    </ul>
                 </div>
 
                 <div v-else-if="selectedTab === 'https'">

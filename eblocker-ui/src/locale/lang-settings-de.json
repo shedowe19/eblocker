@@ -854,6 +854,97 @@
                     "LABEL_PRIVATE_NETWORK_ACCESS": "Mobiles Gerät darf auf Ressourcen im lokalen Netz zugreifen",
                     "TAB_LABEL": "Mobile"
                 },
+                "RULES": {
+                    "TAB_LABEL": "Zentrale Regeln",
+                    "HEADING": "Zentrale Domain-Regeln",
+                    "INTRO": "Erlaube oder blockiere eine Domain zentral für dieses Gerät oder für alle Geräte einer Nutzerliste. Vor der Bestätigung werden alle betroffenen Geräte, Gegenregeln und Schutzvorgaben angezeigt.",
+                    "PRECEDENCE": "Vorrang: Zentrale Regeln überstimmen lokale Erlaubnis-/Blockierlisten (einschließlich der benutzerdefinierten Listen des Anwenders und URL-Muster-Whitelists) auf den betroffenen Geräten. Malware- und Jugendschutz bleiben aktiv und werden durch eine zentrale Erlaubnis nicht umgangen.",
+                    "DOMAIN": {
+                        "LABEL": "Domain",
+                        "PLACEHOLDER": "example.com"
+                    },
+                    "ACTION": {
+                        "LABEL": "Aktion",
+                        "ALLOW": "Erlauben",
+                        "BLOCK": "Blockieren"
+                    },
+                    "SUBDOMAINS": {
+                        "LABEL": "Subdomains einschließen"
+                    },
+                    "SCOPE": {
+                        "LABEL": "Gilt für",
+                        "DEVICE": "Nur dieses Gerät",
+                        "USER": "Alle Geräte des gewählten Anwenders (Nutzerliste)",
+                        "USER_SELECT": "Anwender"
+                    },
+                    "BUTTON": {
+                        "PREVIEW": "Prüfen und Vorschau",
+                        "CONFIRM": "Regel bestätigen",
+                        "CANCEL": "Abbrechen",
+                        "UNDO": "Rückgängig",
+                        "REMOVE": "Entfernen",
+                        "RETRY": "Erneut versuchen"
+                    },
+                    "PREVIEW": {
+                        "HEADING": "Zentrale Regel bestätigen",
+                        "DOMAIN": "Genaue Domain",
+                        "ACTION": "Aktion",
+                        "SUBDOMAINS": "Subdomains",
+                        "YES": "Eingeschlossen",
+                        "NO": "Nur genaue Domain",
+                        "AFFECTED_DEVICES": "Betroffene Geräte",
+                        "VIA_DEVICE": "ausgewähltes Gerät",
+                        "VIA_OPERATING_USER": "aktiver Anwender",
+                        "VIA_ASSIGNED_USER": "zugewiesener Anwender",
+                        "CONFLICTS": "Gegenregeln und Konflikte",
+                        "NO_CONFLICTS": "Keine Gegenregeln gefunden.",
+                        "PROTECTION": "Schutzvorgaben",
+                        "BLOCKED_DUPLICATE": "Eine identische zentrale Regel existiert bereits. Entferne oder ändere die bestehende Regel.",
+                        "CONFIRM_REQUIRED": "Es wurden Konflikte gefunden. Bestätige ausdrücklich, um entgegengesetzte zentrale Regeln zu ersetzen oder lokale Gegenregeln zu überstimmen."
+                    },
+                    "CONFLICTS": {
+                        "DUPLICATE": "Doppelte zentrale Regel für {{domain}}",
+                        "OPPOSITE_CENTRAL": "Entgegengesetzte zentrale Regel {{action}} für {{domain}} (Regel #{{id}}) auf denselben Geräten",
+                        "SAME_ACTION_OVERLAP": "Überlappende zentrale Regel {{action}} für {{domain}} (Regel #{{id}})",
+                        "LOCAL_ALLOW": "Lokale Erlaubnisliste von {{user}} enthält {{domain}}",
+                        "LOCAL_BLOCK": "Lokale Blockierliste von {{user}} enthält {{domain}}"
+                    },
+                    "PROTECTION": {
+                        "CENTRAL_OVERRIDES_LOCAL": "Zentrale Regeln haben Vorrang vor lokalen Erlaubnis-/Blockierlisten.",
+                        "MALWARE_PARENTAL_UNCHANGED": "Malware- und Jugendschutz bleiben aktiv.",
+                        "DEVICE_DISABLED": "{{device}}: eBlocker ist für dieses Gerät deaktiviert, die Regel ist daher nicht wirksam.",
+                        "DEVICE_PAUSED": "{{device}}: eBlocker ist für dieses Gerät pausiert.",
+                        "HTTPS_NOT_ENABLED": "{{device}}: HTTPS-Prüfung ist deaktiviert; Domain-Blockierung wirkt, URL-Muster-Blockierung aber nicht vollständig."
+                    },
+                    "LIST": {
+                        "HEADING": "Eigene zentrale Regeln",
+                        "LOADING": "Zentrale Regeln werden geladen ...",
+                        "EMPTY": "Noch keine zentralen Regeln angelegt.",
+                        "LOAD_ERROR": "Zentrale Regeln konnten nicht geladen werden.",
+                        "SCOPE_DEVICE": "Gerät",
+                        "SCOPE_USER": "Nutzerliste",
+                        "AFFECTED": "Betroffene Geräte",
+                        "SUBDOMAINS": "inkl. Subdomains",
+                        "APPLY_SUCCESS": "Zentrale Regel für {{domain}} wurde gespeichert.",
+                        "REMOVE_SUCCESS": "Zentrale Regel wurde entfernt.",
+                        "UNDO_SUCCESS": "Zentrale Regel wurde rückgängig gemacht.",
+                        "UNDO_RESTORE": "Rückgängig und vorherige Regel wiederherstellen",
+                        "REMOVE": "Entfernen",
+                        "UNDO": "Rückgängig",
+                        "RETRY": "Erneut versuchen"
+                    },
+                    "ERROR": {
+                        "DOMAIN_REQUIRED": "Bitte eine Domain eingeben.",
+                        "INVALID": "Die Domain oder Regel ist ungültig.",
+                        "NOT_FOUND": "Regel oder Gerät wurde nicht gefunden.",
+                        "CONFLICT": "Die Regel kollidiert mit einer bestehenden Regel oder erfordert eine Bestätigung. Bitte die Vorschau erneut prüfen.",
+                        "PREVIEW": "Die Regel konnte nicht geprüft werden.",
+                        "APPLY": "Die zentrale Regel konnte nicht gespeichert werden.",
+                        "UNDO": "Die zentrale Regel konnte nicht rückgängig gemacht werden.",
+                        "REMOVE": "Die zentrale Regel konnte nicht entfernt werden.",
+                        "DUPLICATE": "Eine identische zentrale Regel existiert bereits."
+                    }
+                },
                 "USERS": {
                     "ACTION": {
                         "LOGOUT_OP_USER": "Gerät zurückgeben"

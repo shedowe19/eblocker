@@ -104,6 +104,7 @@ import org.eblocker.server.http.controller.BlockerController;
 import org.eblocker.server.http.controller.ConfigurationBackupController;
 import org.eblocker.server.http.controller.ConnectionCheckController;
 import org.eblocker.server.http.controller.ControlBarController;
+import org.eblocker.server.http.controller.CentralDomainRuleController;
 import org.eblocker.server.http.controller.CustomDomainFilterConfigController;
 import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
@@ -779,6 +780,12 @@ public class EblockerModule extends BaseModule {
     @Singleton
     public CustomDomainFilterConfigController customDomainFilterController() {
         return ControllerWrapperFactory.wrap(CustomDomainFilterConfigController.class);
+    }
+
+    @Provides
+    @Singleton
+    public CentralDomainRuleController centralDomainRuleController() {
+        return ControllerWrapperFactory.wrap(CentralDomainRuleController.class);
     }
 
     @Provides

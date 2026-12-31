@@ -32,6 +32,7 @@ import org.eblocker.server.common.squid.SquidConfigController;
 import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.common.util.FileUtils;
 import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.http.service.CentralDomainRuleService;
 import org.eblocker.server.http.service.ParentalControlFilterListsService;
 import org.eblocker.server.http.service.ParentalControlService;
 import org.eblocker.server.http.service.ProductInfoService;
@@ -166,9 +167,11 @@ class DomainBlockingServiceParityTest {
         SslService sslService = Mockito.mock(SslService.class);
         when(sslService.isSslEnabled()).thenReturn(false);
 
+        CentralDomainRuleService centralDomainRuleService = Mockito.mock(CentralDomainRuleService.class);
+        when(centralDomainRuleService.resolveRulesForDevice(Mockito.any())).thenReturn(List.of());
         domainBlockingService = new DomainBlockingService(
                 "169.254.93.109", false, deviceService, blacklistService, dnsServer,
-                parentalControlService, filterListsService, productInfoService, squidConfigController, sslService, userService);
+                parentalControlService, filterListsService, productInfoService, squidConfigController, sslService, userService, centralDomainRuleService);
         domainBlockingService.init();
     }
 

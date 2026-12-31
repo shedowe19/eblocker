@@ -38,6 +38,7 @@ import org.eblocker.server.http.controller.BlockerController;
 import org.eblocker.server.http.controller.ConfigurationBackupController;
 import org.eblocker.server.http.controller.ConnectionCheckController;
 import org.eblocker.server.http.controller.ControlBarController;
+import org.eblocker.server.http.controller.CentralDomainRuleController;
 import org.eblocker.server.http.controller.CustomDomainFilterConfigController;
 import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
@@ -184,6 +185,7 @@ public class EblockerHttpsServer implements Preprocessor {
     private final FilterStatisticsController filterStatisticsController;
     private final ConfigurationBackupController configBackupController;
     private final CustomDomainFilterConfigController customDomainFilterConfigController;
+    private final CentralDomainRuleController centralDomainRuleController;
     private final TasksController tasksController;
     private final FeatureToggleController featureToggleController;
     private final ConnectionCheckController connectionCheckController;
@@ -274,6 +276,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                FilterStatisticsController filterStatisticsController,
                                ConfigurationBackupController configBackupController,
                                CustomDomainFilterConfigController customDomainFilterConfigController,
+                               CentralDomainRuleController centralDomainRuleController,
                                TasksController tasksController,
                                ConnectionCheckController connectionCheckController,
                                BlockerController blockerController,
@@ -338,6 +341,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 filterStatisticsController,
                 configBackupController,
                 customDomainFilterConfigController,
+                centralDomainRuleController,
                 tasksController,
                 connectionCheckController,
                 blockerController,
@@ -410,6 +414,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                FilterStatisticsController filterStatisticsController,
                                ConfigurationBackupController configBackupController,
                                CustomDomainFilterConfigController customDomainFilterConfigController,
+                               CentralDomainRuleController centralDomainRuleController,
                                TasksController tasksController,
                                ConnectionCheckController connectionCheckController,
                                BlockerController blockerController,
@@ -504,6 +509,7 @@ public class EblockerHttpsServer implements Preprocessor {
         this.filterStatisticsController = filterStatisticsController;
         this.configBackupController = configBackupController;
         this.customDomainFilterConfigController = customDomainFilterConfigController;
+        this.centralDomainRuleController = centralDomainRuleController;
 
         this.tasksController = tasksController;
         this.connectionCheckController = connectionCheckController;
@@ -2547,6 +2553,28 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("setFilter", HttpMethod.PUT)
                 .name("dashboard.custom.domain.filter.set")
                 .flag(DashboardAuthorizationProcessor.VERIFY_USER_ID);
+
+        // Adminconsole: central domain rules (device/user scoped, override local custom lists)
+        server
+                .uri("/api/adminconsole/centraldomainrules", centralDomainRuleController)
+                .action("listRules", HttpMethod.GET)
+                .name("adminconsole.central.domain.rules.get");
+        server
+                .uri("/api/adminconsole/centraldomainrules/preview", centralDomainRuleController)
+                .action("previewRule", HttpMethod.POST)
+                .name("adminconsole.central.domain.rules.preview");
+        server
+                .uri("/api/adminconsole/centraldomainrules", centralDomainRuleController)
+                .action("applyRule", HttpMethod.POST)
+                .name("adminconsole.central.domain.rules.apply");
+        server
+                .uri("/api/adminconsole/centraldomainrules/{id}", centralDomainRuleController)
+                .action("deleteRule", HttpMethod.DELETE)
+                .name("adminconsole.central.domain.rules.delete");
+        server
+                .uri("/api/adminconsole/centraldomainrules/{id}/undo", centralDomainRuleController)
+                .action("undoRule", HttpMethod.POST)
+                .name("adminconsole.central.domain.rules.undo");
 
         // Dashboard Dns
         server

@@ -20,6 +20,7 @@ import org.eblocker.server.common.blacklist.CollectionFilter;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.transaction.Decision;
 import org.eblocker.server.icap.filter.FilterResult;
+import org.eblocker.server.http.service.CentralDomainRuleService;
 import org.eblocker.server.icap.service.CustomDomainFilterWhitelistService;
 import org.eblocker.server.icap.transaction.Transaction;
 import org.junit.jupiter.api.Assertions;
@@ -33,6 +34,7 @@ import java.util.Collections;
 public class CustomDomainFilterWhitelistProcessorTest {
 
     private CustomDomainFilterWhitelistService customDomainFilterWhitelistService;
+    private CentralDomainRuleService centralDomainRuleService;
     private CustomDomainFilterWhitelistProcessor processor;
 
     private Session session;
@@ -50,7 +52,8 @@ public class CustomDomainFilterWhitelistProcessorTest {
         transaction = Mockito.mock(Transaction.class);
         Mockito.when(transaction.getSession()).thenReturn(session);
 
-        processor = new CustomDomainFilterWhitelistProcessor(customDomainFilterWhitelistService);
+        centralDomainRuleService = Mockito.mock(CentralDomainRuleService.class);
+        processor = new CustomDomainFilterWhitelistProcessor(customDomainFilterWhitelistService, centralDomainRuleService);
     }
 
     @Test
@@ -70,6 +73,36 @@ public class CustomDomainFilterWhitelistProcessorTest {
         ArgumentCaptor<FilterResult> captor = ArgumentCaptor.forClass(FilterResult.class);
         Mockito.verify(transaction).setFilterResult(captor.capture());
         Assertions.assertEquals(Decision.PASS, captor.getValue().getDecision());
+    }
+
+    @Test
+    public void testCentralAllowOverridesPatternFiltering() {
+        Mockito.when(session.getDeviceId()).thenReturn("device:1");
+        Mockito.when(centralDomainRuleService.evaluateForSession("device:1", 1, "allowed-by-central.com"))
+                .thenReturn(org.eblocker.server.http.model.CentralDomainRule.Action.ALLOW);
+        Mockito.when(transaction.getUrl()).thenReturn("https://allowed-by-central.com/script.js");
+
+        Assertions.assertTrue(processor.process(transaction));
+
+        ArgumentCaptor<FilterResult> captor = ArgumentCaptor.forClass(FilterResult.class);
+        Mockito.verify(transaction).setFilterResult(captor.capture());
+        Assertions.assertEquals(Decision.PASS, captor.getValue().getDecision());
+        Mockito.verify(customDomainFilterWhitelistService, Mockito.never()).getWhitelistFilter(Mockito.anyInt());
+    }
+
+    @Test
+    public void testCentralBlockOverridesLocalWhitelist() {
+        Mockito.when(session.getDeviceId()).thenReturn("device:1");
+        Mockito.when(centralDomainRuleService.evaluateForSession("device:1", 1, "evil.tracker.com"))
+                .thenReturn(org.eblocker.server.http.model.CentralDomainRule.Action.BLOCK);
+        Mockito.when(transaction.getUrl()).thenReturn("https://evil.tracker.com/dubious.js");
+
+        Assertions.assertTrue(processor.process(transaction));
+
+        ArgumentCaptor<FilterResult> captor = ArgumentCaptor.forClass(FilterResult.class);
+        Mockito.verify(transaction).setFilterResult(captor.capture());
+        Assertions.assertEquals(Decision.BLOCK, captor.getValue().getDecision());
+        Mockito.verify(customDomainFilterWhitelistService, Mockito.never()).getWhitelistFilter(Mockito.anyInt());
     }
 
     @Test
