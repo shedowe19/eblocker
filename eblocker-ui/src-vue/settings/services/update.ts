@@ -49,6 +49,7 @@ export interface UpdatingStatusView {
     displayLastUpdate?: string;
     displayNextUpdate?: string;
     progress?: number;
+    waitingForQuietNetwork?: boolean;
     [key: string]: unknown;
 }
 
@@ -110,8 +111,12 @@ export class UpdateService {
         status.progress = 0;
         const packages = Array.isArray(updatingStatus.updateablePackages) ? updatingStatus.updateablePackages : [];
         const progress = Array.isArray(updatingStatus.updateProgress) ? updatingStatus.updateProgress : [];
+        status.waitingForQuietNetwork = progress.some((line) =>
+            typeof line === 'string' && line.startsWith('Update: waiting for quiet network:'));
+        const installProgress = progress.filter((line) =>
+            !(typeof line === 'string' && line.startsWith('Update: waiting for quiet network:')));
         if (packages.length > 0) {
-            status.progress = Math.floor(100 / (packages.length * 4 + 1) * progress.length);
+            status.progress = Math.floor(100 / (packages.length * 4 + 1) * installProgress.length);
         }
         if ((status.progress as number) > 100) {
             status.progress = 100;

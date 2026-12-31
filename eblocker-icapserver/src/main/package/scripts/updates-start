@@ -16,4 +16,7 @@
 # permissions and limitations under the License.
 #
 
+# Manual update: clear any stale automatic-update marker so installation
+# starts immediately without quiet-network deferral.
+rm -f /run/eblocker-updater-automatic
 systemctl start eblocker-updater.service

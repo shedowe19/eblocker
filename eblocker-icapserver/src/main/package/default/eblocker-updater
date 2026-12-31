@@ -1,0 +1,15 @@
+# Default configuration for eblocker-updater, loaded by eblocker-updater.service
+# via EnvironmentFile=-/etc/default/eblocker-updater.
+
+# Defer automatic (timer-triggered) updates during sustained network traffic.
+# Manual updates from the admin console always install immediately.
+EBLOCKER_QUIET_UPDATE=1
+# Maximum deferral in seconds (bounded so security updates are not delayed forever).
+EBLOCKER_QUIET_UPDATE_MAX_WAIT=900
+# Required quiet period in seconds before installation proceeds.
+EBLOCKER_QUIET_UPDATE_WINDOW=30
+# Traffic sampling interval in seconds.
+EBLOCKER_QUIET_UPDATE_INTERVAL=5
+# Sustained receive rate in KiB/s that counts as active traffic. The default
+# 8 KiB/s (64 kbit/s) covers typical 128-192 kbit/s audio streams (16-24 KiB/s).
+EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8

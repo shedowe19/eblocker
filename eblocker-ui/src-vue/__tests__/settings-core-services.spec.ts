@@ -780,6 +780,18 @@ describe('Settings core services', () => {
             })?.progress).toBe(100);
             expect(update.getUpdatingStatus({ updatingStatus: { lastAutomaticUpdate: '', nextAutomaticUpdate: '' } }))
                 .toMatchObject({ displayLastUpdate: '-', displayNextUpdate: '-', progress: 0 });
+            const quietStatus = update.getUpdatingStatus({
+                updatingStatus: {
+                    updateablePackages: ['a'],
+                    updateProgress: ['Update: waiting for quiet network: active traffic, deferring automatic installation for up to 900 seconds', 'x']
+                }
+            });
+            expect(quietStatus?.waitingForQuietNetwork).toBe(true);
+            expect(quietStatus?.progress).toBe(20);
+            const runningStatus = update.getUpdatingStatus({
+                updatingStatus: { updateablePackages: ['a'], updateProgress: ['x'] }
+            });
+            expect(runningStatus?.waitingForQuietNetwork).toBe(false);
         });
     });
 

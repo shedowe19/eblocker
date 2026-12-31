@@ -3952,7 +3952,8 @@
                 "TITLE" : "Please wait...",
                 "UPDATING_DO_NOT_SHUTDOWN_WARNING" : "Do not disconnect the power supply!",
                 "UPDATING_RUNNING" : "Updates are in progress:",
-                "UPDATING_RUNNING_PROGRESS" : "% completed"
+                "UPDATING_RUNNING_PROGRESS" : "% completed",
+                "WAITING_FOR_QUIET_NETWORK" : "Waiting for a quiet network moment before installing the update."
             },
             "TOOLBAR" : {
                 "TITLE" : "eBlocker Update"

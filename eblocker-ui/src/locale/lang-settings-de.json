@@ -3952,7 +3952,8 @@
                 "TITLE": "Bitte warten...",
                 "UPDATING_DO_NOT_SHUTDOWN_WARNING": "Trenne bitte nicht die Stromversorgung!",
                 "UPDATING_RUNNING": "Das System wird aktualisiert:",
-                "UPDATING_RUNNING_PROGRESS": "% abgeschlossen"
+                "UPDATING_RUNNING_PROGRESS": "% abgeschlossen",
+                "WAITING_FOR_QUIET_NETWORK": "Warte auf einen ruhigen Netzwerkmoment, bevor das Update installiert wird."
             },
             "TOOLBAR": {
                 "TITLE": "eBlocker Update"

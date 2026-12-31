@@ -262,9 +262,13 @@ access-controlled.
   * download: `updates-download-start` →
     `/opt/eblocker-icap/bin/updates-download.sh`
     (`apt-get -y update && apt-get -y --download-only dist-upgrade`).
-  * install: `updates-start` → `systemctl start eblocker-updater.service`
-    → `install-eblocker-updates.sh` (`apt-get -y update`, refuses removal of
-    `eblocker-icapserver`/`eblocker-ui`, then `apt-get -y` with
+  * install: manual (UI/API) updates call `updates-start` → clears any
+    automatic-update marker → `systemctl start eblocker-updater.service`;
+    automatic updates call `updates-start-automatic` → touches
+    `/run/eblocker-updater-automatic` → starts the same unit. The unit runs
+    `install-eblocker-updates.sh` (`apt-get -y update`, refuses removal of
+    `eblocker-icapserver`/`eblocker-ui`, optionally waits for quiet network
+    only for automatic runs, then `apt-get -y` with
     `-o Dpkg::Options::=--force-confdef` and
     `-o Dpkg::Options::=--force-confold` for `dist-upgrade`, `apt-get clean`,
     `sync`). The non-interactive conffile options keep existing configuration
@@ -290,6 +294,60 @@ access-controlled.
   `/etc/apt/preferences.d/01-eblocker-lists`, version config
   `eblocker-lists.pinning.version`). Check pin state with
   `apt-cache policy eblocker-lists` and `/etc/apt/preferences.d/`.
+
+### Quiet-network deferral for automatic updates
+
+Automatic (timer-triggered) updates start via `updates-start-automatic`, which
+sets `/run/eblocker-updater-automatic` before starting
+`eblocker-updater.service`. `install-eblocker-updates.sh` consumes the marker
+and, if the simulated plan installs/removes anything other than list-only
+packages, waits for a quiet receive period before installing:
+
+* Sampling every **5 s** over the aggregate receive bytes of non-virtual
+  interfaces (`/proc/net/dev`, `lo` and `veth*`, `docker*`, `br-*`, `tun*`,
+  `tap*`, `wg*`, `tailscale*`, `virbr*`, `cni*`, `flannel*`, `kube*`,
+  `podman*`, `dummy*`, `zt*` are excluded to avoid double counting).
+* A sample counts as active traffic when the receive rate is **>= 8 KiB/s**
+  (64 kbit/s, default `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8`) or the counter
+  decreases/rolls over; active traffic resets the quiet timer. After **30 s**
+  without active traffic (`EBLOCKER_QUIET_UPDATE_WINDOW`) the installation
+  proceeds; it is bounded to **900 s** (`EBLOCKER_QUIET_UPDATE_MAX_WAIT`).
+  The 8 KiB/s default intentionally covers typical 128–192 kbit/s audio
+  streams (16–24 KiB/s) as well as video without treating normal idle
+  appliance traffic as busy.
+* **Manual updates** (Settings → System → Update → Update now) use
+  `updates-start`, clear the automatic marker and install immediately without
+  waiting. `EBLOCKER_QUIET_UPDATE=0` disables the wait for automatic updates
+  as well.
+* **Log/UI:** the install log (`/var/log/eblocker/install-eblocker-updates.log`)
+  contains `Update: waiting for quiet network: active traffic, deferring
+  automatic installation for up to ...`, `... network quiet, proceeding ...`,
+  `... deferral limit reached ...`, `Update: manual update, skipping
+  quiet-network deferral`, `Update: quiet-network deferral disabled` or
+  `Update: traffic counters unavailable, proceeding`. `DebianUpdater` captures
+  the `Update: waiting for quiet network:` line into `updateProgress`, and the
+  Updating view shows “Waiting for a quiet network moment before installing
+  the update.” (`Warte auf einen ruhigen Netzwerkmoment...`) instead of a
+  percentage while waiting.
+* **Configuration:** `eblocker-updater.service` loads the optional environment
+  file `EnvironmentFile=-/etc/default/eblocker-updater` (defaults shipped in
+  `/etc/default/eblocker-updater`): `EBLOCKER_QUIET_UPDATE` (`1`/`0`),
+  `EBLOCKER_QUIET_UPDATE_MAX_WAIT`, `EBLOCKER_QUIET_UPDATE_WINDOW`,
+  `EBLOCKER_QUIET_UPDATE_INTERVAL`, `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB`
+  (positive integers; invalid values fall back to the defaults). Edit the file
+  and start the next update (no unit override needed).
+* **Limits/TOCTOU:** the heuristic cannot distinguish a video/audio stream
+  from other traffic: foreign/LAN-client downloads also count (conservative,
+  more false deferrals, never less safe). Interface exclusion is name-based;
+  unknown virtual interfaces may still count. Only list-only or empty plans
+  skip the wait; missing/unreadable counters proceed immediately; no packet
+  contents, addresses or destinations are stored. The apt plan is simulated
+  before and re-checked after the wait (removal of `eblocker-icapserver`/UI is
+  refused with the full plan logged), but a TOCTOU window remains between the
+  final re-check and the real `dist-upgrade` (same as before this feature);
+  no apt lock is held during the wait and `updates-running` still prevents a
+  second updater. Deferral can delay `OnSuccess=eblocker-reboot.service` along
+  with the installation by up to ~15 minutes.
 
 ### Diagnose a failed update
 

@@ -22,6 +22,7 @@ import { createI18n } from '../shared/i18n';
 import { settingsMessages } from '../shared/i18n/locales';
 import { settingsContextKey, type SettingsContext } from '../settings/context';
 import BootingView from '../settings/components/pages/BootingView.vue';
+import UpdatingView from '../settings/components/pages/UpdatingView.vue';
 import { settle } from './helpers';
 
 function read(relativePath: string): string {
@@ -44,6 +45,43 @@ describe('UI style regressions', () => {
         expect(baseCss).toContain('.eb-button-danger {');
         expect(baseCss).toContain('.eb-button-danger-outline {');
         expect(settingsCss).toMatch(/\.settings-card-header \.eb-spinner[\s\S]*?border-top-color:\s*#ffffff;/);
+    });
+
+    it('shows the quiet-network wait status in UpdatingView instead of the generic percentage', async () => {
+        const i18nEn = createI18n(settingsMessages, 'en');
+        const makeCtx = (i18n: ReturnType<typeof createI18n>, waitingForQuietNetwork: boolean): SettingsContext => ({
+            i18n,
+            logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+            router: { current: ref({ params: {} }), goToState: vi.fn() },
+            system: {
+                isScanningForStatus: () => false,
+                getStatusPromise: vi.fn(async () => ({ executionState: 'UPDATING' })),
+                setCurrentProcess: vi.fn(),
+                reloadAfterBoot: vi.fn()
+            },
+            update: {
+                getUpdatingStatus: vi.fn(() => ({
+                    progress: 40, waitingForQuietNetwork, updateablePackages: ['a'], updateProgress: []
+                }))
+            }
+        } as unknown as SettingsContext);
+        const wrapperEn = mount(UpdatingView, {
+            global: { provide: { [settingsContextKey]: makeCtx(i18nEn, true) } }
+        });
+        await settle();
+        expect(wrapperEn.text()).toContain('Waiting for a quiet network moment before installing the update.');
+        expect(wrapperEn.text()).not.toContain('Updates are in progress:');
+        wrapperEn.unmount();
+
+        const i18nDe = createI18n(settingsMessages, 'de');
+        const wrapperDe = mount(UpdatingView, {
+            global: { provide: { [settingsContextKey]: makeCtx(i18nDe, false) } }
+        });
+        await settle();
+        expect(wrapperDe.text()).toContain('Das System wird aktualisiert:');
+        expect(wrapperDe.text()).toContain('40%');
+        expect(wrapperDe.text()).not.toContain('Warte auf einen ruhigen Netzwerkmoment');
+        wrapperDe.unmount();
     });
 
     it('keeps pending card headers flush and renders spinner and status icons in BootingView', async () => {

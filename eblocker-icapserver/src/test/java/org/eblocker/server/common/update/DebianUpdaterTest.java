@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 public class DebianUpdaterTest {
     private final String updatesStartCommand = "updatesStartCommand";
+    private final String updatesStartAutomaticCommand = "updatesStartAutomaticCommand";
     private final String updatesRunningCommand = "updatesRunningCommand";
     private final String updatesDownloadStartCommand = "updatesDownloadStartCommand";
     private final String updatesDownloadRunningCommand = "updatesDownloadRunningCommand";
@@ -91,6 +92,7 @@ public class DebianUpdaterTest {
                 datasource,
                 updateStatusObserver,
                 updatesStartCommand,
+                updatesStartAutomaticCommand,
                 updatesRunningCommand,
                 updatesDownloadStartCommand,
                 updatesDownloadRunningCommand,
@@ -136,6 +138,54 @@ public class DebianUpdaterTest {
         Mockito.verify(deviceRegistrationProperties, Mockito.never()).acquireRevokationState();
         Mockito.verify(deviceRegistrationProperties, Mockito.never()).isSubscriptionValid();
         Mockito.verify(updateStatusObserver).updateStarted(debianUpdate);
+    }
+
+    @Test
+    public void testStartAutomaticUpdateWithLocalLicense() throws IOException, InterruptedException {
+        Mockito.when(deviceRegistrationProperties.isLocalMode()).thenReturn(true);
+        Mockito.when(deviceRegistrationProperties.getRegistrationState()).thenReturn(RegistrationState.OK_UNREGISTERED);
+        Mockito.when(deviceRegistrationProperties.isSubscriptionValid()).thenReturn(false);
+        prepareScriptRunner(false, false, false);
+
+        DebianUpdater debianUpdate = createDebianUpdate();
+        debianUpdate.startAutomaticUpdate();
+
+        Mockito.verify(scriptRunner).runScript(updatesStartAutomaticCommand);
+        Mockito.verify(scriptRunner, Mockito.never()).runScript(updatesStartCommand);
+        Mockito.verify(updateStatusObserver).updateStarted(debianUpdate);
+    }
+
+    @Test
+    public void testStartUpdateUsesManualCommand() throws IOException, InterruptedException {
+        Mockito.when(deviceRegistrationProperties.isLocalMode()).thenReturn(true);
+        Mockito.when(deviceRegistrationProperties.getRegistrationState()).thenReturn(RegistrationState.OK_UNREGISTERED);
+        Mockito.when(deviceRegistrationProperties.isSubscriptionValid()).thenReturn(false);
+        prepareScriptRunner(false, false, false);
+
+        DebianUpdater debianUpdate = createDebianUpdate();
+        debianUpdate.startUpdate();
+
+        Mockito.verify(scriptRunner).runScript(updatesStartCommand);
+        Mockito.verify(scriptRunner, Mockito.never()).runScript(updatesStartAutomaticCommand);
+    }
+
+    @Test
+    public void testUpdateProgressCapturesQuietNetworkWait() throws IOException, InterruptedException {
+        Mockito.when(deviceRegistrationProperties.isSubscriptionValid()).thenReturn(true);
+        prepareScriptRunner(false, false, false);
+
+        LoggingProcess process = Mockito.mock(LoggingProcess.class);
+        Mockito.when(process.isAlive()).thenReturn(true);
+        Mockito.when(process.pollStdout()).thenReturn(
+                "Update: waiting for quiet network: active traffic, deferring automatic installation for up to 900 seconds\n",
+                "Preparing to unpack .../eblocker-lists_1.0.0_all.deb ...\n", null);
+        Mockito.when(scriptRunner.startScript(updatesRunningInfoCommand)).thenReturn(process);
+
+        DebianUpdater debianUpdate = createDebianUpdate();
+        debianUpdate.startUpdate();
+
+        assertEquals(2, debianUpdate.getUpdateProgress().size());
+        assertTrue(debianUpdate.getUpdateProgress().get(0).startsWith("Update: waiting for quiet network: active traffic"));
     }
 
     @Test

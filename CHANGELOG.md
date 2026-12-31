@@ -11,6 +11,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Updater: automatic updates deferred during sustained traffic (issue #80):**
+  automatic/timer-triggered updates (`updates-start-automatic` marker) now wait
+  for a quiet receive period before installing: 5 s samples from
+  `/proc/net/dev` over non-virtual interfaces (loopback, veth/docker/br-/tun/
+  tap/wg/tailscale/virbr/cni/flannel/kube/podman/dummy/zt excluded), active
+  traffic >= 8 KiB/s (default `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8`, 64
+  kbit/s, covering typical 128–192 kbit/s audio streams) resets a 30 s quiet
+  window, bounded to 900 s max wait; counter decrease resets the window and
+  missing counters/empty/list-only plans proceed immediately. Manual UI/API
+  updates use `updates-start` (clear the marker) and install immediately
+  without waiting. Environment settings live in
+  `/etc/default/eblocker-updater` (`EnvironmentFile=-/etc/default/eblocker-updater`):
+  `EBLOCKER_QUIET_UPDATE`, `EBLOCKER_QUIET_UPDATE_MAX_WAIT`,
+  `EBLOCKER_QUIET_UPDATE_WINDOW`, `EBLOCKER_QUIET_UPDATE_INTERVAL`,
+  `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB`. `DebianUpdater` captures
+  `Update: waiting for quiet network:` progress lines and the Updating view
+  shows a localized waiting status. The removal guard logs the full plan on
+  refusal. Tests: deterministic fake-clock `test-quiet-network.sh` (parser
+  fixtures, threshold boundaries, rollover, late/missing counters, sleep
+  failure, list/empty plans, manual bypass, disabled opt-out, 100× repeat) and
+  extended `test-install-eblocker-updates.sh`, both run by `verify.yml`;
+  documented in `docs/RUNBOOK.md`, `tests/README.md` and
+  `docs/configuration-reference.md` (427 keys).
+
 ## [4.6.14] - 2026-12-31
 
 - **Hotfix – device list export over the real HTTP server (4.6.13 regression
