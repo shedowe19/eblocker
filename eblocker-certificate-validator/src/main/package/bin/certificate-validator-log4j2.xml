@@ -3,12 +3,12 @@
     <Appenders>
         <RollingFile name="SYSTEM"
                      fileName="/var/log/certvalidator/certificate-validator.log"
-                     filePattern="/var/log/certvalidator/certificate-validator.log.%i">
+                     filePattern="/var/log/certvalidator/certificate-validator.log.history-%i.gz">
             <PatternLayout pattern="%d{ISO8601} [%-5p] %-8X{SESSION} %-8X{PAGE} %c [%t] - %m%n"/>
             <Policies>
                 <SizeBasedTriggeringPolicy size="1 MB"/>
             </Policies>
-            <DefaultRolloverStrategy max="5"/>
+            <DefaultRolloverStrategy fileIndex="nomax"/>
         </RollingFile>
     </Appenders>
     <Loggers>

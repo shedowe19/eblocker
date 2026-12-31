@@ -4,5 +4,9 @@
   daily
   missingok
   notifempty
-  rotate 7
+  # Lab only: requires monitored dedicated storage before deployment.
+  su eblocker-led eblocker-led
+  rotate -1
+  dateext
+  dateformat -history-%Y%m%d-%H%M%S
 }

@@ -5,5 +5,9 @@
   maxsize 5M
   missingok
   notifempty
-  rotate 7
+  # Lab only: requires monitored dedicated storage before deployment.
+  su eblocker-dns eblocker-dns
+  rotate -1
+  dateext
+  dateformat -history-%Y%m%d-%H%M%S
 }

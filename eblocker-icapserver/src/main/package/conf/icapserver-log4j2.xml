@@ -3,29 +3,29 @@
     <Appenders>
         <RollingFile name="SYSTEM"
                      fileName="/var/log/eblocker/eblocker-system.log"
-                     filePattern="/var/log/eblocker/eblocker-system.log.%i">
+                     filePattern="/var/log/eblocker/eblocker-system.log.history-%i.gz">
             <PatternLayout pattern="%d{ISO8601} [%-5p] %-8X{SESSION} %-8X{PAGE} %c [%t] - %m%n"/>
             <Policies>
                 <SizeBasedTriggeringPolicy size="1 MB"/>
             </Policies>
-            <DefaultRolloverStrategy max="5"/>
+            <DefaultRolloverStrategy fileIndex="nomax"/>
         </RollingFile>
         <RollingFile name="AUDIT"
                      fileName="/var/log/eblocker/eblocker-audit.log"
-                     filePattern="/var/log/eblocker/eblocker-audit.log.%i">
+                     filePattern="/var/log/eblocker/eblocker-audit.log.history-%i.gz">
             <PatternLayout pattern="%d{ISO8601} [%-5p] %-8X{SESSION} %-8X{PAGE} %c [%t] - %m%n"/>
             <Policies>
                 <SizeBasedTriggeringPolicy size="1 MB"/>
             </Policies>
-            <DefaultRolloverStrategy max="5"/>
+            <DefaultRolloverStrategy fileIndex="nomax"/>
         </RollingFile>
         <RollingFile name="OPTIMIZE"
                      fileName="/var/log/eblocker/icapserver-optimize.log"
-                     filePattern="/var/log/eblocker/icapserver-optimize.log.%i">
+                     filePattern="/var/log/eblocker/icapserver-optimize.log.history-%i.gz">
             <Policies>
                 <SizeBasedTriggeringPolicy size="1 MB"/>
             </Policies>
-            <DefaultRolloverStrategy max="5"/>
+            <DefaultRolloverStrategy fileIndex="nomax"/>
         </RollingFile>
     </Appenders>
     <Loggers>

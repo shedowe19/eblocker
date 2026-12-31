@@ -5,7 +5,11 @@
 	daily
 	compress
 	delaycompress
-	rotate 2
+	# Lab only: requires monitored dedicated storage before deployment.
+	su proxy proxy
+	rotate -1
+	dateext
+	dateformat -history-%Y%m%d-%H%M%S
 	missingok
 	nocreate
 	sharedscripts
