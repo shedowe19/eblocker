@@ -6,45 +6,83 @@ Raspberry Pi Imager compatible eBlocker appliance image from Raspberry Pi OS
 Lite 64-bit Bookworm in a `qemu-user` arm64 chroot and writes
 `eblocker-rpi-<icapserver-version>-arm64.img.xz` plus `SHA256SUMS`.
 
-**4.6.14 hotfix preparation (unreleased; published snapshot remains 4.6.13; no new VM/RPi images):**
-project version `4.6.14` on `release/4.6.14` based on `origin/main` `3da3eaf6`
-(PR #78 device export fix, commit `0878e9ee`, merge `3da3eaf6`; 4.6.13
-released as `v4.6.13` — Release ID `505189937`, tag object `d7849c74…` →
-merge `1b4644b5`, workflow `52942846949` success 12m15s, 42 assets,
-249,468,388 B, SHA256SUMS `52c01c57…5678`, APT sync 505 checks OK, VM106
-live 61/65 PASS with DEFECT-1 fixed in 4.6.14; all 4.6.13 contents retained
-incl. CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74, README #73, CoreDNS
-`0.9-13` with `cachestats`). Prep checks: Maven 3251 icapserver tests (0
-failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0;
-Vitest 760/760 in 60 files; typecheck + five SPAs; Go license-server 129
-PASS lines/`go vet`; CoreDNS Go tests 6 packages; CI release-assets 7/7,
-developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
-boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck 0, config-reference
-426 keys, markdown links 0 missing. **No new 4.6.14 VM/RPi images** (latest
-VM image remains `4.6.4.20261224160745`, latest RPi image remains
+**4.6.14 final hotfix release (published snapshot; no new VM/RPi images):**
+eBlockerOS **4.6.14** (annotated tag `v4.6.14` object `55d1fb47…` → merge
+commit `f033ec54f43eca989fad1c65bb933e8e43154b48`, `Merge pull request #79`;
+export-fix PR #78 `0878e9ee`/merge `3da3eaf6`, prep PR #79
+`e655ffe0`/merge `f033ec54`) was published as GitHub Release ID `505269868`
+(`eBlocker v4.6.14`, latest, 42 assets = 41 `.deb` + `SHA256SUMS`, total
+249,449,142 B, `SHA256SUMS` 4,690 B SHA-256
+`cd181d67f5f989b866dc7905da4c41c133e52e544f8b2d5d4f7a76214199ea1b`, 41/41
+OK, notes 22,545 B, Full Changelog `v4.6.13...v4.6.14`) by `Release packages`
+run `52953828081` success Attempt 1 (12m06s, all 7 jobs green); canonical
+`/var/lib/eblocker-vm/final-release-4.6.14/` 41/41 OK. Packages: app/UI/
+baseconfig/certificate-validator `4.6.14.20261231111111`; lists
+`3.1.0~daily+20261231111233` (fresh mirror, 104 files, HaGeZi 5,613,722 /
+2,808,399 B); CoreDNS `0.9-13` unchanged; Squid/-common `7.8-1+eblocker4`;
+network-tools `2.4.5`; 29 backports. PR #78 device export fix (raw
+`.noSerialization()` response, `?type=csv|tsv|xlsx`, default CSV, unknown
+400, strict `Format.fromString`, UI `?type=`, real HTTP
+`DeviceExportHttpIntegrationTest`); all 4.6.13 contents retained
+(CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74, README #73, CoreDNS
+`0.9-13` with `cachestats`). APT sync `v4.6.14` (41/41 byte-identical, 24
+stanzas/arch, **505 checks OK**, attempt 1 in 19 s, 13 keys/sources and
+4.6.13 canonical set unchanged, simulation 24/24 with 234 newly installed).
+Final VM106 live verification with released packages: **65/65 PASS, 0 FAIL**
+(Before/APT/Reboot 14/14 with 5 upgrades and CoreDNS stays `0.9-13`,
+Corefile unchanged `a4bf2a48…eb0c`, dpkg-list SHA `e9ed2a7f…5542`;
+Guard/Posture/License 8/8; DEFECT-1 Export Fix Proof & 4.6.13 Feature Sanity
+15/15; UI 4.6.14 11/11; Functional Regression 9/9; Final 8/8, final boot
+`b51eee1f-3275-4db4-bfb5-7b26053d8b4f`, both shadow root fields `!`, 0
+failed units, 10 core services `NRestarts=0`, 0 App/Journal ERROR). Prep
+checks: Maven 3251 icapserver tests (0 failures/errors, 7 skipped) + 86
+certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; vue-tsc +
+five SPAs; Go license-server 129 PASS lines/`go vet`; CoreDNS Go tests 6
+packages; CI release-assets 7/7, developer-scripts 35/35, security-hardening
+9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8;
+shellcheck 0, config-reference 426 keys, markdown 74 files/313 links/0
+missing; secret scan 0. **No new 4.6.14 VM/RPi images** (latest VM image
+remains `4.6.4.20261224160745`, latest RPi image remains
 `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`; Pi off/not on site;
-manifests/context unchanged); no package/image build, release workflow, tag,
-GitHub release or APT sync in prep. Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+manifests/context unchanged). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.14/{device-export-fix,prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-**4.6.13 preparation (historical; released as v4.6.13; no new VM/RPi images in prep):**
-project version `4.6.13` on `release/4.6.13` based on `origin/main` `c16376ee`
-(CalimerO76 backlog PRs #65/merge `68139679`, #67/merge `5b619518`, #69/merge
-`c425cc9c`, #70/merge `d0fa43ab`, #72/merge `4bd0e0ca`, #74/merge `c16376ee`;
-docs PR #71/merge `0a01c286`; README rewrite PR #73/merge `4401dddc`; all
-4.6.12 contents retained; `eblocker-coredns` bumped `0.9-12` -> `0.9-13` and
-rebuilt with `cachestats`). Prep checks: Maven 3247 icapserver tests (0
+**4.6.13 final release (historical; released as v4.6.13, superseded by 4.6.14 hotfix; no new VM/RPi images):**
+eBlockerOS **4.6.13** (annotated tag `v4.6.13` object `d7849c74…` → merge
+commit `1b4644b5aeb15c7719c2875dc47d19f340a41407`, `Merge pull request #76`;
+prep PR #75 `f70bae49`/`cf9a7265`/merge `6b5f30fa`; CoreDNS `0.9-13` bump PR
+#76 `ad4d12b4`/merge `1b4644b5`) was published as GitHub Release ID
+`505189937` (`eBlocker v4.6.13`, 42 assets,
+249,468,388 B, `SHA256SUMS` 4,690 B SHA-256
+`52c01c57aa3313967bfe80699a290d0879e580deb55d9415a6915578727e5678`,
+41/41 OK, notes 35,388 B, Full Changelog `v4.6.12...v4.6.13`) by `Release
+packages` run `52942846949` success Attempt 1 (12m15s, all 7 jobs green);
+canonical `/var/lib/eblocker-vm/final-release-4.6.13/` 41/41 OK. Packages:
+app/UI/baseconfig/certificate-validator `4.6.13.20261231095159`; lists
+`3.1.0~daily+20261231095310`; **CoreDNS `0.9-13`** (new `cachestats`
+plugin, `configupdater` writes `cachestats` before `cache`); Squid/-common
+`7.8-1+eblocker4`; network-tools `2.4.5`; 29 backports. APT sync `v4.6.13`
+(41/41 byte-identical, 505 checks OK attempt 1 in 20 s, 13 keys/sources and
+4.6.12 canonical set unchanged). Final VM106 live verification with released
+packages: **61/65 PASS, 4 FAIL = DEFECT-1 device export** (Before/APT/Reboot
+14/14 with 6 upgrades incl. CoreDNS `0.9-12 → 0.9-13`, Corefile
+`a4bf2a48…eb0c`, dpkg-list SHA `59a0b727…b5f9`; Guard/Posture/License 8/8;
+New 4.6.13 Features 11/15: DNS cache info PASS, central rules PASS, device
+export 4 FAIL (`format` reserved → 400; missing `.noSerialization()` → 500
+nesting depth), fixed in 4.6.14; UI 4.6.13 11/11; Functional Regression 9/9;
+Final 8/8, final boot `a1ec2b86-4076-45e7-a5f5-5f83f9da8c2f`, both shadow
+root fields `!`, 0 failed units, 10 core services `NRestarts=0`, 0
+App/Journal ERROR). Prep checks: Maven 3247 icapserver tests (0
 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0;
 Vitest 760/760 in 60 files; typecheck + five SPAs; Go license-server 129
 PASS lines/`go vet`; CoreDNS Go tests 6 packages; CI release-assets 7/7,
 developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
 boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck 0, config-reference
-426 keys, markdown links 0 missing. **No new 4.6.13 VM/RPi images** (latest
-VM image remains `4.6.4.20261224160745`, latest RPi image remains
+426 keys, markdown 313 links/0 missing. **No new 4.6.13 VM/RPi images**
+(latest VM image remains `4.6.4.20261224160745`, latest RPi image remains
 `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`; Pi off/not on site;
-manifests/context unchanged); no package/image build, release workflow, tag,
-GitHub release or APT sync in prep; no VM106 live/dev-build verification of
-4.6.13 in prep. Evidence: `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+manifests/context unchanged). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 **Final 4.6.12 release (historical; superseded by 4.6.13/4.6.14; no new RPi image built; project version 4.6.12):**
 eBlockerOS **4.6.12** (tag `v4.6.12`, annotated tag object
@@ -866,9 +904,10 @@ was `4.1.2.20261221033032`). If `EBLOCKER_EXPECTED_VERSION` is empty, the script
 selects the newest coherent set and fails if the four versions differ; set
 `EBLOCKER_EXPECTED_VERSION` to pin an exact release (for example the latest
 published image build `4.6.8.20261225021754`; a future 4.6.14 image build
-would use `4.6.14.<timestamp>`, the 4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.7 package
-release baselines are `4.6.11.20261231043649`/`4.6.10.20261230164612`/
-`4.6.9.20261230072516`/`4.6.7.20261225003923`, and no
+would use `4.6.14.<timestamp>`, the 4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.7
+package release baselines are `4.6.14.20261231111111`/
+`4.6.13.20261231095159`/`4.6.12.20261231064930`/`4.6.11.20261231043649`/
+`4.6.10.20261230164612`/`4.6.9.20261230072516`/`4.6.7.20261225003923`, and no
 4.6.5/4.6.6/4.6.7/4.6.9/4.6.10/4.6.11/4.6.12/4.6.13/4.6.14 image is built).
 
 **Architecture: `arm64`** (from `EBLOCKER_RPI_ARM64_DEB_DIR`, default
@@ -954,8 +993,8 @@ Examples (run from the repository root):
 sudo tools/rpi/build-rpi-image.sh --check
 
 # Real build once all arm64 packages and the multiarch APT index are available
-# No new 4.6.14 RPi image is built; for a future image use the real build version (e.g. 4.6.14.20261231000000):
-sudo EBLOCKER_EXPECTED_VERSION=4.6.14.20261231000000 \
+# No new 4.6.14 RPi image is built; for a future image use the real build version (e.g. 4.6.14.20261231111111):
+sudo EBLOCKER_EXPECTED_VERSION=4.6.14.20261231111111 \
   EBLOCKER_RPI_EVIDENCE_DIR=/var/lib/eblocker-vm/evidence/4.6.14/rpi-image-final/rpi \
   tools/rpi/build-rpi-image.sh
 
@@ -1290,40 +1329,50 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
 
 **Limits / open items:**
 
-* **4.6.14 hotfix preparation (no image, no Pi verification):** project version
-  `4.6.14`, PR #78 device export fix (raw `.noSerialization()` response,
-  non-conflicting `type` parameter, real HTTP tests), all 4.6.13 contents
-  retained (CalimerO76 backlog, README, CoreDNS `0.9-13` with `cachestats`);
-  4.6.13 released as `v4.6.13` (Release ID `505189937`, workflow
-  `52942846949`, 42 assets, APT 505 checks OK, VM106 live 61/65 PASS with
-  DEFECT-1 fixed here); prep checks Maven 3251 icapserver tests (0
-  failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0,
-  Vitest 760/760 in 60 files, Go license-server 129 PASS lines, CoreDNS Go
+* **4.6.14 final hotfix release (no image, no Pi verification):** project
+  version `4.6.14`, release `v4.6.14` (tag object `55d1fb47…` → merge
+  `f033ec54`, Release ID `505269868`, 42 assets, 249,449,142 B, `SHA256SUMS`
+  `cd181d67…ea1b`, `Release packages` run `52953828081` success Attempt 1
+  12m06s, APT sync 505 checks OK attempt 1 in 19 s, VM106 live **65/65 PASS**
+  with DEFECT-1 fixed live; final boot `b51eee1f-3275-4db4-bfb5-7b26053d8b4f`,
+  Corefile unchanged `a4bf2a48…eb0c`, dpkg-list SHA `e9ed2a7f…5542`, both
+  shadow root fields `!`, 0 failed units, 10 core services `NRestarts=0`,
+  0 App/Journal ERROR); PR #78 device export fix (raw `.noSerialization()`
+  response, non-conflicting `type` parameter, real HTTP tests), all 4.6.13
+  contents retained (CalimerO76 backlog, README, CoreDNS `0.9-13` with
+  `cachestats`); prep checks Maven 3251 icapserver tests (0 failures/errors,
+  7 skipped) + 86 certificate-validator + baseconfig 0, Vitest 760/760 in 60
+  files, vue-tsc + five SPAs, Go license-server 129 PASS lines, CoreDNS Go
   tests 6 packages, CI release-assets 7/7, developer-scripts 35/35,
   security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 +
   8/8; **no new 4.6.14 RPi/VM images** (latest RPi image remains
   `4.6.8.20261225021754`, latest VM image remains 4.6.4; Pi off/not on site);
-  manifests/context unchanged; no package/image build, release workflow, tag,
-  GitHub release or APT sync in prep; published snapshot remains `v4.6.13`.
-  Evidence: `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
-* **4.6.13 preparation (historical; released as v4.6.13; no image, no Pi verification in prep):** project version
-  `4.6.13`, CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74 (firewall/DNS/
+  manifests/context unchanged. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/{device-export-fix,prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+* **4.6.13 final release (historical; released as v4.6.13; no image, no Pi verification):** project version
+  `4.6.13`, release `v4.6.13` (tag object `d7849c74…` → merge `1b4644b5`,
+  Release ID `505189937`, 42 assets, 249,468,388 B, `SHA256SUMS`
+  `52c01c57…5678`, `Release packages` run `52942846949` success Attempt 1
+  12m15s, APT sync 505 checks OK attempt 1 in 20 s, VM106 live **61/65 PASS**
+  with 4 FAIL = DEFECT-1 device export fixed in 4.6.14; final boot
+  `a1ec2b86-4076-45e7-a5f5-5f83f9da8c2f`, Corefile `a4bf2a48…eb0c`,
+  dpkg-list SHA `59a0b727…b5f9`, both shadow root fields `!`, 0 failed
+  units, 10 core services `NRestarts=0`, 0 App/Journal ERROR);
+  CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74 (firewall/DNS/
   device-switch, backend data quality, backup/restore/reset security incl.
   reset gating REST-01/02/03, UI features, central domain rules, UI/table/
-  navigation/a11y fixes), README rewrite PR #73 and 4.6.12 docs finalization
-  PR #71; all 4.6.12 contents retained; `eblocker-coredns` 0.9-13 rebuild
-  with `cachestats`; no package/image build, release
-  workflow, tag, GitHub release, APT sync or VM106 live verification in prep;
-  published snapshot remains `v4.6.12`; prep checks Maven 3247 icapserver
-  tests (0 failures/errors, 7 skipped) + 86 certificate-validator +
-  baseconfig 0, Vitest 760/760 in 60 files, Go license-server 129 PASS lines,
-  CoreDNS Go tests 6 packages, CI release-assets 7/7, developer-scripts
-  35/35, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers
-  8/8 + 8/8; **no new 4.6.13 RPi/VM images** (latest RPi image remains
-  `4.6.8.20261225021754`, latest VM image remains 4.6.4; Pi off/not on site);
-  manifests/context unchanged (no 4.6.13 image entries). Evidence:
-  `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
-* **Final 4.6.12 release (published snapshot; historical for 4.6.13 preparation; no image, no Pi verification):** project version
+  navigation/a11y fixes), CoreDNS `0.9-13` bump PR #76 and README rewrite PR
+  #73 and 4.6.12 docs finalization PR #71; all 4.6.12 contents retained;
+  prep checks Maven 3247 icapserver tests (0 failures/errors, 7 skipped) + 86
+  certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, Go
+  license-server 129 PASS lines, CoreDNS Go tests 6 packages, CI
+  release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+  CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8; **no new 4.6.13
+  RPi/VM images** (latest RPi image remains `4.6.8.20261225021754`, latest
+  VM image remains 4.6.4; Pi off/not on site); manifests/context unchanged
+  (no 4.6.13 image entries). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
+* **Final 4.6.12 release (historical for 4.6.13/4.6.14; no image, no Pi verification):** project version
   `4.6.12`, boot-time Developer Mode guard (PR #62/merge `750bec2c`, commit
   `3548c364`), HaGeZi mirror hotfix (PR #66), lists cleanup (PR #68), all
   4.6.11 contents retained; release `v4.6.12` (Release ID `505019748`, 42
@@ -1362,7 +1411,7 @@ xz -t eblocker-rpi-<version>-arm64.img.xz
   `images/SHA256SUMS` 12/12, `artifacts/SHA256SUMS` 4 lines, context
   `SHA256SUMS` 4/4; no 4.6.11 entries). At 4.6.11 finalization main
   additionally carried the merged 4.6.12 boot-time guard (PR #62/merge
-  `750bec2c`; now part of the 4.6.12 release above, historical for 4.6.13 preparation). Evidence:
+  `750bec2c`; now part of the 4.6.14/4.6.13 releases above, historical for 4.6.13/4.6.14 preparation). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 * **4.6.10 final release (historical published snapshot; no image, no Pi verification):** release
   `v4.6.10` (`4.6.10.20261230164612`, CoreDNS `0.9-12`, OpenSSH
