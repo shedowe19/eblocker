@@ -11,6 +11,19 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Device list export fix (4.6.13 regression, DEFECT-1):**
+  `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx` now works over the
+  real HTTP server for all three formats. The export route is registered as a
+  raw (`noSerialization`) response so the generated CSV/TSV/XLSX bytes are
+  returned unchanged with their proper `Content-Type` and
+  `Content-Disposition`, and the export format uses the non-conflicting `type`
+  query parameter because `format` is reserved by the HTTP server's media-type
+  negotiation. Unsupported export formats return HTTP 400; the Settings device
+  list CSV/TSV/XLSX buttons use `?type=`. Added real HTTP integration tests
+  covering admin-console authentication, all three formats, content types,
+  filenames, CSV/TSV parsing, valid OOXML XLSX, multiple IP addresses, special
+  characters and independence from search/columns/page.
+
 ## [4.6.13] - 2026-12-31
 
 - **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog item 1/4;

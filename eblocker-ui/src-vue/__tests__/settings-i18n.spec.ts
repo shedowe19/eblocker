@@ -117,7 +117,7 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain("malware and parental-control filters are never bypassed");
         expect(enSplash.CARD.HIGHLIGHTS.LI_2).toContain("central rules are not yet included in the configuration backup");
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain("UI features and fixes");
-        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain("GET /api/adminconsole/devices/export?format=csv|tsv|xlsx");
+        expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain("GET /api/adminconsole/devices/export?type=csv|tsv|xlsx");
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain("Personal firewall recording tab");
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain("Partially blocked");
         expect(enSplash.CARD.HIGHLIGHTS.LI_3).toContain("CoreDNS cachestats plugin");
@@ -171,7 +171,7 @@ describe('Settings i18n, safe rich text and static content', () => {
         expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain("Malware- und Parental-Control-Filter nie umgangen werden");
         expect(deSplash.CARD.HIGHLIGHTS.LI_2).toContain("zentrale Regeln sind noch nicht im Konfigurations-Backup enthalten");
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain("UI-Features und -Fixes");
-        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain("GET /api/adminconsole/devices/export?format=csv|tsv|xlsx");
+        expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain("GET /api/adminconsole/devices/export?type=csv|tsv|xlsx");
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain("Tab Persönliche Firewall");
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain("Teilweise blockiert");
         expect(deSplash.CARD.HIGHLIGHTS.LI_3).toContain("CoreDNS-cachestats-Plugins");

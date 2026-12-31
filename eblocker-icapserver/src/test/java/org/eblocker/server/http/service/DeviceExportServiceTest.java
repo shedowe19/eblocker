@@ -27,6 +27,7 @@ import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class DeviceExportServiceTest {
@@ -159,10 +160,13 @@ public class DeviceExportServiceTest {
     }
 
     @Test
-    public void formatsFromStringFallsBackToCsv() {
+    public void formatsFromStringDefaultsToCsvAndRejectsUnknownFormats() {
         assertEquals(DeviceExportService.Format.CSV, DeviceExportService.Format.fromString(null));
+        assertEquals(DeviceExportService.Format.CSV, DeviceExportService.Format.fromString(""));
+        assertEquals(DeviceExportService.Format.CSV, DeviceExportService.Format.fromString("csv"));
         assertEquals(DeviceExportService.Format.TSV, DeviceExportService.Format.fromString("TSV"));
         assertEquals(DeviceExportService.Format.XLSX, DeviceExportService.Format.fromString("xlsx"));
+        assertThrows(IllegalArgumentException.class, () -> DeviceExportService.Format.fromString("pdf"));
         assertEquals("devices.xlsx", "devices." + DeviceExportService.Format.XLSX.extension());
         assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 DeviceExportService.Format.XLSX.contentType());
