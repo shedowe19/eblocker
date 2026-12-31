@@ -14,7 +14,7 @@ The upstream source packages are fetched from `deb.debian.org` with pinned
 SHA-256 checksums by `build-bookworm-backports.sh`; the packaging deltas are
 kept as reviewable patches in `patches/`.
 
-**Current 4.6.13 backport set:** OpenSSH is updated to Debian-sid
+**Current 4.6.14 backport set:** OpenSSH is updated to Debian-sid
 `openssh_10.7p2-1` (pinned `openssh_10.7p2-1.dsc`, `openssh_10.7p2.orig.tar.xz`,
 `openssh_10.7p2-1.debian.tar.xz`; Bookworm patch updated; verification
 expects `OpenSSH_10.7p2`), producing 14 `.deb` packages (7 amd64 + 7 arm64)
@@ -29,7 +29,8 @@ and `.../vm106-openssh107/REPORT.md`; prep report
 `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
 `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md` and
 `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md` and
-`/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+`/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
 
 ## Build
 
@@ -137,7 +138,7 @@ workflow and image builds without performing a publication:
   exact version pins, and verifies them in the chroot and finalized image.
   OpenSSH backport packages are included only in root-SSH mode. Squid 7.8
   defaults are `eblocker-squid`/`eblocker-squid-common 7.8-1+eblocker4`
-  (unchanged in the 4.6.13, 4.6.12, 4.6.11, 4.6.10, 4.6.9, 4.6.8, 4.6.7 and 4.6.6 fix releases; 4.6.5 package bump for
+  (unchanged in the 4.6.14, 4.6.13, 4.6.12, 4.6.11, 4.6.10, 4.6.9, 4.6.8, 4.6.7 and 4.6.6 fix releases; 4.6.5 package bump for
   the first-boot timeout hardening; 4.6.4 used `7.8-1+eblocker3` for the
   fresh-install start guard, 4.6.1 `7.8-1+eblocker2`, the 4.6.0 verified
   build `7.8-1+eblocker1`).

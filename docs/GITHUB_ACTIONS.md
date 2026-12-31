@@ -1,19 +1,19 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-31 (updated: 4.6.13 preparation on `release/4.6.13` based on
-`origin/main` `c16376ee` = Merge PR #74 UI/table/a11y fixes; PRs
-#65/#67/#69/#70/#72/#74 merged, docs #71 and README rewrite #73 included;
-project version `4.6.13`; prep checks Maven 3247 icapserver tests (7
-skipped) + 86 certificate-validator + baseconfig 0, Vitest 760/760 in 60
-files, Go license-server 129 PASS lines, CoreDNS Go tests 6 packages, CI
-release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
-CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; no new
-4.6.13/4.6.12/4.6.11 images; published snapshot remains final 4.6.12
-release `v4.6.12`, tag object `5f4749ae…` → merge `e475fbdb`, Release ID
-`505019748`, 42 assets, 249,346,108 B, notes 28,731 B, `Release packages`
-run `52918479932` success Attempt 1, APT sync `v4.6.12` with 505 checks OK,
-VM106 live 63/63 PASS, historical; 4.6.11, 4.6.10, 4.6.9, 4.6.8, 4.6.7,
-4.6.6, 4.6.5, 4.6.4 historical).
+Date: 2026-12-31 (updated: 4.6.14 hotfix preparation on `release/4.6.14` based
+on `origin/main` `3da3eaf6` = Merge PR #78 device export fix, commit
+`0878e9ee`; project version `4.6.14`; prep checks Maven 3251 icapserver
+tests (0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig
+0, Vitest 760/760 in 60 files, Go license-server 129 PASS lines, CoreDNS Go
+tests 6 packages, CI release-assets 7/7, developer-scripts 35/35,
+security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers
+8/8 + 8/8; no new 4.6.14/4.6.13/4.6.12 images; published snapshot is final
+4.6.13 release `v4.6.13`, tag object `d7849c74…` → merge `1b4644b5`, Release
+ID `505189937`, 42 assets, 249,468,388 B, SHA256SUMS `52c01c57…5678`,
+`Release packages` run `52942846949` success Attempt 1, 12m15s, APT sync
+`v4.6.13` with 505 checks OK, VM106 live 61/65 PASS with DEFECT-1 device
+export fixed in 4.6.14; 4.6.13 prep/history and 4.6.12, 4.6.11, 4.6.10,
+4.6.9, 4.6.8, 4.6.7, 4.6.6, 4.6.5, 4.6.4 historical).
 The eBlocker monorepo
 is hosted as a public GitHub repository:
 
@@ -37,7 +37,7 @@ are built from source first:
 | `org.eblocker:netty-icap:2.1.5` | `subprojects/netty-icap` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-crypto:2.9.8` | `subprojects/eblocker-crypto` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
-| App packages (`4.6.13.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
+| App packages (`4.6.14.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
 | `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` (CI: native `amd64` on `ubuntu-latest`, native `arm64` on `ubuntu-24.04-arm`) |
 | `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` (local QEMU fallback; CI no longer uses it) |
@@ -47,14 +47,14 @@ Notes:
 * The old `.mvn/maven.config` files that pointed to excluded `settings.xml`
   files were removed from the subprojects. Maven settings are optional
   (`EBLOCKER_MAVEN_SETTINGS`, gitignored local `settings.xml`, or none).
-* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.13`
+* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.14`
   (built from this repository) instead of the historical `3.1.0` artifact.
   The lists sources were adapted for the current dependencies (JAXB
   dependencies, SLF4J 2 / Log4j 2.26.1, `commons-lang3`, public
   `HostnameFilter`/`HashingFilter` constructors) and write atomic temp files
   next to their target to avoid cross-device rename failures.
 * `workflows/eblocker/build-eblocker-packages.sh` runs the root `install`
-  phase, so `eblocker-icapserver:4.6.13` is available to the lists builder.
+  phase, so `eblocker-icapserver:4.6.14` is available to the lists builder.
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
@@ -70,7 +70,7 @@ Notes:
   `workflows/eblocker/build-external-arm64.sh` remains available for local
   QEMU-based arm64 builds on hosts without an arm64 machine.
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
-  manual/local list builds but requires the current `eblocker-icapserver:4.6.13`
+  manual/local list builds but requires the current `eblocker-icapserver:4.6.14`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
   `mvn -DskipTests -pl eblocker-icapserver -am install` first).
 
@@ -108,13 +108,16 @@ programmatic API).
 
 `release.yml` publishes 41 packages together with `SHA256SUMS`: the 12
 eBlocker packages and 29 Debian Bookworm security backport packages. The
-final 4.6.12 release uses the 41-package layout with CoreDNS `0.9-12`,
+4.6.13 release uses the 41-package layout with CoreDNS `0.9-13`,
 OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, app packages
-`4.6.12.20261231064930` and lists `3.1.0~daily+20261231065039`; the
-published release set remains `v4.6.12`, 42 assets = 41 `.deb` + `SHA256SUMS`
-(249,346,108 B, `SHA256SUMS` `6a646b54…835c`, 41/41 OK); the 4.6.13
-preparation performs no package/image build and no release workflow, so
-there is no 4.6.13 release set yet; the historical
+`4.6.13.20261231095159` and lists `3.1.0~daily+20261231095310`; the
+published release set is `v4.6.13` (Release ID `505189937`, tag `v4.6.13`
+object `d7849c74…` → merge `1b4644b5`, workflow `52942846949` success
+12m15s, 42 assets = 41 `.deb` + `SHA256SUMS`, 249,468,388 B, `SHA256SUMS`
+`52c01c57…5678`, 41/41 OK, APT sync 505 checks OK, VM106 live 61/65 PASS
+with DEFECT-1 device export fixed in 4.6.14); the 4.6.14 preparation
+performs no package/image build and no release workflow, so there is no
+4.6.14 release set yet; the historical
 4.6.11 release set is `v4.6.11` (app packages `4.6.11.20261231043649`,
 249,332,422 B, `SHA256SUMS` `a51e27d3…6113`, 41/41 OK); the historical
 4.6.10 release set is `v4.6.10` (app packages `4.6.10.20261230164612`,
@@ -262,7 +265,40 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### 4.6.13 preparation (current; unreleased)
+#### 4.6.14 preparation (current; unreleased)
+
+The `release/4.6.14` preparation is based on `origin/main` `3da3eaf6`
+(Merge PR #78 `fix/device-export`, feature commit `0878e9ee`) and bumps the
+project version to **`4.6.14`** (POMs root/parent/baseconfig/
+certificate-validator/icapserver/ui, UI `package.json`/`package-lock.json`,
+`eblocker-lists` dependency on `eblocker-icapserver:4.6.14`). It is a hotfix
+for the 4.6.13 device-export regression (DEFECT-1): the export route is
+registered with `.noSerialization()` (raw CSV/TSV/XLSX response) and reads
+the non-conflicting `type` query parameter (`?type=csv|tsv|xlsx`, default
+CSV, unknown -> HTTP 400; the HTTP server reserves `format` for media-type
+negotiation), with strict `Format.fromString`, UI buttons using `?type=`,
+updated docs and real HTTP `DeviceExportHttpIntegrationTest`. All 4.6.13
+contents targeted by the 4.6.13 release remain included (CalimerO76 backlog
+PRs #65/#67/#69/#70/#72/#74, README #73, 4.6.12 docs finalization #71,
+CoreDNS `0.9-13` with `cachestats`; released as `v4.6.13`, Release ID
+`505189937`, tag object `d7849c74…` → merge `1b4644b5`, workflow
+`52942846949` success 12m15s, 42 assets, SHA256SUMS `52c01c57…5678`, APT
+sync 505 checks OK, VM106 live 61/65 PASS with DEFECT-1 fixed here). DE/EN
+release notes/splash/message center target `4.6.14` (`v4.6.14`) with 3
+highlights and 4.6.13/.../4.6.1 history. Prep checks: Maven 3251 icapserver
+tests (0 failures/errors, 7 skipped) + 86 certificate-validator tests +
+baseconfig 0, Vitest 760/760 in 60 files, typecheck/five SPAs, Go
+license-server 129 PASS lines/`go vet`, CoreDNS Go tests 6 packages, CI
+release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8,
+shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing.
+**No new 4.6.14 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi
+off/not on site); no package/image build, release workflow, tag, GitHub
+release or APT sync in this prep; published snapshot remains `v4.6.13`
+(final 4.6.13/4.6.14 facts finalized by docs-final). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+
+#### 4.6.13 preparation (historical; released as v4.6.13; superseded for 4.6.14 preparation)
 
 The `release/4.6.13` preparation is based on `origin/main` `c16376ee`
 (Merge PR #74 `fix/calimer-3-ui-bugs`; includes PR #65/merge `68139679`,
@@ -1472,12 +1508,12 @@ ARCH=arm64 EBLOCKER_EXTERNAL_PACKAGES=coredns \
 ### Triggering a release manually
 
 ```bash
-# version tag -> builds everything and creates release v4.6.13
-git tag v4.6.13
-git push origin v4.6.13
+# version tag -> builds everything and creates release v4.6.14
+git tag v4.6.14
+git push origin v4.6.14
 
 # or from GitHub CLI: build all packages and publish under a chosen tag
-gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.13
+gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.14
 
 # dry run: build all packages, transfer them via Actions artifacts and verify
 # them, publish no release and create no tag
@@ -1493,7 +1529,7 @@ and creates no release and no tag (no staging draft/tag is involved anymore).
 It does not create or update a target release; the workflow artifacts expire
 after 7 days.
 
-Release packages use the Maven build timestamp (`4.6.13.<UTC timestamp>`) and
+Release packages use the Maven build timestamp (`4.6.14.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
 an existing release tag it deletes the old `*.deb`/`SHA256SUMS` assets from that
 release and uploads the complete new 41-package release set for both

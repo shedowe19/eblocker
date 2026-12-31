@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.13` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.14` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -305,7 +305,38 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   `750bec2c`, commit `3548c364`; now part of the 4.6.12 release below). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-#### 4.6.13 preparation: CalimerO76 backlog (PRs #65/#67/#69/#70/#72/#74)
+#### 4.6.14 preparation: device export hotfix (PR #78, merge `3da3eaf6`)
+
+* **Root cause (4.6.13 DEFECT-1):** `Request.parseQueryString()` copied every
+  query parameter into request headers, and `WebServer.negotiateResponseMediaType()`
+  reserves `format` and rejects non-`json` values with HTTP 400 before the
+  controller runs; the `/api/adminconsole/devices/export` route was also
+  registered without `.noSerialization()`, so the controller's Netty `ByteBuf`
+  was passed to Jackson and failed with HTTP 500 (document nesting depth).
+  PR #70 tests had mocked the request/fetch layer.
+* **Fix:** `EblockerHttpsServer` registers the export route with
+  `.noSerialization()` (raw CSV/TSV/XLSX bytes with existing `Content-Type`,
+  `Content-Disposition`, `Pragma`, `Expires` headers); `DeviceControllerImpl`
+  reads the non-conflicting `type` query parameter (`?type=csv|tsv|xlsx`,
+  absent/blank defaults to CSV, unknown -> `BadRequestException` 400);
+  `DeviceExportService.Format.fromString` is strict (`Locale.ROOT`, csv/tsv/xlsx
+  only); the Settings device list buttons call `?type=`;
+  `docs/DATA_FLOW.md`, `docs/RUNBOOK.md` and the 4.6.13 splash URL text were
+  updated. `DeviceExportHttpIntegrationTest` exercises the real
+  `EblockerHttpsServer`/Jetty `SecurityProcessor` (CSV/TSV 200 lossless rows
+  with multiple IPs/special characters, XLSX 200 valid OOXML verified with
+  openpyxl, default CSV 200, `format=csv`/`type=pdf` 400, no auth 401, wrong
+  context 401, POST 405, independent of search/columns/page).
+* **Verification:** PR #78 commit `0878e9ee`/merge `3da3eaf6`, PR Verify
+  `52948492753` success, main Verify `52949209945` success; VM106 live
+  verification of 4.6.13 passed 61/65 with DEFECT-1 fixed in 4.6.14; prep
+  Maven 3251 icapserver tests (0 failures/errors, 7 skipped) + 86
+  certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, typecheck
+  and five SPAs PASS; no new 4.6.14 VM/RPi images. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/device-export-fix/REPORT.md` and
+  `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+
+#### 4.6.13 preparation: CalimerO76 backlog (PRs #65/#67/#69/#70/#72/#74; released as v4.6.13; historical for 4.6.14)
 
 * **Firewall, DNS cache and device switch (PR #65, merge `68139679`):** device
   firewall responses are scoped to the current device/request and stale
@@ -1376,7 +1407,7 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.13 preparation, based on `c16376ee`): backend **3247
+* Local runs (4.6.13 preparation, historical; based on `c16376ee`; released as v4.6.13): backend **3247
   icapserver tests** (0 failures/errors, 7 skipped) + 86
   certificate-validator tests + baseconfig 0 tests, UI **760 Vitest tests in
   60 files**, typecheck/five SPAs PASS, Go license-server `go test ./...`/`go
@@ -1389,6 +1420,22 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   GitHub release or APT sync; published snapshot remains `v4.6.12`; no
   VM106 live/dev-build verification of 4.6.13 in prep. Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+* Local runs (4.6.14 preparation, based on `3da3eaf6` = PR #78 device export fix; published snapshot `v4.6.13`): backend **3251
+  icapserver tests** (0 failures/errors, 7 skipped; +4 from
+  `DeviceExportHttpIntegrationTest`, including CSV/TSV/XLSX over the real
+  HTTP server), 86 certificate-validator tests, baseconfig 0 tests, UI **760
+  Vitest tests in 60 files**, typecheck/five SPAs PASS, Go license-server 129
+  PASS lines/`go vet`, CoreDNS Go tests 6 packages, CI release-assets 7/7,
+  developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
+  boot-race 8/8, QUIC unit 6/6, helper tests 8/8 + 8/8, shellcheck 0,
+  config-reference 426 keys, markdown links 0 missing; 4.6.13 released as
+  `v4.6.13` (Release ID `505189937`, tag object `d7849c74…` → merge
+  `1b4644b5`, workflow `52942846949` success 12m15s, 42 assets, SHA256SUMS
+  `52c01c57…5678`, APT 505 checks OK, VM106 live 61/65 PASS with DEFECT-1
+  device export fixed by this hotfix); no new 4.6.14 VM/RPi images (latest VM
+  4.6.4, latest RPi 4.6.8; Pi off); no package/image build, release workflow,
+  tag, GitHub release or APT sync in prep. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
 * Local runs (4.6.12 final release, historical; published snapshot; superseded by 4.6.13 preparation): backend **3176 icapserver tests** (0
   failures/errors, 7 skipped; incl. `DeveloperBootGuardPackagingTest` 4
   tests), 86 certificate-validator tests, baseconfig 0 tests, UI **695

@@ -126,8 +126,21 @@ key must never be placed in the repository, documentation, logs, or chat output.
 
 ### Package set and APT version metadata
 
-The current published snapshot is release **`v4.6.12`** (state
-`tag=v4.6.12`, `requested_release=v4.6.12`, 42 assets, 41 packages) with
+**4.6.14 preparation note:** the current published snapshot is release
+**`v4.6.13`** (state `tag=v4.6.13`, `requested_release=v4.6.13`, 42 assets,
+41 packages: app/UI/baseconfig/certificate-validator
+`4.6.13.20261231095159`, lists `3.1.0~daily+20261231095310`, CoreDNS
+`0.9-13` with `cachestats`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14
+packages), Squid/-common `7.8-1+eblocker4`, network-tools `2.4.5`, 29
+backports; Release ID `505189937`, tag object `d7849c74…` → merge
+`1b4644b5`, workflow `52942846949` success 12m15s, 42 assets, 249,468,388 B,
+`SHA256SUMS` SHA-256 `52c01c57aa3313967bfe80699a290d0879e580deb55d9415a6915578727e5678`,
+APT sync 505 checks OK, VM106 live 61/65 PASS with DEFECT-1 device export
+fixed in 4.6.14). **The detailed tables below still document the historical
+4.6.12 snapshot** and will be finalized for 4.6.13/4.6.14 by docs-final.**
+
+The historical published snapshot described in the table below is release
+**`v4.6.12`** (state `tag=v4.6.12`, `requested_release=v4.6.12`, 42 assets, 41 packages) with
 **41 packages**: 12 eBlocker packages (app/UI/baseconfig/certificate-validator
 `4.6.12.20261231064930`, lists `3.1.0~daily+20261231065039`, CoreDNS
 `0.9-12` amd64/arm64, network-tools `2.4.5` amd64/arm64, Squid/-common
@@ -171,7 +184,26 @@ to 4.6.11. Previous snapshots (`v4.6.11`, `v4.6.10`, `v4.6.9`, `v4.6.8`,
 `v4.6.0`, `v4.5.2`) are superseded and documented in the historical
 release-sync sections below.
 
-**4.6.13 preparation (unreleased; no APT sync):** project version `4.6.13` on
+**4.6.14 preparation (unreleased; no APT sync; published snapshot remains v4.6.13):**
+project version `4.6.14` on `release/4.6.14` based on `origin/main` `3da3eaf6`
+(PR #78 device export hotfix, commit `0878e9ee`, merge `3da3eaf6`; 4.6.13
+released as `v4.6.13` — Release ID `505189937`, tag object `d7849c74…` →
+merge `1b4644b5`, workflow `52942846949` success 12m15s, 42 assets,
+SHA256SUMS `52c01c57…5678`, APT sync 505 checks OK, VM106 live 61/65 PASS
+with DEFECT-1 device export fixed in 4.6.14; all 4.6.13 contents retained
+incl. CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74, README PR #73, CoreDNS
+`0.9-13` with `cachestats`). **No package build and no APT sync were
+performed**; published snapshot remains `v4.6.13` (final 4.6.13/4.6.14 facts
+finalized by docs-final). Prep checks: Maven 3251 icapserver tests (0
+failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0;
+Vitest 760/760 in 60 files; Go license-server 129 PASS lines/`go vet`;
+CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts 35/35,
+security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers
+8/8 + 8/8; shellcheck 0, config-reference 426 keys, markdown links 0
+missing; no new 4.6.14 VM/RPi images. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+
+**4.6.13 preparation (historical; released as v4.6.13; no APT sync in prep):** project version `4.6.13` on
 `release/4.6.13` based on `origin/main` `c16376ee` (CalimerO76 backlog
 PRs #65/merge `68139679`, #67/merge `5b619518`, #69/merge `c425cc9c`,
 #70/merge `d0fa43ab`, #72/merge `4bd0e0ca`, #74/merge `c16376ee`; docs
@@ -562,7 +594,34 @@ section below). Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
 and `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
-For the 4.6.13 preparation (`release/4.6.13`, based on `origin/main`
+For the 4.6.14 preparation (`release/4.6.14`, based on `origin/main`
+`3da3eaf6` = Merge PR #78 device export fix; commit `0878e9ee`) the project
+version is bumped to **`4.6.14`** (POMs root/parent/baseconfig/
+certificate-validator/icapserver/ui, `eblocker-ui/package.json`/
+`package-lock.json`, `eblocker-lists` dependency on
+`eblocker-icapserver:4.6.14`) and prepares the hotfix for the 4.6.13 device
+export regression (DEFECT-1): raw export response (`.noSerialization()`),
+non-conflicting `type` query parameter (`?type=csv|tsv|xlsx`, default CSV,
+unknown 400), strict `Format.fromString`, UI `?type=`, docs and 4.6.13
+splash URL text, real HTTP `DeviceExportHttpIntegrationTest`; all 4.6.13
+contents remain retained (CalimerO76 backlog, README, CoreDNS `0.9-13` with
+`cachestats`). Package baselines unchanged: CoreDNS `0.9-13`, OpenSSH
+`1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid/-common
+`7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports. DE/EN release notes
+(3 highlights) link `v4.6.14` (`v4.6.13...v4.6.14`) and retain
+4.6.13/.../4.6.1 contents. No new 4.6.14 images, no package build and no
+APT sync in this preparation; the published snapshot remains `v4.6.13`
+(Release ID `505189937`, tag `d7849c74…` → merge `1b4644b5`, workflow
+`52942846949` success 12m15s, APT 505 checks OK, VM106 61/65 PASS with
+DEFECT-1 fixed in 4.6.14). Prep checks: Maven 3251 icapserver tests (0
+failures/errors, 7 skipped) + 86 certificate-validator tests + baseconfig 0;
+Vitest 760/760 in 60 files; Go license-server 129 PASS lines/`go vet`;
+CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts 35/35,
+security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6,
+helpers 8/8 + 8/8; shellcheck 0, config-reference 426 keys, markdown links 0
+missing. Evidence: `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+
+For the 4.6.13 preparation (historical; released as v4.6.13; `release/4.6.13`, based on `origin/main`
 `c16376ee` = Merge PR #74; CalimerO76 backlog PRs #65/merge `68139679`,
 #67/merge `5b619518`, #69/merge `c425cc9c`, #70/merge `d0fa43ab`, #72/merge
 `4bd0e0ca`, #74/merge `c16376ee`; docs #71, README #73) the project version

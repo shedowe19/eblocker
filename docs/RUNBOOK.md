@@ -896,7 +896,39 @@ inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
    `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
    and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
-### 4.6.13 preparation diagnostics (unreleased; published snapshot remains 4.6.12)
+### 4.6.14 preparation diagnostics (unreleased; published snapshot remains 4.6.13)
+
+The 4.6.14 hotfix (PR #78, commit `0878e9ee`, merge `3da3eaf6`) fixes the
+4.6.13 device-export regression (DEFECT-1) and retains all 4.6.13 contents
+(CalimerO76 backlog, README, CoreDNS `0.9-13` with `cachestats`, all 4.6.12
+and older contents).
+
+* **Device list export:** `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx`
+  (no `type` / blank defaults to CSV; unknown values return HTTP 400) returns
+  the raw file with `Content-Type`, `Content-Disposition`,
+  `Pragma`/`Expires` over the real HTTP server (`.noSerialization()`). Do not
+  use `format=` — the HTTP server reserves the `format` parameter/header for
+  media-type negotiation and rejects non-`json` values with HTTP 400.
+  Authentication is the admin console session (401 without token/wrong
+  context; POST 405). CSV 200 `text/csv; charset=UTF-8` (873 B in the
+  integration fixture), TSV 200, XLSX 200 valid OOXML; the Settings device list
+  buttons call `?type=`; real HTTP coverage is
+  `DeviceExportHttpIntegrationTest`.
+* **4.6.13 context:** released as `v4.6.13` (Release ID `505189937`, tag
+  `v4.6.13` object `d7849c74…` → merge `1b4644b5`, workflow `52942846949`
+  success 12m15s, 42 assets, SHA256SUMS `52c01c57…5678`, APT sync 505 checks
+  OK); VM106 live verification of 4.6.13 passed **61/65 PASS** with this
+  DEFECT-1 (device export HTTP 400/500), fixed in 4.6.14. No new 4.6.14
+  VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Prep checks:
+  Maven 3251 icapserver tests (0 failures/errors, 7 skipped) + 86
+  certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; Go
+  license-server 129 PASS lines; CoreDNS Go tests 6 packages; CI
+  release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+  CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck
+  0, config-reference 426 keys, markdown links 0 missing. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+
+### 4.6.13 preparation diagnostics (released as v4.6.13; historical for 4.6.14)
 
 The 4.6.13 preparation bundles the CalimerO76 backlog (PR #65 firewall/DNS/
 device switch, PR #67 backend data quality, PR #69 backup/restore/reset
