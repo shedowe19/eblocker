@@ -47,6 +47,15 @@ XFORWARDDOMAINS_DST=/etc/$SQUID/xforward.domains
 XFORWARDIPS_SRC=$CONFDIR/xforward.ips
 XFORWARDIPS_DST=/etc/$SQUID/xforward.ips
 
+# Copy VPN Connect ACLs (vpn-<id>.acl) and WireGuard provider ACLs
+# (wireguard-provider-<id>.acl) into Squid's /etc/squid directory. The
+# generated squid.conf references them as /etc/squid/<name>.acl.
+copy_vpn_acls() {
+    find "$VPN_ACL_SRC" -maxdepth 1 \
+        \( -name 'vpn*.acl' -o -name 'wireguard-provider-*.acl' \) \
+        -exec cp {} "$VPN_ACL_DST" \;
+}
+
 #make sure the config file is ready (exists)
 if test ! -f $CONF_SRC
 then
@@ -134,7 +143,7 @@ cp $MOBILECLIENTS_SRC $MOBILECLIENTS_DST
 cp $MOBILECLIENTSPRIVATENETWORKACCESS_SRC $MOBILECLIENTSPRIVATENETWORKACCESS_DST
 cp $TORCLIENTS_SRC $TORCLIENTS_DST
 cp $SSLCLIENTS_SRC $SSLCLIENTS_DST
-find $VPN_ACL_SRC -maxdepth 1 -name vpn\*.acl -exec cp {} $VPN_ACL_DST \;
+copy_vpn_acls
 cp $SSLDOMAINWHITELIST_SRC $SSLDOMAINWHITELIST_DST
 cp $IPWHITELIST_SRC $IPWHITELIST_DST
 cp $PARENTALCONTROLFILTER_SRC $PARENTALCONTROLFILTER_DST

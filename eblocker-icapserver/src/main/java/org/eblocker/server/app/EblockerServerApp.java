@@ -97,6 +97,7 @@ import org.eblocker.server.http.controller.TransactionRecorderController;
 import org.eblocker.server.http.controller.UpdateController;
 import org.eblocker.server.http.controller.UserAgentController;
 import org.eblocker.server.http.controller.UserController;
+import org.eblocker.server.http.controller.WireGuardProviderController;
 import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.controller.impl.AnonymousControllerImpl;
 import org.eblocker.server.http.controller.impl.AppWhitelistModuleControllerImpl;
@@ -150,6 +151,7 @@ import org.eblocker.server.http.controller.impl.TransactionRecorderControllerImp
 import org.eblocker.server.http.controller.impl.UpdateControllerImpl;
 import org.eblocker.server.http.controller.impl.UserAgentControllerImpl;
 import org.eblocker.server.http.controller.impl.UserControllerImpl;
+import org.eblocker.server.http.controller.impl.WireGuardProviderControllerImpl;
 import org.eblocker.server.http.controller.impl.WireGuardServerControllerImpl;
 import org.eblocker.server.http.controller.wrapper.ControllerWrapper;
 import org.eblocker.server.http.security.DashboardAuthorizationProcessor;
@@ -551,6 +553,7 @@ public class EblockerServerApp {
         injectController(DeviceRegistrationController.class, DeviceRegistrationControllerImpl.class);
         injectController(DeveloperController.class, DeveloperControllerImpl.class);
         injectController(WireGuardServerController.class, WireGuardServerControllerImpl.class);
+        injectController(WireGuardProviderController.class, WireGuardProviderControllerImpl.class);
         injectController(DiagnosticToolsController.class, DiagnosticToolsControllerImpl.class);
         injectController(DeveloperConsoleController.class, DeveloperConsoleControllerImpl.class);
         injectController(DnsController.class, DnsControllerImpl.class);

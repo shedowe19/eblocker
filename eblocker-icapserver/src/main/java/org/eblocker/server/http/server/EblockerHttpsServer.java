@@ -82,6 +82,7 @@ import org.eblocker.server.http.controller.TosController;
 import org.eblocker.server.http.controller.TransactionRecorderController;
 import org.eblocker.server.http.controller.UpdateController;
 import org.eblocker.server.http.controller.UserAgentController;
+import org.eblocker.server.http.controller.WireGuardProviderController;
 import org.eblocker.server.http.controller.WireGuardServerController;
 import org.eblocker.server.http.controller.UserController;
 import org.eblocker.server.http.controller.boot.DiagnosticsReportController;
@@ -201,6 +202,7 @@ public class EblockerHttpsServer implements Preprocessor {
     private final DoctorController doctorController;
     private final DiagnosticToolsController diagnosticToolsController;
     private final WireGuardServerController wireGuardServerController;
+    private WireGuardProviderController wireGuardProviderController;
     private final FatalErrorHandler fatalErrorHandler;
 
     public static final String WIREGUARD_STATUS_ROUTE = "adminconsole.developer.wireguard.status";
@@ -216,6 +218,22 @@ public class EblockerHttpsServer implements Preprocessor {
     public static final String WIREGUARD_PEER_CLIENT_CONFIG_ROUTE = "adminconsole.developer.wireguard.peer.clientConfig.get";
     public static final String WIREGUARD_PEER_QRCODE_ROUTE = "adminconsole.developer.wireguard.peer.qrcode.get";
     public static final String WIREGUARD_RESET_ROUTE = "adminconsole.developer.wireguard.reset";
+    public static final String WIREGUARD_PROVIDER_STATUS_ROUTE = "adminconsole.developer.wireguard.provider.status";
+    public static final String WIREGUARD_PROVIDER_PROFILES_GET_ROUTE = "adminconsole.developer.wireguard.provider.profiles.get";
+    public static final String WIREGUARD_PROVIDER_PROFILES_CREATE_ROUTE = "adminconsole.developer.wireguard.provider.profiles.create";
+    public static final String WIREGUARD_PROVIDER_PROFILES_IMPORT_ROUTE = "adminconsole.developer.wireguard.provider.profiles.import";
+    public static final String WIREGUARD_PROVIDER_PROFILE_GET_ROUTE = "adminconsole.developer.wireguard.provider.profile.get";
+    public static final String WIREGUARD_PROVIDER_PROFILE_UPDATE_ROUTE = "adminconsole.developer.wireguard.provider.profile.update";
+    public static final String WIREGUARD_PROVIDER_PROFILE_DELETE_ROUTE = "adminconsole.developer.wireguard.provider.profile.delete";
+    public static final String WIREGUARD_PROVIDER_PROFILE_KEYPAIR_ROUTE = "adminconsole.developer.wireguard.provider.profile.keypair";
+    public static final String WIREGUARD_PROVIDER_PROFILE_ROUTING_GET_ROUTE = "adminconsole.developer.wireguard.provider.profile.routing.get";
+    public static final String WIREGUARD_PROVIDER_PROFILE_ROUTING_PUT_ROUTE = "adminconsole.developer.wireguard.provider.profile.routing.put";
+    public static final String WIREGUARD_PROVIDER_PROFILE_DEVICES_PUT_ROUTE = "adminconsole.developer.wireguard.provider.profile.devices.put";
+    public static final String WIREGUARD_PROVIDER_PROFILE_ENABLED_PUT_ROUTE = "adminconsole.developer.wireguard.provider.profile.enabled.put";
+    public static final String WIREGUARD_PROVIDER_PROFILE_CLIENT_CONFIG_ROUTE = "adminconsole.developer.wireguard.provider.profile.clientConfig.get";
+    public static final String WIREGUARD_PROVIDER_PROFILE_QRCODE_ROUTE = "adminconsole.developer.wireguard.provider.profile.qrcode.get";
+    public static final String WIREGUARD_PROVIDER_PREFLIGHT_ROUTE = "adminconsole.developer.wireguard.provider.preflight";
+    public static final String WIREGUARD_PROVIDER_RESET_ROUTE = "adminconsole.developer.wireguard.provider.reset";
     private final Set<LifeCycle> watchedLifeCycles = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /*
@@ -377,7 +395,174 @@ public class EblockerHttpsServer implements Preprocessor {
                 FatalErrorHandler.noOp());
     }
 
+    private void registerWireGuardProviderRoutes(WireGuardProviderController providerController) {
+        if (providerController == null) {
+            return;
+        }
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/status", providerController)
+                .action("getStatus", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_STATUS_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles", providerController)
+                .action("getProfiles", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILES_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles", providerController)
+                .action("createProfile", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_PROFILES_CREATE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/import", providerController)
+                .action("importProfile", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_PROFILES_IMPORT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}", providerController)
+                .action("getProfile", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}", providerController)
+                .action("updateProfile", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_UPDATE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}", providerController)
+                .action("deleteProfile", HttpMethod.DELETE)
+                .name(WIREGUARD_PROVIDER_PROFILE_DELETE_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/keypair", providerController)
+                .action("generateKeypair", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_PROFILE_KEYPAIR_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/routing", providerController)
+                .action("getRouting", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_ROUTING_GET_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/routing", providerController)
+                .action("updateRouting", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_ROUTING_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/devices", providerController)
+                .action("setDevices", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_DEVICES_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/enabled", providerController)
+                .action("setEnabled", HttpMethod.PUT)
+                .name(WIREGUARD_PROVIDER_PROFILE_ENABLED_PUT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/client-config", providerController)
+                .action("getClientConfig", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_CLIENT_CONFIG_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/profiles/{id}/qrcode", providerController)
+                .action("getQrCode", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PROFILE_QRCODE_ROUTE)
+                .noSerialization();
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/preflight", providerController)
+                .action("getPreflight", HttpMethod.GET)
+                .name(WIREGUARD_PROVIDER_PREFLIGHT_ROUTE);
+        server
+                .uri("/api/adminconsole/developer/wireguard/provider/reset", providerController)
+                .action("reset", HttpMethod.POST)
+                .name(WIREGUARD_PROVIDER_RESET_ROUTE);
+    }
+
     @Inject
+    public EblockerHttpsServer(@Named("httpPort") int httpPort,
+                               @Named("httpsPort") int httpsPort,
+                               @Named("http.server.useSystemOut") boolean useSystemOut,
+                               @Named("http.server.maxContentSize") int maxContentSize,
+
+                               SecurityProcessor securityProcessor,
+                               DashboardAuthorizationProcessor dashboardAuthorizationProcessor,
+                               StartupStatusReporter startupStatusReporter,
+                               BaseURLs baseUrls,
+
+                               // Controllers that are available during boot phase
+                               StaticFileController staticFileController,
+                               DiagnosticsReportController diagnosticsReportController,
+                               SystemStatusController systemStatusController,
+                               SSLContextHandler sslContextHandler,
+
+                               // Controllers that are NOT available during boot phase
+                               AnonymousController anonymousController,
+                               AppWhitelistModuleController appModulesController,
+                               AuthenticationController authenticationController,
+                               ControlBarController controlBarController,
+                               SplashController splashController,
+                               DeviceController deviceController,
+                               DeviceRegistrationController deviceRegistrationController,
+                               DeveloperController developerController,
+                               DeveloperConsoleController developerConsoleController,
+                               DeveloperConsoleService developerConsoleService,
+                               DnsController dnsController,
+                               DomainWhiteListController domainWhiteListController,
+                               EventController eventController,
+                               FactoryResetController factoryResetController,
+                               FeatureToggleController featureToggleController,
+                               FilterController filterController,
+                               MessageCenterController messageCenterController,
+                               NetworkController networkController,
+                               OpenVpnController openVpnController,
+                               OpenVpnServerController openVpnServerController,
+                               PageContextController pageContextController,
+                               ParentalControlController parentalControlController,
+                               ParentalControlFilterListsController filterListsController,
+                               RecordingController recordingController,
+                               RedirectController redirectController,
+                               ReminderController reminderController,
+                               RestoreFromBackupController restoreFromBackupController,
+                               SSLController sslController,
+                               SettingsController settingsController,
+                               SetupWizardController setupWizardController,
+                               TimestampController timestampController,
+                               TimezoneController timezoneController,
+                               TransactionRecorderController transactionRecorderController,
+                               UpdateController updateController,
+                               UserAgentController userAgentController,
+                               UserController userController,
+                               ProductMigrationController productMigrationController,
+                               DashboardCardController dashboardCardController,
+                               CustomerInfoController customerInfoController,
+                               FeatureController featureController,
+                               MobileConnectionCheckController mobileConnectionCheckController,
+                               MobileDnsCheckController mobileDnsCheckController,
+                               TosController tosController,
+                               FilterStatisticsController filterStatisticsController,
+                               ConfigurationBackupController configBackupController,
+                               CustomDomainFilterConfigController customDomainFilterConfigController,
+                               CentralDomainRuleController centralDomainRuleController,
+                               TasksController tasksController,
+                               ConnectionCheckController connectionCheckController,
+                               BlockerController blockerController,
+                               DomainRecorderController domainRecorderController,
+                               DoctorController doctorController,
+                               DiagnosticToolsController diagnosticToolsController,
+                               WireGuardServerController wireGuardServerController,
+                               WireGuardProviderController wireGuardProviderController,
+                               FatalErrorHandler fatalErrorHandler
+    ) {
+        this(httpPort, httpsPort, useSystemOut, maxContentSize, securityProcessor,
+                dashboardAuthorizationProcessor, startupStatusReporter, baseUrls,
+                staticFileController, diagnosticsReportController, systemStatusController,
+                sslContextHandler, anonymousController, appModulesController, authenticationController,
+                controlBarController, splashController, deviceController, deviceRegistrationController,
+                developerController, developerConsoleController, developerConsoleService, dnsController,
+                domainWhiteListController, eventController, factoryResetController, featureToggleController,
+                filterController, messageCenterController, networkController, openVpnController,
+                openVpnServerController, pageContextController, parentalControlController,
+                filterListsController, recordingController, redirectController, reminderController,
+                restoreFromBackupController, sslController, settingsController, setupWizardController,
+                timestampController, timezoneController, transactionRecorderController, updateController,
+                userAgentController, userController, productMigrationController, dashboardCardController,
+                customerInfoController, featureController, mobileConnectionCheckController,
+                mobileDnsCheckController, tosController, filterStatisticsController, configBackupController,
+                customDomainFilterConfigController, centralDomainRuleController, tasksController,
+                connectionCheckController, blockerController, domainRecorderController, doctorController,
+                diagnosticToolsController, wireGuardServerController, fatalErrorHandler);
+        this.wireGuardProviderController = wireGuardProviderController;
+        registerWireGuardProviderRoutes(wireGuardProviderController);
+    }
+
     public EblockerHttpsServer(@Named("httpPort") int httpPort,
                                @Named("httpsPort") int httpsPort,
                                @Named("http.server.useSystemOut") boolean useSystemOut,
@@ -493,6 +678,7 @@ public class EblockerHttpsServer implements Preprocessor {
         this.developerController = developerController;
         this.developerConsoleController = developerConsoleController;
         this.wireGuardServerController = wireGuardServerController;
+        this.wireGuardProviderController = null;
         this.factoryResetController = factoryResetController;
         this.updateController = updateController;
         this.sslController = sslController;
@@ -1322,6 +1508,8 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/developer/wireguard/reset", wireGuardServerController)
                 .action("reset", HttpMethod.POST)
                 .name(WIREGUARD_RESET_ROUTE);
+
+        registerWireGuardProviderRoutes(wireGuardProviderController);
 
         // ** New Adminconsole: upsell info
         server

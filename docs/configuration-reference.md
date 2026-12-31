@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 433
+**Keys:** 436
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -381,6 +381,7 @@ generation time.
 | `vpn.iproute2.rttables.file.path` | `/etc/iproute2/rt_tables` |  |
 | `vpn.iproute2.rttables.temp.result.file.path` | `/opt/eblocker-icap/network/iproute2.rt_tables.result` |  |
 | `vpn.iproute2.rttables.name.prefix` | `openvpn` |  |
+| `vpn.iproute2.rttables.provider.prefix` | `wireguard` | Routing table name prefix for the outgoing WireGuard provider tables (wireguard<id>, sharing the fwmark/table id pool with VPN Connect). |
 | `vpn.iproute2.rttables.offset` | `100` |  |
 | `vpn.iproute2.rttables.route.min` | `1` |  |
 | `vpn.iproute2.rttables.route.max` | `254` |  |
@@ -397,6 +398,8 @@ generation time.
 | `openvpn.server.client.macos-template` | `/opt/eblocker-icap/conf/openvpn-server-client.macos-template.conf` |  |
 | `wireguard.command` | `/usr/bin/wg` |  |
 | `wireguard.server.command` | `wireguard-server-control` |  |
+| `wireguard.provider.command` | `wireguard-provider-control` | Root helper command for the developer outgoing WireGuard provider (wg1). |
+| `wireguard.provider.routes.command` | `wireguard_provider_routes` | Root helper command managing the wireguard<id> policy routing tables. |
 | `openvpn.server.port` | `1194` |  |
 | `openvpn.server.portforwarding.duration.connectiontest` | `60` |  |
 | `openvpn.server.portforwarding.duration.initial` | `60` |  |

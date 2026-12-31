@@ -11,6 +11,78 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3a provider round-2 review fixes (PR #138):** restores
+  race-safe server↔provider mutual exclusion without reintroducing the ABBA
+  deadlock: the server publishes a volatile transition reservation before
+  preflight and re-checks provider activity before `wg0` start; the provider
+  re-checks the server mode/reservation after preflight before persisting
+  `enabled=true`/starting `wg1`, so exactly one side wins (loser gets 409
+  `wireguard_provider_active`/`wireguard_server_active`); deadlock and
+  race tests are barrier/latch-based (no sleep reliance). Provider policy
+  rule/table cleanup now works on real iproute2: rules are deleted by
+  deterministic priority (`vpn_policy_reconfigure --delete-prefs offset id`)
+  and `wireguard_provider_routes` uses/flushes numeric table ids
+  (101–354 skipping rt_tables-mapped ids such as `openvpn<id>`) instead of
+  unreachable names. Imports reject any IPv6 `AllowedIPs` CIDR (including
+  dual-stack `LAN_ONLY`) when `Address` has no IPv6 address
+  (`ipv6_runtime_deferred`). ERROR-with-guard runtime now follows device
+  edits, provider→provider `force` reassignment, routing edits and renames
+  (guard inputs/CIDRs/ACL/name updated without tunnel restart); a failed
+  `syncConf` after rename reverts both DB and runtime name. Fake-`ip`
+  unknown-table-name tests and repeated win/lose concurrency tests added.
+  Still Phase 3a only; 3b/3c scope unchanged.
+
+- **WireGuard Phase 3a provider review fixes (PR #138):** fixes independent
+  review findings: `squid_reconfigure` now copies `wireguard-provider-*.acl`
+  alongside `vpn*.acl` into `/etc/squid` (and Java/factory reset clean the
+  installed copy on disable/reset/teardown) so the provider ACL and
+  `tcp_outgoing_mark` actually load; server mode is read as a volatile
+  snapshot (server→provider lock order only, server provider-active check
+  fails closed) removing the ABBA deadlock; disabling an inactive provider
+  profile no longer tears down the active tunnel/route/ACL; provider→provider
+  `force` device reassignment refreshes the source active profile's Squid
+  ACL; deleting the last provider route and boot restore clean stale
+  `wireguard<id>` policy rules/tables (cleanup sweeps the shared id pool);
+  a failed double restart keeps the previous profile's device ids/CIDRs in
+  `ERROR` so `guardActive=true` is truthful (documented: 3a guard covers only
+  IPv4 `FORWARD`, Squid HTTP(S) and eBlocker DNS still use WAN); masked
+  `presharedKey` without an existing PSK is rejected; importing `::/0`
+  without an IPv6 `Address` is rejected (`ipv6_runtime_deferred`); helper
+  validates args before installing its cleanup trap and transfer files are
+  created 0600 before writing secrets; active renames update status. Adds
+  regression tests and docs/RUNBOOK caveats; still Phase 3a scope only.
+
+- **WireGuard Phase 3a outgoing provider core (IPv4, backend):** adds
+  developer-gated provider profiles (`WireGuardProviderProfile`/`Peer`,
+  DataSource persistence with `@JsonEncrypt` keys, strict 64 KiB JSON model
+  validation/canonicalization and secret masking/`clearPresharedKey`), a
+  strict wg-quick `.conf` importer (rejects hooks/unknown keys/non-host
+  addresses/differing peer AllowedIPs, `ListenPort` warning, secret-free
+  preview + commit) and the root helper `wireguard-provider-control`
+  (`up/down/syncconf/status-json/delete/genkey`, owner-`icapd` transfer
+  files, `wg1.conf` 0600, direct `ip`/`wg` without wg-quick). Adds the
+  `WireGuardProviderService` IPv4 state machine (serialized enable,
+  preflight, first-handshake ≤15 s verification + rollback, disable as
+  intentional fail-open, delete/reset/teardown/boot cleanup), shared fwmark
+  allocation and `wireguard<id>` policy tables/rules (`RoutingController`,
+  `vpn_policy_reconfigure`, `wireguard_provider_routes`), `TableGeneratorIp4`
+  provider marks/OUTPUT mark/`MASQUERADE -o wg1`/`OUTPUT accept`/early
+  `provider-guard` chain, Squid provider ACL + `tcp_outgoing_mark`, device
+  assignment with Tor/VPN Connect conflict confirmation (`force`) and
+  bidirectional server/provider exclusion (`409 wireguard_server_active` /
+  `409 wireguard_provider_active`), and the developer API under
+  `/api/adminconsole/developer/wireguard/provider/*` (status, profiles,
+  import, keypair, routing, devices, enabled, preflight, reset,
+  client-config/qrcode with `Cache-Control: no-store`). Phase 3b/3c remain
+  deferred and are reported truthfully via status capabilities: IPv6
+  provider runtime and fail-closed IPv6 block, DNS resolver modes/leak
+  validation/`acceptDnsLeak`, `DEGRADED`/retry/kill-switch policy, profile
+  switching `SWITCHING` rollback, #94 backup contract, VM106 E2E and Vue UI.
+  Adds `wireguard.provider.command`,
+  `wireguard.provider.routes.command` and
+  `vpn.iproute2.rttables.provider.prefix` configuration keys, DE/EN locale
+  keys and docs. No live VM106 verification in this PR.
+
 - **Diagnostics P3 UI polish (issues #102/#103):** the diagnostics preview now
   localizes every P2 backend warning sentence in DE/EN — including the new
   SUPPORT token/curated-log and post-redaction verification-failed warnings —
