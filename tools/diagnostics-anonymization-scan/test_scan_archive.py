@@ -213,6 +213,15 @@ class ScanArchiveTest(unittest.TestCase):
             "Basic credentials required",
             "Basic authorization failed",
             "Bearer scheme supported",
+            "Basic misconfiguration.",
+            "Bearer misconfiguration.",
+            "Basic interoperability.",
+            "Bearer misinterpretation.",
+            "Basic configuration-file.",
+            "Basic configuration-based login.",
+            "Basic authentication-backend.",
+            "Bearer authorization-header.",
+            "Bearer tokens-are-required.",
         ]
         for prose in prose_cases:
             hits = [rule["id"] for rule in compiled if rule["pattern"].search(prose)]
@@ -226,7 +235,8 @@ class ScanArchiveTest(unittest.TestCase):
             "Authorization: Basic dXNlcjpwYXNzd29yZA==",
             "inline Bearer AbCdEf1234567890",
             "inline Basic dXNlcjpwYXNz",
-            "inline Bearer abcdefghijklmnop",
+            "inline Bearer abcdef1234567890",
+            "Authorization: Bearer abcdefghijklmnop",
             "Bearer auth-token-abcdef123456",
             "Bearer error-abc123456789",
             "Bearer required-xyz123456789",

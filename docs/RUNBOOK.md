@@ -621,11 +621,14 @@ withheld in `SUPPORT` (`withheld`).
   host identity with strict token boundaries so bare syslog/journal prefix
   occurrences are tokenized without rewriting unrelated names such as
   `eblocker-icap.service`. Dotted FQDN hostnames also register their validated
-  short label (syslog often prints the short hostname), generated tokens never
-  collide with raw hostname values (e.g. `host-1` receives the next free
-  token), and generic short hostnames may fail-safe over-redact standalone
-  identifiers (e.g. `/dev/sda` with hostname `dev`). Discovered names are
-  replaced even when followed by
+  short label (syslog often prints the short hostname; a dotted FQDN with an
+  unresolved 1-char/localhost-like short label adds an explicit SUPPORT
+  warning). The OS hostname is registered before other identities and token
+  allocation (including `net-N`/`net-N-host-M`) skips raw known values, so
+  token-shaped hostnames such as `host-1`/`device-1`/`client-1`/`gw-1`/`net-1`
+  do not merge pseudonyms or cause `verification_failed`. Generic short
+  hostnames may fail-safe over-redact standalone identifiers (e.g. `/dev/sda`
+  with hostname `dev`). Discovered names are replaced even when followed by
   `.`, `:`, `_` or `-` punctuation; FQDN detection covers `.localdomain`, real
   TLDs, numeric/digit last labels and hostnames after `/` while keeping known
   non-TLD file/systemd suffixes. Non-personal syslog service/process names

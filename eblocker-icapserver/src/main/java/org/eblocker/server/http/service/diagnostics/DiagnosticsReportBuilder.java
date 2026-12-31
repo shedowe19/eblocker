@@ -613,9 +613,16 @@ public final class DiagnosticsReportBuilder {
                                               List<SectionStatus> sections, int totalSecrets,
                                               String osHostname) {
         List<String> warnings = new ArrayList<>();
-        if (profile == DiagnosticsProfile.SUPPORT && SystemHostname.normalizeCandidate(osHostname) == null) {
-            warnings.add("SUPPORT could not determine the local OS hostname (/etc/hostname or "
-                    + "/proc/sys/kernel/hostname); bare hostname redaction may be incomplete.");
+        if (profile == DiagnosticsProfile.SUPPORT) {
+            String normalizedHostname = SystemHostname.normalizeCandidate(osHostname);
+            if (normalizedHostname == null) {
+                warnings.add("SUPPORT could not determine the local OS hostname (/etc/hostname or "
+                        + "/proc/sys/kernel/hostname); bare hostname redaction may be incomplete.");
+            } else if (normalizedHostname.indexOf('.') > 0
+                    && SystemHostname.shortName(normalizedHostname) == null) {
+                warnings.add("SUPPORT could not determine the short hostname label; "
+                        + "bare short-hostname redaction may be incomplete.");
+            }
         }
         if (profile == DiagnosticsProfile.DETAIL) {
             warnings.add("DETAIL profile contains raw local diagnostic data. Keep this archive local and "

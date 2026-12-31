@@ -35,6 +35,9 @@ final class RedactionDiscovery {
 
     static void discover(Map<String, byte[]> entries, String clientIp, String osHostname,
                          RedactionContext ctx) {
+        // Register OS hostname first so every subsequent token allocation avoids
+        // raw token-shaped hostnames (e.g. device-1/client-1/host-1/net-1).
+        discoverOsHostname(osHostname, ctx);
         if (clientIp != null && !clientIp.trim().isEmpty()) {
             ctx.registerAddressRole(clientIp.trim(), RedactionContext.Category.CLIENT);
         }
@@ -48,7 +51,6 @@ final class RedactionDiscovery {
         discoverDhcpLeases(text(entries.get("dhcpd.leases")), ctx);
         discoverCustomLists(text(entries.get("custom-list-diagnostics.tsv")), ctx);
         discoverLastLogins(text(entries.get("last.txt")), ctx);
-        discoverOsHostname(osHostname, ctx);
     }
 
     private static void discoverOsHostname(String osHostname, RedactionContext ctx) {

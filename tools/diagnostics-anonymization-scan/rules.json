@@ -105,9 +105,9 @@
     },
     {
       "id": "bearer_credential",
-      "description": "Inline Bearer/Basic credential (not [excluded-secret] or prose): requires credential-like length and case-sensitive entropy (digit/symbol, 2+ uppercase, or >=16-char opaque token), excludes sentence-ending periods and prose words only when not continued by credential characters.",
+      "description": "Inline Bearer/Basic credential (not [excluded-secret] or prose): requires a non-path token start, >=12 chars and genuine entropy (digit or symbol other than hyphen, or >=2 uppercase letters; no pure lowercase/hyphenated words), excludes sentence-ending periods and excludes prose words only when not continued by credential characters.",
       "ignoreCase": true,
-      "regex": "\\b(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])(?!(?i:authentication|authorization|credentials?|tokens?|scheme|headers?|handshake|challenge|negotiation|mechanisms?|required|supported|failed|failure|error|auth)(?![A-Za-z0-9_~+/=-]))(?=[A-Za-z0-9_~+-][A-Za-z0-9._~+/=-]{10,}[A-Za-z0-9_~+/=-](?![A-Za-z0-9_~+/=-]))(?=(?:[A-Za-z0-9._~+/=-]*[0-9_~+/=-]|(?-i:[^A-Z\\s]*[A-Z][^A-Z\\s]*[A-Z])|[A-Za-z0-9_~+/=-]{16,}))[A-Za-z0-9_~+-][A-Za-z0-9._~+/=-]*[A-Za-z0-9_~+/=-]"
+      "regex": "\\b(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])(?!(?i:authentication|authorization|credentials?|tokens?|scheme|headers?|handshake|challenge|negotiation|mechanisms?|required|supported|failed|failure|error|auth)(?![A-Za-z0-9_~+/=-]))(?=[A-Za-z0-9_~+-][A-Za-z0-9._~+/=-]{10,}[A-Za-z0-9_~+/=-](?![A-Za-z0-9_~+/=-]))(?=(?:[A-Za-z0-9._~+/=-]*[0-9_~+/=]|(?-i:[^A-Z\\s]*[A-Z][^A-Z\\s]*[A-Z])))[A-Za-z0-9_~+-][A-Za-z0-9._~+/=-]*[A-Za-z0-9_~+/=-]"
     },
     {
       "id": "credential_assignment_marker",

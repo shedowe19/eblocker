@@ -515,7 +515,8 @@ final class DiagnosticsAnonymizationFixture {
     private static String filterServiceWarnings() {
         return "Dec 31 12:00:00 warn " + DEVICE1 + " " + IP1 + " " + HOST_TARGET + "\n"
                 + "Dec 31 12:00:01 warn second line SSID='" + SSID + "'\n"
-                + "2026-12-31T12:00:02 warn Basic authentication. Bearer token.\n";
+                + "2026-12-31T12:00:02 warn Basic authentication. Bearer token.\n"
+                + "2026-12-31T12:00:03 warn Basic misconfiguration. Bearer authorization-header.\n";
     }
 
     private static String dnsServiceErrors() {

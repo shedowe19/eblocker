@@ -21,6 +21,7 @@ import java.util.zip.ZipFile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -309,6 +310,111 @@ class SystemHostnameRedactionTest {
             assertEquals(0, report.getManifest().getWithheld().stream()
                     .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count());
         }
+    }
+
+    @Test
+    void tokenShapedHostnameMatrixDoesNotCollideOrWithholdStructuredSections() throws IOException {
+        String[] hostnames = {"device-1", "client-1", "gw-1", "host-1", "dns-1", "file-1",
+                "net-1", "net-1-host-1"};
+        for (String host : hostnames) {
+            List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+            fixture.add(entry("devices.json", "[{\"id\":\"EBMARK-DEV-001\",\"name\":\"EBMARK-Device-1\","
+                    + "\"hardwareAddress\":\"02:1a:2b:3c:4d:5e\",\"ipAddresses\":[\"203.0.113.17\"],"
+                    + "\"assignedUser\":\"EBMARK-User-1\"}]"));
+            fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\n"
+                    + "Gateway: 10.77.88.1\nnameserver 10.77.88.53\nsearch lan.example\n"
+                    + "deviceName=EBMARK-Device-1\n"));
+            fixture.add(entry("dns-service-errors.log",
+                    "2026-12-31T12:00:00.123Z " + host + " eblocker-coredns[1]: [ERROR] cidr 203.0.113.0/24 "
+                            + "host 203.0.113.17\n"));
+            fixture.add(entry("openvpn.log",
+                    "Dec 31 12:00:00 host openvpn[1]: file /etc/openvpn/fixture.conf\n"));
+
+            DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, host);
+            Map<String, byte[]> entries = readZip(report.getZipBytes());
+            assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "devices.json"),
+                    host + ": devices.json must be included");
+            assertEquals(0, report.getManifest().getWithheld().stream()
+                    .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count(),
+                    host + ": unexpected verification_failed: " + report.getManifest().getWithheld());
+            SectionStatus devicesSection = report.getManifest().getSections().stream()
+                    .filter(s -> (DiagnosticsReportService.PREFIX + "devices.json").equals(s.getEntryPath()))
+                    .findFirst().orElseThrow();
+            assertEquals(SectionStatus.Status.REDACTED, devicesSection.getStatus(), host);
+
+            String dns = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
+            String status = text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
+            String devices = text(entries.get(DiagnosticsReportService.PREFIX + "devices.json"));
+            String openvpn = text(entries.get(DiagnosticsReportService.PREFIX + "openvpn.log"));
+            Pattern standalone = Pattern.compile("(?<![A-Za-z0-9_-])" + Pattern.quote(host) + "(?![A-Za-z0-9_-])");
+            for (String content : new String[]{dns, status, devices, openvpn}) {
+                assertFalse(standalone.matcher(content).find(), host + " leaked in " + content);
+            }
+            java.util.regex.Matcher hostMatcher = Pattern.compile("(host-\\d+) eblocker-coredns\\[1\\]")
+                    .matcher(dns);
+            assertTrue(hostMatcher.find(), host + " dns missing host token: " + dns);
+            String hostToken = hostMatcher.group(1);
+            assertFalse(hostToken.equalsIgnoreCase(host), host + " token equals raw hostname");
+            assertTrue(dns.matches("(?s).*net-\\d+/24.*"), host + " CIDR token lost: " + dns);
+            String cidr = Pattern.compile("net-\\d+/24").matcher(dns).results().findFirst().orElseThrow().group();
+            assertFalse(cidr.equals(hostToken + "/24"), host + " CIDR token rewritten to host token: " + dns);
+            java.util.regex.Matcher ipMatcher = Pattern.compile("net-\\d+-host-\\d+").matcher(dns);
+            assertTrue(ipMatcher.find(), host + " missing IP token: " + dns);
+            String ipToken = ipMatcher.group();
+            assertFalse(ipToken.equals(hostToken), host + " IP token equals host token: " + dns);
+            assertFalse(ipToken.equalsIgnoreCase(host), host + " IP token equals raw hostname: " + dns);
+            if ("net-1-host-1".equals(host)) {
+                assertEquals("net-1-host-2", ipToken, host);
+            }
+
+            String created = firstGroup("Created by: (client-\\d+)", status, host);
+            String gateway = firstGroup("Gateway: (gw-\\d+)", status, host);
+            String nameserver = firstGroup("nameserver (dns-\\d+)", status, host);
+            String search = firstGroup("search (host-\\d+)", status, host);
+            assertNotEquals(hostToken, created, host + " client token merged with host token");
+            assertNotEquals(hostToken, gateway, host + " gateway token merged with host token");
+            assertNotEquals(hostToken, nameserver, host + " dns token merged with host token");
+            assertNotEquals(hostToken, search, host + " search host token merged with host token");
+            for (String token : new String[]{created, gateway, nameserver, search}) {
+                assertFalse(token.equalsIgnoreCase(host), host + " token equals raw hostname: " + token);
+            }
+            String deviceName = firstGroup("\"name\":\"(device-\\d+)\"", devices, host);
+            assertNotEquals(hostToken, deviceName, host + " device token equals host token");
+            assertFalse(deviceName.equalsIgnoreCase(host), host + " device token equals raw hostname");
+            assertTrue(devices.contains("\"id\":\"devid-"), devices);
+            assertTrue(devices.contains("\"hardwareAddress\":\"mac-"), devices);
+            assertTrue(devices.contains("\"assignedUser\":\"user-"), devices);
+            String fileToken = firstGroup("/etc/openvpn/(file-\\d+)", openvpn, host);
+            assertNotEquals(hostToken, fileToken, host + " file token equals host token");
+            assertFalse(fileToken.equalsIgnoreCase(host), host + " file token equals raw hostname");
+        }
+    }
+
+    @Test
+    void dottedFqdnWithUnresolvedShortLabelEmitsWarning() throws IOException {
+        for (String fqdn : new String[]{"a.example.test", "x.example.test", "a.b.c"}) {
+            String full = SystemHostname.normalizeCandidate(fqdn);
+            assertNotNull(full, fqdn);
+            assertNull(SystemHostname.shortName(fqdn), fqdn);
+            List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+            fixture.add(entry("dns-service-errors.log",
+                    "2026-12-31T12:00:00.123Z " + fqdn.substring(0, 1) + " eblocker-coredns[1]: short label\n"
+                            + "2026-12-31T12:00:01.123Z " + fqdn + " eblocker-coredns[1]: full label\n"));
+            fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\n"));
+            DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, fqdn);
+            assertTrue(report.getWarnings().stream().anyMatch(w -> w.contains("short hostname label")),
+                    fqdn + " warnings: " + report.getWarnings());
+            Map<String, byte[]> entries = readZip(report.getZipBytes());
+            String dns = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
+            assertFalse(dns.contains(fqdn), fqdn + " full FQDN leaked: " + dns);
+            assertTrue(dns.contains("host-"), dns);
+        }
+    }
+
+    private static String firstGroup(String regex, String text, String context) {
+        java.util.regex.Matcher matcher = Pattern.compile(regex).matcher(text);
+        assertTrue(matcher.find(), context + " missing /" + regex + "/ in: " + text);
+        return matcher.group(1);
     }
 
     @Test

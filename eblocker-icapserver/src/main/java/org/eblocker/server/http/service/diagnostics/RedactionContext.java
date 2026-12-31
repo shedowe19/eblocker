@@ -612,20 +612,34 @@ final class RedactionContext {
         String subnetKey = ipv6 ? IpAddressUtil.ipv6SubnetKey(bytes) : IpAddressUtil.ipv4SubnetKey(bytes);
         String netToken = subnetTokens.get(subnetKey);
         if (netToken == null) {
-            netToken = "net-" + (++netCounter);
+            netToken = nextNetToken();
             subnetTokens.put(subnetKey, netToken);
-            emittedTokens.add(netToken);
             extraCounts.merge("net", 1, Integer::sum);
         }
         if (networkAddress) {
             token = netToken;
         } else {
-            int hostIndex = nextHostIndexBySubnet.merge(subnetKey, 1, Integer::sum);
-            token = netToken + "-host-" + hostIndex;
+            do {
+                int hostIndex = nextHostIndexBySubnet.merge(subnetKey, 1, Integer::sum);
+                token = netToken + "-host-" + hostIndex;
+            } while (knownRawLowerValues.contains(token.toLowerCase(Locale.ROOT))
+                    || emittedTokens.contains(token));
         }
         addressTokens.put(key, token);
         emittedTokens.add(token);
         return token;
+    }
+
+    private String nextNetToken() {
+        while (true) {
+            String token = "net-" + (++netCounter);
+            String lower = token.toLowerCase(Locale.ROOT);
+            if (knownRawLowerValues.contains(lower) || emittedTokens.contains(token)) {
+                continue;
+            }
+            emittedTokens.add(token);
+            return token;
+        }
     }
 
     private void registerKnownAddress(boolean ipv6, String canonical, byte[] bytes, String key, String token) {
