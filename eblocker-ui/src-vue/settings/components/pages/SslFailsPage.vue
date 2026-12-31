@@ -118,8 +118,8 @@ function toggleDomainEditMode(): void {
 }
 
 function markAsTrusted(): void {
-    appFilteredTableData.value.forEach((item) => {
-        if (item._checked) {
+    filteredApps.value.forEach((item) => {
+        if (item._checked && !item.enabled) {
             item.enabled = true;
             ctx.trustedApps.toggleAppModule(item as TrustedAppModule).then(() => {
                 item._checked = false;
