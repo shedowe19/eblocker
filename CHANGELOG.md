@@ -11,6 +11,50 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3b Provider Vue UI (Developer → WireGuard → Provider):**
+  adds the outgoing provider sub-tab alongside the unchanged server
+  experiment controls (`Server (incoming)` / `Provider (outgoing)`,
+  keyboard-navigable, Developer Mode gated with no provider calls while
+  inactive). Backend-driven only (no optimistic state): live status panel
+  (`GET /provider/status`, 5 s polling + manual refresh) with state chip,
+  active profile, `wg1` IPv4/IPv6 addresses, endpoint host/resolved IP:port,
+  handshake age, rx/tx, `guardActive`, `killSwitchActive`,
+  `killSwitchConfigured`, `ipv6Blocked`, DNS mode/`dnsResolverAttached`,
+  assigned device names, retry attempt/countdown, localized `lastError`,
+  `serverMode`, helper/capabilities and warnings for `DEGRADED`/
+  `SWITCHING`/`ERROR`/retry, `ipv6Blocked` fail-closed IPv6,
+  `killSwitch=false` fail-open fallback, active guard and non-`AUS` server
+  mode; secret-free profile cards with peer table; create/edit form with
+  client-side address/DNS/MTU/route/peer validation mirroring the backend,
+  `************` mask/keep and `clearPresharedKey` semantics, explicit
+  `acceptDnsLeak` confirmation; wg-quick `.conf` paste/file import (≤64 KiB)
+  with secret-free preview, line-numbered localized errors/warnings and
+  explicit commit (`?commit=true`); enable/switch always run preflight first
+  (blocked checks prevent PUT; warnings and switches require explicit
+  confirmation; blocked/rollback errors localize `wireguard_server_active`,
+  `handshake_failed` reasons incl. `profile_switch_failed`,
+  `profile_invalid` reasons incl. `ipv6_address_required`/DNS leak/
+  preflight checks, `device_conflict`, `confirmation_required`); disable
+  fail-open confirm; delete confirm (active profile teardown); per-profile
+  devices panel (`PUT /profiles/{id}/devices`) with `409 device_conflict`
+  list and explicit `force=true` confirmation; preflight panel with all
+  backend check ids (incl. `dns_leak_risk`, `ipv6_*`, `dns_runtime` values)
+  and PASS/WARN/FAIL labels; sensitive export warning + Blob download for
+  client config and PNG QR modal (filename from `Content-Disposition`,
+  focus/Escape/close, Object-URL revoke, `no-store`); regenerate key pair
+  (confirm, peers) and reset provider danger zone confirm; loading/empty/
+  offline/error states with retry; EN/DE locale parity for all new
+  `ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.*`/`SUBTAB.*` keys and server
+  `CONFLICT.WIREGUARD_PROVIDER_ACTIVE`; Vitest service/component/i18n tests
+  (+31 provider tests, full UI 74 files/958 tests), `vue-tsc` clean,
+  settings SPA build clean, mocked-API Playwright check (EN 1280, DE 390)
+  with screenshots; docs `DEVELOPER_MODE.md`/`RUNBOOK.md` updated. No
+  backend changes; no live VM106 provider run (UI verified against the
+  mocked backend contract at `e0938662`). Note `WireGuardProviderProfileView`
+  carries `hasPrivateKey`/`hasPresharedKey`; secrets are never rendered and
+  normalization strips any unexpected key fields.
+
+
 - **Diagnostics report: redact local OS hostname in SUPPORT (DEFECT-02):**
   the local system hostname (e.g. syslog/journal prefix) is read from
   `/etc/hostname` with `/proc/sys/kernel/hostname` fallback through an

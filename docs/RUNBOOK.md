@@ -876,6 +876,53 @@ before sharing; share only through trusted support channels. Secrets
   `GET /api/adminconsole/developer/wireguard/provider/status`,
   `GET /api/adminconsole/developer/wireguard/provider/preflight?profileId=<id>`,
   and profile CRUD under `/api/adminconsole/developer/wireguard/provider/profiles`.
+* UI: `Developer → WireGuard` has the sub-tabs **Server (incoming)** and
+  **Provider (outgoing)** (`eblocker-ui` `DeveloperWireGuardProviderTab.vue`).
+  The provider sub-tab is backend-driven only (no optimistic toggles):
+  - **Status** polls `GET /provider/status` every 5 s while visible and
+    shows state, active profile, `wg1` addresses, endpoint host/resolved
+    IP:port, handshake age, rx/tx, `guardActive`, `killSwitchActive`/
+    `killSwitchConfigured`, `ipv6Blocked`, DNS mode/`dnsResolverAttached`,
+    assigned devices, retry attempt/countdown, localized `lastError`,
+    `serverMode`, helper/capabilities. Warnings appear for `DEGRADED`
+    (`handshake_stale`/`interface_missing`), `SWITCHING`, `ERROR`,
+    retry/backoff, `ipv6Blocked=true` (IPv4-only FULL_TUNNEL on an IPv6
+    network), `killSwitch=false` (fail-open WAN/DNS fallback) and a
+    non-`AUS` server mode. If the server experiment is LITE/FULL, stop it
+    first; enabling a provider profile returns `409 wireguard_server_active`
+    and the server switch returns `409 wireguard_provider_active`.
+  - **Profiles**: create/edit profiles (addresses `/32`/`/128`, DNS
+    `PROFILE`/`DEFAULT`, MTU, routing mode/custom CIDRs, kill switch,
+    explicit DNS-leak acceptance, peers with `************` secret-keep
+    semantics and `clearPresharedKey`), preview/commit wg-quick `.conf`
+    imports, run preflight, enable/switch (preflight runs first; blocked
+    checks prevent the PUT; warnings/switch require explicit confirmation;
+    rollback errors are shown and status/profiles are re-fetched), disable
+    (explicit fail-open confirmation; in a double-failure `ERROR` state the
+    still-active previous profile shows **Retry enable** calling
+    `PUT /enabled {enabled:true}` to reuse its held route, with Disable
+    remaining the fail-open option), delete (warns active profile teardown)
+    and regenerate key pairs (confirm; `?confirm=true` when peers exist).
+    `Download .conf` and `Show QR` require a secret warning and are
+    served with `Cache-Control: no-store`; the QR modal revokes its Object
+    URL on close. `Reset provider data` confirms the full wipe
+    (`POST /provider/reset`).
+  - **Devices**: per profile, tracked devices come from
+    `/api/adminconsole/devices`; `PUT /profiles/{id}/devices` without force,
+    and on `409 device_conflict` the conflict list (Tor/VPN Connect/other
+    provider) must be confirmed before the UI retries with `force=true`.
+    Stale device ids are filtered by the backend on read.
+  - **Troubleshooting UI states:** `DEGRADED` keeps the guard active when
+    `killSwitch=true` (see below) and retries 5→10→20→40→60 s; `SWITCHING`
+    shows the rollback-protected transition; `ERROR` with
+    `lastError=disable_failed`/`profile_restart_failed` means teardown or
+    restart failed and the status/profile panels should be refreshed before
+    retrying. Preflight check ids (including `dns_leak_risk`, `ipv6_*`,
+    `server_mode_exclusion`, `dns_disabled`/`dns_server_unroutable` values)
+    are rendered with localized labels and measured values; unknown ids
+    fall back to a generic label. The UI has no live-VM106 provider E2E
+    run; it was verified against the mocked API contract of backend
+    `e0938662`.
 * Helper: `/opt/eblocker-icap/scripts/wireguard-provider-control status-json`
   (root via `script_wrapper`); runtime `/etc/wireguard/wg1.conf` (`0600
   root`, removed on disable/teardown; dual-stack `/32` and `/128` addresses

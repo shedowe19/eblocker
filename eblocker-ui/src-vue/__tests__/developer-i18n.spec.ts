@@ -212,4 +212,109 @@ describe('Developer Mode i18n', () => {
         expect(enWg.PEERS.LAN_ACCESS_HINT).toContain('fc00::/7');
         expect(deWg.PEERS.LAN_ACCESS_HINT).toContain('fc00::/7');
     });
+
+    it('provides complete provider UI copy, check labels, field errors and error keys in English and German', () => {
+        const enWg = developerTree(enSettings).WIREGUARD;
+        const deWg = developerTree(deSettings).WIREGUARD;
+        expect(enWg.SUBTAB.SERVER).toBe('Server (incoming)');
+        expect(deWg.SUBTAB.SERVER).toBe('Server (eingehend)');
+        expect(enWg.SUBTAB.PROVIDER).toBe('Provider (outgoing)');
+        expect(deWg.SUBTAB.PROVIDER).toBe('Provider (ausgehend)');
+        expect(typeof enWg.CONFLICT.WIREGUARD_PROVIDER_ACTIVE).toBe('string');
+        expect(typeof deWg.CONFLICT.WIREGUARD_PROVIDER_ACTIVE).toBe('string');
+        expect(enWg.CONFLICT.WIREGUARD_PROVIDER_ACTIVE).toContain('provider profile');
+        expect(deWg.CONFLICT.WIREGUARD_PROVIDER_ACTIVE).toContain('Provider-Profil');
+
+        const PROVIDER_CHECK_KEYS = [
+            'DEVELOPER_MODE', 'SERVER_MODE_EXCLUSION', 'PROFILE_VALIDATION', 'ENDPOINT_RESOLUTION',
+            'WIREGUARD_HELPER', 'WIREGUARD_MODULE', 'WIREGUARD_TOOLS', 'IPV4_RUNTIME', 'MTU',
+            'DNS_MODE', 'DNS_RUNTIME', 'DNS_LEAK_RISK', 'DEVICE_CONFLICTS', 'IPV6_FEATURE',
+            'IPV6_FORWARDING', 'IPV6_NAT66', 'IPV6_DNS', 'IPV6_READINESS', 'OPENVPN_MOBILE',
+            'FWMARK_AVAILABLE', 'STALE_WG1', 'UNKNOWN'
+        ];
+        PROVIDER_CHECK_KEYS.forEach((key) => {
+            expect(typeof enWg.PROVIDER.CHECK[key], 'EN PROVIDER.CHECK.' + key).toBe('string');
+            expect(typeof deWg.PROVIDER.CHECK[key], 'DE PROVIDER.CHECK.' + key).toBe('string');
+            expect(enWg.PROVIDER.CHECK[key].trim().length, 'EN PROVIDER.CHECK.' + key).toBeGreaterThan(0);
+            expect(deWg.PROVIDER.CHECK[key].trim().length, 'DE PROVIDER.CHECK.' + key).toBeGreaterThan(0);
+        });
+
+        const providerErrorKeys = [
+            'OFFLINE', 'UNKNOWN', 'INVALID_REQUEST', 'NOT_FOUND', 'WIREGUARD_SERVER_ACTIVE',
+            'WIREGUARD_PROVIDER_ACTIVE', 'DEVICE_CONFLICT', 'CONFIRMATION_REQUIRED', 'BODY_TOO_LARGE',
+            'MASKED_SECRET_WITHOUT_EXISTING', 'PROFILE_ACTIVE_LEGACY', 'IPV6_ADDRESS_REQUIRED',
+            'DNS_LEAK_REQUIRED', 'FWMARK_EXHAUSTED', 'STORED_PROFILE_INVALID', 'PREFLIGHT_BLOCKED',
+            'PREFLIGHT_FAILED', 'PROFILE_INVALID', 'SWITCH_FAILED', 'ENABLE_FAILED', 'RESTART_FAILED',
+            'HANDSHAKE_FAILED', 'HANDSHAKE_TIMEOUT', 'FIREWALL_FAILED', 'HELPER_UP_FAILED',
+            'ROUTE_FAILED', 'SQUID_FAILED', 'PROBE_FAILED', 'DNS_FAILED', 'INTERRUPTED', 'INVALID_ROUTING'
+        ];
+        providerErrorKeys.forEach((key) => {
+            expect(typeof enWg.PROVIDER.ERROR[key], 'EN PROVIDER.ERROR.' + key).toBe('string');
+            expect(typeof deWg.PROVIDER.ERROR[key], 'DE PROVIDER.ERROR.' + key).toBe('string');
+            expect(enWg.PROVIDER.ERROR[key].trim().length).toBeGreaterThan(0);
+            expect(deWg.PROVIDER.ERROR[key].trim().length).toBeGreaterThan(0);
+        });
+
+        const fieldErrorCodes = [
+            'ADDRESSES_REQUIRED', 'ADDRESSES_TOO_MANY', 'ALLOWED_IPS_REQUIRED', 'AMBIGUOUS_FULL_TUNNEL',
+            'BODY_EMPTY', 'BODY_TOO_LARGE', 'CONFLICTING_SECRET_CLEAR', 'CONTROL_CHARACTER',
+            'CUSTOM_ROUTES_NOT_ALLOWED', 'CUSTOM_ROUTES_REQUIRED', 'CUSTOM_ROUTES_TOO_LONG',
+            'CUSTOM_ROUTES_TOO_MANY', 'DESCRIPTION_INVALID', 'DESCRIPTION_TOO_LONG',
+            'DNS_MODE_INCONSISTENT', 'DNS_SERVERS_REQUIRED', 'DNS_SERVERS_TOO_MANY', 'DUPLICATE_KEY',
+            'DUPLICATE_PUBLIC_KEY', 'DUPLICATE_SECTION', 'ENDPOINT_REQUIRED', 'HOST_PREFIX_REQUIRED',
+            'INCONSISTENT_ALLOWED_IPS', 'INTERFACE_REQUIRED', 'INVALID_ADDRESS', 'INVALID_ALLOWED_IPS',
+            'INVALID_CIDR', 'INVALID_DEVICE_ID', 'INVALID_DNS_MODE', 'INVALID_DNS_SERVER',
+            'INVALID_ENCODING', 'INVALID_ENDPOINT', 'INVALID_JSON', 'INVALID_KEEPALIVE', 'INVALID_KEY',
+            'INVALID_LINE', 'INVALID_LISTEN_PORT', 'INVALID_MTU', 'INVALID_PORT', 'INVALID_ROUTING_MODE',
+            'INVALID_TYPE', 'IPV6_ADDRESS_REQUIRED', 'MASKED_SECRET_WITHOUT_EXISTING', 'MISSING_SECTION',
+            'MTU_OUT_OF_RANGE', 'NAME_INVALID', 'NAME_REQUIRED', 'NAME_TOO_LONG', 'PEER_COUNT_INVALID',
+            'PEER_REQUIRED', 'PEERS_REQUIRED', 'PRIVATE_KEY_REQUIRED', 'PROFILE_REQUIRED',
+            'PUBLIC_KEY_REQUIRED', 'TOO_MANY_LINES', 'UNKNOWN_DEVICE', 'UNKNOWN_FIELD', 'UNKNOWN_SECTION',
+            'UNSUPPORTED_ADDRESS', 'UNSUPPORTED_KEY', 'GENERIC', 'LINE_PREFIX'
+        ];
+        fieldErrorCodes.forEach((key) => {
+            expect(typeof enWg.PROVIDER.FIELD_ERRORS[key], 'EN FIELD_ERRORS.' + key).toBe('string');
+            expect(typeof deWg.PROVIDER.FIELD_ERRORS[key], 'DE FIELD_ERRORS.' + key).toBe('string');
+            expect(enWg.PROVIDER.FIELD_ERRORS[key].trim().length).toBeGreaterThan(0);
+            expect(deWg.PROVIDER.FIELD_ERRORS[key].trim().length).toBeGreaterThan(0);
+        });
+
+        ['DEGRADED', 'SWITCHING', 'ERROR', 'IPV6_BLOCKED', 'KILLSWITCH_OFF', 'RETRY', 'SERVER_MODE'].forEach((key) => {
+            expect(typeof enWg.PROVIDER.WARN[key], 'EN WARN.' + key).toBe('string');
+            expect(typeof deWg.PROVIDER.WARN[key], 'DE WARN.' + key).toBe('string');
+            expect(enWg.PROVIDER.WARN[key].trim().length, 'EN WARN.' + key).toBeGreaterThan(20);
+            expect(deWg.PROVIDER.WARN[key].trim().length, 'DE WARN.' + key).toBeGreaterThan(20);
+        });
+        expect(enWg.PROVIDER.WARN.IPV6_BLOCKED).toContain('fail-closed');
+        expect(deWg.PROVIDER.WARN.IPV6_BLOCKED).toContain('fail-closed');
+        expect(enWg.PROVIDER.WARN.KILLSWITCH_OFF).toContain('fail-open');
+        expect(deWg.PROVIDER.WARN.KILLSWITCH_OFF).toContain('fail-open');
+        expect(enWg.PROVIDER.FORM.ACCEPT_DNS_LEAK).toContain('DNS leak');
+        expect(deWg.PROVIDER.FORM.ACCEPT_DNS_LEAK).toContain('DNS-Leak');
+        expect(enWg.PROVIDER.EXPORT.QR_WARNING).toContain('private key');
+        expect(deWg.PROVIDER.EXPORT.QR_WARNING).toContain('privaten Schlüssel');
+        expect(enWg.PROVIDER.RESET.CONFIRM_TEXT).toContain('cannot be undone');
+        expect(deWg.PROVIDER.RESET.CONFIRM_TEXT).toContain('nicht rückgängig');
+        expect(enWg.PROVIDER.STATE.DEGRADED).toBe('Degraded');
+        expect(deWg.PROVIDER.STATE.DEGRADED).toBe('Beeinträchtigt');
+        expect(enWg.PROVIDER.PROFILES.RETRY_ENABLE).toBe('Retry enable');
+        expect(deWg.PROVIDER.PROFILES.RETRY_ENABLE).toBe('Aktivierung wiederholen');
+        expect(enWg.PROVIDER.CONFIRM.RETRY_TITLE).toContain('{name}');
+        expect(enWg.PROVIDER.CONFIRM.RETRY_TEXT).toContain('held route');
+        expect(enWg.PROVIDER.CONFIRM.SWITCH_TEXT).not.toContain('{count}');
+        expect(enWg.PROVIDER.CONFIRM.SWITCH_TEXT).not.toContain('warning');
+        expect(enWg.PROVIDER.CONFIRM.SWITCH_TEXT_WARNINGS).toContain('{count}');
+        expect(deWg.PROVIDER.CONFIRM.SWITCH_TEXT).not.toContain('{count}');
+        expect(deWg.PROVIDER.CONFIRM.SWITCH_TEXT_WARNINGS).toContain('{count}');
+        expect(enWg.PROVIDER.FORM.CUSTOM_ROUTE_ENTRY_PREFIX).toContain('{index}');
+        expect(deWg.PROVIDER.FORM.CUSTOM_ROUTE_ENTRY_PREFIX).toContain('{index}');
+        expect(enWg.PROVIDER.IMPORT.PREVIEW_REGION_ARIA).toBe('Import preview');
+        expect(deWg.PROVIDER.IMPORT.PREVIEW_REGION_ARIA).toBe('Importvorschau');
+        expect(enWg.PROVIDER.REASON.WIREGUARD_SERVER_ACTIVE).toContain('server experiment');
+        expect(deWg.PROVIDER.REASON.WIREGUARD_SERVER_ACTIVE).toContain('Server-Experiment');
+        expect(typeof enWg.PROVIDER.REASON.PREFLIGHT_FAILED).toBe('string');
+        expect(typeof deWg.PROVIDER.REASON.PREFLIGHT_FAILED).toBe('string');
+        expect(enWg.PROVIDER.WARN.ERROR).toContain('Retry enable');
+        expect(deWg.PROVIDER.WARN.ERROR).toContain('Aktivierung wiederholen');
+    });
 });
