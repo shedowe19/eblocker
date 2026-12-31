@@ -31,12 +31,16 @@ public final class HistoryArchive {
     private final Path root;
     private final ObjectMapper mapper;
     private final Map<String, Integer> settings = new LinkedHashMap<>();
+    private final HistoryStorageMonitor monitor;
     private boolean loaded;
     private final java.util.Set<String> failed = new java.util.HashSet<>();
 
     @Inject
-    public HistoryArchive(ObjectMapper mapper) {
+    public HistoryArchive(ObjectMapper mapper,
+                          @com.google.inject.name.Named("lowPrioScheduledExecutor")
+                          java.util.concurrent.ScheduledExecutorService scheduler) {
         this(Path.of("/var/lib/eblocker-history"), mapper);
+        monitor.start(scheduler);
     }
 
     HistoryArchive(Path root, ObjectMapper mapper) {
@@ -44,6 +48,16 @@ public final class HistoryArchive {
         this.mapper = mapper;
         GROUPS.forEach(group -> settings.put(group, 24));
         settings.put("reserveMiB", 1024);
+        monitor = new HistoryStorageMonitor(root, GROUPS, this::reserve);
+    }
+
+    private synchronized int reserve() {
+        try {
+            initialize();
+            return settings.get("reserveMiB");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private void initialize() throws IOException {
@@ -76,10 +90,19 @@ public final class HistoryArchive {
     }
 
     public synchronized Map<String, Object> status() throws IOException {
-        initialize();
-        long free = Files.getFileStore(root).getUsableSpace() / 1048576;
-        return Map.of("settings", Map.copyOf(settings), "freeMiB", free,
-                "warning", !failed.isEmpty() || free <= settings.get("reserveMiB") + 512);
+        Map<String, Object> status = new LinkedHashMap<>();
+        boolean warning = monitor.addStatus(status);
+        long free = -1;
+        try {
+            initialize();
+            free = Files.getFileStore(root).getUsableSpace() / 1048576;
+            status.put("settings", Map.copyOf(settings));
+        } catch (IOException | IllegalArgumentException e) {
+            status.put("settings", Map.of());
+        }
+        status.put("freeMiB", free);
+        status.put("warning", warning || !failed.isEmpty() || free <= settings.get("reserveMiB") + 512);
+        return status;
     }
 
     public synchronized void configure(Map<String, Integer> proposed) throws IOException {
@@ -135,7 +158,7 @@ public final class HistoryArchive {
             if (device != null) folder = directory(folder.resolve(device));
             Path segment = directory(folder.resolve(TIME.format(start) + "-" + settings.get(group) + "h"));
             byte[] bytes = mapper.writeValueAsBytes(data);
-            if (Files.getFileStore(root).getUsableSpace() < settings.get("reserveMiB") * 1048576L + bytes.length) {
+            if (Files.getFileStore(segment).getUsableSpace() < settings.get("reserveMiB") * 1048576L + bytes.length) {
                 throw new IOException("History storage reserve reached; attach archive storage");
             }
             publish(segment.resolve(name + ".json.gz"), bytes, true);

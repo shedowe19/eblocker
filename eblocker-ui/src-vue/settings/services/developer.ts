@@ -1174,7 +1174,13 @@ export class DeveloperService {
 
     historySettings(settings?: Record<string, number>) {
         const path = '/api/adminconsole/developer/history/settings';
-        type Result = { settings: Record<string, number>; warning: boolean; freeMiB: number };
+        type Result = {
+            settings: Record<string, number>; warning: boolean; freeMiB: number;
+            volumes?: Record<string, { freeMiB: number; warning: boolean }>;
+            statistics?: HistoryTotals;
+            statisticsUnavailable?: boolean;
+            groupBytes?: Record<string, number>; measuredAt?: number; checkedAt?: number;
+        };
         return settings ? this.api.post<Result>(path, settings) : this.api.get<Result>(path);
     }
 
@@ -1494,4 +1500,12 @@ export class DeveloperService {
             ? next.sshKeyCount
             : 0;
     }
+}
+
+export interface HistoryTotals {
+    local: Record<string, number>;
+    restored: Record<string, number>;
+    total: Record<string, number>;
+    sources: number;
+    legacy: number;
 }

@@ -11,6 +11,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+ExecStartPre=-+/usr/bin/java -Xmx96m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryIndex
 User=icapd
 StateDirectory=eblocker-history
 StateDirectoryMode=0700

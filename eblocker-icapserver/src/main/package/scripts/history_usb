@@ -33,6 +33,7 @@ case "$1" in
     ;;
  restore)
     worker restore
+    /usr/bin/java -Xmx96m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryIndex
     sync -f /var/lib
     ;;
  reset)

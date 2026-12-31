@@ -153,7 +153,15 @@ function makeDeveloperStub(overrides: Record<string, any> = {}) {
         historySettings: vi.fn(async (settings?: Record<string, number>) => ({
             data: {
                 settings: settings ?? { firewall: 24, dns: 24, filter: 24, events: 24, https: 24, usage: 24, reserveMiB: 1024 },
-                warning: true, freeMiB: 1200
+                warning: true, freeMiB: 1200,
+                statistics: {
+                    local: Object.fromEntries(['requests','patterns','resolver','hits','misses','filter','events','https','usage'].map(k => [k, 2])),
+                    restored: Object.fromEntries(['requests','patterns','resolver','hits','misses','filter','events','https','usage'].map(k => [k, 5])),
+                    total: Object.fromEntries(['requests','patterns','resolver','hits','misses','filter','events','https','usage'].map(k => [k, 7])),
+                    sources: 1, legacy: 0
+                },
+                volumes: { capture: { freeMiB: 70, warning: true }, redis: { freeMiB: 3700, warning: false } },
+                groupBytes: { capture: 123, redis: -1 }, measuredAt: 1700000000, checkedAt: 1700000001
             }
         })),
         purgeFirewallHistory: vi.fn(async () => ({ data: null })),
@@ -1299,6 +1307,12 @@ describe('DeveloperPage Tools tab', () => {
         const { developer } = await openToolsTab();
         const section = wrapper!.get('.settings-developer-rotation');
         expect(section.get('[role="alert"]').text()).toContain('USB');
+        expect(wrapper!.findAll('.history-totals tbody tr')).toHaveLength(9);
+        expect(wrapper!.get('.history-totals tbody tr strong').text()).toBe('7');
+        expect(section.get('.history-storage').text()).toContain('123 B');
+        expect(section.get('.history-storage').text()).toContain('70 MiB');
+        expect(section.get('.history-storage').text()).toContain('?');
+        expect(section.get('.history-storage').text()).not.toContain('-1 B');
         expect(section.findAll('select')).toHaveLength(7);
         await section.get('select').setValue('6');
         await section.get('.eb-button-primary').trigger('click');

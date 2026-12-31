@@ -7,6 +7,7 @@ import {
     formatDeveloperUptime,
     isValidDeveloperHost,
     isValidDnsQueryName,
+    type HistoryTotals,
     type DeveloperSystemInfo
 } from '../../services/developer';
 
@@ -24,7 +25,17 @@ const historyDevices = ref<Array<{ id: string; label: string }>>([]);
 const rotation = ref<Record<string, number>>({});
 const historyGroups = ['firewall', 'events', 'dns', 'filter', 'https', 'usage'];
 const historyFree = ref(0);
+const storageVolumes = ref<Record<string, { freeMiB: number; warning: boolean }>>({});
+const storageSizes = ref<Record<string, number>>({});
+const storageMeasured = ref('');
+const storageChecked = ref('');
+function storageTime(epoch?: number): string {
+    return epoch ? new Date(epoch * 1000).toLocaleString() : '–';
+}
 const storageWarning = ref(false);
+const historyTotals = ref<HistoryTotals>();
+const totalsUnavailable = ref(false);
+const counters = ['requests', 'patterns', 'resolver', 'hits', 'misses', 'filter', 'events', 'https', 'usage'];
 const rotationBusy = ref(false);
 const rotationStatus = ref('');
 async function fetchRotation(save = false): Promise<void> {
@@ -33,9 +44,15 @@ async function fetchRotation(save = false): Promise<void> {
     rotationStatus.value = '';
     try {
         const { data } = await ctx.developer.historySettings(save ? { ...rotation.value } : undefined);
+        historyTotals.value = data.statistics;
+        totalsUnavailable.value = !!data.statisticsUnavailable;
         rotation.value = data.settings;
         historyFree.value = data.freeMiB;
         storageWarning.value = data.warning;
+        storageVolumes.value = data.volumes ?? {};
+        storageSizes.value = data.groupBytes ?? {};
+        storageMeasured.value = storageTime(data.measuredAt);
+        storageChecked.value = storageTime(data.checkedAt);
         if (save) rotationStatus.value = 'SAVED';
     } catch {
         rotationStatus.value = 'ERROR';
@@ -496,10 +513,52 @@ onMounted(() => {
                 </div>
             </template>
         </div>
+        <section v-if="historyTotals || totalsUnavailable" class="config-frame history-totals">
+            <h4>{{ i18n.t('ADMINCONSOLE.ARCHIVE_TOTALS.title') }}</h4>
+            <p v-if="totalsUnavailable" role="alert">{{ i18n.t('ADMINCONSOLE.ARCHIVE_TOTALS.error') }}</p>
+            <template v-if="historyTotals">
+                <p>{{ i18n.t('ADMINCONSOLE.ARCHIVE_TOTALS.info') }} {{ historyTotals.sources }}</p>
+                <p v-if="historyTotals.legacy" role="status">{{ i18n.t('ADMINCONSOLE.ARCHIVE_TOTALS.legacy') }}</p>
+                <div class="history-scroll" tabindex="0">
+                    <table>
+                        <thead><tr>
+                            <th v-for="column in ['metric', 'local', 'restored', 'total']" :key="column" scope="col">
+                                {{ i18n.t('ADMINCONSOLE.ARCHIVE_TOTALS.' + column) }}
+                            </th>
+                        </tr></thead>
+                        <tbody><tr v-for="key in counters" :key="key">
+                            <th scope="row">{{ i18n.t('ADMINCONSOLE.ARCHIVE_TOTALS.' + key) }}</th>
+                            <td>{{ historyTotals.local[key].toLocaleString() }}</td>
+                            <td>{{ historyTotals.restored[key].toLocaleString() }}</td>
+                            <td><strong>{{ historyTotals.total[key].toLocaleString() }}</strong></td>
+                        </tr></tbody>
+                    </table>
+                </div>
+            </template>
+            <button type="button" class="eb-button" :disabled="rotationBusy" @click="fetchRotation()">
+                {{ i18n.t('ADMINCONSOLE.ARCHIVE_TOTALS.reload') }}
+            </button>
+        </section>
         <div class="config-frame settings-developer-rotation">
             <h4>{{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.TITLE') }}</h4>
             <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.INFO') }}</p>
             <p v-if="storageWarning" role="alert">{{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.USB') }}</p>
+            <details v-if="storageChecked" class="history-storage" :open="storageWarning">
+                <summary>{{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.CHECKED') }} {{ storageChecked }}</summary>
+                <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.SIZES') }} {{ storageMeasured }}</p>
+                <ul>
+                    <li v-for="(volume, key) in storageVolumes" :key="key">
+                        <strong v-if="volume.warning">{{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.CHECK') }}</strong>
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.' + key) }}
+                        · {{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.FREE') }}
+                        {{ volume.freeMiB >= 0 ? volume.freeMiB + ' MiB' : '?' }}
+                        <span v-if="storageSizes[key] !== undefined">
+                            · {{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.USED') }}
+                            {{ storageSizes[key] >= 0 ? storageSizes[key].toLocaleString() + ' B' : '?' }}
+                        </span>
+                    </li>
+                </ul>
+            </details>
             <template v-if="rotation.reserveMiB">
                 <p>{{ i18n.t('ADMINCONSOLE.DEVELOPER.ROTATION.FREE') }} {{ historyFree }} MiB</p>
                 <label v-for="group in historyGroups" :key="group" class="settings-field">
@@ -613,4 +672,12 @@ onMounted(() => {
     margin: 0 8px;
     color: var(--eb-text-secondary, #57606a);
 }
+</style>
+
+<style scoped>
+.history-totals { min-width: 0; max-width: 100%; }
+.history-scroll { overflow-x: auto; margin-block: 0.75rem; }
+.history-scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.history-scroll :is(th,td) { text-align: right; padding: 0.5rem; border-bottom: 1px solid currentColor; }
+.history-scroll th:first-child { text-align: left; }
 </style>

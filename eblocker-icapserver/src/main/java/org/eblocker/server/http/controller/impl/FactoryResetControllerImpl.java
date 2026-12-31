@@ -34,6 +34,9 @@ import java.nio.file.Path;
 
 @Singleton
 public class FactoryResetControllerImpl implements FactoryResetController {
+    @Inject
+    private com.google.inject.Provider<org.eblocker.server.common.data.HistoryStatistics> statistics;
+
     private static final Logger log = LoggerFactory.getLogger(FactoryResetControllerImpl.class);
     private final DeveloperModeService mode;
     private final SecurityService security;
@@ -136,6 +139,14 @@ public class FactoryResetControllerImpl implements FactoryResetController {
         } catch (FactoryResetVerificationException e) {
             log.warn("Factory reset rejected: {}", e.getErrorKey());
             throw new BadRequestException(e.getErrorKey());
+        }
+        requireAdmin(request);
+        if (statistics != null) {
+            try {
+                statistics.get().checkpoint();
+            } catch (IOException | RuntimeException e) {
+                throw new org.eblocker.server.http.web.exception.ConflictException("adminconsole.factory_reset.error.history_failed", e);
+            }
         }
         requireAdmin(request);
         history.reset(resetRequest.getPassword());

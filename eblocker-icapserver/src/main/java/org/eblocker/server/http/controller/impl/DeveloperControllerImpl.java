@@ -55,6 +55,9 @@ import java.util.List;
 import java.util.Map;
 
 public class DeveloperControllerImpl implements DeveloperController {
+    @Inject
+    private com.google.inject.Provider<org.eblocker.server.common.data.HistoryStatistics> statistics;
+
 
     private static final int MIN_PASSWORD_LENGTH = 8;
     private static final int MIN_LOG_LINES = 50;
@@ -391,7 +394,15 @@ public class DeveloperControllerImpl implements DeveloperController {
     public Map<String, Object> historySettings(Request request, Response response) {
         requireHistoryAdmin(request);
         try {
-            return history.status();
+            Map<String, Object> status = new java.util.LinkedHashMap<>(history.status());
+            if (statistics != null) {
+                try {
+                    status.put("statistics", statistics.get().status());
+                } catch (IOException | RuntimeException e) {
+                    status.put("statisticsUnavailable", true);
+                }
+            }
+            return status;
         } catch (IOException e) {
             throw new ConflictException("adminconsole.developer.error.historyUnavailable", e);
         }
@@ -409,7 +420,15 @@ public class DeveloperControllerImpl implements DeveloperController {
         });
         try {
             history.configure(selected);
-            return history.status();
+            Map<String, Object> status = new java.util.LinkedHashMap<>(history.status());
+            if (statistics != null) {
+                try {
+                    status.put("statistics", statistics.get().status());
+                } catch (IOException | RuntimeException e) {
+                    status.put("statisticsUnavailable", true);
+                }
+            }
+            return status;
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("adminconsole.developer.error.invalidRequest");
         } catch (IOException e) {
