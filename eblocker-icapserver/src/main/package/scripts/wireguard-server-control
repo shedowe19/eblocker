@@ -438,8 +438,11 @@ validate_peer_content() {
 }
 
 apply_peers() {
-    local peer_file="${1:-}"
+    PEER_FILE="${1:-}"
     local mode="${2:-ipv4}"
+    TMP_CONF=""
+
+    trap 'rm -f "${TMP_CONF:-}" "${PEER_FILE:-}"' EXIT INT TERM
 
     case "$mode" in
         ipv4|dual)
@@ -451,7 +454,7 @@ apply_peers() {
     esac
 
     validate_transfer_file \
-        "$peer_file" \
+        "$PEER_FILE" \
         "peer" \
         "WireGuard peer config"
 
@@ -462,13 +465,11 @@ apply_peers() {
         ula="$(ensure_ula)"
     fi
 
-    validate_peer_content "$peer_file" "$mode" "$ula"
+    validate_peer_content "$PEER_FILE" "$mode" "$ula"
 
     TMP_CONF="$(mktemp "$WG_DIR/.${WG_IF}.conf.XXXXXX")"
 
-    trap 'rm -f "${TMP_CONF:-}" "${peer_file:-}"' EXIT INT TERM
-
-    write_conf_from_parts "$mode" "$peer_file" "$TMP_CONF"
+    write_conf_from_parts "$mode" "$PEER_FILE" "$TMP_CONF"
     chmod 600 "$TMP_CONF"
 
     # Idempotence: do not restart a healthy interface for an unchanged
@@ -477,13 +478,13 @@ apply_peers() {
         && "$SYSTEMCTL_COMMAND" is-active --quiet "$WG_SERVICE" 2>/dev/null \
         && "$WG_COMMAND" show "$WG_IF" >/dev/null 2>&1
     then
-        rm -f "$TMP_CONF" "$peer_file"
+        rm -f "$TMP_CONF" "$PEER_FILE"
         trap - EXIT INT TERM
         return 0
     fi
 
     mv "$TMP_CONF" "$WG_CONF"
-    rm -f "$peer_file"
+    rm -f "$PEER_FILE"
     trap - EXIT INT TERM
 
     if "$SYSTEMCTL_COMMAND" is-active \

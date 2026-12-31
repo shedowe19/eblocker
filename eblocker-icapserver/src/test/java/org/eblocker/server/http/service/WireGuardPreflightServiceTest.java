@@ -1,6 +1,7 @@
 package org.eblocker.server.http.service;
 
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.Ip6Address;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointType;
@@ -62,7 +63,7 @@ class WireGuardPreflightServiceTest {
         Mockito.when(probe.isIpv6ForwardingEnabled()).thenReturn(false);
         Mockito.when(probe.isIp6TablesNatAvailable()).thenReturn(false);
         Mockito.when(probe.isLocalDnsListenerReachable()).thenReturn(true);
-        Mockito.when(probe.readWireGuardIpv6Prefix()).thenReturn(null);
+        Mockito.doReturn(null).when(controlService).getUlaPrefix();
         Mockito.when(ip6PrefixMonitor.getCurrentPrefixes()).thenReturn(Set.of("2a00:1111::/64"));
         Mockito.when(featureToggleRouter.isIp6Enabled()).thenReturn(false);
         Mockito.when(networkInterface.hasGlobalIp6Address()).thenReturn(false);
@@ -79,7 +80,7 @@ class WireGuardPreflightServiceTest {
         Mockito.when(probe.isIpv6ForwardingEnabled()).thenReturn(true);
         Mockito.when(probe.isIp6TablesNatAvailable()).thenReturn(true);
         Mockito.when(probe.isLocalDnsListenerReachable()).thenReturn(true);
-        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ULA);
+        Mockito.doReturn(ULA).when(controlService).getUlaPrefix();
     }
 
     @Test
@@ -133,7 +134,7 @@ class WireGuardPreflightServiceTest {
         assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_forwarding").getStatus());
         assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_nat").getStatus());
         assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_ula").getStatus());
-        assertEquals("absent", check(report, "ipv6_ula").getValue());
+        assertEquals("present", check(report, "ipv6_ula").getValue());
         assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_mtu").getStatus());
         assertEquals("1280", check(report, "ipv6_mtu").getValue());
         assertEquals(WireGuardPreflightCheck.PASS, check(report, "dns").getStatus());
@@ -189,26 +190,89 @@ class WireGuardPreflightServiceTest {
     }
 
     @Test
-    void fullPreflightRejectsInvalidOrOverlappingUlaPrefix() {
+    void fullPreflightRejectsInvalidOrOverlappingUlaPrefixFromHelper() {
         enableHealthyFullIpv6();
-        Mockito.when(probe.readWireGuardIpv6Prefix()).thenReturn("fc00::/64");
+        Mockito.doThrow(new IllegalArgumentException("invalid ULA")).when(controlService).getUlaPrefix();
         assertBlockedCheck(service.evaluate(WireGuardExperimentMode.FULL, WireGuardExperimentMode.AUS),
                 "ipv6_ula", "invalid");
 
         enableHealthyFullIpv6();
-        Mockito.when(probe.readWireGuardIpv6Prefix()).thenReturn(ULA);
         Mockito.when(ip6PrefixMonitor.getCurrentPrefixes()).thenReturn(Set.of("fd12:3456:789a:0::/63"));
         assertBlockedCheck(service.evaluate(WireGuardExperimentMode.FULL, WireGuardExperimentMode.AUS),
                 "ipv6_ula", "overlap");
 
         enableHealthyFullIpv6();
-        Mockito.when(probe.readWireGuardIpv6Prefix()).thenReturn(ULA);
         Mockito.when(ip6PrefixMonitor.getCurrentPrefixes()).thenReturn(Set.of("2a00:1111::/64"));
         WireGuardPreflightReport valid = service.evaluate(WireGuardExperimentMode.FULL,
                 WireGuardExperimentMode.AUS);
         assertFalse(valid.isBlocked());
         assertEquals(WireGuardPreflightCheck.PASS, check(valid, "ipv6_ula").getStatus());
         assertEquals("present", check(valid, "ipv6_ula").getValue());
+    }
+
+    @Test
+    void fullPreflightUsesHelperUlaWithoutProbeFileAccessOrDataSourceMirror() {
+        // Production path: /etc/wireguard is 0700 root:root so icapd cannot read
+        // wg0.ip6; the helper is authoritative and DataSource mirror may be empty.
+        enableHealthyFullIpv6();
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(null);
+        WireGuardPreflightReport report = service.evaluate(WireGuardExperimentMode.FULL,
+                WireGuardExperimentMode.AUS);
+        assertFalse(report.isBlocked());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_ula").getStatus());
+        assertEquals("present", check(report, "ipv6_ula").getValue());
+
+        // DataSource mirror is used as fallback when the helper reports no file
+        // or is temporarily unavailable, and an invalid mirror is rejected.
+        Mockito.doReturn(null).when(controlService).getUlaPrefix();
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ULA);
+        WireGuardPreflightReport mirror = service.evaluate(WireGuardExperimentMode.FULL,
+                WireGuardExperimentMode.AUS);
+        assertEquals(WireGuardPreflightCheck.PASS, check(mirror, "ipv6_ula").getStatus());
+        assertEquals("present", check(mirror, "ipv6_ula").getValue());
+
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn("fc00::/64");
+        assertBlockedCheck(service.evaluate(WireGuardExperimentMode.FULL, WireGuardExperimentMode.AUS),
+                "ipv6_ula", "invalid");
+
+        // Invalid helper ULA fails closed even when a valid mirror exists.
+        enableHealthyFullIpv6();
+        Mockito.doThrow(new IllegalArgumentException("corrupt")).when(controlService).getUlaPrefix();
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ULA);
+        assertBlockedCheck(service.evaluate(WireGuardExperimentMode.FULL, WireGuardExperimentMode.AUS),
+                "ipv6_ula", "invalid");
+    }
+
+    @Test
+    void fullPreflightMissingUlaReportsAbsentAndWillGenerate() {
+        enableHealthyFullIpv6();
+        Mockito.doReturn(null).when(controlService).getUlaPrefix();
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(null);
+        WireGuardPreflightReport report = service.evaluate(WireGuardExperimentMode.FULL,
+                WireGuardExperimentMode.AUS);
+        assertFalse(report.isBlocked());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_ula").getStatus());
+        assertEquals("absent", check(report, "ipv6_ula").getValue());
+    }
+
+    @Test
+    void ulaAcceptabilityChecksFormatAndLanOverlap() {
+        assertFalse(service.isWireGuardUlaAcceptable(null));
+        assertFalse(service.isWireGuardUlaAcceptable("fc00::/64"));
+        assertFalse(service.isWireGuardUlaAcceptable("fd12:3456:789a:1::1/64"));
+        assertTrue(service.isWireGuardUlaAcceptable(ULA));
+
+        Mockito.when(ip6PrefixMonitor.getCurrentPrefixes()).thenReturn(Set.of("fd12:3456:789a:0::/63"));
+        assertFalse(service.isWireGuardUlaAcceptable(ULA));
+        Mockito.when(ip6PrefixMonitor.getCurrentPrefixes()).thenReturn(Set.of("2a00:1111::/64"));
+        assertTrue(service.isWireGuardUlaAcceptable(ULA));
+
+        // Interface-address fallback catches overlaps before Ip6PrefixMonitor is ready.
+        Ip6Address lanAddress = Ip6Address.parse("fd12:3456:789a:1::abcd");
+        Mockito.when(ip6PrefixMonitor.getCurrentPrefixes()).thenReturn(Set.of());
+        Mockito.when(networkInterface.getAddresses()).thenReturn(List.of(lanAddress));
+        Mockito.when(networkInterface.getNetworkPrefixLength(lanAddress)).thenReturn(64);
+        assertFalse(service.isWireGuardUlaAcceptable(ULA));
     }
 
     @Test
@@ -308,10 +372,14 @@ class WireGuardPreflightServiceTest {
         enableHealthyFullIpv6();
         assertTrue(service.isFullIpv6Ready());
 
-        Mockito.when(probe.readWireGuardIpv6Prefix()).thenReturn("not-a-ula");
+        Mockito.doReturn(null).when(controlService).getUlaPrefix();
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(null);
+        assertTrue(service.isFullIpv6Ready());
+
+        Mockito.doThrow(new IllegalArgumentException("not-a-ula")).when(controlService).getUlaPrefix();
         assertFalse(service.isFullIpv6Ready());
 
-        Mockito.when(probe.readWireGuardIpv6Prefix()).thenReturn(ULA);
+        enableHealthyFullIpv6();
         Mockito.when(ip6PrefixMonitor.getCurrentPrefixes()).thenReturn(Set.of("fd12:3456:789a:0::/63"));
         assertFalse(service.isFullIpv6Ready());
     }

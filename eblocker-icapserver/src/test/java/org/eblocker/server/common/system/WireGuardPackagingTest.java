@@ -86,6 +86,43 @@ class WireGuardPackagingTest {
         assertTrue(script.contains("MTU = 1280"));
         assertTrue(script.contains("ensure-ula"));
         assertTrue(script.contains("cleanup_transfer_files"));
+        assertTrue(script.contains("PEER_FILE=\"${1:-}\""));
+        assertTrue(script.contains("trap 'rm -f \"${TMP_CONF:-}\" \"${PEER_FILE:-}\"' EXIT INT TERM"));
+    }
+
+    @Test
+    void helperScriptRemovesPeerTransferFileWhenApplyPeersFails() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-helper-apply-fail-test");
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        try {
+            Path peerFile = tempDir.resolve("eblocker-wireguard-peers-fail.conf");
+            String psk = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+            Files.writeString(peerFile, "[Peer]\nPublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"
+                    + "PresharedKey = " + psk + "\nAllowedIPs = 10.13.13.2/32\n\n", StandardCharsets.UTF_8);
+            String shell = "set -euo pipefail; source <(sed -n '1,/^MODE=/p' " + script + "); "
+                    + "WG_DIR=\"$1\"; WG_TRANSFER_DIR=\"$1\"; WG_IF=wg0; WG_CONF=\"$1/wg0.conf\"; "
+                    + "WG_PRIV=\"$1/wg0.key\"; WG_PUB=\"$1/wg0.pub\"; WG_IP6=\"$1/wg0.ip6\"; "
+                    + "ensure_keys() { :; }; validate_transfer_file() { :; }; "
+                    + "validate_peer_content() { :; }; write_conf_from_parts() { return 1; }; "
+                    + "apply_peers \"$2\" ipv4";
+            ProcessResult result = run("bash", "-c", shell, "wgtest",
+                    tempDir.toString(), peerFile.toString());
+            assertTrue(result.exitCode != 0, "forced apply-peers failure must fail");
+            assertFalse(Files.exists(peerFile), "peer transfer file with PSK must be removed on failure");
+            assertFalse(Files.exists(tempDir.resolve("wg0.conf")), "no partial wg0.conf must remain");
+            try (var leftovers = Files.list(tempDir)) {
+                assertEquals(0, leftovers.count(), "no temporary config or peer files must remain");
+            }
+            assertFalse(result.output.contains(psk), "helper output must not leak PSK");
+        } finally {
+            try (var files = Files.list(tempDir)) {
+                for (Path file : files.toList()) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            Files.deleteIfExists(tempDir);
+        }
     }
 
     @Test

@@ -536,7 +536,7 @@
                     "IPV6_GLOBAL_ADDRESS": "A global IPv6 address on eth0 is required for Full. Absent blocks Full; configure IPv6 on the uplink first.",
                     "IPV6_FORWARDING": "IPv6 forwarding must be enabled for Full (enable_ip6 with features.enable.ip6). Disabled blocks Full.",
                     "IPV6_NAT": "ip6tables NAT66 (nat table) support is required for Full. Unavailable blocks Full.",
-                    "IPV6_LITE_LEAK": "Phase 2a (Lite and Full) is IPv4-only: IPv6 traffic on the client is not tunneled and may bypass the tunnel.",
+                    "IPV6_LITE_LEAK": "Lite is IPv4-only: IPv6 traffic of connected clients is not tunneled and may bypass the tunnel. Full provides the IPv6 tunnel, NAT66 and DNS push.",
                     "IPV6_TUNNEL_DEFERRED": "Full mode in Phase 2a enables IPv4 routing only; the IPv6 tunnel, NAT66 and DNS push follow in Phase 2b, so client IPv6 traffic is not tunneled yet.",
                     "IPV6_ULA": "Persisted WireGuard ULA /64 prefix (valid, not overlapping LAN prefixes, or generated on activation).",
                     "IPV6_MTU": "Dual-stack WireGuard MTU (1280, IPv6 minimum).",

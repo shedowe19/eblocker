@@ -97,6 +97,7 @@ class WireGuardServerServiceTest {
         }).when(dataSource).deleteWireGuardIpv6Prefix();
         Mockito.when(controlService.ensureUla()).thenReturn(ULA);
         Mockito.when(preflightService.isFullIpv6Ready()).thenReturn(true);
+        Mockito.when(preflightService.isWireGuardUlaAcceptable(Mockito.anyString())).thenReturn(true);
         Mockito.when(preflightService.evaluate(Mockito.any(), Mockito.any()))
                 .thenAnswer(invocation -> report(invocation.getArgument(0),
                         invocation.getArgument(1), List.of()));
@@ -412,6 +413,27 @@ class WireGuardServerServiceTest {
     }
 
     @Test
+    void applyFullBlockedByCorruptUlaPreflightReturns409WithoutHelperOrStateMutation() {
+        WireGuardPreflightCheck fail = new WireGuardPreflightCheck("ipv6_ula",
+                WireGuardPreflightCheck.FAIL, "adminconsole.developer.wireguard.check.ipv6_ula", "invalid");
+        Mockito.when(preflightService.evaluate(Mockito.eq(WireGuardExperimentMode.FULL), Mockito.any()))
+                .thenAnswer(invocation -> report(invocation.getArgument(0),
+                        invocation.getArgument(1), List.of(fail)));
+
+        WireGuardModeConflictException conflict = assertThrows(WireGuardModeConflictException.class,
+                () -> service.applyMode(WireGuardExperimentMode.FULL, true));
+        assertEquals("preflight_failed", conflict.getCode());
+        assertTrue(conflict.getReport().isBlocked());
+        assertEquals(fail, conflict.getReport().getChecks().get(0));
+        Mockito.verify(controlService, Mockito.never()).ensureUla();
+        Mockito.verify(controlService, Mockito.never()).init(Mockito.anyBoolean());
+        Mockito.verify(controlService, Mockito.never()).start(Mockito.anyBoolean());
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardIpv6Prefix(Mockito.anyString());
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        assertFalse(service.isEnabled());
+    }
+
+    @Test
     void applyFullBlockedByPreflightFailureOrOpenVpnConflict() {
         WireGuardPreflightCheck fail = new WireGuardPreflightCheck("wireguard_module",
                 WireGuardPreflightCheck.FAIL, "key", "missing");
@@ -509,6 +531,45 @@ class WireGuardServerServiceTest {
         Mockito.verify(controlService).start(true);
         Mockito.verify(dataSource).setWireGuardServerState(true);
         Mockito.verify(networkStateMachine, Mockito.times(2)).updateFirewall();
+    }
+
+    @Test
+    void applyFullRejectsUnacceptableUlaFromHelperBeforeAnyStateMutation() throws Exception {
+        Mockito.when(preflightService.isWireGuardUlaAcceptable(ULA)).thenReturn(false);
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.FULL, true));
+        assertEquals("adminconsole.developer.error.wireguardEnableFailed", exception.getMessage());
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        assertFalse(service.isEnabled());
+        assertFalse(ipv6State.get());
+        assertEquals(null, prefixRef.get());
+        Mockito.verify(controlService, Mockito.never()).init(Mockito.anyBoolean());
+        Mockito.verify(controlService, Mockito.never()).start(Mockito.anyBoolean());
+        Mockito.verify(peerService, Mockito.never()).assignIpv6Addresses(Mockito.anyString());
+        Mockito.verify(peerService, Mockito.never()).reconcilePeers(Mockito.anyBoolean(), Mockito.any());
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardIpv6Prefix(Mockito.anyString());
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardIpv6State(true);
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"AUS\""));
+    }
+
+    @Test
+    void switchLiteToFullRejectsUnacceptableUlaWithoutPartialState() throws Exception {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        Mockito.clearInvocations(controlService, peerService, dataSource, networkStateMachine);
+        Mockito.when(preflightService.isWireGuardUlaAcceptable(ULA)).thenReturn(false);
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.FULL, true));
+        assertEquals("adminconsole.developer.error.wireguardModeSwitchFailed", exception.getMessage());
+        assertEquals(WireGuardExperimentMode.LITE, service.getMode());
+        assertFalse(ipv6State.get());
+        Mockito.verify(controlService, Mockito.never()).init(true);
+        Mockito.verify(peerService, Mockito.never()).reconcilePeers(true, ULA);
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardIpv6State(true);
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"LITE\""));
     }
 
     @Test

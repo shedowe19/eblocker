@@ -19,12 +19,6 @@ public interface WireGuardSystemProbe {
     boolean isWireGuardConfigDirPresent();
 
     /**
-     * Reads the persisted ULA /64 prefix from /etc/wireguard/wg0.ip6 without
-     * modifying it. Returns null when missing or unreadable.
-     */
-    String readWireGuardIpv6Prefix();
-
-    /**
      * True when the local eBlocker DNS listener on port 5300 accepts TCP
      * connections.
      */

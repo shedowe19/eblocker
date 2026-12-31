@@ -116,8 +116,11 @@ public class WireGuardServerControlService {
         if (output.exitCode == 4) {
             return null;
         }
+        if (output.exitCode == 8) {
+            throw new IllegalArgumentException("WireGuard ULA prefix is invalid.");
+        }
         if (output.exitCode != 0) {
-            throw new IllegalStateException("WireGuard ULA prefix is invalid (exit code "
+            throw new IllegalStateException("WireGuard ULA prefix lookup failed (exit code "
                     + output.exitCode + ").");
         }
         String candidate = firstNonEmptyLine(output);
@@ -127,7 +130,7 @@ public class WireGuardServerControlService {
         try {
             return WireGuardIpv6Addressing.canonicalUlaPrefix(candidate);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("WireGuard ULA prefix has invalid format.", e);
+            throw new IllegalArgumentException("WireGuard ULA prefix has invalid format.", e);
         }
     }
 

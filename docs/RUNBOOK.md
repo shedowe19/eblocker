@@ -700,12 +700,19 @@ through trusted support channels.
   bound peers use their device resolver/filter sets, unbound peers use the
   default filtered set. CoreDNS wildcard `:5300` must be reachable on the
   eBlocker IPv6/IPv4 addresses.
-* `FULL` has hard IPv6/DNS preflight gates: IPv6 feature enabled, global
-  IPv6 on eth0, IPv6 forwarding, ip6tables NAT66, eBlocker DNS enabled and
-  local listener reachable, valid non-overlapping ULA (generated on first
-  activation). A host without a global IPv6 address (e.g. VM106 default)
-  blocks FULL with `409 preflight_failed` and check ids; LITE stays usable
-  with the confirmable `ipv6_lite_leak` warning. `LITE -> FULL` assigns
+* `FULL` has hard IPv6/DNS preflight gates: IPv6 feature enabled, a real
+  global unicast IPv6 (`2000::/3`; ULA/link-local do not count) on eth0,
+  IPv6 forwarding, ip6tables NAT66, eBlocker DNS enabled and local listener
+  reachable, and a valid ULA `/64` in network form without LAN/interface
+  overlap (generated on first activation; read through the root helper or
+  DataSource mirror, never direct file access as icapd). A host without a
+  global IPv6 address (e.g. VM106 default) blocks FULL with `409
+  preflight_failed` and check ids; invalid/corrupt or overlapping ULA blocks
+  with `ipv6_ula` FAIL (invalid/overlap). LITE stays usable with the
+  confirmable `ipv6_lite_leak` warning. `icapserver.service` is ordered
+  `After=eblocker-coredns.service`; if boot-time IPv6/SLAAC/DNS readiness
+  still fails, persisted FULL remains fail-closed
+  (`ipv6_prerequisites_missing`) until re-applied. `LITE -> FULL` assigns
   peer `allowedIp6`, re-syncs dual-stack `wg0` (brief restart), enables IPv6
   firewall state and refreshes firewall; `FULL -> LITE` removes IPv6
   runtime/firewall state without preflight and keeps stored IPv6/routing

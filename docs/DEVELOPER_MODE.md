@@ -571,7 +571,10 @@ below is final for it. Everything is gated by active Developer Mode (403
     `stale_wireguard_interface`, `endpoint`, `dns`, `dns_resolver` (FULL),
     `vpn_connect`, `ipv6_feature`, `ipv6_global_address`,
     `ipv6_forwarding`, `ipv6_nat`, `ipv6_ula`, `ipv6_mtu` (FULL gates) and
-    `ipv6_lite_leak` (LITE only). `ipv6_tunnel_deferred` is gone; DE/EN
+    `ipv6_lite_leak` (LITE only; copy describes Lite IPv4-only vs Full
+    IPv6 tunnel). `ipv6_ula` is evaluated from the helper-authoritative ULA
+    (falling back to the DataSource mirror) and fails closed on invalid or
+    LAN/interface-overlapping prefixes. `ipv6_tunnel_deferred` is gone; DE/EN
     labels exist for `IPV6_ULA`, `IPV6_MTU`, `DNS_RESOLVER` and updated
     remediation text for the IPv6/DNS gates.
   * `PUT /mode`, `GET/PUT /endpoint`: endpoint accepts IPv4, IPv6 literal
@@ -625,11 +628,19 @@ below is final for it. Everything is gated by active Developer Mode (403
     filtering. Peer create/delete/backfill and wipe refresh the mapping.
     CoreDNS wildcard `:5300` listener answers tunnel DNS after DNAT; DoT/DoQ
     853 stay rejected before WG allows.
-* **Packaging:** unchanged (`wireguard-tools`, `/etc/wireguard` writable,
-  helper via `script_wrapper`, no new config keys). Live VM verification of
-  IPv6 egress/NAT66/CoreDNS/MTU is QA scope; hosts without a global IPv6
-  address on eth0 block FULL in preflight (Lite remains usable with the leak
-  warning).
+* **Packaging:** `wireguard-tools`, `/etc/wireguard` writable, helper via
+  `script_wrapper`, no new config keys; `icapserver.service` starts
+  `After=eblocker-coredns.service` so the Full boot DNS listener probe does
+  not race CoreDNS startup. ULA preflight/activation resolves the
+  helper-authoritative prefix through `wireguard-server-control ula`
+  (root helper; `/etc/wireguard` stays 0700 root-only and is not read
+  directly by icapd), falls back to the DataSource mirror, and validates
+  format plus LAN/interface overlap before activation. If IPv6/SLAAC or DNS
+  readiness is still unavailable during boot, persisted FULL stays
+  fail-closed with `lastError=ipv6_prerequisites_missing` until re-applied.
+  Live VM verification of IPv6 egress/NAT66/CoreDNS/MTU is QA scope; hosts
+  without a global IPv6 (`2000::/3`) address on eth0 block FULL in preflight
+  (Lite remains usable with the leak warning).
 * **Exclusions:** Vue 2b UI, outgoing provider (Phase 3), #94 backup
   provider (restore hook wipes IPv6 state/ULA), Device/User authorization
   (Phase 4), VM106 live matrix.

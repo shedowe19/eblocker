@@ -206,6 +206,33 @@ class WireGuardClientConfigurationServiceTest {
     }
 
     @Test
+    void fullFailsClosedWhenAuthoritativeHelperUlaIsMissingOrThrows() {
+        WireGuardClientConfigurationService full = fullService(() -> true);
+        Mockito.doReturn(null).when(controlService).getUlaPrefix();
+        assertThrows(IllegalStateException.class, () -> full.renderClientConfig(7));
+        // Lite remains IPv4-only and does not need a helper ULA.
+        assertTrue(service.renderClientConfig(7).contains("AllowedIPs = 0.0.0.0/0\n"));
+
+        Mockito.doThrow(new IllegalStateException("helper failed")).when(controlService).getUlaPrefix();
+        assertThrows(IllegalStateException.class, () -> full.renderClientConfig(7));
+        assertTrue(service.renderClientConfig(7).contains("Address = 10.13.13.7/32\n"));
+
+        // Invalid helper ULA also fails closed instead of deriving it from the peer.
+        Mockito.doThrow(new IllegalArgumentException("invalid ULA")).when(controlService).getUlaPrefix();
+        assertThrows(IllegalStateException.class, () -> full.renderClientConfig(7));
+    }
+
+    @Test
+    void fullFailsClosedWhenPeerIpv6DoesNotMatchServerUla() {
+        WireGuardClientConfigurationService full = fullService(() -> true);
+        Mockito.doReturn("fd12:3456:789a:2::/64").when(controlService).getUlaPrefix();
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> full.renderClientConfig(7));
+        assertTrue(exception.getMessage().contains("does not match"));
+        Mockito.verify(controlService, Mockito.atLeastOnce()).getUlaPrefix();
+    }
+
+    @Test
     void liteRendersIpv4FullTunnelForStoredPolicyWhileKeepingStoredFields() {
         WireGuardPeer lanOnly = peer(7, "10.13.13.7/32");
         lanOnly.setTunnelMode(WireGuardTunnelMode.LAN_ONLY);

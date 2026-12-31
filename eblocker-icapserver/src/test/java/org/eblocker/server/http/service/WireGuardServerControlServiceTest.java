@@ -153,6 +153,18 @@ class WireGuardServerControlServiceTest {
         Mockito.when(absent.waitFor()).thenReturn(4);
         Mockito.when(absent.pollStdout()).thenReturn(null);
         assertNull(service(scriptRunner).getUlaPrefix());
+
+        LoggingProcess invalidLookup = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ula")).thenReturn(invalidLookup);
+        Mockito.when(invalidLookup.waitFor()).thenReturn(8);
+        Mockito.when(invalidLookup.pollStdout()).thenReturn(null);
+        assertThrows(IllegalArgumentException.class, () -> service(scriptRunner).getUlaPrefix());
+
+        LoggingProcess failed = Mockito.mock(LoggingProcess.class);
+        Mockito.when(scriptRunner.startScript(COMMAND, "ula")).thenReturn(failed);
+        Mockito.when(failed.waitFor()).thenReturn(2);
+        Mockito.when(failed.pollStdout()).thenReturn(null);
+        assertThrows(IllegalStateException.class, () -> service(scriptRunner).getUlaPrefix());
     }
 
     @Test

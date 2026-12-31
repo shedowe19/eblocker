@@ -257,6 +257,9 @@ public class WireGuardServerService {
 
     private String ensureUlaForFull() {
         String ula = WireGuardIpv6Addressing.canonicalUlaPrefix(controlService.ensureUla());
+        if (preflightService != null && !preflightService.isWireGuardUlaAcceptable(ula)) {
+            throw new IllegalStateException("WireGuard IPv6 ULA prefix is invalid or overlaps a LAN prefix.");
+        }
         dataSource.setWireGuardIpv6Prefix(ula);
         return ula;
     }

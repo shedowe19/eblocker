@@ -224,27 +224,29 @@ public class WireGuardClientConfigurationService {
     }
 
     private String resolveAndValidateUla(WireGuardPeer peer) {
-        String ula = null;
+        String ula;
         try {
             ula = controlService.getUlaPrefix();
         } catch (RuntimeException e) {
-            ula = null;
+            throw new IllegalStateException("WireGuard server IPv6 ULA prefix is unavailable.", e);
+        }
+        if (ula == null) {
+            throw new IllegalStateException("WireGuard server IPv6 ULA prefix is unavailable.");
+        }
+        final String canonicalUla;
+        try {
+            canonicalUla = WireGuardIpv6Addressing.canonicalUlaPrefix(ula);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("WireGuard server IPv6 ULA prefix is invalid.", e);
         }
         String allowedIp6 = peer.getAllowedIp6();
         if (allowedIp6 == null || allowedIp6.trim().isEmpty()) {
             throw new IllegalStateException("WireGuard peer IPv6 address is invalid.");
         }
-        if (ula == null) {
-            try {
-                ula = WireGuardIpv6Addressing.ulaPrefixFromPeerCidr(allowedIp6);
-            } catch (IllegalArgumentException e) {
-                throw new IllegalStateException("WireGuard peer IPv6 address is invalid.", e);
-            }
+        if (!WireGuardIpv6Addressing.isPeerIpv6ForIpv4(allowedIp6, canonicalUla, peer.getAllowedIp())) {
+            throw new IllegalStateException("WireGuard peer IPv6 address does not match the server ULA prefix.");
         }
-        if (!WireGuardIpv6Addressing.isPeerIpv6ForIpv4(allowedIp6, ula, peer.getAllowedIp())) {
-            throw new IllegalStateException("WireGuard peer IPv6 address is invalid.");
-        }
-        return ula;
+        return canonicalUla;
     }
 
     private void validatePeer(WireGuardPeer peer) {

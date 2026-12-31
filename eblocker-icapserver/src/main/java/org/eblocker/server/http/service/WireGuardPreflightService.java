@@ -3,6 +3,8 @@ package org.eblocker.server.http.service;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.Ip6Address;
+import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.wireguard.Ipv6Cidr;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
@@ -14,12 +16,14 @@ import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.WireGuardSystemProbe;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.service.FeatureToggleRouter;
+import org.eblocker.server.common.util.Ip6Utils;
 import org.eblocker.server.http.model.WireGuardIpv6Status;
 import org.eblocker.server.http.model.WireGuardPreflightCheck;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardStatus;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -303,36 +307,54 @@ public class WireGuardPreflightService {
         facts.nat = systemProbe != null && systemProbe.isIp6TablesNatAvailable();
         facts.dnsEnabled = eblockerDnsServer != null && eblockerDnsServer.isEnabled();
         facts.dnsReachable = systemProbe != null && systemProbe.isLocalDnsListenerReachable();
+        // The helper (running as root via script_wrapper) is the authoritative
+        // ULA source: /etc/wireguard is 0700 root:root and unreadable by icapd.
         String existingUla = null;
-        try {
-            existingUla = systemProbe != null ? systemProbe.readWireGuardIpv6Prefix() : null;
-        } catch (RuntimeException e) {
-            existingUla = null;
+        if (controlService != null) {
+            try {
+                existingUla = controlService.getUlaPrefix();
+            } catch (IllegalArgumentException e) {
+                facts.ulaInvalid = true;
+            } catch (RuntimeException e) {
+                // Helper lookup failed; the helper/other preflight checks will
+                // fail, but fall back to the DataSource mirror for this fact.
+                existingUla = null;
+            }
         }
-        if (existingUla != null && !existingUla.trim().isEmpty()) {
+        if (!facts.ulaInvalid && existingUla == null && dataSource != null) {
+            String mirror = dataSource.getWireGuardIpv6Prefix();
+            if (mirror != null && !mirror.trim().isEmpty()) {
+                existingUla = mirror.trim();
+            }
+        }
+        if (!facts.ulaInvalid && existingUla != null && !existingUla.trim().isEmpty()) {
             facts.ulaPresent = true;
             try {
                 Ipv6Cidr ula = WireGuardIpv6Addressing.parseUlaPrefix(existingUla.trim());
                 facts.ulaOverlapsLan = overlapsLanPrefixes(ula);
             } catch (IllegalArgumentException e) {
                 facts.ulaInvalid = true;
+                facts.ulaPresent = false;
             }
         }
         return facts;
     }
 
+    /**
+     * Validates a ULA prefix before activation/use: canonical fd00::/8 /64,
+     * network form and no overlap with LAN/interface prefixes.
+     */
+    public boolean isWireGuardUlaAcceptable(String ulaPrefix) {
+        try {
+            Ipv6Cidr ula = WireGuardIpv6Addressing.parseUlaPrefix(ulaPrefix);
+            return !overlapsLanPrefixes(ula);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     private boolean overlapsLanPrefixes(Ipv6Cidr ula) {
-        if (ip6PrefixMonitor == null) {
-            return false;
-        }
-        Set<String> prefixes = ip6PrefixMonitor.getCurrentPrefixes();
-        if (prefixes == null) {
-            return false;
-        }
-        for (String prefix : prefixes) {
-            if (prefix == null) {
-                continue;
-            }
+        for (String prefix : currentLanPrefixes()) {
             try {
                 if (ula.overlaps(Ipv6Cidr.parse(prefix.trim()))) {
                     return true;
@@ -344,16 +366,54 @@ public class WireGuardPreflightService {
         return false;
     }
 
-    private String currentUlaPrefix() {
-        String candidate = dataSource != null ? dataSource.getWireGuardIpv6Prefix() : null;
-        if (candidate == null || candidate.trim().isEmpty()) {
-            try {
-                candidate = systemProbe != null ? systemProbe.readWireGuardIpv6Prefix() : null;
-            } catch (RuntimeException e) {
-                candidate = null;
+    private Set<String> currentLanPrefixes() {
+        Set<String> prefixes = new HashSet<>();
+        if (ip6PrefixMonitor != null) {
+            Set<String> monitored = ip6PrefixMonitor.getCurrentPrefixes();
+            if (monitored != null) {
+                for (String prefix : monitored) {
+                    if (prefix != null && !prefix.trim().isEmpty()) {
+                        prefixes.add(prefix.trim());
+                    }
+                }
             }
         }
-        if (candidate == null) {
+        // Fallback/extra source for early boot (before Ip6PrefixMonitor init):
+        // inspect the standard interface addresses directly.
+        if (networkInterface != null) {
+            List<IpAddress> addresses = networkInterface.getAddresses();
+            if (addresses != null) {
+                for (IpAddress address : addresses) {
+                    if (address instanceof Ip6Address) {
+                        Ip6Address ip6 = (Ip6Address) address;
+                        if (Ip6Utils.isLinkLocal(ip6)) {
+                            continue;
+                        }
+                        int prefixLength = networkInterface.getNetworkPrefixLength(address);
+                        if (prefixLength > 0 && prefixLength <= 128) {
+                            prefixes.add(Ip6Utils.getNetworkAddress(ip6, prefixLength) + "/" + prefixLength);
+                        }
+                    }
+                }
+            }
+        }
+        return prefixes;
+    }
+
+    private String currentUlaPrefix() {
+        String mirror = canonicalUlaOrNull(dataSource != null ? dataSource.getWireGuardIpv6Prefix() : null);
+        if (mirror != null) {
+            return mirror;
+        }
+        try {
+            return canonicalUlaOrNull(controlService != null ? controlService.getUlaPrefix() : null);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private String canonicalUlaOrNull(String candidate) {
+        if (candidate == null || candidate.trim().isEmpty()) {
             return null;
         }
         try {
