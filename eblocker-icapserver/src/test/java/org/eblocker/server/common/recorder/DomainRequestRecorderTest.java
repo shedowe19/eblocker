@@ -118,6 +118,20 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
     }
 
     @Test
+    public void recordingRangeCoversAllBins() {
+        java.time.Instant start = clock.instant();
+        recorder.recordRequest(deviceId1, "tracker.com", true, false);
+        Assertions.assertEquals(start, recorder.getRecordingStart(deviceId1));
+        Assertions.assertEquals(start.plusSeconds(binLength), recorder.getRecordingEnd(deviceId1));
+
+        clock.setInstant(clock.instant().plusSeconds(binLength + 1));
+        recorder.recordRequest(deviceId1, "tracker.com", false, false);
+        Assertions.assertEquals(start, recorder.getRecordingStart(deviceId1));
+        Assertions.assertEquals(clock.instant().plusSeconds(binLength), recorder.getRecordingEnd(deviceId1));
+        Assertions.assertNull(recorder.getRecordingStart(deviceId2));
+    }
+
+    @Test
     public void reset() {
         recorder.recordRequest(deviceId1, "tracker.com", false, false);
         clock.setInstant(clock.instant().plusSeconds(binLength + 1)); // force new bin

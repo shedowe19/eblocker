@@ -1348,6 +1348,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("getAllDevices", HttpMethod.GET)
                 .name("adminconsole.devices.route");
         server
+                .uri("/api/adminconsole/devices/export", deviceController)
+                .action("exportDevices", HttpMethod.GET)
+                .name("adminconsole.devices.export.route");
+        server
                 .uri("/api/adminconsole/devices/scan", deviceController)
                 .action("isScanningAvailable", HttpMethod.GET)
                 .name("adminconsole.devices.scan.available.route");
@@ -1395,6 +1399,14 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/devices/reset/{deviceId}", deviceController)
                 .action("resetDevice", HttpMethod.PUT)
                 .name("adminconsole.devices.reset.route");
+        server
+                .uri("/api/adminconsole/device-recorder/{deviceId}", domainRecorderController)
+                .action("getAdminRecording", HttpMethod.GET)
+                .name("adminconsole.deviceRecorder.get.route");
+        server
+                .uri("/api/adminconsole/device-recorder/{deviceId}", domainRecorderController)
+                .action("resetRecording", HttpMethod.DELETE)
+                .name("adminconsole.deviceRecorder.reset.route");
 
         // ** New Adminconsole: SSL
         server
@@ -1538,6 +1550,10 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/dns/config/local-zones/router", dnsController)
                 .action("getLocalDnsZoneRouter", HttpMethod.GET)
                 .name(LOCAL_ZONES_ROUTER_ROUTE);
+        server
+                .uri("/api/adminconsole/dns/cache/info", dnsController)
+                .action("getCacheInfo", HttpMethod.GET)
+                .name("adminconsole.dns.cache.info");
         server
                 .uri("/api/adminconsole/dns/cache", dnsController)
                 .action("flushCache", HttpMethod.DELETE)

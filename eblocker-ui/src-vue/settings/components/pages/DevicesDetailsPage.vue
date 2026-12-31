@@ -7,6 +7,7 @@ import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from 'vue
 import { settingsContextKey } from '../../context';
 import { isIpv4Address } from '../../services/utils';
 import type { DeviceData, UserData, VpnProfile } from '../../types';
+import DevicePersonalFirewall from '../DevicePersonalFirewall.vue';
 
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
@@ -95,6 +96,7 @@ const tabs = computed(() => {
         disabled: !(vpnHomeStatus.value.isRunning === true && hasFeature('PRO'))
     });
     result.push({ id: 'filters', labelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.FILTERS.TAB_LABEL', disabled: !hasFeature('PRO') });
+    result.push({ id: 'personalFirewall', labelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.PERSONAL_FIREWALL.TAB_LABEL', disabled: !hasFeature('PRO') });
     if (sslGloballyEnabled.value) {
         result.push({ id: 'https', labelKey: 'ADMINCONSOLE.DEVICES_LIST.DETAILS.HTTPS.TAB_LABEL', disabled: !hasFeature('PRO') });
     }
@@ -1167,6 +1169,10 @@ onBeforeUnmount(stopPollers);
                             </label>
                         </div>
                     </template>
+                </div>
+
+                <div v-else-if="selectedTab === 'personalFirewall'">
+                    <DevicePersonalFirewall :device="device" />
                 </div>
 
                 <div v-else-if="selectedTab === 'https'">

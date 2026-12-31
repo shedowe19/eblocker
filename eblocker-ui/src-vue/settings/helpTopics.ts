@@ -14,6 +14,7 @@
  * implied. See the License for the specific language governing
  * permissions and limitations under the License.
  */
+import { quickAnswersFor } from './quickAnswers';
 import { BRANDING, type BrandingLanguage } from './branding';
 
 /*
@@ -891,5 +892,9 @@ export function helpTopicSearchText(topic: HelpTopic, language: HelpLanguage): s
             parts.push(...section.bullets);
         }
     });
+    for (const entry of quickAnswersFor(topic.id)) {
+        const answer = entry[language];
+        parts.push(answer.title, answer.tooltip, answer.body);
+    }
     return parts.join(' ').toLocaleLowerCase(language);
 }

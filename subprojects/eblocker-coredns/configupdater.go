@@ -32,6 +32,7 @@ import (
 
 	"github.com/coredns/caddy"
 	log "github.com/coredns/coredns/plugin/pkg/log"
+	"github.com/eblocker/eblocker-coredns/cachestats"
 	"github.com/eblocker/eblocker-coredns/localzones"
 	"github.com/redis/go-redis/v9"
 )
@@ -563,6 +564,7 @@ func generateCorefile(hostsFile string, dnsConfig DnsServerConfig) (string, erro
 	fmt.Fprintf(&buf, "\ttemplate ANY ANY %s {\n\t\trcode NXDOMAIN\n\t}\n", strings.Join(dohBypassDomains, " "))
 	fmt.Fprintf(&buf, "\ttemplate IN HTTPS {\n\t\trcode NOERROR\n\t}\n")
 	fmt.Fprintf(&buf, "\ttemplate IN SVCB {\n\t\trcode NOERROR\n\t}\n")
+	fmt.Fprintf(&buf, "\tcachestats\n")
 	fmt.Fprintf(&buf, "\tcache %d\n", cacheTTL)
 	fmt.Fprintf(&buf, "\thosts \"%s\" {\n\t\tfallthrough\n\t}\n", hostsFile)
 	if debugEnabled {
@@ -1158,12 +1160,43 @@ func writeHostsFile(hostsFile string, records []LocalDnsRecord) error {
 
 func (updater *ConfigUpdater) flushCache() {
 	log.Infof("Flushing the cache by reloading CoreDNS")
-	reloadCoreDNS()
+	var err error
+	if contents, readErr := os.ReadFile(updater.corefile); readErr == nil {
+		err = reloadCoreDNSWithContent(contents, updater.corefile)
+	} else {
+		reloadCoreDNS()
+	}
+	if err != nil {
+		log.Errorf("Could not flush the cache: %v", err)
+		return
+	}
+	cachestats.ResetDefaultRecorderCounters()
+	if recorder, ok := updater.db.(interface {
+		RecordConfirmedFlush(ctx context.Context) error
+	}); ok && recorder != nil {
+		if err := recorder.RecordConfirmedFlush(context.Background()); err != nil {
+			log.Warningf("Could not record confirmed cache flush: %v", err)
+		}
+	}
 }
 
 // Query implements interface Database.
 func (rdb *RedisDatabase) Query(ctx context.Context, query string) (string, error) {
 	return rdb.client.Get(ctx, query).Result()
+}
+
+// RecordConfirmedFlush marks a successful cache reload and resets the window.
+func (rdb *RedisDatabase) RecordConfirmedFlush(ctx context.Context) error {
+	now := time.Now().UnixMilli()
+	pipe := rdb.client.Pipeline()
+	pipe.HSet(ctx, "dns_cache_stats", "last_flush", now)
+	pipe.HSet(ctx, "dns_cache_stats", "window_start", now)
+	pipe.HSet(ctx, "dns_cache_stats", "window_end", now)
+	pipe.HSet(ctx, "dns_cache_stats", "hits", 0)
+	pipe.HSet(ctx, "dns_cache_stats", "misses", 0)
+	pipe.HIncrBy(ctx, "dns_cache_stats", "flushes", 1)
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
 // Subscribe implements interface Database.

@@ -153,6 +153,62 @@ public class DnsServiceTest {
     }
 
     @Test
+    public void testGetCacheInfoParsesCountersAndSeparatesLocalZonesAndUpstream() {
+        DnsResolvers resolvers = new DnsResolvers();
+        resolvers.setDefaultResolver("dhcp");
+        Mockito.when(dnsServer.getDnsResolvers()).thenReturn(resolvers);
+        java.util.Map<String, String> raw = new java.util.HashMap<>();
+        raw.put("hits", "80");
+        raw.put("misses", "20");
+        raw.put("restarts", "3");
+        raw.put("flushes", "2");
+        raw.put("window_start", "1767000000000");
+        raw.put("window_end", "1767003600000");
+        raw.put("last_flush", "1767001000000");
+        raw.put("last_restart", "1766990000000");
+        Mockito.when(dnsStatisticsService.getCacheStats()).thenReturn(raw);
+        Mockito.when(dnsStatisticsService.getLocalDnsZoneStats()).thenReturn(java.util.Collections.emptyMap());
+        Mockito.when(dnsServer.getLocalDnsZones()).thenReturn(java.util.Collections.emptyList());
+        Mockito.when(dnsStatisticsService.getResolverStatistics(Mockito.eq("dhcp"), Mockito.any(Instant.class)))
+                .thenReturn(new org.eblocker.server.common.data.dns.ResolverStats(
+                        Instant.now().minusSeconds(3600), Instant.now(), java.util.Collections.emptyList()));
+
+        DnsService service = new DnsService(networkServices, networkStateMachine, dnsServer, dnsStatisticsService);
+        org.eblocker.server.common.data.dns.DnsCacheInfo info = service.getCacheInfo();
+
+        Assertions.assertTrue(info.isAvailable());
+        Assertions.assertEquals(80, info.getHits());
+        Assertions.assertEquals(20, info.getMisses());
+        Assertions.assertEquals(100, info.getTotalLookups());
+        Assertions.assertEquals(80.0, info.getHitRate(), 0.001);
+        Assertions.assertEquals(3, info.getRestarts());
+        Assertions.assertEquals(2, info.getFlushes());
+        Assertions.assertEquals(1767000000000L, info.getWindowStart());
+        Assertions.assertEquals(1767003600000L, info.getWindowEnd());
+        Assertions.assertEquals(1767001000000L, info.getLastFlush());
+        Assertions.assertEquals(1766990000000L, info.getLastRestart());
+        Assertions.assertNotNull(info.getLocalZones());
+        Assertions.assertNotNull(info.getUpstream());
+    }
+
+    @Test
+    public void testGetCacheInfoWithoutLookupsIsUnavailable() {
+        DnsResolvers resolvers = new DnsResolvers();
+        resolvers.setDefaultResolver("dhcp");
+        Mockito.when(dnsServer.getDnsResolvers()).thenReturn(resolvers);
+        Mockito.when(dnsStatisticsService.getCacheStats()).thenReturn(java.util.Collections.emptyMap());
+        Mockito.when(dnsStatisticsService.getLocalDnsZoneStats()).thenReturn(java.util.Collections.emptyMap());
+        Mockito.when(dnsServer.getLocalDnsZones()).thenReturn(java.util.Collections.emptyList());
+
+        DnsService service = new DnsService(networkServices, networkStateMachine, dnsServer, dnsStatisticsService);
+        org.eblocker.server.common.data.dns.DnsCacheInfo info = service.getCacheInfo();
+
+        Assertions.assertFalse(info.isAvailable());
+        Assertions.assertEquals(0, info.getTotalLookups());
+        Assertions.assertNull(info.getHitRate());
+    }
+
+    @Test
     public void testGetResolverStats() {
         String resolver = "resolver";
         int hours = 10;

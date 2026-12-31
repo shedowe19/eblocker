@@ -57,6 +57,9 @@ const tabs = computed<StateDef[]>(() => {
 
 const activeTabName = computed(() => {
     const current = ctx.router.current.value.name;
+    if (stateName.value === 'network' && current === 'networksettingsip6') {
+        return 'networksettings';
+    }
     return tabs.value.some((tab) => tab.name === current) ? current : '';
 });
 

@@ -83,6 +83,16 @@ public class JedisDnsDataSourceTest {
     }
 
     @Test
+    public void getCacheStats() {
+        try (Jedis jedis = JEDIS_POOL.getResource()) {
+            jedis.hset("dns_cache_stats", "hits", "42");
+            jedis.hset("dns_cache_stats", "misses", "8");
+        }
+        Assertions.assertEquals("42", jedisDnsDataSource.getCacheStats().get("hits"));
+        Assertions.assertEquals("8", jedisDnsDataSource.getCacheStats().get("misses"));
+    }
+
+    @Test
     public void getEventsByResolver() {
         List<ResolverEvent> stats = jedisDnsDataSource.getEventsByResolver("test");
         Assertions.assertNotNull(stats);

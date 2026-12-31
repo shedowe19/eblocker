@@ -33,6 +33,7 @@ type DomainStatus = Exclude<StatusFilter, 'all'>;
 const recordedDomains = ref<RecordedDomainEntry[]>([]);
 const device = ref<DashboardDevice>({});
 const patternFiltered = ref<Record<string, boolean>>({});
+const expandedDomains = ref<Record<string, boolean>>({});
 const showLegend = ref(false);
 const customDomainFilter = ref<CustomDomainFilter>(ctx.customDomainFilter.emptyFilter());
 const selectedAction = ref('block');
@@ -66,6 +67,41 @@ function getStatusLabel(entry: RecordedDomainEntry): string {
         return t('DEVICE_FIREWALL.CARD.LEGEND.FILTER');
     }
     return t('DEVICE_FIREWALL.CARD.LEGEND.PASS');
+}
+
+function hasPatternCounts(entry: RecordedDomainEntry): boolean {
+    return entry.hasPatternData === true && ((entry.patternBlocked || 0) > 0 || (entry.patternPassed || 0) > 0);
+}
+
+function hasLastDnsStatus(entry: RecordedDomainEntry): boolean {
+    return entry.hasDnsData === true && (entry.count || 0) > 0;
+}
+
+function lastDnsStatusLabel(entry: RecordedDomainEntry): string {
+    if (!hasLastDnsStatus(entry)) {
+        return '';
+    }
+    return t('DEVICE_FIREWALL.CARD.ROW.LAST_DNS_STATUS', {
+        status: t(entry.blocked ? 'DEVICE_FIREWALL.CARD.ROW.LAST_DNS_BLOCKED' : 'DEVICE_FIREWALL.CARD.ROW.LAST_DNS_ALLOWED')
+    });
+}
+
+function patternCountsLabel(entry: RecordedDomainEntry): string {
+    if (!hasPatternCounts(entry)) {
+        return '';
+    }
+    return t('DEVICE_FIREWALL.CARD.ROW.PATTERN_COUNTS', {
+        blocked: entry.patternBlocked || 0,
+        passed: entry.patternPassed || 0
+    });
+}
+
+function toggleDomainExpanded(domain: string): void {
+    expandedDomains.value = { ...expandedDomains.value, [domain]: !expandedDomains.value[domain] };
+}
+
+function isDomainExpanded(domain: string): boolean {
+    return expandedDomains.value[domain] === true;
 }
 
 const statusCounts = computed(() => {
@@ -126,7 +162,7 @@ function processRecordedDomains(): void {
                 copy.patternFiltered = true;
             }
         }
-        copy.count = Math.max(copy.count, (copy.patternBlocked || 0) + (copy.patternPassed || 0));
+        // DNS query count and pattern decisions are separate metrics and must not be added.
         return copy;
     });
     const sorted = recordedDomains.value.slice().sort((a, b) => {
@@ -195,10 +231,12 @@ async function loadDevice(): Promise<boolean> {
             const elem = data[domain];
             list.push({
                 domain,
-                count: elem.count || 0,
-                blocked: elem.blocked,
-                patternBlocked: elem.patternBlocked || 0,
-                patternPassed: elem.patternPassed || 0
+                count: typeof elem.count === 'number' ? elem.count : 0,
+                blocked: elem.blocked === true,
+                patternBlocked: typeof elem.patternBlocked === 'number' ? elem.patternBlocked : 0,
+                patternPassed: typeof elem.patternPassed === 'number' ? elem.patternPassed : 0,
+                hasDnsData: typeof elem.count === 'number',
+                hasPatternData: typeof elem.patternBlocked === 'number' || typeof elem.patternPassed === 'number'
             });
         });
         recordedDomains.value = list;
@@ -429,6 +467,11 @@ onBeforeUnmount(() => {
                     >{{ t('DEVICE_FIREWALL.CARD.ACTION.RESET') }}</button>
                 </div>
 
+                <details class="firewall-partial-explanation">
+                    <summary>{{ t('DEVICE_FIREWALL.CARD.PARTIAL_HELP.TITLE') }}</summary>
+                    <p>{{ t('DEVICE_FIREWALL.CARD.PARTIAL_HELP.TEXT') }}</p>
+                </details>
+
                 <template v-if="recordedDomains.length > 0">
                     <fieldset class="firewall-status-filter">
                         <legend class="firewall-status-filter-label">{{ t('DEVICE_FIREWALL.CARD.STATUS_FILTER.LABEL') }}</legend>
@@ -465,12 +508,22 @@ onBeforeUnmount(() => {
                                 type="checkbox"
                                 :aria-label="t('DEVICE_FIREWALL.CARD.ARIA.SELECT_DOMAIN', { domain: entry.domain })"
                             >
-                            <span
-                                class="truncate domain-name"
-                                :class="{ 'recorded-domain-deselected': entry.deselected }"
+                            <button
+                                type="button"
+                                class="truncate domain-name domain-toggle"
+                                :class="{
+                                    'recorded-domain-deselected': entry.deselected,
+                                    'domain-expanded': isDomainExpanded(entry.domain)
+                                }"
+                                :aria-expanded="isDomainExpanded(entry.domain)"
                                 :title="entry.domain"
-                            >{{ entry.domain }}</span>
-                            <span class="domain-count">{{ entry.count }}</span>
+                                @click="toggleDomainExpanded(entry.domain)"
+                            >{{ entry.domain }}</button>
+                            <span class="domain-counters">
+                                <span v-if="entry.hasDnsData" class="domain-count" :title="t('DEVICE_FIREWALL.CARD.ROW.DNS_COUNT')">{{ entry.count }} DNS</span>
+                                <small v-if="hasPatternCounts(entry)" class="domain-pattern-counts">{{ patternCountsLabel(entry) }}</small>
+                                <small v-if="hasLastDnsStatus(entry)" class="domain-last-dns">{{ lastDnsStatusLabel(entry) }}</small>
+                            </span>
                             <img
                                 v-if="!entry.blocked && !entry.patternFiltered"
                                 class="content-ok"
@@ -527,6 +580,7 @@ onBeforeUnmount(() => {
                     <div><img class="content-ok" src="/img/icons/ic_check_black.svg" alt=""><span>{{ t('DEVICE_FIREWALL.CARD.LEGEND.PASS') }}</span></div>
                     <div><img class="orange" src="/img/icons/icons8-filter.svg" alt=""><span>{{ t('DEVICE_FIREWALL.CARD.LEGEND.FILTER') }}</span></div>
                     <div><img class="content-error" src="/img/icons/ic_block_black.svg" alt=""><span>{{ t('DEVICE_FIREWALL.CARD.LEGEND.BLOCK') }}</span></div>
+                    <p class="firewall-legend-partial-hint">{{ t('DEVICE_FIREWALL.CARD.LEGEND.PARTIAL_HINT') }}</p>
                 </div>
             </div>
         </template>

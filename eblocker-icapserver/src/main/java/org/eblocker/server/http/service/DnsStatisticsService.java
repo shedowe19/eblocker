@@ -78,6 +78,11 @@ public class DnsStatisticsService {
         dnsDataSource.clearLocalDnsZoneStats();
     }
 
+    public Map<String, String> getCacheStats() {
+        Map<String, String> stats = dnsDataSource.getCacheStats();
+        return stats != null ? stats : java.util.Collections.emptyMap();
+    }
+
     public ResolverStats getResolverStatistics(String resolver, Instant start) {
         List<ResolverEvent> resolverEvents = dnsDataSource.getEventsByResolver(resolver);
         Queue<ResolverEvent> events = new LinkedList<>(resolverEvents != null ? resolverEvents : java.util.Collections.emptyList());

@@ -848,6 +848,11 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
             }
         };
         const mock = await start('#!/network/networksettings', routes);
+        expect(wrapper!.findAll('.settings-tabs [role="tab"]')).toHaveLength(1);
+        expect(wrapper!.get('.settings-network-settings #network-ip6-title').text()).toContain('IPv6');
+        expect(wrapper!.findAll('.settings-network-ip6')).toHaveLength(1);
+        expect(mock.count('GET', '/api/adminconsole/network/ip6')).toBe(1);
+        expect(mock.count('PUT', '/api/adminconsole/network/ip6')).toBe(0);
         expect(wrapper!.find('.settings-network-settings').text()).toContain('Expert');
         expect(wrapper!.find('.settings-network-settings').text()).toContain('192.168.3.10');
         await wrapper!.get('button[aria-label="Edit network settings"]').trigger('click');
@@ -866,7 +871,9 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         expect(mock.find('PUT', '/api/adminconsole/network')[0].body).toMatchObject({ ipAddress: '192.168.3.20' });
         expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
         expect(wrapper!.find('.settings-network-settings').text()).toContain('192.168.3.20');
+        expect(mock.count('PUT', '/api/adminconsole/network/ip6')).toBe(0);
 
+        // A legacy IPv6 bookmark shows the same combined page with focus on IPv6.
         // IPv6 page shows leak warning, toggles router advertisements and shows missing global address warning.
         wrapper!.unmount();
         wrapper = undefined;
@@ -883,6 +890,11 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         vi.stubGlobal('fetch', ip6Mock.fetchFn);
         wrapper = mount(SettingsApp, { attachTo: document.body });
         await settleSettings();
+        expect(wrapper!.findAll('.settings-tabs [role="tab"]')).toHaveLength(1);
+        expect(wrapper!.get('.settings-tabs [role="tab"]').attributes('aria-selected')).toBe('true');
+        expect(wrapper!.find('.settings-network-settings button[aria-label="Edit network settings"]').exists()).toBe(true);
+        expect(document.activeElement).toBe(wrapper!.get('section[aria-labelledby="network-ip6-title"]').element);
+        expect(ip6Mock.count('PUT', '/api/adminconsole/network')).toBe(0);
         expect(wrapper!.find('.settings-network-ip6').text()).toContain('IPv6 is enabled in your home network');
         expect(wrapper!.find('.settings-network-ip6').text()).toContain('fe80::1');
         const ip6Switch = wrapper!.get('.settings-network-ip6 input[type="checkbox"]');

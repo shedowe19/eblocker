@@ -231,6 +231,99 @@ export class DeviceService {
     }
 }
 
+export interface RecordedDomainEntry {
+    domain: string;
+    count: number;
+    blocked: boolean;
+    patternBlocked?: number;
+    patternPassed?: number;
+    hasDnsData?: boolean;
+    hasPatternData?: boolean;
+}
+
+export interface DeviceRecordingResponse {
+    deviceId?: string;
+    enabled?: boolean;
+    from?: string | number | null;
+    to?: string | number | null;
+    domains: Record<string, {
+        count?: number;
+        blocked?: boolean;
+        patternBlocked?: number;
+        patternPassed?: number;
+    }>;
+}
+
+const DEVICE_RECORDER_PATH = '/api/adminconsole/device-recorder/';
+const DASHBOARD_RECORDER_PATH = '/api/dashboard/domain/recorder/';
+
+export class DeviceRecorderService {
+    constructor(
+        private readonly api: AdminApiClient,
+        private readonly logger: Logger
+    ) {}
+
+    async getRecording(deviceId: string | number): Promise<DeviceRecordingResponse> {
+        try {
+            const response = await this.api.get<Record<string, any>>(DEVICE_RECORDER_PATH + encodeURIComponent(String(deviceId)));
+            const data = response.data;
+            if (!data || (typeof data === 'object' && Object.keys(data).length === 0)) {
+                // Tolerance for older backends that only expose the dashboard recording endpoint.
+                try {
+                    const legacy = await this.api.get<Record<string, any>>(DASHBOARD_RECORDER_PATH + encodeURIComponent(String(deviceId)));
+                    if (legacy.data && typeof legacy.data === 'object' && Object.keys(legacy.data).length > 0) {
+                        return { enabled: true, domains: legacy.data };
+                    }
+                } catch (legacyError) {
+                    // Ignore and return the original empty recording.
+                }
+            }
+            return this.normalizeRecording(data);
+        } catch (error) {
+            const status = error instanceof ApiError ? error.status : 0;
+            if (status === 404 && error instanceof ApiError && !(typeof error.data === 'object' && error.data !== null && 'domains' in (error.data as Record<string, unknown>))) {
+                // Legacy/alternative backend: read the existing dashboard recording map.
+                try {
+                    const legacy = await this.api.get<Record<string, any>>(DASHBOARD_RECORDER_PATH + encodeURIComponent(String(deviceId)));
+                    return { enabled: true, domains: legacy.data || {} };
+                } catch (legacyError) {
+                    throw legacyError;
+                }
+            }
+            throw error;
+        }
+    }
+
+    resetRecording(deviceId: string | number): Promise<ApiResponse<unknown>> {
+        return this.api.delete(DEVICE_RECORDER_PATH + encodeURIComponent(String(deviceId)));
+    }
+
+    normalizeRecording(data: Record<string, any> | undefined | null): DeviceRecordingResponse {
+        if (!data) {
+            return { domains: {} };
+        }
+        if (data.domains && typeof data.domains === 'object') {
+            return {
+                deviceId: data.deviceId,
+                enabled: data.enabled !== false,
+                from: data.from,
+                to: data.to,
+                domains: data.domains
+            };
+        }
+        if (data.deviceId !== undefined || data.enabled !== undefined || data.from !== undefined || data.to !== undefined) {
+            return {
+                deviceId: data.deviceId,
+                enabled: data.enabled !== false,
+                from: data.from,
+                to: data.to,
+                domains: {}
+            };
+        }
+        return { enabled: true, domains: data as Record<string, any> };
+    }
+}
+
 const CLOAKING_PATH = '/api/adminconsole/useragent/';
 
 export class CloakingService {

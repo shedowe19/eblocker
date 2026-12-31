@@ -43,7 +43,7 @@ import {
     TasksService,
     TimezoneService
 } from './services/system';
-import { CloakingService, DeviceService, PauseService } from './services/devices';
+import { CloakingService, DeviceRecorderService, DeviceService, PauseService } from './services/devices';
 import { FilterService, UserProfileService, UserService } from './services/parentalControl';
 import {
     AnalysisToolService,
@@ -136,7 +136,6 @@ import TorPage from './components/pages/TorPage.vue';
 import VpnConnectPage from './components/pages/VpnConnectPage.vue';
 import VpnConnectDetailsPage from './components/pages/VpnConnectDetailsPage.vue';
 import NetworkSettingsPage from './components/pages/NetworkSettingsPage.vue';
-import NetworkSettingsIp6Page from './components/pages/NetworkSettingsIp6Page.vue';
 import NetworkWizardPage from './components/pages/NetworkWizardPage.vue';
 import MobileStatusPage from './components/pages/MobileStatusPage.vue';
 import MobileWizardPage from './components/pages/MobileWizardPage.vue';
@@ -184,6 +183,7 @@ const restoreFromBackup = new RestoreFromBackupService(api, logger);
 const featureToggle = new FeatureToggleService(api, logger);
 const timezone = new TimezoneService(api, logger);
 const device = new DeviceService(api, i18n, logger);
+const deviceRecorder = new DeviceRecorderService(api, logger);
 const cloaking = new CloakingService(api, logger);
 const pause = new PauseService(api, logger);
 const profiles = new UserProfileService(api, i18n, registration, logger);
@@ -269,7 +269,6 @@ const pageComponents: Record<string, Component> = {
     vpnConnect: VpnConnectPage,
     vpnConnectDetails: VpnConnectDetailsPage,
     networkSettings: NetworkSettingsPage,
-    networkSettingsIp6: NetworkSettingsIp6Page,
     networkWizard: NetworkWizardPage,
     doctor: DoctorPage,
     developer: DeveloperPage,
@@ -432,6 +431,7 @@ const ctx: SettingsContext = {
     featureToggle,
     timezone,
     device,
+    deviceRecorder,
     cloaking,
     pause,
     users,

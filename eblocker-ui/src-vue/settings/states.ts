@@ -706,10 +706,10 @@ const stateDefs: StateDef[] = [
         name: 'networksettingsip6',
         url: '/networksettingsip6',
         parent: 'network',
-        tabOrder: 2,
+        ignoreTab: true, // Keep old IPv6 bookmarks on the combined network page.
         requiredLicense: req('WOL'),
         translationKey: 'ADMINCONSOLE.NETWORK_SETTINGS_IP6.LABEL',
-        component: 'networkSettingsIp6'
+        component: 'networkSettings'
     },
     {
         name: STATES.NETWORK_WIZARD,

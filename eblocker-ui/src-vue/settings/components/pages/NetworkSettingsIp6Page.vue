@@ -49,7 +49,10 @@ onMounted(() => {
 
 <template>
     <div class="settings-child-view settings-network-ip6">
-        <HelpIcon template="app/components/network/settingsIp6/help-network-ipv6.template.html" />
+        <div class="settings-config-header">
+            <h3 id="network-ip6-title">{{ i18n.t('ADMINCONSOLE.NETWORK_SETTINGS_IP6.LABEL') }}</h3>
+            <HelpIcon template="app/components/network/settingsIp6/help-network-ipv6.template.html" />
+        </div>
         <div class="config-frame">
             <label class="settings-switch-row">
                 <input v-model="configuration.routerAdvertisementsEnabled" type="checkbox" :disabled="isUpdating" @change="updateIp6Config">

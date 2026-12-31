@@ -109,6 +109,36 @@ public class DomainRequestRecorder {
         }
     }
 
+    public synchronized Instant getRecordingStart(String deviceId) {
+        Instant start = null;
+        for (RecordedDomainBin bin : dataSource.getBins(deviceId)) {
+            if (bin != null && bin.getBegin() != null && (start == null || bin.getBegin().isBefore(start))) {
+                start = bin.getBegin();
+            }
+        }
+        RecordedDomainBin current = currentBins.get(deviceId);
+        if (current != null && !isExpired(current) && current.getBegin() != null
+                && (start == null || current.getBegin().isBefore(start))) {
+            start = current.getBegin();
+        }
+        return start;
+    }
+
+    public synchronized Instant getRecordingEnd(String deviceId) {
+        Instant end = null;
+        for (RecordedDomainBin bin : dataSource.getBins(deviceId)) {
+            if (bin != null && bin.getEnd() != null && (end == null || bin.getEnd().isAfter(end))) {
+                end = bin.getEnd();
+            }
+        }
+        RecordedDomainBin current = currentBins.get(deviceId);
+        if (current != null && !isExpired(current) && current.getEnd() != null
+                && (end == null || current.getEnd().isAfter(end))) {
+            end = current.getEnd();
+        }
+        return end;
+    }
+
     public synchronized void resetRecording(String deviceId) {
         dataSource.removeBins(deviceId);
         currentBins.remove(deviceId);
