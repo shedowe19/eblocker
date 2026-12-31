@@ -163,7 +163,10 @@ public abstract class NetworkServicesBase implements NetworkServices {
         if (!configuration.isExpertMode()) {
             dataSource.setDhcpLeaseTime(null);
         }
-        dataSource.setGateway(configuration.getGateway());
+        String gateway = configuration.getGateway();
+        if (gateway != null && !gateway.isBlank()) {
+            dataSource.setGateway(gateway);
+        }
         if (configuration.getRouterAdvertisementsEnabled() != null) {
             dataSource.setRouterAdvertisementsEnabled(configuration.getRouterAdvertisementsEnabled());
         }
