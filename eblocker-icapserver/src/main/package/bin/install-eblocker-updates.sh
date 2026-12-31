@@ -43,14 +43,65 @@ apt-get -y update || {
     exit 1
 }
 
-# Security check: do not remove Icapserver or UI (because of some held back packages)
+# Count aggregate receive traffic, including downloads forwarded to LAN clients.
+# No addresses, destinations or packet contents are stored.
+network_rx_bytes() {
+    awk 'NR > 2 && $1 != "lo:" && $2 ~ /^[0-9]+$/ { sum += $2; found = 1 }
+         END { if (!found) exit 1; printf "%.0f\n", sum }' /proc/net/dev
+}
+
+# Arguments: maximum delay, required quiet period, sample period (seconds), bytes/s.
+wait_for_quiet_network() {
+    local limit=$1 quiet=$2 interval=$3 threshold=$4
+    local start=$SECONDS last=$SECONDS idle_since=$SECONDS before after now delay elapsed busy=0
+    before=$(network_rx_bytes) || { echo "Update: traffic counters unavailable, proceeding"; return 0; }
+    while (( SECONDS - start < limit )); do
+        delay=$((limit - SECONDS + start))
+        if (( delay > interval )); then delay=$interval; fi
+        if (( delay <= 0 )); then break; fi
+        sleep "$delay" || return 1
+        after=$(network_rx_bytes) || { echo "Update: traffic counters unavailable, proceeding"; return 0; }
+        now=$SECONDS
+        elapsed=$((now - last))
+        if (( elapsed < 1 )); then elapsed=1; fi
+        if (( after < before || after - before >= threshold * elapsed )); then
+            idle_since=$now
+            if (( ! busy )); then
+                echo "Update: active traffic, deferring installation for at most $limit seconds"
+                busy=1
+            fi
+        elif (( now - idle_since >= quiet )); then
+            echo "Update: network quiet, proceeding after $((now - start)) seconds"
+            return 0
+        fi
+        before=$after
+        last=$now
+    done
+    echo "Update: deferral limit reached, proceeding after $((SECONDS - start)) seconds"
+    return 0
+}
+
+# Abort if the simulation itself fails. Never install a plan removing core packages.
 CHECK_CMD='apt-get -y --just-print dist-upgrade'
-$CHECK_CMD | grep -E '^Remv\s+(eblocker-icapserver|eblocker-ui)'
-if [ $? -ne 1 ]; then
-    echo "$ERROR_TAG: Could not update. Cannot allow removal of eblocker-icapserver or eblocker-ui." >&2
-    echo "Output of '$CHECK_CMD':" >&2
-    $CHECK_CMD >&2
-    exit 1
+check_plan() {
+    plan=$($CHECK_CMD) || {
+        echo "$ERROR_TAG: Could not simulate dist-upgrade" >&2
+        exit 1
+    }
+    if printf '%s\n' "$plan" | grep -E '^Remv\s+(eblocker-icapserver|eblocker-ui)'; then
+        echo "$ERROR_TAG: Refusing removal of core packages" >&2
+        exit 1
+    fi
+}
+
+check_plan
+# No waiting for list-only upgrades. Administrators may opt out via the
+# systemd service environment. Do not hold an apt lock during the wait.
+if [[ "${EBLOCKER_QUIET_UPDATE:-1}" == 1 ]] &&
+    grep -Eq '^(Inst|Remv) ' <<< "$plan" &&
+    grep -E '^(Inst|Remv) ' <<< "$plan" | grep -qvE '^Inst eblocker-lists(:[^ ]+)? '; then
+    wait_for_quiet_network 900 30 5 32768 || exit 1
+    check_plan
 fi
 
 # Perform the upgrade. There is no terminal: never prompt for conffiles
