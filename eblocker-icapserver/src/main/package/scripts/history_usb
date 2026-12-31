@@ -11,12 +11,16 @@ usb=$base/mnt
 state=/run/eblocker-history-usb
 install -d -m 700 "$state"
 media() {
-    local dev
-    dev=$(findmnt -rn -M "$usb" -o SOURCE) || return 1
-    [[ "$dev" =~ ^/dev/sd[a-z][0-9]+$ ]] || return 1
+    # ProtectSystem=strict may bind the same USB mount a second time in
+    # icapserver's namespace. Accept only identical filesystem identities.
+    local entry dev type number root
+    entry=$(findmnt -rn -M "$usb" -o SOURCE,FSTYPE,MAJ:MIN,FSROOT | sort -u) || return 1
+    [[ "$entry" != *$'\n'* ]] || return 1
+    read -r dev type number root <<<"$entry" || return 1
+    [[ "$dev" =~ ^/dev/sd[a-z][0-9]+$ && "$root" == / ]] || return 1
+    [[ "$type" =~ ^(vfat|exfat)$ && "$number" =~ ^[0-9]+:[0-9]+$ ]] || return 1
     [[ $(lsblk -dnro TRAN "/dev/$(lsblk -dnro PKNAME "$dev")") == usb ]] || return 1
-    [[ $(findmnt -rn -M "$usb" -o FSTYPE) =~ ^(vfat|exfat)$ ]] || return 1
-    findmnt -rn -M "$usb" -o MAJ:MIN
+    printf '%s\n' "$number"
 }
 worker() {
     /usr/bin/java -Xmx192m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryUsb "$1"
