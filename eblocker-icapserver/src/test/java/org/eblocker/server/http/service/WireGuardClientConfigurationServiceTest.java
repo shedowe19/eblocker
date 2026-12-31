@@ -45,6 +45,8 @@ class WireGuardClientConfigurationServiceTest {
         Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(peer(7, "10.13.13.7/32"));
         Mockito.when(dataSource.get(WireGuardEndpointConfig.class))
                 .thenReturn(new WireGuardEndpointConfig(WireGuardEndpointType.FIXED_IP, "203.0.113.42"));
+        Mockito.when(dataSource.save(Mockito.any(WireGuardEndpointConfig.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
@@ -179,6 +181,18 @@ class WireGuardClientConfigurationServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.setEndpointConfig(
                 new WireGuardEndpointConfig(null, "203.0.113.42")));
         assertThrows(IllegalArgumentException.class, () -> service.setEndpointConfig(null));
+    }
+
+    @Test
+    void rejectsEndpointWhenPersistenceFails() {
+        Mockito.when(dataSource.save(Mockito.any(WireGuardEndpointConfig.class))).thenReturn(null);
+        assertThrows(IllegalStateException.class, () -> service.setEndpointConfig(
+                new WireGuardEndpointConfig(WireGuardEndpointType.FIXED_IP, "203.0.113.42")));
+
+        Mockito.when(dataSource.save(Mockito.any(WireGuardEndpointConfig.class)))
+                .thenThrow(new IllegalStateException("redis down"));
+        assertThrows(IllegalStateException.class, () -> service.setEndpointConfig(
+                new WireGuardEndpointConfig(WireGuardEndpointType.FIXED_IP, "203.0.113.42")));
     }
 
     @Test

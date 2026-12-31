@@ -68,10 +68,35 @@ class WireGuardPackagingTest {
         assertTrue(script.contains("\"moduleAvailable\":%s"));
         assertTrue(script.contains("\"toolsAvailable\":%s"));
         assertTrue(script.contains("clear-private-key"));
+        assertTrue(script.contains("cleanup_failed_start"));
+        assertTrue(script.contains("if ! \"$SYSTEMCTL_COMMAND\" start \"$WG_SERVICE\""));
+        assertTrue(script.contains("if ! \"$SYSTEMCTL_COMMAND\" restart \"$WG_SERVICE\""));
+        assertTrue(script.contains("if ! \"$SYSTEMCTL_COMMAND\" stop \"$WG_SERVICE\""));
+        assertTrue(script.contains("stop_server || stop_status=$?"));
+        assertTrue(script.contains("eblocker-wireguard-peers-"));
+        assertTrue(script.contains("eblocker-wireguard-server-key-"));
+        assertTrue(script.contains("[[ \"$middle\" == *\"/\"* ]]"));
+        assertTrue(script.contains("*..*"));
         assertFalse(script.contains("set -x"));
         assertFalse(script.contains("/tmp/eblocker-wireguard-peers-"));
         assertFalse(script.contains("cat \"$WG_PRIV\" >&2"));
         assertFalse(script.contains("echo \"$PRIVATE_KEY\""));
+    }
+
+    @Test
+    void helperScriptRejectsParentTraversalAndEmbeddedSlashTransferPaths() throws Exception {
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        String shell = "source <(sed -n '/^validate_transfer_file()/,/^}/p' " + script + "); "
+                + "WG_TRANSFER_DIR=/opt/eblocker-icap/tmp; MAX_TRANSFER_FILE_SIZE=262144; "
+                + "for p in \"$@\"; do validate_transfer_file \"$p\" peer test 2>/dev/null; echo \"$?\"; done";
+        ProcessResult result = run("bash", "-c", shell, "wgtest",
+                "/opt/eblocker-icap/tmp/eblocker-wireguard-peers-../evil.conf",
+                "/opt/eblocker-icap/tmp/eblocker-wireguard-peers-a/b.conf",
+                "/opt/eblocker-icap/tmp/../tmp/eblocker-wireguard-peers-x.conf",
+                "/tmp/eblocker-wireguard-peers-x.conf");
+        assertEquals(0, result.exitCode, result.output);
+        assertEquals("2\n2\n2\n2\n", result.output.replace("\r\n", "\n"));
     }
 
     @Test

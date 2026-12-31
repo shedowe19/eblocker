@@ -103,7 +103,15 @@ public class WireGuardClientConfigurationService {
 
     public WireGuardEndpointConfig setEndpointConfig(WireGuardEndpointConfig config) {
         WireGuardEndpointConfig normalized = WireGuardEndpointValidator.normalize(config);
-        dataSource.save(normalized);
+        WireGuardEndpointConfig saved;
+        try {
+            saved = dataSource.save(normalized);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Could not persist WireGuard endpoint.", e);
+        }
+        if (saved == null) {
+            throw new IllegalStateException("Could not persist WireGuard endpoint.");
+        }
         return normalized;
     }
 

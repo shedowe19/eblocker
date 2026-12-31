@@ -510,6 +510,8 @@
                 "WIREGUARD_CLIENT_CONFIG_UNAVAILABLE": "The WireGuard client configuration is not available.",
                 "WIREGUARD_ENABLE_FAILED": "WireGuard Lite could not be started. The previous state was restored.",
                 "WIREGUARD_DISABLE_FAILED": "WireGuard Lite could not be stopped.",
+                "WIREGUARD_MODE_INACTIVE": "WireGuard is off. Switch the experiment to Lite before managing its endpoint, peers or client configuration.",
+                "WIREGUARD_ENDPOINT_SAVE_FAILED": "The WireGuard endpoint could not be saved.",
                 "UNKNOWN": "Developer Mode request failed. Please try again."
             },
             "WIREGUARD": {

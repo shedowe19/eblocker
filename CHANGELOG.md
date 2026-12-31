@@ -46,8 +46,12 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `Cache-Control: no-store`, `reset`; routing returns 404 in Lite) is
   admin-authenticated and requires active Developer Mode; preflight/status
   surface IPv6 facts and the Lite IPv6 leak warning; OpenVPN Mobile active
-  blocks enabling with 409 `openvpn_server_active`; start/disable/teardown
-  roll back on failure. Phase 1 excludes Vue UI (follow-up PR), per-peer
+  blocks enabling with 409 `openvpn_server_active`; AUS rejects
+  endpoint/peer/LAN/client-config/qrcode with 409 `wireguardModeInactive`;
+  start/disable/teardown roll back on failures (including firewall apply
+  failures propagated through `NetworkStateMachine.updateFirewall`) and
+  Developer Mode deactivation is re-checked under the transition lock.
+  Phase 1 excludes Vue UI (follow-up PR), per-peer
   routing (`FULL`), IPv6 tunnel/DNS, provider mode, #94 backup and
   Device/User authorization.
 - **Diagnostics report privacy profiles, preview flow and SecretGuard backend

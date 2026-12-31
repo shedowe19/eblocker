@@ -18,6 +18,7 @@ import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardServerStatusView;
 import org.eblocker.server.http.model.WireGuardStatus;
 import org.eblocker.server.http.web.exception.ForbiddenException;
+import org.eblocker.server.http.web.exception.ServiceException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -176,10 +177,9 @@ public class WireGuardServerService {
     }
 
     public WireGuardServerStatusView applyMode(WireGuardExperimentMode targetMode, boolean confirmWarnings) {
-        if (developerModeService == null || !developerModeService.isActive()) {
-            throw new ForbiddenException("adminconsole.developer.error.inactive");
-        }
+        requireDeveloperActive();
         synchronized (lock) {
+            requireDeveloperActive();
             if (targetMode == null) {
                 throw new IllegalArgumentException("WireGuard target mode is required.");
             }
@@ -239,6 +239,10 @@ public class WireGuardServerService {
     }
 
     private WireGuardServerStatusView transitionToLite() {
+        // Re-check immediately before any runtime mutation so a concurrent
+        // Developer Mode deactivation that set active=false while this lock
+        // holder was in preflight cannot lead to a new LITE server.
+        requireDeveloperActive();
         WireGuardExperimentMode previousMode = mode;
         boolean previousState = dataSource.getWireGuardServerState();
         try {
@@ -255,7 +259,7 @@ public class WireGuardServerService {
             LOG.error("Could not start WireGuard Lite; rolling back: {}", e.getClass().getSimpleName());
             lastError = "apply_failed";
             rollbackEnable(previousMode, previousState, e);
-            throw new IllegalStateException("adminconsole.developer.error.wireguardEnableFailed", e);
+            throw new ServiceException("adminconsole.developer.error.wireguardEnableFailed", e);
         }
     }
 
@@ -289,6 +293,7 @@ public class WireGuardServerService {
 
     private WireGuardServerStatusView transitionToAus() {
         WireGuardExperimentMode previousMode = mode;
+        boolean previousState = dataSource.getWireGuardServerState();
         try {
             controlService.stop();
             dataSource.setWireGuardServerState(false);
@@ -302,8 +307,10 @@ public class WireGuardServerService {
             lastError = "disable_failed";
             if (previousMode == WireGuardExperimentMode.LITE) {
                 try {
-                    controlService.start();
-                    dataSource.setWireGuardServerState(true);
+                    if (previousState) {
+                        controlService.start();
+                        dataSource.setWireGuardServerState(true);
+                    }
                     writeModeFile(previousMode);
                     mode = previousMode;
                     networkStateMachine.updateFirewall();
@@ -312,17 +319,22 @@ public class WireGuardServerService {
                     lastError = "disable_failed";
                 }
             }
-            throw new IllegalStateException("adminconsole.developer.error.wireguardDisableFailed", e);
+            throw new ServiceException("adminconsole.developer.error.wireguardDisableFailed", e);
         }
     }
 
     public WireGuardServerStatusView reset() {
-        if (developerModeService == null || !developerModeService.isActive()) {
-            throw new ForbiddenException("adminconsole.developer.error.inactive");
-        }
+        requireDeveloperActive();
         synchronized (lock) {
+            requireDeveloperActive();
             wipeInternal(true);
             return buildStatus();
+        }
+    }
+
+    private void requireDeveloperActive() {
+        if (developerModeService == null || !developerModeService.isActive()) {
+            throw new ForbiddenException("adminconsole.developer.error.inactive");
         }
     }
 

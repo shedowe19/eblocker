@@ -52,11 +52,11 @@ public interface NetworkServices {
      *
      * @param masquerade should SNAT or masquerading be enabled?
      */
-    void enableFirewall(boolean masquerade, boolean enableSSL, boolean enableOpenVpnServer, boolean enableMalwareSet);
+    boolean enableFirewall(boolean masquerade, boolean enableSSL, boolean enableOpenVpnServer, boolean enableMalwareSet);
 
-    default void enableFirewall(boolean masquerade, boolean enableSSL, boolean enableOpenVpnServer,
-                                boolean enableWireGuardServer, boolean enableMalwareSet) {
-        enableFirewall(masquerade, enableSSL, enableOpenVpnServer, enableMalwareSet);
+    default boolean enableFirewall(boolean masquerade, boolean enableSSL, boolean enableOpenVpnServer,
+                                   boolean enableWireGuardServer, boolean enableMalwareSet) {
+        return enableFirewall(masquerade, enableSSL, enableOpenVpnServer, enableMalwareSet);
     }
 
     void applyNetworkConfiguration(NetworkConfiguration networkConfiguration);

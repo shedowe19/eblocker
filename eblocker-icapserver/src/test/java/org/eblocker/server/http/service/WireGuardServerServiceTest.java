@@ -2,10 +2,18 @@ package org.eblocker.server.http.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.NetworkStateId;
+import org.eblocker.server.common.data.events.EventLogger;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.network.Ip6PrefixMonitor;
+import org.eblocker.server.common.network.unix.DnsEnableByDefaultChecker;
+import org.eblocker.server.common.network.NetworkServices;
 import org.eblocker.server.common.network.NetworkStateMachine;
+import org.eblocker.server.common.network.unix.EblockerDnsServer;
+import org.eblocker.server.common.network.unix.IpSets;
+import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.http.model.WireGuardIpv6Status;
 import org.eblocker.server.http.model.WireGuardPeerTelemetry;
 import org.eblocker.server.http.model.WireGuardPreflightCheck;
@@ -13,6 +21,7 @@ import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardServerStatusView;
 import org.eblocker.server.http.model.WireGuardStatus;
 import org.eblocker.server.http.web.exception.ForbiddenException;
+import org.eblocker.server.http.web.exception.ServiceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,7 +34,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -238,9 +250,11 @@ class WireGuardServerServiceTest {
     void applyLiteStartFailureRollsBackRuntimeStateAndMode() {
         Mockito.doThrow(new IllegalStateException("start failed")).when(controlService).start();
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class,
+        ServiceException exception = assertThrows(ServiceException.class,
                 () -> service.applyMode(WireGuardExperimentMode.LITE, true));
         assertEquals("adminconsole.developer.error.wireguardEnableFailed", exception.getMessage());
+        assertEquals(500, exception.getHttpStatus().code());
+        assertNotNull(exception.getCause());
         assertEquals(WireGuardExperimentMode.AUS, service.getMode());
         Mockito.verify(controlService).stop();
         Mockito.verify(dataSource).setWireGuardServerState(false);
@@ -251,7 +265,9 @@ class WireGuardServerServiceTest {
     void applyLitePersistenceFailureRollsBackAndStops() {
         Mockito.doThrow(new IllegalStateException("redis failed"))
                 .when(dataSource).setWireGuardServerState(true);
-        assertThrows(IllegalStateException.class, () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        assertEquals("adminconsole.developer.error.wireguardEnableFailed", exception.getMessage());
         Mockito.verify(controlService).stop();
         assertEquals(WireGuardExperimentMode.AUS, service.getMode());
         Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
@@ -261,10 +277,42 @@ class WireGuardServerServiceTest {
     void applyLiteFirewallFailureRollsBack() {
         Mockito.doThrow(new IllegalStateException("firewall failed"))
                 .when(networkStateMachine).updateFirewall();
-        assertThrows(IllegalStateException.class, () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        assertEquals("adminconsole.developer.error.wireguardEnableFailed", exception.getMessage());
         Mockito.verify(controlService).stop();
         Mockito.verify(dataSource).setWireGuardServerState(false);
         assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+    }
+
+    @Test
+    void applyLiteRollsBackWhenRealFirewallRefreshReportsFailure() throws Exception {
+        NetworkServices networkServices = Mockito.mock(NetworkServices.class);
+        IpSets ipSets = Mockito.mock(IpSets.class);
+        Mockito.when(dataSource.getCurrentNetworkState()).thenReturn(NetworkStateId.EXTERNAL_DHCP);
+        Mockito.when(dataSource.getSSLEnabledState()).thenReturn(false);
+        Mockito.when(ipSets.isSupportedByOperatingSystem()).thenReturn(false);
+        Mockito.when(networkServices.enableFirewall(Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(false);
+        NetworkStateMachine realStateMachine = new NetworkStateMachine(
+                networkServices, dataSource,
+                Mockito.mock(DnsEnableByDefaultChecker.class),
+                Mockito.mock(EventLogger.class), ipSets, Mockito.mock(SslService.class),
+                Mockito.mock(EblockerDnsServer.class), Mockito.mock(Ip6PrefixMonitor.class));
+        WireGuardServerService realService = new WireGuardServerService(dataSource, peerService,
+                controlService, realStateMachine, developerModeService, preflightService,
+                new ObjectMapper(), tempDir.toString());
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> realService.applyMode(WireGuardExperimentMode.LITE, true));
+        assertEquals("adminconsole.developer.error.wireguardEnableFailed", exception.getMessage());
+        assertEquals(WireGuardExperimentMode.AUS, realService.getMode());
+        assertFalse(realService.isEnabled());
+        Mockito.verify(controlService).start();
+        Mockito.verify(controlService).stop();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"AUS\""));
     }
 
     @Test
@@ -292,11 +340,92 @@ class WireGuardServerServiceTest {
         Mockito.clearInvocations(controlService, dataSource, networkStateMachine);
         Mockito.doThrow(new IllegalStateException("stop failed")).when(controlService).stop();
 
-        assertThrows(IllegalStateException.class, () -> service.applyMode(WireGuardExperimentMode.AUS, false));
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.AUS, false));
+        assertEquals("adminconsole.developer.error.wireguardDisableFailed", exception.getMessage());
         Mockito.verify(controlService).start();
         Mockito.verify(dataSource).setWireGuardServerState(true);
         Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
         assertEquals(WireGuardExperimentMode.LITE, service.getMode());
+    }
+
+    @Test
+    void failedDisableDoesNotEnablePreviouslyDisabledLiteServer() throws Exception {
+        writeModeFile("LITE");
+        Mockito.doThrow(new IllegalStateException("start failed")).when(controlService).start();
+        service.init();
+        assertFalse(service.isEnabled());
+        assertEquals(WireGuardExperimentMode.LITE, service.getMode());
+        Mockito.clearInvocations(controlService, dataSource, networkStateMachine);
+        Mockito.doThrow(new IllegalStateException("firewall failed")).when(networkStateMachine).updateFirewall();
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.AUS, false));
+        assertEquals("adminconsole.developer.error.wireguardDisableFailed", exception.getMessage());
+        Mockito.verify(controlService, Mockito.never()).start();
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardServerState(true);
+        assertEquals(WireGuardExperimentMode.LITE, service.getMode());
+        assertFalse(service.isEnabled());
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"LITE\""));
+    }
+
+    @Test
+    void applyModeRechecksDeveloperModeInsideLock() {
+        Mockito.when(developerModeService.isActive()).thenReturn(true, false);
+        assertThrows(ForbiddenException.class, () -> service.applyMode(WireGuardExperimentMode.LITE, true));
+        Mockito.verifyNoInteractions(controlService, peerService, networkStateMachine);
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardServerState(true);
+    }
+
+    @Test
+    void resetRechecksDeveloperModeInsideLock() {
+        Mockito.when(developerModeService.isActive()).thenReturn(true, false);
+        assertThrows(ForbiddenException.class, () -> service.reset());
+        Mockito.verifyNoInteractions(controlService, peerService, networkStateMachine);
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardServerState(false);
+    }
+
+    @Test
+    void concurrentDeactivationDuringPreflightNeverLeavesLiteEnabled() throws Exception {
+        ArgumentCaptor<Runnable> listenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(developerModeService).addTeardownListener(listenerCaptor.capture());
+        AtomicBoolean active = new AtomicBoolean(true);
+        Mockito.when(developerModeService.isActive()).thenAnswer(invocation -> active.get());
+        CountDownLatch preflightEntered = new CountDownLatch(1);
+        CountDownLatch releasePreflight = new CountDownLatch(1);
+        Mockito.when(preflightService.evaluate(Mockito.any(), Mockito.any())).thenAnswer(invocation -> {
+            preflightEntered.countDown();
+            assertTrue(releasePreflight.await(5, TimeUnit.SECONDS));
+            return report(invocation.getArgument(0), invocation.getArgument(1), List.of());
+        });
+        AtomicReference<Throwable> applyFailure = new AtomicReference<>();
+        Thread applyThread = new Thread(() -> {
+            try {
+                service.applyMode(WireGuardExperimentMode.LITE, true);
+            } catch (Throwable t) {
+                applyFailure.set(t);
+            }
+        }, "wg-apply");
+        applyThread.start();
+        assertTrue(preflightEntered.await(5, TimeUnit.SECONDS));
+        active.set(false);
+        Thread deactivateThread = new Thread(listenerCaptor.getValue(), "wg-deactivate");
+        deactivateThread.start();
+        releasePreflight.countDown();
+        applyThread.join(5000);
+        deactivateThread.join(5000);
+        assertFalse(applyThread.isAlive());
+        assertFalse(deactivateThread.isAlive());
+        assertTrue(applyFailure.get() instanceof ForbiddenException);
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        assertFalse(service.isEnabled());
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+        Mockito.verify(controlService, Mockito.never()).init();
+        Mockito.verify(controlService, Mockito.never()).start();
+        Mockito.verify(peerService, Mockito.never()).reconcilePeers();
+        Mockito.verify(controlService, Mockito.atLeastOnce()).stop();
+        Mockito.verify(controlService, Mockito.atLeastOnce()).clearPrivateKey();
     }
 
     @Test

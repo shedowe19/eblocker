@@ -25,6 +25,7 @@ import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
+import org.eblocker.server.http.web.exception.ServiceException;
 
 import java.util.List;
 import java.util.Map;
@@ -109,29 +110,35 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     @Override
     public WireGuardEndpointConfig getEndpointConfig(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         return clientConfigurationService.getEndpointConfig();
     }
 
     @Override
     public WireGuardEndpointConfig setEndpointConfig(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         WireGuardEndpointConfig config = request.getBodyAs(WireGuardEndpointConfig.class);
         try {
             return clientConfigurationService.setEndpointConfig(config);
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidEndpoint", e);
+        } catch (IllegalStateException e) {
+            throw new ServiceException("adminconsole.developer.error.wireguardEndpointSaveFailed", e);
         }
     }
 
     @Override
     public List<WireGuardPeerView> getPeers(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         return peerService.getPeers().stream().map(WireGuardPeerView::fromPeer).collect(Collectors.toList());
     }
 
     @Override
     public WireGuardPeerView createPeer(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         WireGuardPeerCreateRequest body = request.getBodyAs(WireGuardPeerCreateRequest.class);
         if (body == null || body.getName() == null || body.getName().trim().isEmpty()) {
             throw new BadRequestException("adminconsole.developer.error.wireguardInvalidPeerName");
@@ -150,6 +157,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     @Override
     public boolean deletePeer(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         int id = parsePeerId(request);
         try {
             if (!peerService.deletePeer(id)) {
@@ -164,6 +172,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     @Override
     public WireGuardPeerView setLanAccess(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         int id = parsePeerId(request);
         Boolean allowLanAccess = request.getBodyAs(Boolean.class);
         if (allowLanAccess == null) {
@@ -195,6 +204,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     @Override
     public WireGuardClientConfigurationView getClientConfig(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         int id = parsePeerId(request);
         if (peerService.getPeer(id) == null) {
             throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
@@ -213,6 +223,7 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     @Override
     public ByteBuf getPeerQrCode(Request request, Response response) {
         requireActive();
+        requireLiteOrFullMode();
         int id = parsePeerId(request);
         if (peerService.getPeer(id) == null) {
             throw new NotFoundException("adminconsole.developer.error.wireguardPeerNotFound");
@@ -239,6 +250,18 @@ public class WireGuardServerControllerImpl implements WireGuardServerController 
     private void requireActive() {
         if (developerModeService == null || !developerModeService.isActive()) {
             throw new ForbiddenException("adminconsole.developer.error.inactive");
+        }
+    }
+
+    /**
+     * Design state table: endpoint, peers, LAN access, client config and QR
+     * are only served in LITE/FULL. In AUS they return 409 without generating
+     * keys, touching helper configuration or mutating persisted state.
+     */
+    private void requireLiteOrFullMode() {
+        WireGuardExperimentMode mode = serverService.getMode();
+        if (mode == null || mode == WireGuardExperimentMode.AUS) {
+            throw new ConflictException("adminconsole.developer.error.wireguardModeInactive");
         }
     }
 

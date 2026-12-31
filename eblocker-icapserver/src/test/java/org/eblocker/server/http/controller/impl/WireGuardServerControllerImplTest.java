@@ -20,8 +20,10 @@ import org.eblocker.server.http.service.WireGuardServerService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.ConflictException;
 import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.eblocker.server.http.web.exception.NotFoundException;
+import org.eblocker.server.http.web.exception.ServiceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -60,6 +62,7 @@ class WireGuardServerControllerImplTest {
         clientConfigService = Mockito.mock(WireGuardClientConfigurationService.class);
         controller = new WireGuardServerControllerImpl(modeService, serverService, peerService, clientConfigService);
         when(modeService.isActive()).thenReturn(true);
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.LITE);
     }
 
     @Test
@@ -82,6 +85,80 @@ class WireGuardServerControllerImplTest {
         assertThrows(ForbiddenException.class, () -> controller.getPeerQrCode(empty, response));
         assertThrows(ForbiddenException.class, () -> controller.reset(empty, response));
         verifyNoInteractions(serverService, peerService, clientConfigService);
+    }
+
+    @Test
+    void ausRejectsLiteOnlyEndpointsWith409AndNoSideEffects() {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.AUS);
+        Request empty = ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/endpoint");
+        Request idRequest = ControllerTestUtils.createRequest("", HttpMethod.DELETE, BASE + "/peers/7");
+        idRequest.addHeader("id", "7");
+        Request clientConfigRequest = ControllerTestUtils.createRequest("", HttpMethod.GET,
+                BASE + "/peers/7/client-config");
+        clientConfigRequest.addHeader("id", "7");
+        Request qrRequest = ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/peers/7/qrcode");
+        qrRequest.addHeader("id", "7");
+        Request createRequest = ControllerTestUtils.createRequest("{\"name\":\"Phone\"}",
+                HttpMethod.POST, BASE + "/peers");
+        Request lanRequest = ControllerTestUtils.createRequest("true", HttpMethod.PUT,
+                BASE + "/peers/7/lan-access");
+        lanRequest.addHeader("id", "7");
+
+        for (Runnable call : List.<Runnable>of(
+                () -> controller.getEndpointConfig(empty, new Response()),
+                () -> controller.setEndpointConfig(empty, new Response()),
+                () -> controller.getPeers(empty, new Response()),
+                () -> controller.createPeer(createRequest, new Response()),
+                () -> controller.deletePeer(idRequest, new Response()),
+                () -> controller.setLanAccess(lanRequest, new Response()),
+                () -> controller.getClientConfig(clientConfigRequest, new Response()),
+                () -> controller.getPeerQrCode(qrRequest, new Response()))) {
+            ConflictException exception = assertThrows(ConflictException.class, call::run);
+            assertEquals("adminconsole.developer.error.wireguardModeInactive", exception.getMessage());
+            assertEquals(409, exception.getHttpStatus().code());
+        }
+        verifyNoInteractions(peerService, clientConfigService);
+        verify(serverService, never()).reset();
+    }
+
+    @Test
+    void ausKeepsStatusPreflightModeResetAndRouting404() {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.AUS);
+        WireGuardServerStatusView status = new WireGuardServerStatusView();
+        when(serverService.getStatus()).thenReturn(status);
+        WireGuardPreflightReport report = new WireGuardPreflightReport();
+        when(serverService.getPreflight(WireGuardExperimentMode.LITE)).thenReturn(report);
+        WireGuardServerStatusView resetStatus = new WireGuardServerStatusView();
+        when(serverService.reset()).thenReturn(resetStatus);
+        when(serverService.applyMode(WireGuardExperimentMode.LITE, true)).thenReturn(status);
+
+        assertEquals(status, controller.getStatus(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/status"), new Response()));
+        assertEquals(report, controller.getPreflight(
+                ControllerTestUtils.createRequest("", HttpMethod.GET, BASE + "/preflight?targetMode=LITE"),
+                new Response()));
+        assertEquals(status, controller.setMode(ControllerTestUtils.createRequest(
+                "{\"mode\":\"LITE\",\"confirmWarnings\":true}", HttpMethod.PUT, BASE + "/mode"), new Response()));
+        assertEquals(resetStatus, controller.reset(
+                ControllerTestUtils.createRequest("", HttpMethod.POST, BASE + "/reset"), new Response()));
+
+        when(serverService.isRoutingApiAvailable()).thenReturn(false);
+        Request routing = ControllerTestUtils.createRequest("{\"tunnelMode\":\"FULL_TUNNEL\"}",
+                HttpMethod.PUT, BASE + "/peers/7/routing");
+        routing.addHeader("id", "7");
+        assertThrows(NotFoundException.class, () -> controller.setRouting(routing, new Response()));
+    }
+
+    @Test
+    void endpointSaveFailureReturnsSafe500Key() {
+        when(clientConfigService.setEndpointConfig(Mockito.any()))
+                .thenThrow(new IllegalStateException("redis down"));
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> controller.setEndpointConfig(ControllerTestUtils.createRequest(
+                        "{\"type\":\"FIXED_IP\",\"host\":\"203.0.113.42\"}",
+                        HttpMethod.PUT, BASE + "/endpoint"), new Response()));
+        assertEquals("adminconsole.developer.error.wireguardEndpointSaveFailed", exception.getMessage());
+        assertEquals(500, exception.getHttpStatus().code());
     }
 
     @Test

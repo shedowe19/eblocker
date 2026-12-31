@@ -289,6 +289,18 @@ public class NetworkStateMachineTest {
         verify(services).enableFirewall(true, enableSSL, false, true, false);
     }
 
+    @Test
+    public void updateFirewallThrowsWhenFirewallApplyFails() {
+        when(dataSource.getCurrentNetworkState()).thenReturn(NetworkStateId.PLUG_AND_PLAY);
+        when(services.enableFirewall(Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, machine::updateFirewall);
+
+        when(services.enableFirewall(Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean())).thenReturn(true);
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(machine::updateFirewall);
+    }
+
     private NetworkConfiguration defaultExternalDhcpConfiguration() {
         NetworkConfiguration cfg = defaultConfiguration();
         cfg.setAutomatic(false);
