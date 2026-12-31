@@ -60,6 +60,7 @@ import java.io.BufferedWriter;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -389,6 +390,11 @@ public class SquidConfigController {
         }
         try {
             Files.deleteIfExists(installedProviderAclPath(profileId));
+        } catch (AccessDeniedException e) {
+            // Installed copies are created by the root squid_reconfigure
+            // helper; it prunes stale provider ACLs on the next reload.
+            log.debug("Installed WireGuard provider ACL file for profile {} is root-owned; "
+                    + "squid_reconfigure will prune it", profileId);
         } catch (IOException e) {
             log.warn("Could not remove installed WireGuard provider ACL file for profile {}: {}",
                     profileId, e.getClass().getSimpleName());
@@ -431,11 +437,20 @@ public class SquidConfigController {
                 try {
                     int id = Integer.parseInt(middle);
                     if (!validProfileIds.contains(id)) {
-                        Files.deleteIfExists(file);
+                        try {
+                            Files.deleteIfExists(file);
+                        } catch (AccessDeniedException e) {
+                            // Root-owned /etc/squid copy; reload prunes it.
+                            log.debug("Could not delete root-owned provider ACL {}; "
+                                    + "squid_reconfigure will prune it", name);
+                        }
                         removed = true;
                     }
                 } catch (NumberFormatException ignored) {
                     // Not a provider ACL file we manage.
+                } catch (IOException e) {
+                    log.warn("Could not remove orphan WireGuard provider ACL {}: {}",
+                            name, e.getClass().getSimpleName());
                 }
             }
         } catch (IOException e) {

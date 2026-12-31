@@ -16,9 +16,18 @@
  */
 package org.eblocker.server.common.network.unix;
 
+import org.eblocker.server.common.Environment;
 import org.eblocker.server.common.data.Device;
+import org.eblocker.server.common.network.unix.firewall.Chain;
+import org.eblocker.server.common.network.unix.firewall.IpAddressFilter;
+import org.eblocker.server.common.network.unix.firewall.Rule;
+import org.eblocker.server.common.network.unix.firewall.Table;
+import org.eblocker.server.common.network.unix.firewall.TableGeneratorBase;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+import java.nio.file.Paths;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,6 +36,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class FirewallConfigurationBaseTest {
 
@@ -46,6 +57,75 @@ public class FirewallConfigurationBaseTest {
         List<String> ids = new ArrayList<>();
         devices.forEach(d -> ids.add(d.getId()));
         assertEquals(Arrays.asList(null, "vpn:client-a", "vpn:client-b", "device:00aabbccddee"), ids);
+    }
+
+    @Test
+    public void tableDiffAddsProviderGuardChainBeforeReferencingRules() {
+        TestFirewallConfiguration configuration = new TestFirewallConfiguration();
+
+        String delta = configuration.diff(
+                List.of(tableWithProviderGuard(false)),
+                List.of(tableWithProviderGuard(true)));
+
+        assertTrue(delta.contains(":provider-guard -\n"), delta);
+        assertTrue(delta.contains("-I FORWARD 1 -j provider-guard\n"), delta);
+        assertTrue(delta.contains("-A provider-guard -s 10.17.0.7 -j DROP\n"), delta);
+        int declaration = delta.indexOf(":provider-guard -\n");
+        int jump = delta.indexOf("-I FORWARD 1 -j provider-guard\n");
+        int rule = delta.indexOf("-A provider-guard -s 10.17.0.7 -j DROP\n");
+        assertTrue(declaration < jump, delta);
+        assertTrue(declaration < rule, delta);
+    }
+
+    @Test
+    public void tableDiffRemovesProviderGuardRulesBeforeFlushingAndDeletingChain() {
+        TestFirewallConfiguration configuration = new TestFirewallConfiguration();
+
+        String delta = configuration.diff(
+                List.of(tableWithProviderGuard(true)),
+                List.of(tableWithProviderGuard(false)));
+
+        assertTrue(delta.contains("-D FORWARD 1\n"), delta);
+        assertTrue(delta.contains("-F provider-guard\n"), delta);
+        assertTrue(delta.contains("-X provider-guard\n"), delta);
+        assertFalse(delta.contains("-D provider-guard\n"), delta);
+        int deleteJump = delta.indexOf("-D FORWARD 1\n");
+        int flush = delta.indexOf("-F provider-guard\n");
+        int deleteChain = delta.indexOf("-X provider-guard\n");
+        assertTrue(deleteJump < flush, delta);
+        assertTrue(flush < deleteChain, delta);
+    }
+
+    private static Table tableWithProviderGuard(boolean guardActive) {
+        Table table = new Table("filter");
+        Chain forward = table.chain("FORWARD").accept();
+        table.chain("OUTPUT").accept();
+        if (guardActive) {
+            forward.rule(new Rule().jumpToChain("provider-guard"));
+            Chain guard = table.chain("provider-guard");
+            guard.rule(new Rule().sourceIp("10.17.0.7").drop());
+        }
+        return table;
+    }
+
+    private static final class TestFirewallConfiguration extends FirewallConfigurationBase {
+        TestFirewallConfiguration() {
+            super(Paths.get("full.conf"), Paths.get("delta.conf"), Mockito.mock(Environment.class));
+        }
+
+        String diff(List<Table> current, List<Table> next) {
+            return createTablesDiff(current, next);
+        }
+
+        @Override
+        protected IpAddressFilter getIpAddressFilter(Set<Device> devices) {
+            return null;
+        }
+
+        @Override
+        protected TableGeneratorBase getTableGenerator() {
+            return null;
+        }
     }
 
     @Test

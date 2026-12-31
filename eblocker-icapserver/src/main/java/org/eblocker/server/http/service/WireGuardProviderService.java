@@ -1269,6 +1269,7 @@ public class WireGuardProviderService {
         runtime.setTunnelIpv6Addresses(ipv6TunnelAddresses(profile));
         runtime.setRoutingMode(profile.getRoutingMode().name());
         runtime.setKillSwitch(profile.isKillSwitch());
+        updateRuntimeEndpoint(profile);
         runtime.setIpv6Blocked(ipv6Blocked);
         runtime.setIpv6BlockedDeviceIds(ipv6Blocked ? new ArrayList<>(profile.getDeviceIds()) : List.of());
         runtime.setGuardDeviceIds(List.of());
@@ -2182,6 +2183,8 @@ public class WireGuardProviderService {
             safeSave(previous);
             throw handshakeFailed(candidate.getId(), "sync_failed", e);
         }
+        updateRuntimeEndpoint(candidate);
+        persistRuntime();
     }
 
     private void applyActiveDevices(WireGuardProviderProfile candidate) {
@@ -2195,6 +2198,7 @@ public class WireGuardProviderService {
         runtime.setIpv6Blocked(ipv6Blocked);
         runtime.setIpv6BlockedDeviceIds(ipv6Blocked ? new ArrayList<>(candidate.getDeviceIds()) : List.of());
         runtime.setDnsServerAddresses(profileDnsServerAddresses(candidate));
+        updateRuntimeEndpoint(candidate);
         if (runtime.stateEnum() == WireGuardProviderState.ERROR
                 || runtime.stateEnum() == WireGuardProviderState.DEGRADED) {
             boolean guardActive = runtime.isKillSwitch() && !candidate.getDeviceIds().isEmpty();
@@ -3238,6 +3242,10 @@ public class WireGuardProviderService {
             runtime.setEndpointHost(firstPeer.getEndpoint());
             runtime.setEndpointPort(firstPeer.getPort());
             runtime.setEndpointResolvedIp(resolveFirstEndpoint(firstPeer));
+        } else {
+            runtime.setEndpointHost(null);
+            runtime.setEndpointPort(null);
+            runtime.setEndpointResolvedIp(null);
         }
     }
 
