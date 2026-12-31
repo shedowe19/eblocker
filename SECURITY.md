@@ -3,13 +3,14 @@
 ## Supported versions
 
 The current release line in this repository is **4.6.x** (published release
-`v4.6.12`; project version `4.6.13` in the 4.6.13 release preparation on
-`release/4.6.13`, adding the CalimerO76 backlog fixes — firewall/DNS/device
-switch, backend data quality, backup/restore/factory-reset security,
-central domain rules and UI features — on top of the 4.6.12 boot-time
-Developer-Mode guard and the 4.6.11 Developer Mode/license service; JDK 21
-build toolchain, Java 17 runtime bytecode, Node 24 and the modernized Vue
-3/Jetty 12 codebase).
+`v4.6.13`, Release ID `505189937`, tag `v4.6.13` → merge `1b4644b5`; project
+version `4.6.14` in the 4.6.14 hotfix preparation on `release/4.6.14`,
+fixing the 4.6.13 device-export regression (DEFECT-1) on top of all 4.6.13
+contents — CalimerO76 backlog fixes, backup/restore/factory-reset security,
+central domain rules, UI features, CoreDNS `0.9-13` with `cachestats`, and
+the 4.6.12 boot-time Developer-Mode guard plus 4.6.11 Developer Mode/license
+service; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
+modernized Vue 3/Jetty 12 codebase).
 
 | Version | Supported |
 | --- | --- |
@@ -64,8 +65,32 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
+* **4.6.14 hotfix: device export over the real HTTP server (PR #78, commit
+  `0878e9ee`, merge `3da3eaf6`; project version `4.6.14`, published snapshot
+  remains `v4.6.13`):** fixes the 4.6.13 DEFECT-1 where
+  `/api/adminconsole/devices/export?format=csv|tsv|xlsx` returned HTTP 400
+  (`format` is reserved by the HTTP server media-type negotiation) and the
+  no-`format` request returned HTTP 500 (route lacked `.noSerialization()`,
+  raw `ByteBuf` passed to Jackson). The route now returns a raw response
+  (`.noSerialization()`) and takes the non-conflicting `type` query parameter
+  (`?type=csv|tsv|xlsx`, default CSV, unknown -> HTTP 400 via strict
+  `Format.fromString`), keeping the admin-console authentication (401 without
+  valid admin session/wrong context, 405 POST) and existing download headers.
+  Real HTTP integration tests (`DeviceExportHttpIntegrationTest`) cover CSV/
+  TSV/XLSX, lossless special characters/multi-IP rows, valid OOXML XLSX and
+  rejection cases; UI buttons use `?type=`. No new egress, no new 4.6.14
+  VM/RPi images (latest VM 4.6.4, RPi 4.6.8; Pi off). Prep checks: Maven 3251
+  icapserver tests (7 skipped) + 86 certificate-validator + baseconfig 0;
+  Vitest 760/760 in 60 files; Go license-server 129 PASS lines; CoreDNS Go
+  tests 6 packages; CI release-assets 7/7, developer-scripts 35/35,
+  security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6,
+  helpers 8/8 + 8/8; shellcheck 0, config-reference 426 keys, markdown links
+  0 missing. Evidence: `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
 * **4.6.13 security fixes and preparation (PRs #65/#67/#69/#70/#72/#74;
-  project version `4.6.13`, published snapshot remains `v4.6.12`):**
+  released as v4.6.13 — Release ID `505189937`, tag `d7849c74…` → merge
+  `1b4644b5`, workflow `52942846949` success, 42 assets, APT sync 505 checks
+  OK, VM106 61/65 PASS with DEFECT-1 device export fixed in 4.6.14;
+  historical for 4.6.14 preparation):**
   - **Factory-reset gating:** reset is only possible after a current, complete
     export with mandatory password: `POST
     /api/adminconsole/factoryreset/verify` checks full v7 key handling and

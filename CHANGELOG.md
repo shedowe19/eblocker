@@ -4,27 +4,113 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.13`; the historical `4.6.12`, `4.6.11`, `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.14`; the historical `4.6.13`, `4.6.12`, `4.6.11`, `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **Device list export fix (4.6.13 regression, DEFECT-1):**
-  `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx` now works over the
-  real HTTP server for all three formats. The export route is registered as a
-  raw (`noSerialization`) response so the generated CSV/TSV/XLSX bytes are
-  returned unchanged with their proper `Content-Type` and
-  `Content-Disposition`, and the export format uses the non-conflicting `type`
-  query parameter because `format` is reserved by the HTTP server's media-type
-  negotiation. Unsupported export formats return HTTP 400; the Settings device
-  list CSV/TSV/XLSX buttons use `?type=`. Added real HTTP integration tests
-  covering admin-console authentication, all three formats, content types,
-  filenames, CSV/TSV parsing, valid OOXML XLSX, multiple IP addresses, special
-  characters and independence from search/columns/page.
+## [4.6.14] - 2026-12-31
+
+- **Hotfix – device list export over the real HTTP server (4.6.13 regression
+  DEFECT-1; PR #78, feature commit `0878e9ee`, merge
+  `3da3eaf69ecaac2ae64a1a9428bad10283d11ec3`; PR Verify `52948492753` success,
+  main Verify `52949209945` success):** `GET
+  /api/adminconsole/devices/export?type=csv|tsv|xlsx` (and without `type`,
+  default CSV) works again over the real HTTP interface for all three formats.
+  **Root cause:** `Request.parseQueryString()` copied every query parameter
+  into request headers and `WebServer.negotiateResponseMediaType()` reserves
+  the `format` header/parameter, rejecting non-`json` values with HTTP 400
+  before the controller ran; the export route was also registered without
+  `.noSerialization()`, so even without `format` the returned Netty `ByteBuf`
+  was passed to Jackson and failed with HTTP 500 (document nesting depth
+  exceeded). PR #70 unit tests had mocked the request/fetch layer and missed
+  both. **Fix:** the route now uses `.noSerialization()` (raw response like
+  the other download routes) and the export format uses the non-conflicting
+  `type` query parameter (`type=csv|tsv|xlsx`, blank/absent defaults to CSV,
+  unknown values return HTTP 400 via strict `DeviceExportService.Format.fromString`);
+  `Content-Type`, `Content-Disposition`, `Pragma` and `Expires` headers are
+  returned unchanged. The Settings device list CSV/TSV/XLSX buttons call
+  `?type=`; docs (`docs/DATA_FLOW.md`, `docs/RUNBOOK.md`) and the 4.6.13
+  splash release-note URL text were updated. Added
+  `DeviceExportHttpIntegrationTest` against the real `EblockerHttpsServer`
+  route table/Jetty `SecurityProcessor` proving over HTTP: CSV 200
+  `text/csv; charset=UTF-8` 873 B with lossless rows (multi-IP, quotes,
+  tabs/ampersands, `<`/`>`, formula-like text), TSV 200, XLSX 200 valid OOXML
+  3,081 B workbook (verified with openpyxl), default 200 CSV, `format=csv`
+  400, `type=pdf` 400, no auth 401, wrong context 401, POST 405, independent
+  of `search`/`page`/`columns`. VM106 live verification of 4.6.13 had passed
+  61/65 checks with this DEFECT-1 (device export HTTP 400/500) and the fix is
+  the 4.6.14 hotfix scope. Tests after #78: Maven icapserver 3251 run (0
+  failures/errors, 7 skipped), certificate-validator 86, baseconfig 0;
+  Vitest 760/760 in 60 files; vue-tsc and five SPA builds PASS. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/device-export-fix/REPORT.md`.
+- **Release prep (this commit):** version bumped `4.6.13 -> 4.6.14` (POMs
+  root/parent/baseconfig/certificate-validator/icapserver/ui, UI
+  `package.json`/`package-lock.json`, `eblocker-lists` dependency on
+  `eblocker-icapserver:4.6.14`); current-version references updated in
+  `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/workflows/release.yml`,
+  `tests/ci/test-release-assets.sh` app fixture
+  `4.6.14.20261231000000`, `tests/ci/test-quic-proxy-unit.sh` comment,
+  `tools/vm/build-vm-image.sh` log text,
+  `workflows/eblocker/build-dependencies.sh`/`build-eblocker-packages.sh`,
+  `workflows/lists/build-eblocker-lists-deb.sh`, `workflows/README.md`,
+  `workflows/backports/README.md`, `subprojects/README.md`,
+  `eblocker-icapserver/readme.md`, `README.md` current-release references
+  (303-line For users/For developers structure preserved; historical
+  references and third-party versions unchanged). DE/EN release
+  notes/menu/toolbar/message-center texts target eBlockerOS `4.6.14` (link
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.6.14`, Full
+  Changelog `v4.6.13...v4.6.14`
+  (`https://github.com/shedowe19/eblocker/compare/v4.6.13...v4.6.14`)) with
+  3 highlights (hotfix device export via real HTTP with non-conflicting
+  `type` parameter and real HTTP integration tests; all 4.6.13 contents
+  retained — Calimer fixes/features, README rewrite, CoreDNS `0.9-13` with
+  `cachestats`; no new 4.6.14 VM/RPi images and known follow-ups) and
+  message-center release/patch texts (`New in eBlockerOS 4.6.14` / `Neu in
+  eBlockerOS 4.6.14`), retaining 4.6.13/4.6.12/.../4.6.1 history. `SplashView`
+  renders `LI_4` when present (3 highlights used for this hotfix). UI
+  tests/fixtures (`controlbar-helpers.ts`, `controlbar-messages-pause.spec.ts`,
+  `settings-app-auth.spec.ts`, `settings-i18n.spec.ts`,
+  `ui-style-regressions.spec.ts`) updated to `4.6.14`/`v4.6.14` with negative
+  assertions against stale 4.6.13 current titles/links/intro texts; suite
+  remains **760/760 in 60 files**; nothing removed or weakened. Prep checks:
+  Maven full reactor 3251 icapserver tests (0 failures/errors, 7 skipped) +
+  86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files;
+  typecheck + five SPAs; Go license-server 129 PASS lines + `go vet`; CoreDNS
+  Go tests 6 packages; CI release-assets 7/7, developer-scripts 35/35,
+  security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers
+  8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown
+  relative links 0 missing; `git diff --check` clean. Documentation updated
+  for 4.6.14 preparation (`README.md`, `SECURITY.md`, `artifacts/README.md`,
+  `docs/{MONOREPO,VM_IMAGE,RASPBERRY_PI_IMAGE,APT_SERVER,GITHUB_ACTIONS,ARCHITECTURE,DATA_FLOW,DEVELOPER_MODE,ECOSYSTEM,README,RUNBOOK,UI_MIGRATION,VM_LATEST_BUILD_VERIFICATION}.md`);
+  4.6.13 prep blocks remain history and the published snapshot remains
+  `v4.6.13` (Release ID `505189937`, tag `v4.6.13` → `1b4644b5`, workflow
+  `52942846949` success 12m15s, 42 assets, SHA256SUMS
+  `52c01c57…5678`, APT sync `v4.6.13` 505 checks OK, VM106 live 61/65 PASS
+  with DEFECT-1 fixed by this 4.6.14 hotfix; final 4.6.13/4.6.14 facts are
+  finalized by docs-final). **No new 4.6.14 VM/RPi images** (user decision
+  "Veröffentliche 4.6.14 als Hotfix ohne neue Images" / "Ja, 4.6.14 ohne neue
+  Images (empfohlen)"): last VM image remains 4.6.4, last RPi image remains
+  4.6.8; Pi off/not on site; manifests/context unchanged. No package/image
+  build, release workflow, tag, GitHub release or APT sync in prep. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`. Open follow-ups
+  (not 4.6.14 blockers): central domain rules not yet part of the
+  configuration backup, APP-01 VM image window mapping unproven,
+  developer-mode accessibility reachability open, CI timing flake
+  `tests/ci/test-squid-boot-race.sh`, Debian Bookworm OpenSSL (announced
+  2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25 separately, long-term
+  `script_wrapper` helper split, F2 backup import `includeKeys=true`
+  SSL-context rebind and F3 `UsersBackupProvider`/`importDevices` side
+  effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain
+  advisories (`npm audit --omit=dev`: 0), operator custody of license signing
+  key/rotation secret/admin password hash, and the guard's boot-time limit.
 
 ## [4.6.13] - 2026-12-31
+
+> Note: 4.6.13 introduced a device-export regression (DEFECT-1), fixed in
+> 4.6.14 (PR #78, merge `3da3eaf6`).
 
 - **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog item 1/4;
   PR #65, feature commit `e2512870`, merge

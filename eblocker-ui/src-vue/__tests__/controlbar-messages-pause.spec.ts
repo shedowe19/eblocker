@@ -277,46 +277,33 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.13');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.13');
-        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.13: CalimerO76 backlog fixes and features on top of 4.6.12. 1) Firewall/DNS/device-switch fixes: device firewall ignores stale responses after device switch, failed block/passlist saves no longer leak and show inline errors, opposite rules are removed atomically after confirmation, DNS cache flush only locks while in flight and reports request state until confirmed, local DNS record errors no longer leak and duplicate checks trim whitespace, RecordedDomainCounter keeps the last DNS blocked state; backend data quality: transaction recorder keeps device/limits and stops at the size limit, parental-control usage handles DST fall-back and midnight, device cleanup re-checks activity and is idempotent, resolver stats use the true middle value and complete IPv6 addresses, filter stats handle DST/reset/total percentage, local DNS zone cache fixes (PR #65 merge 68139679, PR #67 merge 5b619518). 2) Backup/restore/reset security: factory reset requires a current complete export with mandatory password (full v7 keys/certificate decryption, 11-module completeness, archive digest, unchanged configuration fingerprint) and a short-lived one-time token; network backup restores general network configuration including IPv6 routerAdvertisementsEnabled; registration/local-license export flags and warnings; session invalidation and USB restore completion across re-login; CA downloads return 404; REST-01/02/03 fixes (PR #69 merge c425cc9c). Central domain rules in device details for a device or user list with normalized-domain preview, affected devices, conflicts, protection requirements, atomic apply, undo/restore and precedence over local rules while malware/parental-control are never bypassed; not yet in the configuration backup (PR #72 merge 4bd0e0ca). 3) UI features/fixes: persisted device list columns and CSV/TSV/XLSX export, personal firewall recording tab, partially-blocked explanation, DNS cache info (CoreDNS cachestats), events filter/pagination, IPv6 network section, 25 quick-help answers, table sorting incl. numeric IPv6 and full-cell headers, unique fallback addresses, localized relative times, sticky sidebar, action-specific errors, accessible labels, distinct shutdown/restart titles (PR #70 merge d0fa43ab, PR #74 merge c16376ee). README rewritten for users and developers (PR #73 merge 4401dddc). All 4.6.12 contents retained (boot-time guard PR #62/merge 750bec2c, Developer Mode/license service PR #58/merge 2fbe6af4, license-domain PR #60/merge 3fd859b0) as well as 4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Tests: Maven 3247 icapserver (7 skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; typecheck and five SPAs PASS; Go license-server 129 PASS lines/go vet; CoreDNS Go tests PASS; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open, CI timing flake tests/ci/test-squid-boot-race.sh, Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.14');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.14');
+        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.14: hotfix for the device list export regression (DEFECT-1) on top of 4.6.13. CSV/TSV/XLSX export via GET /api/adminconsole/devices/export?type=csv|tsv|xlsx (default CSV, unknown formats HTTP 400) works again over the real HTTP interface: the export route now returns a raw response (.noSerialization) and uses the non-conflicting `type` parameter because the HTTP server reserves `format` for media-type negotiation; the Settings device list buttons call ?type=, docs (DATA_FLOW/RUNBOOK, 4.6.13 splash URL text) are updated, and real HTTP integration tests (DeviceExportHttpIntegrationTest) cover auth, all formats, headers, lossless CSV/TSV rows and valid OOXML XLSX (csv/tsv 200, xlsx 200, default 200 CSV, format=csv/type=pdf 400, no auth 401, POST 405). Root cause: Request.parseQueryString copied query parameters into headers and WebServer.negotiateResponseMediaType rejects non-json format (400); the route lacked .noSerialization so raw ByteBuf went to Jackson (500 nesting depth); unit tests had mocked fetch. PR #78, commit 0878e9ee, merge 3da3eaf6; VM106 4.6.13 live 61/65 with DEFECT-1. All 4.6.13 contents retained: CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74 (firewall/DNS/device-switch, backend recording/usage/stats/cleanup, backup/restore/reset security incl. reset gating REST-01/02/03, central domain rules, UI features, table/navigation/a11y fixes), README rewrite PR #73, 4.6.12 docs finalization PR #71, CoreDNS 0.9-13 with cachestats, all 4.6.12/4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents. No new 4.6.14 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Tests: Maven 3251 icapserver (0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; typecheck and five SPAs PASS; Go license-server 129 PASS lines/go vet; CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open, CI timing flake tests/ci/test-squid-boot-race.sh, Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.13');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.14');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.13');
         expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.12');
-        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.11');
-        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.10');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
         const enMsg = rows[1].find('.message-content').text();
-        expect(enMsg).toContain("CalimerO76 backlog fixes and features on top of 4.6.12");
-        expect(enMsg).toContain("device firewall ignores stale responses after device switch");
-        expect(enMsg).toContain("DNS cache flush only locks while in flight");
-        expect(enMsg).toContain("RecordedDomainCounter keeps the last DNS blocked state");
-        expect(enMsg).toContain("PR #65 merge 68139679, PR #67 merge 5b619518");
-        expect(enMsg).toContain("factory reset requires a current complete export with mandatory password");
-        expect(enMsg).toContain("routerAdvertisementsEnabled");
-        expect(enMsg).toContain("REST-01/02/03 fixes (PR #69 merge c425cc9c)");
-        expect(enMsg).toContain("Central domain rules in device details");
-        expect(enMsg).toContain("malware/parental-control are never bypassed");
-        expect(enMsg).toContain("not yet in the configuration backup (PR #72 merge 4bd0e0ca)");
-        expect(enMsg).toContain("personal firewall recording tab");
-        expect(enMsg).toContain("partially-blocked explanation");
-        expect(enMsg).toContain("DNS cache info (CoreDNS cachestats)");
-        expect(enMsg).toContain("25 quick-help answers");
-        expect(enMsg).toContain("PR #70 merge d0fa43ab, PR #74 merge c16376ee");
-        expect(enMsg).toContain("README rewritten for users and developers (PR #73 merge 4401dddc)");
-        expect(enMsg).toContain("All 4.6.12 contents retained");
-        expect(enMsg).toContain("No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off)");
-        expect(enMsg).toContain("Maven 3247 icapserver (7 skipped)");
+        expect(enMsg).toContain("hotfix for the device list export regression (DEFECT-1)");
+        expect(enMsg).toContain("?type=csv|tsv|xlsx");
+        expect(enMsg).toContain("noSerialization");
+        expect(enMsg).toContain("reserves `format` for media-type negotiation");
+        expect(enMsg).toContain("DeviceExportHttpIntegrationTest");
+        expect(enMsg).toContain("format=csv/type=pdf 400");
+        expect(enMsg).toContain("PR #78, commit 0878e9ee, merge 3da3eaf6");
+        expect(enMsg).toContain("VM106 4.6.13 live 61/65 with DEFECT-1");
+        expect(enMsg).toContain("All 4.6.13 contents retained");
+        expect(enMsg).toContain("CoreDNS 0.9-13 with cachestats");
+        expect(enMsg).toContain("No new 4.6.14 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off)");
+        expect(enMsg).toContain("Maven 3251 icapserver (0 failures/errors, 7 skipped)");
         expect(enMsg).toContain("Vitest 760/760 in 60 files");
         expect(enMsg).toContain("CI release-assets 7/7");
-        expect(enMsg).toContain("Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open");
-        expect(enMsg).not.toContain('New in eBlockerOS 4.6.12');
-        expect(enMsg).not.toContain('New in eBlockerOS 4.6.11');
-        expect(enMsg).not.toContain('New in eBlockerOS 4.6.10');
-        expect(enMsg).not.toContain('boot-time Developer Mode guard for root and SSH');
-        expect(enMsg).not.toContain('No new 4.6.12 VM/RPi images');
-        expect(enMsg).not.toContain('security hardening across the local eBlocker services');
+        expect(enMsg).not.toContain('New in eBlockerOS 4.6.13');
+        expect(enMsg).not.toContain('No new 4.6.13 VM/RPi images');
+        expect(enMsg).not.toContain('CalimerO76 backlog fixes and features on top of 4.6.12');
         expect(rows[1].find('a button').text()).toBe('More...');
         expect(rows[2].text()).toContain('New update installed: eBlockerOS');
         expect(rows[2].find('.message-date').text()).toBe('Dec 9, 2026');
@@ -368,7 +355,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.13' },
+                    context: { version: '4.6.14' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -421,7 +408,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.13 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.14 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -431,7 +418,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.13' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.14' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -441,48 +428,35 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.13');
-        expect(row.text()).toContain('Neu in eBlockerOS 4.6.13');
-        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.13: CalimerO76-Backlog-Fixes und -Features auf Basis von 4.6.12. 1) Firewall-/DNS-/Gerätewechsel-Fixes: Geräte-Firewall ignoriert veraltete Antworten nach Gerätewechsel, fehlgeschlagene Block-/Passlist-Speicherungen gelangen nicht mehr weiter und zeigen Inline-Fehler, gegenteilige Regeln werden nach Bestätigung atomar entfernt, DNS-Cache-Leerung sperrt nur während der Anfrage und meldet den Anforderungsstatus bis zur Bestätigung, Fehler lokaler DNS-Einträge gelangen nicht mehr weiter und Duplikatprüfungen trimmen Leerzeichen, RecordedDomainCounter behält den letzten DNS-Blockstatus; Backend-Datenqualität: Transaktionsrekorder behält Gerät/Limits und stoppt am Größenlimit, Parental-Control-Nutzung berücksichtigt DST-Zurückstellung und Mitternacht, Gerätebereinigung prüft Aktivität erneut und ist idempotent, Resolver-Statistiken nutzen den echten Mittelwert und vollständige IPv6-Adressen, Filter-Statistiken behandeln DST/Reset/Gesamtprozentsatz, lokale DNS-Zonen-Cache-Fixes (PR #65 Merge 68139679, PR #67 Merge 5b619518). 2) Sicherheit für Backup/Wiederherstellung/Reset: Factory-Reset verlangt einen aktuellen vollständigen Export mit Pflicht-Passwort (vollständige v7-Schlüssel/Zertifikatsentschlüsselung, Vollständigkeit der 11 Module, Archiv-Digest, unveränderter Konfigurations-Fingerabdruck) und ein kurzlebiges Einmal-Token; Netzwerk-Backup stellt die allgemeine Netzwerkkonfiguration inklusive IPv6 routerAdvertisementsEnabled wieder her; Registrierungs-/Local-License-Export-Flags und Warnungen; Session-Invalidierung und USB-Restore-Abschluss über Neuanmeldung; CA-Downloads liefern 404; REST-01/02/03-Fixes (PR #69 Merge c425cc9c). Zentrale Domain-Regeln in den Gerätedetails für ein Gerät oder eine Benutzerliste mit Vorschau der normalisierten Domain, betroffenen Geräten, Konflikten, Schutzanforderungen, atomarem Anwenden, Undo/Wiederherstellen und Vorrang vor lokalen Regeln, während Malware/Parental-Control nie umgangen werden; noch nicht im Konfigurations-Backup (PR #72 Merge 4bd0e0ca). 3) UI-Features/Fixes: gespeicherte Gerätelisten-Spalten und CSV/TSV/XLSX-Export, Tab Persönliche Firewall, Erklärung „Teilweise blockiert“, DNS-Cache-Infos (CoreDNS cachestats), Ereignisse-Filter/Paginierung, IPv6-Netzwerkbereich, 25 Schnellhilfe-Antworten, Tabellensortierung inkl. numerischem IPv6 und vollflächigen Spaltenköpfen, eindeutige Fallback-Adressen, lokalisierte relative Zeiten, sticky Sidebar, aktionsspezifische Fehler, zugängliche Bezeichnungen, unterschiedliche Herunterfahren-/Neustart-Titel (PR #70 Merge d0fa43ab, PR #74 Merge c16376ee). README für Anwender und Entwickler neu geschrieben (PR #73 Merge 4401dddc). Alle 4.6.12-Inhalte erhalten (Boot-Zeit-Guard PR #62/Merge 750bec2c, Developer Mode/Lizenzdienst PR #58/Merge 2fbe6af4, Lizenz-Domain PR #60/Merge 3fd859b0) sowie 4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten. Keine neuen 4.6.13 VM-/RPi-Images (letztes VM 4.6.4, letztes RPi 4.6.8; Pi aus). Tests: Maven 3247 icapserver (7 übersprungen) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 Dateien; Typecheck und fünf SPAs PASS; Go license-server 129 PASS-Zeilen/go vet; CoreDNS-Go-Tests PASS; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC-Unit 6/6, Helfer 8/8 + 8/8; shellcheck 0 Warnungen, Konfig-Referenz 426 Keys, Markdown-Links 0 fehlend. Offene Follow-ups: zentrale Regeln noch nicht im Backup, APP-01-Fenster-Mapping im VM-Image nicht belegt, Developer-Mode-Accessibility-Erreichbarkeit offen, CI-Timing-Flake tests/ci/test-squid-boot-race.sh, Debian-Bookworm-OpenSSL (angekündigt für 2026-01-26)/sudo/glibc/polkit, RPi-Kernel 6.12.25, Trennung der script_wrapper-Helfer, F2-Backup-Import includeKeys=true/SSL-Context-Rebind und F3 UsersBackupProvider/importDevices-Seiteneffekte, H4 expliziter Forward-Proxy 3128, npm 5 moderate Dev-Ketten-Advisories (npm audit --omit=dev: 0), Betreiber-Verwahrung von Lizenz-Signierschlüssel/Rotationsgeheimnis/Admin-Passwort-Hash sowie die Boot-Zeit-Grenze des Guards.");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.13');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.14');
+        expect(row.text()).toContain('Neu in eBlockerOS 4.6.14');
+        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.14: Hotfix für die Regression beim Gerätelisten-Export (DEFECT-1) auf Basis von 4.6.13. CSV/TSV/XLSX-Export über GET /api/adminconsole/devices/export?type=csv|tsv|xlsx (Standard CSV, unbekannte Formate HTTP 400) funktioniert wieder über die echte HTTP-Schnittstelle: die Export-Route liefert eine Rohantwort (.noSerialization) und nutzt den nicht kollidierenden `type`-Parameter, weil der HTTP-Server `format` für die Media-Type-Aushandlung reserviert; die Buttons der Geräteliste rufen ?type= auf, die Doku (DATA_FLOW/RUNBOOK, 4.6.13-Splash-URL-Text) ist aktualisiert, und echte HTTP-Integrationstests (DeviceExportHttpIntegrationTest) decken Auth, alle Formate, Header, verlustfreie CSV/TSV-Zeilen und gültiges OOXML-XLSX ab (csv/tsv 200, xlsx 200, Standard 200 CSV, format=csv/type=pdf 400, ohne Auth 401, POST 405). Ursache: Request.parseQueryString kopierte Query-Parameter in Header und WebServer.negotiateResponseMediaType lehnt non-json-format ab (400); der Route fehlte .noSerialization, sodass rohe ByteBuf-Ausgaben an Jackson gingen (500 Verschachtelungstiefe); Unit-Tests hatten fetch gemockt. PR #78, Commit 0878e9ee, Merge 3da3eaf6; VM106 4.6.13 live 61/65 mit DEFECT-1. Alle 4.6.13-Inhalte erhalten: CalimerO76-Backlog-PRs #65/#67/#69/#70/#72/#74 (Firewall/DNS/Gerätewechsel, Backend-Aufzeichnung/Nutzung/Statistiken/Bereinigung, Backup/Restore/Reset-Sicherheit inkl. Reset-Gating REST-01/02/03, zentrale Domain-Regeln, UI-Features, Tabellen-/Navigations-/A11y-Fixes), README-Neufassung PR #73, 4.6.12-Doku-Finalisierung PR #71, CoreDNS 0.9-13 mit cachestats, alle 4.6.12/4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte. Keine neuen 4.6.14 VM-/RPi-Images (letztes VM 4.6.4, letztes RPi 4.6.8; Pi aus). Tests: Maven 3251 icapserver (0 Fehler, 7 übersprungen) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 Dateien; Typecheck und fünf SPAs PASS; Go license-server 129 PASS-Zeilen/go vet; CoreDNS-Go-Tests 6 Pakete; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC-Unit 6/6, Helfer 8/8 + 8/8; shellcheck 0 Warnungen, Konfig-Referenz 426 Keys, Markdown-Links 0 fehlend. Offene Follow-ups: zentrale Regeln noch nicht im Backup, APP-01-Fenster-Mapping im VM-Image nicht belegt, Developer-Mode-Accessibility-Erreichbarkeit offen, CI-Timing-Flake tests/ci/test-squid-boot-race.sh, Debian-Bookworm-OpenSSL (angekündigt für 2026-01-26)/sudo/glibc/polkit, RPi-Kernel 6.12.25, Trennung der script_wrapper-Helfer, F2-Backup-Import includeKeys=true/SSL-Context-Rebind und F3 UsersBackupProvider/importDevices-Seiteneffekte, H4 expliziter Forward-Proxy 3128, npm 5 moderate Dev-Ketten-Advisories (npm audit --omit=dev: 0), Betreiber-Verwahrung von Lizenz-Signierschlüssel/Rotationsgeheimnis/Admin-Passwort-Hash sowie die Boot-Zeit-Grenze des Guards.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.14');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.13');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.12');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.11');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('Mehr...');
         const deMsg = row.find('.message-content').text();
-        expect(deMsg).toContain("CalimerO76-Backlog-Fixes und -Features auf Basis von 4.6.12");
-        expect(deMsg).toContain("Geräte-Firewall ignoriert veraltete Antworten nach Gerätewechsel");
-        expect(deMsg).toContain("DNS-Cache-Leerung sperrt nur während der Anfrage");
-        expect(deMsg).toContain("RecordedDomainCounter behält den letzten DNS-Blockstatus");
-        expect(deMsg).toContain("PR #65 Merge 68139679, PR #67 Merge 5b619518");
-        expect(deMsg).toContain("Factory-Reset verlangt einen aktuellen vollständigen Export mit Pflicht-Passwort");
-        expect(deMsg).toContain("routerAdvertisementsEnabled");
-        expect(deMsg).toContain("REST-01/02/03-Fixes (PR #69 Merge c425cc9c)");
-        expect(deMsg).toContain("Zentrale Domain-Regeln in den Gerätedetails");
-        expect(deMsg).toContain("Malware/Parental-Control nie umgangen werden");
-        expect(deMsg).toContain("noch nicht im Konfigurations-Backup (PR #72 Merge 4bd0e0ca)");
-        expect(deMsg).toContain("Tab Persönliche Firewall");
-        expect(deMsg).toContain("Erklärung „Teilweise blockiert“");
-        expect(deMsg).toContain("DNS-Cache-Infos (CoreDNS cachestats)");
-        expect(deMsg).toContain("25 Schnellhilfe-Antworten");
-        expect(deMsg).toContain("PR #70 Merge d0fa43ab, PR #74 Merge c16376ee");
-        expect(deMsg).toContain("README für Anwender und Entwickler neu geschrieben (PR #73 Merge 4401dddc)");
-        expect(deMsg).toContain("Alle 4.6.12-Inhalte erhalten");
-        expect(deMsg).toContain("Keine neuen 4.6.13 VM-/RPi-Images (letztes VM 4.6.4, letztes RPi 4.6.8; Pi aus)");
-        expect(deMsg).toContain("Maven 3247 icapserver (7 übersprungen)");
+        expect(deMsg).toContain("Hotfix für die Regression beim Gerätelisten-Export (DEFECT-1)");
+        expect(deMsg).toContain("?type=csv|tsv|xlsx");
+        expect(deMsg).toContain("noSerialization");
+        expect(deMsg).toContain("`format` für die Media-Type-Aushandlung reserviert");
+        expect(deMsg).toContain("DeviceExportHttpIntegrationTest");
+        expect(deMsg).toContain("format=csv/type=pdf 400");
+        expect(deMsg).toContain("PR #78, Commit 0878e9ee, Merge 3da3eaf6");
+        expect(deMsg).toContain("VM106 4.6.13 live 61/65 mit DEFECT-1");
+        expect(deMsg).toContain("Alle 4.6.13-Inhalte erhalten");
+        expect(deMsg).toContain("CoreDNS 0.9-13 mit cachestats");
+        expect(deMsg).toContain("Keine neuen 4.6.14 VM-/RPi-Images (letztes VM 4.6.4, letztes RPi 4.6.8; Pi aus)");
+        expect(deMsg).toContain("Maven 3251 icapserver (0 Fehler, 7 übersprungen)");
         expect(deMsg).toContain("Vitest 760/760 in 60 Dateien");
         expect(deMsg).toContain("CI release-assets 7/7");
-        expect(deMsg).toContain("Offene Follow-ups: zentrale Regeln noch nicht im Backup, APP-01-Fenster-Mapping im VM-Image nicht belegt, Developer-Mode-Accessibility-Erreichbarkeit offen");
-        expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.12');
-        expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.11');
-        expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.10');
-        expect(deMsg).not.toContain('Boot-Zeit-Guard für Root und SSH im Developer Mode');
-        expect(deMsg).not.toContain('keine neuen 4.6.12 VM-/RPi-Images');
-        expect(deMsg).not.toContain('Sicherheits-Härtung der lokalen eBlocker-Dienste');
+        expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.13');
+        expect(deMsg).not.toContain('Keine neuen 4.6.13 VM-/RPi-Images');
+        expect(deMsg).not.toContain('CalimerO76-Backlog-Fixes und -Features auf Basis von 4.6.12');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.13 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.14 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -491,7 +465,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.13' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.14' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -501,32 +475,22 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.13');
-        expect(row.text()).toContain('New in eBlockerOS 4.6.13');
-        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.13: CalimerO76 backlog fixes and features on top of 4.6.12. 1) Firewall/DNS/device-switch fixes: device firewall ignores stale responses after device switch, failed block/passlist saves no longer leak and show inline errors, opposite rules are removed atomically after confirmation, DNS cache flush only locks while in flight and reports request state until confirmed, local DNS record errors no longer leak and duplicate checks trim whitespace, RecordedDomainCounter keeps the last DNS blocked state; backend data quality: transaction recorder keeps device/limits and stops at the size limit, parental-control usage handles DST fall-back and midnight, device cleanup re-checks activity and is idempotent, resolver stats use the true middle value and complete IPv6 addresses, filter stats handle DST/reset/total percentage, local DNS zone cache fixes (PR #65 merge 68139679, PR #67 merge 5b619518). 2) Backup/restore/reset security: factory reset requires a current complete export with mandatory password (full v7 keys/certificate decryption, 11-module completeness, archive digest, unchanged configuration fingerprint) and a short-lived one-time token; network backup restores general network configuration including IPv6 routerAdvertisementsEnabled; registration/local-license export flags and warnings; session invalidation and USB restore completion across re-login; CA downloads return 404; REST-01/02/03 fixes (PR #69 merge c425cc9c). Central domain rules in device details for a device or user list with normalized-domain preview, affected devices, conflicts, protection requirements, atomic apply, undo/restore and precedence over local rules while malware/parental-control are never bypassed; not yet in the configuration backup (PR #72 merge 4bd0e0ca). 3) UI features/fixes: persisted device list columns and CSV/TSV/XLSX export, personal firewall recording tab, partially-blocked explanation, DNS cache info (CoreDNS cachestats), events filter/pagination, IPv6 network section, 25 quick-help answers, table sorting incl. numeric IPv6 and full-cell headers, unique fallback addresses, localized relative times, sticky sidebar, action-specific errors, accessible labels, distinct shutdown/restart titles (PR #70 merge d0fa43ab, PR #74 merge c16376ee). README rewritten for users and developers (PR #73 merge 4401dddc). All 4.6.12 contents retained (boot-time guard PR #62/merge 750bec2c, Developer Mode/license service PR #58/merge 2fbe6af4, license-domain PR #60/merge 3fd859b0) as well as 4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Tests: Maven 3247 icapserver (7 skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; typecheck and five SPAs PASS; Go license-server 129 PASS lines/go vet; CoreDNS Go tests PASS; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open, CI timing flake tests/ci/test-squid-boot-race.sh, Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.13');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.14');
+        expect(row.text()).toContain('New in eBlockerOS 4.6.14');
+        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.14: hotfix for the device list export regression (DEFECT-1) on top of 4.6.13. CSV/TSV/XLSX export via GET /api/adminconsole/devices/export?type=csv|tsv|xlsx (default CSV, unknown formats HTTP 400) works again over the real HTTP interface: the export route now returns a raw response (.noSerialization) and uses the non-conflicting `type` parameter because the HTTP server reserves `format` for media-type negotiation; the Settings device list buttons call ?type=, docs (DATA_FLOW/RUNBOOK, 4.6.13 splash URL text) are updated, and real HTTP integration tests (DeviceExportHttpIntegrationTest) cover auth, all formats, headers, lossless CSV/TSV rows and valid OOXML XLSX (csv/tsv 200, xlsx 200, default 200 CSV, format=csv/type=pdf 400, no auth 401, POST 405). Root cause: Request.parseQueryString copied query parameters into headers and WebServer.negotiateResponseMediaType rejects non-json format (400); the route lacked .noSerialization so raw ByteBuf went to Jackson (500 nesting depth); unit tests had mocked fetch. PR #78, commit 0878e9ee, merge 3da3eaf6; VM106 4.6.13 live 61/65 with DEFECT-1. All 4.6.13 contents retained: CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74 (firewall/DNS/device-switch, backend recording/usage/stats/cleanup, backup/restore/reset security incl. reset gating REST-01/02/03, central domain rules, UI features, table/navigation/a11y fixes), README rewrite PR #73, 4.6.12 docs finalization PR #71, CoreDNS 0.9-13 with cachestats, all 4.6.12/4.6.11/4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents. No new 4.6.14 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Tests: Maven 3251 icapserver (0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; typecheck and five SPAs PASS; Go license-server 129 PASS lines/go vet; CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. Open follow-ups: central rules not yet in backup, APP-01 VM image window mapping unproven, developer-mode accessibility reachability open, CI timing flake tests/ci/test-squid-boot-race.sh, Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.14');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.13');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.12');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.11');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('More...');
         const enPatch = row.find('.message-content').text();
-        expect(enPatch).toContain("CalimerO76 backlog fixes and features on top of 4.6.12");
-        expect(enPatch).toContain("factory reset requires a current complete export with mandatory password");
-        expect(enPatch).toContain("Central domain rules in device details");
-        expect(enPatch).toContain("PR #69 merge c425cc9c");
-        expect(enPatch).toContain("PR #72 merge 4bd0e0ca");
-        expect(enPatch).toContain("PR #70 merge d0fa43ab, PR #74 merge c16376ee");
-        expect(enPatch).toContain("Maven 3247 icapserver (7 skipped)");
+        expect(enPatch).toContain("hotfix for the device list export regression (DEFECT-1)");
+        expect(enPatch).toContain("All 4.6.13 contents retained");
+        expect(enPatch).toContain("Maven 3251 icapserver (0 failures/errors, 7 skipped)");
         expect(enPatch).toContain("Vitest 760/760 in 60 files");
-        expect(enPatch).toContain("No new 4.6.13 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off)");
-        expect(enPatch).toContain("All 4.6.12 contents retained");
-        expect(enPatch).toContain("README rewritten for users and developers (PR #73 merge 4401dddc)");
-        expect(enPatch).not.toContain('New in eBlockerOS 4.6.12');
-        expect(enPatch).not.toContain('New in eBlockerOS 4.6.11');
-        expect(enPatch).not.toContain('New in eBlockerOS 4.6.10');
-        expect(enPatch).not.toContain('boot-time Developer Mode guard for root and SSH');
-        expect(enPatch).not.toContain('No new 4.6.12 VM/RPi images');
-        expect(enPatch).not.toContain('security hardening across the local eBlocker services');
+        expect(enPatch).toContain("No new 4.6.14 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off)");
+        expect(enPatch).not.toContain('New in eBlockerOS 4.6.13');
+        expect(enPatch).not.toContain('No new 4.6.13 VM/RPi images');
+        expect(enPatch).not.toContain('CalimerO76 backlog fixes and features on top of 4.6.12');
     });
 
     it('hides the messages entry when there are no messages', async () => {

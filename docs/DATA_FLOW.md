@@ -158,7 +158,7 @@ registration (`registration.cloud.enabled=true`).
   version (published snapshot: final 4.6.12 build `4.6.12.20261231064930`
   and APT snapshot `v4.6.12`; previous 4.6.11 build
   `4.6.11.20261231043649`; previous 4.6.10 build
-  `4.6.10.20261230164612`; 4.6.13 preparation has no package build) and
+  `4.6.10.20261230164612`; 4.6.13 and 4.6.14 preparations have no package build) and
   `publish.sh`
   rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
@@ -622,7 +622,27 @@ unless exported via backup/diagnostics.
   `/var/lib/eblocker-license/`. Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-### 4.6.13 preparation: backlog fixes, central rules and cache statistics **[verified in code]**
+### 4.6.14 preparation: device export HTTP hotfix (PR #78, merge `3da3eaf6`) **[verified in code]**
+
+* **No new egress:** `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx`
+  (default CSV, unknown -> HTTP 400) exports device data locally from the
+  authenticated admin console; the route now returns the raw CSV/TSV/XLSX
+  response (`.noSerialization()`) instead of passing a Netty `ByteBuf` through
+  Jackson, and uses the non-conflicting `type` parameter because the HTTP
+  server reserves `format` for media-type negotiation. Authentication remains
+  the admin-console session (401 anonymous/wrong context, 405 POST); no
+  external service or new data flow. `DeviceExportHttpIntegrationTest` proves
+  the endpoint over the real Jetty/`EblockerHttpsServer` route table.
+* **Verification:** Maven 3251 icapserver tests (0 failures/errors, 7 skipped)
+  + 86 certificate-validator + baseconfig 0, Vitest 760/760 in 60 files,
+  typecheck/five SPAs, Go license-server 129 PASS lines, CoreDNS Go tests 6
+  packages, CI release-assets 7/7, developer-scripts 35/35, security-hardening
+  9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; 4.6.13
+  released as v4.6.13 (VM106 live 61/65 with DEFECT-1 fixed here); no new
+  4.6.14 images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+
+### 4.6.13 preparation: backlog fixes, central rules and cache statistics (released as v4.6.13; historical for 4.6.14) **[verified in code]**
 
 * **No new egress:** the 4.6.13 fixes keep all data local to the appliance or
   the existing admin/license/APT paths. Central domain rules are stored in the

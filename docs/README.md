@@ -17,8 +17,25 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.13
-  preparation entry** (2026-12-31): CalimerO76 backlog fixes and features —
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.14
+  hotfix preparation entry** (2026-12-31): device list export fix for the
+  4.6.13 regression DEFECT-1 (PR #78/commit `0878e9ee`/merge `3da3eaf6`; raw
+  `.noSerialization()` response, non-conflicting `type` query parameter,
+  strict `Format.fromString`, real HTTP `DeviceExportHttpIntegrationTest`,
+  VM106 4.6.13 live 61/65 with DEFECT-1 fixed here), all 4.6.13 contents
+  retained (CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74, README rewrite
+  PR #73, CoreDNS `0.9-13` with `cachestats`; released as `v4.6.13`, Release
+  ID `505189937`, workflow `52942846949` success 12m15s, 42 assets, APT 505
+  checks OK, VM106 61/65), project version `4.6.14`, DE/EN release notes 3
+  highlights link `v4.6.14`, tests (Maven 3251 icapserver incl. 7 skipped +
+  86 certificate-validator + baseconfig 0, Vitest 760/760 in 60 files, Go
+  license-server 129 PASS lines, CoreDNS Go 6 packages, CI release-assets
+  7/7, developer-scripts 35/35 etc.), **no new 4.6.14 images** (latest VM
+  4.6.4, RPi 4.6.8), history 4.6.13/…/4.6.1 retained, `[Unreleased]` empty;
+  published snapshot remains `v4.6.13`; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
+  The historical **4.6.13 preparation entry** (released as `v4.6.13`;
+  2026-12-31): CalimerO76 backlog fixes and features —
   firewall/DNS/device-switch fixes (PR #65/merge `68139679`), backend data
   quality (PR #67/merge `5b619518`), backup/restore/factory-reset security
   incl. reset gating and REST-01/02/03 (PR #69/merge `c425cc9c`), UI features
@@ -258,6 +275,8 @@ depending on external repositories or concurrent work are marked
   final VM106 63/63, prep guard 33/33; HaGeZi mirror hotfix PR #66; lists
   cleanup PR #68), 4.6.13 preparation (firewall/DNS/device-switch, backend
   data quality, reset gating, central domain rules, cachestats, UI features),
+  4.6.14 hotfix preparation (device export over real HTTP: raw response,
+  non-conflicting `type` parameter, real HTTP integration tests),
   data stores, root scripts via `script_wrapper`, external
   services/egress, verified-vs-to-verify summary (4.6.13 prep local checks,
   no VM106 live verification; 4.6.12 final VM106 63/63; 4.6.11 historical
@@ -272,7 +291,8 @@ depending on external repositories or concurrent work are marked
   token `0600` offline, canonical license URL/temporary `/etc/hosts`),
   4.6.12 boot-time guard (released, local-only offline verification, no new
   egress; final VM106 63/63), 4.6.13 preparation (local-only central rules/
-  cachestats/export, no new egress), and code-verified vs inferred.
+  cachestats/export, no new egress), 4.6.14 hotfix preparation (device export
+  raw response over real HTTP, no new egress), and code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
@@ -285,7 +305,8 @@ depending on external repositories or concurrent work are marked
   default SSH lockdown/sandbox limits; 4.6.12 boot-time guard released,
   final VM106 live 63/63 with released packages (prep guard 33/33); 4.6.13
   preparation diagnostics for reset gating, network restore, central domain
-  rules, DNS cache/resolver info, device export/recording),
+  rules, DNS cache/resolver info, device export/recording; 4.6.14 hotfix
+  diagnostics for device export `?type=` raw response and 400/401/405 cases),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation

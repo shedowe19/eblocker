@@ -1,14 +1,14 @@
-# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.13 preparation has no VM image/VM106 verification; published 4.6.12 release verified without VM image, VM106 63/63)
+# eBlocker VM Latest Build Verification (current VM image `4.6.4.20261224160745`; 4.6.14 hotfix preparation has no VM image/VM106 verification; 4.6.13 release VM106 61/65 PASS with DEFECT-1 device export fixed in 4.6.14; historical 4.6.12 release VM106 63/63)
 
 Date: 2026-12-31. The current/latest built **VM image remains the final
 release `v4.6.4` image `4.6.4.20261224160745`** (main checkout `5cbb403a`,
-tag `v4.6.4`). **No 4.6.13, 4.6.12, 4.6.11, 4.6.10 or 4.6.9 VM image was built**
+tag `v4.6.4`). **No 4.6.14, 4.6.13, 4.6.12, 4.6.11, 4.6.10 or 4.6.9 VM image was built**
 (user decision "Keine neuen Images"/"Ja, 4.6.12 ohne neue Images
 (empfohlen)"); **no 4.6.8 VM image was built** either (deferred on explicit
 user instruction "Bitte erstmal kein VM image build").
 `/var/lib/eblocker-vm/images/SHA256SUMS` remains unchanged at 12 entries
 (VM 4.6.4 + retained 4.6.3 + 4.6.2 + 4.6.0), and no
-4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.8 VM entries exist in product manifests or
+4.6.14/4.6.13/4.6.12/4.6.11/4.6.10/4.6.9/4.6.8 VM entries exist in product manifests or
 `artifacts/SHA256SUMS`. The final 4.6.12 release was verified live on VM106
 **63/63 PASS (0 FAIL)** with the published packages
 (`/var/lib/eblocker-vm/evidence/4.6.12/vm106-final/REPORT.md`); there is no
@@ -27,7 +27,7 @@ SSH keys/drop-in and SSH stop/disable, active token no-op,
 `developer_root_lock` hash-removing on deactivation/factory reset, known
 limit boot-time + manual unit start; all 4.6.11 contents retained). Final
 APT sync `v4.6.12` 505 checks OK, 41/41 byte-identical, attempt 1 in 19 s.
-**No new 4.6.13 or 4.6.12 VM/RPi image is built** (latest VM image remains 4.6.4,
+**No new 4.6.14, 4.6.13 or 4.6.12 VM/RPi image is built** (latest VM image remains 4.6.4,
 latest RPi image remains 4.6.8; Pi off/not on site; manifests/context
 unchanged). Prep checks: Maven 3176 icapserver tests (0 failures/errors, 7
 skipped) incl. `DeveloperBootGuardPackagingTest` 4 tests + 86
@@ -38,7 +38,19 @@ license-server 129 PASS lines, CI release-assets 7/7, developer-scripts
 `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
 and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
-## 4.6.13 preparation verification (unreleased; no 4.6.13 VM image built; current VM image remains 4.6.4)
+## 4.6.14 hotfix preparation verification (unreleased; no 4.6.14 VM image built; current VM image remains 4.6.4)
+
+| Item | 4.6.14 preparation status |
+| --- | --- |
+| Base | `origin/main` `3da3eaf6` (Merge PR #78 device export fix, commit `0878e9ee`) |
+| Project version | `4.6.14` on `release/4.6.14`; published snapshot is `v4.6.13` (Release ID `505189937`, tag `d7849c74…` → merge `1b4644b5`, workflow `52942846949` success 12m15s, 42 assets, SHA256SUMS `52c01c57…5678`, APT sync 505 checks OK); final 4.6.13/4.6.14 facts finalized by docs-final |
+| Contents | Device list export hotfix (raw `.noSerialization()` response, non-conflicting `type` parameter `?type=csv|tsv|xlsx`, default CSV, unknown 400, strict `Format.fromString`, UI `?type=`, real HTTP `DeviceExportHttpIntegrationTest`); all 4.6.13 contents retained (CalimerO76 backlog, README, CoreDNS `0.9-13` with `cachestats`) |
+| Checks | Maven 3251 icapserver tests (0 failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; typecheck + five SPAs; Go license-server 129 PASS lines/`go vet`; CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck 0, config-reference 426 keys, markdown links 0 missing |
+| VM106 live | **Not performed for 4.6.14** in this preparation (out of scope); 4.6.13 live verification passed **61/65 PASS** with DEFECT-1 device export fixed by 4.6.14; historical 4.6.12 live 63/63, prep guard 33/33 |
+| Pi / images / context | No Pi verification (Pi off/not on site); **no new 4.6.14 VM/RPi image built**; latest VM image remains `4.6.4.20261224160745`, latest RPi image remains `4.6.8.20261225021754`; no package/image build, release workflow, tag, GitHub release or APT sync |
+| Evidence | `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md` |
+
+## 4.6.13 preparation verification (historical; released as v4.6.13; no 4.6.13 VM image built in prep; current VM image remains 4.6.4)
 
 | Item | 4.6.13 preparation status |
 | --- | --- |
@@ -116,7 +128,7 @@ its artifacts, the 4.6.4 changes since the superseded 4.6.3 VM build
 `4.6.3.20261224050112`, and the fresh-overlay verification result (**PASS,
 765/765 checks, 0 FAIL**, Run 2 canonical; evidence under
 `/var/lib/eblocker-vm/evidence/4.6.4/vm-image-final/`). This image remains
-current because no 4.6.8, 4.6.9, 4.6.10, 4.6.11, 4.6.12 or 4.6.13 VM image was built.
+current because no 4.6.8, 4.6.9, 4.6.10, 4.6.11, 4.6.12, 4.6.13 or 4.6.14 VM image was built.
 
 ## Build and artifacts
 
