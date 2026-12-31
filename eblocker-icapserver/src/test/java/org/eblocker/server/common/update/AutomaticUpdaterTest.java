@@ -160,7 +160,7 @@ public class AutomaticUpdaterTest {
 
         // Updates were started (or not):
         if (automaticUpdatesAllowed) {
-            Mockito.verify(systemUpdater).startUpdate();
+            Mockito.verify(systemUpdater).startAutomaticUpdate();
         } else {
             Mockito.verifyNoInteractions(systemUpdater);
         }
@@ -183,7 +183,7 @@ public class AutomaticUpdaterTest {
         task.getValue().run();
 
         Mockito.verify(registrationService, Mockito.never()).checkAndExecuteUpgrade();
-        Mockito.verify(systemUpdater).startUpdate();
+        Mockito.verify(systemUpdater).startAutomaticUpdate();
     }
 
     @Test
