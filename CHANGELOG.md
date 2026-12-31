@@ -40,12 +40,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   reconciled from API responses + overview/status/peers refreshes and include
   loading, empty, load-error/offline and action-error retry/reload states,
   including fail-closed `wireguardAuthorizationFailed` reconciliation.
-  Resource loads use per-resource request epochs (latest request wins) and
-  every action awaits a fresh post-mutation load, so stale in-flight refresh
-  responses cannot overwrite a newer grant/binding change; the global runtime
-  state shows a loading/unknown placeholder until the first overview
-  resolves, and ambiguous offline binding failures reconcile committed state
-  from the API. Adds
+  Resource loads use per-resource request epochs (latest request wins,
+  including endpoint) and every mutation invalidates older GETs before
+  applying its response and awaits a fresh post-mutation load (peer
+  create/delete, peer binding, LAN toggle, routing save, device/user grants,
+  endpoint save, mode apply, reset), so stale in-flight refresh responses
+  cannot overwrite a newer change; the global runtime state shows a
+  loading/unknown placeholder until the first overview resolves, and
+  ambiguous offline binding failures reconcile committed state from the API.
+  Adds
   EN/DE copy for all new labels/reasons/errors/dialogs (95 keys per locale,
   parity), localizable error keys (`wireguardInvalidDevice`,
   `wireguardDeviceNotFound`, `wireguardInvalidAuthorization`,

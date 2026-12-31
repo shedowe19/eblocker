@@ -785,14 +785,19 @@ and `services/developer.ts`) exposes device binding, authorization state and
 the device/user grant panel. All state is read from and reconciled with the
 backend API; toggles and bindings are never applied optimistically and no
 new controls are rendered while Developer Mode is inactive. Each resource
-(status, devices, users, authorization overview, peers) uses a request
-generation/epoch: only the latest request may apply its response, so an older
-in-flight GET (manual refresh, mode/reset reload) is ignored and cannot
-overwrite a newer post-action snapshot. Every mutation awaits a fresh
+(status, peers, devices, users, authorization overview, endpoint) uses a
+request generation/epoch: only the latest request may apply its response, so
+an older in-flight GET is ignored and cannot overwrite a newer post-action
+snapshot. Every authoritative mutation bumps the matching resource epoch
+before applying local state/PUT response and then always awaits a fresh
 post-mutation load that supersedes earlier requests (including an in-flight
-refresh); realtime controls stay usable during a background refresh because
-the stale response simply loses to the fresh epoch. Grouped progress/loading
-flags belong to the newest request only.
+refresh): peer create/delete, peer device binding, LAN access toggle, routing
+save, device/user grant actions, endpoint save, mode apply and reset
+(`clearGatedState`/`setInactive` also invalidate epochs so responses from
+before AUS/deactivation are dropped). Realtime controls stay usable during a
+background refresh because the stale response simply loses to the fresh
+epoch; stale errors/loading updates are ignored too and grouped
+progress/loading flags belong to the newest request only.
 
 * **Peer create/table/binding:** the create form has an optional device
   selector (tracked devices from `/api/adminconsole/devices`; devices already

@@ -1016,9 +1016,13 @@ before sharing; share only through trusted support channels. Secrets
   confirmed from the API before updating (no optimistic state); after each
   action the overview, status and peers are reconciled from a fresh
   post-mutation load. Resource loads use per-resource request epochs
-  (latest request wins), so an older in-flight GET (manual refresh,
-  mode/reset reload) is ignored and cannot revert a newer successful
-  grant/binding change; only the newest request controls loading flags.
+  (latest request wins), so an older in-flight GET is ignored and cannot
+  revert a newer successful change; only the newest request controls loading
+  flags and stale errors are dropped. Every mutation handler bumps the
+  matching epoch before applying its local/PUT response and then always
+  awaits a fresh load: peer create/delete, peer binding, LAN toggle, routing
+  save, device/user grants, endpoint save, mode apply and reset (AUS
+  gating/deactivation also invalidate epochs).
   Before the first authorization overview resolves the global runtime state
   shows a loading placeholder (`Loading...`) or `—` (after an error), never a
   misleading `Off`. Load errors/offline states and failed actions show

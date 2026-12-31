@@ -95,6 +95,7 @@ let peersRequestSeq = 0;
 let devicesRequestSeq = 0;
 let usersRequestSeq = 0;
 let authorizationRequestSeq = 0;
+let endpointRequestSeq = 0;
 
 const developerActive = computed(() => {
     const developer = ctx.developer;
@@ -1029,6 +1030,9 @@ async function loadAuthorizationPanel(): Promise<void> {
 }
 
 function applyDeviceAuthorizationView(view: WireGuardDeviceAuthorization): void {
+    // Supersede any older in-flight authorization overview GET before applying
+    // the authoritative PUT response; the caller then reloads fresh.
+    authorizationRequestSeq++;
     if (!authorization.value) {
         authorization.value = { globalEnabled: view.globalEnabled, devices: [view] };
         return;
@@ -1044,6 +1048,9 @@ function applyDeviceAuthorizationView(view: WireGuardDeviceAuthorization): void 
 }
 
 function applyUserGrantValue(userId: number, enabled: boolean): void {
+    // Supersede any older in-flight users GET before applying the confirmed
+    // PUT boolean; the caller then reloads fresh.
+    usersRequestSeq++;
     trackedUsers.value = trackedUsers.value.map((user) => user.id === userId
         ? { ...user, wireGuardEnabled: enabled }
         : user);
@@ -1342,6 +1349,7 @@ async function applyPeerBinding(peer: WireGuardPeer): Promise<void> {
         const updated = response && response.data && typeof response.data === 'object'
             ? response.data as WireGuardPeer
             : null;
+        peersRequestSeq++;
         if (updated && typeof updated.id === 'number') {
             peers.value = peers.value.map((candidate) => candidate.id === peer.id ? { ...candidate, ...updated } : candidate);
         }
@@ -1446,10 +1454,17 @@ async function saveRouting(peer: WireGuardPeer): Promise<void> {
         const updated: WireGuardPeer = updatedRaw && typeof updatedRaw.id === 'number'
             ? updatedRaw
             : { ...peer, tunnelMode: mode, customAllowedIps: mode === 'CUSTOM' ? customEntries : [] };
+        peersRequestSeq++;
         peers.value = peers.value.map((candidate) =>
             candidate.id === peer.id ? { ...candidate, ...updated } : candidate);
-        const savedDraft = routingDraftFromPeer(updated);
-        setRoutingDraft(peer.id, { ...savedDraft, saved: true });
+        setRoutingDraft(peer.id, { ...routingDraftFromPeer(updated), saved: true });
+        // Always reconcile from a fresh peers load (supersedes older in-flight GETs).
+        await loadPeers();
+        if (disposed || isDeveloperInactive.value || !routingApiAvailable.value) {
+            return;
+        }
+        const authoritative = peers.value.find((candidate) => candidate.id === peer.id) || updated;
+        setRoutingDraft(peer.id, { ...routingDraftFromPeer(authoritative), saved: true });
         ctx.notifications.info(WIREGUARD_KEY_PREFIX + 'ROUTING.SAVED', { name: peerDisplayName(peer) });
         focusElementById('wireguard-routing-notice-' + peer.id);
     } catch (error) {
@@ -1524,6 +1539,7 @@ function setInactive(): void {
     devicesRequestSeq++;
     usersRequestSeq++;
     authorizationRequestSeq++;
+    endpointRequestSeq++;
     clearRoutingDrafts();
     peerCreateDeviceId.value = '';
     peerBindingDraft.value = {};
@@ -1549,6 +1565,8 @@ function setInactive(): void {
 }
 
 function clearGatedState(): void {
+    peersRequestSeq++;
+    endpointRequestSeq++;
     clearQr();
     peers.value = [];
     peerBusy.value = {};
@@ -1588,12 +1606,13 @@ function applyStatus(data: WireGuardServerStatus | null | undefined, syncSelecti
 }
 
 async function loadGatedData(): Promise<void> {
-    if (isDeveloperInactive.value || !isActiveMode.value || gatedDataLoading) {
+    if (isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
     gatedDataLoading = true;
     gatedDataLoaded.value = true;
     try {
+        // Always start fresh loads; their epochs supersede any older in-flight GETs.
         await Promise.allSettled([loadEndpoint(), loadPeers()]);
     } finally {
         gatedDataLoading = false;
@@ -1823,12 +1842,22 @@ async function applyMode(): Promise<void> {
             if (isDeveloperInactive.value) {
                 return;
             }
+            // Supersede older in-flight status GETs before applying the PUT response,
+            // then reconcile status, endpoint/peers and authorization from fresh loads.
+            statusRequestSeq++;
             clearQr();
             applyStatus(response.data, true);
+            await loadStatusSilently(true, false);
+            if (isDeveloperInactive.value) {
+                return;
+            }
             if (isActiveMode.value) {
                 await loadGatedData();
             } else {
                 clearGatedState();
+            }
+            if (isDeveloperInactive.value) {
+                return;
             }
             await loadAuthorization(true);
             if (isDeveloperInactive.value) {
@@ -1865,19 +1894,23 @@ async function applyMode(): Promise<void> {
 }
 
 async function loadEndpoint(): Promise<void> {
-    if (isDeveloperInactive.value || !isActiveMode.value || endpointLoading.value) {
+    if (isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
+    const requestSeq = ++endpointRequestSeq;
     endpointLoading.value = true;
     endpointError.value = '';
     try {
         const response = await ctx.developer.getWireGuardEndpoint();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== endpointRequestSeq) {
             return;
         }
         applyEndpoint(response.data);
         endpointSaved.value = false;
     } catch (error) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== endpointRequestSeq) {
+            return;
+        }
         const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
@@ -1894,7 +1927,9 @@ async function loadEndpoint(): Promise<void> {
         endpointError.value = key;
         focusRef(endpointAlert);
     } finally {
-        endpointLoading.value = false;
+        if (requestSeq === endpointRequestSeq) {
+            endpointLoading.value = false;
+        }
     }
 }
 
@@ -1921,6 +1956,8 @@ async function saveEndpoint(): Promise<void> {
         if (isDeveloperInactive.value) {
             return;
         }
+        // Supersede any older in-flight endpoint GET before applying the PUT response.
+        endpointRequestSeq++;
         applyEndpoint(response.data && typeof response.data === 'object'
             ? response.data
             : { type, host: type === 'EBLOCKER_DYN_DNS' ? null : host });
@@ -2017,13 +2054,14 @@ async function createPeer(): Promise<void> {
         const created = response.data && typeof response.data === 'object'
             ? response.data as WireGuardPeer
             : null;
+        // Supersede older in-flight peers GETs before applying the POST response,
+        // then always reconcile peers and status from fresh loads.
+        peersRequestSeq++;
         if (created && typeof created.id === 'number') {
             peers.value = [...peers.value.filter((peer) => peer.id !== created.id), created]
                 .sort((left, right) => left.id - right.id);
-        } else {
-            const listResponse = await ctx.developer.getWireGuardPeers();
-            peers.value = Array.isArray(listResponse.data) ? listResponse.data : peers.value;
         }
+        await loadPeers();
         syncRoutingDrafts();
         syncPeerBindingDrafts();
         peerName.value = '';
@@ -2090,10 +2128,17 @@ async function deletePeer(peer: WireGuardPeer): Promise<void> {
         if (isDeveloperInactive.value) {
             return;
         }
+        // Supersede older in-flight peers GETs before removing the row locally,
+        // then always reconcile peers and status from fresh loads.
+        peersRequestSeq++;
         peers.value = peers.value.filter((candidate) => candidate.id !== peer.id);
+        if (qr.value && qr.value.peerId === peer.id) {
+            clearQr();
+        }
+        await loadPeers();
         syncRoutingDrafts();
         syncPeerBindingDrafts();
-        if (qr.value && qr.value.peerId === peer.id) {
+        if (qr.value && (qr.value.peerId === peer.id || !peers.value.some((candidate) => candidate.id === qr.value!.peerId))) {
             clearQr();
         }
         peerActionNotice.value = WIREGUARD_KEY_PREFIX + 'PEERS.DELETED';
@@ -2140,10 +2185,22 @@ async function onLanAccessChange(peer: WireGuardPeer, event: Event): Promise<voi
         const updated = response.data && typeof response.data === 'object'
             ? response.data
             : { ...peer, allowLanAccess: requested };
+        // Supersede older in-flight peers GETs before applying the PUT response,
+        // then always reconcile peers from a fresh load.
+        peersRequestSeq++;
         peers.value = peers.value.map((candidate) =>
             candidate.id === peer.id ? { ...candidate, ...updated, allowLanAccess: updated.allowLanAccess === true } : candidate);
         if (input) {
             input.checked = updated.allowLanAccess === true;
+        }
+        if (isActiveMode.value) {
+            await loadPeers();
+        }
+        const authoritative = peers.value.find((candidate) => candidate.id === peer.id);
+        if (input) {
+            input.checked = authoritative
+                ? authoritative.allowLanAccess === true
+                : updated.allowLanAccess === true;
         }
         const name = peerDisplayName(peer);
         peerActionNotice.value = WIREGUARD_KEY_PREFIX + 'PEERS.LAN_ACCESS_SAVED';
@@ -2282,6 +2339,11 @@ async function resetWireGuard(): Promise<void> {
         if (isDeveloperInactive.value) {
             return;
         }
+        // Supersede older in-flight loads before applying the reset response,
+        // then reconcile status (AUS) and authorization from fresh loads.
+        statusRequestSeq++;
+        peersRequestSeq++;
+        endpointRequestSeq++;
         clearQr();
         peers.value = [];
         peerBusy.value = {};
@@ -2303,6 +2365,10 @@ async function resetWireGuard(): Promise<void> {
         endpointError.value = '';
         endpointSaved.value = false;
         applyStatus(response.data, true);
+        await loadStatusSilently(true, false);
+        if (isDeveloperInactive.value) {
+            return;
+        }
         await loadAuthorization(true);
         if (isDeveloperInactive.value) {
             return;

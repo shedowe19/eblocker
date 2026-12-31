@@ -257,21 +257,31 @@ function setup(options: SetupOptions = {}) {
         getWireGuardEndpoint: vi.fn(async () => ({ data: { type: 'FIXED_IP', host: 'vpn.example.com' } })),
         setWireGuardEndpoint: vi.fn(async (config: any) => ({ data: config })),
         getWireGuardPeers: vi.fn(async () => ({ data: peersState.map((peer) => ({ ...peer })) })),
-        createWireGuardPeer: vi.fn(async (name: string, deviceId?: string) => ({
-            data: {
+        createWireGuardPeer: vi.fn(async (name: string, deviceId?: string) => {
+            const created = {
                 ...PEER_UNBOUND,
-                id: 99,
+                id: 100 + peersState.length,
                 name,
                 deviceId: deviceId || null,
-                authorized: deviceId ? true : true,
+                authorized: true,
                 authorizationReason: deviceId ? 'ALLOWED' : 'UNBOUND',
                 assignedUserId: deviceId ? 10 : null
+            };
+            peersState.push(created);
+            return { data: { ...created } };
+        }),
+        deleteWireGuardPeer: vi.fn(async (id: number) => {
+            const index = peersState.findIndex((peer) => peer.id === id);
+            if (index >= 0) {
+                peersState.splice(index, 1);
             }
-        })),
-        deleteWireGuardPeer: vi.fn(async () => ({ data: true })),
-        setWireGuardPeerLanAccess: vi.fn(async (id: number, allowLanAccess: boolean) => ({
-            data: { ...(peersState.find((peer) => peer.id === id) || PEER_UNBOUND), allowLanAccess }
-        })),
+            return { data: true };
+        }),
+        setWireGuardPeerLanAccess: vi.fn(async (id: number, allowLanAccess: boolean) => {
+            const peer = peersState.find((entry) => entry.id === id) || PEER_UNBOUND;
+            peer.allowLanAccess = allowLanAccess;
+            return { data: { ...peer, allowLanAccess } };
+        }),
         setWireGuardPeerDevice: vi.fn(async (peerId: number, deviceId: string | null) => {
             const peer = peersState.find((entry) => entry.id === peerId);
             if (!peer) {
@@ -283,9 +293,17 @@ function setup(options: SetupOptions = {}) {
             peer.assignedUserId = deviceId === null ? null : (deviceId === 'device:2' ? 1 : 10);
             return { data: { ...peer } };
         }),
-        setWireGuardPeerRouting: vi.fn(async (id: number, tunnelMode: string, customAllowedIps: string[]) => ({
-            data: { ...(peersState.find((peer) => peer.id === id) || PEER_UNBOUND), tunnelMode, customAllowedIps }
-        })),
+        setWireGuardPeerRouting: vi.fn(async (id: number, tunnelMode: string, customAllowedIps: string[]) => {
+            const peer = peersState.find((entry) => entry.id === id) || PEER_UNBOUND;
+            peer.tunnelMode = tunnelMode;
+            peer.customAllowedIps = customAllowedIps.slice();
+            peer.resolvedAllowedIps = tunnelMode === 'CUSTOM'
+                ? customAllowedIps.slice()
+                : tunnelMode === 'LAN_ONLY'
+                    ? ['192.168.0.0/16', '172.16.0.0/12', '10.0.0.0/8', '169.254.0.0/16', 'fc00::/7', 'fe80::/10']
+                    : ['0.0.0.0/0', '::/0'];
+            return { data: { ...peer } };
+        }),
         getWireGuardClientConfig: vi.fn(async (peerId: number) => ({ data: { peerId, configuration: 'synthetic-config' } })),
         getWireGuardPeerQrCode: vi.fn(async () => new Blob(['qr'], { type: 'image/png' })),
         getWireGuardAuthorization: vi.fn(async () => ({ data: JSON.parse(JSON.stringify(overviewState)) })),
@@ -326,6 +344,12 @@ function setup(options: SetupOptions = {}) {
         resetWireGuard: vi.fn(async () => {
             peersState.length = 0;
             statusState = makeStatus({ mode: 'AUS', enabled: false, peerCount: 0, authorizedPeerCount: 0, deniedPeerCount: 0 });
+            overviewState.globalEnabled = false;
+            overviewState.devices.forEach((entry: any) => {
+                entry.globalEnabled = false;
+                entry.allowed = false;
+                entry.reason = 'GLOBAL_DISABLED';
+            });
             return { data: { ...statusState } };
         }),
         clearError: vi.fn(),
@@ -1519,5 +1543,202 @@ describe('DeveloperWireGuardServerTab stale refresh race protection', () => {
         expect(row.text()).toContain('Tablet');
         expect((peers().get('select[name="wireguardPeerDevice-3"]').element as HTMLSelectElement).value).toBe('device:3');
         expect(h.developer.getWireGuardPeers.mock.calls.length).toBeGreaterThan(1);
+    });
+});
+
+describe('DeveloperWireGuardServerTab mutation epoch protection (create/delete/reset/mode/LAN/routing)', () => {
+    it('ignores a stale in-flight peers refresh after creating a peer and reconciles the created row fresh', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const peers = () => h.wrapper.get('.settings-wireguard-peers');
+        const stalePeers = h.peersState.map((peer) => ({ ...peer }));
+        const pendingStalePeers = deferred<any>();
+        h.developer.getWireGuardPeers.mockImplementationOnce(() => pendingStalePeers.promise);
+
+        await h.wrapper.get('.settings-wireguard-status .settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(2);
+
+        await peers().get('input[name="wireguardPeerName"]').setValue('new-peer');
+        await peers().get('form').trigger('submit');
+        await flush();
+        expect(h.developer.createWireGuardPeer).toHaveBeenCalledWith('new-peer');
+        // Fresh post-create peers load (3rd GET) returned the created peer.
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+        expect(peers().findAll('tbody tr')).toHaveLength(4);
+        expect(peers().text()).toContain('new-peer');
+        expect(peers().find('.settings-success-text').text()).toContain('Peer "new-peer" created');
+
+        // Stale refresh snapshot (3 peers) resolves last and must be ignored.
+        pendingStalePeers.resolve({ data: stalePeers });
+        await flush();
+        expect(peers().findAll('tbody tr')).toHaveLength(4);
+        expect(peers().text()).toContain('new-peer');
+        expect(peers().find('.settings-success-text').text()).toContain('Peer "new-peer" created');
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+    });
+
+    it('ignores a stale in-flight peers refresh after deleting a peer and keeps the deleted row gone', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const peers = () => h.wrapper.get('.settings-wireguard-peers');
+        const stalePeers = h.peersState.map((peer) => ({ ...peer }));
+        const pendingStalePeers = deferred<any>();
+        h.developer.getWireGuardPeers.mockImplementationOnce(() => pendingStalePeers.promise);
+
+        await h.wrapper.get('.settings-wireguard-status .settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(2);
+
+        const row3 = peers().get('tr[data-peer-id="3"]');
+        await row3.findAll('button').find((button) => button.text().trim() === 'Delete')!.trigger('click');
+        await flush();
+        expect(h.developer.deleteWireGuardPeer).toHaveBeenCalledWith(3);
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+        expect(peers().findAll('tbody tr')).toHaveLength(2);
+        expect(peers().find('tr[data-peer-id="3"]').exists()).toBe(false);
+        expect(peers().find('.settings-success-text').text()).toContain('Peer "admin-peer" deleted.');
+
+        // Stale refresh snapshot (with admin-peer) resolves last and must not resurrect the row.
+        pendingStalePeers.resolve({ data: stalePeers });
+        await flush();
+        expect(peers().findAll('tbody tr')).toHaveLength(2);
+        expect(peers().find('tr[data-peer-id="3"]').exists()).toBe(false);
+        expect(peers().find('.settings-success-text').text()).toContain('Peer "admin-peer" deleted.');
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+    });
+
+    it('ignores a stale in-flight status refresh after reset and keeps the AUS reset state', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const staleStatus = makeStatus({ mode: 'LITE', enabled: true });
+        const pendingStaleStatus = deferred<any>();
+        h.developer.getWireGuardStatus.mockImplementationOnce(() => pendingStaleStatus.promise);
+
+        await h.wrapper.get('.settings-wireguard-status .settings-wireguard-refresh').trigger('click');
+        await nextTick();
+        expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(2);
+
+        await h.wrapper.get('[data-testid="wireguard-reset"]').trigger('click');
+        await flush();
+        expect(h.developer.resetWireGuard).toHaveBeenCalledTimes(1);
+        // Fresh post-reset status load (3rd GET) returned AUS.
+        expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(3);
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('AUS');
+        expect(h.wrapper.get('.settings-wireguard-reset [role="status"]').text()).toBe('WireGuard data was reset.');
+        expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(false);
+
+        // Stale LITE refresh snapshot resolves last and must not overwrite reset AUS state/notice.
+        pendingStaleStatus.resolve({ data: staleStatus });
+        await flush();
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('AUS');
+        expect(h.wrapper.get('.settings-wireguard-reset [role="status"]').text()).toBe('WireGuard data was reset.');
+        expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(false);
+        expect(h.wrapper.get('.settings-wireguard-status').text()).not.toContain('Lite (IPv4)');
+    });
+
+    it('ignores a stale in-flight silent status refresh after applying a mode and applies the fresh mode state', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const staleStatus = makeStatus({ mode: 'LITE', enabled: true });
+        const pendingStaleStatus = deferred<any>();
+        h.developer.getWireGuardStatus.mockImplementationOnce(() => pendingStaleStatus.promise);
+
+        // Peer create triggers a silent status reconcile that stays in flight (no statusLoading lock).
+        const peers = h.wrapper.get('.settings-wireguard-peers');
+        await peers.get('input[name="wireguardPeerName"]').setValue('trigger-peer');
+        await peers.get('form').trigger('submit');
+        await flush();
+        expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(2);
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('LITE');
+
+        // Apply AUS while the older silent status GET is still pending; a fresh status GET is awaited.
+        await h.wrapper.get('input[name="wireguardMode"][value="AUS"]').setValue();
+        await flush();
+        await h.wrapper.get('[data-testid="wireguard-apply-mode"]').trigger('click');
+        await flush();
+        expect(h.developer.setWireGuardMode).toHaveBeenCalledWith('AUS', false);
+        expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(3);
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('AUS');
+        expect(h.wrapper.get('.settings-wireguard-status [role="status"]').text()).toContain('Mode set to Off (AUS).');
+        expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(false);
+
+        // Stale LITE silent-status snapshot resolves last and must not revert the applied AUS mode/notice.
+        pendingStaleStatus.resolve({ data: staleStatus });
+        await flush();
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('AUS');
+        expect(h.wrapper.get('.settings-wireguard-status [role="status"]').text()).toContain('Mode set to Off (AUS).');
+        expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(false);
+        expect(h.wrapper.get('.settings-wireguard-status').text()).not.toContain('Lite (IPv4)');
+        expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(3);
+    });
+
+    it('ignores a stale in-flight peers refresh after toggling LAN access and applies the fresh peer state', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const peers = () => h.wrapper.get('.settings-wireguard-peers');
+        const stalePeers = h.peersState.map((peer) => ({ ...peer }));
+        const pendingStalePeers = deferred<any>();
+        h.developer.getWireGuardPeers.mockImplementationOnce(() => pendingStalePeers.promise);
+
+        await h.wrapper.get('.settings-wireguard-status .settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(2);
+
+        const toggle = () => peers().get('input[type="checkbox"]');
+        expect((toggle().element as HTMLInputElement).checked).toBe(false);
+        await toggle().setValue(true);
+        await flush();
+        expect(h.developer.setWireGuardPeerLanAccess).toHaveBeenCalledWith(1, true);
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(peers().get('.settings-success-text').text()).toContain('LAN access updated for "laptop-alice".');
+
+        // Stale refresh snapshot (LAN access off) resolves last and must be ignored.
+        pendingStalePeers.resolve({ data: stalePeers });
+        await flush();
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(peers().get('.settings-success-text').text()).toContain('LAN access updated for "laptop-alice".');
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+    });
+
+    it('ignores a stale in-flight peers refresh after saving routing and keeps the fresh routing state', async () => {
+        const fullStatus = makeStatus({
+            mode: 'FULL',
+            enabled: true,
+            capabilities: { routingApi: true, ipv6Tunnel: true, dnsPush: true, phase: 2 }
+        });
+        const fullReport = makeReport({ targetMode: 'FULL', currentMode: 'FULL' });
+        const h = setup({ mode: 'FULL', status: fullStatus, report: fullReport });
+        await flush();
+        const peers = () => h.wrapper.get('.settings-wireguard-peers');
+        const routing = () => h.wrapper.get('[data-testid="wireguard-routing"]');
+        const stalePeers = h.peersState.map((peer) => ({ ...peer }));
+        const pendingStalePeers = deferred<any>();
+        h.developer.getWireGuardPeers.mockImplementationOnce(() => pendingStalePeers.promise);
+
+        await h.wrapper.get('.settings-wireguard-status .settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(2);
+
+        await routing().get('select[name="wireguardRoutingMode-1"]').setValue('LAN_ONLY');
+        await routing().get('[data-testid="wireguard-save-routing-1"]').trigger('click');
+        await flush();
+        expect(h.developer.setWireGuardPeerRouting).toHaveBeenCalledWith(1, 'LAN_ONLY', []);
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+        const lanResolved = '192.168.0.0/16, 172.16.0.0/12, 10.0.0.0/8, 169.254.0.0/16, fc00::/7, fe80::/10';
+        expect(routing().get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe(lanResolved);
+        expect((routing().get('select[name="wireguardRoutingMode-1"]').element as HTMLSelectElement).value).toBe('LAN_ONLY');
+        expect(routing().get('#wireguard-routing-notice-1').text()).toContain('Routing updated for "laptop-alice"');
+
+        // Stale refresh snapshot (FULL_TUNNEL peer) resolves last and must not revert routing state/draft/notice.
+        pendingStalePeers.resolve({ data: stalePeers });
+        await flush();
+        expect(routing().get('[data-testid="wireguard-resolved-allowed-ips-1"]').text()).toBe(lanResolved);
+        expect((routing().get('select[name="wireguardRoutingMode-1"]').element as HTMLSelectElement).value).toBe('LAN_ONLY');
+        expect(routing().get('#wireguard-routing-notice-1').text()).toContain('Routing updated for "laptop-alice"');
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+        // Peer table state also reflects the fresh peer data.
+        expect(peers().text()).toContain('laptop-alice');
     });
 });
