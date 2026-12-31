@@ -344,6 +344,8 @@ export interface RecordedDomainEntry {
     patternBlocked: number;
     patternPassed: number;
     patternFiltered?: boolean;
+    hasDnsData?: boolean;
+    hasPatternData?: boolean;
     selected?: boolean;
     deselected?: boolean;
 }

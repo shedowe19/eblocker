@@ -17,6 +17,8 @@
 package org.eblocker.server.http.controller.impl;
 
 import com.google.inject.Inject;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import org.eblocker.server.common.PauseDeviceController;
@@ -36,8 +38,14 @@ import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.service.AnonymousService;
 import org.eblocker.server.http.service.DevicePermissionsService;
 import org.eblocker.server.http.service.DeviceScanningService;
+import org.eblocker.server.http.service.DeviceExportService;
 import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.http.service.ParentalControlService;
+import org.eblocker.server.http.service.UserService;
 import org.eblocker.server.http.utils.ControllerUtils;
+import org.eblocker.server.common.data.UserModule;
+import org.eblocker.server.common.data.UserProfileModule;
+import org.eblocker.server.http.web.exception.ServiceException;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 import org.eblocker.server.http.web.exception.BadRequestException;
@@ -46,9 +54,11 @@ import org.eblocker.server.http.web.exception.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,6 +78,24 @@ public class DeviceControllerImpl implements DeviceController {
     private final OpenVpnService openVpnService;
     private final PauseDeviceController pauseDeviceController;
     private final DeviceFactory deviceFactory;
+    private final UserService userService;
+    private final ParentalControlService parentalControlService;
+
+    public DeviceControllerImpl(AnonymousService anonymousService,
+                                DevicePermissionsService devicePermissionsService,
+                                DeviceScanningService deviceScanningService,
+                                DeviceService deviceService,
+                                DeviceRegistrationProperties deviceRegistrationProperties,
+                                FeatureToggleRouter featureToggleRouter,
+                                NetworkInterfaceWrapper networkInterfaceWrapper,
+                                NetworkStateMachine networkStateMachine,
+                                OpenVpnService openVpnService,
+                                PauseDeviceController pauseDeviceController,
+                                DeviceFactory deviceFactory) {
+        this(anonymousService, devicePermissionsService, deviceScanningService, deviceService,
+                deviceRegistrationProperties, featureToggleRouter, networkInterfaceWrapper, networkStateMachine,
+                openVpnService, pauseDeviceController, deviceFactory, null, null);
+    }
 
     @Inject
     public DeviceControllerImpl(AnonymousService anonymousService,
@@ -80,7 +108,9 @@ public class DeviceControllerImpl implements DeviceController {
                                 NetworkStateMachine networkStateMachine,
                                 OpenVpnService openVpnService,
                                 PauseDeviceController pauseDeviceController,
-                                DeviceFactory deviceFactory) {
+                                DeviceFactory deviceFactory,
+                                UserService userService,
+                                ParentalControlService parentalControlService) {
         this.anonymousService = anonymousService;
         this.devicePermissionsService = devicePermissionsService;
         this.deviceScanningService = deviceScanningService;
@@ -92,6 +122,56 @@ public class DeviceControllerImpl implements DeviceController {
         this.openVpnService = openVpnService;
         this.pauseDeviceController = pauseDeviceController;
         this.deviceFactory = deviceFactory;
+        this.userService = userService;
+        this.parentalControlService = parentalControlService;
+    }
+
+    @Override
+    public ByteBuf exportDevices(Request request, Response response) {
+        String formatValue = request != null ? ControllerUtils.getQueryParameter(request, "format", "csv") : "csv";
+        DeviceExportService.Format format = DeviceExportService.Format.fromString(formatValue);
+        List<Device> devices = getAllDevices(request, response);
+        Map<Integer, String> userNames = new HashMap<>();
+        Map<Integer, String> profileNamesByUser = new HashMap<>();
+        if (userService != null) {
+            Map<Integer, UserProfileModule> profiles = new HashMap<>();
+            if (parentalControlService != null) {
+                for (UserProfileModule profile : parentalControlService.getProfiles()) {
+                    if (profile != null && profile.getId() != null) {
+                        profiles.put(profile.getId(), profile);
+                    }
+                }
+            }
+            for (UserModule user : userService.getUsers(false)) {
+                if (user == null || user.getId() == null) {
+                    continue;
+                }
+                userNames.put(user.getId(), user.getName() != null ? user.getName() : "");
+                UserProfileModule profile = user.getAssociatedProfileId() != null
+                        ? profiles.get(user.getAssociatedProfileId())
+                        : null;
+                if (profile != null) {
+                    String profileName = profile.getName() != null && !profile.getName().isEmpty()
+                            ? profile.getName()
+                            : profile.getNameKey();
+                    profileNamesByUser.put(user.getId(), profileName != null ? profileName : "");
+                }
+            }
+        }
+        try {
+            byte[] content = DeviceExportService.export(devices, format, userNames, profileNamesByUser);
+            if (response != null) {
+                response.setContentType(format.contentType());
+                response.addHeader("Content-Disposition",
+                        "attachment; filename=\"devices." + format.extension() + "\"");
+                response.addHeader("Pragma", "no-cache");
+                response.addHeader("Expires", "0");
+            }
+            return Unpooled.wrappedBuffer(content);
+        } catch (IOException e) {
+            log.error("Could not export devices", e);
+            throw new ServiceException("Could not export devices: " + e.getMessage());
+        }
     }
 
     @Override

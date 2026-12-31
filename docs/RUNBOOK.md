@@ -809,6 +809,43 @@ Corefile is byte-identical to the previous configuration.
    and `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`. Published
    release remains `v4.6.11`.
 
+### UI features (device list, personal firewall, DNS cache, events, network, help)
+
+* **Device list columns and export:** IPv4 and IPv6 are separate toggleable columns; the
+  selection is stored in browser local storage (`eblocker.settings.devices.columns.v1`),
+  at least one IP identifier stays visible, and “Restore defaults” resets the selection.
+  Export buttons download all devices (independent of search, columns or page) from
+  `GET /api/adminconsole/devices/export?format=csv|tsv|xlsx`; the XLSX is a minimal OOXML
+  workbook with inline strings and properly escaped XML/CSV/TSV fields.
+* **Device details → Personal firewall:** shows the device recording with time range,
+  refresh, domain, status, DNS query count and separate pattern-blocked/pattern-allowed
+  counters. Recording is never switched on by opening the page; switched off, empty,
+  missing rights (HTTP 403) and load errors are shown separately. Refresh keeps the
+  search and status filter for the same device. The admin API is
+  `GET /api/adminconsole/device-recorder/{deviceId}` (reset via `DELETE`); domain data
+  still comes from `DomainRequestRecorder` bins.
+* **“Partially blocked”:** means the domain is not blocked as a whole. Example: 10 DNS
+  queries and 8 pattern decisions (3 blocked, 5 allowed). DNS queries and pattern
+  decisions are never added together; the last DNS status is shown separately and
+  per-domain causes only when the recording payload contains them. Long domains are
+  buttons (`aria-expanded`) that wrap fully on touch devices.
+* **DNS cache information:** CoreDNS `cachestats` counts cache hits/misses in the Redis
+  hash `dns_cache_stats`; confirmed flushes are recorded after a successful CoreDNS
+  reload (`last_flush`, `window_start` reset) and process restarts increment `restarts`.
+  `GET /api/adminconsole/dns/cache/info` exposes the window, confirmed flush, restart
+  markers, local-zone stats and upstream resolver stats separately. The DNS status page
+  shows “No data”/“Keine Daten” when there are no lookups and links to resolver statistics
+  and local zones.
+* **System → Events:** defaults to 15 rows (10/15/25/50/100 selectable), filters date,
+  time and message live across all loaded rows with a hit/range counter, paginates
+  locally, hides removal checkboxes and disables removal while a search is active.
+* **Network:** IPv6 is shown under the first network section; the old
+  `#!/network/networksettingsip6` bookmark still opens the combined page and focuses the
+  IPv6 section. Opening the page performs one IPv6 read request.
+* **Help:** the offline help center includes 25 German/English quick answers in 11 topics;
+  search matches answer bodies (for example “percentage”/“Prozentangabe”) and expands
+  the matching answer.
+
 ### Keystore secrets
 
 * Startup fails with an actionable error if

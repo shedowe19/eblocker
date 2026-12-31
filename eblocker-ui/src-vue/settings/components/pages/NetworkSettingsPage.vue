@@ -3,9 +3,10 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject, onMounted, reactive, ref } from 'vue';
+import { inject, onMounted, reactive, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import type { NetworkConfig } from '../../types';
+import NetworkSettingsIp6Page from './NetworkSettingsIp6Page.vue';
 import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
@@ -62,6 +63,18 @@ function dhcpLeaseTime(): string {
     return ctx.network.getDhcpLeaseTimeTranslation(configuration.dhcpLeaseTime);
 }
 
+const ready = ref(false);
+const ipv6Section = ref<HTMLElement>();
+watch([ready, () => ctx.router.current.value.name], ([loaded, name], [, previous]) => {
+    if (!loaded) return;
+    if (name === 'networksettingsip6') {
+        ipv6Section.value?.focus({ preventScroll: true });
+        ipv6Section.value?.scrollIntoView?.({ block: 'start' });
+    } else if (previous === 'networksettingsip6' && name === 'networksettings') {
+        ipv6Section.value?.parentElement?.scrollIntoView?.({ block: 'start' });
+    }
+}, { flush: 'post' });
+
 onMounted(async () => {
     try {
         const [networkConfigResponse] = await Promise.all([
@@ -74,6 +87,8 @@ onMounted(async () => {
         updateDisplayData(configuration);
     } catch (e) {
         ctx.logger.error('Could not load network settings', e);
+    } finally {
+        ready.value = true;
     }
 });
 </script>
@@ -144,5 +159,8 @@ onMounted(async () => {
                     : 'ADMINCONSOLE.NETWORK_SETTINGS.LABEL_FIXED_IP_OFF') }}
             </p>
         </div>
+        <section ref="ipv6Section" aria-labelledby="network-ip6-title" tabindex="-1">
+            <NetworkSettingsIp6Page />
+        </section>
     </div>
 </template>

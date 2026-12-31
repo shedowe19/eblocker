@@ -28,6 +28,7 @@ import {
     helpTopics,
     type HelpTopic
 } from '../helpTopics';
+import { quickAnswersFor } from '../quickAnswers';
 import DialogFrame from './dialogs/DialogFrame.vue';
 
 const props = withDefaults(defineProps<{ i18n: I18n; initialTopic?: string }>(), {
@@ -72,6 +73,8 @@ const relatedTopics = computed<HelpTopic[]>(() => {
     const ids = selectedTopic.value.related || [];
     return ids.map((id) => getHelpTopic(id)).filter((topic): topic is HelpTopic => topic !== undefined);
 });
+const answers = computed(() => quickAnswersFor(selectedTopic.value.id));
+const matchedAnswers = ref<string[]>([]);
 const dialogLabel = computed(() => props.i18n.t('ADMINCONSOLE.HELP_CENTER.TITLE'));
 const subtitle = computed(() => props.i18n.t('ADMINCONSOLE.HELP_CENTER.SUBTITLE', { edition: BRANDING.edition }));
 const resultCountText = computed(() => props.i18n.t('ADMINCONSOLE.HELP_CENTER.SEARCH_COUNT', { count: results.value.length }));
@@ -95,6 +98,11 @@ function topicsFor(categoryId: string): HelpTopic[] {
 
 function selectTopic(topicId: string): void {
     if (getHelpTopic(topicId)) {
+        matchedAnswers.value = quickAnswersFor(topicId).filter((entry) => {
+            const answer = entry[language.value];
+            const text = [answer.title, answer.tooltip, answer.body].join(' ').toLocaleLowerCase(language.value);
+            return searchTerms.value.some((term) => text.includes(term));
+        }).map((entry) => entry.id);
         selectedTopicId.value = topicId;
     }
     query.value = '';
@@ -213,6 +221,16 @@ function clearSearch(): void {
                             <p class="help-center-eyebrow">{{ selectedCategory ? categoryTitle(selectedCategory.id) : '' }}</p>
                             <h3>{{ topicTitle(selectedTopic) }}</h3>
                             <p class="help-center-lead">{{ topicSummary(selectedTopic) }}</p>
+                            <section v-if="answers.length" class="ng-quick-answers">
+                                <h4>{{ language === 'de' ? 'Kurz erklärt' : 'Quick answers' }}</h4>
+                                <details v-for="entry in answers" :key="entry.id" :open="matchedAnswers.includes(entry.id)">
+                                    <summary>
+                                        <strong>{{ entry[language].title }}</strong>
+                                        <span>{{ entry[language].tooltip }}</span>
+                                    </summary>
+                                    <p>{{ entry[language].body }}</p>
+                                </details>
+                            </section>
                             <section
                                 v-for="(section, index) in selectedTopic.sections[language]"
                                 :key="index"
@@ -247,3 +265,21 @@ function clearSearch(): void {
         </div>
     </DialogFrame>
 </template>
+
+<style scoped>
+.ng-quick-answers {
+    overflow-wrap: anywhere;
+}
+.ng-quick-answers summary {
+    cursor: pointer;
+    min-height: 44px;
+    padding-block: 0.5rem;
+}
+.ng-quick-answers summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+.ng-quick-answers span {
+    display: block;
+}
+</style>

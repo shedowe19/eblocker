@@ -718,6 +718,26 @@
                 "REFRESH": "Neu laden",
                 "REMOVE": "{num, select, 0{Gerät löschen} 1{{num} Gerät löschen} other{{num} Geräte löschen}}"
             },
+            "COLUMNS": {
+                "LABEL": "Sichtbare Spalten",
+                "IPV4": "IPv4",
+                "IPV6": "IPv6",
+                "NAME": "Gerätename",
+                "HOSTNAME": "Hostname",
+                "MANUFACTURER": "Hersteller",
+                "USER": "Anwender",
+                "PROFILE": "Profil",
+                "ACTIVATION": "Aktivierung",
+                "ONLINE": "Online-Status",
+                "RESTORE_DEFAULTS": "Standard wiederherstellen"
+            },
+            "EXPORT": {
+                "LABEL": "Alle Geräte exportieren:",
+                "CSV": "Alle Geräte als CSV exportieren",
+                "TSV": "Alle Geräte als TSV exportieren",
+                "XLSX": "Alle Geräte als XLSX exportieren"
+            },
+            "EXPORT_ERROR": "Die Geräteliste konnte nicht exportiert werden.",
             "DETAILS": {
                 "ANON": {
                     "ACTION": {
@@ -840,6 +860,36 @@
                     "LABEL_USER_SELECTION": "Gerät gehört",
                     "LABEL_USER_SELECTOR_SYSTEM_USER": "Keinem Benutzer zugewiesen",
                     "TAB_LABEL": "Benutzer"
+                },
+                "PERSONAL_FIREWALL": {
+                    "TAB_LABEL": "Persönliche Firewall",
+                    "TITLE": "Aufzeichnung der persönlichen Firewall",
+                    "RECORDING": "Domain-Anfragen für dieses Gerät aufzeichnen",
+                    "RECORDING_ON": "Aufzeichnung ist eingeschaltet",
+                    "RECORDING_OFF": "Aufzeichnung ist ausgeschaltet",
+                    "RECORDING_OFF_HINT": "Solange die Aufzeichnung ausgeschaltet ist, werden keine Domain-Anfragen erfasst. Sie wird beim Öffnen nicht automatisch eingeschaltet.",
+                    "PERIOD": "Aufzeichnungszeitraum",
+                    "PERIOD_VALUE": "{{ from }} – {{ to }}",
+                    "REFRESH": "Aktualisieren",
+                    "SEARCH": "Domains filtern",
+                    "DOMAIN": "Domain",
+                    "STATUS": "Status",
+                    "DNS_COUNT": "DNS-Abfragen",
+                    "PATTERN_BLOCKED": "Muster blockiert",
+                    "PATTERN_PASSED": "Muster durchgelassen",
+                    "STATUS_ALLOWED": "Erlaubt",
+                    "STATUS_BLOCKED": "Blockiert",
+                    "STATUS_PARTIAL": "Teilweise blockiert",
+                    "FILTER_ALL": "Alle",
+                    "EMPTY": "Bisher keine Domain-Anfragen aufgezeichnet.",
+                    "NO_MATCH": "Keine Domains passen zu Suche oder Filter.",
+                    "FORBIDDEN": "Du hast keine Berechtigung, diese Aufzeichnung anzusehen.",
+                    "LOAD_ERROR": "Die Aufzeichnung konnte nicht geladen werden.",
+                    "LAST_DNS_STATUS": "Letzter DNS-Status: {{ status }}",
+                    "LAST_DNS_ALLOWED": "erlaubt",
+                    "LAST_DNS_BLOCKED": "blockiert",
+                    "PARTIAL_HELP": "Teilweise blockiert bedeutet, dass eine Domain nicht als Ganzes gesperrt wurde: Die Aufzeichnung enthält sowohl blockierte als auch durchgelassene Anfragen. Beispiel: 10 DNS-Anfragen und 8 Musterentscheidungen – 3 blockiert und 5 durchgelassen. DNS-Anfragen und Musterentscheidungen werden nicht addiert.",
+                    "NO_DATA": "Keine Daten"
                 }
             },
             "DEVICE_NOT_CONNECTED": "(nicht verbunden)",
@@ -848,6 +898,7 @@
             "LABEL_CURRENT_DEVICE": "(Dein aktuelles Gerät)",
             "TABLE": {
                 "COLUMN": {
+                    "ACTIVATION": "Aktivierung",
                     "IP": "IP-Adresse",
                     "IP_ANON": "IP-Anon",
                     "NAME": "Name",
@@ -2133,6 +2184,29 @@
                 "TRANSPORT_PLAIN": "Unverschlüsselt (DNS)",
                 "VALIDATE_DNSSEC": "DNSSEC lokal prüfen"
             },
+            "CACHE": {
+                "TITLE": "DNS-Cache-Informationen",
+                "HITS": "Cache-Treffer",
+                "MISSES": "Erfolglose Nachschläge (Misses)",
+                "HIT_RATE": "Trefferquote",
+                "WINDOW": "Zeitfenster",
+                "LAST_FLUSH": "Letzte bestätigte Leerung",
+                "RESTARTS": "Neustarts",
+                "RESTARTS_VALUE": "{{ count }} (zuletzt: {{ last }})",
+                "NO_DATA": "Keine Daten",
+                "RESOLVER_STATS": "Resolver-Antwortzeiten, Zuverlässigkeit, Fehler und Zeitüberschreitungen",
+                "RESPONSE_TIMES": "Antwortzeiten (Median)",
+                "RELIABILITY": "Zuverlässigkeit",
+                "ERRORS": "Fehler",
+                "TIMEOUTS": "Zeitüberschreitungen",
+                "LOCAL_ZONES": "Lokale Zonen (getrennt vom Cache)",
+                "LOCAL_ZONES_VALUE": "Zonen: {{ zones }}, Treffer: {{ hits }}, Fehler: {{ errors }}",
+                "UPSTREAM": "Vorgelagerte Resolver und Filter (getrennt von lokalen Zonen)",
+                "UPSTREAM_VALUE": "Resolver: {{ count }}, gültige Antworten: {{ valid }}",
+                "OPEN_RESOLVER_STATS": "Resolver-Statistik öffnen",
+                "OPEN_LOCAL_ZONES": "Lokale Zonen öffnen",
+                "TIME_UNIT": "ms"
+            },
             "LABEL": "Status",
             "LABEL_EMPTY_CACHE": "Der eBlocker verwendet einen internen Zwischenspeicher (Cache) für DNS-Anfragen. In seltenen Fällen kann das Leeren des Caches Probleme beseitigen, wenn Änderungen an den Einstellungen vorgenommen wurden.",
             "NOTIFICATION": {
@@ -2229,6 +2303,13 @@
             }
         },
         "EVENTS": {
+            "PAGE_SIZE": "Einträge pro Seite",
+            "SEARCH": "Ereignisse durchsuchen",
+            "PREV": "Zurück",
+            "NEXT": "Weiter",
+            "NO_MATCH": "Keine passenden Ereignisse.",
+            "REMOVE_SCOPE": "Löschen betrifft alle Seiten im gewählten Zeitraum. Bitte vorher die Suche leeren.",
+            "RANGE": "{{ start }}–{{ end }} von {{ count }}",
             "ACTION": {
                 "RELOAD": "Aktualisieren",
                 "REMOVE": "Löschen"

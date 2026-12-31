@@ -16,6 +16,7 @@
  */
 package org.eblocker.server.http.controller;
 
+import org.eblocker.server.common.data.dns.DnsCacheInfo;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.LocalDnsRecord;
 import org.eblocker.server.common.data.dns.LocalDnsZone;
@@ -54,6 +55,8 @@ public interface DnsController {
     boolean setStatus(Request request, Response response);
 
     void flushCache(Request request, Response response);
+
+    DnsCacheInfo getCacheInfo(Request request, Response response);
 
     Object getResolverStats(Request request, Response response);
 

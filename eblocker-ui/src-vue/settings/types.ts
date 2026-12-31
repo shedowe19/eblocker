@@ -104,6 +104,7 @@ export interface DeviceData {
     malwareFilterEnabled?: boolean;
     sslEnabled?: boolean;
     sslRecordErrorsEnabled?: boolean;
+    domainRecordingEnabled?: boolean;
     mobileState?: boolean;
     mobilePrivateNetworkAccess?: boolean;
     iconMode?: string;

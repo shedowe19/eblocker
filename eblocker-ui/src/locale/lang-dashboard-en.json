@@ -186,7 +186,19 @@
             "LEGEND" : {
                 "BLOCK" : "All requests were blocked.",
                 "FILTER" : "Some requests were blocked by the pattern blocker.",
+                "PARTIAL_HINT" : "Partially blocked is not a percentage and the two counters are not added together.",
                 "PASS" : "All requests to this domain were allowed."
+            },
+            "PARTIAL_HELP" : {
+                "TITLE" : "What does “partially blocked” mean?",
+                "TEXT" : "The domain is not blocked as a whole. Example: 10 DNS queries and 8 pattern decisions – 3 blocked and 5 allowed. DNS queries and pattern decisions are not added together. The last DNS status is shown separately, and individual causes are only shown when the recording contains that data."
+            },
+            "ROW" : {
+                "DNS_COUNT" : "DNS queries",
+                "LAST_DNS_ALLOWED" : "allowed",
+                "LAST_DNS_BLOCKED" : "blocked",
+                "LAST_DNS_STATUS" : "Last DNS status: {{status}}",
+                "PATTERN_COUNTS" : "Pattern: {{blocked}} blocked, {{passed}} allowed"
             },
             "MESSAGE" : {
                 "BLOCK" : "Added {{numberOfDomains}} domain(s) to the blocker list",

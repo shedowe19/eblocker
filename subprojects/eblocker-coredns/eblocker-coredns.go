@@ -30,6 +30,7 @@ import (
 	_ "github.com/coredns/coredns/plugin/template"
 	_ "github.com/coredns/coredns/plugin/timeouts"
 	_ "github.com/coredns/coredns/plugin/view"
+	_ "github.com/eblocker/eblocker-coredns/cachestats"
 	_ "github.com/eblocker/eblocker-coredns/domainfilter"
 	_ "github.com/eblocker/eblocker-coredns/filterstats"
 	_ "github.com/eblocker/eblocker-coredns/localzones"
@@ -55,6 +56,7 @@ var directives = []string{
 	"domainfilter", // results depend on the client => may not be cached
 	"template",     // suppress HTTPS/SVCB h3 advertisements before cache/forward
 	"localzones",   // forward configured local zones before cache/global forward
+	"cachestats",   // count cache hits/misses before/at the cache
 	"cache",
 	"resolverstats",
 	"forward",

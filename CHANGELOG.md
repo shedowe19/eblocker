@@ -11,6 +11,36 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **4.6.10 UI/API features (device list, personal firewall, DNS cache, events, network, help):**
+  - **Device list:** added persisted column selection (IPv4/IPv6 independently, device name,
+    hostname, manufacturer, user, profile, activation, online status), restore defaults and
+    a guaranteed visible IP identifier. Added backend export `GET
+    /api/adminconsole/devices/export?format=csv|tsv|xlsx` (all devices, full data, multiple
+    IPs and special characters lossless, minimal valid OOXML XLSX writer) and UI export
+    buttons independent of search/columns/page.
+  - **Personal firewall recording:** new device-details tab reads `GET
+    /api/adminconsole/device-recorder/{deviceId}` with time range, refresh, domain, status,
+    DNS count, separate pattern counters, states for off/empty/forbidden/load error,
+    search/filter preserved on refresh and no automatic recording start on open. Admin
+    recording endpoint added with tests.
+  - **“Partially blocked”:** dashboard explanation with the 10 DNS / 8 pattern (3 blocked,
+    5 allowed) example, no counter addition, separate last DNS status, causes only when
+    data exists, and expandable long domain buttons for touch devices.
+  - **DNS cache:** CoreDNS `cachestats` plugin counts cache hits/misses in Redis
+    `dns_cache_stats`; confirmed flush/restart/time-window markers and
+    `GET /api/adminconsole/dns/cache/info`; DNS status page shows cache/resolver/local-zone
+    info separately with “No data”/“Keine Daten” when no lookups exist.
+  - **System → Events:** default 15 rows, 10/15/25/50/100 page sizes, live date/time/message
+    filter across all loaded rows with hit count, pagination, removal scope warning,
+    removal checkboxes removed and delete disabled while searching.
+  - **Network:** IPv6 embedded under the first network section, IPv6 tab removed, legacy
+    `#!/network/networksettingsip6` links focus the IPv6 section, one IPv6 read on open.
+  - **Help:** 25 German/English quick answers in 11 offline help topics with body search,
+    auto-expanded match and touch-friendly wrapping.
+  - Tests: Vitest specs for all features, JUnit 5 tests for export/PF recording/DNS cache,
+    Go tests for the CoreDNS `cachestats` plugin and Corefile generation; documented in
+    `docs/RUNBOOK.md`.
+
 - **Hotfix — HaGeZi list downloads:** switched the two pattern-list URLs
   (`hagezi-pro`, `hagezi-tif-mini`) in
   `subprojects/eblocker-lists/src/main/resources/lists.properties` and the

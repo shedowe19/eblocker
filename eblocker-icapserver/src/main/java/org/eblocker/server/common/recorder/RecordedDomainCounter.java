@@ -67,6 +67,14 @@ public class RecordedDomainCounter {
         return count;
     }
 
+    public int getPatternBlocked() {
+        return patternBlocked;
+    }
+
+    public int getPatternPassed() {
+        return patternPassed;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o)

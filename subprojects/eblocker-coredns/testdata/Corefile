@@ -11,6 +11,7 @@
 	template IN SVCB {
 		rcode NOERROR
 	}
+	cachestats
 	cache 30
 	hosts "hosts-test" {
 		fallthrough

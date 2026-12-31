@@ -19,6 +19,7 @@ package org.eblocker.server.http.controller.impl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
+import org.eblocker.server.common.data.dns.DnsCacheInfo;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerTestRequest;
 import org.eblocker.server.common.data.dns.DnsServerTestResult;
@@ -146,6 +147,11 @@ public class DnsControllerImpl implements DnsController {
 
     public void flushCache(Request request, Response response) {
         dnsService.flushCache();
+    }
+
+    @Override
+    public DnsCacheInfo getCacheInfo(Request request, Response response) {
+        return dnsService.getCacheInfo();
     }
 
     @Override

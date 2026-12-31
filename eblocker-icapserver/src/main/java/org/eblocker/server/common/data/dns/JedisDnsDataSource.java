@@ -46,6 +46,7 @@ public class JedisDnsDataSource implements DnsDataSource {
     private static final String KEY_PATTERN_EVENTS = "dns_stats:[a-z]*";
     private static final String KEY_PREFIX_LOCAL_ZONE_STATS = "dns_localzone_stats:";
     private static final String KEY_PATTERN_LOCAL_ZONE_STATS = KEY_PREFIX_LOCAL_ZONE_STATS + "*";
+    private static final String KEY_CACHE_STATS = "dns_cache_stats";
 
     private final JedisPool jedisPool;
 
@@ -138,6 +139,14 @@ public class JedisDnsDataSource implements DnsDataSource {
             if (!keys.isEmpty()) {
                 jedis.del(keys.toArray(new String[0]));
             }
+        }
+    }
+
+    @Override
+    public Map<String, String> getCacheStats() {
+        try (Jedis jedis = jedisPool.getResource()) {
+            Map<String, String> values = jedis.hgetAll(KEY_CACHE_STATS);
+            return values != null ? values : Collections.emptyMap();
         }
     }
 
