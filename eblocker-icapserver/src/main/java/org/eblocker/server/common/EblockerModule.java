@@ -35,6 +35,7 @@ import org.eblocker.server.common.blacklist.DomainBlockingService;
 import org.eblocker.server.common.blacklist.RequestHandler;
 import org.eblocker.server.common.blocker.BlockerService;
 import org.eblocker.server.common.blocker.UpdateTaskFactory;
+import org.eblocker.server.common.analysis.AnalysisWindow;
 import org.eblocker.server.common.data.DomainRecordingDataSource;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.JedisDomainRecordingDataSource;
@@ -62,6 +63,7 @@ import org.eblocker.server.common.network.TelnetConnection;
 import org.eblocker.server.common.network.TelnetConnectionImpl;
 import org.eblocker.server.common.network.TorController;
 import org.eblocker.server.common.network.TorExitNodeCountries;
+import org.eblocker.server.common.diagnostics.DiagnosticRunService;
 import org.eblocker.server.common.network.TrafficAccounter;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.network.unix.IpSetConfig;
@@ -110,6 +112,7 @@ import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
 import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
+import org.eblocker.server.http.controller.DiagnosticToolsController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -267,6 +270,8 @@ public class EblockerModule extends BaseModule {
         bind(BpjmFilterService.class);
         bind(DashboardCardService.class);
         bind(DashboardAuthorizationProcessor.class);
+        bind(AnalysisWindow.class);
+        bind(DiagnosticRunService.class);
         bind(DeveloperModeService.class);
         bind(DeviceService.class);
         bind(DhcpBindListener.class);
@@ -546,6 +551,12 @@ public class EblockerModule extends BaseModule {
     @Singleton
     public DeveloperController developerController() {
         return ControllerWrapperFactory.wrap(DeveloperController.class);
+    }
+
+    @Provides
+    @Singleton
+    public DiagnosticToolsController diagnosticToolsController() {
+        return ControllerWrapperFactory.wrap(DiagnosticToolsController.class);
     }
 
     @Provides

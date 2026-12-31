@@ -33,6 +33,9 @@
             <AppenderRef ref="SYSTEM"/>
         </Root>
         <Logger name="STATUS" level="info"/>
+        <Logger name="AUDIT" level="info" additivity="false">
+            <AppenderRef ref="AUDIT"/>
+        </Logger>
         <Logger name="FILTER_LOG" level="warn" additivity="false">
             <AppenderRef ref="AUDIT"/>
         </Logger>

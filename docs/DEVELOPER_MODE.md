@@ -406,6 +406,18 @@ image-build contexts); the guard calls it directly as root.
 All `/api/adminconsole/developer/*` routes except `status` and `activate`
 return `403` while Developer Mode is inactive, and no privileged state stays
 active after deactivation, invalid/mismatched token startup or factory reset.
+The same applies to the P0 diagnostic foundation routes under
+`/api/adminconsole/diagnostic-tools/*` (`GET tools`, `GET/POST runs`,
+`GET runs/{id}`, `POST runs/{id}/end`, `POST runs/{id}/cancel`): they require
+an authenticated admin session plus active Developer Mode, persist run
+metadata in `analysis:run:{id}` with index `analysis:runs` (1 h TTL after
+finish, max 24 h, at most two concurrent runs, one `DEVICE_ANALYSIS` per
+device, `409` with the active run id on conflict), recover active runs as
+`INTERRUPTED` on startup and remove all run data on Developer Mode
+deactivation (factory reset wipes Redis). Audit lines log only event, run id,
+tool, device id and admin user/session identifiers — never params, origin
+URLs, content or client IP. The hub UI, recorder, Tor probes, device-analysis
+execution and temporary exceptions follow in later phases.
 
 ### Access
 

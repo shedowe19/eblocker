@@ -44,6 +44,7 @@ import org.eblocker.server.http.controller.CustomerInfoController;
 import org.eblocker.server.http.controller.DashboardCardController;
 import org.eblocker.server.http.controller.DeveloperConsoleController;
 import org.eblocker.server.http.controller.DeveloperController;
+import org.eblocker.server.http.controller.DiagnosticToolsController;
 import org.eblocker.server.http.controller.DeviceController;
 import org.eblocker.server.http.controller.DeviceRegistrationController;
 import org.eblocker.server.http.controller.DnsController;
@@ -192,6 +193,7 @@ public class EblockerHttpsServer implements Preprocessor {
     private final BlockerController blockerController;
     private final DomainRecorderController domainRecorderController;
     private final DoctorController doctorController;
+    private final DiagnosticToolsController diagnosticToolsController;
     private final FatalErrorHandler fatalErrorHandler;
     private final Set<LifeCycle> watchedLifeCycles = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -281,7 +283,8 @@ public class EblockerHttpsServer implements Preprocessor {
                                ConnectionCheckController connectionCheckController,
                                BlockerController blockerController,
                                DomainRecorderController domainRecorderController,
-                               DoctorController doctorController
+                               DoctorController doctorController,
+                               DiagnosticToolsController diagnosticToolsController
     ) {
         this(httpPort,
                 httpsPort,
@@ -347,6 +350,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 blockerController,
                 domainRecorderController,
                 doctorController,
+                diagnosticToolsController,
                 FatalErrorHandler.noOp());
     }
 
@@ -420,6 +424,7 @@ public class EblockerHttpsServer implements Preprocessor {
                                BlockerController blockerController,
                                DomainRecorderController domainRecorderController,
                                DoctorController doctorController,
+                               DiagnosticToolsController diagnosticToolsController,
                                FatalErrorHandler fatalErrorHandler
     ) {
         this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
@@ -515,6 +520,7 @@ public class EblockerHttpsServer implements Preprocessor {
         this.connectionCheckController = connectionCheckController;
         this.blockerController = blockerController;
         this.doctorController = doctorController;
+        this.diagnosticToolsController = diagnosticToolsController;
 
         this.domainRecorderController = domainRecorderController;
 
@@ -728,6 +734,7 @@ public class EblockerHttpsServer implements Preprocessor {
         addFeatureToggleRoutes();
         addConnectionCheckRoutes();
         addBlockerRoutes();
+        addDiagnosticToolsRoutes();
 
         // This must be the last route (catch all):
         server
@@ -735,6 +742,33 @@ public class EblockerHttpsServer implements Preprocessor {
                 .method(HttpMethod.GET)
                 .name("static.route")
                 .noSerialization();
+    }
+
+    private void addDiagnosticToolsRoutes() {
+        server
+                .uri("/api/adminconsole/diagnostic-tools/tools", diagnosticToolsController)
+                .action("getTools", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.tools.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs", diagnosticToolsController)
+                .action("getRuns", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.get.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs", diagnosticToolsController)
+                .action("startRun", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.start.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}", diagnosticToolsController)
+                .action("getRun", HttpMethod.GET)
+                .name("adminconsole.diagnosticTools.runs.one.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/end", diagnosticToolsController)
+                .action("endRun", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.end.route");
+        server
+                .uri("/api/adminconsole/diagnostic-tools/runs/{id}/cancel", diagnosticToolsController)
+                .action("cancelRun", HttpMethod.POST)
+                .name("adminconsole.diagnosticTools.runs.cancel.route");
     }
 
     private void addVpnRoutes() {

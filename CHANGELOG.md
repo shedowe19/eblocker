@@ -90,6 +90,38 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   scope, version and page-help text. Verification: Vitest 794/794 in 67
   files, `vue-tsc`, settings SPA build; DE/EN locale parity 3179/3179 keys,
   JSON parse and markdown links clean.
+- **Diagnostics/statistics/device analysis foundation (P0, issues #92/#95/#98/#99):**
+  landed the shared analysis-context and diagnostic-run foundation from the
+  diagnostics design without exposing the hub UI, recorder, Tor probes or
+  device-analysis execution yet. Backend `AnalysisWindow` resolves presets
+  `15m|1h|6h|24h|7d` or custom `from`/`to`, comparisons
+  `none|previous|sameTimeYesterday|sameTimeLastWeek`, units
+  `auto|minute|hour|day` with `bucketSeconds >= range/240` for `auto`, clamps
+  to capture start/now, validates `deviceId` and returns the context echo
+  (`from`, `to`, `compareFrom`, `compareTo`, `bucketSeconds`, `timezone`,
+  `deviceId`, `captureStart`, `bootTime`, `scope`). `DiagnosticToolRegistry`
+  registers `DEVICE_ANALYSIS` (30 min, one per device) and `TOR_PROBE`
+  (60 s) as `developerMode`-gated descriptors with cancel support.
+  `DiagnosticRunService` implements `PENDING -> RUNNING ->
+  COMPLETED|FAILED|CANCELLED|EXPIRED|INTERRUPTED`, `run-…` ids, at most two
+  concurrent active runs (configurable), one `DEVICE_ANALYSIS` per device,
+  HTTP `409` with active run id, Redis keys `analysis:run:{id}` and index
+  `analysis:runs`, 1 h finished-run TTL (configurable, max 24 h), startup
+  interruption recovery, scheduled cleanup, Developer Mode deactivation
+  cleanup and audit lines (start/end/cancel with admin actor ids, tool,
+  device, run id; no content, origin URL or client IP). New admin endpoints
+  under `/api/adminconsole/diagnostic-tools/{tools,runs,runs/{id},...}`
+  require an authenticated admin session and active Developer Mode;
+  `origin.url`/`returnTo` must be relative without scheme, host or `..`.
+  Frontend adds the plain Vue 3.5 `analysisContext` store
+  (`settings/services/analysisContext.ts`) with URL/`RouteMatch.query`
+  hydration, `history.replaceState` mirroring, per-scope `sessionStorage`
+  (`statistics`, `doctor`, `device-analysis`), explicit reset, preserved
+  unsupported URL fields marked "nicht verfügbar", safe `returnTo`
+  validation and `openInDoctor(tool, context)` deep links without
+  auto-start. Still out of scope for later phases: hub UI, event recorder,
+  Tor status/probes, device-analysis UI/execution, temporary exceptions and
+  report changes.
 - **Device list: mobile identifier and independent IP columns (#88):** the name
   column now counts as a device identifier, so both IP columns can be hidden
   on desktop while the name stays visible; hiding the last remaining of name,

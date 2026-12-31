@@ -10,6 +10,9 @@
             <AppenderRef ref="CONSOLE"/>
         </Root>
         <Logger name="STATUS" level="info"/>
+        <Logger name="AUDIT" level="info" additivity="false">
+            <AppenderRef ref="CONSOLE"/>
+        </Logger>
         <Logger name="FILTER_LOG" level="info" additivity="false">
             <AppenderRef ref="CONSOLE"/>
         </Logger>
