@@ -76,17 +76,27 @@ final class RedactionContext {
     // discovered values, including short or common names such as "guest" or
     // "admin", are replaced and verified.
     private static final Set<String> RESOLVER_GENERIC = new HashSet<>(Arrays.asList(
-            "default", "local", "auto", "none", "unknown", "other", "system", "public"));
+            "default", "local", "auto", "none", "unknown", "other", "system", "public",
+            "custom", "secure", "dot", "doh", "plain", "tcp", "udp", "round_robin", "random",
+            "doh3", "dns-over-tls", "dns-over-https", "cloudflare", "quad9"));
 
-    // Generic service/directory/resolver labels that are not identifying on
-    // their own (e.g. /etc/openvpn/client, resolver "dhcp"/"tor"). They are
-    // skipped for discovery and known-text replacement/verification so they
-    // cannot trigger substring collisions ("nameservers", "monitor", "torrent").
+    // Generic service/directory/resolver/transport/protocol labels that are not
+    // identifying on their own (e.g. /etc/openvpn/client, resolver "dhcp"/"tor"/
+    // "custom"/"secure"/"dot"/"doh", secure DNS transport/protocol/mode values
+    // "plain"/"DOH"/"DOT"/"UDP"/"TCP"/"random"/"round_robin" and built-in provider
+    // labels "cloudflare"/"quad9"). They are skipped for discovery and known-text
+    // replacement/verification so they cannot trigger substring/raw-copied
+    // collisions ("nameservers", "monitor", "torrent", devices vendor/nameSource,
+    // transport/protocol/mode/custom-list category fields). Real identities
+    // discovered under DEVICE/USER/HOST/SSID/LIST (or a later upgrade) are not
+    // affected by this FILE/RESOLVER-only exclusion.
     private static final Set<String> GENERIC_LABELS = new HashSet<>(Arrays.asList(
             "client", "clients", "server", "servers", "dhcp", "tor", "default", "local", "auto",
             "none", "unknown", "other", "system", "public", "private", "keys", "certs", "cert",
             "config", "configs", "openvpn", "easy-rsa", "ta", "ccd", "crl", "issued", "newcerts",
-            "pkcs12", "proxy", "dns", "http", "https"));
+            "pkcs12", "proxy", "dns", "http", "https", "custom", "secure", "dot", "doh", "plain",
+            "tcp", "udp", "round_robin", "random", "doh3", "dns-over-tls", "dns-over-https",
+            "cloudflare", "quad9"));
 
     // Pseudo user names emitted by `last` for reboot/shutdown records, not
     // actual login accounts.

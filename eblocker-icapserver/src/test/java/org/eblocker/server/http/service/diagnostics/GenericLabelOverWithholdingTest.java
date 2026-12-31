@@ -128,6 +128,129 @@ class GenericLabelOverWithholdingTest {
     }
 
     @Test
+    void builtInResolverTransportProtocolAndCustomListLabelsDoNotWithhold() throws IOException {
+        List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+        fixture.add(entry("devices.json", "[{\"id\":\"EBMARK-DEV-001\",\"name\":\"EBMARK-Device-1\","
+                + "\"vendor\":\"CUSTOM\",\"enabled\":true,\"paused\":false,"
+                + "\"hardwareAddress\":\"02:1a:2b:3c:4d:5e\",\"ipAddresses\":[\"203.0.113.17\"],"
+                + "\"assignedUser\":\"EBMARK-User-1\"}]"));
+        fixture.add(entry("dns-settings.json", "{\"defaultResolver\":\"doh\","
+                + "\"secureDns\":{\"transport\":\"DOH\",\"plainMode\":\"random\","
+                + "\"dotMode\":\"round_robin\",\"dohMode\":\"default\",\"provider\":\"cloudflare\","
+                + "\"dohServers\":[\"203.0.113.53\"]},"
+                + "\"resolverConfigs\":{"
+                + "\"custom\":{\"nameServers\":[{\"protocol\":\"UDP\",\"address\":\"10.77.88.53\",\"port\":53}]},"
+                + "\"doh\":{\"nameServers\":[{\"protocol\":\"DOH\",\"address\":\"203.0.113.53\",\"port\":443}]},"
+                + "\"secure\":{\"nameServers\":[{\"protocol\":\"DOT\",\"address\":\"203.0.113.54\",\"port\":853}]},"
+                + "\"dot\":{\"nameServers\":[{\"protocol\":\"DOT\",\"address\":\"203.0.113.55\",\"port\":853}]},"
+                + "\"plain\":{\"nameServers\":[{\"protocol\":\"TCP\",\"address\":\"203.0.113.56\",\"port\":53}]},"
+                + "\"tcp\":{\"nameServers\":[{\"protocol\":\"TCP\",\"address\":\"203.0.113.57\",\"port\":53}]},"
+                + "\"udp\":{\"nameServers\":[{\"protocol\":\"UDP\",\"address\":\"203.0.113.58\",\"port\":53}]},"
+                + "\"round_robin\":{\"nameServers\":[]},\"random\":{\"nameServers\":[]},"
+                + "\"EBMARK-Resolver\":{\"nameServers\":[]}},"
+                + "\"resolverConfigNameByIp\":{\"203.0.113.53\":\"doh\"},\"localDnsRecords\":[],\"localDnsZones\":[]}"));
+        fixture.add(entry("dns-state.json", "{\"enabled\":true,\"resolverByDeviceId\":"
+                + "{\"EBMARK-DEV-001\":\"custom\"}}"));
+        fixture.add(entry("custom-list-diagnostics.tsv",
+                "id\tname\ttype\tcategory\tformat\tenabled\tupdate_status\tupdate_error\tsource_host\t"
+                        + "bytes\tlines\tblank_lines\tcandidate_rules\tsampled_rules\trecognized_sampled_rules\t"
+                        + "wildcard_only_lines\tfinding\tinspection_error\n"
+                        + "1013\tEBMARK-List-Name\tPATTERN\tCUSTOM\tEASYLIST\ttrue\tREADY\t"
+                        + "update failed for EBMARK-target.example\tEBMARK-list-source.example\t10\t5\t1\t3\t"
+                        + "0\t0\t1\tUNIVERSAL_RULE\t\n"));
+        fixture.add(entry("journal_catalog.log", "Dec 31 12:00:00 fixture-os-host systemd[1]: "
+                + "custom secure dot doh doh3 dns-over-tls dns-over-https plain tcp udp round_robin random "
+                + "cloudflare quad9 nameservers monitor factor torrent\n"));
+        fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\nGateway: 10.77.88.1\n"
+                + "nameserver 10.77.88.53\nsearch EBMARK-dns-search.example\n"));
+
+        DiagnosticsReportBuilder.BuiltReport report = build(fixture);
+        Map<String, byte[]> entries = readZip(report.getZipBytes());
+        assertEquals(0, report.getManifest().getWithheld().stream()
+                        .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count(),
+                "built-in generic labels must not withhold: " + report.getManifest().getWithheld());
+        for (String path : new String[]{"devices.json", "dns-settings.json", "dns-state.json",
+                "custom-list-diagnostics.tsv", "journal_catalog.log", "eblocker-status.log"}) {
+            String entryPath = DiagnosticsReportService.PREFIX + path;
+            assertTrue(entries.containsKey(entryPath), path + " must not be withheld: "
+                    + report.getManifest().getWithheld());
+            SectionStatus status = report.getManifest().getSections().stream()
+                    .filter(s -> entryPath.equals(s.getEntryPath())).findFirst().orElseThrow();
+            assertTrue(status.getStatus() == SectionStatus.Status.REDACTED
+                            || status.getStatus() == SectionStatus.Status.INCLUDED,
+                    path + " status " + status.getStatus());
+        }
+        String devices = text(entries.get(DiagnosticsReportService.PREFIX + "devices.json"));
+        assertTrue(devices.contains("\"vendor\":\"CUSTOM\""), devices);
+        assertFalse(devices.contains("EBMARK-"), devices);
+        String dns = text(entries.get(DiagnosticsReportService.PREFIX + "dns-settings.json"));
+        assertTrue(dns.contains("\"transport\":\"DOH\""), dns);
+        assertTrue(dns.contains("\"plainMode\":\"random\""), dns);
+        assertTrue(dns.contains("\"dotMode\":\"round_robin\""), dns);
+        assertTrue(dns.contains("\"dohMode\":\"default\""), dns);
+        assertTrue(dns.contains("\"protocol\":\"DOH\""), dns);
+        assertTrue(dns.contains("\"protocol\":\"DOT\""), dns);
+        assertTrue(dns.contains("\"protocol\":\"UDP\""), dns);
+        assertTrue(dns.contains("\"protocol\":\"TCP\""), dns);
+        assertTrue(dns.contains("\"defaultResolver\":\"resolver-"), dns);
+        assertTrue(dns.contains("\"provider\":\"host-"), dns);
+        assertFalse(dns.contains("EBMARK-"), dns);
+        String tsv = text(entries.get(DiagnosticsReportService.PREFIX + "custom-list-diagnostics.tsv"));
+        assertTrue(tsv.contains("\tCUSTOM\t"), tsv);
+        assertTrue(tsv.contains("\tUNIVERSAL_RULE\t"), tsv);
+        assertTrue(tsv.contains("\tlist-"), tsv);
+        assertFalse(tsv.contains("EBMARK-"), tsv);
+        String journal = text(entries.get(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
+        assertTrue(journal.contains("custom secure dot doh doh3 dns-over-tls dns-over-https plain tcp udp "
+                + "round_robin random"), journal);
+        assertTrue(journal.contains("quad9 nameservers monitor factor torrent"), journal);
+        String status = text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
+        assertTrue(Pattern.compile("nameserver (?:dns|net)-\\d+(?:-host-\\d+)?").matcher(status).find(),
+                status);
+        assertFalse(status.contains("EBMARK-"), status);
+        assertFalse(previewText(report).contains("EBMARK-"));
+    }
+
+    @Test
+    void builtInLabelsAsRealIdentitiesAreStillRedactedAndVerified() {
+        String[] labels = {"custom", "secure", "dot", "doh", "plain", "tcp", "udp", "round_robin",
+                "random", "doh3", "dns-over-tls", "dns-over-https", "cloudflare", "quad9"};
+        RedactionContext.Category[] categories = {
+                RedactionContext.Category.DEVICE, RedactionContext.Category.USER,
+                RedactionContext.Category.HOST, RedactionContext.Category.SSID,
+                RedactionContext.Category.LIST};
+        for (String label : labels) {
+            for (RedactionContext.Category category : categories) {
+                RedactionContext ctx = new RedactionContext();
+                // Generic FILE/RESOLVER labels are skipped...
+                assertNotNull(ctx.tokenFor(RedactionContext.Category.FILE, label));
+                assertNotNull(ctx.tokenFor(RedactionContext.Category.RESOLVER, label));
+                Set<String> generic = ctx.verifiableKnownValues().stream()
+                        .map(v -> v.getRaw().toLowerCase(java.util.Locale.ROOT))
+                        .collect(Collectors.toSet());
+                assertFalse(generic.contains(label), label + " generic must not verify: " + generic);
+                // ...but a real identity with the same value is redacted and verified.
+                String token = ctx.tokenFor(category, label);
+                assertNotNull(token, label + "/" + category);
+                Set<String> active = ctx.verifiableKnownValues().stream()
+                        .map(v -> v.getRaw().toLowerCase(java.util.Locale.ROOT))
+                        .collect(Collectors.toSet());
+                assertTrue(active.contains(label), label + "/" + category + " must verify: " + active);
+                String redacted = new FreeTextRedactor(ctx).redact(label + ": value (" + label + ").");
+                Pattern standalone = Pattern.compile("(?<![A-Za-z0-9])" + Pattern.quote(label)
+                        + "(?![A-Za-z0-9])", Pattern.CASE_INSENSITIVE);
+                assertFalse(standalone.matcher(redacted).find(),
+                        label + "/" + category + " leaked in " + redacted);
+                assertFalse(RedactionVerifier.check("journal_catalog.log",
+                        (label + ": value").getBytes(StandardCharsets.UTF_8), DiagnosticsProfile.SUPPORT,
+                        ctx, TOKEN, true).isClean(), label + "/" + category + " unredacted must fail");
+                assertTrue(IndependentResidualScanner.scan("x" + label + "y", "journal_catalog.log",
+                        ctx, true).isEmpty(), label + "/" + category + " alphanumeric concatenation");
+            }
+        }
+    }
+
+    @Test
     void discoverySkipsGenericDirectoryAndResolverLabelsButKeepsRealIdentities() {
         Map<String, byte[]> entries = new LinkedHashMap<>();
         entries.put("eblocker-status.log", ("Created by: 192.0.2.250\n"
@@ -137,11 +260,14 @@ class GenericLabelOverWithholdingTest {
                 + "/etc/openvpn/server/:\n"
                 + "-rw------- 1 root root 1234 Dec 31 12:00 EBMARK-client-1.ovpn\n"
                 + "#################################\n").getBytes(StandardCharsets.UTF_8));
-        entries.put("dns-settings.json", ("{\"defaultResolver\":\"dhcp\","
-                + "\"resolverConfigs\":{\"dhcp\":{},\"tor\":{},\"EBMARK-Resolver\":{}},"
-                + "\"resolverConfigNameByIp\":{\"10.77.88.53\":\"tor\"}}").getBytes(StandardCharsets.UTF_8));
+        entries.put("dns-settings.json", ("{\"defaultResolver\":\"doh\","
+                + "\"resolverConfigs\":{\"dhcp\":{},\"tor\":{},\"custom\":{},\"secure\":{},"
+                + "\"dot\":{},\"doh\":{},\"plain\":{},\"tcp\":{},\"udp\":{},\"round_robin\":{},"
+                + "\"random\":{},\"EBMARK-Resolver\":{}},"
+                + "\"resolverConfigNameByIp\":{\"10.77.88.53\":\"tor\",\"10.77.88.54\":\"custom\"}}")
+                .getBytes(StandardCharsets.UTF_8));
         entries.put("dns-state.json", ("{\"enabled\":true,\"resolverByDeviceId\":"
-                + "{\"EBMARK-DEV-001\":\"dhcp\"}}").getBytes(StandardCharsets.UTF_8));
+                + "{\"EBMARK-DEV-001\":\"secure\"}}").getBytes(StandardCharsets.UTF_8));
         entries.put("devices.json", ("[{\"id\":\"EBMARK-DEV-001\",\"name\":\"guest\","
                 + "\"assignedUser\":\"admin\"}]").getBytes(StandardCharsets.UTF_8));
 
@@ -150,7 +276,8 @@ class GenericLabelOverWithholdingTest {
         Set<String> verifiable = context.verifiableKnownValues().stream()
                 .map(v -> v.getRaw().toLowerCase(java.util.Locale.ROOT))
                 .collect(Collectors.toSet());
-        for (String generic : new String[]{"client", "server", "dhcp", "tor"}) {
+        for (String generic : new String[]{"client", "server", "dhcp", "tor", "custom", "secure",
+                "dot", "doh", "plain", "tcp", "udp", "round_robin", "random"}) {
             assertFalse(verifiable.contains(generic), generic + " must not be a known identity: " + verifiable);
         }
         assertTrue(verifiable.contains("ebmark-client-1.ovpn"), verifiable.toString());
@@ -173,6 +300,19 @@ class GenericLabelOverWithholdingTest {
         assertFalse(structuredVerifiable.contains("server"), structuredVerifiable.toString());
         assertFalse(structuredVerifiable.contains("dhcp"), structuredVerifiable.toString());
         assertFalse(structuredVerifiable.contains("tor"), structuredVerifiable.toString());
+        for (String generic : new String[]{"custom", "secure", "dot", "doh", "plain", "tcp", "udp",
+                "round_robin", "random", "doh3", "dns-over-tls", "dns-over-https", "cloudflare", "quad9"}) {
+            assertNotNull(structured.tokenFor(RedactionContext.Category.RESOLVER, generic));
+            assertNotNull(structured.tokenFor(RedactionContext.Category.FILE, generic));
+        }
+        structuredVerifiable = structured.verifiableKnownValues().stream()
+                .map(v -> v.getRaw().toLowerCase(java.util.Locale.ROOT))
+                .collect(Collectors.toSet());
+        for (String generic : new String[]{"custom", "secure", "dot", "doh", "plain", "tcp", "udp",
+                "round_robin", "random", "doh3", "dns-over-tls", "dns-over-https", "cloudflare", "quad9"}) {
+            assertFalse(structuredVerifiable.contains(generic),
+                    generic + " generic must not verify: " + structuredVerifiable);
+        }
         assertTrue(IndependentResidualScanner.scan("nameservers monitor factor torrent",
                 "journal_catalog.log", structured, true).isEmpty());
 

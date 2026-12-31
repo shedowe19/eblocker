@@ -616,11 +616,15 @@ withheld in `SUPPORT` (`withheld`).
   last logins; short/generic discovered identities such as `guest`/`admin`
   are included too). Non-identifying generic directory/resolver labels
   (e.g. OpenVPN `/etc/openvpn/client` and `/etc/openvpn/server`, resolver
-  `dhcp`/`tor`, `default`/`local`/`keys`/`certs`/`config`) are not registered
-  as identifying known values, so they cannot cause substring collisions
-  (`nameservers`, `monitor`, `factor`, `torrent`); a real identity discovered
-  separately (e.g. a device actually named `client`) still overrides that
-  exclusion and is replaced/verified. The local OS hostname is read from
+  `dhcp`/`tor`/`custom`/`secure`/`dot`/`doh`, `default`/`local`/`keys`/
+  `certs`/`config`) and built-in transport/protocol/mode/provider labels
+  (`plain`, `tcp`, `udp`, `round_robin`, `random`, `doh3`, `dns-over-tls`,
+  `dns-over-https`, `cloudflare`, `quad9`) are not registered as identifying
+  known values, so they cannot cause substring/raw-copied collisions
+  (`nameservers`, `monitor`, `factor`, `torrent`, secureDns transport/modes,
+  resolver protocol, device vendor, custom-list `category=CUSTOM`); a real
+  identity discovered separately (e.g. a device actually named `client`,
+  `custom` or `doh`) still overrides that exclusion and is replaced/verified. The local OS hostname is read from
   `/etc/hostname` with
   `/proc/sys/kernel/hostname` fallback (invalid, empty, IP-literal,
   localhost-like and non-ASCII/IDN values are ignored; underscores are allowed;

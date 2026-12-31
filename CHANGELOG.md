@@ -14,9 +14,16 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 - **Diagnostics report: fix SUPPORT over-withholding from generic labels (DEFECT-04):**
   non-identifying generic directory/resolver labels (`client`/`server` from
   OpenVPN listings, `dhcp`/`tor` and other generic resolver/config names)
-  are no longer registered as identifying known values (real identities such
-  as `guest`/`admin` or a device actually named `client` remain redacted and
-  verified), and known-value residual verification now uses token/word
+  are no longer registered as identifying known values, including built-in
+  resolver/transport/protocol/mode/provider labels (`custom`, `secure`, `dot`,
+  `doh`, `plain`, `tcp`, `udp`, `round_robin`, `random`, `doh3`,
+  `dns-over-tls`, `dns-over-https`, `cloudflare`, `quad9`) so raw-copied
+  structured fields (secureDns transport/modes, resolver protocol, device
+  vendor, custom-list `category=CUSTOM`) no longer withhold `dns-settings.json`,
+  `devices.json` or `custom-list-diagnostics.tsv` (real identities named any of
+  these labels, such as `guest`/`admin`, `client`, `custom` or `doh`, remain
+  redacted and verified via the upgrade rule), and known-value residual
+  verification now uses token/word
   boundaries consistent with the redactor instead of raw substring matching,
   so ordinary words/keys (`nameservers`, `monitor`, `factor`, `torrent`) no
   longer trigger `known_value` residuals and withhold `devices.json`,
