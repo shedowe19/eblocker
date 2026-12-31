@@ -11,6 +11,28 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics report: fix SUPPORT over-withholding from generic labels (DEFECT-04):**
+  non-identifying generic directory/resolver labels (`client`/`server` from
+  OpenVPN listings, `dhcp`/`tor` and other generic resolver/config names)
+  are no longer registered as identifying known values, including built-in
+  resolver/transport/protocol/mode/provider labels (`custom`, `secure`, `dot`,
+  `doh`, `plain`, `tcp`, `udp`, `round_robin`, `random`, `doh3`,
+  `dns-over-tls`, `dns-over-https`, `cloudflare`, `quad9`) so raw-copied
+  structured fields (secureDns transport/modes, resolver protocol, device
+  vendor, custom-list `category=CUSTOM`) no longer withhold `dns-settings.json`,
+  `devices.json` or `custom-list-diagnostics.tsv` (real identities named any of
+  these labels, such as `guest`/`admin`, `client`, `custom` or `doh`, remain
+  redacted and verified via the upgrade rule), and known-value residual
+  verification now uses token/word
+  boundaries consistent with the redactor instead of raw substring matching,
+  so ordinary words/keys (`nameservers`, `monitor`, `factor`, `torrent`) no
+  longer trigger `known_value` residuals and withhold `devices.json`,
+  `dns-settings.json`, `eblocker-status.log`, `eblocker-system.log`,
+  `events.log`, `tasks-log.json`, `journal_catalog.log`, apt/update logs and
+  related sections as `verification_failed`. True leaks (discovered
+  identities followed/preceded by punctuation/underscore/hyphen, short
+  generic identities and an unredacted OS hostname) are still caught
+  fail-closed.
 - **WireGuard Phase 3c backend: v7 backup/restore + #94 format hardening:**
   explicit archive format detection replaces version-number heuristics:
   Classic `VERSION_6_WITH_WIREGUARD` (`eblocker-config/wireGuard.json`) is

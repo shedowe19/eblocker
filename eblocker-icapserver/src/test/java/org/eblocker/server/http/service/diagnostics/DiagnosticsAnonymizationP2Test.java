@@ -388,6 +388,81 @@ class DiagnosticsAnonymizationP2Test {
     }
 
     @Test
+    void genericDirectoryAndResolverLabelsDoNotWithholdRealisticSections() throws Exception {
+        List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+        for (DiagnosticsReportBuilder.RawEntry raw : richFixture()) {
+            String content = new String(raw.getContent(), StandardCharsets.UTF_8);
+            if ("eblocker-status.log".equals(raw.getRelativePath())) {
+                content += "\nOpenVPN server directory (/etc/openvpn):\n"
+                        + "/etc/openvpn/:\n"
+                        + "/etc/openvpn/client/:\n"
+                        + "/etc/openvpn/server/:\n"
+                        + "-rw------- 1 root root 1234 Dec 31 12:00 client.ovpn\n"
+                        + "nameservers monitor factor torrent dhcp tor client server\n"
+                        + "custom secure dot doh plain tcp udp round_robin random cloudflare quad9\n";
+            } else if ("dns-settings.json".equals(raw.getRelativePath())) {
+                content = content.replace("\"defaultResolver\":\"" + RESOLVER + "\"",
+                        "\"defaultResolver\":\"doh\"");
+                content = content.replace("\"resolverConfigs\":{",
+                        "\"resolverConfigs\":{\"dhcp\":{\"nameServers\":[]},"
+                                + "\"tor\":{\"nameServers\":[]},\"custom\":{\"nameServers\":[]},"
+                                + "\"secure\":{\"nameServers\":[]},\"dot\":{\"nameServers\":[]},"
+                                + "\"doh\":{\"nameServers\":[]},");
+                content = content.replace("\"secureDns\":{",
+                        "\"secureDns\":{\"plainMode\":\"random\",\"dotMode\":\"round_robin\","
+                                + "\"dohMode\":\"default\",");
+            } else if ("dns-state.json".equals(raw.getRelativePath())) {
+                content = content.replace("\"resolverByDeviceId\":{\"" + DEVID + "\":\"" + RESOLVER + "\"}",
+                        "\"resolverByDeviceId\":{\"" + DEVID + "\":\"custom\"}");
+            } else if ("devices.json".equals(raw.getRelativePath())) {
+                content = content.replace("\"vendor\":\"Acme\"", "\"vendor\":\"CUSTOM\"");
+            }
+            fixture.add(entry(raw.getRelativePath(), content));
+        }
+        fixture.add(entry("custom-list-diagnostics.tsv",
+                "id\tname\ttype\tcategory\tformat\tenabled\tupdate_status\tupdate_error\tsource_host\t"
+                        + "bytes\tlines\tblank_lines\tcandidate_rules\tsampled_rules\trecognized_sampled_rules\t"
+                        + "wildcard_only_lines\tfinding\tinspection_error\n"
+                        + "1013\tEBMARK-List-Name\tPATTERN\tCUSTOM\tEASYLIST\ttrue\tREADY\t"
+                        + "update failed for EBMARK-target.example\tEBMARK-list-source.example\t10\t5\t1\t3\t"
+                        + "0\t0\t1\tUNIVERSAL_RULE\t\n"));
+
+        DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, CLIENT_IP);
+        Map<String, byte[]> entries = readZip(report.getZipBytes());
+        assertEquals(0, report.getManifest().getWithheld().stream()
+                .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count(),
+                "generic labels must not withhold: " + report.getManifest().getWithheld());
+        assertStatus(report, "eblocker-status.log", SectionStatus.Status.REDACTED);
+        assertStatus(report, "dns-settings.json", SectionStatus.Status.REDACTED);
+        assertStatus(report, "dns-state.json", SectionStatus.Status.REDACTED);
+        assertStatus(report, "custom-list-diagnostics.tsv", SectionStatus.Status.REDACTED);
+        assertStatus(report, "journal_catalog.log", SectionStatus.Status.REDACTED);
+        assertStatus(report, "devices.json", SectionStatus.Status.REDACTED);
+        assertNoMarkers(entries, "EBMARK-");
+        assertNoForbidden(entries, PII_VALUES);
+        String dns = text(entries.get(DiagnosticsReportService.PREFIX + "dns-settings.json"));
+        assertTrue(dns.contains("nameServers"), dns);
+        assertTrue(dns.contains("\"transport\":\"DOH\""), dns);
+        assertTrue(dns.contains("\"plainMode\":\"random\""), dns);
+        assertTrue(dns.contains("\"dotMode\":\"round_robin\""), dns);
+        assertTrue(dns.contains("\"dohMode\":\"default\""), dns);
+        assertFalse(dns.contains(RESOLVER), dns);
+        String status = text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
+        assertTrue(status.contains("nameservers"), status);
+        assertTrue(status.contains("client server"), status);
+        assertTrue(status.contains("custom secure dot doh plain tcp udp round_robin random cloudflare quad9"),
+                status);
+        String journal = text(entries.get(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
+        assertTrue(journal.contains("client-hostname"), journal);
+        String devices = text(entries.get(DiagnosticsReportService.PREFIX + "devices.json"));
+        assertTrue(devices.contains("\"vendor\":\"CUSTOM\""), devices);
+        String tsv = text(entries.get(DiagnosticsReportService.PREFIX + "custom-list-diagnostics.tsv"));
+        assertTrue(tsv.contains("\tCUSTOM\t"), tsv);
+        assertTrue(tsv.contains("\tUNIVERSAL_RULE\t"), tsv);
+        assertFalse(tsv.contains("EBMARK-"), tsv);
+    }
+
+    @Test
     void malformedStructuredEntriesAreWithheldFailClosedEndToEnd() throws Exception {
         List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
         fixture.add(entry("devices.json", "[{\"id\":\"EBMARK-DEV-001\",\"name\":\"EBMARK-Device-Laptop-Alice\","

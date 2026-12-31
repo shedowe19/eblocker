@@ -273,13 +273,18 @@ class RedactionEngineTest {
                 DiagnosticsProfile.SUPPORT, context, "TOKEN", true);
         assertFalse(unredacted.isClean());
         assertTrue(unredacted.getCategories().contains("known_value"));
-        // Independent verifier also catches a known value inside a longer alphanumeric word,
-        // where the redactor boundary intentionally does not match.
+        // Verifier now uses the same word-boundary semantics as the redactor: a known
+        // value inside a longer alphanumeric word is not a leak (avoids over-withholding),
+        // while punctuation/underscore boundaries are still caught.
         RedactionVerifier.Result insideWord = RedactionVerifier.check("log",
                 "prefixguest_suffix".getBytes(StandardCharsets.UTF_8),
                 DiagnosticsProfile.SUPPORT, context, "TOKEN", true);
-        assertFalse(insideWord.isClean());
-        assertTrue(insideWord.getCategories().contains("known_value"));
+        assertTrue(insideWord.isClean(), insideWord.getCategories().toString());
+        RedactionVerifier.Result punctBoundary = RedactionVerifier.check("log",
+                "guest_suffix".getBytes(StandardCharsets.UTF_8),
+                DiagnosticsProfile.SUPPORT, context, "TOKEN", true);
+        assertFalse(punctBoundary.isClean());
+        assertTrue(punctBoundary.getCategories().contains("known_value"));
     }
 
     @Test

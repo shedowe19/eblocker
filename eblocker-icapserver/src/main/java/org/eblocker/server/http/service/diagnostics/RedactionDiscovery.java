@@ -148,7 +148,8 @@ final class RedactionDiscovery {
                 String path = dir.group(1);
                 String relative = path.substring("/etc/openvpn/".length());
                 for (String part : relative.split("/")) {
-                    if (!part.isEmpty() && !part.equals(".") && !part.equals("..")) {
+                    if (!part.isEmpty() && !part.equals(".") && !part.equals("..")
+                            && !RedactionContext.isGenericLabel(part)) {
                         ctx.tokenFor(RedactionContext.Category.FILE, part);
                     }
                 }
@@ -159,7 +160,8 @@ final class RedactionDiscovery {
                 String[] tokens = trimmed.split("\\s+");
                 if (tokens.length > 0) {
                     String name = tokens[tokens.length - 1];
-                    if (!name.isEmpty() && !name.equals(".") && !name.equals("..") && !name.contains("->")) {
+                    if (!name.isEmpty() && !name.equals(".") && !name.equals("..") && !name.contains("->")
+                            && !RedactionContext.isGenericLabel(name)) {
                         ctx.tokenFor(RedactionContext.Category.FILE, name);
                     }
                 }
@@ -261,6 +263,18 @@ final class RedactionDiscovery {
         }
     }
 
+    private static void registerResolver(String value, RedactionContext ctx) {
+        if (value == null) {
+            return;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || FreeTextRedactor.isTokenValue(trimmed)
+                || RedactionContext.isGenericLabel(trimmed)) {
+            return;
+        }
+        ctx.tokenFor(RedactionContext.Category.RESOLVER, trimmed);
+    }
+
     private static void registerText(JsonNode node, String field, RedactionContext.Category category,
                                      RedactionContext ctx) {
         JsonNode value = node.get(field);
@@ -284,14 +298,14 @@ final class RedactionDiscovery {
             return;
         }
         JsonNode defaultResolver = root.get("defaultResolver");
-        if (defaultResolver != null && defaultResolver.isTextual() && !defaultResolver.asText().isEmpty()) {
-            ctx.tokenFor(RedactionContext.Category.RESOLVER, defaultResolver.asText());
+        if (defaultResolver != null && defaultResolver.isTextual()) {
+            registerResolver(defaultResolver.asText(), ctx);
         }
         JsonNode resolverConfigs = root.get("resolverConfigs");
         if (resolverConfigs != null && resolverConfigs.isObject()) {
             Iterator<String> names = resolverConfigs.fieldNames();
             while (names.hasNext()) {
-                ctx.tokenFor(RedactionContext.Category.RESOLVER, names.next());
+                registerResolver(names.next(), ctx);
             }
         }
         JsonNode nameByIp = root.get("resolverConfigNameByIp");
@@ -299,8 +313,8 @@ final class RedactionDiscovery {
             Iterator<JsonNode> values = nameByIp.elements();
             while (values.hasNext()) {
                 JsonNode value = values.next();
-                if (value.isTextual() && !value.asText().isEmpty()) {
-                    ctx.tokenFor(RedactionContext.Category.RESOLVER, value.asText());
+                if (value.isTextual()) {
+                    registerResolver(value.asText(), ctx);
                 }
             }
         }
@@ -338,8 +352,8 @@ final class RedactionDiscovery {
                 if (!entry.getKey().isEmpty()) {
                     ctx.tokenFor(RedactionContext.Category.DEVID, entry.getKey());
                 }
-                if (entry.getValue().isTextual() && !entry.getValue().asText().isEmpty()) {
-                    ctx.tokenFor(RedactionContext.Category.RESOLVER, entry.getValue().asText());
+                if (entry.getValue().isTextual()) {
+                    registerResolver(entry.getValue().asText(), ctx);
                 }
             }
         }
