@@ -1169,7 +1169,7 @@ The repository now also carries the **`eblocker-lists`** package
 * parental-control domain lists compiled to
   `lists/squidblacklist.org/*.filter`/`*.bloom` plus
   `lists/parentalcontrol-filter.json` (misc, gambling, gaming, music,
-  porn, social media, video, piracy, fragFINN whitelist, ads, trackers,
+  porn, social media, video, piracy, fragFINN search-helper whitelist, ads, trackers,
   top-level parental/ads-trackers bloom filters);
 * malware URL list (`lists/malware-urls.json`) and malware IP/port sets
   (`lists/malware-ip-ports.json`, `lists/malware-ip6-ports.json`);

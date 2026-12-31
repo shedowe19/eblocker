@@ -50,7 +50,7 @@ Configuration for downloaded /generated files and additional source files are lo
 | ------------------------------------------------------- | ---------------- | ------------------------------------------- |
 | `src/main/resources/eBlocker-ads-blacklist.txt`         | DNS              | eBlocker maintained ad blacklist            |
 | `src/main/resources/eBlocker-ads-whitelist.txt`         | DNS              | eBlocker maintained ad whitelist            |
-| `src/main/resources/eBlocker-fragFINN-whitelist.txt`    | DNS              | eBlocker additions to FragFINN              |
+| `src/main/resources/eBlocker-fragFINN-whitelist.txt`    | DNS              | Search helper domains for the fragFINN search (not a curated positive list) |
 | `src/main/resources/eblocker-malware.json`              | Malware          | eBlocker additions to Malware lists         | 
 | `src/main/resources/lists.properties`                   | Pattern          | Easylist downloads                          |
 | `src/main/resources/malware.properties`                 | Malware          | Malware configuration                       |

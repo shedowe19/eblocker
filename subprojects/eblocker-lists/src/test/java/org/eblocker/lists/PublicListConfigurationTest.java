@@ -18,11 +18,16 @@ package org.eblocker.lists;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.hash.HashCode;
+import com.google.common.hash.Hashing;
+import org.eblocker.lists.parentalcontrol.HashBlacklist;
+import org.eblocker.lists.parentalcontrol.provider.LocalListProvider;
 import org.eblocker.lists.tools.ResourceInputStream;
 import org.junit.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
@@ -35,6 +40,7 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -98,6 +104,81 @@ public class PublicListConfigurationTest {
         assertFalse(urls.stream().anyMatch(u -> u.contains("justdomains")));
         assertFalse(urls.stream().anyMatch(u -> u.endsWith("/wildcard/popupads-onlydomains.txt")));
         assertFalse(resources.stream().anyMatch(r -> r.contains("umbrella-")));
+    }
+
+    @Test
+    public void testFragFinnEntryIsSearchHelperWhitelistOnly() throws IOException {
+        ObjectMapper objectMapper = new ObjectMapper();
+        JsonNode config;
+        try (InputStream in = ResourceInputStream.get("parentalcontrol-filter-config.json")) {
+            config = objectMapper.readTree(in);
+        }
+
+        JsonNode fragFinn = null;
+        for (JsonNode filter : config) {
+            if (filter.get("id").asInt() == 10) {
+                fragFinn = filter;
+            }
+        }
+        assertNotNull(fragFinn);
+        assertEquals("fragfinn", fragFinn.get("key").asText());
+        assertEquals("whitelist", fragFinn.get("filterType").asText());
+        assertEquals("PARENTAL_CONTROL", fragFinn.get("category").asText());
+        assertEquals("domain", fragFinn.get("provider").asText());
+
+        String nameDe = fragFinn.get("name").get("de").asText();
+        String nameEn = fragFinn.get("name").get("en").asText();
+        String descriptionDe = fragFinn.get("description").get("de").asText();
+        String descriptionEn = fragFinn.get("description").get("en").asText();
+        assertTrue(nameDe.contains("Suchhilf"));
+        assertTrue(nameEn.toLowerCase().contains("search helper"));
+        assertTrue(descriptionDe.contains("Suchhilf"));
+        assertTrue(descriptionEn.toLowerCase().contains("search helper"));
+        for (String helper : Arrays.asList("cse.google.com", "googleapis.com", "www.googleapis.com", "www.google.com", "duckduckgo.com")) {
+            assertTrue(descriptionDe.contains(helper));
+            assertTrue(descriptionEn.contains(helper));
+        }
+        assertFalse(descriptionDe.contains("12.000"));
+        assertFalse(descriptionEn.contains("12,000"));
+        assertFalse(descriptionDe.toLowerCase().contains("als kindgerecht eingestuft"));
+        assertFalse(descriptionEn.toLowerCase().contains("determined by fragfinn"));
+
+        JsonNode providers = fragFinn.path("providerParameters").path("providers");
+        assertEquals(1, providers.size());
+        assertEquals("localList", providers.get(0).get("provider").asText());
+        assertEquals("classpath:eBlocker-fragFINN-whitelist.txt", providers.get(0).path("sourceParameters").path("resource").asText());
+        assertEquals("sha1", providers.get(0).path("sourceParameters").path("format").asText());
+        assertTrue(providers.get(0).path("sourceParameters").path("url").isMissingNode());
+
+        // No live curated-list feed is configured: the legacy FragFinnProvider stays unused.
+        for (JsonNode filter : config) {
+            for (JsonNode provider : filter.path("providerParameters").path("providers")) {
+                assertFalse("fragFinn".equals(provider.get("provider").asText()));
+            }
+        }
+    }
+
+    @Test
+    public void testFragFinnWhitelistContainsOnlyFiveSearchHelpers() throws IOException {
+        ObjectMapper objectMapper = new ObjectMapper();
+        LocalListProvider provider = new LocalListProvider();
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("resource", "classpath:eBlocker-fragFINN-whitelist.txt");
+        parameters.put("format", "sha1");
+
+        HashBlacklist blacklist = (HashBlacklist) provider.createBlacklist(objectMapper.valueToTree(parameters));
+
+        assertEquals("domainblacklist/hash-sha1", blacklist.getFormat());
+        assertEquals(5, blacklist.getList().size());
+        Set<String> expectedHashes = new HashSet<>();
+        for (String helper : Arrays.asList("cse.google.com", "googleapis.com", "www.googleapis.com", "www.google.com", "duckduckgo.com")) {
+            expectedHashes.add(Hashing.sha1().hashString(helper, StandardCharsets.UTF_8).toString());
+        }
+        Set<String> actualHashes = new HashSet<>();
+        for (byte[] hash : blacklist.getList()) {
+            actualHashes.add(HashCode.fromBytes(hash).toString());
+        }
+        assertEquals(expectedHashes, actualHashes);
     }
 
     @Test

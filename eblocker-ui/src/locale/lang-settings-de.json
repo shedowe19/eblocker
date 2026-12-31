@@ -3224,8 +3224,8 @@
             "DEFAULT_PROFILE": {
                 "PARENTAL_CONTROL_DEFAULT_PROFILE_DESCRIPTION": "Dieses Schutzprofil wird automatisch allen bestehenden und neuen Geräten zugewiesen. ",
                 "PARENTAL_CONTROL_DEFAULT_PROFILE_NAME": "Standard-Profil",
-                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_DESCRIPTION": "Dieses Profil beschränkt den Zugriff auf ca. 12.000 Seiten die von fragFINN e.V. als kindgerecht eingestuft sind. Zusätzlich ist eine Höchstnutzungsdauer von zwei Stunden pro Tag eingerichtet.",
-                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME": "fragFINN-Schutzprofil für Kinder bis 12 Jahren",
+                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_DESCRIPTION": "Dieses Profil erlaubt nur die fünf technischen Suchhilfen der fragFINN-Suche (cse.google.com, googleapis.com, www.googleapis.com, www.google.com und duckduckgo.com); alle anderen Webseiten sind gesperrt. Eine redaktionell gepflegte Positivliste kindgerechter Webseiten ist nicht enthalten – auch Seiten, die die Suche als Treffer verlinkt, bleiben gesperrt. Zusätzlich ist eine Höchstnutzungsdauer von zwei Stunden pro Tag eingerichtet.",
+                "PARENTAL_CONTROL_FRAG_FINN_PROFILE_NAME": "fragFINN-Profil für Kinder bis 12 Jahren (nur Suchhilfen)",
                 "PARENTAL_CONTROL_FULL_2_PROFILE_DESCRIPTION": "Dieses Profil dient als Beispiel für Kinder mit Zugriff auf ein eigenes Gerät (z.B. Tablet-Kind1). Websites mit nicht kindgerechten Inhalten werden dauerhaft gesperrt (z.B. Pornographie, Gewalt, Soziale Netzwerke, Spiele und Video-Portale). Der Internet-Zugriff ist auf 1 Std. pro Tag beschränkt und nur in dem Zeitfenster von 7:00 - 20:00 Uhr möglich.",
                 "PARENTAL_CONTROL_FULL_2_PROFILE_NAME": "Bsp.: Kinder-Profil mit 1. Std. Nutzungsdauer",
                 "PARENTAL_CONTROL_FULL_PROFILE_DESCRIPTION": "Voller Schutz - ohne zeitliche Beschränkung. Das Gerät sollte sich nicht im freien Zugriff befinden.",
@@ -3953,7 +3953,9 @@
                 "TITLE": "Bitte warten...",
                 "UPDATING_DO_NOT_SHUTDOWN_WARNING": "Trenne bitte nicht die Stromversorgung!",
                 "UPDATING_RUNNING": "Das System wird aktualisiert:",
-                "UPDATING_RUNNING_PROGRESS": "% abgeschlossen"
+                "UPDATING_RUNNING_PROGRESS": "% abgeschlossen",
+                "WAITING_FOR_QUIET_NETWORK": "Warte auf einen ruhigen Netzwerkmoment, bevor das Update installiert wird.",
+                "WAITING_FOR_QUIET_NETWORK_REASON": "Es wurde aktiver Netzwerkverkehr erkannt. Die automatische Installation wird fortgesetzt, sobald das Netzwerk ruhig ist, spätestens nach der konfigurierten maximalen Wartezeit."
             },
             "TOOLBAR": {
                 "TITLE": "eBlocker Update"
