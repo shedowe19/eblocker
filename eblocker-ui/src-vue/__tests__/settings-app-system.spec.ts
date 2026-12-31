@@ -184,7 +184,7 @@ describe('Settings Vue app - system pages', () => {
         expect((checkbox().element as HTMLInputElement).checked).toBe(false);
     });
 
-    it('generates a diagnostics report, polls status and downloads it with Authorization header', async () => {
+    it('generates a diagnostics report with preview, explicit confirmation and no auto-download', async () => {
         const createObjectURL = vi.fn(() => 'blob:diagnostics');
         const revokeObjectURL = vi.fn();
         Object.defineProperty(window.URL, 'createObjectURL', { value: createObjectURL, configurable: true, writable: true });
@@ -194,13 +194,68 @@ describe('Settings Vue app - system pages', () => {
             downloaded.push({ download: this.download, href: this.href });
         });
         let pollCalls = 0;
+        const preview = {
+            jobId: 'job-1',
+            profile: 'SHORT',
+            state: 'FINISHED',
+            sizeBytes: 219136,
+            fileCount: 2,
+            manifest: {
+                schemaVersion: 1,
+                reportId: 'report-1',
+                profile: 'SHORT',
+                scope: 'MINIMAL',
+                anonymization: 'AGGREGATE',
+                generatedAt: '2026-12-31T10:15:00Z',
+                manifestSha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+                sections: [
+                    {
+                        id: 'status',
+                        title: 'Status',
+                        entryPath: 'eblocker-diagnostics-report/eblocker-status.log',
+                        bytes: 2048,
+                        status: 'SUMMARY',
+                        redactions: {}
+                    },
+                    {
+                        id: 'journal',
+                        title: 'Journal',
+                        entryPath: 'eblocker-diagnostics-report/journal_catalog.log',
+                        bytes: 0,
+                        status: 'WITHHELD',
+                        withheldCount: 1
+                    }
+                ],
+                redactionCounts: { ipv4: 12, ipv6: 4, secrets: 1 },
+                withheld: [
+                    {
+                        entryPath: 'eblocker-diagnostics-report/journal_catalog.log',
+                        reason: 'not included in short report'
+                    }
+                ]
+            },
+            snippets: [
+                { id: 'overview', title: 'Report overview', content: 'eBlockerOS 4.6.14\nversion: 4.6.14', truncated: false }
+            ],
+            warnings: ['Journal was withheld in this profile.']
+        };
         const routes: Record<string, MockHandler | MockResponseSpec> = {
-            'POST /api/adminconsole/diagnostics/report': { body: {} },
+            'POST /api/adminconsole/diagnostics/report': {
+                status: 202,
+                body: { jobId: 'job-1', profile: 'SHORT', state: 'RUNNING' }
+            },
             'GET /api/adminconsole/diagnostics/report': () => {
                 pollCalls++;
-                return { body: pollCalls === 1 ? 'PENDING' : 'FINISHED' };
+                return {
+                    body: {
+                        jobId: 'job-1',
+                        profile: 'SHORT',
+                        state: pollCalls === 1 ? 'RUNNING' : 'FINISHED'
+                    }
+                };
             },
-            'GET /api/adminconsole/diagnostics/download': () => blobResponse(
+            'GET /api/adminconsole/diagnostics/preview': { body: preview },
+            'GET /api/adminconsole/diagnostics/download?jobId=job-1': () => blobResponse(
                 new Blob(['zip-bytes'], { type: 'application/zip' }),
                 {
                     'Content-Type': 'application/zip',
@@ -210,33 +265,60 @@ describe('Settings Vue app - system pages', () => {
         };
         const mock = await start('#!/system/diagnostics', routes);
         const generateButton = wrapper!.findAll('.settings-narrow-view button')
-            .find((button) => button.text().includes('Generate Report'))!;
+            .find((button) => button.text().includes('Create report'))!;
         expect(generateButton).toBeDefined();
+        expect(mock.requests.some((request) => request.url.includes('/diagnostics'))).toBe(false);
+        expect((wrapper!.get('input[type="radio"][value="SHORT"]').element as HTMLInputElement).checked).toBe(true);
+
         await generateButton.trigger('click');
         await settleSettings();
         expect(mock.count('POST', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(mock.find('POST', '/api/adminconsole/diagnostics/report')[0].body).toEqual({ profile: 'SHORT' });
         expect(wrapper!.find('.settings-narrow-view .eb-spinner').exists()).toBe(true);
-        expect(generateButton.attributes('disabled')).toBeDefined();
 
         await vi.advanceTimersByTimeAsync(1000);
         await settleSettings();
         expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/preview')).toBe(0);
         expect(wrapper!.find('.settings-narrow-view .eb-spinner').exists()).toBe(true);
 
         await vi.advanceTimersByTimeAsync(1000);
         await settleSettings();
         expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(2);
-        const downloadRequest = mock.find('GET', '/api/adminconsole/diagnostics/download')[0];
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/preview')).toBe(1);
+        expect(wrapper!.find('[data-testid="diag-preview-heading"]').text()).toContain('Short report');
+
+        // No automatic download and no further status polling after the preview appears.
+        await vi.advanceTimersByTimeAsync(5000);
+        await settleSettings();
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(2);
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/download?jobId=job-1')).toBe(0);
+        expect(createObjectURL).not.toHaveBeenCalled();
+        expect(downloaded).toHaveLength(0);
+
+        // Download only after explicit confirmation in the dialog.
+        await wrapper!.get('[data-testid="diag-download"]').trigger('click');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').text()).toContain('Download report?');
+        expect(mock.count('GET', '/api/adminconsole/diagnostics/download?jobId=job-1')).toBe(0);
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        const downloadRequest = mock.find('GET', '/api/adminconsole/diagnostics/download?jobId=job-1')[0];
         expect(downloadRequest).toBeDefined();
         expect(downloadRequest.headers.get('Authorization')).toBe('Bearer admin-jwt');
         expect(downloadRequest.url).not.toContain('admin-jwt');
+        expect(downloadRequest.url).toContain('jobId=job-1');
         expect(createObjectURL).toHaveBeenCalledTimes(1);
         expect(downloaded).toHaveLength(1);
         expect(downloaded[0].download).toBe('report.zip');
-        expect(wrapper!.find('.settings-narrow-view .eb-spinner').exists()).toBe(false);
+        expect(wrapper!.find('.settings-narrow-view').text()).toContain('Report downloaded');
+        expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(0);
 
         await vi.advanceTimersByTimeAsync(1000);
         expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(2);
+        await wrapper!.get('[data-testid="diag-restart"]').trigger('click');
+        await settleSettings();
+        expect((wrapper!.get('input[type="radio"][value="SHORT"]').element as HTMLInputElement).checked).toBe(true);
     });
 
     it('lists and deletes events after confirmation and refreshes the table', async () => {

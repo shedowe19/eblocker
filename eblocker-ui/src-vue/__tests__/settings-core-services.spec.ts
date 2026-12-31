@@ -860,8 +860,44 @@ describe('Settings core services', () => {
                 'GET /api/adminconsole/tasks/viewConfig': { body: { enabled: true, hiddenColumns: ['a'] } },
                 'PUT /api/adminconsole/tasks/viewConfig': (request) => ({ body: request.body }),
                 'GET /api/adminconsole/tasks/stats': { body: { task: { ok: 1 } } },
-                'POST /api/adminconsole/diagnostics/report': { body: {} },
-                'GET /api/adminconsole/diagnostics/report': { body: 'READY' },
+                'POST /api/adminconsole/diagnostics/report': (request) => ({
+                    status: 202,
+                    body: { jobId: 'job-1', profile: (request.body as any).profile, state: 'RUNNING' }
+                }),
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SUPPORT', state: 'FINISHED' }
+                },
+                'GET /api/adminconsole/diagnostics/preview': {
+                    body: {
+                        jobId: 'job-1',
+                        profile: 'SUPPORT',
+                        state: 'FINISHED',
+                        sizeBytes: 1024,
+                        fileCount: 1,
+                        manifest: {
+                            schemaVersion: 1,
+                            reportId: 'report-1',
+                            profile: 'SUPPORT',
+                            scope: 'EXTENDED',
+                            anonymization: 'PSEUDONYMIZE',
+                            generatedAt: '2026-12-31T10:00:00Z',
+                            manifestSha256: 'abc123',
+                            sections: [],
+                            redactionCounts: {},
+                            withheld: []
+                        },
+                        snippets: [],
+                        warnings: []
+                    }
+                },
+                'GET /api/adminconsole/diagnostics/download?jobId=job-1': () => makeBlobResponse(
+                    new Blob(['zip-bytes'], { type: 'application/zip' }),
+                    {
+                        'Content-Type': 'application/zip',
+                        'Content-Disposition': 'attachment; filename="diagnostics-report.zip"'
+                    }
+                ),
+                'DELETE /api/adminconsole/diagnostics/report': { status: 204 },
                 'POST /api/adminconsole/factoryreset/verify': { body: { token: 'reset-token', expiresAt: 12345 } },
                 'POST /api/adminconsole/factoryreset': { body: {} },
                 'POST /api/adminconsole/factoryreset/cancel': { body: {} },
@@ -883,10 +919,40 @@ describe('Settings core services', () => {
             expect(await tasks.setConfig({ enabled: false })).toEqual({ enabled: false });
             expect(await tasks.getStats()).toEqual({ task: { ok: 1 } });
 
-            const diagnostics = new DiagnosticsService(api, logger);
+            const fileDownload = { download: vi.fn(async () => 'diagnostics-report.zip') };
+            const diagnostics = new DiagnosticsService(api, logger, fileDownload as any);
             expect(diagnostics.downloadPath).toBe('/api/adminconsole/diagnostics/download');
-            await diagnostics.startReportGeneration();
-            expect((await diagnostics.getReportStatus()).data).toBe('READY');
+            const started = await diagnostics.startReportGeneration('SUPPORT');
+            expect(started.status).toBe(202);
+            expect(started.data).toEqual({ jobId: 'job-1', profile: 'SUPPORT', state: 'RUNNING' });
+            expect(mock.find('POST', '/api/adminconsole/diagnostics/report')[0].body).toEqual({ profile: 'SUPPORT' });
+            expect((await diagnostics.getReportStatus()).data).toEqual({
+                jobId: 'job-1',
+                profile: 'SUPPORT',
+                state: 'FINISHED'
+            });
+            expect((await diagnostics.getPreview()).data).toMatchObject({
+                jobId: 'job-1',
+                profile: 'SUPPORT',
+                state: 'FINISHED',
+                sizeBytes: 1024,
+                fileCount: 1
+            });
+            expect(diagnostics.downloadReportUrl('job-1')).toBe('/api/adminconsole/diagnostics/download?jobId=job-1');
+            expect(diagnostics.downloadReportUrl('job 1/x')).toBe('/api/adminconsole/diagnostics/download?jobId=job%201%2Fx');
+            await expect(diagnostics.downloadReport('job-1')).resolves.toBe('diagnostics-report.zip');
+            expect(fileDownload.download).toHaveBeenCalledWith(
+                '/api/adminconsole/diagnostics/download?jobId=job-1',
+                'diagnostics-report.zip',
+                { timeoutMs: 120000 }
+            );
+            await diagnostics.cancelReport();
+            expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
+            expect(mock.find('DELETE', '/api/adminconsole/diagnostics/report')[0].headers.get('Authorization')).toBe('Bearer jwt');
+
+            // Legacy string status responses are normalized to the status object shape.
+            mock.route('GET', '/api/adminconsole/diagnostics/report', { body: 'RUNNING' });
+            expect((await diagnostics.getReportStatus()).data).toEqual({ state: 'RUNNING' });
 
             const reset = new FactoryResetService(api, notifications, logger);
             expect(await reset.verifyBackup('ref-1', 'pw')).toEqual({ token: 'reset-token', expiresAt: 12345 });
@@ -915,8 +981,18 @@ describe('Settings core services', () => {
             await expect(new TasksService(api, logger).getConfig()).rejects.toBeInstanceOf(ApiError);
             await expect(new TasksService(api, logger).setConfig({})).rejects.toBeInstanceOf(ApiError);
             await expect(new TasksService(api, logger).getStats()).rejects.toBeInstanceOf(ApiError);
-            await expect(new DiagnosticsService(api, logger).startReportGeneration()).rejects.toBeInstanceOf(ApiError);
-            await expect(new DiagnosticsService(api, logger).getReportStatus()).rejects.toBeInstanceOf(ApiError);
+            const failingDiagnostics = new DiagnosticsService(api, logger, {
+                download: vi.fn(async () => {
+                    throw new ApiError(409, 'Conflict', 'expired');
+                })
+            } as any);
+            await expect(failingDiagnostics.startReportGeneration()).rejects.toBeInstanceOf(ApiError);
+            await expect(failingDiagnostics.getReportStatus()).rejects.toBeInstanceOf(ApiError);
+            await expect(failingDiagnostics.getPreview()).rejects.toBeInstanceOf(ApiError);
+            await expect(failingDiagnostics.cancelReport()).rejects.toBeInstanceOf(ApiError);
+            await expect(failingDiagnostics.downloadReport('job-1')).rejects.toBeInstanceOf(ApiError);
+            expect(mock.find('POST', '/api/adminconsole/diagnostics/report').length).toBeGreaterThan(0);
+            expect(mock.find('POST', '/api/adminconsole/diagnostics/report')[0].body).toEqual({ profile: 'SHORT' });
             await expect(new FactoryResetService(api, notifications, logger).verifyBackup('ref-1', 'pw')).rejects.toBe('FAILED');
             await expect(new FactoryResetService(api, notifications, logger).factoryReset('token')).rejects.toBe('FAILED');
             await expect(new FactoryResetService(api, notifications, logger).cancelVerification('token')).resolves.toBeUndefined();

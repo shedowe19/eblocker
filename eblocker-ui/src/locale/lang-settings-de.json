@@ -3291,14 +3291,153 @@
         },
         "REPORT": {
             "ACTION": {
-                "GENERATE": "Diagnosebericht erstellen"
+                "CANCEL": "Abbrechen",
+                "COPIED": "Kopiert",
+                "COPY_SHA": "SHA-256 kopieren",
+                "CREATE": "Bericht erstellen",
+                "CREATE_DETAIL": "Detailanalyse erstellen",
+                "DOWNLOAD_ZIP": "ZIP herunterladen",
+                "GENERATE": "Diagnosebericht erstellen",
+                "RESTART": "Erneut erstellen"
             },
-            "FORUM": "Community Forum",
-            "FORUM_HREF": "https://eblocker.org/community/",
+            "ANONYMIZATION": {
+                "AGGREGATE": "Aggregiert",
+                "NONE": "Roh (nur lokal)",
+                "PSEUDONYMIZE": "Pseudonymisiert"
+            },
+            "DONE": {
+                "ACTION_RESTART": "Weiteren Bericht erstellen",
+                "TEXT": "Das ZIP-Archiv wurde heruntergeladen und vom Gerät gelöscht.",
+                "TITLE": "Bericht heruntergeladen"
+            },
+            "ERROR": {
+                "CANCELLED": "Die Erstellung des Berichts wurde abgebrochen.",
+                "CONFLICT": "Es wird bereits ein Bericht erstellt. Warte, bis er fertig ist, oder brich ihn zuerst ab.",
+                "DOWNLOAD_FAILED": "Das ZIP-Archiv konnte nicht heruntergeladen werden.",
+                "EXPIRED": "Der Bericht ist abgelaufen oder wurde bereits heruntergeladen. Bitte erstelle einen neuen Bericht.",
+                "GENERATION_FAILED": "Der Bericht konnte nicht erstellt werden.",
+                "INVALID": "Die Anfrage war ungültig.",
+                "NOT_FOUND": "Der Bericht ist nicht mehr verfügbar. Bitte erstelle einen neuen Bericht.",
+                "PREVIEW_FAILED": "Die Vorschau konnte nicht geladen werden.",
+                "TIMEOUT": "Die Erstellung des Berichts hat zu lange gedauert und wurde abgebrochen.",
+                "TITLE": "Berichtfehler",
+                "UNAUTHORIZED": "Die Sitzung ist nicht mehr gültig. Bitte melde dich erneut an.",
+                "UNAVAILABLE": "Der Dienst ist derzeit nicht verfügbar. Bitte versuche es später erneut.",
+                "UNKNOWN": "Bei der Verarbeitung des Berichts ist ein unerwarteter Fehler aufgetreten."
+            },
             "EXPLAIN_PART1": "Bei Problemen nutze bitte ausschließlich unser ",
             "EXPLAIN_PART2": "Bitte beschreibe dort das Problem genau und lade den Diagnosebericht nur nach Aufforderung hoch. Er kann private Daten enthalten.",
+            "FORUM": "Community Forum",
+            "FORUM_HREF": "https://eblocker.org/community/",
+            "GENERATING": {
+                "HINT": "Das kann einen Moment dauern. Der Bericht wird nicht automatisch heruntergeladen.",
+                "PROGRESS": "Diagnosebericht wird erstellt ({profile})...",
+                "TITLE": "Bericht wird erstellt"
+            },
             "LABEL": "Diagnosebericht",
-            "LABEL_PROGRESS": "Diagnosebericht wird erstellt..."
+            "LABEL_PROGRESS": "Diagnosebericht wird erstellt...",
+            "PREVIEW": {
+                "COL_PATH": "Eintragspfad",
+                "COL_REASON": "Rückhaltegrund",
+                "COL_REDACTIONS": "Redaktionen",
+                "COL_SIZE": "Größe",
+                "COL_STATUS": "Status",
+                "COPY_SHA_ARIA": "Manifest-SHA-256 kopieren",
+                "DETAIL_ALERT": "Warnhinweis zu Rohdaten: Die Detailanalyse enthält Rohdaten wie IP-Adressen, Gerätenamen, MAC-Adressen, Domains und Protokolleinträge. Zugangsdaten und Schlüssel werden auch in der Detailanalyse entfernt. Die Datei verbleibt lokal auf diesem Gerät und wird niemals automatisch übertragen.",
+                "DOWNLOAD_CONFIRM_OK": "Herunterladen",
+                "DOWNLOAD_CONFIRM_TEXT": "Das ZIP-Archiv wird einmal heruntergeladen und danach vom Gerät gelöscht. Es enthält die in dieser Vorschau angezeigten Daten.",
+                "DOWNLOAD_CONFIRM_TITLE": "Bericht herunterladen?",
+                "DOWNLOAD_HINT": "Die ZIP-Datei wird einmal angeboten und nach dem Herunterladen vom Gerät gelöscht.",
+                "ENTRIES": "Einträge",
+                "NO_FILES": "Keine Dateien gemeldet.",
+                "FILES": "{count} Dateien",
+                "GENERATED": "Erstellt am",
+                "HEADING": "Vorschau: {profile}",
+                "MANIFEST_SHA": "Manifest-SHA-256",
+                "NO_REASON": "Kein Grund angegeben",
+                "NO_REDACTIONS": "Keine Ersetzungen",
+                "NO_SNIPPETS": "Keine Vorschauausschnitte verfügbar.",
+                "PROFILE": "Profil",
+                "REDACTION_TITLE": "Redaktionsübersicht",
+                "SCOPE": "Umfang",
+                "SECRETS_EXCLUDED": "{count} Secret-Fundstellen entfernt",
+                "SECRETS_FOUND": "{count} Secrets gefunden / entfernt",
+                "SIZE": "Archivgröße",
+                "SNIPPET_LABEL": "Vorschauausschnitt {index}",
+                "SNIPPETS_TITLE": "Vorschauausschnitte (bereits redigiert)",
+                "TABLE_CAPTION": "Dateiliste des Berichts ({count} Einträge)",
+                "WARNINGS_TITLE": "Warnungen",
+                "WITHHELD_COUNT": "{count} Einträge zurückgehalten"
+            },
+            "PROFILE": {
+                "DEFAULT_BADGE": "Standard",
+                "DETAIL": {
+                    "EXCLUDED_1": "Tokens, Passwörter und private Schlüssel (werden in jedem Profil entfernt)",
+                    "EXCLUDED_2": "Automatischer Upload oder Freigabe (nie)",
+                    "INCLUDED_1": "Alle vom Diagnoseskript gesammelten Rohdaten: Netzwerk, Geräteinventar, DHCP, Firewall-Regeln, Journal und Logs",
+                    "INCLUDED_2": "Zugangsdaten und Schlüssel werden auch hier entfernt und gezählt",
+                    "SUMMARY": "Vollständige Rohdaten für die lokale Fehlersuche, mit ausdrücklichem Warnhinweis.",
+                    "TITLE": "Lokale Detailanalyse"
+                },
+                "SHORT": {
+                    "EXCLUDED_1": "Rohlogs, Netzwerk-, IP- und MAC-Daten, Gerätenamen und Inventar",
+                    "EXCLUDED_2": "Zugangsdaten und Schlüssel",
+                    "INCLUDED_1": "Version, Uptime und aggregierte Dienst- und Systemwerte",
+                    "INCLUDED_2": "Nur Zählwerte (Geräte, DNS, Listen, Events, Aufgaben)",
+                    "SUMMARY": "Minimaler Umfang, aggregierte Daten, keine identifizierenden Merkmale und keine Rohlogs. Geeignet für öffentliche Forum-Beiträge.",
+                    "TITLE": "Kurzbericht"
+                },
+                "SUPPORT": {
+                    "EXCLUDED_1": "Zugangsdaten, Tokens und Schlüssel (nie enthalten)",
+                    "EXCLUDED_2": "Keine rohen identifizierbaren Werte; die Datei bleibt lokal, bis du sie weitergibst",
+                    "INCLUDED_1": "Erweiterter Umfang mit Inventar, Netzwerkübersicht und gekürzten Log-Auszügen (bis zu 500 Zeilen pro Datei, redigiert)",
+                    "INCLUDED_2": "Konsistente Ersatznamen (ip-1, host-1, …) über alle Einträge hinweg",
+                    "SUMMARY": "Erweiterter Umfang mit konsistenten Ersatznamen und ohne Geheimnisse; zum Teilen mit Unterstützern.",
+                    "TITLE": "Support"
+                }
+            },
+            "PROFILE_STEP": {
+                "ACK_DETAIL": "Ich verstehe, dass die Detailanalyse Rohdaten enthält",
+                "EXCLUDED": "Nicht enthalten",
+                "HINT": "Wähle ein Profil. Erst mit Klick auf die Schaltfläche wird ein Bericht erstellt oder heruntergeladen.",
+                "INCLUDED": "Enthalten",
+                "LEGEND": "Berichtsprofil wählen"
+            },
+            "REDACTION_CLASS": {
+                "bssid": "BSSIDs",
+                "devid": "Geräte-IDs",
+                "device": "Geräte",
+                "domain": "Domains",
+                "email": "E-Mail-Adressen",
+                "host": "Hostnamen",
+                "ipv4": "IPv4",
+                "ipv6": "IPv6",
+                "mac": "MACs",
+                "net": "Netzwerke",
+                "network": "Netzwerke",
+                "serial": "Seriennummern",
+                "ssid": "SSIDs",
+                "url": "URLs",
+                "user": "Benutzer"
+            },
+            "SCOPE": {
+                "EXTENDED": "Erweitert",
+                "FULL": "Vollständig",
+                "MINIMAL": "Minimal"
+            },
+            "STATUS": {
+                "INCLUDED": "Enthalten",
+                "REDACTED": "Redigiert",
+                "SUMMARY": "Zusammenfassung",
+                "UNCLASSIFIED": "Nicht klassifiziert",
+                "WITHHELD": "Zurückgehalten"
+            },
+            "WITHHELD_REASON": {
+                "KEY_MATERIAL": "Schlüsselmaterial (nie enthalten)",
+                "PENDING_REDACTION": "Automatische Redaktion ausstehend (zurückgehalten)",
+                "UNCLASSIFIED": "Nicht klassifizierter Eintrag (zurückgehalten)",
+                "WITHHELD": "In diesem Profil nicht enthalten"
+            }
         },
         "RESET": {
             "LABEL": "Zurücksetzen"
