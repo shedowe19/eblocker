@@ -79,11 +79,11 @@ describe('Inline help center', () => {
         const expected = {
             en: {
                 headings: ['Creating a backup', 'What is included', 'What is not included', 'Backup password, certificates and keys', 'File and USB backup paths', 'Restoring settings', 'Supported backup versions', 'Factory reset'],
-                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'no separate certificate password', 'restore keys', 'central domain rules', 'local licence entitlement', 'online status', 'saved ip addresses are not applied on restore', 'admin password', 'reboot', 'USB stick', 'AES-256-GCM', 'HMAC-SHA256', 'not fully encrypted', 'plaintext json', 'source configurations and inline profile contents are currently stored unencrypted', 'click "verify"', '"save settings..."', '"save settings to usb flash drive..."']
+                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'no separate certificate password', 'restore keys', 'central domain rules', 'local licence entitlement', 'online status', 'saved ip addresses are not applied on restore', 'admin password', 'reboot', 'USB stick', 'AES-256-GCM', 'HMAC-SHA256', 'not fully encrypted', 'plaintext json', 'vpn client configuration (source configuration, parsed options and inline profile contents)', 'older archives that still store the vpn client configuration in plaintext remain readable', 'click "verify"', '"save settings..."', '"save settings to usb flash drive..."']
             },
             de: {
                 headings: ['Backup erstellen', 'Was enthalten ist', 'Was nicht enthalten ist', 'Passwort der Sicherungsdatei, Zertifikate und Schlüssel', 'Sicherungswege: Datei und USB-Stick', 'Einstellungen wiederherstellen', 'Unterstützte Sicherungsversionen', 'Werkseinstellungen'],
-                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'separates zertifikatspasswort', 'schlüssel und geheimnisse', 'zentrale domain-regeln', 'lokale lizenzberechtigung', 'online-status', 'gespeicherten ip-adressen werden bei der wiederherstellung aber nicht übernommen', 'admin-passwort', 'neustart', 'usb-stick', 'aes-256-gcm', 'hmac-sha256', 'nicht vollständig verschlüsselt', 'klartext-json', 'quellkonfiguration und inline-inhalte von vpn-client-profilen werden derzeit unverschlüsselt', '„prüfen“', '„einstellungen sichern...“', '„einstellungen auf usb-stick sichern...“']
+                text: ['v7', 'v6', 'v1–v5', '.eblcfg', 'FAT32', 'eblocker-config.eblcfg', 'separates zertifikatspasswort', 'schlüssel und geheimnisse', 'zentrale domain-regeln', 'lokale lizenzberechtigung', 'online-status', 'gespeicherten ip-adressen werden bei der wiederherstellung aber nicht übernommen', 'admin-passwort', 'neustart', 'usb-stick', 'aes-256-gcm', 'hmac-sha256', 'nicht vollständig verschlüsselt', 'klartext-json', 'vpn-client-konfiguration (quellkonfiguration, geparste optionen und inline-profildateien)', 'ältere sicherungen, die die vpn-client-konfiguration noch im klartext enthalten, bleiben lesbar', '„prüfen“', '„einstellungen sichern...“', '„einstellungen auf usb-stick sichern...“']
             }
         } as const;
         for (const language of ['en', 'de'] as const) {
@@ -112,6 +112,8 @@ describe('Inline help center', () => {
                 expect(restore).not.toContain('the stick is unmounted');
                 expect(sectionText('Factory reset')).toContain('system > reset');
                 expect(sectionText('Backup password, certificates and keys')).toContain('not fully encrypted');
+                expect(sectionText('Backup password, certificates and keys')).toContain('vpn client configuration');
+                expect(sectionText('Backup password, certificates and keys')).not.toContain('currently stored unencrypted');
             } else {
                 const excluded = sectionText('Was nicht enthalten ist');
                 expect(excluded).not.toContain('online-status');
@@ -123,6 +125,8 @@ describe('Inline help center', () => {
                 expect(restore).not.toContain('der stick wird ausgehängt');
                 expect(sectionText('Werkseinstellungen')).toContain('„system“ > „zurücksetzen“');
                 expect(sectionText('Passwort der Sicherungsdatei, Zertifikate und Schlüssel')).toContain('nicht vollständig verschlüsselt');
+                expect(sectionText('Passwort der Sicherungsdatei, Zertifikate und Schlüssel')).toContain('vpn-client-konfiguration');
+                expect(sectionText('Passwort der Sicherungsdatei, Zertifikate und Schlüssel')).not.toContain('werden derzeit unverschlüsselt');
             }
         }
     });
@@ -138,6 +142,7 @@ describe('Inline help center', () => {
             expect(overview.P1).toMatch(/vollständige eBlocker-Konfiguration|complete eBlocker configuration/);
             expect(overview.P2).toMatch(/Zertifikatspasswort|certificate password/i);
             expect(overview.P2).toMatch(/unverschlüsselt|unencrypted/i);
+            expect(overview.P2).toMatch(/VPN-Client-Konfiguration|VPN client configuration/i);
             expect(overview.P3).toMatch(/Format v7|format v7/i);
         }
         expect(helpContent['system/configBackup/help-backup.template.html'].keys).toEqual([

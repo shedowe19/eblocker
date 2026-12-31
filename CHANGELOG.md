@@ -100,6 +100,21 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   (conflict/cancel/expiry/one-time download/wrong jobId), fail-closed
   archives, preview safety, manifest/zip integrity, log hygiene and route
   authorization. UI preview step follows in the parallel frontend PR.
+- **Backup: encrypt OpenVPN client configuration in v7 archives (issue #121):**
+  the v7 backup password now protects the complete OpenVPN client
+  configuration (`OpenVpnClientBackup.configuration` with `@JsonEncrypt`:
+  `sourceConfig`, parsed `userOptions` and `inlinedContentByName`) in
+  addition to login passwords and external profile files, using the existing
+  AES-256-GCM per-value encryption inside the HMAC-authenticated archive.
+  Export refuses to run without an encryption service, and plaintext
+  configuration objects from older v5/v6/v7 archives remain importable
+  because the crypto deserializer falls back to normal parsing for
+  non-ciphertext object values. `includeKeys=false` still requires the
+  password, verifies the archive and skips the OpenVPN client provider with
+  the existing `NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED` warning without
+  parsing encrypted payloads. Help center, page help, DE/EN locale texts and
+  `RUNBOOK.md` §4/§9 now state accurately which values are encrypted and
+  which settings remain plaintext JSON; DE/EN UI tests updated.
 - **Help: contextual right-side overlay on every page (issue #89):** built-in
   help now opens as a right-anchored drawer (`min(560px, 92vw)`, full height,
   slide-in 200 ms / backdrop fade 150 ms, disabled for
@@ -167,8 +182,8 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   certificates/selected secrets (no separate certificate password; mandatory
   for v6/v7 even when `includeKeys=false`; not the admin password;
   unrecoverable), that v7 authenticates the whole archive but encrypts only
-  selected secrets (most settings and VPN client source config/inline
-  contents are plaintext JSON, documented as known limitation),
+  selected secrets (most other settings are plaintext JSON, documented as
+  known limitation),
   restore/reboot/re-login and passwordless-backup semantics, supported
   versions (v7 current, v6 readable, legacy v1–v5 with warning + explicit
   confirmation and per-version scope), and factory-reset verification
