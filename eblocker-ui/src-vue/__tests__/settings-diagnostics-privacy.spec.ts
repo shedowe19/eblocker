@@ -39,7 +39,7 @@ function makePreview(profile: DiagnosticsProfile = 'SHORT', overrides: Record<st
         profile,
         state: 'FINISHED',
         sizeBytes: 219136,
-        fileCount: 5,
+        fileCount: 4,
         manifest: {
             schemaVersion: 1,
             reportId: 'report-abc',
@@ -222,9 +222,13 @@ describe('Diagnostics report privacy flow', () => {
         expect(cards[0].text()).toContain('Default');
         expect(cards[0].text()).toContain('Included');
         expect(cards[0].text()).toContain('Not included');
-        expect(cards[0].text()).toContain('Counts only (devices, DNS, lists, events, tasks)');
+        expect(cards[0].text()).toContain('README, manifest and the two non-personal files network-packet-info.log and netty-pool.txt');
+        expect(cards[0].text()).toContain('Only aggregate summaries: counts for devices, firewall rules, custom-list findings, events and logs');
+        expect(cards[0].text()).not.toMatch(/Version, uptime|DNS.*tasks/i);
         expect(cards[1].text()).toContain('Support');
-        expect(cards[1].text()).toContain('Consistent replacement names across all entries (ip-1, host-1, ...)');
+        expect(cards[1].text()).toContain('README, manifest and the non-personal files network-packet-info.log and netty-pool.txt');
+        expect(cards[1].text()).toContain('Until automatic redaction is available (P2), all other sections are withheld fail-closed');
+        expect(cards[1].text()).not.toMatch(/replacement names|curated log excerpts/i);
         expect(cards[2].text()).toContain('Local detail analysis');
         expect(cards[2].text()).toContain('All raw data collected by the diagnostics script');
 
@@ -417,8 +421,9 @@ describe('Diagnostics report privacy flow', () => {
         expect(metaText).toContain('Extended');
         expect(metaText).toContain('Archive size');
         expect(metaText).toContain('214 KB');
-        expect(metaText).toContain('Entries');
-        expect(metaText).toContain('5 files');
+        expect(metaText).toContain('Files in archive');
+        expect(metaText).toContain('4 files');
+        expect(metaText).not.toContain('5 files');
         expect(metaText).toContain('2026');
         expect(wrapper.get('.diag-sha').text()).toBe('abcdef0123456789…');
         expect(wrapper.get('.diag-sha').attributes('title')).toBe(preview.manifest.manifestSha256);
@@ -436,8 +441,9 @@ describe('Diagnostics report privacy flow', () => {
         expect(summary).toContain('1 entries withheld');
         expect(summary).toContain('1 secrets found / excluded');
 
+        expect(wrapper.get('#diag-files-title').text()).toBe('Report sections (5, incl. withheld)');
         const table = wrapper.get('table.diag-file-table');
-        expect(table.get('caption').text()).toBe('Report files (5 entries)');
+        expect(table.get('caption').text()).toBe('Report sections incl. withheld entries (5 entries)');
         const headers = table.findAll('thead th');
         expect(headers).toHaveLength(5);
         expect(headers.every((header) => header.attributes('scope') === 'col')).toBe(true);
@@ -513,7 +519,10 @@ describe('Diagnostics report privacy flow', () => {
     });
 
     it('downloads only after explicit confirmation, uses the jobId, deletes state locally and allows restart', async () => {
-        const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+        const downloadedNames: string[] = [];
+        const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            downloadedNames.push(this.download);
+        });
         let resolveConfirm: ((value: true) => void) | undefined;
         let rejectConfirm: ((reason?: unknown) => void) | undefined;
         const confirm = vi.fn((_options?: Record<string, unknown>) => new Promise<true>((resolve, reject) => {
@@ -534,13 +543,14 @@ describe('Diagnostics report privacy flow', () => {
                     new Blob(['zip-bytes'], { type: 'application/zip' }),
                     {
                         'Content-Type': 'application/zip',
-                        'Content-Disposition': 'attachment; filename="diagnostics-report.zip"'
+                        'Content-Disposition': 'attachment; filename="eblocker-diagnostics-report.zip"'
                     }
                 )
             }
         });
         const { wrapper, mock, ctx } = harness;
         (ctx.dialogService as any).confirm = confirm;
+        const fileDownloadSpy = vi.spyOn(ctx.fileDownload, 'download');
 
         await submitProfile(harness, 'SHORT');
         await vi.advanceTimersByTimeAsync(1000);
@@ -579,9 +589,18 @@ describe('Diagnostics report privacy flow', () => {
         expect(downloadRequests[0].url).toContain('jobId=job-1');
         expect(downloadRequests[0].url).not.toContain('admin-jwt');
         expect(mock.find('GET', '/api/adminconsole/diagnostics/download').length).toBe(0);
+        expect(fileDownloadSpy).toHaveBeenCalledWith(
+            '/api/adminconsole/diagnostics/download?jobId=job-1',
+            'eblocker-diagnostics-report.zip',
+            { timeoutMs: 120000 }
+        );
         expect(anchorClick).toHaveBeenCalledTimes(1);
+        expect(downloadedNames).toEqual(['eblocker-diagnostics-report.zip']);
         expect(wrapper.find('.diag-done-step').exists()).toBe(true);
         expect(wrapper.find('.diag-done-step').text()).toContain('Report downloaded');
+        const doneHeading = wrapper.get('.diag-done-step h3');
+        expect(doneHeading.attributes('tabindex')).toBe('-1');
+        expect(document.activeElement).toBe(doneHeading.element);
         expect(wrapper.find('.diag-preview-step').exists()).toBe(false);
         expect(wrapper.find('[data-testid="diag-download"]').exists()).toBe(false);
 
@@ -618,6 +637,7 @@ describe('Diagnostics report privacy flow', () => {
         expect(wrapper.find('.diag-preview-step').exists()).toBe(false);
         expect(wrapper.find('.diag-done-step').exists()).toBe(false);
         expect((wrapper.get('input[type="radio"][value="SHORT"]').element as HTMLInputElement).checked).toBe(true);
+        expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeUndefined();
 
         wrapper.unmount();
         await settle();
@@ -667,6 +687,31 @@ describe('Diagnostics report privacy flow', () => {
         expect(profileStep.mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(0);
     });
 
+    it('cleans up a job created after the page was left while the start request was in flight', async () => {
+        let resolvePost: ((value: MockResponseSpec) => void) | undefined;
+        const postPromise = new Promise<MockResponseSpec>((resolve) => {
+            resolvePost = resolve;
+        });
+        const harness = mountTracked({
+            routes: {
+                'POST /api/adminconsole/diagnostics/report': () => postPromise
+            }
+        });
+        await harness.wrapper.get('[data-testid="diag-create"]').trigger('click');
+        await settle();
+        expect(harness.wrapper.find('.diag-generating-step').exists()).toBe(true);
+        harness.wrapper.unmount();
+        await settle();
+        expect(harness.mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
+
+        resolvePost!({ status: 202, body: { jobId: 'late-job', profile: 'SHORT', state: 'RUNNING' } });
+        await settle();
+        expect(harness.mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(2);
+        await vi.advanceTimersByTimeAsync(5000);
+        await settle();
+        expect(harness.mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(0);
+    });
+
     it('handles a 409 conflict on start and allows retrying without cancelling unrelated jobs', async () => {
         const harness = mountTracked({
             routes: {
@@ -695,11 +740,11 @@ describe('Diagnostics report privacy flow', () => {
         expect(mock.count('GET', '/api/adminconsole/diagnostics/download?jobId=job-1')).toBe(0);
     });
 
-    it('surfaces FAILED status with server error details and cancels the job on restart', async () => {
+    it('surfaces FAILED status with localized server error details and cancels the job on restart', async () => {
         const harness = mountTracked({
             routes: {
                 'GET /api/adminconsole/diagnostics/report': {
-                    body: { jobId: 'job-1', profile: 'SHORT', state: 'FAILED', error: 'collect script failed' }
+                    body: { jobId: 'job-1', profile: 'SHORT', state: 'FAILED', error: 'generation_failed' }
                 }
             }
         });
@@ -709,7 +754,8 @@ describe('Diagnostics report privacy flow', () => {
         await settle();
         expect(wrapper.find('.diag-error-step').exists()).toBe(true);
         expect(wrapper.get('.diag-error-box').text()).toContain('The report could not be generated.');
-        expect(wrapper.get('.diag-error-box').text()).toContain('collect script failed');
+        expect(wrapper.get('.diag-error-box').text()).toContain('The server could not complete the report generation.');
+        expect(wrapper.get('.diag-error-box').text()).not.toContain('generation_failed');
 
         await wrapper.get('[data-testid="diag-restart"]').trigger('click');
         await settle();
@@ -718,23 +764,59 @@ describe('Diagnostics report privacy flow', () => {
         expect((wrapper.get('input[type="radio"][value="SHORT"]').element as HTMLInputElement).checked).toBe(true);
     });
 
-    it('stops polling and shows a retryable timeout error when generation runs too long', async () => {
+    it('keeps unknown server error details as safe plain-text fallback', async () => {
+        const harness = mountTracked({
+            routes: {
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SHORT', state: 'FAILED', error: 'collect script failed' }
+                }
+            }
+        });
+        const { wrapper } = harness;
+        await submitProfile(harness, 'SHORT');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.get('.diag-error-box').text()).toContain('collect script failed');
+    });
+
+    it('cancels the backend job on timeout, disables retry until DELETE settles and then allows restart', async () => {
+        let resolveDelete: ((value: MockResponseSpec) => void) | undefined;
+        const deletePromise = new Promise<MockResponseSpec>((resolve) => {
+            resolveDelete = resolve;
+        });
         const harness = mountTracked({
             routes: {
                 'GET /api/adminconsole/diagnostics/report': {
                     body: { jobId: 'job-1', profile: 'SHORT', state: 'RUNNING' }
-                }
+                },
+                'DELETE /api/adminconsole/diagnostics/report': () => deletePromise
             }
         });
         const { wrapper, mock, notifications } = harness;
         await submitProfile(harness, 'SHORT');
         await vi.advanceTimersByTimeAsync(180000);
         await settle();
+
         expect(wrapper.find('.diag-error-step').exists()).toBe(true);
-        expect(wrapper.get('.diag-error-box').text()).toContain('Generating the report took too long');
+        expect(wrapper.get('.diag-error-box').text()).toContain('Generating the report took too long. The job is being cancelled.');
         expect(notifications.items.some((item) => item.messageKey === 'ADMINCONSOLE.REPORT.ERROR.TIMEOUT')).toBe(true);
+        expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
         const statusCalls = mock.count('GET', '/api/adminconsole/diagnostics/report');
         expect(statusCalls).toBeGreaterThan(0);
+
+        // Retry stays disabled while the timeout cancellation is still in flight.
+        expect(wrapper.get('[data-testid="diag-restart"]').attributes('disabled')).toBeDefined();
+        await wrapper.get('[data-testid="diag-restart"]').trigger('click');
+        await settle();
+        expect(wrapper.find('.diag-error-step').exists()).toBe(true);
+        expect(mock.count('POST', '/api/adminconsole/diagnostics/report')).toBe(1);
+
+        resolveDelete!({ status: 204 });
+        await settle();
+        expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(wrapper.get('[data-testid="diag-restart"]').attributes('disabled')).toBeUndefined();
+        expect(wrapper.get('.diag-error-box').text()).toContain('The job is being cancelled.');
+
         await vi.advanceTimersByTimeAsync(10000);
         await settle();
         expect(mock.count('GET', '/api/adminconsole/diagnostics/report')).toBe(statusCalls);
@@ -743,10 +825,37 @@ describe('Diagnostics report privacy flow', () => {
         await wrapper.get('[data-testid="diag-restart"]').trigger('click');
         await settle();
         expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(mock.count('POST', '/api/adminconsole/diagnostics/report')).toBe(1);
         expect(wrapper.find('.diag-profile-step').exists()).toBe(true);
+        expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeUndefined();
     });
 
-    it('handles a 409 expired preview error with a retry action', async () => {
+    it('surfaces a failed timeout cancellation and retries cancellation on restart', async () => {
+        const harness = mountTracked({
+            routes: {
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SHORT', state: 'RUNNING' }
+                },
+                'DELETE /api/adminconsole/diagnostics/report': { status: 500, body: 'failed' }
+            }
+        });
+        const { wrapper, mock, notifications } = harness;
+        await submitProfile(harness, 'SHORT');
+        await vi.advanceTimersByTimeAsync(180000);
+        await settle();
+        expect(wrapper.find('.diag-error-step').exists()).toBe(true);
+        expect(wrapper.get('.diag-error-box').text()).toContain('the running job could not be cancelled. Please try again.');
+        expect(notifications.items.some((item) => item.messageKey === 'ADMINCONSOLE.REPORT.ERROR.CANCEL_FAILED')).toBe(true);
+        expect(wrapper.get('[data-testid="diag-restart"]').attributes('disabled')).toBeUndefined();
+
+        await wrapper.get('[data-testid="diag-restart"]').trigger('click');
+        await settle();
+        expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(2);
+        expect(wrapper.find('.diag-profile-step').exists()).toBe(true);
+        expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeUndefined();
+    });
+
+    it('handles a 409 not-ready preview error with an accurate message and retry action', async () => {
         const harness = mountTracked({
             routes: {
                 'GET /api/adminconsole/diagnostics/report': {
@@ -754,7 +863,7 @@ describe('Diagnostics report privacy flow', () => {
                 },
                 'GET /api/adminconsole/diagnostics/preview': {
                     status: 409,
-                    body: { error: 'artifact expired' }
+                    body: { error: 'diagnostics.report.notAvailable' }
                 }
             }
         });
@@ -764,8 +873,9 @@ describe('Diagnostics report privacy flow', () => {
         await settle();
         expect(wrapper.find('.diag-preview-step').exists()).toBe(false);
         expect(wrapper.find('.diag-error-step').exists()).toBe(true);
-        expect(wrapper.get('.diag-error-box').text()).toContain('The report has expired or was already downloaded');
-        expect(notifications.items.some((item) => item.messageKey === 'ADMINCONSOLE.REPORT.ERROR.EXPIRED')).toBe(true);
+        expect(wrapper.get('.diag-error-box').text()).toContain('not ready or no longer available');
+        expect(wrapper.get('.diag-error-box').text()).not.toContain('diagnostics.report.notAvailable');
+        expect(notifications.items.some((item) => item.messageKey === 'ADMINCONSOLE.REPORT.ERROR.NOT_AVAILABLE')).toBe(true);
         expect(wrapper.get('[data-testid="diag-restart"]').text()).toBe('Create again');
         expect(mock.count('GET', '/api/adminconsole/diagnostics/download?jobId=job-1')).toBe(0);
 
@@ -775,7 +885,28 @@ describe('Diagnostics report privacy flow', () => {
         expect(wrapper.find('.diag-profile-step').exists()).toBe(true);
     });
 
-    it('handles a 409 expired download error without triggering a browser save and allows recreating', async () => {
+    it('keeps the 404 preview not-found behavior for expired or consumed reports', async () => {
+        const harness = mountTracked({
+            routes: {
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SHORT', state: 'FINISHED' }
+                },
+                'GET /api/adminconsole/diagnostics/preview': {
+                    status: 404,
+                    body: { error: 'diagnostics.report.artifactUnavailable' }
+                }
+            }
+        });
+        const { wrapper, notifications } = harness;
+        await submitProfile(harness, 'SHORT');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.find('.diag-error-step').exists()).toBe(true);
+        expect(wrapper.get('.diag-error-box').text()).toContain('The report is no longer available');
+        expect(notifications.items.some((item) => item.messageKey === 'ADMINCONSOLE.REPORT.ERROR.NOT_FOUND')).toBe(true);
+    });
+
+    it('handles a 409 download error without triggering a browser save and allows recreating', async () => {
         const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
         const harness = mountTracked({
             routes: {
@@ -785,11 +916,11 @@ describe('Diagnostics report privacy flow', () => {
                 'GET /api/adminconsole/diagnostics/preview': { body: makePreview('SHORT') },
                 'GET /api/adminconsole/diagnostics/download?jobId=job-1': {
                     status: 409,
-                    body: { error: 'already downloaded' }
+                    body: { error: 'diagnostics.report.notAvailable' }
                 }
             }
         });
-        const { wrapper, mock } = harness;
+        const { wrapper, mock, notifications } = harness;
         await submitProfile(harness, 'SHORT');
         await vi.advanceTimersByTimeAsync(1000);
         await settle();
@@ -797,7 +928,8 @@ describe('Diagnostics report privacy flow', () => {
         await settle();
         expect(harness.confirm).toHaveBeenCalledTimes(1);
         expect(wrapper.find('.diag-error-step').exists()).toBe(true);
-        expect(wrapper.get('.diag-error-box').text()).toContain('The report has expired or was already downloaded');
+        expect(wrapper.get('.diag-error-box').text()).toContain('not ready or no longer available');
+        expect(notifications.items.some((item) => item.messageKey === 'ADMINCONSOLE.REPORT.ERROR.NOT_AVAILABLE')).toBe(true);
         expect(anchorClick).not.toHaveBeenCalled();
         expect(window.URL.createObjectURL).not.toHaveBeenCalled();
         expect(wrapper.find('.diag-preview-step').exists()).toBe(false);
@@ -807,6 +939,176 @@ describe('Diagnostics report privacy flow', () => {
         expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
         expect(wrapper.find('.diag-profile-step').exists()).toBe(true);
         expect((wrapper.get('input[type="radio"][value="SHORT"]').element as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('waits for DELETE before enabling a new report and never lets a slow DELETE cancel the new job', async () => {
+        let resolveDelete: ((value: MockResponseSpec) => void) | undefined;
+        const deletePromise = new Promise<MockResponseSpec>((resolve) => {
+            resolveDelete = resolve;
+        });
+        let startCount = 0;
+        const harness = mountTracked({
+            routes: {
+                'POST /api/adminconsole/diagnostics/report': () => {
+                    startCount++;
+                    return {
+                        status: 202,
+                        body: { jobId: 'job-' + startCount, profile: 'SHORT', state: 'RUNNING' }
+                    };
+                },
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SHORT', state: 'FINISHED' }
+                },
+                'GET /api/adminconsole/diagnostics/preview': { body: makePreview('SHORT') },
+                'DELETE /api/adminconsole/diagnostics/report': () => deletePromise
+            }
+        });
+        const { wrapper, mock } = harness;
+        await submitProfile(harness, 'SHORT');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.find('.diag-preview-step').exists()).toBe(true);
+        expect(startCount).toBe(1);
+
+        await wrapper.get('.diag-preview-step [data-testid="diag-cancel"]').trigger('click');
+        await settle();
+        expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(wrapper.find('.diag-cancelling-status').text()).toContain('Cancelling the previous report');
+        const createButton = wrapper.get('[data-testid="diag-create"]');
+        expect(createButton.attributes('disabled')).toBeDefined();
+        expect(wrapper.get('input[type="radio"][value="SHORT"]').attributes('disabled')).toBeDefined();
+        expect(wrapper.get('input[type="radio"][value="SUPPORT"]').attributes('disabled')).toBeDefined();
+
+        // No new POST may start while DELETE is still in flight.
+        await createButton.trigger('click');
+        await settle();
+        expect(startCount).toBe(1);
+        expect(mock.count('POST', '/api/adminconsole/diagnostics/report')).toBe(1);
+
+        resolveDelete!({ status: 204 });
+        await settle();
+        expect(wrapper.find('.diag-cancelling-status').exists()).toBe(false);
+        expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeUndefined();
+        expect(wrapper.get('input[type="radio"][value="SHORT"]').attributes('disabled')).toBeUndefined();
+
+        // The new report starts only after DELETE finished, so the slow DELETE cannot cancel it.
+        await wrapper.get('[data-testid="diag-create"]').trigger('click');
+        await settle();
+        expect(startCount).toBe(2);
+        const posts = mock.requests
+            .map((request, index) => ({ request, index }))
+            .filter((entry) => entry.request.method === 'POST' && entry.request.url === '/api/adminconsole/diagnostics/report');
+        const deletes = mock.requests
+            .map((request, index) => ({ request, index }))
+            .filter((entry) => entry.request.method === 'DELETE' && entry.request.url === '/api/adminconsole/diagnostics/report');
+        expect(posts).toHaveLength(2);
+        expect(deletes).toHaveLength(1);
+        expect(deletes[0].index).toBeLessThan(posts[1].index);
+        expect(wrapper.find('.diag-generating-step').exists()).toBe(true);
+        expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
+    });
+
+    it('serializes retry from an error state with a slow DELETE cleanup', async () => {
+        let resolveDelete: ((value: MockResponseSpec) => void) | undefined;
+        const deletePromise = new Promise<MockResponseSpec>((resolve) => {
+            resolveDelete = resolve;
+        });
+        let startCount = 0;
+        const harness = mountTracked({
+            routes: {
+                'POST /api/adminconsole/diagnostics/report': () => {
+                    startCount++;
+                    return {
+                        status: 202,
+                        body: { jobId: 'job-' + startCount, profile: 'SHORT', state: 'RUNNING' }
+                    };
+                },
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'SHORT', state: 'FAILED', error: 'generation_failed' }
+                },
+                'DELETE /api/adminconsole/diagnostics/report': () => deletePromise
+            }
+        });
+        const { wrapper, mock } = harness;
+        await submitProfile(harness, 'SHORT');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+        expect(wrapper.find('.diag-error-step').exists()).toBe(true);
+
+        await wrapper.get('[data-testid="diag-restart"]').trigger('click');
+        await settle();
+        expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(1);
+        expect(wrapper.find('.diag-profile-step').exists()).toBe(true);
+        expect(wrapper.find('.diag-cancelling-status').exists()).toBe(true);
+        expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeDefined();
+        await wrapper.get('[data-testid="diag-create"]').trigger('click');
+        await settle();
+        expect(startCount).toBe(1);
+
+        resolveDelete!({ status: 204 });
+        await settle();
+        expect(wrapper.get('[data-testid="diag-create"]').attributes('disabled')).toBeUndefined();
+        await wrapper.get('[data-testid="diag-create"]').trigger('click');
+        await settle();
+        expect(startCount).toBe(2);
+    });
+
+    it('localizes known backend warnings, snippet titles and redaction classes in German', async () => {
+        const preview = makePreview('DETAIL', {
+            manifest: {
+                ...makePreview('DETAIL').manifest,
+                redactionCounts: { ipv4: 1, file: 2, resolver: 3, secrets: 1 }
+            },
+            snippets: [
+                { id: 'overview', title: 'Report overview', content: 'Profile: DETAIL', truncated: false },
+                { id: 'manifest', title: 'Manifest excerpt', content: 'x', truncated: false },
+                { id: 'sections', title: 'Section status', content: 'x', truncated: false },
+                { id: 'summary', title: 'Summary excerpt (devices.json)', content: 'x', truncated: false }
+            ],
+            warnings: [
+                'DETAIL profile contains raw local diagnostic data. Keep this archive local and do not upload it. Secrets are removed by SecretGuard in every profile.',
+                'This build withholds 3 section(s) whose automatic redaction or summarization is pending (fail-closed). See manifest withheld entries.',
+                'Withheld entries: 4 (pending_redaction=3, unclassified=0, key_material=1, withheld=0).',
+                'Unclassified entries included in DETAIL: 2. Review manifest.json before sharing.',
+                'SecretGuard: 5 secret span(s) excluded.',
+                'Unknown server warning stays verbatim.'
+            ]
+        });
+        const harness = mountTracked({
+            language: 'de',
+            routes: {
+                'POST /api/adminconsole/diagnostics/report': {
+                    status: 202,
+                    body: { jobId: 'job-1', profile: 'DETAIL', state: 'RUNNING' }
+                },
+                'GET /api/adminconsole/diagnostics/report': {
+                    body: { jobId: 'job-1', profile: 'DETAIL', state: 'FINISHED' }
+                },
+                'GET /api/adminconsole/diagnostics/preview': { body: preview }
+            }
+        });
+        const { wrapper } = harness;
+        await submitProfile(harness, 'DETAIL');
+        await vi.advanceTimersByTimeAsync(1000);
+        await settle();
+
+        expect(wrapper.get('[data-testid="diag-redaction-summary"]').text()).toContain('1 IPv4, 2 Dateien, 3 Resolver');
+        const labels = wrapper.findAll('.diag-snippet pre').map((pre) => pre.attributes('aria-label'));
+        expect(labels).toEqual([
+            'Berichtsübersicht',
+            'Manifest-Auszug',
+            'Abschnittsstatus',
+            'Zusammenfassungsauszug (devices.json)'
+        ]);
+        const warnings = wrapper.get('.diag-warnings').text();
+        expect(warnings).toContain('Die Detailanalyse enthält rohe lokale Diagnosedaten');
+        expect(warnings).toContain('werden 3 Abschnitt(e) zurückgehalten');
+        expect(warnings).toContain('Zurückgehaltene Einträge: 4 (pending_redaction=3, unclassified=0, key_material=1, withheld=0).');
+        expect(warnings).toContain('Nicht klassifizierte Einträge in der Detailanalyse enthalten: 2');
+        expect(warnings).toContain('SecretGuard: 5 Secret-Fundstelle(n) entfernt.');
+        expect(warnings).toContain('Unknown server warning stays verbatim.');
+        expect(warnings).not.toContain('DETAIL profile contains raw local diagnostic data');
+        expect(warnings).not.toContain('SecretGuard: 5 secret span(s) excluded.');
     });
 
     it('uses German labels and terminology', async () => {

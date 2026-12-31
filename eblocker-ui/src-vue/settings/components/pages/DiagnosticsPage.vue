@@ -22,7 +22,8 @@ const i18n = ctx.i18n;
 const POLL_INTERVAL_MS = 1000;
 const GENERATION_TIMEOUT_MS = 180000;
 const COPY_FEEDBACK_MS = 2000;
-const REPORT_FILENAME = 'diagnostics-report.zip';
+const REPORT_FILENAME = 'eblocker-diagnostics-report.zip';
+const SERVER_DETAIL_GENERATION_FAILED = 'generation_failed';
 const PROFILE_IDS: DiagnosticsProfile[] = ['SHORT', 'SUPPORT', 'DETAIL'];
 const SECRET_KEY_PATTERN = /secret/i;
 
@@ -64,6 +65,7 @@ const step = ref<Step>('profile');
 const selectedProfile = ref<DiagnosticsProfile>('SHORT');
 const detailAcknowledged = ref(false);
 const submitting = ref(false);
+const cancelling = ref(false);
 const generatingProfile = ref<DiagnosticsProfile>('SHORT');
 const jobId = ref<string | undefined>(undefined);
 const ownsJob = ref(false);
@@ -80,8 +82,12 @@ let generationTimer: ReturnType<typeof setTimeout> | undefined;
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
 let pollInFlight = false;
 let runToken = 0;
+let cleanupPromise: Promise<void> | undefined;
+let unmounted = false;
 
-const canSubmit = computed(() => !submitting.value && (selectedProfile.value !== 'DETAIL' || detailAcknowledged.value));
+const canSubmit = computed(() => !submitting.value
+    && !cancelling.value
+    && (selectedProfile.value !== 'DETAIL' || detailAcknowledged.value));
 const submitLabel = computed(() => selectedProfile.value === 'DETAIL'
     ? i18n.t('ADMINCONSOLE.REPORT.ACTION.CREATE_DETAIL')
     : i18n.t('ADMINCONSOLE.REPORT.ACTION.CREATE'));
@@ -206,7 +212,7 @@ const replacedSummary = computed(() => {
     return replacementItems.value.map((item) => `${item.count} ${item.label}`).join(', ');
 });
 const snippets = computed<DiagnosticsPreviewSnippet[]>(() => preview.value?.snippets ?? []);
-const warnings = computed<string[]>(() => preview.value?.warnings ?? []);
+const warnings = computed<string[]>(() => (preview.value?.warnings ?? []).map(localizeServerWarning));
 const errorMessageKey = computed(() => errorKey.value || 'ADMINCONSOLE.REPORT.ERROR.UNKNOWN');
 
 function profileName(profile: DiagnosticsProfile): string {
@@ -284,10 +290,61 @@ function formatTimestamp(value: unknown): string {
     }
 }
 
+function localizeServerWarning(warning: string): string {
+    const text = typeof warning === 'string' ? warning : '';
+    if (text === 'DETAIL profile contains raw local diagnostic data. Keep this archive local and do not upload it. '
+        + 'Secrets are removed by SecretGuard in every profile.') {
+        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.DETAIL_RAW');
+    }
+    let match = /^This build withholds (\d+) section\(s\) whose automatic redaction or summarization is pending \(fail-closed\)\. See manifest withheld entries\.$/.exec(text);
+    if (match) {
+        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.PENDING_REDACTION', { count: Number(match[1]) });
+    }
+    match = /^Withheld entries: (\d+) \(pending_redaction=(\d+), unclassified=(\d+), key_material=(\d+), withheld=(\d+)\)\.$/.exec(text);
+    if (match) {
+        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.WITHHELD_SUMMARY', {
+            count: Number(match[1]),
+            pending: Number(match[2]),
+            unclassified: Number(match[3]),
+            keyMaterial: Number(match[4]),
+            withheld: Number(match[5])
+        });
+    }
+    match = /^Unclassified entries included in DETAIL: (\d+)\. Review manifest\.json before sharing\.$/.exec(text);
+    if (match) {
+        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.UNCLASSIFIED_DETAIL', { count: Number(match[1]) });
+    }
+    match = /^SecretGuard: (\d+) secret span\(s\) excluded\.$/.exec(text);
+    if (match) {
+        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.SECRETS_EXCLUDED', { count: Number(match[1]) });
+    }
+    return text;
+}
+
+function localizeSnippetTitle(title: string): string {
+    if (title === 'Report overview') {
+        return i18n.t('ADMINCONSOLE.REPORT.SNIPPET_TITLE.OVERVIEW');
+    }
+    if (title === 'Manifest excerpt') {
+        return i18n.t('ADMINCONSOLE.REPORT.SNIPPET_TITLE.MANIFEST');
+    }
+    if (title === 'Section status') {
+        return i18n.t('ADMINCONSOLE.REPORT.SNIPPET_TITLE.SECTIONS');
+    }
+    if (title === 'README') {
+        return title;
+    }
+    const match = /^Summary excerpt \((.+)\)$/.exec(title);
+    if (match) {
+        return i18n.t('ADMINCONSOLE.REPORT.SNIPPET_TITLE.SUMMARY', { entry: match[1] });
+    }
+    return title;
+}
+
 function snippetLabel(snippet: DiagnosticsPreviewSnippet, index: number): string {
     const label = snippet.label !== undefined ? snippet.label : snippet.title;
     if (typeof label === 'string' && label.trim().length > 0) {
-        return label.trim();
+        return localizeSnippetTitle(label.trim());
     }
     return i18n.t('ADMINCONSOLE.REPORT.PREVIEW.SNIPPET_LABEL', { index: index + 1 });
 }
@@ -373,10 +430,27 @@ function extractErrorDetail(error: unknown): string | undefined {
     return undefined;
 }
 
+function localizeErrorDetail(detail: string | undefined): string | undefined {
+    if (typeof detail !== 'string') {
+        return undefined;
+    }
+    const trimmed = detail.trim();
+    if (trimmed.length === 0) {
+        return undefined;
+    }
+    if (trimmed === SERVER_DETAIL_GENERATION_FAILED) {
+        return i18n.t('ADMINCONSOLE.REPORT.ERROR.DETAIL_GENERATION_FAILED');
+    }
+    if (trimmed.startsWith('diagnostics.report.')) {
+        return undefined;
+    }
+    return trimmed;
+}
+
 function showError(key: string, error?: unknown, detail?: string): void {
     stopPolling();
     errorKey.value = key;
-    errorDetail.value = detail !== undefined ? detail : extractErrorDetail(error);
+    errorDetail.value = localizeErrorDetail(detail !== undefined ? detail : extractErrorDetail(error));
     preview.value = null;
     step.value = 'error';
     nextTick(() => errorHeading.value?.focus());
@@ -385,7 +459,7 @@ function showError(key: string, error?: unknown, detail?: string): void {
 function previewOrDownloadErrorKey(error: unknown, fallback: string): string {
     if (error instanceof ApiError) {
         if (error.status === 409) {
-            return 'ADMINCONSOLE.REPORT.ERROR.EXPIRED';
+            return 'ADMINCONSOLE.REPORT.ERROR.NOT_AVAILABLE';
         }
         if (error.status === 404) {
             return 'ADMINCONSOLE.REPORT.ERROR.NOT_FOUND';
@@ -407,8 +481,11 @@ async function startReport(): Promise<void> {
     try {
         const response = await ctx.diagnostics.startReportGeneration(profile);
         if (token !== runToken) {
-            if (response.data && response.data.jobId) {
-                void ctx.diagnostics.cancelReport().catch(() => undefined);
+            // The run was cancelled or the page was left while the POST was in flight.
+            // Only clean up when no newer run took over on a still-mounted page.
+            const noNewerRun = unmounted || (step.value !== 'generating' && step.value !== 'preview');
+            if (response.data && response.data.jobId && !ownsJob.value && noNewerRun) {
+                void cancelBackendJob().catch(() => undefined);
             }
             return;
         }
@@ -437,15 +514,39 @@ function beginPolling(token: number): void {
     stopPolling();
     generationTimer = setTimeout(() => {
         generationTimer = undefined;
-        if (token !== runToken || step.value !== 'generating') {
-            return;
-        }
-        ctx.notifications.error('ADMINCONSOLE.REPORT.ERROR.TIMEOUT');
-        showError('ADMINCONSOLE.REPORT.ERROR.TIMEOUT');
+        handleGenerationTimeout(token);
     }, GENERATION_TIMEOUT_MS);
     statusPoll = setInterval(() => {
         void pollStatus(token);
     }, POLL_INTERVAL_MS);
+}
+
+function handleGenerationTimeout(token: number): void {
+    if (token !== runToken || step.value !== 'generating') {
+        return;
+    }
+    stopPolling();
+    runToken++;
+    preview.value = null;
+    errorKey.value = 'ADMINCONSOLE.REPORT.ERROR.TIMEOUT';
+    errorDetail.value = undefined;
+    step.value = 'error';
+    nextTick(() => errorHeading.value?.focus());
+    ctx.notifications.error('ADMINCONSOLE.REPORT.ERROR.TIMEOUT');
+    if (!ownsJob.value) {
+        return;
+    }
+    cancelBackendJob().then(() => {
+        if (errorKey.value === 'ADMINCONSOLE.REPORT.ERROR.TIMEOUT') {
+            ownsJob.value = false;
+            jobId.value = undefined;
+        }
+    }).catch((error) => {
+        if (errorKey.value === 'ADMINCONSOLE.REPORT.ERROR.TIMEOUT') {
+            errorKey.value = 'ADMINCONSOLE.REPORT.ERROR.TIMEOUT_CANCEL_FAILED';
+            ctx.notifications.error('ADMINCONSOLE.REPORT.ERROR.CANCEL_FAILED', error);
+        }
+    });
 }
 
 async function pollStatus(token: number): Promise<void> {
@@ -535,22 +636,47 @@ async function loadPreview(token: number): Promise<void> {
     }
 }
 
-function cancelAndReset(): void {
+function cancelBackendJob(): Promise<void> {
+    if (cleanupPromise) {
+        return cleanupPromise;
+    }
+    cancelling.value = true;
+    const promise = ctx.diagnostics.cancelReport()
+        .then(() => undefined)
+        .catch((error) => {
+            ctx.logger.warn('Error cancelling diagnostics report', error);
+            throw error;
+        })
+        .finally(() => {
+            cleanupPromise = undefined;
+            cancelling.value = false;
+        });
+    cleanupPromise = promise;
+    return promise;
+}
+
+async function cancelAndReset(): Promise<void> {
+    if (cancelling.value) {
+        return;
+    }
     const shouldCancel = ownsJob.value || step.value === 'generating' || step.value === 'preview';
     resetToProfileStep();
-    if (shouldCancel) {
-        ctx.diagnostics.cancelReport().catch((error) => {
-            ctx.logger.warn('Error cancelling diagnostics report', error);
-        });
+    if (!shouldCancel) {
+        return;
+    }
+    try {
+        await cancelBackendJob();
+    } catch (error) {
+        ctx.notifications.error('ADMINCONSOLE.REPORT.ERROR.CANCEL_FAILED', error);
     }
 }
 
 function restart(): void {
-    cancelAndReset();
+    void cancelAndReset();
 }
 
 function requestDownload(): void {
-    if (!preview.value || downloading.value) {
+    if (!preview.value || downloading.value || cancelling.value) {
         return;
     }
     downloading.value = true;
@@ -580,7 +706,7 @@ async function performDownload(token: number): Promise<void> {
     }
     const currentJobId = currentPreview.jobId || jobId.value;
     if (!currentJobId) {
-        const key = 'ADMINCONSOLE.REPORT.ERROR.EXPIRED';
+        const key = 'ADMINCONSOLE.REPORT.ERROR.NOT_AVAILABLE';
         ctx.notifications.error(key);
         showError(key);
         return;
@@ -594,9 +720,7 @@ async function performDownload(token: number): Promise<void> {
         clearJobState();
         step.value = 'done';
         await nextTick();
-        if (token === runToken) {
-            doneHeading.value?.focus();
-        }
+        doneHeading.value?.focus();
     } catch (error) {
         if (token !== runToken) {
             return;
@@ -661,6 +785,7 @@ async function copySha(): Promise<void> {
 }
 
 onBeforeUnmount(() => {
+    unmounted = true;
     stopPolling();
     clearCopyTimer();
     const shouldCancel = ownsJob.value || step.value === 'generating' || step.value === 'preview';
@@ -669,7 +794,7 @@ onBeforeUnmount(() => {
     ownsJob.value = false;
     preview.value = null;
     if (shouldCancel) {
-        ctx.diagnostics.cancelReport().catch((error) => {
+        cancelBackendJob().catch((error) => {
             ctx.logger.warn('Error cancelling diagnostics report on leave', error);
         });
     }
@@ -691,6 +816,9 @@ onBeforeUnmount(() => {
 
             <div v-if="step === 'profile'" class="diag-step diag-profile-step">
                 <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.REPORT.PROFILE_STEP.HINT') }}</p>
+                <p v-if="cancelling" class="settings-info-text diag-cancelling-status" role="status" aria-live="polite">
+                    {{ i18n.t('ADMINCONSOLE.REPORT.PROFILE_STEP.CANCELLING') }}
+                </p>
                 <fieldset class="diag-profile-options">
                     <legend>{{ i18n.t('ADMINCONSOLE.REPORT.PROFILE_STEP.LEGEND') }}</legend>
                     <label
@@ -705,7 +833,7 @@ onBeforeUnmount(() => {
                             type="radio"
                             name="diagnostics-profile"
                             :value="option.id"
-                            :disabled="submitting"
+                            :disabled="submitting || cancelling"
                             @change="onProfileChange"
                         >
                         <span class="diag-profile-body">
@@ -738,7 +866,12 @@ onBeforeUnmount(() => {
                     <p>{{ i18n.t('ADMINCONSOLE.REPORT.PREVIEW.DETAIL_ALERT') }}</p>
                 </div>
                 <label v-if="selectedProfile === 'DETAIL'" class="settings-checkbox diag-detail-ack">
-                    <input v-model="detailAcknowledged" type="checkbox" data-testid="diag-detail-ack">
+                    <input
+                        v-model="detailAcknowledged"
+                        type="checkbox"
+                        data-testid="diag-detail-ack"
+                        :disabled="submitting || cancelling"
+                    >
                     <span>{{ i18n.t('ADMINCONSOLE.REPORT.PROFILE_STEP.ACK_DETAIL') }}</span>
                 </label>
 
@@ -767,6 +900,7 @@ onBeforeUnmount(() => {
                         type="button"
                         class="eb-button eb-button-secondary"
                         data-testid="diag-cancel"
+                        :disabled="submitting || cancelling"
                         @click="cancelAndReset"
                     >
                         {{ i18n.t('ADMINCONSOLE.REPORT.ACTION.CANCEL') }}
@@ -838,7 +972,7 @@ onBeforeUnmount(() => {
                 </section>
 
                 <section class="diag-section" aria-labelledby="diag-files-title">
-                    <h4 id="diag-files-title">{{ i18n.t('ADMINCONSOLE.REPORT.PREVIEW.FILES', { count: fileRows.length }) }}</h4>
+                    <h4 id="diag-files-title">{{ i18n.t('ADMINCONSOLE.REPORT.PREVIEW.SECTIONS_TITLE', { count: fileRows.length }) }}</h4>
                     <div class="settings-table-scroll diag-table-scroll">
                         <table class="settings-table diag-file-table">
                             <caption>{{ i18n.t('ADMINCONSOLE.REPORT.PREVIEW.TABLE_CAPTION', { count: fileRows.length }) }}</caption>
@@ -891,7 +1025,7 @@ onBeforeUnmount(() => {
                         type="button"
                         class="eb-button eb-button-secondary"
                         data-testid="diag-cancel"
-                        :disabled="downloading"
+                        :disabled="downloading || cancelling"
                         @click="cancelAndReset"
                     >
                         {{ i18n.t('ADMINCONSOLE.REPORT.ACTION.CANCEL') }}
@@ -900,7 +1034,7 @@ onBeforeUnmount(() => {
                         type="button"
                         class="eb-button eb-button-primary"
                         data-testid="diag-download"
-                        :disabled="downloading"
+                        :disabled="downloading || cancelling"
                         @click="requestDownload"
                     >
                         {{ i18n.t('ADMINCONSOLE.REPORT.ACTION.DOWNLOAD_ZIP') }}
@@ -934,6 +1068,7 @@ onBeforeUnmount(() => {
                         type="button"
                         class="eb-button eb-button-primary"
                         data-testid="diag-restart"
+                        :disabled="cancelling"
                         @click="restart"
                     >
                         {{ i18n.t('ADMINCONSOLE.REPORT.ACTION.RESTART') }}
@@ -1287,6 +1422,12 @@ onBeforeUnmount(() => {
         min-height: 44px;
     }
 
+    .diag-copy-sha {
+        align-items: center;
+        min-height: 44px;
+        padding: 8px 6px;
+    }
+
     .diag-file-table th,
     .diag-file-table td {
         padding: 6px 6px;
@@ -1297,6 +1438,12 @@ onBeforeUnmount(() => {
 @media (pointer: coarse) {
     .diag-actions .eb-button {
         min-height: 44px;
+    }
+
+    .diag-copy-sha {
+        align-items: center;
+        min-height: 44px;
+        padding: 8px 6px;
     }
 }
 </style>

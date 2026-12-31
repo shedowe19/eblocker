@@ -919,7 +919,7 @@ describe('Settings core services', () => {
             expect(await tasks.setConfig({ enabled: false })).toEqual({ enabled: false });
             expect(await tasks.getStats()).toEqual({ task: { ok: 1 } });
 
-            const fileDownload = { download: vi.fn(async () => 'diagnostics-report.zip') };
+            const fileDownload = { download: vi.fn(async () => 'eblocker-diagnostics-report.zip') };
             const diagnostics = new DiagnosticsService(api, logger, fileDownload as any);
             expect(diagnostics.downloadPath).toBe('/api/adminconsole/diagnostics/download');
             const started = await diagnostics.startReportGeneration('SUPPORT');
@@ -940,10 +940,10 @@ describe('Settings core services', () => {
             });
             expect(diagnostics.downloadReportUrl('job-1')).toBe('/api/adminconsole/diagnostics/download?jobId=job-1');
             expect(diagnostics.downloadReportUrl('job 1/x')).toBe('/api/adminconsole/diagnostics/download?jobId=job%201%2Fx');
-            await expect(diagnostics.downloadReport('job-1')).resolves.toBe('diagnostics-report.zip');
+            await expect(diagnostics.downloadReport('job-1')).resolves.toBe('eblocker-diagnostics-report.zip');
             expect(fileDownload.download).toHaveBeenCalledWith(
                 '/api/adminconsole/diagnostics/download?jobId=job-1',
-                'diagnostics-report.zip',
+                'eblocker-diagnostics-report.zip',
                 { timeoutMs: 120000 }
             );
             await diagnostics.cancelReport();

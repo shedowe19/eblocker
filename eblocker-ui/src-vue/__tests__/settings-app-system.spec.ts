@@ -259,7 +259,7 @@ describe('Settings Vue app - system pages', () => {
                 new Blob(['zip-bytes'], { type: 'application/zip' }),
                 {
                     'Content-Type': 'application/zip',
-                    'Content-Disposition': 'attachment; filename="report.zip"'
+                    'Content-Disposition': 'attachment; filename="eblocker-diagnostics-report.zip"'
                 }
             )
         };
@@ -310,7 +310,7 @@ describe('Settings Vue app - system pages', () => {
         expect(downloadRequest.url).toContain('jobId=job-1');
         expect(createObjectURL).toHaveBeenCalledTimes(1);
         expect(downloaded).toHaveLength(1);
-        expect(downloaded[0].download).toBe('report.zip');
+        expect(downloaded[0].download).toBe('eblocker-diagnostics-report.zip');
         expect(wrapper!.find('.settings-narrow-view').text()).toContain('Report downloaded');
         expect(mock.count('DELETE', '/api/adminconsole/diagnostics/report')).toBe(0);
 
