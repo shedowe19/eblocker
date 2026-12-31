@@ -665,13 +665,16 @@ is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`).
   (boot fail-closed) and `wireguardIpv6PrerequisitesMissing` map to localized
   EN/DE messages; all Phase 2a copy claiming IPv6/DNS deferral is removed.
   Client-config/QR download behavior is unchanged (`no-store`, Blob,
-  revoke) and no longer described as IPv4-only in Full. No Phase 3 provider
-  controls. DE/EN parity, labels, focus and 44 px touch targets are covered
-  by Vitest and a mocked-API Playwright check (EN 1280 px, DE 390 px).
+  revoke) and no longer described as IPv4-only in Full. The WireGuard tab
+  now has two keyboard-navigable sub-tabs, **Server (incoming)** and
+  **Provider (outgoing)**; the Provider sub-tab is described below and keeps
+  the server controls unchanged. DE/EN parity, labels, focus and 44 px touch
+  targets are covered by Vitest and a mocked-API Playwright check (EN 1280
+  px, DE 390 px).
 * **Exclusions:** outgoing provider Phase 3c (backup contract hardening),
-  Provider Vue sub-tab UI, #94 backup provider (restore hook wipes IPv6
-  state/ULA and provider state), Device/User authorization (Phase 4), VM106
-  live IPv6/NAT66/CoreDNS/MTU/kill-switch/switch matrix (QA scope).
+  #94 backup provider (restore hook wipes IPv6 state/ULA and provider
+  state), Device/User authorization (Phase 4), VM106 live
+  IPv6/NAT66/CoreDNS/MTU/kill-switch/switch matrix (QA scope).
 
 ### WireGuard outgoing provider (developer experiment, Phase 3b, dual-stack)
 
@@ -681,8 +684,10 @@ Developer Mode gate (403 `adminconsole.developer.error.inactive`) at
 `capabilities.phase: "3b"` with `ipv4Tunnel`, `ipv6Tunnel`, `dnsResolver`,
 `dnsLeakValidation`, `killSwitchPolicy`, `degradedRetry`, `profileSwitching`,
 `deviceAssignment` and `clientConfigExport` all true and `deferred: []`.
-The Provider Vue UI is a separate frontend follow-up against this API
-contract (no `.vue` changes in this backend PR).
+The Provider Vue UI (`Developer → WireGuard → Provider (outgoing)`) is
+described in [Provider UI (Developer → WireGuard → Provider)](#provider-ui-developer--wireguard--provider)
+and consumes exactly this API contract; no optimistic state is kept and
+every state change is reconciled from `GET /status` and `GET /profiles`.
 
 * **Profiles and validation:** `WireGuardProviderProfile` (and
   `WireGuardProviderPeer`) persist in the DataSource with `@JsonEncrypt` on
@@ -903,10 +908,125 @@ contract (no `.vue` changes in this backend PR).
   ACLs/resolvers; boot with `enabled=true` re-runs the start flow.
   Device assignment exclusivity with Tor/VPN Connect is unchanged, and
   generator rules defensively exclude conflicting devices.
-* **Deferred to 3c/follow-up:** Provider Vue sub-tab UI, #94 backup provider
-  contract (restore teardown hook already wipes provider state), VM106 live
-  dual-stack/kill-switch/switch E2E (no live VM run in this PR), and Phase 4
-  hardening (device/user authorization, diagnostics polish).
+* **Deferred to 3c/follow-up:** #94 backup provider contract (restore
+  teardown hook already wipes provider state), VM106 live
+  dual-stack/kill-switch/switch E2E (no live VM run), and Phase 4 hardening
+  (device/user authorization, diagnostics polish).
+
+### Provider UI (Developer → WireGuard → Provider)
+
+The WireGuard tab has two sub-tabs: **Server (incoming)** (the existing
+server experiment controls) and **Provider (outgoing)**. Both are inside the
+Developer Mode page; while Developer Mode is inactive the provider sub-tab
+shows the gating notice and makes no provider API calls (403
+`adminconsole.developer.error.inactive` switches to the gating state and
+clears provider data). All labels/errors are localized in EN and DE
+(`ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.*`, `SUBTAB.*`,
+`CONFLICT.WIREGUARD_PROVIDER_ACTIVE`), no raw backend keys or secret values
+are rendered, and state is never toggled optimistically.
+
+* **Status panel:** live from `GET /provider/status` (polled every 5 s
+  while visible, manual refresh button). Shows state chip
+  (`DISABLED/STARTING/CONNECTED/DEGRADED/SWITCHING/ERROR/STOPPING`, text +
+  symbol, never color-only), active profile, `wg1` addresses, endpoint host
+  and resolved `IP:port`, handshake age, rx/tx, `guardActive`,
+  `killSwitchActive`, `killSwitchConfigured`, `ipv6Blocked`, DNS mode and
+  `dnsResolverAttached`, assigned devices (names resolved from the devices
+  API), retry attempt/countdown, localized `lastError`, `serverMode`,
+  backend capabilities/enabled flags and helper summary. Binary flags show
+  `—` when the backend omits them. Warnings are shown for `DEGRADED`
+  (with localized `handshake_stale`/`interface_missing` and retry
+  countdown), `SWITCHING`, `ERROR`, active retry/backoff, `ipv6Blocked`
+  (fail-closed IPv6), `killSwitchConfigured=false` (fail-open WAN/DNS
+  fallback), active guard and a non-`AUS` server-mode banner.
+* **Profiles:** secret-free cards from `GET /provider/profiles` showing
+  id/name/description, public key (`hasPrivateKey`, `hasPresharedKey`),
+  canonical addresses, DNS servers + DNS mode, configured/effective MTU,
+  provider routing mode, effective AllowedIPs, custom CIDRs, kill-switch,
+  `acceptDnsLeak`, assigned devices and peer table (public key, endpoint,
+  port, keepalive, PSK presence only). Empty, loading, offline/error and
+  retry states are covered. Private/preshared keys, `privateKey` and
+  `presharedKey` response fields are never rendered (normalization strips
+  them defensively).
+* **Create/edit form:** name, description, optional private key (password
+  input; empty generates a key pair via the helper on create; on edit empty
+  or `************` keeps the stored key), addresses (host `/32` or `/128`,
+  canonicalized; ≤8; unsupported hosts rejected), DNS mode
+  `PROFILE`/`DEFAULT` with IPv4/IPv6 literal servers (≤4, required for
+  `PROFILE`), optional MTU 1280–1500 (auto default 1420 IPv4 / 1280 IPv6
+  or `::/0`, with live effective-MTU preview), provider routing
+  `FULL_TUNNEL`/`LAN_ONLY`/`CUSTOM` with client-side CIDR mirror (≤64
+  entries, ≤4096 chars, `::/0` allowed, `0.0.0.0/0` rejected as ambiguous,
+  live resolved AllowedIPs preview), kill switch (default on with
+  fail-closed explanation and fail-open warning when off), explicit
+  `acceptDnsLeak` confirmation dialog with leak warning, and 1–8 peers
+  (public key, endpoint host normalized like the server endpoint editor,
+  port, PersistentKeepalive, optional PSK with `************` keep
+  semantics and per-peer `clearPresharedKey`). Client validation mirrors
+  the backend rules and maps backend field errors (`errors[]`) to localized
+  field messages; `device_conflict` on save is re-confirmed and retried
+  with `force=true`. Editing sends the existing `deviceIds` so devices are
+  not cleared.
+* **Import wg-quick `.conf`:** paste or upload (client-side ≤64 KiB check,
+  UTF-8 read) with optional profile name; `POST /profiles/import` returns
+  the secret-free preview plus localized field/line errors and warnings
+  (`listen_port_ignored`, `persistent_keepalive_zero`); HTTP 400 import
+  result envelopes are rendered as previews. Commit is possible only after
+  a valid preview of the unchanged text and calls `?commit=true`; the raw
+  config text is cleared from component state after commit and never shown
+  in the preview.
+* **Enable/disable/switch/delete:** enable always runs
+  `GET /preflight?profileId=` first; a blocked preflight shows the checks
+  and makes no `PUT`. Passing preflight opens an explicit confirmation
+  (warning count when warnings/`requiresConfirmation` exist; a switch
+  confirmation naming source and target when another profile is
+  active/runtime-owned). Only after confirmation is
+  `PUT /profiles/{id}/enabled {enabled:true}` sent; `SWITCHING`/rollback
+  results come from the returned status plus a profiles/status refresh.
+  `409 handshake_failed` reasons (`profile_switch_failed`, `enable_failed`,
+  `handshake_timeout`, `firewall_failed`, `helper_up_failed`,
+  `route_failed`, `squid_failed`, `probe_failed`, `dns_failed`,
+  `profile_restart_failed`, `interrupted`), `409 profile_invalid` reasons
+  (`ipv6_address_required`, `dns_leak_risk:dns_leak_requires_profile_or_accept`,
+  `fwmark_exhausted`, `stored_profile_invalid`, preflight check reasons shown
+  via the localized check label/value) and `409 wireguard_server_active` are
+  localized with detail. Disable is confirmed with explicit fail-open copy
+  before `PUT {enabled:false}`. Delete confirms that an active/enabled
+  profile is stopped/torn down and removes assignments/DNS/routes. Server
+  `PUT /mode` 409 `wireguard_provider_active` is localized in the server
+  sub-tab.
+* **Preflight panel:** read-only checks with PASS/WARN/FAIL text + symbol,
+  localized `CHECK.*` labels for all 21 backend check ids plus an `UNKNOWN`
+  fallback (unknown ids never show the raw key), measured value, summary
+  (passed/blocked/warnings) and confirmation note; errors have retry.
+* **Devices & routing:** per-profile device panel loads tracked devices from
+  `/api/adminconsole/devices`, pre-selects saved ids, saves via
+  `PUT /profiles/{id}/devices {deviceIds, force:false}` and handles
+  `409 device_conflict` by showing the conflict list (device name +
+  localized Tor/VPN Connect/other-profile reason) and requiring an explicit
+  second confirmation before retrying with `force:true`. Routing is edited
+  in the profile form (or via `PUT /profiles/{id}/routing` in the service
+  layer) with client-side canonicalization and validations identical to the
+  backend.
+* **Export and danger zone:** Download `.conf`
+  (`GET /profiles/{id}/client-config`) and Show QR
+  (`GET /profiles/{id}/qrcode`, PNG modal with filename from
+  `Content-Disposition`, focus on heading, Escape/Close, Object-URL revoke
+  and focus return) both require a warning confirmation that the payload
+  contains private/preshared keys; the config is passed straight to the
+  Blob download and never stored in component state or rendered. Regenerate
+  key pair confirms (stronger copy and `?confirm=true` when peers exist) and
+  shows only the new public key. Reset provider data confirms the full wipe
+  (`POST /provider/reset`) and clears local state. All action buttons are
+  disabled while busy or during `STARTING`/`SWITCHING`/`STOPPING` (and Provider
+tab buttons are ≥44 px; tables scroll
+  inside their container on narrow screens; reduced motion is respected).
+* **Verification:** Vitest service/component tests cover normalization,
+  validators, error/reason/conflict/preflight mapping, import envelope and
+  no-call gating; i18n parity tests cover all provider keys/placeholders;
+  the mocked-API Playwright check covers EN 1280 px and DE 390 px flows with
+  zero console/page errors. No live VM106 provider run was performed for
+  this UI change.
 
 ## Security model and limits
 
