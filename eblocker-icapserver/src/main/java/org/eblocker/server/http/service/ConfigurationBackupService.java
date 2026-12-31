@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.crypto.CryptoException;
 import org.eblocker.crypto.CryptoService;
 import org.eblocker.crypto.CryptoServiceFactory;
@@ -406,7 +407,9 @@ public class ConfigurationBackupService {
         if (proof == null) {
             throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_REQUIRED);
         }
-        if (!proof.warnings.isEmpty()) {
+        // A local entitlement is supplied by the appliance, not by a registration archive.
+        // Keep the notice in the export result. All data loss warnings still block reset.
+        if (proof.warnings.stream().anyMatch(w -> w.getId() != BackupWarning.Id.LICENSE_LOCAL_ONLY_NOT_BACKED_UP)) {
             throw new FactoryResetVerificationException(FactoryResetVerificationException.EXPORT_INCOMPLETE);
         }
         Archive archive = readArchive(archiveBytes);
@@ -484,7 +487,7 @@ public class ConfigurationBackupService {
                 new ByteArrayInputStream(deterministicArchive.toByteArray()))) {
             JarEntry entry;
             while ((entry = jarStream.getNextJarEntry()) != null) {
-                byte[] content = normalizeFingerprintContent(jarStream.readAllBytes());
+                byte[] content = normalizeFingerprintContent(entry.getName(), jarStream.readAllBytes());
                 updateLengthPrefixed(digest, entry.getName().getBytes(StandardCharsets.UTF_8));
                 updateLengthPrefixed(digest, content);
             }
@@ -498,11 +501,20 @@ public class ConfigurationBackupService {
      * updates these fields continuously, so they must not block a factory reset as
      * "configuration changed" even though the exported data still contains them.
      */
-    private byte[] normalizeFingerprintContent(byte[] content) {
+    private byte[] normalizeFingerprintContent(String entryName, byte[] content) {
         try {
             JsonNode tree = FINGERPRINT_MAPPER.readTree(content);
             if (tree == null) {
                 return content;
+            }
+            // The blocker service refreshes timestamps even when the rules are unchanged.
+            // Ignore only this metadata on direct blocker entries. Keep the actual archive intact.
+            if (BlockersBackupProvider.BLOCKERS_ENTRY.equals(entryName) && tree.path("blockers").isArray()) {
+                for (JsonNode blocker : tree.path("blockers")) {
+                    if (blocker instanceof ObjectNode) {
+                        ((ObjectNode) blocker).remove("lastUpdate");
+                    }
+                }
             }
             removeVolatileFields(tree);
             return FINGERPRINT_MAPPER.writeValueAsBytes(tree);

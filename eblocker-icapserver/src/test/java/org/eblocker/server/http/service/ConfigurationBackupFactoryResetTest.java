@@ -252,6 +252,33 @@ class ConfigurationBackupFactoryResetTest {
         assertEquals(FactoryResetVerificationException.EXPORT_INCOMPLETE, error.getErrorKey());
     }
 
+    @Test
+    void localEntitlementNoticeDoesNotBlockAnOtherwiseCompleteExport() throws Exception {
+        DataSource dataSource = Mockito.mock(DataSource.class);
+        when(dataSource.getVersion()).thenReturn("42");
+        GeneralSettingsBackupProvider provider = mockProvider(GeneralSettingsBackupProvider.class,
+                GeneralSettingsBackupProvider.GENERAL_ENTRY, entries);
+        when(provider.getWarnings()).thenReturn(List.of(new org.eblocker.server.common.data.backup.BackupWarning(
+                org.eblocker.server.common.data.backup.BackupWarning.Id.LICENSE_LOCAL_ONLY_NOT_BACKED_UP)), List.of());
+        ConfigurationBackupService local = new ConfigurationBackupService(dataSource,
+                createProviderFactoryWithGeneral(entries, provider));
+        byte[] archive = export(local);
+        local.consumeFactoryResetVerificationToken(local.verifyConfigurationForFactoryReset(archive, PASSWORD).getToken());
+    }
+
+    @Test
+    void blockerRefreshIsMetadataButRuleChangesBlockReset() throws Exception {
+        String template = "{\"blockers\":[{\"lastUpdate\":%d,\"enabled\":%s}]}";
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY, template.formatted(1, true).getBytes(StandardCharsets.UTF_8));
+        byte[] archive = export();
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY, template.formatted(2, true).getBytes(StandardCharsets.UTF_8));
+        String token = service.verifyConfigurationForFactoryReset(archive, PASSWORD).getToken();
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY, template.formatted(2, false).getBytes(StandardCharsets.UTF_8));
+        FactoryResetVerificationException error = assertThrows(FactoryResetVerificationException.class,
+                () -> service.consumeFactoryResetVerificationToken(token));
+        assertEquals(FactoryResetVerificationException.CONFIGURATION_CHANGED, error.getErrorKey());
+    }
+
     private byte[] export() throws IOException {
         return export(service);
     }

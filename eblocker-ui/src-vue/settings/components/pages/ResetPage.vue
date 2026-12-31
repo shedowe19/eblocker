@@ -96,7 +96,10 @@ function openConfirmationDialog(): void {
         }).finally(() => {
             isResetting.value = false;
         });
-    }).catch(() => undefined);
+    }).catch(() => {
+        resetToken.value = '';
+        verified.value = false;
+    });
 }
 </script>
 
@@ -115,7 +118,7 @@ function openConfirmationDialog(): void {
             <p v-if="fileName" class="settings-info-text">{{ fileName }}</p>
             <label class="settings-field">
                 <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.PASSWORD.LABEL') }}</span>
-                <input v-model="password" class="settings-input" type="password" maxlength="50" :disabled="verifying || isResetting" required>
+                <input v-model="password" class="settings-input" type="password" maxlength="50" :disabled="verifying || isResetting || verified" required>
             </label>
             <p v-if="verified" class="settings-info-text" role="status">{{ i18n.t('ADMINCONSOLE.FACTORY_RESET.VERIFIED') }}</p>
             <p v-if="error" class="settings-field-error" role="alert">{{ error }}</p>

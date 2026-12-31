@@ -134,6 +134,21 @@ describe('ResetPage factory reset verification', () => {
         wrapper.unmount();
     });
 
+    it('requires fresh verification after the user cancels the reset', async () => {
+        const ctx = resetContext({ dialogService: { confirm: vi.fn().mockRejectedValueOnce('cancel') } });
+        const wrapper = mount(ResetPage, { global: { provide: { [settingsContextKey]: ctx } } });
+        await selectBackupFile(wrapper);
+        await wrapper.get('input[type="password"]').setValue('pw');
+        await buttonByText(wrapper, 'Verify backup').trigger('click');
+        await settle(10);
+        await buttonByText(wrapper, 'Factory reset').trigger('click');
+        await settle(10);
+        expect(ctx.factoryReset.factoryReset).not.toHaveBeenCalled();
+        expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeDefined();
+        expect(buttonByText(wrapper, 'Verify backup').attributes('disabled')).toBeUndefined();
+        wrapper.unmount();
+    });
+
     it('confirms and resets with the one-time verification token, clearing it when reset is rejected', async () => {
         const factoryReset = vi.fn()
             .mockRejectedValueOnce('ADMINCONSOLE.FACTORY_RESET.ERROR.CONFIGURATION_CHANGED')
