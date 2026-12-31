@@ -16,6 +16,8 @@
  */
 package org.eblocker.server.http.backup;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import org.eblocker.crypto.json.JsonEncrypt;
 import org.eblocker.server.common.data.openvpn.OpenVpnProfile;
 import org.eblocker.server.common.openvpn.configuration.OpenVpnConfiguration;
 
@@ -38,6 +40,12 @@ public class OpenVpnClientBackup {
         this.profile = profile;
     }
 
+    /**
+     * The complete client configuration (source configuration, parsed user options and
+     * inlined profile contents) is encrypted with the backup password.
+     */
+    @JsonProperty
+    @JsonEncrypt
     public OpenVpnConfiguration getConfiguration() {
         return configuration;
     }

@@ -16,6 +16,7 @@
  */
 package org.eblocker.server.http.backup;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Charsets;
 import org.eblocker.server.common.data.Device;
@@ -37,6 +38,7 @@ import org.mockito.InOrder;
 import org.mockito.Mockito;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -44,6 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.jar.JarInputStream;
+import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -64,6 +67,10 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
     private static final String password = "TestPassword";
     private static final int profileId = 23;
     private static final String privateKey = "private key";
+    private static final String sourceConfig = "client\nremote legacy.example 1194\n<ca>SOURCE_CONFIG_SECRET</ca>";
+    private static final String inlineContent = "INLINE_PROFILE_SECRET";
+    private static final String sourceConfigSecret = "SOURCE_CONFIG_SECRET";
+    private static final String inlineContentSecret = "INLINE_PROFILE_SECRET";
     private static final int nextProfileId = 42;
     private Path openVpnDir;
 
@@ -91,12 +98,13 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
         credentials.setPassword(password);
         openVpnProfile.setLoginCredentials(credentials);
         openVpnConfiguration = new OpenVpnConfiguration();
+        openVpnConfiguration.setSourceConfig(sourceConfig);
         openVpnConfiguration.setUserOptions(List.of(
                 new SimpleOption(1, "remote", new String[]{"affordable-vpns.com", "1194"}),
                 new SimpleOption(2, "key", new String[]{"private.key"})
         ));
         Map<String, String> inlineContent = new HashMap<>();
-        inlineContent.put("key", null);
+        inlineContent.put("key", inlineContentSecret);
         profileFiles.createProfileDirectory(profileId);
         profileFiles.writeConfigOptionFile(profileId, "key", privateKey.getBytes(Charsets.UTF_8));
         openVpnConfiguration.setInlinedContentByName(inlineContent);
@@ -126,10 +134,88 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
     }
 
     @Test
+    void configurationAndInlineContentAreEncryptedButRoundTrip() throws IOException {
+        byte[] backup = exportBackup(provider);
+        String rawJson = readEntry(backup);
+        assertTrue(rawJson.contains(username));
+        assertTrue(rawJson.contains("\"configuration\":\""));
+        assertFalse(rawJson.contains("\"sourceConfig\""));
+        assertFalse(rawJson.contains("\"inlinedContentByName\""));
+        assertFalse(rawJson.contains(sourceConfigSecret));
+        assertFalse(rawJson.contains(inlineContentSecret));
+        assertFalse(rawJson.contains(privateKey));
+
+        OpenVpnClientBackupProvider decryptingProvider = new OpenVpnClientBackupProvider(
+                openVpnService, profileFiles, deviceService, createCryptoService("top secret!!!"));
+        List<OpenVpnClientBackup> backups = readBackups(backup, decryptingProvider);
+        OpenVpnConfiguration restoredConfiguration = backups.get(0).getConfiguration();
+        assertNotNull(restoredConfiguration);
+        assertEquals(sourceConfig, restoredConfiguration.getSourceConfig());
+        assertEquals(inlineContentSecret, restoredConfiguration.getInlinedContentByName().get("key"));
+        assertEquals(2, restoredConfiguration.getUserOptions().size());
+        assertEquals(password, backups.get(0).getProfile().getLoginCredentials().getPassword());
+        assertArrayEquals(privateKey.getBytes(Charsets.UTF_8), backups.get(0).getExternalFiles().get(0).getContent());
+    }
+
+    @Test
+    void legacyPlaintextConfigurationRemainsImportable() throws IOException {
+        OpenVpnClientBackup legacyBackup = new OpenVpnClientBackup();
+        OpenVpnProfile legacyProfile = new OpenVpnProfile(profileId, "Legacy VPN");
+        legacyProfile.setLoginCredentials(null);
+        legacyBackup.setProfile(legacyProfile);
+        OpenVpnConfiguration legacyConfiguration = new OpenVpnConfiguration();
+        legacyConfiguration.setSourceConfig(sourceConfig);
+        legacyConfiguration.setUserOptions(List.of(
+                new SimpleOption(1, "remote", new String[]{"legacy.example", "1194"})));
+        Map<String, String> legacyInlineContent = new HashMap<>();
+        legacyInlineContent.put("ca", inlineContentSecret);
+        legacyConfiguration.setInlinedContentByName(legacyInlineContent);
+        legacyBackup.setConfiguration(legacyConfiguration);
+        legacyBackup.setExternalFiles(List.of());
+        legacyBackup.setDeviceIds(List.of());
+        // Serializing without the JsonEncryptionModule produces the pre-fix plaintext configuration object.
+        byte[] legacyEntry = new BackupSerializer(null).objectMapper.writeValueAsBytes(List.of(legacyBackup));
+        String legacyJson = new String(legacyEntry, Charsets.UTF_8);
+        assertTrue(legacyJson.contains("\"sourceConfig\":\"client"));
+        assertTrue(legacyJson.contains("\"inlinedContentByName\":{"));
+        assertTrue(legacyJson.contains(sourceConfigSecret));
+        assertTrue(legacyJson.contains(inlineContentSecret));
+
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        try (JarOutputStream jarOutputStream = new JarOutputStream(outputStream)) {
+            BackupProvider.writeNextEntry(jarOutputStream, OpenVpnClientBackupProvider.OPENVPN_CLIENTS_ENTRY, legacyEntry);
+        }
+
+        importBackup(outputStream.toByteArray(), provider);
+        assertTrue(provider.getWarnings().isEmpty());
+        Mockito.verify(openVpnService).setProfileClientConfig(nextProfileId, sourceConfig);
+    }
+
+    @Test
+    void wrongPasswordFailsSafelyWithoutLeakingSecrets() throws IOException {
+        byte[] backup = exportBackup(provider);
+        OpenVpnClientBackupProvider wrongPasswordProvider = new OpenVpnClientBackupProvider(
+                openVpnService, profileFiles, deviceService, createCryptoService("wrong password"));
+        IOException exception = assertThrows(IOException.class, () -> importBackup(backup, wrongPasswordProvider));
+        String message = String.valueOf(exception.getMessage());
+        assertFalse(message.contains(sourceConfigSecret));
+        assertFalse(message.contains(inlineContentSecret));
+        assertFalse(message.contains(privateKey));
+        assertFalse(message.contains(password));
+        Mockito.verify(openVpnService, Mockito.never()).setProfileClientConfig(Mockito.anyInt(), Mockito.anyString());
+    }
+
+    @Test
+    void exportRequiresEncryption() {
+        assertThrows(EncryptionUnavailableException.class, () -> exportBackup(providerNoPassword));
+    }
+
+    @Test
     public void noPasswordForImport() throws Exception {
         byte[] backup = exportBackup(provider);
         importBackup(backup, providerNoPassword);
         assertEquals(List.of(new BackupWarning(BackupWarning.Id.NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED)), providerNoPassword.getWarnings());
+        Mockito.verify(openVpnService, Mockito.never()).setProfileClientConfig(Mockito.anyInt(), Mockito.anyString());
     }
 
     @Test
@@ -166,5 +252,17 @@ class OpenVpnClientBackupProviderTest extends BackupProviderTestBase {
     @Test
     public void testExportVerifyImport() throws IOException {
         exportVerifyImport(provider);
+    }
+
+    private String readEntry(byte[] backup) throws IOException {
+        JarInputStream jarInputStream = new JarInputStream(new ByteArrayInputStream(backup));
+        jarInputStream.getNextEntry();
+        return new String(jarInputStream.readAllBytes(), Charsets.UTF_8);
+    }
+
+    private List<OpenVpnClientBackup> readBackups(byte[] backup, OpenVpnClientBackupProvider reader) throws IOException {
+        JarInputStream jarInputStream = new JarInputStream(new ByteArrayInputStream(backup));
+        jarInputStream.getNextEntry();
+        return reader.objectMapper.readValue(jarInputStream, new TypeReference<List<OpenVpnClientBackup>>() {});
     }
 }

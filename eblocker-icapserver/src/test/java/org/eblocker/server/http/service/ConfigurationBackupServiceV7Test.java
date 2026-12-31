@@ -103,6 +103,9 @@ class ConfigurationBackupServiceV7Test {
     private static final String OPENVPN_DEVICE_KEY = "V7_OPENVPN_DEVICE_KEY";
     private static final String OPENVPN_CLIENT_PASSWORD = "V7_OPENVPN_CLIENT_PASSWORD";
     private static final String OPENVPN_CLIENT_KEY = "V7_OPENVPN_CLIENT_KEY";
+    private static final String OPENVPN_CLIENT_SOURCE_CONFIG_SECRET = "V7_OPENVPN_CLIENT_SOURCE_CONFIG_SECRET";
+    private static final String OPENVPN_CLIENT_SOURCE_CONFIG =
+            "client\nremote v7.example 1194\n<ca>" + OPENVPN_CLIENT_SOURCE_CONFIG_SECRET + "</ca>";
     private static final char[] REGISTRATION_KEYSTORE_PASSWORD = "V7_REGISTRATION_KEYSTORE_PASSWORD".toCharArray();
     private static final byte[] CONSOLE_PASSWORD_HASH = "V7_CONSOLE_PASSWORD_HASH".getBytes(StandardCharsets.UTF_8);
     private static final LocaleSettings LOCALE = new LocaleSettings("English (United States)", "US", "en", "America/New_York", false);
@@ -240,6 +243,7 @@ class ConfigurationBackupServiceV7Test {
                 OPENVPN_DEVICE_KEY,
                 OPENVPN_CLIENT_PASSWORD,
                 OPENVPN_CLIENT_KEY,
+                OPENVPN_CLIENT_SOURCE_CONFIG_SECRET,
                 "V7_REGISTRATION_KEYSTORE_PASSWORD",
                 "V7_CONSOLE_PASSWORD_HASH")) {
             assertFalse(manifestAndEntries.contains(secret), "Archive must not contain plaintext secret " + secret);
@@ -253,6 +257,9 @@ class ConfigurationBackupServiceV7Test {
         assertTrue(serverJson.contains("\"caKey\":\""));
         String clientsJson = new String(entries.get(OpenVpnClientBackupProvider.OPENVPN_CLIENTS_ENTRY), StandardCharsets.UTF_8);
         assertTrue(clientsJson.contains("\"password\":\""));
+        assertTrue(clientsJson.contains("\"configuration\":\""));
+        assertFalse(clientsJson.contains("\"sourceConfig\""));
+        assertFalse(clientsJson.contains("\"inlinedContentByName\""));
         String registrationJson = new String(entries.get(RegistrationBackupProvider.REGISTRATION_ENTRY), StandardCharsets.UTF_8);
         assertTrue(registrationJson.contains("\"keyStorePassword\":\""));
         String generalJson = new String(entries.get(GeneralSettingsBackupProvider.GENERAL_ENTRY), StandardCharsets.UTF_8);
@@ -327,7 +334,7 @@ class ConfigurationBackupServiceV7Test {
                 .findFirst().orElseThrow();
         assertEquals(42, restoredProfile.getId());
         assertEquals(OPENVPN_CLIENT_PASSWORD, restoredProfile.getLoginCredentials().getPassword());
-        Mockito.verify(target.openVpnService).setProfileClientConfig(42, "remote v7.example");
+        Mockito.verify(target.openVpnService).setProfileClientConfig(42, OPENVPN_CLIENT_SOURCE_CONFIG);
         ArgumentCaptor<byte[]> optionContentCaptor = ArgumentCaptor.forClass(byte[].class);
         Mockito.verify(target.openVpnService).setProfileClientConfigOptionFile(
                 Mockito.eq(42), Mockito.eq("key"), optionContentCaptor.capture());
@@ -376,23 +383,7 @@ class ConfigurationBackupServiceV7Test {
         currentEnvironment.set(source);
         CryptoService legacyCrypto = CryptoServiceFactory.getInstance()
                 .setSaltedPassword(PASSWORD.toCharArray(), LEGACY_SALT).build();
-
-        ByteArrayOutputStream intermediate = new ByteArrayOutputStream();
-        try (JarOutputStream jarStream = new JarOutputStream(intermediate)) {
-            new HttpsKeysBackupProvider(source.sslService, legacyCrypto).exportConfiguration(jarStream);
-            new OpenVpnServerBackupProvider(source.openVpnServerService, source.openVpnCa,
-                    source.openVpnServerPath.toString(), source.openVpnCaPath.toString(), legacyCrypto)
-                    .exportConfiguration(jarStream);
-            new OpenVpnClientBackupProvider(source.openVpnService, source.openVpnProfileFiles,
-                    source.deviceService, legacyCrypto).exportConfiguration(jarStream);
-            new RegistrationBackupProvider(source.registrationProperties, legacyCrypto)
-                    .exportConfiguration(jarStream);
-            new GeneralSettingsBackupProvider(source.deviceScanningService, source.deviceFactory,
-                    source.squidWarningService, source.settingsService, source.dataSource,
-                    source.productInfoService, source.tokenRevocationService, legacyCrypto)
-                    .exportConfiguration(jarStream);
-        }
-        List<TestArchiveEntry> entries = readRawEntries(intermediate.toByteArray());
+        List<TestArchiveEntry> entries = exportLegacyProviderEntries(legacyCrypto);
         byte[] v6Backup = createSignedV6Archive(legacyCrypto, entries);
 
         ConfigBackupReference reference = service.inspectBackup(new ByteArrayInputStream(v6Backup));
@@ -418,6 +409,7 @@ class ConfigurationBackupServiceV7Test {
                 .filter(profile -> "V7 VPN".equals(profile.getName()))
                 .findFirst().orElseThrow();
         assertEquals(OPENVPN_CLIENT_PASSWORD, restoredProfile.getLoginCredentials().getPassword());
+        Mockito.verify(target.openVpnService).setProfileClientConfig(42, OPENVPN_CLIENT_SOURCE_CONFIG);
         ArgumentCaptor<DeviceRegistrationExport> registrationCaptor = ArgumentCaptor.forClass(DeviceRegistrationExport.class);
         Mockito.verify(target.registrationProperties).importRegistration(registrationCaptor.capture());
         assertArrayEquals(REGISTRATION_KEYSTORE_PASSWORD, registrationCaptor.getValue().getKeyStorePassword());
@@ -425,10 +417,88 @@ class ConfigurationBackupServiceV7Test {
         Mockito.verify(target.tokenRevocationService).revokeAll();
     }
 
+    @Test
+    void testVersion6ArchiveWithLegacyPlaintextOpenVpnConfigurationAcceptedAndImported() throws Exception {
+        currentEnvironment.set(source);
+        CryptoService legacyCrypto = CryptoServiceFactory.getInstance()
+                .setSaltedPassword(PASSWORD.toCharArray(), LEGACY_SALT).build();
+        List<TestArchiveEntry> entries = exportLegacyProviderEntries(legacyCrypto);
+        List<TestArchiveEntry> legacyEntries = new ArrayList<>();
+        for (TestArchiveEntry entry : entries) {
+            if (OpenVpnClientBackupProvider.OPENVPN_CLIENTS_ENTRY.equals(entry.name)) {
+                byte[] legacyEntry = replaceConfigurationWithLegacyPlaintext(entry.content);
+                assertTrue(new String(legacyEntry, StandardCharsets.UTF_8).contains(OPENVPN_CLIENT_SOURCE_CONFIG_SECRET));
+                legacyEntries.add(new TestArchiveEntry(entry.name, legacyEntry));
+            } else {
+                legacyEntries.add(entry);
+            }
+        }
+        byte[] v6Backup = createSignedV6Archive(legacyCrypto, legacyEntries);
+
+        currentEnvironment.set(target);
+        ConfigBackupImportResult verifyResult = service.verifyConfiguration(
+                new ByteArrayInputStream(v6Backup), PASSWORD);
+        assertFalse(verifyResult.hasWarnings());
+        assertNoTargetMutations();
+
+        service.importConfiguration(new ByteArrayInputStream(v6Backup), PASSWORD);
+        ArgumentCaptor<OpenVpnProfile> profileCaptor = ArgumentCaptor.forClass(OpenVpnProfile.class);
+        Mockito.verify(target.openVpnService, Mockito.atLeastOnce()).saveProfile(profileCaptor.capture());
+        OpenVpnProfile restoredProfile = profileCaptor.getAllValues().stream()
+                .filter(profile -> "V7 VPN".equals(profile.getName()))
+                .findFirst().orElseThrow();
+        assertEquals(OPENVPN_CLIENT_PASSWORD, restoredProfile.getLoginCredentials().getPassword());
+        Mockito.verify(target.openVpnService).setProfileClientConfig(42, OPENVPN_CLIENT_SOURCE_CONFIG);
+        ArgumentCaptor<byte[]> optionContentCaptor = ArgumentCaptor.forClass(byte[].class);
+        Mockito.verify(target.openVpnService).setProfileClientConfigOptionFile(
+                Mockito.eq(42), Mockito.eq("key"), optionContentCaptor.capture());
+        assertArrayEquals(OPENVPN_CLIENT_KEY.getBytes(StandardCharsets.UTF_8), optionContentCaptor.getValue());
+    }
+
     private byte[] exportBackup() throws IOException {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         service.exportConfiguration(outputStream, PASSWORD);
         return outputStream.toByteArray();
+    }
+
+    private List<TestArchiveEntry> exportLegacyProviderEntries(CryptoService legacyCrypto) throws IOException {
+        ByteArrayOutputStream intermediate = new ByteArrayOutputStream();
+        try (JarOutputStream jarStream = new JarOutputStream(intermediate)) {
+            new HttpsKeysBackupProvider(source.sslService, legacyCrypto).exportConfiguration(jarStream);
+            new OpenVpnServerBackupProvider(source.openVpnServerService, source.openVpnCa,
+                    source.openVpnServerPath.toString(), source.openVpnCaPath.toString(), legacyCrypto)
+                    .exportConfiguration(jarStream);
+            new OpenVpnClientBackupProvider(source.openVpnService, source.openVpnProfileFiles,
+                    source.deviceService, legacyCrypto).exportConfiguration(jarStream);
+            new RegistrationBackupProvider(source.registrationProperties, legacyCrypto)
+                    .exportConfiguration(jarStream);
+            new GeneralSettingsBackupProvider(source.deviceScanningService, source.deviceFactory,
+                    source.squidWarningService, source.settingsService, source.dataSource,
+                    source.productInfoService, source.tokenRevocationService, legacyCrypto)
+                    .exportConfiguration(jarStream);
+        }
+        return readRawEntries(intermediate.toByteArray());
+    }
+
+    private byte[] replaceConfigurationWithLegacyPlaintext(byte[] encryptedEntry) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        com.fasterxml.jackson.databind.node.ArrayNode backups =
+                (com.fasterxml.jackson.databind.node.ArrayNode) mapper.readTree(encryptedEntry);
+        ObjectMapper plainMapper = new ObjectMapper();
+        plainMapper.setVisibility(com.fasterxml.jackson.annotation.PropertyAccessor.FIELD,
+                com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.ANY);
+        plainMapper.setVisibility(com.fasterxml.jackson.annotation.PropertyAccessor.GETTER,
+                com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE);
+        plainMapper.setVisibility(com.fasterxml.jackson.annotation.PropertyAccessor.SETTER,
+                com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE);
+        plainMapper.setVisibility(com.fasterxml.jackson.annotation.PropertyAccessor.IS_GETTER,
+                com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE);
+        JsonNode plainConfiguration = plainMapper.valueToTree(
+                source.openVpnService.getProfileClientConfig(23));
+        for (JsonNode backup : backups) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) backup).set("configuration", plainConfiguration);
+        }
+        return mapper.writeValueAsBytes(backups);
     }
 
     private void assertNoTargetMutations() throws Exception {
@@ -654,7 +724,7 @@ class ConfigurationBackupServiceV7Test {
             credentials.setPassword(OPENVPN_CLIENT_PASSWORD);
             profile.setLoginCredentials(credentials);
             OpenVpnConfiguration configuration = new OpenVpnConfiguration();
-            configuration.setSourceConfig("remote v7.example");
+            configuration.setSourceConfig(OPENVPN_CLIENT_SOURCE_CONFIG);
             Map<String, String> inlined = new HashMap<>();
             inlined.put("key", null);
             configuration.setInlinedContentByName(inlined);

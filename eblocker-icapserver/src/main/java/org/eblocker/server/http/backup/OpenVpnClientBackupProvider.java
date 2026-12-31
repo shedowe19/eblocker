@@ -63,6 +63,10 @@ public class OpenVpnClientBackupProvider extends BackupProvider {
 
     @Override
     public void exportConfiguration(JarOutputStream outputStream) throws IOException {
+        if (!canEncrypt()) {
+            LOG.error("Cannot encrypt OpenVPN client configuration");
+            throw new EncryptionUnavailableException("Cannot encrypt OpenVPN client configuration");
+        }
         List<OpenVpnClientBackup> backup = createBackups();
         writeNextEntry(outputStream, OPENVPN_CLIENTS_ENTRY, objectMapper.writeValueAsBytes(backup));
     }
@@ -79,14 +83,16 @@ public class OpenVpnClientBackupProvider extends BackupProvider {
 
     private void importConfiguration(JarInputStream inputStream, int schemaVersion, boolean dryRun) throws IOException {
         getNextEntry(inputStream, OPENVPN_CLIENTS_ENTRY);
+        if (!canDecrypt()) {
+            // Without the backup password the encrypted configuration cannot be read.
+            inputStream.readAllBytes();
+            addWarning(new BackupWarning(BackupWarning.Id.NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED));
+            return;
+        }
+
         List<OpenVpnClientBackup> backups = objectMapper.readValue(inputStream, new TypeReference<List<OpenVpnClientBackup>>() {});
         if (backups == null) {
             throw new CorruptedBackupException("Deserialized backup object is null");
-        }
-
-        if (!canDecrypt()) {
-            addWarning(new BackupWarning(BackupWarning.Id.NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED));
-            return;
         }
 
         if (!dryRun) {

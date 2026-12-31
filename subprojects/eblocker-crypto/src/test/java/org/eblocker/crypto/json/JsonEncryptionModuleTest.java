@@ -165,6 +165,35 @@ class JsonEncryptionModuleTest {
         assertEquals(innerPojo.getStringValue(), deserializedContainer.getPojo().getStringValue());
     }
 
+    @Test
+    public void testEncryptObjectPropertyWithLegacyPlaintextFallback() throws IOException {
+        objectMapper.registerModule(new MixInModule(ContainerPojo.class, EncryptPojoValue.class));
+        ContainerPojo containerPojo = new ContainerPojo(100, "this is a container");
+        SimplePojo innerPojo = new SimplePojo(200, "hello, world!");
+        containerPojo.setPojo(innerPojo);
+
+        byte[] encrypted = serialize(containerPojo);
+        JsonNode node = objectMapper.readTree(encrypted);
+        assertEquals(JsonNodeType.STRING, node.get("pojo").getNodeType());
+        assertFalse(node.get("pojo").asText().contains("hello, world!"));
+
+        ContainerPojo decrypted = deserialize(encrypted, ContainerPojo.class);
+        assertNotNull(decrypted.getPojo());
+        assertEquals(innerPojo.getIntValue(), decrypted.getPojo().getIntValue());
+        assertEquals(innerPojo.getStringValue(), decrypted.getPojo().getStringValue());
+
+        // Plaintext object from an archive written before the property was annotated.
+        ObjectMapper plainMapper = new ObjectMapper();
+        byte[] legacyPlaintext = plainMapper.writeValueAsBytes(containerPojo);
+        JsonNode legacyNode = plainMapper.readTree(legacyPlaintext);
+        assertEquals(JsonNodeType.OBJECT, legacyNode.get("pojo").getNodeType());
+
+        ContainerPojo legacyDecoded = deserialize(legacyPlaintext, ContainerPojo.class);
+        assertNotNull(legacyDecoded.getPojo());
+        assertEquals(innerPojo.getIntValue(), legacyDecoded.getPojo().getIntValue());
+        assertEquals(innerPojo.getStringValue(), legacyDecoded.getPojo().getStringValue());
+    }
+
     private byte[] serialize(Object o) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         objectMapper.writeValue(baos, o);
@@ -242,5 +271,10 @@ class JsonEncryptionModuleTest {
     private abstract static class EncryptIntValue {
         @JsonEncrypt
         public abstract int getIntValue();
+    }
+
+    private abstract static class EncryptPojoValue {
+        @JsonEncrypt
+        public abstract SimplePojo getPojo();
     }
 }

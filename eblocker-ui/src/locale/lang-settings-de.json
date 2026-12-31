@@ -19,7 +19,7 @@
             "FEATURE_ANON_TITLE": "Tor, VPN & eBlocker Mobile",
             "FEATURE_ANON_TEXT": "Leitet Verbindungen über Tor oder ein VPN, um deine öffentliche IP-Adresse zu verbergen, und ermöglicht unterwegs einen sicheren Zugriff auf dein Heimnetz.",
             "FEATURE_SYSTEM_TITLE": "Backup, Updates & Diagnose",
-            "FEATURE_SYSTEM_TEXT": "Sichert Einstellungen mit verschlüsselten Backups, hält eBlockerOS und Filterlisten aktuell und hilft mit Ereignissen, Diagnose, Doctor und einem optionalen Admin-Passwort bei der Wartung.",
+            "FEATURE_SYSTEM_TEXT": "Sichert Einstellungen mit authentifizierten, passwortgeschützten Backups, die Zertifikate, Schlüssel, VPN-Client-Konfiguration und ausgewählte Geheimnisse verschlüsseln, hält eBlockerOS und Filterlisten aktuell und hilft mit Ereignissen, Diagnose, Doctor und einem optionalen Admin-Passwort bei der Wartung.",
             "DEPLOY_TITLE": "Wo eBlockerOS läuft",
             "DEPLOY_TEXT": "eBlockerOS läuft auf einem Raspberry Pi, in einer virtuellen Maschine oder auf einer fertigen Appliance. Es sitzt zentral im Heimnetz, sodass der Schutz an einer Stelle verwaltet wird und nicht auf jedem einzelnen Gerät. Welchen Weg die Geräte über eBlocker nehmen, hängt vom gewählten Netzwerkmodus und der Einrichtung ab.",
             "OPEN_SOURCE_TITLE": "Open Source & Edition",
@@ -387,7 +387,7 @@
                 "SAVE_BACKUP": "Sichere die Datei unten.",
                 "FILENAME": "Dateiname:",
                 "BACKUP_SAVED": "Die Sicherungsdatei wurde in deinem Download-Verzeichnis gespeichert.",
-                "EXPORT": "Ein neues Passwort wird benötigt, um die Sicherungsdatei zu verschlüsseln und zu authentifizieren.",
+                "EXPORT": "Ein neues Passwort wird benötigt, um die Sicherungsdatei zu authentifizieren und die enthaltenen Zertifikate, Schlüssel, VPN-Client-Konfiguration und ausgewählten Geheimnisse zu verschlüsseln.",
                 "IMPORTED": "Die Einstellungen wurden wiederhergestellt.",
                 "REBOOT": "Um die Einstellungen anzuwenden, muss der eBlocker neu gestartet werden.",
                 "WARNINGS": "Es sind Warnungen aufgetreten:",
@@ -429,7 +429,7 @@
                 "LICENSE_CRYPTO_FAILURE": "Die eBlocker-Lizenz kann nicht entschlüsselt werden.",
                 "NO_PASSWORD_HTTPS_CA_NOT_IMPORTED": "Die HTTPS-Schlüssel können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_OPENVPN_SERVER_NOT_IMPORTED": "Die OpenVPN-Schlüssel für eBlocker Mobile können nicht wiederhergestellt werden.",
-                "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "Die OpenVPN-Schlüssel für Anonymisierung können nicht wiederhergestellt werden.",
+                "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "Die OpenVPN-Client-Profile und -Schlüssel für Anonymisierung können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "Die Lizenz-Schlüssel können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED": "Das Administratorpasswort kann nicht wiederhergestellt werden, da Schlüssel und Geheimnisse übersprungen wurden.",
                 "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "Der VirusTotal-API-Key kann nicht wiederhergestellt werden.",
@@ -4803,7 +4803,7 @@
             "BACKUP": {
                 "OVERVIEW": {
                     "P1": "Hier kannst du deine vollständige eBlocker-Konfiguration in einer passwortgeschützten Sicherungsdatei (.eblcfg) sichern – einschließlich HTTPS-Zertifikaten und Schlüsseln, Benutzern, Geräten, Blockern, DNS- und Netzwerkeinstellungen – und später wiederherstellen.",
-                    "P2": "Du kannst die Sicherungsdatei herunterladen oder auf einem USB-Stick speichern. Eine Sicherung umfasst immer den vollständigen Umfang und benötigt ein neues Passwort für die Sicherungsdatei, das auch die enthaltenen Zertifikate, Schlüssel und einzelne Geheimnisse verschlüsselt; ein separates Zertifikatspasswort gibt es nicht. Das Archiv ist authentifiziert, die meisten Einstellungen liegen aber unverschlüsselt darin – bewahre die Sicherung daher sicher auf. Das Passwort kann nicht zurückgesetzt werden.",
+                    "P2": "Du kannst die Sicherungsdatei herunterladen oder auf einem USB-Stick speichern. Eine Sicherung umfasst immer den vollständigen Umfang und benötigt ein neues Passwort für die Sicherungsdatei, das das Archiv authentifiziert und die enthaltenen Zertifikate, Schlüssel, VPN-Client-Konfiguration und ausgewählten Geheimnisse verschlüsselt; ein separates Zertifikatspasswort gibt es nicht. Die meisten übrigen Einstellungen liegen unverschlüsselt darin – bewahre die Sicherung daher sicher auf. Das Passwort kann nicht zurückgesetzt werden.",
                     "P3": "Zur Wiederherstellung wählst du die Sicherungsdatei aus, entscheidest ob Schlüssel und Geheimnisse wiederhergestellt werden sollen, prüfst sie und startest danach einen Neustart. Aktuelle Sicherungen haben Format v7, v6-Dateien bleiben lesbar; alte v1–v5-Dateien sind nicht authentifiziert und müssen ausdrücklich bestätigt werden. Das Hilfethema „Backup und Wiederherstellung“ listet alle enthaltenen und ausgelassenen Daten auf.",
                     "TITLE": "Einstellungen Sichern"
                 }
