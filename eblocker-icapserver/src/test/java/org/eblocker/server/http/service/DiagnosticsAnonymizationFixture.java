@@ -637,7 +637,7 @@ final class DiagnosticsAnonymizationFixture {
             dataSource = Mockito.mock(DataSource.class);
             Mockito.when(dataSource.getAll(ExternalDefinition.class))
                     .thenReturn(List.of(fixtureDefinition(listFile)));
-            clock = new MutableClock(Instant.parse("2026-12-31T12:00:00Z"));
+            clock = new MutableClock(Instant.parse("2026-12-31T12:00:00.123456789Z"));
 
             Mockito.when(scriptRunner.runScript(Mockito.eq(REPORT_CREATE_SCRIPT), Mockito.anyString(),
                     Mockito.eq(SYSTEM_TOKEN), Mockito.eq(CLIENT_IP))).thenAnswer(invocation -> {

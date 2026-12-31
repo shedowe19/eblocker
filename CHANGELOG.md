@@ -11,6 +11,23 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics report: fractional manifest timestamps no longer fail verification (DEFECT-01):**
+  every real report job previously ended `FAILED / generation_failed` because
+  `generatedAt` is formatted with `ISO_INSTANT` (fractional seconds on a real
+  clock, e.g. `2026-12-31T18:36:46.123581517Z`) and the independent residual
+  FQDN detector misread the `.123Z`/`.123456789Z` fragment as a hostname, so
+  generated-manifest verification threw `Generated diagnostics manifest failed
+  safety verification`. The verifier now masks RFC3339/ISO-8601 timestamp spans
+  (any fractional digits, `Z` or `±HH:MM` offsets, space or `T` separator) before
+  FQDN scanning and rejects pure-numeric / numeric+`Z` last labels as TLD-like
+  fragments; real FQDNs/hostnames (including `.localdomain`, digit-containing
+  last labels and hosts after `/`) are still detected. The shared free-text
+  FQDN heuristic uses the same rule so timestamps in logs are not over-redacted.
+  Adds regression tests for timestamp variants, positive host leaks, realistic
+  generated metadata (semver, sizes, tokens, UUIDs, IP literals), fractional
+  clocks in service and P4 fixture tests across SHORT/SUPPORT/DETAIL, and a
+  Python scanner fractional-`generatedAt` test. Manifest timestamp format is
+  unchanged (timestamps are legitimate data).
 - **WireGuard Phase 3a provider round-2 review fixes (PR #138):** restores
   race-safe server↔provider mutual exclusion without reintroducing the ABBA
   deadlock: the server publishes a volatile transition reservation before

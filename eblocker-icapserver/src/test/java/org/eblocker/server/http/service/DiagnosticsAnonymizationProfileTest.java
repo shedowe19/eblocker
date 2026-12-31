@@ -65,6 +65,8 @@ class DiagnosticsAnonymizationProfileTest {
 
             exportIfRequested(profile, archive, previewBytes);
 
+            assertTrue(preview.getManifest().getGeneratedAt().endsWith(".123456789Z"),
+                    "fractional timestamp must survive generatedAt: " + preview.getManifest().getGeneratedAt());
             assertEquals(entries.size(), preview.getFileCount());
             assertEquals(archive.length, preview.getSizeBytes());
             assertManifestConsistency(entries, preview);
