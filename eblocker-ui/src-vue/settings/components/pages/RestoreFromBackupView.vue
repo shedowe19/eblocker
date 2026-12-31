@@ -27,7 +27,9 @@ const importing = ref(false);
 const warnings = ref<Array<Record<string, any>>>([]);
 const partition = ref<Record<string, any> | null>(null);
 const error = ref('');
-let waitRemoval: ReturnType<typeof setInterval> | undefined;
+let waitRemoval: ReturnType<typeof setTimeout> | undefined;
+let stopped = false;
+const driveError = ref(false);
 
 const isStepAllowed = (step: number): boolean => {
     if (currentStep.value === 2) {
@@ -39,8 +41,9 @@ const showDrive = computed(() => partition.value != null && partition.value.atta
 const legacyConfirmationMissing = computed(() => legacyWarning.value && !allowUnsigned.value);
 
 function stopWaitingRemoval(): void {
+    stopped = true;
     if (waitRemoval !== undefined) {
-        clearInterval(waitRemoval);
+        clearTimeout(waitRemoval);
         waitRemoval = undefined;
     }
 }
@@ -102,39 +105,48 @@ async function verifyConfigBackup(): Promise<void> {
     }
 }
 
-function startWaitingForRemoval(): void {
-    const checkStatus = (): void => {
-        if (!partition.value) {
-            return;
-        }
-        ctx.configBackup.partitionStatus(partition.value).then((result) => {
+function waitForDriveRemoval(): void {
+    if (stopped) {
+        return;
+    }
+    partition.value = { attached: true, friendlyName: 'USB' };
+    // A failed request does not prove that the USB stick was removed.
+    // Retry sequentially so late responses cannot re-enable reboot.
+    let drive: Record<string, any> | null = null;
+    const poll = async (): Promise<void> => {
+        try {
+            if (!drive) {
+                drive = await ctx.configBackup.mountedPartition();
+                if (stopped) {
+                    return;
+                }
+                if (drive === null) {
+                    driveError.value = false;
+                    partition.value = null;
+                    return;
+                }
+                partition.value = { ...drive, attached: true };
+            }
+            const result = await ctx.configBackup.partitionStatus(drive);
+            if (stopped) {
+                return;
+            }
+            if (typeof result?.attached !== 'boolean') {
+                throw new Error('Invalid partition status');
+            }
+            driveError.value = false;
             partition.value = result;
             if (!result.attached) {
-                stopWaitingRemoval();
+                return;
             }
-        }).catch((e) => ctx.logger.error(String(e)));
+        } catch {
+            driveError.value = true;
+        }
+        if (!stopped) {
+            waitRemoval = setTimeout(poll, 3000);
+        }
     };
-    if (waitRemoval === undefined) {
-        checkStatus();
-        waitRemoval = setInterval(checkStatus, 3000);
-    }
-}
-
-function waitForDriveRemoval(): void {
-    partition.value = { attached: true, friendlyName: 'USB' };
-    ctx.configBackup.mountedPartition().then((result) => {
-        if (result != null) {
-            partition.value = result;
-            startWaitingForRemoval();
-        } else {
-            ctx.logger.error('Partition is not mounted any more!');
-            partition.value = { attached: false, friendlyName: 'USB' };
-        }
-    }).catch(() => {
-        if (partition.value) {
-            partition.value.attached = false;
-        }
-    });
+    void poll();
 }
 
 async function importConfigBackup(): Promise<void> {
@@ -207,8 +219,6 @@ onMounted(() => {
         ctx.restoreFromBackup.status().then((status) => {
             if (status && status.importCompleted === true) {
                 restoreCompletedStep(status, pending);
-            } else if (pending) {
-                restoreCompletedStep(undefined, pending);
             } else {
                 currentStep.value = 0;
             }
@@ -292,7 +302,10 @@ onMounted(() => {
                         </li>
                     </ul>
                 </div>
-                <p v-if="showDrive" class="settings-info-text">
+                <p v-if="driveError" class="settings-field-error" role="alert">
+                    {{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.ERROR.DISK_ERROR') }}
+                </p>
+                <p v-else-if="showDrive" class="settings-info-text">
                     <span class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
                     {{ i18n.t('ADMINCONSOLE.CONFIG_BACKUP.EXPLAIN.REMOVE_DRIVE') }}
                     <strong>{{ partition && partition.friendlyName }}</strong>
