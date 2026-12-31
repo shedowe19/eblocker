@@ -30,6 +30,15 @@ DEFAULT_RULES_PATH = Path(__file__).resolve().parent / "rules.json"
 ARCHIVE_PREFIX = "eblocker-diagnostics-report/"
 README_ENTRY = ARCHIVE_PREFIX + "README.txt"
 MANIFEST_ENTRY = ARCHIVE_PREFIX + "manifest.json"
+# Entries that must never contain identifiers/markers in any profile, including
+# DETAIL (generated metadata plus the design's no-PII entries). Only raw
+# collected content entries are exempt from PII-marker enforcement in DETAIL.
+DETAIL_MARKER_FREE_ENTRIES = frozenset({
+    README_ENTRY,
+    MANIFEST_ENTRY,
+    ARCHIVE_PREFIX + "netty-pool.txt",
+    ARCHIVE_PREFIX + "network-packet-info.log",
+})
 MANIFEST_SCHEMA_VERSION = 2
 
 MAX_ENTRIES = 2000
@@ -179,9 +188,11 @@ def _scan_bytes_with_rules(data, rules, enforce_pii_markers):
             marker_hits[class_name] = 0
             raw_markers_present[class_name] = total
 
-    catch_all_hits = sum(
+    catch_all_total = sum(
         _count_matches(compiled, utf8_text, latin1_text) for compiled in rules["catchAll"]
     )
+    catch_all_hits = catch_all_total if enforce_pii_markers else 0
+    raw_catch_all_hits = 0 if enforce_pii_markers else catch_all_total
 
     secret_hits = {}
     for compiled in rules["secretMarkers"]:
@@ -195,6 +206,7 @@ def _scan_bytes_with_rules(data, rules, enforce_pii_markers):
         "marker_hits": marker_hits,
         "raw_markers_present": raw_markers_present,
         "catch_all_hits": catch_all_hits,
+        "raw_catch_all_hits": raw_catch_all_hits,
         "secret_hits": secret_hits,
     }
 
@@ -204,6 +216,7 @@ def _empty_scan_acc(rules):
         "marker_hits": {name: 0 for name in rules["classes"]},
         "raw_markers_present": {name: 0 for name in rules["classes"]},
         "catch_all_hits": 0,
+        "raw_catch_all_hits": 0,
         "secret_hits": {
             **{c["id"]: 0 for c in rules["secretMarkers"]},
             **{c["id"]: 0 for c in rules["secretPatterns"]},
@@ -217,6 +230,7 @@ def _merge_scan(acc, part):
     for key, value in part["raw_markers_present"].items():
         acc["raw_markers_present"][key] = acc["raw_markers_present"].get(key, 0) + value
     acc["catch_all_hits"] += part["catch_all_hits"]
+    acc["raw_catch_all_hits"] += part["raw_catch_all_hits"]
     for key, value in part["secret_hits"].items():
         acc["secret_hits"][key] = acc["secret_hits"].get(key, 0) + value
 
@@ -541,8 +555,16 @@ def scan_archive(zip_path, rules, expected_profile, preview_path=None):
             "withheld_count": 0,
             "errors": [],
         },
+        "marker_policy_note": (
+            "DETAIL: raw collected content is exempt from PII-marker enforcement; "
+            "README.txt, manifest.json, netty-pool.txt, network-packet-info.log and "
+            "entry names are always marker-scanned and enforced"
+            if expected_profile == "DETAIL" else
+            "all entries, entry names and previews must contain zero markers"
+        ),
         "marker_hits": {name: 0 for name in rules["classes"]},
         "catch_all_hits": 0,
+        "raw_catch_all_hits": 0,
         "raw_markers_present": {name: 0 for name in rules["classes"]},
         "secret_hits": {
             **{c["id"]: 0 for c in rules["secretMarkers"]},
@@ -596,20 +618,22 @@ def scan_archive(zip_path, rules, expected_profile, preview_path=None):
                             }
                         )
 
-            enforce_pii = expected_profile != "DETAIL"
+            profile_enforces_pii = expected_profile != "DETAIL"
             acc = _empty_scan_acc(rules)
             key_hits = []
             for name, data in entries.items():
-                # Entry names must not contain markers/secrets either.
-                name_scan = _scan_bytes_with_rules(name.encode("utf-8", errors="replace"), rules, enforce_pii)
+                # Entry names must never contain markers/secrets, even in DETAIL.
+                name_scan = _scan_bytes_with_rules(name.encode("utf-8", errors="replace"), rules, True)
                 _merge_scan(acc, name_scan)
-                file_scan = _scan_bytes_with_rules(data, rules, enforce_pii)
+                enforce_entry_pii = profile_enforces_pii or name in DETAIL_MARKER_FREE_ENTRIES
+                file_scan = _scan_bytes_with_rules(data, rules, enforce_entry_pii)
                 _merge_scan(acc, file_scan)
                 if rules["keyFileName"].search(name):
                     key_hits.append(name)
             result["marker_hits"] = acc["marker_hits"]
             result["raw_markers_present"] = acc["raw_markers_present"]
             result["catch_all_hits"] = acc["catch_all_hits"]
+            result["raw_catch_all_hits"] = acc["raw_catch_all_hits"]
             result["secret_hits"] = acc["secret_hits"]
             result["secret_hit_total"] = _secret_total(acc["secret_hits"])
             result["key_file_hits"] = sorted(set(key_hits))
@@ -628,12 +652,11 @@ def scan_archive(zip_path, rules, expected_profile, preview_path=None):
                     remnant_counts[category] = found
             result["allowlisted_remnants"] = remnant_counts
 
-            if enforce_pii:
-                for class_name, count in result["marker_hits"].items():
-                    if count:
-                        failures.append(f"marker hits for class {class_name}: {count}")
-                if result["catch_all_hits"]:
-                    failures.append(f"catch-all marker hits: {result['catch_all_hits']}")
+            for class_name, count in result["marker_hits"].items():
+                if count:
+                    failures.append(f"marker hits for class {class_name}: {count}")
+            if result["catch_all_hits"]:
+                failures.append(f"catch-all marker hits: {result['catch_all_hits']}")
             if result["secret_hit_total"]:
                 hit_ids = [f"{k}={v}" for k, v in sorted(result["secret_hits"].items()) if v]
                 failures.append("secret pattern hits: " + ", ".join(hit_ids))
@@ -664,6 +687,7 @@ def _scan_preview(preview_path, rules, expected_profile, archive_manifest):
         "errors": [],
         "marker_hits": {name: 0 for name in rules["classes"]},
         "catch_all_hits": 0,
+        "raw_catch_all_hits": 0,
         "secret_hits": {
             **{c["id"]: 0 for c in rules["secretMarkers"]},
             **{c["id"]: 0 for c in rules["secretPatterns"]},
@@ -709,6 +733,7 @@ def _scan_preview(preview_path, rules, expected_profile, archive_manifest):
     scan = _scan_bytes_with_rules(raw, rules, enforce_pii_markers=True)
     preview["marker_hits"] = scan["marker_hits"]
     preview["catch_all_hits"] = scan["catch_all_hits"]
+    preview["raw_catch_all_hits"] = scan["raw_catch_all_hits"]
     preview["secret_hits"] = scan["secret_hits"]
     preview["secret_hit_total"] = _secret_total(scan["secret_hits"])
 
@@ -763,14 +788,14 @@ def render_markdown(report):
     lines.append(f"- Rules SHA-256: `{report['rules']['sha256']}`")
     lines.append(f"- Overall verdict: **{report['overall_verdict']}**")
     lines.append("")
-    lines.append("| Profile | Entries | Uncompressed bytes | Marker hits | Raw markers (info) | Secret hits | Key files | Withheld | Preview | Verdict |")
+    lines.append("| Profile | Entries | Uncompressed bytes | Enforced marker hits (must be 0) | Raw/informational occurrences (DETAIL only) | Secret hits | Key files | Withheld | Preview | Verdict |")
     lines.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
     for profile in ("SHORT", "SUPPORT", "DETAIL"):
         result = report["profiles"].get(profile)
         if not result:
             continue
         marker_total = sum(result["marker_hits"].values()) + result["catch_all_hits"]
-        raw_marker_total = sum(result["raw_markers_present"].values())
+        raw_marker_total = sum(result["raw_markers_present"].values()) + result.get("raw_catch_all_hits", 0)
         preview = result.get("preview")
         preview_verdict = preview["verdict"] if preview else "not scanned"
         lines.append(
@@ -801,20 +826,24 @@ def render_markdown(report):
                      f"{result['archive']['total_uncompressed_bytes']} bytes extracted, "
                      f"{result['archive']['entry_count']} entries")
         lines.append(f"- Marker policy: {result['marker_policy']}")
+        if result.get("marker_policy_note"):
+            lines.append(f"- Marker policy detail: {result['marker_policy_note']}")
         lines.append(f"- Manifest schema: {result['manifest'].get('schema_version')} "
                      f"(valid={result['manifest'].get('valid')}, reportId={result['manifest'].get('report_id')})")
         lines.append(f"- Withheld entries: {len(result['withheld'])}")
         lines.append("")
-        lines.append("### Marker hits per class (must be 0 where enforced)")
+        lines.append("### Enforced marker hits per class (must be 0)")
         lines.append("")
-        lines.append("| Class | Marker hits | Raw markers present (informational) |")
+        lines.append("| Class | Enforced marker hits | Raw/informational occurrences (DETAIL only) |")
         lines.append("| --- | ---: | ---: |")
         for class_name in result["marker_hits"]:
             lines.append(
                 f"| {class_name} | {result['marker_hits'][class_name]} | "
                 f"{result['raw_markers_present'].get(class_name, 0)} |"
             )
-        lines.append(f"| catch_all | {result['catch_all_hits']} | - |")
+        lines.append(
+            f"| catch_all | {result['catch_all_hits']} | {result.get('raw_catch_all_hits', 0)} |"
+        )
         lines.append("")
         lines.append("### Secret hits")
         lines.append("")
@@ -852,7 +881,7 @@ def render_markdown(report):
             lines.append(f"- Path: `{preview['path']}`")
             lines.append(f"- SHA-256: `{preview['sha256']}`")
             lines.append(f"- Valid structure: {preview['valid']}")
-            lines.append(f"- Marker hits: {sum(preview['marker_hits'].values())} (+ catch-all {preview['catch_all_hits']})")
+            lines.append(f"- Enforced marker hits: {sum(preview['marker_hits'].values())} (+ catch-all {preview['catch_all_hits']})")
             lines.append(f"- Secret hits: {preview['secret_hit_total']}")
             lines.append(f"- Verdict: **{preview['verdict']}**")
             lines.append("")
@@ -898,6 +927,7 @@ def run_export_dir(rules, export_dir):
                              "profile": None, "section_count": 0, "withheld_count": 0},
                 "marker_hits": {name: 0 for name in rules["classes"]},
                 "catch_all_hits": 0,
+                "raw_catch_all_hits": 0,
                 "raw_markers_present": {name: 0 for name in rules["classes"]},
                 "secret_hits": {}, "secret_hit_total": 0, "key_file_hits": [],
                 "allowlisted_remnants": {}, "withheld": [], "preview": None,

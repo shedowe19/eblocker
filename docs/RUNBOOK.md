@@ -671,9 +671,15 @@ manifest/withheld/CRC integrity, token consistency (`device-1`,
 and expiry). `SHORT`/`SUPPORT` archives and every preview dump contain zero
 `EBMARK`/class markers and zero secret-pattern hits; `DETAIL` stays raw by
 design (PII markers present) but has zero secret hits and no key-material
-entries. `tools/diagnostics-anonymization-scan/rules.json` is the single rule
+entries. In `DETAIL` only raw collected content is exempt from PII-marker
+enforcement: `README.txt`, `manifest.json`, `netty-pool.txt`,
+`network-packet-info.log` and all entry names are always marker-scanned, so
+generated metadata is marker-free in every profile; the scanner report
+separates enforced marker hits (must be 0) from raw/informational `DETAIL`
+occurrences. `tools/diagnostics-anonymization-scan/rules.json` is the single rule
 source (also loaded by the JUnit mirror, and asserted to be exercised by the
-fixture); `tools/diagnostics-anonymization-scan/scan_archive.py` is the
+fixture, including per-literal rule assertions for full/uppercase/compressed
+IPv6 forms and all seeded network literals); `tools/diagnostics-anonymization-scan/scan_archive.py` is the
 independent stdlib-only scanner (zip-slip/size guards, byte-wise UTF-8 +
 Latin-1 scan, manifest schema v2 / SHA-256 / CRC / section-registry checks,
 preview-dump scan). Run it locally with:

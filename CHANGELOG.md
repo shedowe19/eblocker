@@ -25,13 +25,18 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   any hit/mismatch); Python `unittest` self-tests cover zip-slip, CRC and
   manifest tamper detection. The matrix proves zero marker/secret hits in
   `SHORT`/`SUPPORT` archives and every preview dump, zero secret/key-material
-  hits in `DETAIL` (which remains raw PII by design), SHORT aggregate-only
+  hits in `DETAIL` (which remains raw PII by design; its README/manifest/no-PII
+  entries and entry names are still marker-scanned), SHORT aggregate-only
   summaries, SUPPORT token consistency (`device-1`, `net-N-host-M`), withheld
   manifest correctness, fail-closed unclassified entries, `jobId`-gated
   one-time download and artifact deletion after download/cancel/expiry, and
   exports archives + previews under
   `eblocker-icapserver/target/diagnostics-anonymization` when
-  `-Ddiagnostics.export.dir=...` is set. CI runs fixture export + scanner
+  `-Ddiagnostics.export.dir=...` is set. Per-literal fixture/rule coverage
+  (full/uppercase/compressed IPv6 forms and all seeded network literals),
+  negative leak probes and a key-file-name hit self-test guard against
+  scanner-coverage gaps; reports distinguish enforced hits from raw
+  informational `DETAIL` occurrences. CI runs fixture export + scanner
   after Maven and uploads the JSON/Markdown scan report; `RUNBOOK.md` §7 and
   `DATA_FLOW.md` document the harness/scanner usage (`docs/DEVELOPER_MODE.md`
   unchanged; no UI code changed).

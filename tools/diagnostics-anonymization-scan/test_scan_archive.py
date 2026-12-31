@@ -28,21 +28,30 @@ def sha256_hex(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def make_manifest_bytes(profile, entries, withheld=None, section_overrides=None):
+def make_manifest_bytes(profile, entries, withheld=None, section_overrides=None,
+                        extra_sections=None, extra_manifest_fields=None):
     """Build a valid schema v2 manifest matching entries ({entryPath: bytes})."""
     section_defs = [
         ("readme", "Report README", README_PATH),
         ("status", "eBlocker status log", STATUS_PATH),
     ]
+    if extra_sections:
+        section_defs.extend(extra_sections)
     sections = []
-    for section_id, title, entry_path in section_defs:
+    for section_def in section_defs:
+        if len(section_def) == 4:
+            section_id, title, entry_path, forced_status = section_def
+        else:
+            section_id, title, entry_path = section_def
+            forced_status = None
         data = entries.get(entry_path)
+        status = forced_status or ("INCLUDED" if data is not None else "WITHHELD")
         section = {
             "id": section_id,
             "title": title,
             "entryPath": entry_path,
             "bytes": len(data) if data is not None else 0,
-            "status": "INCLUDED" if data is not None else "WITHHELD",
+            "status": status,
             "sha256": sha256_hex(data) if data is not None else None,
             "redactions": {},
             "withheldCount": 0 if data is not None else 1,
@@ -63,6 +72,8 @@ def make_manifest_bytes(profile, entries, withheld=None, section_overrides=None)
         "redactionCounts": {"secrets": 0},
         "withheld": withheld or [],
     }
+    if extra_manifest_fields:
+        manifest.update(extra_manifest_fields)
     unsigned = json.dumps(manifest, separators=(",", ":")).encode("utf-8")
     manifest["manifestSha256"] = sha256_hex(unsigned)
     return json.dumps(manifest, separators=(",", ":")).encode("utf-8")
@@ -195,6 +206,9 @@ class ScanArchiveTest(unittest.TestCase):
         self.assertGreater(result["raw_markers_present"]["ipv4"], 0)
         self.assertGreater(result["raw_markers_present"]["names"], 0)
         self.assertGreater(result["raw_markers_present"]["mac_bssid"], 0)
+        self.assertEqual(0, sum(result["marker_hits"].values()))
+        self.assertEqual(0, result["catch_all_hits"])
+        self.assertGreater(result["raw_catch_all_hits"], 0)
 
         entries[STATUS_PATH] = b"raw 203.0.113.17 password=EBMARK-PW\n"
         archive = write_archive(self.dir / "DETAIL-secret.zip", "DETAIL", entries)
@@ -302,12 +316,100 @@ class ScanArchiveTest(unittest.TestCase):
         self.assertTrue(any("missing archive" in f for f in result["profiles"]["SUPPORT"]["failures"]))
         self.assertTrue(any("missing preview" in f for f in result["profiles"]["SUPPORT"]["failures"]))
 
+    def test_uppercase_ipv6_and_previously_omitted_literals_fail_short(self):
+        cases = [
+            ("ipv6", "2001:DB8:0102:0304:0000:0000:0000:005A"),
+            ("ipv6", "2001:0DB8:0102:0304:0000:0000:0000:005A"),
+            ("ipv6", "fe80::1"),
+            ("ipv6", "2001:db8:102:304::/64"),
+            ("ipv4", "203.0.113.0"),
+            ("ipv4", "10.77.88.255"),
+        ]
+        for index, (marker_class, value) in enumerate(cases):
+            entries = default_entries("SHORT")
+            entries[STATUS_PATH] = f"leak {value} here\n".encode("utf-8")
+            archive = write_archive(self.dir / f"SHORT-literal-{index}.zip", "SHORT", entries)
+            result = scan_archive.scan_archive(archive, self.rules, "SHORT")
+            self.assertEqual("FAIL", result["verdict"], value)
+            self.assertGreater(result["marker_hits"][marker_class], 0, value)
+            code = scan_archive.main(["--rules", str(RULES_PATH), "--profile", "SHORT",
+                                      str(archive), "--quiet"])
+            self.assertEqual(1, code, value)
+
+    def test_detail_metadata_entries_are_marker_scanned(self):
+        entries = default_entries("DETAIL")
+        entries[STATUS_PATH] = b"raw collected 203.0.113.17 EBMARK-Device-Laptop-Alice\n"
+        # Raw collected content stays informational in DETAIL.
+        archive = write_archive(self.dir / "DETAIL-raw.zip", "DETAIL", entries)
+        result = scan_archive.scan_archive(archive, self.rules, "DETAIL")
+        self.assertEqual("PASS", result["verdict"], result["failures"])
+        self.assertGreater(result["raw_markers_present"]["names"], 0)
+        self.assertGreater(result["raw_catch_all_hits"], 0)
+        self.assertEqual(0, result["catch_all_hits"])
+
+        # README marker leak must fail even in DETAIL.
+        readme_entries = default_entries("DETAIL")
+        readme_entries[README_PATH] = b"leaked EBMARK-Device-Laptop-Alice\n"
+        archive = write_archive(self.dir / "DETAIL-readme-leak.zip", "DETAIL", readme_entries)
+        result = scan_archive.scan_archive(archive, self.rules, "DETAIL")
+        self.assertEqual("FAIL", result["verdict"])
+        self.assertGreater(result["marker_hits"]["names"], 0)
+        self.assertGreater(result["catch_all_hits"], 0)
+
+        # manifest.json marker leak must fail even in DETAIL (hash remains valid).
+        manifest_entries = default_entries("DETAIL")
+        manifest_bytes = make_manifest_bytes(
+            "DETAIL", manifest_entries,
+            extra_manifest_fields={"debugNote": "EBMARK-Device-Laptop-Alice"},
+        )
+        archive = write_archive(self.dir / "DETAIL-manifest-leak.zip", "DETAIL",
+                                manifest_entries, manifest_bytes)
+        result = scan_archive.scan_archive(archive, self.rules, "DETAIL")
+        self.assertEqual("FAIL", result["verdict"])
+        self.assertTrue(any("marker hits" in f or "catch-all" in f for f in result["failures"]),
+                        result["failures"])
+
+        # Entry name marker must fail even in DETAIL.
+        name_entries = default_entries("DETAIL")
+        name_entries[PREFIX + "EBMARK-Device-Laptop-Alice.log"] = b"content\n"
+        extra_sections = [("logs.openvpn", "OpenVPN log", PREFIX + "EBMARK-Device-Laptop-Alice.log", "INCLUDED")]
+        manifest_bytes = make_manifest_bytes("DETAIL", name_entries, extra_sections=extra_sections)
+        archive = write_archive(self.dir / "DETAIL-name-leak.zip", "DETAIL", name_entries, manifest_bytes)
+        result = scan_archive.scan_archive(archive, self.rules, "DETAIL")
+        self.assertEqual("FAIL", result["verdict"])
+        self.assertGreater(result["catch_all_hits"], 0)
+
+    def test_key_file_name_entry_fails(self):
+        entries = default_entries("SHORT")
+        entries[PREFIX + "private.key"] = b"dummy content\n"
+        extra_sections = [("logs.openvpn", "OpenVPN log", PREFIX + "private.key", "INCLUDED")]
+        manifest_bytes = make_manifest_bytes("SHORT", entries, extra_sections=extra_sections)
+        archive = write_archive(self.dir / "SHORT-key-file.zip", "SHORT", entries, manifest_bytes)
+        result = scan_archive.scan_archive(archive, self.rules, "SHORT")
+        self.assertEqual("FAIL", result["verdict"])
+        self.assertEqual([PREFIX + "private.key"], result["key_file_hits"])
+        self.assertEqual(0, sum(result["marker_hits"].values()))
+        self.assertEqual(0, result["catch_all_hits"])
+        self.assertEqual(0, result["secret_hit_total"])
+        self.assertTrue(any("key-material" in f for f in result["failures"]), result["failures"])
+        code = scan_archive.main(["--rules", str(RULES_PATH), "--profile", "SHORT",
+                                  str(archive), "--quiet"])
+        self.assertEqual(1, code)
+
     def test_rules_contain_no_real_secret_values(self):
         raw = RULES_PATH.read_text(encoding="utf-8")
         self.assertNotIn("-----BEGIN RSA PRIVATE KEY-----", raw)
         self.assertNotIn("ghp_", raw)
         # Rules must use synthetic EBMARK markers only for credential values.
         self.assertIn("EBMARK", raw)
+        parsed = json.loads(raw)
+        for values in (parsed.get("allowlistedRemnants") or {}).values():
+            for value in values:
+                self.assertNotIn("EBMARK", value)
+        for marker_class in parsed["markerClasses"].values():
+            for entry in marker_class["patterns"]:
+                regex = entry["regex"] if isinstance(entry, dict) else entry
+                self.assertNotRegex(regex, r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
 
 
 if __name__ == "__main__":

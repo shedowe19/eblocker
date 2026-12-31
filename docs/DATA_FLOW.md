@@ -839,7 +839,9 @@ scans extracted archives/preview dumps with an independent stdlib-only Python
 scanner and an in-JVM mirror sharing `rules.json`; CI runs it after Maven and
 uploads the JSON/Markdown scan report. `SHORT`/`SUPPORT` and previews must
 contain zero markers/secrets; `DETAIL` is raw by design but must contain zero
-secrets/key-material entries (details in RUNBOOK §7).
+secrets/key-material entries, and its generated metadata (`README.txt`,
+`manifest.json`, no-PII entries) and entry names are still marker-scanned
+(details in RUNBOOK §7).
 
 ## 11. Not present (verified absence in this repo)
 

@@ -2,6 +2,7 @@ package org.eblocker.server.http.service.diagnostics;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eblocker.server.http.service.DiagnosticsReportService;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,11 @@ import java.util.regex.Pattern;
  */
 public final class MarkerLeakScanner {
     static final String RULES_RELATIVE_PATH = "tools/diagnostics-anonymization-scan/rules.json";
+    private static final Set<String> DETAIL_MARKER_FREE_ENTRIES = Set.of(
+            DiagnosticsReportBuilder.README_ENTRY,
+            DiagnosticsReportBuilder.MANIFEST_ENTRY,
+            DiagnosticsReportService.PREFIX + "netty-pool.txt",
+            DiagnosticsReportService.PREFIX + "network-packet-info.log");
 
     private static volatile Rules cachedRules;
 
@@ -70,18 +76,20 @@ public final class MarkerLeakScanner {
         public final Map<String, Integer> markerHits;
         public final Map<String, Integer> rawMarkersPresent;
         public final int catchAllHits;
+        public final int rawCatchAllHits;
         public final Map<String, Integer> secretHits;
         public final List<String> keyFileHits;
         public final Map<String, Map<String, Integer>> allowlistedCounts;
 
         private ScanResult(boolean piiEnforced, Map<String, Integer> markerHits,
-                           Map<String, Integer> rawMarkersPresent, int catchAllHits,
+                           Map<String, Integer> rawMarkersPresent, int catchAllHits, int rawCatchAllHits,
                            Map<String, Integer> secretHits, List<String> keyFileHits,
                            Map<String, Map<String, Integer>> allowlistedCounts) {
             this.piiEnforced = piiEnforced;
             this.markerHits = markerHits;
             this.rawMarkersPresent = rawMarkersPresent;
             this.catchAllHits = catchAllHits;
+            this.rawCatchAllHits = rawCatchAllHits;
             this.secretHits = secretHits;
             this.keyFileHits = keyFileHits;
             this.allowlistedCounts = allowlistedCounts;
@@ -115,9 +123,7 @@ public final class MarkerLeakScanner {
             if (secretHitTotal() > 0 || !keyFileHits.isEmpty()) {
                 return false;
             }
-            if (!piiEnforced) {
-                return true;
-            }
+            // Enforced marker hits include README/manifest/no-PII entries even in DETAIL.
             return markerHitTotal() == 0 && catchAllHits == 0;
         }
     }
@@ -247,17 +253,17 @@ public final class MarkerLeakScanner {
     }
 
     public static ScanResult scanEntries(Map<String, byte[]> entries, DiagnosticsProfile profile) {
-        return scan(entries, profile != DiagnosticsProfile.DETAIL);
+        return scan(entries, profile);
     }
 
     public static ScanResult scanRawEntries(Map<String, byte[]> entries) {
-        return scan(entries, false);
+        return scan(entries, null);
     }
 
     public static ScanResult scanPreview(byte[] previewJson) {
         Rules rules = load();
         Accumulator acc = new Accumulator(rules, true);
-        acc.scanBytes(previewJson);
+        acc.scanBytes(previewJson, true);
         for (String value : flattenAllowlisted(rules)) {
             int count = countLiteral(new String(previewJson, StandardCharsets.UTF_8), value);
             if (count > 0) {
@@ -271,16 +277,21 @@ public final class MarkerLeakScanner {
         return scanRawEntries(rawEntries);
     }
 
-    private static ScanResult scan(Map<String, byte[]> entries, boolean enforcePii) {
+    private static ScanResult scan(Map<String, byte[]> entries, DiagnosticsProfile profile) {
         Rules rules = load();
-        Accumulator acc = new Accumulator(rules, enforcePii);
+        boolean rawFixtureScan = profile == null;
+        boolean detailRawContent = profile == DiagnosticsProfile.DETAIL;
+        Accumulator acc = new Accumulator(rules, profile != null && !detailRawContent);
         Map<String, byte[]> sorted = new LinkedHashMap<>();
         entries.keySet().stream().sorted().forEach(key -> sorted.put(key, entries.get(key)));
         for (Map.Entry<String, byte[]> entry : sorted.entrySet()) {
             byte[] nameBytes = entry.getKey().getBytes(StandardCharsets.UTF_8);
-            acc.scanBytes(nameBytes);
+            // Entry names must never contain markers, even in DETAIL.
+            acc.scanBytes(nameBytes, true);
             byte[] data = entry.getValue() == null ? new byte[0] : entry.getValue();
-            acc.scanBytes(data);
+            boolean enforceEntryPii = !rawFixtureScan
+                    && (!detailRawContent || DETAIL_MARKER_FREE_ENTRIES.contains(entry.getKey()));
+            acc.scanBytes(data, enforceEntryPii);
             if (rules.keyFileName.matcher(entry.getKey()).find()) {
                 acc.keyFileHits.add(entry.getKey());
             }
@@ -306,17 +317,18 @@ public final class MarkerLeakScanner {
 
     private static final class Accumulator {
         private final Rules rules;
-        private final boolean enforcePii;
+        private final boolean piiEnforced;
         private final Map<String, Integer> markerHits = new LinkedHashMap<>();
         private final Map<String, Integer> rawMarkersPresent = new LinkedHashMap<>();
         private final Map<String, Integer> secretHits = new LinkedHashMap<>();
         private final Set<String> keyFileHits = new LinkedHashSet<>();
         private final Map<String, Map<String, Integer>> allowlistedCounts = new LinkedHashMap<>();
         private int catchAllHits;
+        private int rawCatchAllHits;
 
-        private Accumulator(Rules rules, boolean enforcePii) {
+        private Accumulator(Rules rules, boolean piiEnforced) {
             this.rules = rules;
-            this.enforcePii = enforcePii;
+            this.piiEnforced = piiEnforced;
             for (String name : rules.markerClasses.keySet()) {
                 markerHits.put(name, 0);
                 rawMarkersPresent.put(name, 0);
@@ -326,7 +338,7 @@ public final class MarkerLeakScanner {
             }
         }
 
-        private void scanBytes(byte[] data) {
+        private void scanBytes(byte[] data, boolean enforcePii) {
             String utf8 = new String(data, StandardCharsets.UTF_8);
             String latin1 = new String(data, StandardCharsets.ISO_8859_1);
             boolean same = utf8.equals(latin1);
@@ -345,7 +357,11 @@ public final class MarkerLeakScanner {
             for (Pattern pattern : rules.catchAllMarkers) {
                 catchAll += countMax(pattern, utf8, latin1, same);
             }
-            catchAllHits += catchAll;
+            if (enforcePii) {
+                catchAllHits += catchAll;
+            } else {
+                rawCatchAllHits += catchAll;
+            }
             for (SecretRule secretRule : rules.secretRules) {
                 int count = countMax(secretRule.pattern, utf8, latin1, same);
                 secretHits.merge(secretRule.id, count, Integer::sum);
@@ -364,10 +380,11 @@ public final class MarkerLeakScanner {
         }
 
         private ScanResult toResult() {
-            return new ScanResult(enforcePii,
+            return new ScanResult(piiEnforced,
                     Collections.unmodifiableMap(new LinkedHashMap<>(markerHits)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(rawMarkersPresent)),
                     catchAllHits,
+                    rawCatchAllHits,
                     Collections.unmodifiableMap(new LinkedHashMap<>(secretHits)),
                     Collections.unmodifiableList(new ArrayList<>(keyFileHits)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(allowlistedCounts)));

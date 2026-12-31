@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -73,17 +74,23 @@ class DiagnosticsAnonymizationProfileTest {
             assertTrue(archiveScan.keyFileHits.isEmpty(), "key-material entries in " + profile + ": "
                     + archiveScan.keyFileHits);
             if (profile == DiagnosticsProfile.DETAIL) {
-                // DETAIL is raw by design (PII markers present); only secrets must vanish.
+                // DETAIL raw collected content may contain PII markers by design, but
+                // metadata/no-PII entries, entry names and secrets must still be clean.
                 for (String markerClass : MarkerLeakScanner.load().markerClasses.keySet()) {
                     assertTrue(archiveScan.rawMarkersPresent.getOrDefault(markerClass, 0) > 0,
                             "DETAIL fixture should exercise raw class " + markerClass);
                 }
+                assertEquals(0, archiveScan.markerHitTotal(), "enforced marker hits in DETAIL: "
+                        + archiveScan.markerHits);
+                assertEquals(0, archiveScan.catchAllHits, "enforced catch-all hits in DETAIL");
+                assertTrue(archiveScan.rawCatchAllHits > 0, "DETAIL raw content should report informational hits");
                 assertTrue(text(entries.get(PREFIX + "unknown.bin")).contains("RAW-UNKNOWN-MARKER-42"));
-                assertTrue(archiveScan.isClean(), "DETAIL archive must be secret-clean");
+                assertTrue(archiveScan.isClean(), "DETAIL metadata/secret scan must be clean");
             } else {
                 assertEquals(0, archiveScan.markerHitTotal(), "marker hits in " + profile + ": "
                         + archiveScan.markerHits);
                 assertEquals(0, archiveScan.catchAllHits, "catch-all marker hits in " + profile);
+                assertEquals(0, archiveScan.rawCatchAllHits, "no raw detail hits in " + profile);
                 assertTrue(archiveScan.isClean(), "archive must be clean for " + profile);
             }
 
@@ -425,19 +432,31 @@ class DiagnosticsAnonymizationProfileTest {
             raw.put(rawEntry.getRelativePath(), rawEntry.getContent());
         }
         MarkerLeakScanner.ScanResult scan = MarkerLeakScanner.scanRawEntries(raw);
+        String allFixtureText = raw.values().stream()
+                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                .collect(Collectors.joining("\n"));
         Set<String> classes = rules.markerClasses.keySet();
         for (String markerClass : classes) {
             assertTrue(scan.rawMarkersPresent.getOrDefault(markerClass, 0) > 0,
                     "fixture does not exercise marker class " + markerClass);
+        }
+        // Per-literal coverage: class totals must not hide a seeded form that no pattern matches.
+        for (Map.Entry<String, List<String>> entry : requiredMarkerLiterals().entrySet()) {
+            for (String value : entry.getValue()) {
+                assertTrue(allFixtureText.contains(value),
+                        "fixture missing seeded marker literal for " + entry.getKey() + ": " + value);
+                assertMatchedByClass(rules, entry.getKey(), value);
+            }
+        }
+        for (String secretValue : requiredSecretValues()) {
+            assertTrue(allFixtureText.contains(secretValue), "fixture missing secret value " + secretValue);
+            assertMatchedBySecret(rules, secretValue);
         }
         for (MarkerLeakScanner.SecretRule rule : rules.secretRules) {
             assertTrue(scan.secretHits.getOrDefault(rule.id, 0) > 0,
                     "fixture does not exercise secret rule " + rule.id);
         }
         assertTrue(rules.keyFileName.matcher(PREFIX + "private.key").find());
-        String allFixtureText = raw.values().stream()
-                .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                .collect(Collectors.joining("\n"));
         for (java.util.List<String> values : rules.allowlisted.values()) {
             for (String value : values) {
                 assertTrue(allFixtureText.contains(value), "fixture missing allowlisted remnant " + value);
@@ -446,8 +465,77 @@ class DiagnosticsAnonymizationProfileTest {
         assertTrue(scan.rawMarkerTotal() > 0);
         assertTrue(scan.rawMarkersPresent.get("admin_client_ip") > 0);
         assertTrue(scan.secretHitTotal() > 0);
+        assertTrue(scan.rawCatchAllHits > 0);
         assertTrue(allFixtureText.contains(DiagnosticsAnonymizationFixture.SYSTEM_TOKEN));
         assertTrue(allFixtureText.contains(DiagnosticsAnonymizationFixture.UNCLASSIFIED_MARKER));
+    }
+
+    @Test
+    void leakedFixtureLiteralsAreCaughtByJvmScannerRules() {
+        MarkerLeakScanner.Rules rules = MarkerLeakScanner.load();
+        for (Map.Entry<String, List<String>> entry : requiredMarkerLiterals().entrySet()) {
+            for (String value : entry.getValue()) {
+                Map<String, byte[]> leaked = new LinkedHashMap<>();
+                leaked.put(PREFIX + "eblocker-status.log",
+                        ("leaked " + value + "\n").getBytes(StandardCharsets.UTF_8));
+                MarkerLeakScanner.ScanResult scan = MarkerLeakScanner.scanEntries(leaked, DiagnosticsProfile.SHORT);
+                assertTrue(scan.markerHits.getOrDefault(entry.getKey(), 0) > 0,
+                        "rules did not catch " + entry.getKey() + " literal " + value + ": " + scan.markerHits);
+                assertFalse(scan.isClean(), "leaked literal must fail scan: " + value);
+                assertEquals(0, scan.secretHitTotal(), "literal must not need secret patterns: " + value);
+                assertTrue(rules.markerClasses.get(entry.getKey()).stream()
+                                .anyMatch(pattern -> pattern.matcher(value).find()),
+                        "rules pattern does not match " + value);
+            }
+        }
+        for (String secretValue : requiredSecretValues()) {
+            Map<String, byte[]> leaked = new LinkedHashMap<>();
+            leaked.put(PREFIX + "eblocker-status.log",
+                    ("leaked " + secretValue + "\n").getBytes(StandardCharsets.UTF_8));
+            MarkerLeakScanner.ScanResult scan = MarkerLeakScanner.scanEntries(leaked, DiagnosticsProfile.SHORT);
+            assertTrue(scan.secretHitTotal() > 0, "rules did not catch secret value " + secretValue);
+            assertFalse(scan.isClean());
+        }
+    }
+
+    @Test
+    void detailMetadataEntriesAndEntryNamesAreMarkerScannedByJvmMirror() {
+        byte[] markerContent = ("EBMARK-Device-Laptop-Alice 203.0.113.17\n")
+                .getBytes(StandardCharsets.UTF_8);
+        for (String metadataEntry : new String[]{DiagnosticsReportBuilder.README_ENTRY,
+                DiagnosticsReportBuilder.MANIFEST_ENTRY, PREFIX + "netty-pool.txt",
+                PREFIX + "network-packet-info.log"}) {
+            Map<String, byte[]> entries = new LinkedHashMap<>();
+            entries.put(metadataEntry, markerContent);
+            entries.put(PREFIX + "eblocker-status.log", "raw collected line\n".getBytes(StandardCharsets.UTF_8));
+            MarkerLeakScanner.ScanResult scan = MarkerLeakScanner.scanEntries(entries, DiagnosticsProfile.DETAIL);
+            assertFalse(scan.isClean(), metadataEntry + " marker leak must fail DETAIL scan");
+            assertTrue(scan.markerHitTotal() > 0, metadataEntry);
+            assertTrue(scan.catchAllHits > 0, metadataEntry);
+        }
+        Map<String, byte[]> rawOnly = new LinkedHashMap<>();
+        rawOnly.put(PREFIX + "eblocker-status.log", markerContent);
+        MarkerLeakScanner.ScanResult rawScan = MarkerLeakScanner.scanEntries(rawOnly, DiagnosticsProfile.DETAIL);
+        assertTrue(rawScan.isClean(), "raw collected DETAIL content stays informational");
+        assertTrue(rawScan.rawMarkerTotal() > 0);
+        assertTrue(rawScan.rawCatchAllHits > 0);
+        assertEquals(0, rawScan.markerHitTotal());
+        assertEquals(0, rawScan.catchAllHits);
+
+        Map<String, byte[]> badName = new LinkedHashMap<>();
+        badName.put(PREFIX + "EBMARK-Device-Laptop-Alice.log", new byte[0]);
+        MarkerLeakScanner.ScanResult nameScan = MarkerLeakScanner.scanEntries(badName, DiagnosticsProfile.DETAIL);
+        assertFalse(nameScan.isClean(), "marker in entry name must fail DETAIL scan");
+        assertTrue(nameScan.catchAllHits > 0);
+    }
+
+    @Test
+    void keyFilePathEntryIsDetectedByJvmMirror() {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put(PREFIX + "private.key", "dummy\n".getBytes(StandardCharsets.UTF_8));
+        MarkerLeakScanner.ScanResult scan = MarkerLeakScanner.scanEntries(entries, DiagnosticsProfile.DETAIL);
+        assertFalse(scan.isClean());
+        assertEquals(List.of(PREFIX + "private.key"), scan.keyFileHits);
     }
 
     @Test
@@ -472,6 +560,105 @@ class DiagnosticsAnonymizationProfileTest {
     }
 
     // ---- helpers ----
+
+    private static Map<String, List<String>> requiredMarkerLiterals() {
+        Map<String, List<String>> required = new LinkedHashMap<>();
+        required.put("admin_client_ip", List.of(DiagnosticsAnonymizationFixture.CLIENT_IP));
+        required.put("ipv4", List.of(
+                DiagnosticsAnonymizationFixture.GATEWAY,
+                DiagnosticsAnonymizationFixture.DNS_SERVER,
+                DiagnosticsAnonymizationFixture.LAN_HOST_IP,
+                DiagnosticsAnonymizationFixture.EXTRA_LAN_IP,
+                DiagnosticsAnonymizationFixture.LAN_SUBNET,
+                DiagnosticsAnonymizationFixture.IP1,
+                DiagnosticsAnonymizationFixture.IP2,
+                DiagnosticsAnonymizationFixture.IP3,
+                DiagnosticsAnonymizationFixture.NAT64_EMBEDDED_IPV4,
+                "203.0.113.0",
+                "10.77.88.255"));
+        required.put("ipv6", List.of(
+                DiagnosticsAnonymizationFixture.IPV6_1,
+                DiagnosticsAnonymizationFixture.IPV6_FULL,
+                DiagnosticsAnonymizationFixture.IPV6_UPPER,
+                DiagnosticsAnonymizationFixture.IPV6_UPPER_SHORT_PREFIX,
+                "[" + DiagnosticsAnonymizationFixture.IPV6_1 + "]:443",
+                DiagnosticsAnonymizationFixture.IPV6_ZONE,
+                "fe80::1",
+                DiagnosticsAnonymizationFixture.IPV6_MAPPED,
+                DiagnosticsAnonymizationFixture.IPV6_NAT64,
+                DiagnosticsAnonymizationFixture.IPV6_1 + "/64",
+                "2001:db8:102:304::/64"));
+        required.put("mac_bssid", List.of(
+                DiagnosticsAnonymizationFixture.MAC1,
+                DiagnosticsAnonymizationFixture.MAC1_DASH,
+                DiagnosticsAnonymizationFixture.MAC1_DOTTED,
+                DiagnosticsAnonymizationFixture.MAC2,
+                DiagnosticsAnonymizationFixture.BSSID));
+        required.put("names", List.of(
+                DiagnosticsAnonymizationFixture.DEVICE1,
+                DiagnosticsAnonymizationFixture.DEVICE2,
+                DiagnosticsAnonymizationFixture.HOST1,
+                DiagnosticsAnonymizationFixture.HOST2,
+                DiagnosticsAnonymizationFixture.USER1,
+                DiagnosticsAnonymizationFixture.USER2,
+                DiagnosticsAnonymizationFixture.SSID,
+                DiagnosticsAnonymizationFixture.LIST,
+                DiagnosticsAnonymizationFixture.RESOLVER,
+                DiagnosticsAnonymizationFixture.RESOLVER2,
+                DiagnosticsAnonymizationFixture.PROVIDER,
+                DiagnosticsAnonymizationFixture.ZONE_DESCRIPTION,
+                DiagnosticsAnonymizationFixture.FILE1,
+                DiagnosticsAnonymizationFixture.FILE2,
+                DiagnosticsAnonymizationFixture.DHCP_UID));
+        required.put("dns_targets_urls", List.of(
+                DiagnosticsAnonymizationFixture.HOST_TARGET,
+                DiagnosticsAnonymizationFixture.HOST_SEARCH,
+                DiagnosticsAnonymizationFixture.HOST_ZONE,
+                DiagnosticsAnonymizationFixture.URL,
+                DiagnosticsAnonymizationFixture.EMAIL));
+        required.put("identifiers", List.of(
+                DiagnosticsAnonymizationFixture.SERIAL,
+                DiagnosticsAnonymizationFixture.DEVID,
+                DiagnosticsAnonymizationFixture.DEVID2,
+                DiagnosticsAnonymizationFixture.REGISTRAR,
+                DiagnosticsAnonymizationFixture.SOURCE_HOST,
+                DiagnosticsAnonymizationFixture.TASK1,
+                DiagnosticsAnonymizationFixture.TASK2));
+        return required;
+    }
+
+    private static List<String> requiredSecretValues() {
+        return List.of(
+                DiagnosticsAnonymizationFixture.SECRET_PASSWORD,
+                DiagnosticsAnonymizationFixture.SECRET_PASSWORD_2,
+                DiagnosticsAnonymizationFixture.SECRET_PW,
+                DiagnosticsAnonymizationFixture.SECRET_BEARER,
+                DiagnosticsAnonymizationFixture.SECRET_JWT,
+                DiagnosticsAnonymizationFixture.SECRET_PEM_MATERIAL,
+                DiagnosticsAnonymizationFixture.SECRET_STATIC_KEY_MATERIAL,
+                DiagnosticsAnonymizationFixture.SECRET_PSK,
+                DiagnosticsAnonymizationFixture.SECRET_LICENSE_KEY,
+                DiagnosticsAnonymizationFixture.SECRET_KEY_FILE_MATERIAL,
+                DiagnosticsAnonymizationFixture.SECRET_ONLY_PEM_MATERIAL,
+                DiagnosticsAnonymizationFixture.SECRET_DEVICE_CREDENTIAL,
+                DiagnosticsAnonymizationFixture.SECRET_LICENSE_CREDENTIAL,
+                DiagnosticsAnonymizationFixture.SECRET_JOURNAL_TOKEN,
+                DiagnosticsAnonymizationFixture.SECRET_EVENT_PASSWORD,
+                DiagnosticsAnonymizationFixture.SYSTEM_TOKEN);
+    }
+
+    private static void assertMatchedByClass(MarkerLeakScanner.Rules rules, String markerClass, String value) {
+        assertTrue(rules.markerClasses.containsKey(markerClass), "unknown marker class " + markerClass);
+        boolean matched = rules.markerClasses.get(markerClass).stream()
+                .anyMatch(pattern -> pattern.matcher(value).find());
+        assertTrue(matched, "rules.json class " + markerClass + " does not match seeded value " + value);
+    }
+
+    private static void assertMatchedBySecret(MarkerLeakScanner.Rules rules, String value) {
+        boolean matched = rules.secretRules.stream()
+                .anyMatch(rule -> rule.pattern.matcher(value).find());
+        assertTrue(matched, "rules.json secret patterns do not match fixture secret " + value);
+    }
 
     private static Path exportDirIfConfigured() {
         String configured = System.getProperty("diagnostics.export.dir");

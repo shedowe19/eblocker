@@ -70,7 +70,8 @@ final class DiagnosticsAnonymizationFixture {
     // IPv6 forms
     static final String IPV6_1 = "2001:db8:102:304::5a";
     static final String IPV6_FULL = "2001:0db8:0102:0304:0000:0000:0000:005a";
-    static final String IPV6_UPPER = "2001:DB8:0102:0304:0000:0000:0000:005A";
+    static final String IPV6_UPPER = "2001:0DB8:0102:0304:0000:0000:0000:005A";
+    static final String IPV6_UPPER_SHORT_PREFIX = "2001:DB8:0102:0304:0000:0000:0000:005A";
     static final String IPV6_ZONE = "fe80::1%eth0";
     static final String IPV6_MAPPED = "::ffff:203.0.113.17";
     static final String IPV6_NAT64 = "64:ff9b::203.0.113.18";
@@ -424,6 +425,7 @@ final class DiagnosticsAnonymizationFixture {
                 + "-A INPUT -s " + IPV6_1 + "/64 -j ACCEPT\n"
                 + "-A INPUT -s " + IPV6_FULL + " -j ACCEPT\n"
                 + "-A INPUT -s " + IPV6_UPPER + " -j ACCEPT\n"
+                + "-A INPUT -s " + IPV6_UPPER_SHORT_PREFIX + " -j ACCEPT\n"
                 + "-A INPUT -s " + IPV6_ZONE + " -j ACCEPT\n"
                 + "-A INPUT -s " + IPV6_NAT64 + " -j ACCEPT\nCOMMIT\n";
     }
@@ -450,7 +452,8 @@ final class DiagnosticsAnonymizationFixture {
                         .append(" user ").append(USER1).append(" device ").append(DEVICE1).append('\n');
             } else if (i == 640) {
                 builder.append("Dec 31 host INFO pii ").append(IP1).append(' ').append(IP2).append(' ').append(IP3)
-                        .append(' ').append(IPV6_FULL).append(' ').append(IPV6_UPPER).append(' ').append(IPV6_1)
+                        .append(' ').append(IPV6_FULL).append(' ').append(IPV6_UPPER)
+                        .append(' ').append(IPV6_UPPER_SHORT_PREFIX).append(' ').append(IPV6_1)
                         .append(' ').append(EXTRA_LAN_IP).append('\n');
             } else if (i == 641) {
                 builder.append("Dec 31 host INFO pii [").append(IPV6_1).append("]:443 ")
@@ -582,7 +585,8 @@ final class DiagnosticsAnonymizationFixture {
             } else if (i == 642) {
                 builder.append("2026-12-31 INFO system ipv6 [").append(IPV6_1).append("]:443 ")
                         .append(IPV6_ZONE).append(' ').append(IPV6_MAPPED).append(' ').append(IPV6_FULL)
-                        .append(' ').append(IPV6_UPPER).append(' ').append(IPV6_NAT64).append(' ')
+                        .append(' ').append(IPV6_UPPER).append(' ').append(IPV6_UPPER_SHORT_PREFIX)
+                        .append(' ').append(IPV6_NAT64).append(' ')
                         .append(IPV6_1).append("/64\n");
             } else if (i == 643) {
                 builder.append("2026-12-31 INFO system ids ").append(SERIAL).append(' ').append(DEVID)
