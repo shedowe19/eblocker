@@ -11,6 +11,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **HTTPS communication failures: paginated, sortable tables (#100):** both the
+  suggested trusted apps and suggested trusted websites tables filter and sort
+  across all recorded entries before showing 15 rows per page by default, with
+  15/30/50/100 row choices, a hit-count range, previous/next paging and a
+  sticky header inside the scrollable table. Both searches remain independent
+  and reset their table to page 1; bulk selection and actions only consider
+  checked targets visible on the current page, preserving the confirmed-save
+  and retry behavior for suggested apps. The tables also show an empty row
+  when no entries match.
 - **DNS: resolver statistics in context and mobile server metrics (#85):** the
   "Open resolver statistics" action on the DNS status page now scrolls to and
   focuses the existing inline resolver statistics heading (respecting reduced

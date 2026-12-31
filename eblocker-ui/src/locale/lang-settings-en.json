@@ -3511,6 +3511,12 @@
             "DESCRIPTION_NO_ERRORS" : "No HTTPS communication failures recorded so far.",
             "DESCRIPTION_RECORDED" : "Your eBlocker recorded the following HTTPS communication failures.",
             "DOMAIN_CHOOSE_ACTION" : "Choose action...",
+            "PAGINATION" : {
+                "PAGE_SIZE" : "Entries per page",
+                "PREV" : "Previous",
+                "NEXT" : "Next",
+                "RANGE" : "{{ start }}\u2013{{ end }} of {{ count }}"
+            },
             "LABEL" : "Communication Failures",
             "TABLE_APP" : {
                 "COLUMN" : {
