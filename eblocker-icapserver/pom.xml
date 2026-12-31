@@ -568,9 +568,23 @@
                                 <data>
                                     <src>${project.build.directory}/package/default/</src>
                                     <type>directory</type>
+                                    <excludes>eblocker-updater</excludes>
                                     <mapper>
                                         <type>perm</type>
                                         <prefix>/etc/default</prefix>
+                                    </mapper>
+                                </data>
+                                <data>
+                                    <!-- Ship as dpkg conffile so admin edits survive package upgrades -->
+                                    <src>${project.build.directory}/package/default/eblocker-updater</src>
+                                    <type>file</type>
+                                    <conffile>true</conffile>
+                                    <mapper>
+                                        <type>perm</type>
+                                        <prefix>/etc/default</prefix>
+                                        <filemode>644</filemode>
+                                        <user>root</user>
+                                        <group>root</group>
                                     </mapper>
                                 </data>
                                 <data>

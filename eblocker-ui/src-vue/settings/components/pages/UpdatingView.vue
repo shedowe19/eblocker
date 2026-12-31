@@ -20,6 +20,7 @@ const canShowProgress = computed(() => {
     const u = updatingStatus.value;
     return !!u && typeof u.progress === 'number' && !String((u as any).progress).includes('NaN');
 });
+const waitingForQuietNetwork = computed(() => updatingStatus.value?.waitingForQuietNetwork === true);
 
 function poll(): void {
     ctx.system.getStatusPromise().then((response: any) => {
@@ -66,9 +67,13 @@ onBeforeUnmount(stopPolling);
         </header>
         <div class="settings-card-content">
             <p>
-                <span>{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.UPDATING_RUNNING') }}</span>
-                <span v-if="!noUpdate">{{ canShowProgress ? (updatingStatus?.progress ?? 0) + '%' : '' }}</span>
+                <span v-if="waitingForQuietNetwork">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.WAITING_FOR_QUIET_NETWORK') }}</span>
+                <template v-else>
+                    <span>{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.UPDATING_RUNNING') }}</span>
+                    <span v-if="!noUpdate">{{ canShowProgress ? (updatingStatus?.progress ?? 0) + '%' : '' }}</span>
+                </template>
             </p>
+            <p v-if="waitingForQuietNetwork">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.WAITING_FOR_QUIET_NETWORK_REASON') }}</p>
             <p class="settings-bold">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.UPDATING_DO_NOT_SHUTDOWN_WARNING') }}</p>
         </div>
     </div>

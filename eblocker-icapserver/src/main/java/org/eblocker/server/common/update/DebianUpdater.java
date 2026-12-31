@@ -46,6 +46,7 @@ public class DebianUpdater implements SystemUpdater {
     private final DeviceRegistrationProperties deviceRegistrationProperties;
     private final ScriptRunner scriptRunner;
     private final String updatesStartCommand;
+    private final String updatesStartAutomaticCommand;
     private final String updatesRunningCommand;
     private final String updatesDownloadStartCommand;
     private final String updatesDownloadRunningCommand;
@@ -74,6 +75,7 @@ public class DebianUpdater implements SystemUpdater {
                          DataSource dataSource,
                          UpdateStatusObserver updateStatusObserver,
                          @Named("updates.start.command") String updatesStartCommand,
+                         @Named("updates.start.automatic.command") String updatesStartAutomaticCommand,
                          @Named("updates.running.command") String updatesRunningCommand,
                          @Named("updates.downloadStart.command") String updatesDownloadStartCommand,
                          @Named("updates.downloadRunning.command") String updatesDownloadRunningCommand,
@@ -92,6 +94,7 @@ public class DebianUpdater implements SystemUpdater {
         this.dataSource = dataSource;
         this.updateStatusObserver = updateStatusObserver;
         this.updatesStartCommand = updatesStartCommand;
+        this.updatesStartAutomaticCommand = updatesStartAutomaticCommand;
         this.updatesRunningCommand = updatesRunningCommand;
         this.updatesDownloadStartCommand = updatesDownloadStartCommand;
         this.updatesDownloadRunningCommand = updatesDownloadRunningCommand;
@@ -111,6 +114,15 @@ public class DebianUpdater implements SystemUpdater {
 
     @Override
     public synchronized void startUpdate() throws IOException, InterruptedException, EblockerException {
+        startUpdate(updatesStartCommand);
+    }
+
+    @Override
+    public synchronized void startAutomaticUpdate() throws IOException, InterruptedException, EblockerException {
+        startUpdate(updatesStartAutomaticCommand);
+    }
+
+    private void startUpdate(String startCommand) throws IOException, InterruptedException, EblockerException {
         if (deviceReady()) {
             log.info("Running update scripts");
             lastUpdate = LocalDateTime.now();
@@ -119,7 +131,7 @@ public class DebianUpdater implements SystemUpdater {
             updateProgress = new ArrayList<String>();
             updatesRunningInfoRunner = scriptRunner.startScript(updatesRunningInfoCommand);
 
-            scriptRunner.runScript(updatesStartCommand);
+            scriptRunner.runScript(startCommand);
             updateStatusObserver.updateStarted(this);
         } else {
             log.info("There are currently updates or downloads running...");
@@ -240,7 +252,7 @@ public class DebianUpdater implements SystemUpdater {
                 while (scanner.hasNextLine()) {
                     line = scanner.nextLine();
 
-                    if (line.matches("^Get:\\d+ http.*|^Preparing to unpack .*|^Unpacking .*|^Setting up .*")) {
+                    if (line.matches("^Get:\\d+ http.*|^Preparing to unpack .*|^Unpacking .*|^Setting up .*|^Update: .*")) {
                         log.info("Progress:" + line);
                         updateProgress.add(line);
                     }

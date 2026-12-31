@@ -45,6 +45,17 @@ public interface SystemUpdater {
     void startUpdate() throws IOException, InterruptedException, EblockerException;
 
     /**
+     * Starts an automatic (timer-triggered) update. Unlike manual updates via
+     * {@link #startUpdate()}, automatic updates may be deferred briefly while
+     * sustained network traffic is detected.
+     *
+     * @throws IOException
+     * @throws InterruptedException
+     * @throws EblockerException
+     */
+    void startAutomaticUpdate() throws IOException, InterruptedException, EblockerException;
+
+    /**
      * Start the update recovery process.
      */
     void startUpdateRecovery() throws IOException, InterruptedException;

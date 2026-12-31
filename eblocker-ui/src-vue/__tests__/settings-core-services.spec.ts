@@ -780,6 +780,74 @@ describe('Settings core services', () => {
             })?.progress).toBe(100);
             expect(update.getUpdatingStatus({ updatingStatus: { lastAutomaticUpdate: '', nextAutomaticUpdate: '' } }))
                 .toMatchObject({ displayLastUpdate: '-', displayNextUpdate: '-', progress: 0 });
+            const waitLine = 'Update: waiting for quiet network: active traffic, deferring automatic installation for up to 900 seconds';
+            const waitingStatus = update.getUpdatingStatus({
+                updatingStatus: { updateablePackages: ['a'], updateProgress: [waitLine] }
+            });
+            expect(waitingStatus?.waitingForQuietNetwork).toBe(true);
+            expect(waitingStatus?.progress).toBe(0);
+
+            for (const resumeLine of [
+                'Update: waiting for quiet network: network quiet, proceeding after 30 seconds',
+                'Update: waiting for quiet network: deferral limit reached, proceeding after 900 seconds',
+                'Update: waiting for quiet network: manual update requested, proceeding after 5 seconds'
+            ]) {
+                const resumed = update.getUpdatingStatus({
+                    updatingStatus: {
+                        updateablePackages: ['a'],
+                        updateProgress: [waitLine, resumeLine, 'Preparing to unpack .../eblocker-lists_1.0.0_all.deb ...']
+                    }
+                });
+                expect(resumed?.waitingForQuietNetwork, resumeLine).toBe(false);
+                expect(resumed?.progress, resumeLine).toBe(20);
+            }
+
+            const installOutputResumes = update.getUpdatingStatus({
+                updatingStatus: {
+                    updateablePackages: ['a'],
+                    updateProgress: [waitLine, 'Get:1 http://example.invalid eblocker-icapserver 4.6.14 all [1 kB]']
+                }
+            });
+            expect(installOutputResumes?.waitingForQuietNetwork).toBe(false);
+            expect(installOutputResumes?.progress).toBe(20);
+
+            const counterCancelStatus = update.getUpdatingStatus({
+                updatingStatus: {
+                    updateablePackages: ['a'],
+                    updateProgress: [waitLine, 'Update: traffic counters unavailable, proceeding']
+                }
+            });
+            expect(counterCancelStatus?.waitingForQuietNetwork).toBe(false);
+            expect(counterCancelStatus?.progress).toBe(0);
+
+            const manualSkipStatus = update.getUpdatingStatus({
+                updatingStatus: {
+                    updateablePackages: ['a'],
+                    updateProgress: ['Update: manual update, skipping quiet-network deferral', 'Setting up a ...']
+                }
+            });
+            expect(manualSkipStatus?.waitingForQuietNetwork).toBe(false);
+            expect(manualSkipStatus?.progress).toBe(20);
+
+            const noWaitStatus = update.getUpdatingStatus({
+                updatingStatus: {
+                    updateablePackages: ['a'],
+                    updateProgress: ['Preparing to unpack .../a.deb ...', 'Unpacking a ...', 'Setting up a ...']
+                }
+            });
+            expect(noWaitStatus?.waitingForQuietNetwork).toBe(false);
+            expect(noWaitStatus?.progress).toBe(60);
+
+            const listOnlyStatus = update.getUpdatingStatus({
+                updatingStatus: { updateablePackages: [], updateProgress: [] }
+            });
+            expect(listOnlyStatus?.waitingForQuietNetwork).toBe(false);
+            expect(listOnlyStatus?.progress).toBe(0);
+
+            const runningStatus = update.getUpdatingStatus({
+                updatingStatus: { updateablePackages: ['a'], updateProgress: ['x'] }
+            });
+            expect(runningStatus?.waitingForQuietNetwork).toBe(false);
         });
     });
 

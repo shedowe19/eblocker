@@ -333,17 +333,36 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
     public void markCertificateStatus(Request request, Response response) {
         String deviceId = getSession(request).getDeviceId();
         String userAgent = request.getHeader("User-Agent");
-        BigInteger serialNumber = new BigInteger(request.getHeader("serialNumber"));
+        String serialNumberHeader = request.getHeader("serialNumber");
 
-        if (deviceId == null || userAgent == null || serialNumber == null) {
-            log.warn("incomplete request: device id {} user agent {} serialNumber {}", deviceId, userAgent, serialNumber);
+        if (deviceId == null || deviceId.isBlank() || userAgent == null || userAgent.isBlank()) {
+            log.warn("incomplete request: device id {} user agent {} serialNumber {}", deviceId, userAgent, serialNumberHeader);
             throw new BadRequestException("incomplete request");
         }
 
+        BigInteger serialNumber = parseCertificateSerialNumber(serialNumberHeader);
         tracker.markCertificateAsInstalled(deviceId, userAgent, serialNumber, false);
 
         response.addHeader(HttpHeaders.Names.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
         response.setResponseCode(HttpResponseStatus.NO_CONTENT.code());
+    }
+
+    private BigInteger parseCertificateSerialNumber(String headerValue) {
+        if (headerValue == null || headerValue.isBlank()) {
+            log.warn("incomplete request: missing serialNumber");
+            throw new BadRequestException("incomplete request");
+        }
+        String value = headerValue.trim();
+        if (!value.matches("[0-9]+")) {
+            log.warn("invalid serialNumber '{}'", headerValue);
+            throw new BadRequestException("invalid serial number");
+        }
+        BigInteger serialNumber = new BigInteger(value);
+        if (serialNumber.signum() <= 0) {
+            log.warn("invalid serialNumber '{}'", headerValue);
+            throw new BadRequestException("invalid serial number");
+        }
+        return serialNumber;
     }
 
     @Override
@@ -501,7 +520,6 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
 
         if (device != null) {
             result.setDeviceSslStatus(device.isSslEnabled());
-            result.setExecuteSslBackgroundCheck(!session.getUserAgentInfo().isMsie());
         } else {
             // TODO: implement -- maybe pass Boolean and set to null in this case. That way we can show in the UI device-unavailable
             log.error("failed to set device SSL status in dashboard status: cannot find device with ID {}", session.getDeviceId());
@@ -540,6 +558,8 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
         } else {
             log.info("No renewal certificate available.");
         }
+        // Background certificate tests require a device and at least one CA certificate with a valid serial number.
+        result.setExecuteSslBackgroundCheck(device != null && (rootCert != null || renewalCert != null) && !session.getUserAgentInfo().isMsie());
         result.setCaRenewWeeks(sslService.getCaRenewWeeks());
         return result;
     }
