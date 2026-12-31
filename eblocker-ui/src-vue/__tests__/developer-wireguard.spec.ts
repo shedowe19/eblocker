@@ -348,6 +348,9 @@ describe('DeveloperService WireGuard API', () => {
         mock.route('PUT', BASE + '/endpoint', { status: 400, body: 'adminconsole.developer.error.wireguardInvalidEndpoint' });
         await expect(service.setWireGuardEndpoint({ type: 'FIXED_IP', host: 'vpn.example.com' }))
             .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_ENDPOINT');
+        mock.route('PUT', BASE + '/endpoint', { status: 500, body: 'adminconsole.developer.error.wireguardEndpointSaveFailed' });
+        await expect(service.setWireGuardEndpoint({ type: 'FIXED_IP', host: 'vpn.example.com' }))
+            .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_ENDPOINT_SAVE_FAILED');
         await expect(service.createWireGuardPeer('bad\u0007name'))
             .rejects.toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_INVALID_PEER_NAME');
         expect(mock.count('POST', BASE + '/peers')).toBe(0);
@@ -457,7 +460,14 @@ describe('DeveloperService WireGuard API', () => {
         expect(wireGuardConflictReport(new ApiError(409, 'Conflict', { error: 'not a report' }))).toBeUndefined();
         expect(wireGuardConflictReport({ data: report })).toBeUndefined();
 
-        // Stale Lite-required 409s map to LITE_REQUIRED while known backend keys keep their mapping.
+        // Stale Lite-required 409s map to the backend WIREGUARD_MODE_INACTIVE key while known keys keep their mapping.
+        expect(WIREGUARD_LITE_REQUIRED_ERROR_KEY).toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE');
+        expect(developerErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardModeInactive')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE');
+        expect(wireGuardGatedErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardModeInactive')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE');
+        expect(wireGuardErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardModeInactive')))
+            .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE');
         expect(wireGuardGatedErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardPeerCreateFailed')))
             .toBe('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_PEER_CREATE_FAILED');
         expect(wireGuardGatedErrorKey(new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardLiteRequired')))
@@ -1527,14 +1537,17 @@ describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
         expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(true);
         h.developer.getWireGuardStatus.mockResolvedValueOnce({ data: makeStatus({ mode: 'AUS' }) });
         h.developer.createWireGuardPeer.mockRejectedValueOnce(
-            new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardLiteRequired')
+            new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardModeInactive')
         );
         await h.wrapper.get('.settings-wireguard-peers input[name="wireguardPeerName"]').setValue('stale-peer');
         await h.wrapper.get('.settings-wireguard-peers form').trigger('submit');
         await flush();
 
         expect(h.developer.createWireGuardPeer).toHaveBeenCalledWith('stale-peer');
-        expect(h.notifications.error).toHaveBeenCalledWith(WIREGUARD_LITE_REQUIRED_ERROR_KEY);
+        expect(h.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE');
+        expect(h.i18n.t(WIREGUARD_LITE_REQUIRED_ERROR_KEY))
+            .toBe('WireGuard is off. Switch the experiment to Lite before managing its endpoint, peers or client configuration.');
+        expect(h.wrapper.text()).not.toContain('adminconsole.developer.error.wireguardModeInactive');
         expect(h.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
         expect(h.wrapper.find('.settings-wireguard-peers table').exists()).toBe(false);
         expect(h.wrapper.find('[data-testid="wireguard-peers-gated"]').exists()).toBe(true);
@@ -1549,12 +1562,12 @@ describe('DeveloperWireGuardTab review fixes and AUS gating alignment', () => {
                     })
                     .mockResolvedValueOnce({ data: makeStatus({ mode: 'AUS' }) }),
                 getWireGuardEndpoint: vi.fn(async () => {
-                    throw new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardLiteRequired');
+                    throw new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardModeInactive');
                 })
             }
         });
         await flush();
-        expect(loadStale.notifications.error).toHaveBeenCalledWith(WIREGUARD_LITE_REQUIRED_ERROR_KEY);
+        expect(loadStale.notifications.error).toHaveBeenCalledWith('ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE');
         expect(loadStale.wrapper.get('.settings-wireguard-status').text()).toContain('Off (AUS)');
         expect(loadStale.wrapper.find('[data-testid="wireguard-endpoint-gated"]').exists()).toBe(true);
         expect(loadStale.wrapper.find('.settings-wireguard-endpoint form').exists()).toBe(false);

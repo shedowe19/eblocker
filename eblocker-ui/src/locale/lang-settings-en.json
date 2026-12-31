@@ -713,7 +713,6 @@
                     "ACTION_FAILED": "The WireGuard action failed.",
                     "LOAD_FAILED": "WireGuard data could not be loaded.",
                     "RETRY": "Try again",
-                    "LITE_REQUIRED": "WireGuard Lite must be enabled first. Refresh the status and enable Lite to manage the endpoint and peers.",
                     "OFFLINE": "The request failed. The eBlocker may be unreachable or the request timed out."
                 }
             },

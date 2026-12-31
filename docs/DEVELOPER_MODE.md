@@ -508,8 +508,10 @@ endpoint editing, peer creation/deletion, LAN access, client-config
 download and QR display (both private-key material with `no-store`, never
 logged), telemetry and a confirmed reset. In mode `AUS` the gated
 endpoint/peer/LAN/config/QR endpoints are not called; the tab shows a hint
-to enable Lite first and reloads them after switching to Lite. Everything is
-gated by active Developer Mode (403 `adminconsole.developer.error.inactive`
+to enable Lite first and reloads them after switching to Lite (stale
+`409 adminconsole.developer.error.wireguardModeInactive` responses are
+mapped to `ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE` and
+reconciled via status refresh). Everything is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`
 shows an inactive gating state and performs no API calls). The API contract
 below is the one used by that UI.
 

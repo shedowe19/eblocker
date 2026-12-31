@@ -713,7 +713,6 @@
                     "ACTION_FAILED": "Die WireGuard-Aktion ist fehlgeschlagen.",
                     "LOAD_FAILED": "Die WireGuard-Daten konnten nicht geladen werden.",
                     "RETRY": "Erneut versuchen",
-                    "LITE_REQUIRED": "WireGuard Lite muss zuerst aktiviert werden. Aktualisieren Sie den Status und aktivieren Sie Lite, um Endpunkt und Peers zu verwalten.",
                     "OFFLINE": "Die Anfrage ist fehlgeschlagen. Der eBlocker ist möglicherweise nicht erreichbar oder die Anfrage hat das Zeitlimit überschritten."
                 }
             },

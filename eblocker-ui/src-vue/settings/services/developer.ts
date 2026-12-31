@@ -284,7 +284,9 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     wireguardroutingunavailable: 'WIREGUARD_ROUTING_UNAVAILABLE',
     wireguardclientconfigunavailable: 'WIREGUARD_CLIENT_CONFIG_UNAVAILABLE',
     wireguardenablefailed: 'WIREGUARD_ENABLE_FAILED',
-    wireguarddisablefailed: 'WIREGUARD_DISABLE_FAILED'
+    wireguarddisablefailed: 'WIREGUARD_DISABLE_FAILED',
+    wireguardmodeinactive: 'WIREGUARD_MODE_INACTIVE',
+    wireguardendpointsavefailed: 'WIREGUARD_ENDPOINT_SAVE_FAILED'
 };
 
 function normalizeErrorCode(value: string): string {
@@ -531,7 +533,8 @@ export function wireGuardModeErrorKey(error: unknown): string {
     return wireGuardErrorKey(error);
 }
 
-export const WIREGUARD_LITE_REQUIRED_ERROR_KEY = 'ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.LITE_REQUIRED';
+// Canonical backend key for gated calls in AUS (409 adminconsole.developer.error.wireguardModeInactive).
+export const WIREGUARD_LITE_REQUIRED_ERROR_KEY = 'ADMINCONSOLE.DEVELOPER.ERROR.WIREGUARD_MODE_INACTIVE';
 
 export function wireGuardGatedErrorKey(error: unknown): string {
     if (error instanceof ApiError && error.status === 409) {

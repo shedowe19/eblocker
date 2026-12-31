@@ -67,7 +67,7 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   create/delete with confirmation, per-peer LAN access toggle, and AUS
   gating aligned with the API: while the experiment is Off (AUS) the gated
   endpoint/peer/LAN/config/QR endpoints are not called and a hint asks to
-  enable Lite first (stale 409 responses are reconciled via status refresh),
+  enable Lite first (stale 409 `wireguardModeInactive` responses are reconciled via status refresh),
   on-demand client-config blob download (`wireguard-<id>.conf`) and QR code
   display with a private-key warning, focus handling and object-URL
   revocation (never logged or kept in state/DOM), and a confirmed
