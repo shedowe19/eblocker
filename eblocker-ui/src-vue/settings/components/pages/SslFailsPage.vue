@@ -3,15 +3,26 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject, onMounted, reactive, ref } from 'vue';
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import { formatLocaleDate } from '../../services/utils';
+import { useTableSort } from '../../utils/tableSort';
 import type { TrustedAppModule } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 import SafeRichText from '../SafeRichText.vue';
 
+type AppSortKey = 'name' | 'devices' | 'domainsIps' | 'lastSeen' | 'enabled';
+type DomainSortKey = 'domainIp' | 'devices' | 'lastSeen' | 'action';
+
 const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
+const PAGE_SIZES = [15, 30, 50, 100];
+const appPageSize = ref(15);
+const appPage = ref(1);
+const domainPageSize = ref(15);
+const domainPage = ref(1);
+const appSort = useTableSort<AppSortKey>();
+const domainSort = useTableSort<DomainSortKey>();
 const ssl = reactive<Record<string, any>>({ recordingEnabled: true });
 const appModules = ref<TrustedAppModule[]>([]);
 const suggestions = ref<{ domainsIps: Array<Record<string, any>>; modules: Array<Record<string, any>> }>({ domainsIps: [], modules: [] });
@@ -43,7 +54,8 @@ function updateSuggestions(results: Record<string, any>): void {
     ctx.router.setDynamicFlags({
         sslSuggestions: ((results.modules || []) as unknown[]).length > 0 || ((results.domainsIps || []) as unknown[]).length > 0
     });
-    applyFilters();
+    appPage.value = 1;
+    domainPage.value = 1;
 }
 
 function loadAll(): void {
@@ -86,17 +98,55 @@ function toggleSslErrorRecording(): void {
     });
 }
 
-const filteredApps = ref<Array<Record<string, any>>>([]);
-const filteredDomains = ref<Array<Record<string, any>>>([]);
-
-function applyFilters(): void {
+const filteredApps = computed(() => {
     const appTerm = appSearch.value.trim().toLowerCase();
-    filteredApps.value = !appTerm ? appFilteredTableData.value : appFilteredTableData.value.filter((entry) =>
+    return !appTerm ? appFilteredTableData.value : appFilteredTableData.value.filter((entry) =>
         ['name', 'devices', 'domainsIps'].some((prop) => String(entry[prop] || '').toLowerCase().includes(appTerm)));
+});
+const filteredDomains = computed(() => {
     const domainTerm = domainSearch.value.trim().toLowerCase();
-    filteredDomains.value = !domainTerm ? domainFilteredTableData.value : domainFilteredTableData.value.filter((entry) =>
+    return !domainTerm ? domainFilteredTableData.value : domainFilteredTableData.value.filter((entry) =>
         ['domainIp', 'devices'].some((prop) => String(entry[prop] || '').toLowerCase().includes(domainTerm)));
-}
+});
+
+const sortedApps = computed(() => appSort.sortRows(filteredApps.value, (entry, key) => {
+    if (key === 'lastSeen') {
+        return entry.lastOccurrence;
+    }
+    return entry[key];
+}));
+const sortedDomains = computed(() => domainSort.sortRows(filteredDomains.value, (entry, key) => {
+    if (key === 'lastSeen') {
+        return entry.lastOccurrence;
+    }
+    if (key === 'action') {
+        if (entry.enabledModule) {
+            return entry.enabledModule;
+        }
+        return entry.enabledWhitelist ? '\uffff' : '';
+    }
+    return entry[key];
+}));
+
+const appPageCount = computed(() => Math.max(1, Math.ceil(sortedApps.value.length / appPageSize.value)));
+const appCurrentPage = computed(() => Math.min(Math.max(1, appPage.value), appPageCount.value));
+const appOffset = computed(() => (appCurrentPage.value - 1) * appPageSize.value);
+const visibleApps = computed(() => sortedApps.value.slice(appOffset.value, appOffset.value + appPageSize.value));
+
+const domainPageCount = computed(() => Math.max(1, Math.ceil(sortedDomains.value.length / domainPageSize.value)));
+const domainCurrentPage = computed(() => Math.min(Math.max(1, domainPage.value), domainPageCount.value));
+const domainOffset = computed(() => (domainCurrentPage.value - 1) * domainPageSize.value);
+const visibleDomains = computed(() => sortedDomains.value.slice(domainOffset.value, domainOffset.value + domainPageSize.value));
+
+const selectedVisibleApps = computed(() => visibleApps.value.filter((item) => item._checked && !item.enabled));
+const selectedVisibleDomains = computed(() => visibleDomains.value.filter((item) => item._checked));
+
+watch([appSearch, appPageSize, appSort.sortState], () => {
+    appPage.value = 1;
+});
+watch([domainSearch, domainPageSize, domainSort.sortState], () => {
+    domainPage.value = 1;
+});
 
 function toggleAppEditMode(): void {
     appEditMode.value = !appEditMode.value;
@@ -105,7 +155,6 @@ function toggleAppEditMode(): void {
             entry._checked = false;
         });
     }
-    applyFilters();
 }
 
 function toggleDomainEditMode(): void {
@@ -115,12 +164,11 @@ function toggleDomainEditMode(): void {
             entry._checked = false;
         });
     }
-    applyFilters();
 }
 
 async function markAsTrusted(): Promise<void> {
     if (savingApps.value) return;
-    const selected = filteredApps.value.filter((item) => item._checked && !item.enabled);
+    const selected = selectedVisibleApps.value;
     savingApps.value = true;
     try {
         await Promise.all(selected.map(async (item) => {
@@ -138,7 +186,7 @@ async function markAsTrusted(): Promise<void> {
 }
 
 function getSelectedConnections(): Array<Record<string, any>> {
-    return filteredDomains.value.filter((connection) => connection._checked);
+    return selectedVisibleDomains.value;
 }
 
 function getSelectedDomains(connections: Array<Record<string, any>>): string {
@@ -164,7 +212,6 @@ function updateDomainSuggestions(domainsIps: string[], savedModuleName?: string)
         }
     });
     domainFilteredTableData.value = translateDateTimes(JSON.parse(JSON.stringify(suggestions.value.domainsIps)));
-    applyFilters();
 }
 
 function newTrustedApp(): void {
@@ -266,33 +313,85 @@ onMounted(loadAll);
                 <div class="settings-action-bar">
                     <div class="settings-action-bar-left">
                         <button v-if="appEditMode" type="button" class="eb-button eb-button-primary"
-                                :disabled="savingApps || !filteredApps.some(a => a._checked && !a.enabled)" @click="markAsTrusted">
+                                :disabled="savingApps || selectedVisibleApps.length === 0" @click="markAsTrusted">
                             {{ i18n.t('ADMINCONSOLE.SSL_FAILS.ACTION.MARK_TRUSTED') }}
                         </button>
                         <span v-if="loading || savingApps" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
                     </div>
                     <div class="settings-action-bar-search">
-                        <input v-model="appSearch" :disabled="savingApps" class="settings-input settings-input-search" type="search"
-                               :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')" @input="applyFilters">
+                        <label class="sr-only" for="ssl-fails-app-search">{{ i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL') }}</label>
+                        <input id="ssl-fails-app-search" v-model="appSearch" :disabled="savingApps" class="settings-input settings-input-search" type="search"
+                               :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
                     </div>
                     <button type="button" class="eb-button eb-button-flat" :disabled="savingApps" @click="toggleAppEditMode">
                         {{ i18n.t(appEditMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
                     </button>
                 </div>
-                <div class="settings-table-scroll">
+                <div class="ssl-fails-controls ssl-fails-apps-controls" role="group" :aria-label="i18n.t('ADMINCONSOLE.SSL_FAILS.TITLE_APP_SUGGESTIONS')">
+                    <label class="ssl-fails-page-size" for="ssl-fails-apps-page-size">
+                        <span>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.PAGE_SIZE') }}</span>
+                        <select id="ssl-fails-apps-page-size" v-model.number="appPageSize" class="settings-select settings-select-inline">
+                            <option v-for="size in PAGE_SIZES" :key="size" :value="size">{{ size }}</option>
+                        </select>
+                    </label>
+                    <div class="ssl-fails-pager">
+                        <button type="button" class="eb-button eb-button-flat ssl-fails-prev" :disabled="appCurrentPage === 1"
+                                @click="appPage = appCurrentPage - 1">
+                            {{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.PREV') }}
+                        </button>
+                        <span class="ssl-fails-range" role="status">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.RANGE', {
+                            start: sortedApps.length ? appOffset + 1 : 0,
+                            end: appOffset + visibleApps.length,
+                            count: sortedApps.length
+                        }) }}</span>
+                        <button type="button" class="eb-button eb-button-flat ssl-fails-next" :disabled="appOffset + appPageSize >= sortedApps.length"
+                                @click="appPage = appCurrentPage + 1">
+                            {{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.NEXT') }}
+                        </button>
+                    </div>
+                </div>
+                <div class="settings-table-scroll settings-ssl-fails-table-scroll ssl-fails-apps-table">
                     <table class="settings-table">
                         <thead>
                             <tr>
                                 <th v-if="appEditMode" class="settings-col-check"></th>
-                                <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.APP') }}</th>
-                                <th>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.DEVICES') }}</th>
-                                <th>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.DOMAINS') }}</th>
-                                <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.LAST_SEEN') }}</th>
-                                <th>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.TRUSTED') }}</th>
+                                <th @click.self="appSort.changeOrder('name')" class="settings-sort-header hide-sm" :aria-sort="appSort.ariaSort('name')">
+                                    <button type="button" class="settings-sort-button" @click="appSort.changeOrder('name')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.APP') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ appSort.sortIndicator('name') }}</span>
+                                    </button>
+                                </th>
+                                <th @click.self="appSort.changeOrder('devices')" class="settings-sort-header" :aria-sort="appSort.ariaSort('devices')">
+                                    <button type="button" class="settings-sort-button" @click="appSort.changeOrder('devices')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.DEVICES') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ appSort.sortIndicator('devices') }}</span>
+                                    </button>
+                                </th>
+                                <th @click.self="appSort.changeOrder('domainsIps')" class="settings-sort-header" :aria-sort="appSort.ariaSort('domainsIps')">
+                                    <button type="button" class="settings-sort-button" @click="appSort.changeOrder('domainsIps')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.DOMAINS') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ appSort.sortIndicator('domainsIps') }}</span>
+                                    </button>
+                                </th>
+                                <th @click.self="appSort.changeOrder('lastSeen')" class="settings-sort-header hide-sm" :aria-sort="appSort.ariaSort('lastSeen')">
+                                    <button type="button" class="settings-sort-button" @click="appSort.changeOrder('lastSeen')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.LAST_SEEN') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ appSort.sortIndicator('lastSeen') }}</span>
+                                    </button>
+                                </th>
+                                <th @click.self="appSort.changeOrder('enabled')" class="settings-sort-header" :aria-sort="appSort.ariaSort('enabled')">
+                                    <button type="button" class="settings-sort-button" @click="appSort.changeOrder('enabled')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_APP.COLUMN.TRUSTED') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ appSort.sortIndicator('enabled') }}</span>
+                                    </button>
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="entry in filteredApps" :key="entry.id">
+                            <tr v-if="!loading && visibleApps.length === 0">
+                                <td :colspan="appEditMode ? 6 : 5" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</td>
+                            </tr>
+                            <tr v-for="entry in visibleApps" :key="entry.id">
                                 <td v-if="appEditMode" class="settings-col-check">
                                     <input v-model="entry._checked" type="checkbox" :disabled="entry.enabled || savingApps" :aria-label="entry.name">
                                 </td>
@@ -323,7 +422,7 @@ onMounted(loadAll);
                             <label class="settings-field settings-field-inline">
                                 <span class="settings-field-label">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.DOMAIN_CHOOSE_ACTION') }}</span>
                                 <select v-model="domainActionSelect" class="settings-select"
-                                        :disabled="filteredDomains.filter(d => d._checked).length === 0" @change="domainAction">
+                                        :disabled="selectedVisibleDomains.length === 0" @change="domainAction">
                                     <option value="">...</option>
                                     <option value="NEW">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.ACTION.NEW_APP_DEFINITION') }}</option>
                                     <option value="APP">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.ACTION.ADD_DOMAINS_EXISTING_APP') }}</option>
@@ -333,26 +432,73 @@ onMounted(loadAll);
                         </template>
                     </div>
                     <div class="settings-action-bar-search">
-                        <input v-model="domainSearch" class="settings-input settings-input-search" type="search"
-                               :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')" @input="applyFilters">
+                        <label class="sr-only" for="ssl-fails-domain-search">{{ i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL') }}</label>
+                        <input id="ssl-fails-domain-search" v-model="domainSearch" class="settings-input settings-input-search" type="search"
+                               :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
                     </div>
                     <button type="button" class="eb-button eb-button-flat" @click="toggleDomainEditMode">
                         {{ i18n.t(domainEditMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
                     </button>
                 </div>
-                <div class="settings-table-scroll">
+                <div class="ssl-fails-controls ssl-fails-domains-controls" role="group" :aria-label="i18n.t('ADMINCONSOLE.SSL_FAILS.TITLE_DOMAIN_SUGGESTIONS')">
+                    <label class="ssl-fails-page-size" for="ssl-fails-domains-page-size">
+                        <span>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.PAGE_SIZE') }}</span>
+                        <select id="ssl-fails-domains-page-size" v-model.number="domainPageSize" class="settings-select settings-select-inline">
+                            <option v-for="size in PAGE_SIZES" :key="size" :value="size">{{ size }}</option>
+                        </select>
+                    </label>
+                    <div class="ssl-fails-pager">
+                        <button type="button" class="eb-button eb-button-flat ssl-fails-prev" :disabled="domainCurrentPage === 1"
+                                @click="domainPage = domainCurrentPage - 1">
+                            {{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.PREV') }}
+                        </button>
+                        <span class="ssl-fails-range" role="status">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.RANGE', {
+                            start: sortedDomains.length ? domainOffset + 1 : 0,
+                            end: domainOffset + visibleDomains.length,
+                            count: sortedDomains.length
+                        }) }}</span>
+                        <button type="button" class="eb-button eb-button-flat ssl-fails-next" :disabled="domainOffset + domainPageSize >= sortedDomains.length"
+                                @click="domainPage = domainCurrentPage + 1">
+                            {{ i18n.t('ADMINCONSOLE.SSL_FAILS.PAGINATION.NEXT') }}
+                        </button>
+                    </div>
+                </div>
+                <div class="settings-table-scroll settings-ssl-fails-table-scroll ssl-fails-domains-table">
                     <table class="settings-table">
                         <thead>
                             <tr>
                                 <th v-if="domainEditMode" class="settings-col-check"></th>
-                                <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.DOMAIN') }}</th>
-                                <th>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.DEVICES') }}</th>
-                                <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.LAST_SEEN') }}</th>
-                                <th>{{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.ACTION') }}</th>
+                                <th @click.self="domainSort.changeOrder('domainIp')" class="settings-sort-header hide-sm" :aria-sort="domainSort.ariaSort('domainIp')">
+                                    <button type="button" class="settings-sort-button" @click="domainSort.changeOrder('domainIp')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.DOMAIN') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ domainSort.sortIndicator('domainIp') }}</span>
+                                    </button>
+                                </th>
+                                <th @click.self="domainSort.changeOrder('devices')" class="settings-sort-header" :aria-sort="domainSort.ariaSort('devices')">
+                                    <button type="button" class="settings-sort-button" @click="domainSort.changeOrder('devices')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.DEVICES') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ domainSort.sortIndicator('devices') }}</span>
+                                    </button>
+                                </th>
+                                <th @click.self="domainSort.changeOrder('lastSeen')" class="settings-sort-header hide-sm" :aria-sort="domainSort.ariaSort('lastSeen')">
+                                    <button type="button" class="settings-sort-button" @click="domainSort.changeOrder('lastSeen')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.LAST_SEEN') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ domainSort.sortIndicator('lastSeen') }}</span>
+                                    </button>
+                                </th>
+                                <th @click.self="domainSort.changeOrder('action')" class="settings-sort-header" :aria-sort="domainSort.ariaSort('action')">
+                                    <button type="button" class="settings-sort-button" @click="domainSort.changeOrder('action')">
+                                        {{ i18n.t('ADMINCONSOLE.SSL_FAILS.TABLE_DOMAIN.COLUMN.ACTION') }}
+                                        <span class="settings-sort-indicator" aria-hidden="true">{{ domainSort.sortIndicator('action') }}</span>
+                                    </button>
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="entry in filteredDomains" :key="entry.domainIp">
+                            <tr v-if="!loading && visibleDomains.length === 0">
+                                <td :colspan="domainEditMode ? 5 : 4" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</td>
+                            </tr>
+                            <tr v-for="entry in visibleDomains" :key="entry.domainIp">
                                 <td v-if="domainEditMode" class="settings-col-check">
                                     <input v-model="entry._checked" type="checkbox" :aria-label="entry.domainIp">
                                 </td>
@@ -383,3 +529,42 @@ onMounted(loadAll);
         </template>
     </div>
 </template>
+
+<style scoped>
+.ssl-fails-controls,
+.ssl-fails-pager,
+.ssl-fails-page-size {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ssl-fails-controls {
+    gap: 8px 16px;
+    margin: 8px 0 10px;
+}
+
+.ssl-fails-pager {
+    margin-inline-start: auto;
+}
+
+.settings-ssl-fails-table-scroll {
+    max-height: min(60vh, 520px);
+    overflow: auto;
+}
+
+.settings-ssl-fails-table-scroll table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.settings-ssl-fails-table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--eb-bg-subtle, #f2f4f8);
+    box-shadow: inset 0 -1px 0 var(--settings-border);
+}
+</style>

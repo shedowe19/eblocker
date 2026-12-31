@@ -3512,6 +3512,12 @@
             "DESCRIPTION_NO_ERRORS": "Bisher keine HTTPS-Verbindungsfehler aufgezeichnet.",
             "DESCRIPTION_RECORDED": "Dein eBlocker hat die folgenden HTTPS-Verbindungsfehler aufgezeichnet.",
             "DOMAIN_CHOOSE_ACTION": "Aktion auswählen...",
+            "PAGINATION": {
+                "PAGE_SIZE": "Einträge pro Seite",
+                "PREV": "Zurück",
+                "NEXT": "Weiter",
+                "RANGE": "{{ start }}\u2013{{ end }} von {{ count }}"
+            },
             "LABEL": "HTTPS-Verbindungsfehler",
             "TABLE_APP": {
                 "COLUMN": {
