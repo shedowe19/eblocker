@@ -40,6 +40,12 @@ SSLDOMAINWHITELIST_SRC=$CONFDIR/ssldomainwhitelist
 SSLDOMAINWHITELIST_DST=/etc/$SQUID/ssldomainwhitelist
 IPWHITELIST_SRC=$CONFDIR/ipwhitelist
 IPWHITELIST_DST=/etc/$SQUID/ipwhitelist
+SSLEXACTEXCEPTIONS_SRC=$CONFDIR/sslexactexceptions
+SSLEXACTEXCEPTIONS_DST=/etc/$SQUID/sslexactexceptions
+SSLEXACTIPS_SRC=$CONFDIR/sslexactips
+SSLEXACTIPS_DST=/etc/$SQUID/sslexactips
+SSL_TEMP_EXCEPTIONS_SRC=$CONFDIR/ssl-temp-exceptions
+SSL_TEMP_EXCEPTIONS_DST=/etc/$SQUID
 PARENTALCONTROLFILTER_SRC=$CONFDIR/parentalcontrolfilter
 PARENTALCONTROLFILTER_DST=/etc/$SQUID/parentalcontrolfilter
 XFORWARDDOMAINS_SRC=$CONFDIR/xforward.domains
@@ -76,6 +82,32 @@ copy_vpn_acls() {
         [ -e "$dst" ] || continue
         name=$(basename "$dst")
         if [ ! -f "$VPN_ACL_SRC/$name" ]; then
+            rm -f "$dst"
+        fi
+    done
+}
+
+copy_ssl_exception_artifacts() {
+    local src dst name
+    if [ ! -f "$SSLEXACTEXCEPTIONS_SRC" ] || [ ! -f "$SSLEXACTIPS_SRC" ]; then
+        echo "Could not apply SSL exact exception ACLs: source files are missing." 1>&2
+        return 1
+    fi
+    if [ ! -f "$SSL_TEMP_EXCEPTIONS_SRC/ssl-temp-exceptions.conf" ]; then
+        echo "Could not apply SSL temp exception include: source file is missing." 1>&2
+        return 1
+    fi
+    cp "$SSLEXACTEXCEPTIONS_SRC" "$SSLEXACTEXCEPTIONS_DST" || return 1
+    cp "$SSLEXACTIPS_SRC" "$SSLEXACTIPS_DST" || return 1
+    cp "$SSL_TEMP_EXCEPTIONS_SRC/ssl-temp-exceptions.conf" "$SSL_TEMP_EXCEPTIONS_DST/ssl-temp-exceptions.conf" || return 1
+    for src in "$SSL_TEMP_EXCEPTIONS_SRC"/ssl-tmp-*; do
+        [ -f "$src" ] || continue
+        cp "$src" "$SSL_TEMP_EXCEPTIONS_DST" || return 1
+    done
+    for dst in "$SSL_TEMP_EXCEPTIONS_DST"/ssl-tmp-*; do
+        [ -e "$dst" ] || continue
+        name=$(basename "$dst")
+        if [ ! -f "$SSL_TEMP_EXCEPTIONS_SRC/$name" ]; then
             rm -f "$dst"
         fi
     done
@@ -174,6 +206,10 @@ if ! copy_vpn_acls; then
 fi
 cp $SSLDOMAINWHITELIST_SRC $SSLDOMAINWHITELIST_DST
 cp $IPWHITELIST_SRC $IPWHITELIST_DST
+if ! copy_ssl_exception_artifacts; then
+    echo "Could not install SSL exception artifacts; aborting Squid configuration update." 1>&2
+    exit 1
+fi
 cp $PARENTALCONTROLFILTER_SRC $PARENTALCONTROLFILTER_DST
 cp $XFORWARDDOMAINS_SRC $XFORWARDDOMAINS_DST
 cp $XFORWARDIPS_SRC $XFORWARDIPS_DST

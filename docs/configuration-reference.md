@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 439
+**Keys:** 442
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -95,6 +95,9 @@ generation time.
 | `squid.vpn.acl.directory.path` | `/opt/eblocker-icap/network/openvpn` |  |
 | `squid.ssl.domain.whitelist.acl.file.path` | `/opt/eblocker-icap/network/ssldomainwhitelist` |  |
 | `squid.ssl.ip.whitelist.acl.file.path` | `/opt/eblocker-icap/network/ipwhitelist` |  |
+| `squid.ssl.exceptions.exact.acl.file.path` | `/opt/eblocker-icap/network/sslexactexceptions` |  |
+| `squid.ssl.exceptions.ip.acl.file.path` | `/opt/eblocker-icap/network/sslexactips` |  |
+| `squid.ssl.exceptions.temp.directory.path` | `/opt/eblocker-icap/network/ssl-temp-exceptions` |  |
 | `squid.xForward.domains.acl.file.path` | `/opt/eblocker-icap/network/xforward.domains` |  |
 | `squid.xForward.ips.acl.file.path` | `/opt/eblocker-icap/network/xforward.ips` |  |
 | `squid.xForward.ips` | `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16` |  |

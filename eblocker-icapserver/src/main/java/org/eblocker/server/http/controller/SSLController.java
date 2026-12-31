@@ -21,6 +21,13 @@ import org.eblocker.server.common.data.CaOptions;
 import org.eblocker.server.common.data.Certificate;
 import org.eblocker.server.common.data.DashboardSslStatus;
 import org.eblocker.server.http.ssl.Suggestions;
+import org.eblocker.server.http.model.SslExceptionPreviewView;
+import org.eblocker.server.http.model.SslExceptionsOverview;
+import org.eblocker.server.http.model.SslExactExceptionResult;
+import org.eblocker.server.http.model.SslTempExceptionResult;
+import org.eblocker.server.http.model.SslUndoResponse;
+import org.eblocker.server.common.data.ssl.SslExactException;
+import org.eblocker.server.common.data.ssl.SslTempException;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
 
@@ -73,4 +80,22 @@ public interface SSLController {
     Map<String, Boolean> getErrorRecordingEnabled(Request request, Response response);
 
     Map<String, Boolean> setErrorRecordingEnabled(Request request, Response response);
+
+    SslExceptionsOverview getSslExceptions(Request request, Response response);
+
+    SslTempExceptionResult createTemporarySslException(Request request, Response response);
+
+    SslTempException revokeTemporarySslException(Request request, Response response);
+
+    SslExactExceptionResult createExactSslException(Request request, Response response);
+
+    SslExactException deleteExactSslException(Request request, Response response);
+
+    void dismissSslSuggestion(Request request, Response response);
+
+    void undismissSslSuggestion(Request request, Response response);
+
+    SslUndoResponse undoSslException(Request request, Response response);
+
+    SslExceptionPreviewView previewSslException(Request request, Response response);
 }

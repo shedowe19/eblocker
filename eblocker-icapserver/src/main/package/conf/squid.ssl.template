@@ -23,6 +23,9 @@ acl ipv4clients src ipv4
 # These servers and domains shall be spliced:
 acl sslwhitelist ssl::server_name "/etc/squid/ssldomainwhitelist"
 acl ipwhitelist dst "/etc/squid/ipwhitelist"
+# Exact-host HTTPS exceptions (anchored server_name_regex; separate exact dst ACL for IPs)
+acl sslexactexceptions ssl::server_name_regex "/etc/squid/sslexactexceptions"
+acl sslexactips dst "/etc/squid/sslexactips"
 
 #certificate mimicking
 sslcrtd_program /usr/lib/squid/security_file_certgen -s /var/lib/ssl_db -M 4MB
@@ -43,4 +46,9 @@ ssl_bump splice disabledClients !XForwardForDstDomain !XForwardForDst
 ssl_bump splice SSL_test_ports
 ssl_bump splice sslwhitelist !parentalcontrolfilter
 ssl_bump splice sslwhitelist parentalcontrolfilter !domainblacklist
+ssl_bump splice sslexactexceptions !parentalcontrolfilter
+ssl_bump splice sslexactexceptions parentalcontrolfilter !domainblacklist
+ssl_bump splice sslexactips !parentalcontrolfilter
+ssl_bump splice sslexactips parentalcontrolfilter !domainblacklist
+include /etc/squid/ssl-temp-exceptions.conf
 ssl_bump bump # the default

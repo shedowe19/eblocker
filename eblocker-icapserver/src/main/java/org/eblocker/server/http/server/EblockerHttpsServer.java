@@ -1800,6 +1800,42 @@ public class EblockerHttpsServer implements Preprocessor {
                 .uri("/api/adminconsole/ssl/errors/recording", sslController)
                 .action("setErrorRecordingEnabled", HttpMethod.PUT)
                 .name("adminconsole.error.recording.enabled.set");
+        server
+                .uri("/api/adminconsole/ssl/exceptions", sslController)
+                .action("getSslExceptions", HttpMethod.GET)
+                .name("adminconsole.ssl.exceptions.get");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/temporary", sslController)
+                .action("createTemporarySslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.temporary.create");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/temporary/{id}", sslController)
+                .action("revokeTemporarySslException", HttpMethod.DELETE)
+                .name("adminconsole.ssl.exceptions.temporary.delete");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/exact", sslController)
+                .action("createExactSslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.exact.create");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/exact/{id}", sslController)
+                .action("deleteExactSslException", HttpMethod.DELETE)
+                .name("adminconsole.ssl.exceptions.exact.delete");
+        server
+                .uri("/api/adminconsole/ssl/suggestions/dismiss", sslController)
+                .action("dismissSslSuggestion", HttpMethod.POST)
+                .name("adminconsole.ssl.suggestions.dismiss");
+        server
+                .uri("/api/adminconsole/ssl/suggestions/dismiss", sslController)
+                .action("undismissSslSuggestion", HttpMethod.DELETE)
+                .name("adminconsole.ssl.suggestions.undismiss");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/undo/{auditId}", sslController)
+                .action("undoSslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.undo");
+        server
+                .uri("/api/adminconsole/ssl/exceptions/preview", sslController)
+                .action("previewSslException", HttpMethod.POST)
+                .name("adminconsole.ssl.exceptions.preview");
 
         // ** New Adminconsole: Trusted apps
         server
