@@ -273,6 +273,39 @@ public class RoutingController {
     }
 
     /**
+     * Installs destination-based policy rules ({@code ip rule to <dns>/32|/128
+     * lookup <numeric table>}) for the profile's DNS servers so CoreDNS
+     * queries to PROFILE resolvers are routed through the provider table
+     * (CoreDNS does not evaluate bind_host). Passing an empty list clears the
+     * route's DNS rules. Priorities are deterministic per route/DNS slot and
+     * are removed by clear/cleanup.
+     */
+    public synchronized void setWireGuardProviderDnsRules(int route, List<String> dnsServers) {
+        if (!providerRoutes.contains(route)) {
+            throw new IllegalArgumentException("can not set DNS rules for unallocated provider route " + route);
+        }
+        List<String> arguments = new ArrayList<>();
+        arguments.add("dns-set");
+        arguments.add(String.valueOf(route));
+        if (dnsServers != null) {
+            for (String server : dnsServers) {
+                if (server == null || !server.matches("^[0-9a-fA-F:.]+$")) {
+                    throw new IllegalArgumentException("Invalid provider DNS server.");
+                }
+                arguments.add(server);
+            }
+        }
+        runProviderRoutesScript(arguments, "dns-set");
+    }
+
+    public void clearWireGuardProviderDnsRules(int route) {
+        if (route < 1 || route > 254) {
+            throw new IllegalArgumentException("Invalid provider route id.");
+        }
+        runProviderRoutesScript(List.of("dns-clear", String.valueOf(route)), "dns-clear");
+    }
+
+    /**
      * Removes stale provider tables (via the provider routes script) and
      * provider policy rules (only for the wireguard table-name prefix), never
      * touching OpenVPN {@code openvpn<id>} tables or rules.
@@ -303,6 +336,14 @@ public class RoutingController {
             scriptRunner.runScript(providerRoutesScript, "cleanup");
         } catch (Exception e) {
             logger.warn("Could not clean stale WireGuard provider routes: {}", e.getClass().getSimpleName());
+        }
+        for (Integer id : explicitIds) {
+            try {
+                clearWireGuardProviderDnsRules(id);
+            } catch (RuntimeException e) {
+                logger.warn("Could not clean stale provider DNS rules for id {}: {}",
+                        id, e.getClass().getSimpleName());
+            }
         }
         for (String ipVersionFlag : List.of("-4", "-6")) {
             try {

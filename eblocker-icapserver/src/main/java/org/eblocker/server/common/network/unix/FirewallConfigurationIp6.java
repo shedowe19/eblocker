@@ -24,6 +24,7 @@ import org.eblocker.server.common.data.Ip6Address;
 import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.unix.firewall.IpAddressFilter;
@@ -43,6 +44,7 @@ public class FirewallConfigurationIp6 extends FirewallConfigurationBase {
     private final ParentalControlAccessRestrictionsService restrictionsService;
     private final NetworkInterfaceWrapper networkInterface;
     private final Ip6PrefixMonitor ip6PrefixMonitor;
+    private WireGuardProviderRuntimeState wireGuardProviderState;
 
     @Inject
     public FirewallConfigurationIp6(
@@ -88,8 +90,18 @@ public class FirewallConfigurationIp6 extends FirewallConfigurationBase {
         tableGenerator.setWireGuardUlaPrefix(wireGuardIpv6Prefix);
         tableGenerator.setWireGuardServerEnabled(enableWireGuardServer && enableWireGuardIpv6);
         tableGenerator.setWireGuardPeers(wireGuardPeers);
+        tableGenerator.setWireGuardProviderState(wireGuardProviderState);
         return super.enable(allDevices, anonVpnClients, masquerade, enableSSL, enableEblockerDns,
                 enableOpenVpnServer, enableMalwareSet, applyFirewallRules);
+    }
+
+    /**
+     * Provider IPv6 runtime state (marks, NAT66, guard, IPv6 fail-closed
+     * block) is derived from the persisted provider runtime snapshot read by
+     * NetworkServicesUnix before applying the firewall.
+     */
+    public void setWireGuardProviderState(WireGuardProviderRuntimeState wireGuardProviderState) {
+        this.wireGuardProviderState = wireGuardProviderState;
     }
 
     @Override

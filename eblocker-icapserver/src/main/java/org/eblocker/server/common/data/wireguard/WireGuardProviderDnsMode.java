@@ -4,9 +4,8 @@ import java.util.Locale;
 
 /**
  * Provider DNS mode: {@code PROFILE} resolves through the profile's DNS
- * servers via the tunnel, {@code DEFAULT} uses the eBlocker default resolver
- * over WAN. Persisted and validated in Phase 3a; runtime resolver binding is
- * deferred to Phase 3b.
+ * servers via the tunnel (resolver bound to the wg1 tunnel address),
+ * {@code DEFAULT} uses the eBlocker default resolver over WAN.
  */
 public enum WireGuardProviderDnsMode {
     PROFILE,

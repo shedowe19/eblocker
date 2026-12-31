@@ -29,12 +29,18 @@ public class WireGuardProviderSystemProbeImpl implements WireGuardProviderSystem
 
     private final String standardInterface;
     private final String wgCommand;
+    private final WireGuardSystemProbe wireGuardSystemProbe;
+    private final NetworkInterfaceWrapper networkInterface;
 
     @Inject
     public WireGuardProviderSystemProbeImpl(@Named("network.interface.name") String standardInterface,
-                                            @Named("wireguard.command") String wgCommand) {
+                                            @Named("wireguard.command") String wgCommand,
+                                            WireGuardSystemProbe wireGuardSystemProbe,
+                                            NetworkInterfaceWrapper networkInterface) {
         this.standardInterface = standardInterface;
         this.wgCommand = wgCommand;
+        this.wireGuardSystemProbe = wireGuardSystemProbe;
+        this.networkInterface = networkInterface;
     }
 
     @Override
@@ -62,8 +68,16 @@ public class WireGuardProviderSystemProbeImpl implements WireGuardProviderSystem
         if (!literal.matches("[0-9a-fA-F:.]+")) {
             return false;
         }
+        List<String> command = new ArrayList<>();
+        command.add(IP_COMMAND);
+        if (literal.indexOf(':') >= 0) {
+            command.add("-6");
+        }
+        command.add("route");
+        command.add("get");
+        command.add(literal);
         try {
-            Process process = new ProcessBuilder(IP_COMMAND, "route", "get", literal)
+            Process process = new ProcessBuilder(command)
                     .redirectErrorStream(true)
                     .start();
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -92,5 +106,25 @@ public class WireGuardProviderSystemProbeImpl implements WireGuardProviderSystem
     public boolean areToolsAvailable() {
         String command = wgCommand == null || wgCommand.trim().isEmpty() ? DEFAULT_WG_COMMAND : wgCommand.trim();
         return Files.isExecutable(Paths.get(command));
+    }
+
+    @Override
+    public boolean isIpv6ForwardingEnabled() {
+        return wireGuardSystemProbe != null && wireGuardSystemProbe.isIpv6ForwardingEnabled();
+    }
+
+    @Override
+    public boolean isIp6TablesNatAvailable() {
+        return wireGuardSystemProbe != null && wireGuardSystemProbe.isIp6TablesNatAvailable();
+    }
+
+    @Override
+    public boolean isLocalDnsListenerReachable() {
+        return wireGuardSystemProbe != null && wireGuardSystemProbe.isLocalDnsListenerReachable();
+    }
+
+    @Override
+    public boolean hasGlobalIpv6Address() {
+        return networkInterface != null && networkInterface.hasGlobalIp6Address();
     }
 }

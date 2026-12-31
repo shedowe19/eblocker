@@ -196,7 +196,7 @@ class WireGuardProviderConfParserTest {
     void rejectsIpv4OnlyAddressWithIpv6DefaultRouteAndAcceptsDualStackImport() {
         WireGuardProviderConfParser.ParsedConf rejected = parse(validConf("0.0.0.0/0, ::/0"));
         assertFalse(rejected.isValid());
-        assertTrue(errorCodes(rejected.getErrors()).contains("ipv6_runtime_deferred@13"),
+        assertTrue(errorCodes(rejected.getErrors()).contains("ipv6_address_required@13"),
                 errorCodes(rejected.getErrors()));
 
         String dualStack = "[Interface]\nPrivateKey = " + PRIVATE_KEY
@@ -221,7 +221,7 @@ class WireGuardProviderConfParserTest {
                 + "AllowedIPs = " + lanIps + "\nPersistentKeepalive = 25\n";
         WireGuardProviderConfParser.ParsedConf rejected = parse(ipv4Only);
         assertFalse(rejected.isValid());
-        assertTrue(errorCodes(rejected.getErrors()).contains("ipv6_runtime_deferred@7"),
+        assertTrue(errorCodes(rejected.getErrors()).contains("ipv6_address_required@7"),
                 errorCodes(rejected.getErrors()));
 
         String dualStack = "[Interface]\nPrivateKey = " + PRIVATE_KEY

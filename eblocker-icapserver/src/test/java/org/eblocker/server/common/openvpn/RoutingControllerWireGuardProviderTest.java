@@ -183,6 +183,34 @@ class RoutingControllerWireGuardProviderTest {
     }
 
     @Test
+    void providerDnsPolicyRulesUseDnsSetAndClearCommands() throws Exception {
+        Integer providerRoute = routingController.createWireGuardProviderRoute();
+        assertEquals(1, providerRoute);
+
+        routingController.setWireGuardProviderDnsRules(providerRoute,
+                List.of("10.0.0.53", "2001:db8::53"));
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{
+                "dns-set", "1", "10.0.0.53", "2001:db8::53"});
+        routingController.setWireGuardProviderDnsRules(providerRoute, List.of());
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"dns-set", "1"});
+        routingController.clearWireGuardProviderDnsRules(providerRoute);
+        verify(scriptRunner).runScript(PROVIDER_ROUTES, new String[]{"dns-clear", "1"});
+
+        assertThrows(IllegalArgumentException.class,
+                () -> routingController.setWireGuardProviderDnsRules(99, List.of("10.0.0.53")));
+        assertThrows(IllegalArgumentException.class,
+                () -> routingController.setWireGuardProviderDnsRules(providerRoute, List.of("10.0.0.53; rm -rf /")));
+        assertThrows(IllegalArgumentException.class,
+                () -> routingController.clearWireGuardProviderDnsRules(0));
+
+        when(scriptRunner.runScript(eq(PROVIDER_ROUTES), any(String[].class))).thenReturn(3);
+        assertThrows(IllegalStateException.class,
+                () -> routingController.setWireGuardProviderDnsRules(providerRoute, List.of("10.0.0.53")));
+        assertThrows(IllegalStateException.class,
+                () -> routingController.clearWireGuardProviderDnsRules(providerRoute));
+    }
+
+    @Test
     void scriptFailuresForProviderRoutesAreReported() throws Exception {
         routingController.createWireGuardProviderRoute();
         when(scriptRunner.runScript(eq(PROVIDER_ROUTES), any(String[].class))).thenReturn(3);

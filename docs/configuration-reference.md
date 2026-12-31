@@ -6,7 +6,7 @@ This file is generated from
 Do not edit it by hand; change the source properties or the generator
 and run `python3 tools/generate-config-reference.py`.
 
-**Keys:** 436
+**Keys:** 439
 
 Values for credential keys whose names end in `password`, `passwd`,
 `secret`, or `token` are shown as `<redacted>`; the real values remain
@@ -400,6 +400,9 @@ generation time.
 | `wireguard.server.command` | `wireguard-server-control` |  |
 | `wireguard.provider.command` | `wireguard-provider-control` | Root helper command for the developer outgoing WireGuard provider (wg1). |
 | `wireguard.provider.routes.command` | `wireguard_provider_routes` | Root helper command managing the wireguard<id> policy routing tables. |
+| `wireguard.provider.start.timeout.seconds` | `15` | Timeout waiting for the first provider handshake after helper up (seconds). |
+| `wireguard.provider.handshake.timeout.seconds` | `180` | Handshake age threshold marking a keepalive-enabled provider DEGRADED (seconds). |
+| `wireguard.provider.status.interval.seconds` | `5` | Provider health polling interval (seconds). |
 | `openvpn.server.port` | `1194` |  |
 | `openvpn.server.portforwarding.duration.connectiontest` | `60` |  |
 | `openvpn.server.portforwarding.duration.initial` | `60` |  |

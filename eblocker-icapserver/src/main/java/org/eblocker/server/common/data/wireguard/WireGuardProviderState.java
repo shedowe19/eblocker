@@ -3,9 +3,9 @@ package org.eblocker.server.common.data.wireguard;
 import java.util.Locale;
 
 /**
- * Provider runtime states. Phase 3a actively implements DISABLED, STARTING
- * and CONNECTED (plus ERROR after a failed first start and STOPPING during
- * disable); DEGRADED and full SWITCHING rollback semantics follow in 3b.
+ * Provider runtime states. Phase 3b implements all transitions: DISABLED,
+ * STARTING, CONNECTED, DEGRADED (health/retry/kill switch), SWITCHING
+ * (profile A to B with rollback), ERROR and STOPPING.
  */
 public enum WireGuardProviderState {
     DISABLED,

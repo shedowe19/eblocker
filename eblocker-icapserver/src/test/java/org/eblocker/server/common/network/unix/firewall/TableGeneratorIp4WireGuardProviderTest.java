@@ -181,6 +181,80 @@ class TableGeneratorIp4WireGuardProviderTest extends TableGeneratorTestBase {
     }
 
     @Test
+    void guardOutputDropsMarkedSquidAndDnsTrafficButAllowsLocalGatewayAndUnmarked() {
+        Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IP));
+        WireGuardProviderRuntimeState fullGuard = state(true, true, "FULL_TUNNEL", List.of("0.0.0.0/0"));
+        fullGuard.setDnsServerAddresses(List.of("10.99.0.53"));
+        generator.setWireGuardProviderState(fullGuard);
+        createTablesAndSimulators(generator);
+        filterForward.addSubChain(filterTable.chain("provider-guard"));
+        filterForward.setInput(standardInterface);
+
+        assertEquals(Action.drop(), filterOutput.tcpPacket(EBLOCKER_IP, EXTERNAL, 443,
+                Rule.State.NEW, ROUTE));
+        // Unmarked CoreDNS queries routed by destination policy rules fail closed on UDP/TCP 53 only.
+        assertEquals(Action.drop(), filterOutput.tcpPacket(EBLOCKER_IP, "10.99.0.53", 53));
+        assertEquals(Action.drop(), filterOutput.udpPacket(EBLOCKER_IP, "10.99.0.53", 53));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, "10.99.0.53", 443));
+        assertEquals(Action.returnFromChain(), filterOutput.udpPacket(EBLOCKER_IP, "10.99.0.53", 123));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, OTHER_LOCAL, 443,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, "192.168.1.1", 53,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, "127.0.0.1", 53,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, EXTERNAL, 443));
+
+        generator.setWireGuardProviderState(state(true, true, "CUSTOM", List.of("10.0.0.0/8")));
+        createTablesAndSimulators(generator);
+        filterForward.addSubChain(filterTable.chain("provider-guard"));
+        filterForward.setInput(standardInterface);
+        assertEquals(Action.drop(), filterOutput.tcpPacket(EBLOCKER_IP, "10.20.30.40", 443,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket(EBLOCKER_IP, EXTERNAL, 443,
+                Rule.State.NEW, ROUTE));
+    }
+
+    @Test
+    void providerQuicIsRejectedForSelectedSslDevicesInTunnelGuardAndFallbackStates() {
+        generator.setSslEnabled(true);
+        Mockito.when(deviceIpFilter.getSslEnabledDevicesIps()).thenReturn(List.of(DEVICE_IP, "192.168.1.60"));
+        Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IP));
+
+        WireGuardProviderRuntimeState connected = state(true, false, "FULL_TUNNEL", List.of("0.0.0.0/0"));
+        generator.setWireGuardProviderState(connected);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+        // Selected SSL device HTTP/3 is not redirected to the QUIC proxy and is rejected in FORWARD.
+        assertEquals(Action.returnFromChain(), natPre.udpPacket(DEVICE_IP, EXTERNAL, 443));
+        assertEquals(Action.redirectTo(EBLOCKER_IP, quicProxyPort),
+                natPre.udpPacket("192.168.1.60", EXTERNAL, 443));
+        assertEquals(Action.reject(), filterForward.udpPacket(DEVICE_IP, EXTERNAL, 443));
+        assertEquals(Action.returnFromChain(), filterForward.udpPacket("192.168.1.60", EXTERNAL, 443));
+        // LAN/private QUIC remains accepted (matches IPv6 local/LAN QUIC returns).
+        assertEquals(Action.accept(), filterForward.udpPacket(DEVICE_IP, "192.168.1.9", 443));
+
+        // DEGRADED killSwitch=true keeps blocking QUIC (guard + marks active).
+        WireGuardProviderRuntimeState guarded = state(true, true, "FULL_TUNNEL", List.of("0.0.0.0/0"));
+        generator.setWireGuardProviderState(guarded);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        filterForward.addSubChain(filterTable.chain("provider-guard"));
+        filterForward.setInput(standardInterface);
+        assertEquals(Action.returnFromChain(), natPre.udpPacket(DEVICE_IP, EXTERNAL, 443));
+        assertEquals(Action.drop(), filterForward.udpPacket(DEVICE_IP, EXTERNAL, 443));
+
+        // DEGRADED killSwitch=false falls back to WAN (documented fail-open).
+        WireGuardProviderRuntimeState fallenOpen = state(false, false, "FULL_TUNNEL", List.of("0.0.0.0/0"));
+        generator.setWireGuardProviderState(fallenOpen);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        assertEquals(Action.redirectTo(EBLOCKER_IP, quicProxyPort),
+                natPre.udpPacket(DEVICE_IP, EXTERNAL, 443));
+    }
+
+    @Test
     void disabledProviderGeneratesNoProviderRules() {
         generator.setWireGuardProviderState(new WireGuardProviderRuntimeState());
         createTablesAndSimulators(generator);

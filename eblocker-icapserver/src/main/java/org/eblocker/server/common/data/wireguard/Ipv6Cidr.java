@@ -173,6 +173,32 @@ public final class Ipv6Cidr {
         return true;
     }
 
+    /**
+     * Returns true when the literal IPv6 address is inside this prefix.
+     */
+    public boolean containsAddress(String address) {
+        if (address == null) {
+            return false;
+        }
+        try {
+            byte[] bytes = parseAddress(address.trim());
+            int fullBytes = prefixLength / 8;
+            int remainingBits = prefixLength % 8;
+            for (int i = 0; i < fullBytes; i++) {
+                if (network[i] != bytes[i]) {
+                    return false;
+                }
+            }
+            if (remainingBits > 0) {
+                int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+                return (network[fullBytes] & mask) == (bytes[fullBytes] & mask);
+            }
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     @Override
     public String toString() {
         return canonical;

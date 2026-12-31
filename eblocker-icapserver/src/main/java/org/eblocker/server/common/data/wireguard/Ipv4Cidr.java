@@ -94,6 +94,17 @@ public final class Ipv4Cidr {
         return (address & mask) == network;
     }
 
+    public boolean containsAddress(String address) {
+        if (address == null) {
+            return false;
+        }
+        try {
+            return contains(parseAddress(address.trim()));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
     @Override
     public String toString() {
         return canonical;

@@ -55,6 +55,108 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `secret=value`). JVM `MarkerLeakScanner` loads the same rules; Python and
   JVM prose/positive-credential tests added, P4 profile matrix/export scanner
   passes for SHORT/SUPPORT/DETAIL including DETAIL prose lines.
+- **WireGuard Phase 3b provider round-2 review fixes (PR #141):** fixes
+  N1–N6. IPv6 guard OUTPUT now filters out IPv4 DNS literals (IPv6 generator
+  emits only IPv6 DNS destinations; mixed v4/v6 PROFILE DNS no longer renders
+  invalid ip6tables rules/firewall_failed/stale IPv6 rules) and guard DNS
+  drops are scoped to UDP/TCP port 53 in both families so non-DNS eBlocker
+  traffic to the same IP stays reachable. `vpn_policy_reconfigure` now
+  deletes only fwmark rules for the table prefix, preserving provider DNS
+  destination rules across route reconciliation (A→B switch cleanup/start and
+  VPN Connect route changes); `RoutingController` also clears stale DNS rules
+  by explicit route id and `wireguard_provider_routes cleanup_dns_rules`
+  restricts deletion to `lookup wireguard<id>` rules in the provider
+  priority range. IPv6 QUIC rejection now returns local/on-link/LAN/ULA/
+  link-local destinations before rejecting external UDP/443 (parity with
+  IPv4 LAN QUIC). `killSwitchConfigured` is derived from the active profile
+  (not the A/B guard-needed OR in SWITCHING/double-failure ERROR);
+  `guardActive`/`killSwitchActive` still report enforced guard.
+  `validate_ipv6_literal` rejects unspecified/loopback DNS literals (`::`/
+  `::1`). Adds regression tests: mixed-DNS IPv6 guard render/no-IPv4 rule
+  and port-scope tests, real-script `wireguard_provider_routes` +
+  `vpn_policy_reconfigure` fake-ip stateful integration sequence covering
+  route create/delete, switch-like clear and VPN Connect changes, IPv6 LAN
+  QUIC acceptance, N5 status derivation, N6 cleanup table restriction and
+  script `::` rejection; docs/RUNBOOK/CHANGELOG/PR body/REPORT corrected.
+
+- **WireGuard Phase 3b provider review fixes (PR #141):** fixes independent
+  review B1/H1–H3/M1–M3 and nits. DNS `PROFILE` tunnel routing no longer
+  relies on CoreDNS-ignored `bind_host`: destination policy rules
+  (`ip -4 rule to <dns>/32` / `ip -6 rule to <dns>/128 lookup <numeric table>`,
+  deterministic priorities 1000+id*8+slot) route CoreDNS queries to profile
+  DNS servers via the provider table, are refreshed on enable/edits/degraded
+  paths and cleared by `wireguard_provider_routes dns-set|dns-clear|clear|
+  cleanup` on disable/fail-open/switch/teardown; mixed dual-stack DNS maps
+  selected device IPv6 addresses to `wgprovider-<id>-v6` so CoreDNS renders
+  and uses both views (provider resolver configs no longer store misleading
+  `bind_host` options); guard OUTPUT drops profile DNS server destinations
+  fail-closed. `ipv6Blocked` also drops marked eBlocker/Squid IPv6 egress in
+  filter OUTPUT while guard is inactive. QUIC/HTTP3 (UDP/443) for
+  provider-selected devices (IPv4 + IPv6 MAC/IP) is no longer redirected to
+  the unmarked QUIC proxy and is rejected in FORWARD in tunnel/guard/
+  `ipv6Blocked` states so clients fall back to TCP/Squid (unselected devices
+  unchanged; documented as firewall block/fallback). Dual-stack `FULL_TUNNEL`
+  mangle returns for LAN prefixes, eBlocker addresses, loopback, link-local
+  and multicast before marking device and tunnel-address DNS traffic
+  (on-link LAN IPv6 stays local). Re-enabling an `ERROR`-with-route profile
+  reuses/clears the held route and stale table/Squid state instead of
+  leaking a new fwmark/table/rule. Double-failure switch ERROR with
+  `killSwitch=false` restores the default resolver, removes provider resolver
+  config and clears table/DNS rules (no dead tunnel resolver). Runtime-owned
+  `DEGRADED`/`ERROR` profile edits refresh device DNS mappings, resolver
+  registration/removal, table routes and DNS destination rules. Adds status
+  `killSwitchConfigured` (configured flag; `killSwitchActive` remains
+  currently-enforced guard), corrects parser message, docs/RUNBOOK/locale
+  wording to the implemented mechanisms, and canonical mixed IPv6 helper host
+  validation (rejects expanded `::`/`::1`). Adds regression tests: DNS
+  destination rule script/routing/service tests, CoreDNS dual-stack view Go
+  test, IPv6 marked OUTPUT/QUIC/LAN-return firewall tests, ERROR retry route
+  reuse, fail-open double-failure DNS cleanup, DEGRADED/ERROR edit refresh.
+
+- **WireGuard Phase 3b outgoing provider backend (dual-stack, DNS, kill switch, profile switching):**
+  completes the developer provider backend (no Vue UI). **Dual-stack IPv6:**
+  profile IPv6 addresses/`::/0`/LAN_ONLY/CUSTOM routes are applied via the
+  helper (`ip address add` `/32`/`/128`, mixed `AllowedIPs`) and
+  `wireguard_provider_routes` (`ip -4`/`ip -6` numeric tables), with
+  `TableGeneratorIp6` provider marks, NAT66 `MASQUERADE -o wg1`, `nat OUTPUT
+  -o wg1 -j ACCEPT`, IPv6 `provider-guard` and IPv6 preflight gates
+  (`ipv6_feature`, `ipv6_forwarding`, `ipv6_nat66`, `ipv6_dns`,
+  `ipv6_readiness`); IPv4-only `FULL_TUNNEL` on IPv6-capable networks drops
+  selected devices' public IPv6 in ip6tables INPUT/FORWARD and reports
+  `ipv6Blocked=true`; enable-time `ipv6_runtime_deferred` and import parser
+  code became `ipv6_address_required` where IPv6 AllowedIPs lack an IPv6
+  tunnel address. **DNS modes/leak validation:** `EblockerDnsServer` gains
+  `wgprovider-<id>` (+ `wgprovider-<id>-v6` for mixed dual-stack DNS) bound
+  to the wg1 tunnel address(es), per-device resolver mapping, default
+  resolver restoration on disable/fail-open/teardown, resolver attachment
+  only after `CONNECTED`, `dns_leak_risk` preflight semantics
+  (`FULL_TUNNEL`+`killSwitch`+`DEFAULT` without `acceptDnsLeak=true` hard
+  fail; CUSTOM/LAN_ONLY DNS outside CIDRs warn `dns_server_not_routed`) and
+  truthful `dnsResolverAttached`/`dnsMode` status. **Health/kill switch:**
+  injectable-clock/scheduler health monitor marks `DEGRADED` on stale
+  keepalive handshake (>180 s) or missing `wg1`, retries with 5→10→20→40→60 s
+  backoff while enabled, keeps guard FORWARD + marked OUTPUT drop
+  (Squid HTTP(S) and tunnel-bound DNS fail closed) and tunnel resolver when
+  `killSwitch=true`, removes marks/routes/guard/Squid ACL and restores the
+  default resolver when `killSwitch=false`, recovers to `CONNECTED` on a
+  fresh handshake and reports `guardActive`/`killSwitchActive`/retry
+  fields truthfully; explicit disable stays intentional fail-open.
+  **Profile switching:** enabling B while A is active enters `SWITCHING`
+  with guard for A/B devices when either killSwitch applies, verifies B
+  handshake before installing B marks/routes/firewall/Squid/DNS, removes A
+  runtime/route/ACL/resolver, and restores A on failure (`profile_switch_failed`)
+  or keeps ERROR guard if restore fails; `409 profile_active` is removed.
+  Server↔provider race-safe mutual exclusion retained. Adds config keys
+  `wireguard.provider.start.timeout.seconds`,
+  `wireguard.provider.handshake.timeout.seconds`,
+  `wireguard.provider.status.interval.seconds` (config reference 439 keys),
+  EN/DE check copy, docs/RUNBOOK updates, and JUnit/shell tests for IPv6
+  firewall/NAT66/guard/block, DNS resolver modes/bind hosts, DEGRADED/retry/
+  kill-switch, A→B switch/rollback and helper dual-stack validation.
+  Capabilities report `phase: "3b"` with all provider backend flags true and
+  `deferred: []`. Out of scope/deferred: Provider Vue UI, Phase 3c (#94
+  backup contract + VM106 E2E/live drill), Phase 4; no live VM106 run.
+
 - **Diagnostics report: fractional manifest timestamps no longer fail verification (DEFECT-01):**
   every real report job previously ended `FAILED / generation_failed` because
   `generatedAt` is formatted with `ISO_INSTANT` (fractional seconds on a real
