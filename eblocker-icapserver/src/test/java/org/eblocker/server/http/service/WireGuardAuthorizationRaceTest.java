@@ -81,6 +81,7 @@ class WireGuardAuthorizationRaceTest {
     private WireGuardPeerService peerService;
     private WireGuardAuthorizationManagementService managementService;
     private WireGuardServerService serverService;
+    private final AtomicReference<WireGuardServerService> serverRef = new AtomicReference<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -186,10 +187,11 @@ class WireGuardAuthorizationRaceTest {
         WireGuardPeerSyncService peerSyncService = new WireGuardPeerSyncService(
                 scriptRunner, COMMAND, tempDir, selector);
         peerService = new WireGuardPeerService(dataSource, peerSyncService, networkStateMachine,
-                "/usr/bin/wg", controlService, dnsServer, deviceService, selector);
+                "/usr/bin/wg", controlService, dnsServer, deviceService, selector, serverRef::get);
         serverService = new WireGuardServerService(dataSource, peerService, controlService,
                 networkStateMachine, developerModeService, preflightService, new ObjectMapper(),
                 tempDir.toString());
+        serverRef.set(serverService);
         managementService = new WireGuardAuthorizationManagementService(dataSource, deviceService,
                 userService, authorizationService, selector, peerService, controlService,
                 networkStateMachine, serverService);
@@ -350,6 +352,50 @@ class WireGuardAuthorizationRaceTest {
         assertTrue(restarted.isEnabled());
         assertNull(restarted.getLastError());
         assertRuntimeContainsOnlyPeerA();
+    }
+
+    @Test
+    void peerBindingReconcileFailureTransitionsServerFailClosedAndAllowsReapply() throws Exception {
+        serverService.applyMode(WireGuardExperimentMode.LITE, true);
+        assertTrue(serverService.getStatus().isEnabled());
+        // Simulate both the peer sync failure and a stop failure so the
+        // firewall/DNS refresh must not keep treating the server as active.
+        Mockito.doThrow(new IllegalStateException("stop failed")).when(controlService).stop();
+        Mockito.when(scriptRunner.runScript(eq(COMMAND), eq("apply-peers"), anyString(), anyString()))
+                .thenReturn(1);
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> peerService.setDeviceBinding(1, null));
+
+        assertTrue(exception.getMessage().contains("stopped fail-closed"));
+        assertNull(findPeer(1).getDeviceId());
+        WireGuardServerStatusView failed = serverService.getStatus();
+        assertEquals(WireGuardExperimentMode.AUS, serverService.getMode());
+        assertFalse(failed.isEnabled());
+        assertEquals("AUS", failed.getMode());
+        assertEquals("authorization_reconcile_failed", failed.getLastError());
+        assertFalse(serverService.isProviderActivationBlocked());
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"AUS\""));
+        Mockito.verify(controlService, Mockito.atLeastOnce()).stop();
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        Mockito.verify(dnsServer, Mockito.atLeastOnce()).refreshWireGuardDnsState();
+
+        Mockito.doNothing().when(controlService).stop();
+        Mockito.reset(scriptRunner);
+        Mockito.when(scriptRunner.runScript(eq(COMMAND), eq("apply-peers"), anyString(), anyString()))
+                .thenAnswer(inv -> {
+                    Path peerFile = Path.of(inv.getArgument(2, String.class));
+                    latestWg0Config.set(Files.readString(peerFile, StandardCharsets.UTF_8));
+                    return 0;
+                });
+        WireGuardServerStatusView restarted = serverService.applyMode(WireGuardExperimentMode.LITE, true);
+
+        assertEquals("LITE", restarted.getMode());
+        assertTrue(restarted.isEnabled());
+        assertNull(restarted.getLastError());
+        assertTrue(latestWg0Config.get().contains(peerA.getPublicKey()));
+        assertTrue(latestWg0Config.get().contains(peerB.getPublicKey()));
     }
 
     private void assertRuntimeContainsOnlyPeerA() {

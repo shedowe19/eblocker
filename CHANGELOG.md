@@ -40,15 +40,19 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   CSV/TSV/XLSX export adds `WireGuard enabled`. `developer_boot_guard`
   now stops/downs `wg0` and `wg1` first, reports unit/provider/link
   failures truthfully and only then removes runtime configs/helper transfer
-  files when Developer Mode is inactive at boot. Server start/restore holds
-  the shared peer lock and re-checks the authorization peer signature after
-  `serverState=true` so a revocation racing enable/restore cannot leave a
-  denied peer in `wg0`; LITE<->FULL switches reconcile target-mode peers
-  before writing the interface config so Address/MTU/ULA changes restart
-  `wg-quick@wg0` (`wg syncconf` only for peer-only changes). Authorization
-  reconciliation failure transitions consistently to `AUS`/disabled with
-  `lastError=authorization_reconcile_failed` and allows same-mode re-apply
-  and provider use. DE/EN locale keys added for authorization
+  files when Developer Mode is inactive at boot. Server start/restore/switch
+  holds the shared peer lock, re-checks the authorization peer signature
+  after `serverState=true` and re-settles firewall/DNS if the signature
+  changed during settle so a revocation racing activation cannot leave a
+  denied peer in `wg0`; generic device assigned-user/delete/reset policy
+  mutations are serialized on the same peer monitor and deferred
+  fail-closed transitions run after releasing it. LITE<->FULL switches
+  reconcile target-mode peers before writing the interface config so
+  Address/MTU/ULA changes restart `wg-quick@wg0` (`wg syncconf` only for
+  peer-only changes). Authorization **and peer-binding** reconciliation
+  failures (including stop-helper failure) transition consistently to
+  `AUS`/disabled with `lastError=authorization_reconcile_failed` and allow
+  same-mode re-apply/provider use. DE/EN locale keys added for authorization
   errors/check; backend-only, Vue selectors follow in a separate frontend
   step.
 - **Diagnostics report: fix SUPPORT status-log withholding from JVM property FQDN false positives (DEFECT-05):**

@@ -1,6 +1,7 @@
 package org.eblocker.server.http.service;
 
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.DataSource;
@@ -39,6 +40,7 @@ public class WireGuardPeerService {
     private final String wireGuardCommand;
     private final DeviceService deviceService;
     private final WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector;
+    private final Provider<WireGuardServerService> serverServiceProvider;
     private String lastAppliedAuthorizationSignature;
 
     @Inject
@@ -49,7 +51,8 @@ public class WireGuardPeerService {
                                 WireGuardServerControlService controlService,
                                 EblockerDnsServer dnsServer,
                                 DeviceService deviceService,
-                                WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector) {
+                                WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector,
+                                Provider<WireGuardServerService> serverServiceProvider) {
         this.dataSource = dataSource;
         this.peerSyncService = peerSyncService;
         this.networkStateMachine = networkStateMachine;
@@ -58,6 +61,19 @@ public class WireGuardPeerService {
         this.dnsServer = dnsServer;
         this.deviceService = deviceService;
         this.runtimePeerSelector = runtimePeerSelector;
+        this.serverServiceProvider = serverServiceProvider;
+    }
+
+    public WireGuardPeerService(DataSource dataSource,
+                                WireGuardPeerSyncService peerSyncService,
+                                NetworkStateMachine networkStateMachine,
+                                @Named("wireguard.command") String wireGuardCommand,
+                                WireGuardServerControlService controlService,
+                                EblockerDnsServer dnsServer,
+                                DeviceService deviceService,
+                                WireGuardAuthorizedRuntimePeerSelector runtimePeerSelector) {
+        this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand,
+                controlService, dnsServer, deviceService, runtimePeerSelector, null);
     }
 
     public WireGuardPeerService(DataSource dataSource,
@@ -67,14 +83,14 @@ public class WireGuardPeerService {
                                 WireGuardServerControlService controlService,
                                 EblockerDnsServer dnsServer) {
         this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand,
-                controlService, dnsServer, null, null);
+                controlService, dnsServer, null, null, null);
     }
 
     public WireGuardPeerService(DataSource dataSource,
                                 WireGuardPeerSyncService peerSyncService,
                                 NetworkStateMachine networkStateMachine,
                                 String wireGuardCommand) {
-        this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand, null, null, null, null);
+        this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand, null, null, null, null, null);
     }
 
     /**
@@ -293,35 +309,41 @@ public class WireGuardPeerService {
      * stop wg0 fail-closed instead of rolling a possible revocation back to
      * an allowed state.
      */
-    public synchronized boolean setDeviceBinding(int id, String deviceId) {
-        WireGuardPeer peer = dataSource.get(WireGuardPeer.class, id);
-        if (peer == null) {
-            return false;
-        }
-        String normalizedDeviceId = normalizeAndValidateDeviceBinding(deviceId, id);
-        String previousDeviceId = peer.getDeviceId();
-        if (Objects.equals(previousDeviceId, normalizedDeviceId)) {
-            return true;
-        }
-        peer.setDeviceId(normalizedDeviceId);
-        try {
-            WireGuardPeer saved = dataSource.save(peer, peer.getId());
-            if (saved == null) {
-                throw new IllegalStateException("Could not persist WireGuard peer device binding.");
+    public boolean setDeviceBinding(int id, String deviceId) {
+        RuntimeException failure = null;
+        synchronized (this) {
+            WireGuardPeer peer = dataSource.get(WireGuardPeer.class, id);
+            if (peer == null) {
+                return false;
             }
-        } catch (RuntimeException persistenceException) {
-            peer.setDeviceId(previousDeviceId);
-            throw new IllegalStateException("Could not persist WireGuard peer device binding.",
-                    persistenceException);
-        }
-        try {
-            if (dataSource.getWireGuardServerState()) {
-                reconcileAuthorizedRuntime();
-            } else {
-                refreshDnsMapping();
+            String normalizedDeviceId = normalizeAndValidateDeviceBinding(deviceId, id);
+            String previousDeviceId = peer.getDeviceId();
+            if (Objects.equals(previousDeviceId, normalizedDeviceId)) {
+                return true;
             }
-        } catch (RuntimeException reconcileException) {
-            failClosedAfterPeerChange(reconcileException);
+            peer.setDeviceId(normalizedDeviceId);
+            try {
+                WireGuardPeer saved = dataSource.save(peer, peer.getId());
+                if (saved == null) {
+                    throw new IllegalStateException("Could not persist WireGuard peer device binding.");
+                }
+            } catch (RuntimeException persistenceException) {
+                peer.setDeviceId(previousDeviceId);
+                throw new IllegalStateException("Could not persist WireGuard peer device binding.",
+                        persistenceException);
+            }
+            try {
+                if (dataSource.getWireGuardServerState()) {
+                    reconcileAuthorizedRuntime();
+                } else {
+                    refreshDnsMapping();
+                }
+            } catch (RuntimeException reconcileException) {
+                failure = stopRuntimeFailClosedForPeerChange(reconcileException);
+            }
+        }
+        if (failure != null) {
+            throw completePeerBindingFailClosed(failure);
         }
         return true;
     }
@@ -480,7 +502,7 @@ public class WireGuardPeerService {
         return normalized;
     }
 
-    private void failClosedAfterPeerChange(RuntimeException originalException) {
+    private RuntimeException stopRuntimeFailClosedForPeerChange(RuntimeException originalException) {
         if (controlService != null) {
             try {
                 controlService.stop();
@@ -504,7 +526,30 @@ public class WireGuardPeerService {
                 originalException.addSuppressed(dnsException);
             }
         }
-        throw new IllegalStateException(
+        return originalException;
+    }
+
+    /**
+     * Called after releasing the peer monitor (server -> peer lock order):
+     * transition WireGuardServerService to the consistent AUS/disabled state
+     * with lastError, clearing firewall/DNS gating and unblocking provider use.
+     */
+    private IllegalStateException completePeerBindingFailClosed(RuntimeException originalException) {
+        WireGuardServerService serverService = null;
+        if (serverServiceProvider != null) {
+            try {
+                serverService = serverServiceProvider.get();
+            } catch (RuntimeException providerException) {
+                if (providerException != originalException) {
+                    originalException.addSuppressed(providerException);
+                }
+            }
+        }
+        if (serverService != null) {
+            serverService.failClosedAfterAuthorizationReconcileFailure(
+                    WireGuardAuthorizationManagementService.AUTHORIZATION_RECONCILE_FAILED);
+        }
+        return new IllegalStateException(
                 "WireGuard peer change was persisted, but runtime reconciliation failed. WireGuard runtime was stopped fail-closed.",
                 originalException);
     }

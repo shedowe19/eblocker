@@ -981,17 +981,21 @@ before sharing; share only through trusted support channels. Secrets
   provider/link failures are logged and return non-zero. Keys/ULA/state are
   wiped by the inactive backend teardown. Valid activation leaves the
   runtime unchanged.
-* **Fail-closed auth reconciliation:** if an authorization/binding change
-  fails while `wg0` is active, `wg0` is stopped and the server transitions to
+* **Fail-closed auth/binding reconciliation:** if an authorization or
+  peer-binding change fails while `wg0` is active, `wg0` is stopped (even if
+  the stop helper also fails) and the server transitions to
   `AUS`/`enabled=false` with `lastError=authorization_reconcile_failed`
   (mode file `AUS`, firewall/DNS cleared, provider coexistence unblocked).
   Re-apply the desired mode to restart with the authorized peer set; check
   `GET /status` and `authorization/devices` afterward.
 * **Mode switch/start races:** LITE<->FULL reconciles target-mode peers
   before writing the interface config so `wg-quick@wg0` restarts with new
-  Address/MTU/ULA; start/restore re-checks the authorization peer signature
-  after `serverState=true` under the shared peer lock so a racing revocation
-  removes the denied peer from `wg0`, firewall and DNS before settling.
+  Address/MTU/ULA; start/restore and switches re-check the authorization peer
+  signature after `serverState=true`, after firewall/DNS apply (settling
+  loop), under the shared peer lock so a racing revocation—including generic
+  device assigned-user/delete/reset mutations serialized by
+  `DeviceService`—removes the denied peer from `wg0`, firewall and DNS
+  before the final settle.
 * **Backup/export:** v7 `users.json` preserves `Device`/`UserModule`
   `wireGuardEnabled`; device CSV/TSV/XLSX export adds `WireGuard enabled`.
   Old archives load the fields as `false`: unbound peers stay active, bound

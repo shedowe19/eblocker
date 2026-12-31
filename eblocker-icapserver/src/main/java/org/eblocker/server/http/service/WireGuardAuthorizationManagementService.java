@@ -79,7 +79,7 @@ public class WireGuardAuthorizationManagementService {
                     return;
                 }
                 if (devicePolicyChanged(device)) {
-                    reconcileRuntimeIfEnabled();
+                    reconcileDeviceChange();
                 }
             }
 
@@ -87,7 +87,7 @@ public class WireGuardAuthorizationManagementService {
             public void onDelete(Device device) {
                 forgetDevicePolicyState(device);
                 if (!Boolean.TRUE.equals(suppressListenerReconcile.get())) {
-                    reconcileRuntimeIfEnabled();
+                    reconcileDeviceChange();
                 }
             }
 
@@ -97,7 +97,7 @@ public class WireGuardAuthorizationManagementService {
                 // Force the following onChange to project the saved replacement.
                 forgetDevicePolicyState(device);
                 if (!Boolean.TRUE.equals(suppressListenerReconcile.get())) {
-                    reconcileRuntimeIfEnabled();
+                    reconcileDeviceChange();
                 }
             }
         });
@@ -210,12 +210,26 @@ public class WireGuardAuthorizationManagementService {
         devicePolicyStates.remove(device.getId());
     }
 
-    private void reconcileRuntimeIfEnabled() {
+    /**
+     * Called from the DeviceService listener. DeviceService holds the shared
+     * peer monitor across policy persistence and listener notification; if
+     * this thread still holds that monitor after the reconciliation block,
+     * defer the server fail-closed transition to DeviceService (which runs it
+     * after releasing the monitor, preserving server -> peer lock order).
+     * Legacy/direct listener invocations without the outer monitor handle it
+     * immediately here.
+     */
+    private void reconcileDeviceChange() {
         ReconcileFailure failure;
         synchronized (peerService) {
             failure = reconcileRuntimeIfEnabledLocked();
         }
         if (failure != null) {
+            if (Thread.holdsLock(peerService)) {
+                throw new WireGuardReconcileException(
+                        "WireGuard authorization was persisted, but runtime reconciliation failed. WireGuard runtime was stopped fail-closed.",
+                        failure.cause);
+            }
             throw failClosed(failure.cause);
         }
     }

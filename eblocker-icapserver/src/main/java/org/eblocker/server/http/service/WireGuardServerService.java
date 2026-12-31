@@ -65,6 +65,7 @@ public class WireGuardServerService {
 
     public static final String MODE_FILE_NAME = "wireguard-experiment.json";
     private static final int PHASE = 2;
+    private static final int MAX_AUTHORIZATION_SETTLE_ATTEMPTS = 3;
 
     private static final Set<PosixFilePermission> DIR_PERMISSIONS =
             PosixFilePermissions.fromString("rwx------");
@@ -182,9 +183,7 @@ public class WireGuardServerService {
                 controlService.start(full);
                 dataSource.setWireGuardServerState(true);
                 dataSource.setWireGuardIpv6State(full);
-                reconcileAuthorizationAfterStart(full, ula);
-                networkStateMachine.updateFirewall();
-                peerService.refreshPeerDnsMapping();
+                settleRuntimeAfterStart(full, ula);
                 lastError = null;
             } catch (RuntimeException e) {
                 LOG.warn("Could not restore WireGuard {} runtime at boot: {}", restoreMode, e.getClass().getSimpleName());
@@ -367,9 +366,7 @@ public class WireGuardServerService {
                 dataSource.setWireGuardIpv6State(full);
                 writeModeFile(targetMode);
                 mode = targetMode;
-                reconcileAuthorizationAfterStart(full, ula);
-                networkStateMachine.updateFirewall();
-                peerService.refreshPeerDnsMapping();
+                settleRuntimeAfterStart(full, ula);
                 lastError = null;
                 return buildStatus();
             } catch (WireGuardModeConflictException e) {
@@ -420,9 +417,7 @@ public class WireGuardServerService {
                 dataSource.setWireGuardIpv6State(full);
                 writeModeFile(targetMode);
                 mode = targetMode;
-                reconcileAuthorizationAfterStart(full, ula);
-                networkStateMachine.updateFirewall();
-                peerService.refreshPeerDnsMapping();
+                settleRuntimeAfterStart(full, ula);
                 lastError = null;
                 return buildStatus();
             } catch (RuntimeException e) {
@@ -842,6 +837,7 @@ public class WireGuardServerService {
                 }
                 try {
                     WireGuardExperimentMode restoredMode = requestedMode;
+                    boolean runtimeSettled = false;
                     String privateKey = normalizeOptionalKey(backup.getPrivateKey());
                     String publicKey = normalizeOptionalKey(backup.getPublicKey());
                     String ula = backup.getUlaPrefix() == null ? null
@@ -909,6 +905,7 @@ public class WireGuardServerService {
                         } else {
                             try {
                                 startRestoredRuntime(restoredMode);
+                                runtimeSettled = true;
                             } catch (RuntimeException startException) {
                                 if ("wireguard_provider_active".equals(startException.getMessage())) {
                                     LOG.warn("Restored WireGuard {} start blocked by active provider; leaving AUS",
@@ -926,8 +923,10 @@ public class WireGuardServerService {
                             }
                         }
                     }
-                    networkStateMachine.updateFirewall();
-                    peerService.refreshPeerDnsMapping();
+                    if (!runtimeSettled) {
+                        networkStateMachine.updateFirewall();
+                        peerService.refreshPeerDnsMapping();
+                    }
                 } catch (RuntimeException e) {
                     LOG.warn("Could not restore WireGuard server state from backup: {}",
                             e.getClass().getSimpleName());
@@ -980,7 +979,7 @@ public class WireGuardServerService {
             controlService.start(full);
             dataSource.setWireGuardServerState(true);
             dataSource.setWireGuardIpv6State(full);
-            reconcileAuthorizationAfterStart(full, ula);
+            settleRuntimeAfterStart(full, ula);
             lastError = null;
         }
     }
@@ -1192,6 +1191,27 @@ public class WireGuardServerService {
             LOG.warn("Could not refresh firewall after WireGuard failure: {}",
                     firewallException.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Must be called while holding the shared peer monitor. Reconciles peers
+     * if the authorization signature changed, applies firewall and DNS, then
+     * re-checks the signature after firewall/DNS settle; repeats until the
+     * applied peer set matches the live device/user policy or fails closed.
+     */
+    private void settleRuntimeAfterStart(boolean full, String ula) {
+        for (int attempt = 0; attempt < MAX_AUTHORIZATION_SETTLE_ATTEMPTS; attempt++) {
+            reconcileAuthorizationAfterStart(full, ula);
+            networkStateMachine.updateFirewall();
+            peerService.refreshPeerDnsMapping();
+            String applied = peerService.getLastAppliedAuthorizationSignature();
+            String current = peerService.currentAuthorizationSignature();
+            if (Objects.equals(applied, current)) {
+                return;
+            }
+        }
+        throw new IllegalStateException(
+                "WireGuard authorization changed repeatedly during runtime activation.");
     }
 
     private void reconcileAuthorizationAfterStart(boolean full, String ula) {

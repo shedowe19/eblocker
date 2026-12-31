@@ -503,7 +503,13 @@ class WireGuardServerServiceTest {
 
     @Test
     void revocationDuringEnableReconcilesAfterStateTrueBeforeFirewallAndDns() throws Exception {
-        Mockito.when(peerService.getLastAppliedAuthorizationSignature()).thenReturn("allowed");
+        java.util.concurrent.atomic.AtomicInteger reconciles = new java.util.concurrent.atomic.AtomicInteger();
+        Mockito.doAnswer(inv -> {
+            reconciles.incrementAndGet();
+            return null;
+        }).when(peerService).reconcilePeers(Mockito.anyBoolean(), Mockito.any());
+        Mockito.when(peerService.getLastAppliedAuthorizationSignature())
+                .thenAnswer(inv -> reconciles.get() <= 1 ? "allowed" : "denied");
         Mockito.when(peerService.currentAuthorizationSignature()).thenReturn("denied");
 
         WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, true);
@@ -520,6 +526,45 @@ class WireGuardServerServiceTest {
         order.verify(networkStateMachine).updateFirewall();
         order.verify(peerService).refreshPeerDnsMapping();
         Mockito.verify(peerService, Mockito.times(2)).reconcilePeers(false, null);
+    }
+
+    @Test
+    void devicePolicyChangeDuringFirewallSettleIsReconciledBeforeFinalFirewallAndDns() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger reconciles = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger firewalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger dnsRefreshes = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean denied = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Mockito.doAnswer(inv -> {
+            reconciles.incrementAndGet();
+            return null;
+        }).when(peerService).reconcilePeers(Mockito.anyBoolean(), Mockito.any());
+        Mockito.when(peerService.getLastAppliedAuthorizationSignature())
+                .thenAnswer(inv -> reconciles.get() <= 1 ? "allowed" : "denied");
+        Mockito.when(peerService.currentAuthorizationSignature())
+                .thenAnswer(inv -> denied.get() ? "denied" : "allowed");
+        Mockito.doAnswer(inv -> {
+            if (firewalls.incrementAndGet() == 1) {
+                denied.set(true);
+            }
+            return null;
+        }).when(networkStateMachine).updateFirewall();
+        Mockito.doAnswer(inv -> {
+            dnsRefreshes.incrementAndGet();
+            return null;
+        }).when(peerService).refreshPeerDnsMapping();
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, true);
+
+        assertEquals("LITE", status.getMode());
+        assertEquals(2, reconciles.get());
+        assertEquals(2, firewalls.get());
+        assertEquals(2, dnsRefreshes.get());
+        InOrder order = Mockito.inOrder(peerService, networkStateMachine);
+        order.verify(peerService).reconcilePeers(false, null);
+        order.verify(networkStateMachine).updateFirewall();
+        order.verify(peerService).reconcilePeers(false, null);
+        order.verify(networkStateMachine).updateFirewall();
+        order.verify(peerService).refreshPeerDnsMapping();
     }
 
     @Test

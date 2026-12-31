@@ -176,7 +176,13 @@ class WireGuardServerBackupTest {
 
     @Test
     void revocationDuringRestoreReconcilesAgainAfterStateTrueAndBeforeFirewall() {
-        Mockito.when(peerService.getLastAppliedAuthorizationSignature()).thenReturn("allowed");
+        java.util.concurrent.atomic.AtomicInteger reconciles = new java.util.concurrent.atomic.AtomicInteger();
+        Mockito.doAnswer(inv -> {
+            reconciles.incrementAndGet();
+            return null;
+        }).when(peerService).reconcilePeers(Mockito.anyBoolean(), Mockito.any());
+        Mockito.when(peerService.getLastAppliedAuthorizationSignature())
+                .thenAnswer(inv -> reconciles.get() <= 1 ? "allowed" : "denied");
         Mockito.when(peerService.currentAuthorizationSignature()).thenReturn("denied");
 
         service.restoreBackupState(backup(WireGuardExperimentMode.FULL));

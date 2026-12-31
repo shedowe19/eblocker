@@ -497,6 +497,42 @@ class WireGuardPeerServiceTest {
     }
 
     @Test
+    void setDeviceBindingReconcileFailureCallsServerFailClosedOutsidePeerLock() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.when(dataSource.save(existing, 7)).thenReturn(existing);
+        Mockito.when(dataSource.getWireGuardServerState()).thenReturn(true);
+        DeviceService deviceService = Mockito.mock(DeviceService.class);
+        Mockito.when(deviceService.getDeviceById("device:abc")).thenReturn(new Device());
+        Mockito.doThrow(new IllegalStateException("sync failed"))
+                .when(peerSyncService).synchronize(Mockito.anyList(), Mockito.anyBoolean(), Mockito.any());
+        WireGuardServerService serverService = Mockito.mock(WireGuardServerService.class);
+        java.util.concurrent.atomic.AtomicBoolean lockHeldDuringServerCall =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        WireGuardPeerService service = new WireGuardPeerService(dataSource, peerSyncService,
+                networkStateMachine, fakeWg.toString(), controlService, dnsServer, deviceService,
+                null, () -> serverService);
+        Mockito.doAnswer(inv -> {
+            lockHeldDuringServerCall.set(Thread.holdsLock(service));
+            return null;
+        }).when(serverService)
+                .failClosedAfterAuthorizationReconcileFailure("authorization_reconcile_failed");
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.setDeviceBinding(7, "device:abc"));
+
+        assertTrue(exception.getMessage().contains("stopped fail-closed"));
+        assertFalse(lockHeldDuringServerCall.get(),
+                "server fail-closed transition must run after releasing the peer monitor");
+        Mockito.verify(serverService)
+                .failClosedAfterAuthorizationReconcileFailure("authorization_reconcile_failed");
+        Mockito.verify(controlService).stop();
+        Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+    }
+
+    @Test
     void setDeviceBindingWhileServerInactiveOnlyRefreshesDnsMapping() {
         WireGuardPeer existing = peer(7, "10.13.13.2/32");
         existing.setDeviceId("device:abc");

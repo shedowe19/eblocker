@@ -715,9 +715,16 @@ backend contract.
   `wg syncconf` for peer-only changes when the `[Interface]` section is
   unchanged, no interface flap; address/MTU/mode changes always restart
   `wg-quick@wg0`). Server start/restore holds the shared peer monitor across
-  peer reconcile, `wg0` start, `serverState=true` and an authorization
-  signature re-check, so a revocation racing enable/restore is re-reconciled
-  before firewall/DNS settle and the denied peer cannot stay in `wg0`. If
+  peer reconcile, `wg0` start, `serverState=true`, the authorization
+  signature re-check, firewall apply, DNS refresh and a post-firewall/DNS
+  signature re-check loop, so a revocation racing enable/restore or landing
+  during firewall/DNS settle is re-reconciled before the final settle and
+  the denied peer cannot stay in `wg0`. Generic device policy mutations
+  (`DeviceService.updateDevice`/`delete`/reset listeners: assigned user,
+  delete, reset, grant changes) are serialized on the same shared peer
+  monitor across persistence and listener reconciliation; a deferred
+  fail-closed signal is finalized only after releasing that monitor
+  (server -> peer lock order). If authorization **or peer-binding**
   reconciliation fails while enabled, `wg0` is stopped fail-closed, the
   firewall/DNS mapping refreshed, and the server transitions consistently to
   `AUS`/`enabled=false` with `lastError=authorization_reconcile_failed`
