@@ -45,4 +45,39 @@ describe('HTTPS suggested apps', () => {
         expect(toggle).toHaveBeenCalledWith(expect.objectContaining({ name: 'Beta', enabled: true }));
         wrapper.unmount();
     });
+
+    it('keeps failed apps retryable and does not resubmit successful ones', async () => {
+        const { wrapper, check, save, toggle, error } = await setup();
+        toggle.mockRejectedValueOnce(new Error('save failed'));
+        await check('Alpha').setValue(true);
+        await check('Beta').setValue(true);
+        await save().trigger('click');
+        await flushPromises();
+        expect(error).toHaveBeenCalledOnce();
+        expect(check('Alpha').element.checked).toBe(true);
+        expect(check('Alpha').element.disabled).toBe(false);
+        expect(check('Beta').element.disabled).toBe(true);
+        await save().trigger('click');
+        await flushPromises();
+        expect(toggle).toHaveBeenCalledTimes(3);
+        expect(toggle).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Alpha' }));
+        expect(check('Alpha').element.disabled).toBe(true);
+        wrapper.unmount();
+    });
+
+    it('waits for confirmation and prevents duplicate submits', async () => {
+        const { wrapper, check, save, toggle } = await setup();
+        let finish!: () => void;
+        toggle.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+        await check('Alpha').setValue(true);
+        await save().trigger('click');
+        expect(save().element.disabled).toBe(true);
+        expect(wrapper.find('.settings-status-ok').exists()).toBe(false);
+        await save().trigger('click');
+        expect(toggle).toHaveBeenCalledOnce();
+        finish();
+        await flushPromises();
+        expect(wrapper.find('.settings-status-ok').exists()).toBe(true);
+        wrapper.unmount();
+    });
 });
