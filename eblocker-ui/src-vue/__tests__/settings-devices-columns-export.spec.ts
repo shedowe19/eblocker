@@ -174,11 +174,11 @@ describe('Settings device list columns, export and personal firewall recording',
             downloaded.push(this.download);
         });
         const mock = await start('#!/devices/list', {
-            'GET /api/adminconsole/devices/export?format=csv': () => blobResponse(new Blob(['name\nLaptop\nPhone\n'], { type: 'text/csv' }), {
+            'GET /api/adminconsole/devices/export?type=csv': () => blobResponse(new Blob(['name\nLaptop\nPhone\n'], { type: 'text/csv' }), {
                 'Content-Type': 'text/csv', 'Content-Disposition': 'attachment; filename="devices.csv"'
             }),
-            'GET /api/adminconsole/devices/export?format=tsv': () => blobResponse(new Blob(['name\tLaptop\n'], { type: 'text/tab-separated-values' })),
-            'GET /api/adminconsole/devices/export?format=xlsx': () => blobResponse(new Blob(['PK\x03\x04'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+            'GET /api/adminconsole/devices/export?type=tsv': () => blobResponse(new Blob(['name\tLaptop\n'], { type: 'text/tab-separated-values' })),
+            'GET /api/adminconsole/devices/export?type=xlsx': () => blobResponse(new Blob(['PK\x03\x04'], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
         });
 
         await wrapper!.get('#device-search').setValue('Phone');
@@ -196,7 +196,7 @@ describe('Settings device list columns, export and personal firewall recording',
         await settleSettings();
 
         for (const format of ['csv', 'tsv', 'xlsx']) {
-            const requests = mock.find('GET', '/api/adminconsole/devices/export?format=' + format);
+            const requests = mock.find('GET', '/api/adminconsole/devices/export?type=' + format);
             expect(requests).toHaveLength(1);
             expect(requests[0].headers.get('Authorization')).toBe('Bearer admin-jwt');
             expect(requests[0].url).not.toContain('admin-jwt');

@@ -1356,6 +1356,7 @@ public class EblockerHttpsServer implements Preprocessor {
         server
                 .uri("/api/adminconsole/devices/export", deviceController)
                 .action("exportDevices", HttpMethod.GET)
+                .noSerialization()
                 .name("adminconsole.devices.export.route");
         server
                 .uri("/api/adminconsole/devices/scan", deviceController)

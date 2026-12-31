@@ -257,7 +257,7 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(highlightText).toContain("malware and parental-control filters are never bypassed");
         expect(highlightText).toContain("central rules are not yet included in the configuration backup");
         expect(highlightText).toContain("Personal firewall recording tab");
-        expect(highlightText).toContain("GET /api/adminconsole/devices/export?format=csv|tsv|xlsx");
+        expect(highlightText).toContain("GET /api/adminconsole/devices/export?type=csv|tsv|xlsx");
         expect(highlightText).toContain("Partially blocked");
         expect(highlightText).toContain("CoreDNS cachestats plugin");
         expect(highlightText).toContain("25 German/English quick-help answers in 11 offline topics");
@@ -337,7 +337,7 @@ describe('Settings Vue app - boot, authentication and idle', () => {
         expect(highlightText).toContain("Malware- und Parental-Control-Filter nie umgangen werden");
         expect(highlightText).toContain("zentrale Regeln sind noch nicht im Konfigurations-Backup enthalten");
         expect(highlightText).toContain("Tab Persönliche Firewall");
-        expect(highlightText).toContain("GET /api/adminconsole/devices/export?format=csv|tsv|xlsx");
+        expect(highlightText).toContain("GET /api/adminconsole/devices/export?type=csv|tsv|xlsx");
         expect(highlightText).toContain("Teilweise blockiert");
         expect(highlightText).toContain("CoreDNS-cachestats-Plugins");
         expect(highlightText).toContain("25 deutsche/englische Schnellhilfe-Antworten in 11 Offline-Themen");

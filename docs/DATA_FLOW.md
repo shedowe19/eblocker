@@ -641,7 +641,7 @@ unless exported via backup/diagnostics.
   report local-license state (`OK_UNREGISTERED`, `localLicense`,
   `registrationBackedUp`) without adding cloud calls.
 * **Device export and UI features:** `GET
-  /api/adminconsole/devices/export?format=csv|tsv|xlsx` exports device data
+  /api/adminconsole/devices/export?type=csv|tsv|xlsx` exports device data
   from the authenticated admin console locally (no external service); device
   firewall/transaction recording and DNS cache/resolver/local-zone info read
   local data; events filter/pagination and quick help are client-side.

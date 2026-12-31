@@ -399,7 +399,7 @@ function exportFormat(format: 'csv' | 'tsv' | 'xlsx'): Promise<void> {
         return Promise.resolve();
     }
     exporting.value = true;
-    return ctx.fileDownload.download('/api/adminconsole/devices/export?format=' + format, 'devices.' + format)
+    return ctx.fileDownload.download('/api/adminconsole/devices/export?type=' + format, 'devices.' + format)
         .then(() => undefined)
         .catch((error) => {
             ctx.logger.error('Could not export devices as ' + format, error);

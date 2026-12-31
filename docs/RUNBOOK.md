@@ -931,7 +931,7 @@ points:
   separately; DNS cache flush returns requested/confirmed state and surfaces
   errors.
 * **Device list export/recording:** `GET
-  /api/adminconsole/devices/export?format=csv|tsv|xlsx` exports all devices;
+  /api/adminconsole/devices/export?type=csv|tsv|xlsx` exports all devices;
   Settings -> Devices -> device -> Personal firewall shows recording data
   (no auto-start; 403 shown separately). Table sorting uses
   `settings/utils/tableSort.ts` (numeric IPv6 sort, full-cell headers).
@@ -951,7 +951,7 @@ points:
   selection is stored in browser local storage (`eblocker.settings.devices.columns.v1`),
   at least one IP identifier stays visible, and “Restore defaults” resets the selection.
   Export buttons download all devices (independent of search, columns or page) from
-  `GET /api/adminconsole/devices/export?format=csv|tsv|xlsx`; the XLSX is a minimal OOXML
+  `GET /api/adminconsole/devices/export?type=csv|tsv|xlsx`; the XLSX is a minimal OOXML
   workbook with inline strings and properly escaped XML/CSV/TSV fields.
 * **Device details → Personal firewall:** shows the device recording with time range,
   refresh, domain, status, DNS query count and separate pattern-blocked/pattern-allowed
