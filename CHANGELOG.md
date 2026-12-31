@@ -11,6 +11,29 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard provider live QA fixes (VM106 D1–D5):**
+  provider GET routes (`status`, `profiles`, profile, `routing`, `preflight`,
+  `client-config`, `qrcode`) are registered from `setUpRoutes()` before the
+  static-file catch-all so they return JSON/PNG instead of an empty 404 while
+  keeping Developer Mode/authentication gating and POST/PUT/DELETE behavior;
+  the firewall delta applier (`apply_firewall_configuration`) now handles
+  `iptables-restore` user-chain declarations (`:provider-guard -`, creating or
+  flushing the chain) and chain diffs remove jumps before flushing/deleting
+  chains (`-F`/`-X`), so `killSwitch=true` provider profiles enable, guard in
+  STARTING/DEGRADED/ERROR, and clear cleanly on CONNECTED/disable for IPv4 and
+  IPv6; provider status refreshes `endpointHost`/`endpointPort`/
+  `endpointResolvedIp` after profile switches and DEGRADED recovery; installed
+  `/etc/squid/wireguard-provider-*.acl` copies left by root `squid_reconfigure`
+  are pruned on reload (switch, disable, reset, teardown) instead of failing
+  with `AccessDeniedException`; HTTPS certificate/CA refresh during v7 backup
+  import updates the running connector's `SSLContext` in place instead of
+  unbinding/rebinding it, so full `includeKeys=true` imports return their HTTP
+  200 result/warnings response after commit; review follow-ups refresh the
+  runtime endpoint after active peer `syncConf` edits and device updates, make
+  firewall delta retries/removals idempotent even with existing provider-guard
+  jumps, and never prune installed Squid ACLs when the ACL source directory is
+  missing, unreadable or cannot be listed.
+
 - **WireGuard Phase 4 backend: server peer device/user authorization, DNS mapping polish, boot guard and sync hardening:**
   adds independent `wireGuardEnabled` grants on `Device` (Redis
   `wireGuardEnabled`, default off for legacy data) and `UserModule`

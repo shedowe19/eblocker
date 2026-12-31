@@ -156,11 +156,17 @@ public abstract class FirewallConfigurationBase {
         Sets.SetView<Chain> addedChains = Sets.difference(newChains, currentChains);
         addedChains.forEach(chain -> writer.format(":%s %s\n", chain.getName(), chain.getPolicy()));
 
-        Sets.SetView<Chain> removedChains = Sets.difference(currentChains, newChains);
-        removedChains.forEach(chain -> writer.format("-D %s\n", chain.getName()));
-
         Map<String, Chain> currentChainsByName = currentTable.getChains().stream().collect(Collectors.toMap(Chain::getName, Function.identity()));
         newChains.forEach(chain -> writeChainDiff(writer, currentChainsByName.get(chain.getName()), chain));
+
+        // Removed user chains must be flushed and deleted only after all jumps
+        // from surviving chains have been removed, otherwise iptables refuses
+        // to delete a still-referenced chain.
+        Sets.SetView<Chain> removedChains = Sets.difference(currentChains, newChains);
+        removedChains.forEach(chain -> {
+            writer.format("-F %s\n", chain.getName());
+            writer.format("-X %s\n", chain.getName());
+        });
     }
 
     private void writeChainDiff(PrintWriter writer, Chain currentChain, Chain newChain) {

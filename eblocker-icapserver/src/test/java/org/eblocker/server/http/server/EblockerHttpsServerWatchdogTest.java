@@ -39,6 +39,7 @@ import java.security.SecureRandom;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class EblockerHttpsServerWatchdogTest {
 
@@ -101,6 +102,33 @@ class EblockerHttpsServerWatchdogTest {
             server.stop();
         }
 
+        Mockito.verifyNoInteractions(fatalErrorHandler);
+    }
+
+    @Test
+    void httpsContextUpdateKeepsExistingConnectorOpen() throws Throwable {
+        FatalErrorHandler fatalErrorHandler = Mockito.mock(FatalErrorHandler.class);
+        SSLContextHandler sslContextHandler = Mockito.mock(SSLContextHandler.class);
+        EblockerHttpsServer server = createServer(fatalErrorHandler, sslContextHandler);
+        ArgumentCaptor<SSLContextHandler.SslContextChangeListener> listenerCaptor =
+                ArgumentCaptor.forClass(SSLContextHandler.SslContextChangeListener.class);
+        Mockito.verify(sslContextHandler).addContextChangeListener(listenerCaptor.capture());
+        Mockito.when(sslContextHandler.getSSLContext()).thenReturn(serverSslContext());
+        try {
+            server.run();
+            listenerCaptor.getValue().onEnable();
+            WebServer.BoundConnector channel = waitForChannel(server, "httpsChannel");
+            assertNotNull(channel);
+
+            listenerCaptor.getValue().onEnable();
+            Thread.sleep(EblockerHttpsServer.SSL_CONTEXT_UPDATE_DELAY_MS + 200);
+
+            assertSame(channel, getChannel(server, "httpsChannel"),
+                    "SSL context refresh must update the running connector instead of unbinding it");
+            Mockito.verify(sslContextHandler, Mockito.times(2)).getSSLContext();
+        } finally {
+            server.stop();
+        }
         Mockito.verifyNoInteractions(fatalErrorHandler);
     }
 

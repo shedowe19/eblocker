@@ -26,6 +26,7 @@ import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.TestDeviceFactory;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.network.NetworkServices;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorIp4;
@@ -200,6 +201,60 @@ public class FirewallConfigurationIp4Test {
         d.setEnabled(false);
         configuration.enable(allDevices, new HashSet<>(), false, true, false, true, true, () -> true);
         assertEqualContent("test-data/firewall/diff-ssl-switch.conf", configDeltaFile);
+    }
+
+    @Test
+    public void testProviderGuardChainAddAndRemoveDelta() throws IOException {
+        Device device = TestDeviceFactory.createDevice("aa25e78b8602", "192.168.0.22", true);
+        Set<Device> devices = Collections.singleton(device);
+        configuration.setWireGuardProviderState(null);
+        configuration.enable(devices, Collections.emptyList(), false, true, false, false, true, () -> true);
+
+        WireGuardProviderRuntimeState starting = new WireGuardProviderRuntimeState();
+        starting.setState("STARTING");
+        starting.setActiveProfileId(3);
+        starting.setActiveProfileName("Work");
+        starting.setRoute(7);
+        starting.setMarksActive(false);
+        starting.setGuardActive(true);
+        starting.setKillSwitch(true);
+        starting.setRoutingMode("FULL_TUNNEL");
+        starting.setDeviceIds(List.of(device.getId()));
+        starting.setEffectiveIpv4Cidrs(List.of("0.0.0.0/0"));
+        starting.setGuardDeviceIds(List.of(device.getId()));
+        starting.setGuardEffectiveIpv4Cidrs(List.of("0.0.0.0/0"));
+        configuration.setWireGuardProviderState(starting);
+        configuration.enable(devices, Collections.emptyList(), false, true, false, false, true, () -> true);
+
+        String addDelta = FileUtils.readFileToString(configDeltaFile);
+        Assertions.assertTrue(addDelta.contains(":provider-guard -\n"), addDelta);
+        Assertions.assertTrue(addDelta.contains("-I FORWARD") && addDelta.contains("-j provider-guard\n"), addDelta);
+        Assertions.assertTrue(addDelta.contains("-A provider-guard -s 192.168.0.22 -j DROP\n"), addDelta);
+        Assertions.assertTrue(addDelta.indexOf(":provider-guard -\n")
+                < addDelta.indexOf("-A provider-guard -s 192.168.0.22 -j DROP\n"), addDelta);
+
+        WireGuardProviderRuntimeState connected = new WireGuardProviderRuntimeState();
+        connected.setState("CONNECTED");
+        connected.setActiveProfileId(3);
+        connected.setActiveProfileName("Work");
+        connected.setRoute(7);
+        connected.setMarksActive(true);
+        connected.setGuardActive(false);
+        connected.setKillSwitch(true);
+        connected.setRoutingMode("FULL_TUNNEL");
+        connected.setDeviceIds(List.of(device.getId()));
+        connected.setEffectiveIpv4Cidrs(List.of("0.0.0.0/0"));
+        configuration.setWireGuardProviderState(connected);
+        configuration.enable(devices, Collections.emptyList(), false, true, false, false, true, () -> true);
+
+        String removeDelta = FileUtils.readFileToString(configDeltaFile);
+        Assertions.assertTrue(removeDelta.contains("-F provider-guard\n"), removeDelta);
+        Assertions.assertTrue(removeDelta.contains("-X provider-guard\n"), removeDelta);
+        Assertions.assertFalse(removeDelta.contains("-D provider-guard\n"), removeDelta);
+        Assertions.assertTrue(removeDelta.indexOf("-D FORWARD")
+                < removeDelta.indexOf("-F provider-guard\n"), removeDelta);
+        Assertions.assertTrue(removeDelta.indexOf("-F provider-guard\n")
+                < removeDelta.indexOf("-X provider-guard\n"), removeDelta);
     }
 
     @Test

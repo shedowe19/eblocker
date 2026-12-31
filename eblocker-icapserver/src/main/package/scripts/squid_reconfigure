@@ -51,9 +51,34 @@ XFORWARDIPS_DST=/etc/$SQUID/xforward.ips
 # (wireguard-provider-<id>.acl) into Squid's /etc/squid directory. The
 # generated squid.conf references them as /etc/squid/<name>.acl.
 copy_vpn_acls() {
-    find "$VPN_ACL_SRC" -maxdepth 1 \
-        \( -name 'vpn*.acl' -o -name 'wireguard-provider-*.acl' \) \
-        -exec cp {} "$VPN_ACL_DST" \;
+    if [ ! -d "$VPN_ACL_SRC" ] || [ ! -r "$VPN_ACL_SRC" ] || [ ! -x "$VPN_ACL_SRC" ]; then
+        echo "VPN ACL source directory '$VPN_ACL_SRC' is missing or unreadable; keeping installed ACLs." 1>&2
+        return 1
+    fi
+    local listing
+    if ! listing=$(find "$VPN_ACL_SRC" -maxdepth 1 \
+        \( -name 'vpn*.acl' -o -name 'wireguard-provider-*.acl' \) -print); then
+        echo "Could not list VPN ACL source directory '$VPN_ACL_SRC'; keeping installed ACLs." 1>&2
+        return 1
+    fi
+    local src dst name
+    while IFS= read -r src; do
+        [ -n "$src" ] || continue
+        if ! cp "$src" "$VPN_ACL_DST"; then
+            echo "Could not copy VPN ACL '$src' to '$VPN_ACL_DST'." 1>&2
+            return 1
+        fi
+    done <<< "$listing"
+    # Remove installed ACL copies whose source ACL was deleted (switched
+    # profile, disabled provider or orphan cleanup). These copies are created
+    # as root and cannot be unlinked by the icapd process itself.
+    for dst in "$VPN_ACL_DST"/vpn*.acl "$VPN_ACL_DST"/wireguard-provider-*.acl; do
+        [ -e "$dst" ] || continue
+        name=$(basename "$dst")
+        if [ ! -f "$VPN_ACL_SRC/$name" ]; then
+            rm -f "$dst"
+        fi
+    done
 }
 
 #make sure the config file is ready (exists)
@@ -143,7 +168,10 @@ cp $MOBILECLIENTS_SRC $MOBILECLIENTS_DST
 cp $MOBILECLIENTSPRIVATENETWORKACCESS_SRC $MOBILECLIENTSPRIVATENETWORKACCESS_DST
 cp $TORCLIENTS_SRC $TORCLIENTS_DST
 cp $SSLCLIENTS_SRC $SSLCLIENTS_DST
-copy_vpn_acls
+if ! copy_vpn_acls; then
+    echo "Could not install VPN ACLs; aborting Squid configuration update." 1>&2
+    exit 1
+fi
 cp $SSLDOMAINWHITELIST_SRC $SSLDOMAINWHITELIST_DST
 cp $IPWHITELIST_SRC $IPWHITELIST_DST
 cp $PARENTALCONTROLFILTER_SRC $PARENTALCONTROLFILTER_DST
