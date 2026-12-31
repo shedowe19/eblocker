@@ -45,8 +45,11 @@ const LAN_ONLY_RESOLVED_FALLBACK = [
     '192.168.0.0/16',
     '172.16.0.0/12',
     '10.0.0.0/8',
-    '169.254.0.0/16'
+    '169.254.0.0/16',
+    'fc00::/7',
+    'fe80::/10'
 ];
+const FULL_TUNNEL_RESOLVED_FALLBACK = ['0.0.0.0/0', '::/0'];
 const ROUTING_UNAVAILABLE_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_ROUTING_UNAVAILABLE';
 const PEER_NOT_FOUND_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_PEER_NOT_FOUND';
 
@@ -173,6 +176,8 @@ const isFullMode = computed(() => currentMode.value === 'FULL');
 const isFullRunning = computed(() => isFullMode.value && status.value?.enabled === true);
 const isActiveMode = computed(() => isLiteMode.value || isFullMode.value);
 const capabilities = computed(() => (status.value && status.value.capabilities) || {});
+const ipv6TunnelAvailable = computed(() => capabilities.value.ipv6Tunnel === true);
+const dnsPushAvailable = computed(() => capabilities.value.dnsPush === true);
 const routingApiAvailable = computed(() => isFullMode.value && capabilities.value.routingApi === true);
 const routingSaving = computed(() => Object.values(routingDrafts.value).some((draft) => draft.saving === true));
 const canApplyMode = computed(() =>
@@ -249,6 +254,9 @@ const lastErrorText = computed(() => {
     if (raw === 'boot_start_failed') {
         return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_BOOT_FAILED');
     }
+    if (raw === 'ipv6_prerequisites_missing') {
+        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_IPV6_PREREQUISITES');
+    }
     if (raw === 'mode_full_not_supported') {
         return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.LAST_ERROR_MODE_FULL_NOT_SUPPORTED');
     }
@@ -288,15 +296,25 @@ const dnsServersText = computed(() => {
     const valid = servers.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
     return valid.length > 0 ? valid.join(', ') : i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.NONE');
 });
-function deferredCapabilityText(value: unknown): string {
-    if (value === true) {
-        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.YES');
+const ipv6PrefixText = computed(() => {
+    const prefix = ipv6.value.prefix;
+    return typeof prefix === 'string' && prefix.trim().length > 0 ? prefix.trim() : '';
+});
+/*
+ * Server tunnel address <ula>::1 derived from the reported canonical /64
+ * prefix (RFC 5952 renders the zero host part as a trailing "::").
+ */
+const serverIpv6Address = computed(() => {
+    const prefix = ipv6PrefixText.value;
+    if (prefix.length === 0) {
+        return '—';
     }
-    if (value === false) {
-        return i18n.t(WIREGUARD_KEY_PREFIX + 'STATUS.DEFERRED_PHASE_2B');
+    const network = prefix.replace(/\/64$/, '');
+    if (network === prefix || network.length === 0) {
+        return '—';
     }
-    return '—';
-}
+    return network.endsWith(':') ? network + '1' : network + ':1';
+});
 
 const preflightChecks = computed(() => {
     const report = preflightReport.value;
@@ -479,11 +497,12 @@ function peerResolvedAllowedIps(peer: WireGuardPeer): string[] {
         return [...LAN_ONLY_RESOLVED_FALLBACK];
     }
     if (mode === 'CUSTOM') {
-        const custom = Array.isArray(peer.customAllowedIps) ? peer.customAllowedIps : [];
-        const ipv4 = custom.filter((entry): entry is string => typeof entry === 'string' && entry.indexOf(':') < 0 && entry.length > 0);
-        return ipv4.length > 0 ? ipv4 : ['0.0.0.0/0'];
+        const custom = Array.isArray(peer.customAllowedIps)
+            ? peer.customAllowedIps.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+            : [];
+        return custom.length > 0 ? custom : [...FULL_TUNNEL_RESOLVED_FALLBACK];
     }
-    return ['0.0.0.0/0'];
+    return [...FULL_TUNNEL_RESOLVED_FALLBACK];
 }
 
 function resolvedAllowedIpsText(peer: WireGuardPeer): string {
@@ -546,8 +565,6 @@ function routingValidationError(result: WireGuardRouteValidationResult): { key: 
                 key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_INVALID_ENTRY',
                 params: { entry: result.params && result.params.entry ? result.params.entry : '' }
             };
-        case 'ipv4Required':
-            return { key: WIREGUARD_KEY_PREFIX + 'ROUTING.ERROR_IPV4_REQUIRED', params: {} };
         case 'empty':
         case 'emptyEntry':
         default:
@@ -1149,10 +1166,14 @@ async function createPeer(): Promise<void> {
         }
         syncRoutingDrafts();
         peerName.value = '';
-        peerActionNotice.value = WIREGUARD_KEY_PREFIX + 'PEERS.CREATED';
+        const ipv6Assigned = created && typeof created.allowedIp6 === 'string' && created.allowedIp6.trim().length > 0
+            ? created.allowedIp6.trim()
+            : '';
+        peerActionNotice.value = WIREGUARD_KEY_PREFIX + (ipv6Assigned ? 'PEERS.CREATED_DUAL' : 'PEERS.CREATED');
         peerActionNoticeParams.value = {
             name: created && created.name ? created.name : name,
-            ip: created && created.allowedIp ? created.allowedIp : '—'
+            ip: created && created.allowedIp ? created.allowedIp : '—',
+            ...(ipv6Assigned ? { ip6: ipv6Assigned } : {})
         };
         ctx.notifications.info(peerActionNotice.value, peerActionNoticeParams.value);
         focusRef(peerNoticeRef);
@@ -1626,7 +1647,11 @@ onBeforeUnmount(() => {
                     </div>
 
                     <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_TITLE') }}</h5>
-                    <dl class="settings-definition-grid settings-wireguard-status-grid">
+                    <dl class="settings-definition-grid settings-wireguard-status-grid" data-testid="wireguard-ipv6-status">
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_AVAILABLE') }}</dt>
+                            <dd class="settings-value">{{ yesNo(ipv6.available) }}</dd>
+                        </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_FEATURE') }}</dt>
                             <dd class="settings-value">{{ yesNo(ipv6.featureEnabled) }}</dd>
@@ -1645,13 +1670,24 @@ onBeforeUnmount(() => {
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_PREFIX') }}</dt>
-                            <dd class="settings-value settings-break">{{ ipv6.prefix || '—' }}</dd>
+                            <dd class="settings-value settings-break" data-testid="wireguard-ipv6-prefix">{{ ipv6PrefixText || '—' }}</dd>
+                        </div>
+                        <div class="settings-label-value">
+                            <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_SERVER') }}</dt>
+                            <dd class="settings-value settings-break" data-testid="wireguard-ipv6-server">{{ serverIpv6Address }}</dd>
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_DNS_PUSHED') }}</dt>
                             <dd class="settings-value">{{ yesNo(ipv6.dnsPushed) }}</dd>
                         </div>
                     </dl>
+                    <p
+                        v-if="isFullMode && dnsPushAvailable"
+                        class="settings-info-text settings-wireguard-ipv6-dns-note"
+                        data-testid="wireguard-ipv6-dns-note"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_DNS_NOTE') }}
+                    </p>
 
                     <h5>{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.CAPABILITIES_TITLE') }}</h5>
                     <dl
@@ -1664,31 +1700,31 @@ onBeforeUnmount(() => {
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.MTU') }}</dt>
-                            <dd class="settings-value">{{ mtuText }}</dd>
+                            <dd class="settings-value" data-testid="wireguard-mtu">{{ mtuText }}</dd>
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DNS_PUSHED') }}</dt>
-                            <dd class="settings-value">{{ yesNo(dnsPushed) }}</dd>
+                            <dd class="settings-value" data-testid="wireguard-dns-pushed">{{ yesNo(dnsPushed) }}</dd>
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DNS_SERVERS') }}</dt>
-                            <dd class="settings-value settings-break">{{ dnsServersText }}</dd>
+                            <dd class="settings-value settings-break" data-testid="wireguard-dns-servers">{{ dnsServersText }}</dd>
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.ROUTING_API') }}</dt>
-                            <dd class="settings-value">{{ yesNo(capabilities.routingApi) }}</dd>
+                            <dd class="settings-value" data-testid="wireguard-cap-routing-api">{{ yesNo(capabilities.routingApi) }}</dd>
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.IPV6_TUNNEL') }}</dt>
-                            <dd class="settings-value">{{ deferredCapabilityText(capabilities.ipv6Tunnel) }}</dd>
+                            <dd class="settings-value" data-testid="wireguard-cap-ipv6-tunnel">{{ yesNo(capabilities.ipv6Tunnel) }}</dd>
                         </div>
                         <div class="settings-label-value">
                             <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.DNS_PUSH_CAPABILITY') }}</dt>
-                            <dd class="settings-value">{{ deferredCapabilityText(capabilities.dnsPush) }}</dd>
+                            <dd class="settings-value" data-testid="wireguard-cap-dns-push">{{ yesNo(capabilities.dnsPush) }}</dd>
                         </div>
                     </dl>
-                    <p class="settings-info-text settings-wireguard-phase2a-note" data-testid="wireguard-phase2a-note">
-                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.PHASE2A_NOTE') }}
+                    <p class="settings-info-text settings-wireguard-phase2b-note" data-testid="wireguard-phase2b-note">
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.PHASE2B_NOTE') }}
                     </p>
                 </template>
             </section>
@@ -1730,7 +1766,7 @@ onBeforeUnmount(() => {
                             </span>
                         </span>
                     </label>
-                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.PHASE2A_HINT') }}</p>
+                    <p class="settings-info-text">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.PHASE2B_HINT') }}</p>
                 </fieldset>
                 <p class="settings-info-text">
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.MODE.CURRENT') }}: {{ modeLabelText }}
@@ -1932,6 +1968,12 @@ onBeforeUnmount(() => {
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.PORT') }}:
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.PORT_FIXED') }}
                     </p>
+                    <p
+                        class="settings-info-text settings-wireguard-endpoint-ipv6-hint"
+                        data-testid="wireguard-endpoint-ipv6-hint"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ENDPOINT.IPV6_HINT') }}
+                    </p>
                     <div class="settings-inline-actions">
                         <button
                             type="submit"
@@ -2085,6 +2127,7 @@ onBeforeUnmount(() => {
                             <tr>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_NAME') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_IPV4') }}</th>
+                                <th v-if="ipv6TunnelAvailable" scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_IPV6') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_PUBLIC_KEY') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_HANDSHAKE') }}</th>
                                 <th scope="col">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PEERS.COL_RX_TX') }}</th>
@@ -2096,6 +2139,12 @@ onBeforeUnmount(() => {
                             <tr v-for="peer in peers" :key="peer.id" :data-peer-id="peer.id">
                                 <td>{{ peer.name || ('#' + peer.id) }}</td>
                                 <td><code class="settings-wireguard-ip">{{ peer.allowedIp || '—' }}</code></td>
+                                <td v-if="ipv6TunnelAvailable">
+                                    <code
+                                        class="settings-wireguard-ip"
+                                        :data-testid="'wireguard-peer-ipv6-' + peer.id"
+                                    >{{ peer.allowedIp6 || '—' }}</code>
+                                </td>
                                 <td><code class="settings-wireguard-peer-key settings-break">{{ peer.publicKey || '—' }}</code></td>
                                 <td>{{ handshakeText(peer) }}</td>
                                 <td>{{ rxTxText(peer) }}</td>
@@ -2162,7 +2211,7 @@ onBeforeUnmount(() => {
                     {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.NO_RESTART_HINT') }}
                 </p>
                 <p class="settings-info-text" data-testid="wireguard-routing-ipv6-hint">
-                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.IPV6_INERT_HINT') }}
+                    {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.IPV6_ACTIVE_HINT') }}
                 </p>
 
                 <div
@@ -2201,6 +2250,7 @@ onBeforeUnmount(() => {
                     <h5>
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.ROUTING.PEER_HEADING', { name: peerDisplayName(peer) }) }}
                         <code class="settings-wireguard-ip">{{ peer.allowedIp || '—' }}</code>
+                        <code v-if="ipv6TunnelAvailable && peer.allowedIp6" class="settings-wireguard-ip">{{ peer.allowedIp6 }}</code>
                     </h5>
                     <template v-if="routingDraftFor(peer.id)">
                         <div class="settings-wireguard-routing-field">
@@ -2768,7 +2818,7 @@ onBeforeUnmount(() => {
     }
 
     .settings-wireguard-peers-table {
-        min-width: 960px;
+        min-width: 1120px;
     }
 
     .settings-wireguard-preflight-table th,
