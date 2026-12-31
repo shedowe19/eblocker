@@ -61,6 +61,7 @@ import redis.clients.jedis.JedisPool;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -137,6 +138,157 @@ class UsersBackupProviderTest extends BackupProviderTestBase {
         imp.stop();
     }
 
+    @Test
+    void testRestoreWithUserAssignedToOnlineDeviceAndCustomProfile() throws IOException {
+        DBSystem sys = new DBSystem();
+        sys.start();
+        try {
+            UsersBackupProvider provider = sys.createProvider();
+            sys.setUpDefaultData();
+            sys.addDevice("device:abcdef000021", "192.168.0.21");
+            Device onlineDevice = sys.addDevice("device:abcdef000022", "192.168.0.22");
+            sys.markOnline(onlineDevice);
+
+            UserModule parent = sys.addUser("Parent/Eltern", UserRole.PARENT);
+            UserProfileModule customProfile = sys.parentalControlService.getProfile(parent.getAssociatedProfileId());
+            customProfile.setControlmodeUrls(true);
+            customProfile.setInaccessibleSitesPackages(Set.of(7));
+            sys.parentalControlService.updateProfile(customProfile);
+            sys.assignUser(parent, onlineDevice);
+
+            byte[] backup = exportBackup(provider);
+            verifyBackup(backup, provider);
+            importBackup(backup, sys.createProvider());
+
+            assertEquals(2, sys.deviceService.getDevices(true).size());
+            Device restoredDevice = sys.deviceService.getDeviceById(onlineDevice.getId());
+            assertNotNull(restoredDevice);
+            UserModule restoredParent = sys.getUserByName("Parent/Eltern");
+            assertEquals(restoredDevice.getAssignedUser(), restoredParent.getId());
+            assertEquals(restoredDevice.getOperatingUser(), restoredParent.getId());
+            assertNotEquals(parent.getId(), restoredParent.getId());
+            assertNotEquals(parent.getAssociatedProfileId(), restoredParent.getAssociatedProfileId());
+
+            UserProfileModule restoredProfile = sys.parentalControlService.getProfile(restoredParent.getAssociatedProfileId());
+            assertNotNull(restoredProfile);
+            assertFalse(restoredProfile.isBuiltin());
+            assertTrue(restoredProfile.isControlmodeUrls());
+            assertEquals(Set.of(7), restoredProfile.getInaccessibleSitesPackages());
+            assertNull(sys.parentalControlService.getProfile(parent.getAssociatedProfileId()));
+            sys.checkUsersExist();
+        } finally {
+            sys.stop();
+        }
+    }
+
+    @Test
+    void testRestoreSystemUserWithCustomProfileAndBuiltinProfileUpdate() throws IOException {
+        DBSystem sys = new DBSystem();
+        sys.start();
+        try {
+            UsersBackupProvider provider = sys.createProvider();
+            sys.setUpDefaultData();
+
+            UserProfileModule defaultProfile = sys.parentalControlService.getProfile(DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID);
+            defaultProfile.setControlmodeTime(true);
+            defaultProfile.setInternetBlocked(true);
+            sys.parentalControlService.updateProfile(defaultProfile);
+
+            Device offlineDevice = sys.addDevice("device:abcdef000021", "192.168.0.21");
+            Device onlineDevice = sys.addDevice("device:abcdef000022", "192.168.0.22");
+            sys.markOnline(onlineDevice);
+
+            UserProfileModule customProfile = sys.addProfile(Set.of(2));
+            UserModule oldSystemUser = sys.userService.getUserById(onlineDevice.getDefaultSystemUser());
+            oldSystemUser.setName("Parent/Eltern");
+            oldSystemUser.setAssociatedProfileId(customProfile.getId());
+            sys.dataSource.save(oldSystemUser, oldSystemUser.getId());
+            sys.userService.refresh();
+
+            byte[] backup = exportBackup(provider);
+            verifyBackup(backup, provider);
+            importBackup(backup, sys.createProvider());
+
+            UserProfileModule restoredDefaultProfile = sys.parentalControlService.getProfile(DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID);
+            assertTrue(restoredDefaultProfile.isBuiltin());
+            assertTrue(restoredDefaultProfile.isControlmodeTime());
+            assertTrue(restoredDefaultProfile.isInternetBlocked());
+
+            Device restoredOnlineDevice = sys.deviceService.getDeviceById(onlineDevice.getId());
+            assertNotNull(restoredOnlineDevice);
+            UserModule restoredSystemUser = sys.userService.getUserById(restoredOnlineDevice.getDefaultSystemUser());
+            assertNotNull(restoredSystemUser);
+            assertTrue(restoredSystemUser.isSystem());
+            assertEquals("Parent/Eltern", restoredSystemUser.getName());
+            assertNotEquals(DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID, restoredSystemUser.getAssociatedProfileId());
+            assertNotEquals(customProfile.getId(), restoredSystemUser.getAssociatedProfileId());
+            assertNull(sys.userService.getUserById(oldSystemUser.getId()));
+
+            UserProfileModule restoredProfile = sys.parentalControlService.getProfile(restoredSystemUser.getAssociatedProfileId());
+            assertNotNull(restoredProfile);
+            assertFalse(restoredProfile.isBuiltin());
+            assertEquals(Set.of(2), restoredProfile.getInaccessibleSitesPackages());
+            assertNull(sys.parentalControlService.getProfile(customProfile.getId()));
+
+            Device restoredOfflineDevice = sys.deviceService.getDeviceById(offlineDevice.getId());
+            assertNotNull(restoredOfflineDevice);
+            UserModule restoredOfflineSystemUser = sys.userService.getUserById(restoredOfflineDevice.getDefaultSystemUser());
+            assertNotNull(restoredOfflineSystemUser);
+            assertEquals(DefaultEntities.PARENTAL_CONTROL_DEFAULT_PROFILE_ID, restoredOfflineSystemUser.getAssociatedProfileId());
+            sys.checkUsersExist();
+        } finally {
+            sys.stop();
+        }
+    }
+
+    @Test
+    void testInvalidBackupDoesNotDeleteDevicesOrUsers() throws IOException {
+        byte[] backup;
+        DBSystem exp = new DBSystem();
+        exp.start();
+        try {
+            UsersBackupProvider exportProvider = exp.createProvider();
+            exp.setUpDefaultData();
+            UserModule alice = exp.addUser("Alice", UserRole.PARENT);
+            UserModule duplicate = new UserModule(exp.dataSource.nextId(UserModule.class), alice.getAssociatedProfileId(),
+                    "Alice", "PARENTAL_CONTROL_USER_NAME", LocalDate.of(2001, 2, 3), UserRole.PARENT,
+                    false, null, null, null, null, null);
+            exp.dataSource.save(duplicate, duplicate.getId());
+            exp.userService.refresh();
+            backup = exportBackup(exportProvider);
+        } finally {
+            exp.stop();
+        }
+
+        DBSystem imp = new DBSystem();
+        imp.start();
+        try {
+            UsersBackupProvider importProvider = imp.createProvider();
+            imp.setUpDefaultData();
+            Device device23 = imp.addDevice("device:abcdef000023", "192.168.0.23");
+            UserModule otherUser = imp.addUser("To be removed", UserRole.OTHER);
+            Integer otherProfileId = otherUser.getAssociatedProfileId();
+            imp.assignUser(otherUser, device23);
+            int profileCountBefore = imp.parentalControlService.getProfiles().size();
+
+            assertThrows(Exception.class, () -> importBackup(backup, importProvider));
+
+            Device stillThere = imp.deviceService.getDeviceById(device23.getId());
+            assertNotNull(stillThere);
+            assertEquals(otherUser.getId(), stillThere.getAssignedUser());
+            assertEquals(otherUser.getId(), stillThere.getOperatingUser());
+            UserModule userStillThere = imp.userService.getUserById(otherUser.getId());
+            assertNotNull(userStillThere);
+            assertEquals("To be removed", userStillThere.getName());
+            assertEquals(otherProfileId, userStillThere.getAssociatedProfileId());
+            assertNotNull(imp.parentalControlService.getProfile(otherProfileId));
+            assertEquals(profileCountBefore, imp.parentalControlService.getProfiles().size());
+            imp.checkUsersExist();
+        } finally {
+            imp.stop();
+        }
+    }
+
     /**
      * Creates a test Redis DB and services that work on it.
      */
@@ -199,6 +351,15 @@ class UsersBackupProviderTest extends BackupProviderTestBase {
             profile.setBuiltin(false);
             profile = parentalControlService.storeNewProfile(profile);
             return userService.createUser(profile.getId(), userName, "PARENTAL_CONTROL_USER_NAME", LocalDate.of(2001, 2, 3), role, "topsecret!");
+        }
+        UserProfileModule addProfile(Set<Integer> inaccessibleSites) {
+            UserProfileModule profile = new UserProfileModule(null, null, null, null, null, false, false, null,
+                    inaccessibleSites, null, null, null, null, false, null);
+            profile.setBuiltin(false);
+            return parentalControlService.storeNewProfile(profile);
+        }
+        void markOnline(Device device) {
+            deviceService.updateLastSeen(device, Instant.now());
         }
         void assignUser(UserModule user, Device device) {
             device.setAssignedUser(user.getId());
