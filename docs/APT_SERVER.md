@@ -176,8 +176,9 @@ had to rewrite `Version` in the `Packages` index. That discrepancy is fixed at t
 packaging source: `eblocker-parent` defines `build.timestamp=${maven.build.timestamp}`,
 all four control templates use `Version: [[version]].[[build.timestamp]]`, and jdeb
 substitutes the same reactor timestamp used in the `.deb` filenames. A clean build now
-produces `dpkg-deb -f <deb> Version` == filename version == `4.6.10.<timestamp>`
-(`4.6.10.20261230164612` for the current 4.6.10 build) for all four application packages. `publish.sh` no longer
+produces `dpkg-deb -f <deb> Version` == filename version == `<project-version>.<timestamp>`
+(current project version `4.6.11` preparation; published 4.6.10 build
+`4.6.10.20261230164612`) for all four application packages. `publish.sh` no longer
 rewrites versions: it validates every staged `.deb` so control
 `Package`/`Version` match the filename, and fails on mismatch. The
 `eblocker-icapserver` dependency remains `eblocker-certificate-validator (>= 1.10)`,
@@ -533,6 +534,44 @@ release and APT sync followed (historical 4.6.9 section above and sync
 section below). Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
 and `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
+For the 4.6.11 preparation (`release/4.6.11`, based on `origin/main`
+`3fd859b0`; PR #58 developer mode merge `2fbe6af4`, PR #60 license-domain
+merge `3fd859b0`) the project version was bumped to **`4.6.11`** (POMs
+root/parent/baseconfig/certificate-validator/icapserver/ui,
+`eblocker-ui/package.json`/`package-lock.json`, `eblocker-lists` dependency
+on `eblocker-icapserver:4.6.11`). Content: Developer Mode and license service
+(Go `tools/license-server`, container `eblocker-license-server` on
+`10.0.17.83:18091`, state `/var/lib/eblocker-license/`, standard license
+`FAMLFT` `WOL,BAS,PRO,FAM`, rotating 8-character developer key HMAC-SHA256
+current+previous 60 s step on a bcrypt-protected rate-limited admin page
+with `HttpOnly; Secure; SameSite=Strict` session cookie and no external
+assets, Ed25519-signed device-bound activation token without expiry,
+`POST /license/api/v1/developer/activate`, `GET /license/healthz`,
+fail-closed `DOCKER-USER` firewall allowing TCP 18091 only from ShieldPM
+`10.0.17.138`; device activation stores `activation.json` `0600` in a `0700`
+dir under `/opt/eblocker-icap/developer`, offline verification, full teardown
+on deactivate/invalid token/factory reset; Developer page tabs Access/
+Logs & Debug/Services/Certificates/Tools incl. DNS/system and fixed 100x30
+Jetty WebSocket web console with one-time 30 s ticket) and the
+license-domain follow-up (TLS-only ShieldPM `location /license/` on the
+`10.0.17.138` and `apt-eblocker.clawsucht.eu` vhosts, canonical external
+`https://apt-eblocker.clawsucht.eu/license/`, `GET /license/` -> `302`
+`/license/admin`, LAN IP internal test/diagnostic fallback only, temporary
+`/etc/hosts` entry `10.0.17.138 apt-eblocker.clawsucht.eu` for internal
+tests). Package baselines unchanged: CoreDNS `0.9-12`, OpenSSH
+`1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid/-common
+`7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports. DE/EN release notes
+(3 highlights) link `v4.6.11` (`v4.6.10...v4.6.11`) and retain
+4.6.10/4.6.9/.../4.6.1 contents. Prep checks: Vitest 695/695 in 52 files,
+typecheck/five SPAs, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test ./...`/
+`go vet ./...`, CI release-assets 6/6, developer-scripts 24/24,
+security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6,
+helpers 8/8 + 8/8. **No new 4.6.11 images, no package build and no APT
+sync** in this prep: the current published snapshot remains **`v4.6.10`**
+(41 packages, app `4.6.10.20261230164612`, APT 505 checks, VM106 285/285),
+as documented above. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
 
 For the final 4.6.10 release the project version was bumped to `4.6.10`
 (POMs root/parent/baseconfig/certificate-validator/icapserver/ui,

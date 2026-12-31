@@ -51,6 +51,7 @@ packages, build/bootstrap tooling) lives in the
 | [`eblocker-icapserver`](eblocker-icapserver/pom.xml) | Main backend: HTTP(S) UI/API on ports 3000/3443, ICAP server on loopback `127.0.0.1:1344` (`icapBindAddress`, default `127.0.0.1`), domain-blocking service on 7777, network integration, Redis persistence, registration/updates/backup. See [`eblocker-icapserver/readme.md`](eblocker-icapserver/readme.md). |
 | [`eblocker-certificate-validator`](eblocker-certificate-validator/pom.xml) | External Squid TLS certificate validator (port 7443) with certificate pinning, OCSP and CRL caches. |
 | [`eblocker-baseconfig`](eblocker-baseconfig/pom.xml) | Debian base configuration package: eBlocker Tor instance, DHCP hooks, Squid error pages, sysctl/network helpers. |
+| [`tools/license-server`](tools/license-server/README.md) | Standalone Go license service for Developer Mode (4.6.11, PR #58/#60): container `eblocker-license-server` on the APT host `10.0.17.83:18091`, standard license `FAMLFT`, rotating 8-character developer key on bcrypt-protected admin page, Ed25519 device-bound activation tokens without expiry; canonical external `https://apt-eblocker.clawsucht.eu/license/` (`GET /license/` -> `302 /license/admin`), LAN IP fallback only, temporary `/etc/hosts` for internal tests. |
 | [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). The Controlbar Tracker/Ads menus expand each domain to show blocked request URLs (accessible buttons, keyboard, dark/light; PR #48, UI-only), rendered readable/decoded/structured with nested `ddforward` values up to two levels, truncation over 120 characters with full masked title, and masking of sensitive parameter names, JWT-like/long hex/Base64 tokens, path tokens, credentials and fragments as `••••` before rendering (raw tokens never reach DOM/title/aria; PR #49, no new i18n keys). PR #54 adds the DNS firewall tab “Lokale DNS-Zonen” / “Local DNS zones” (`#!/dns/localzones`) with per-zone forwarding rules, validation, six warnings, diagnostics, inline 13-type test and confirmed DHCP-router suggestion (UI 608 tests in 48 files). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
 
 The Squid download-protection ACL `missing_content_type` in
@@ -61,7 +62,56 @@ and let responses without `Content-Type` bypass the download gate on the
 Squid RESPMOD fallback path. `download_response any-of` and the dynamic
 `STANDARD`/`STRICT` gate remain unchanged (`OFF` stays HTML-only).
 
-4.6.10 (final release 2026-12-30, tag `v4.6.10` → merge `89321ba0`, GitHub
+4.6.11 (preparation on `release/4.6.11`, based on `origin/main` `3fd859b0`,
+project version `4.6.11`, not yet released; latest published release remains
+`v4.6.10`) adds **Developer Mode and the license service** (PR #58, merge
+`2fbe6af4`) and the **license-domain follow-up** (PR #60, merge `3fd859b0`):
+Go license service `tools/license-server` (container
+`eblocker-license-server` on APT host `10.0.17.83:18091`, state
+`/var/lib/eblocker-license/`, standard license `FAMLFT` `WOL,BAS,PRO,FAM`,
+rotating 8-character developer key HMAC-SHA256 current+previous 60 s step on a
+bcrypt-protected rate-limited admin page with `HttpOnly; Secure;
+SameSite=Strict` cookie and no external assets, Ed25519-signed device-bound
+activation token without expiry, `POST /license/api/v1/developer/activate`,
+`GET /license/healthz`, fail-closed `DOCKER-USER` firewall allowing TCP 18091
+only from ShieldPM `10.0.17.138`); device activation (`DeveloperModeService`/
+`DeveloperActivationClient`/`DeveloperTokenVerifier`, offline verification
+against embedded Ed25519 key and device UUID, `activation.json` `0600` in
+`0700` dir under `/opt/eblocker-icap/developer`, survives reboots/updates,
+deactivate/invalid token/factory reset tear down SSH/root/debug/PTY state);
+Developer settings page tabs (Access, Logs & Debug, Services, Certificates,
+Tools incl. DNS/system; root password stdin-only, SSH keys `0600`/`0700`,
+live logs 50-500 lines, debug switches for Squid/Unbound/ICAP log4j2/TLS
+forwarder/QUIC proxy, allowlisted service restarts, CA regenerate/cache
+clear) and browser web console (fixed 100x30 `/bin/login` PTY over Jetty
+WebSocket with one-time 30 s ticket, 15 min idle, xterm.js bundled locally);
+privileged actions via allowlisted `developer_*` helpers through
+`script_wrapper`, `icapserver.service` keeps `NoNewPrivileges=false` and
+extends only `/etc/ssh`, `/etc/unbound`, `/etc/systemd/system`, `chpasswd`/
+`passwd -l root` in transient `systemd-run` units outside the sandbox; default
+SSH posture unchanged (installed but disabled/stopped, root locked, no host
+keys; VM image removes host keys/drop-ins, RPi includes pinned OpenSSH
+backport). `GET /license/` redirects `302` to `/license/admin`; canonical
+external URL is `https://apt-eblocker.clawsucht.eu/license/` (same domain as
+APT updates; TLS-only ShieldPM `location /license/` on the `10.0.17.138` and
+`apt-eblocker.clawsucht.eu` vhosts), LAN IP URLs are internal test/diagnostic
+fallbacks only, and internal tests where OPNsense does not resolve/hairpin
+use a temporary `/etc/hosts` entry (`10.0.17.138 apt-eblocker.clawsucht.eu`)
+restored afterwards. `eblocker-lists` depends on `eblocker-icapserver:4.6.11`;
+package baselines stay CoreDNS `0.9-12`, OpenSSH
+`1:10.7p2-1+deb12u0.eblocker1`, Squid `7.8-1+eblocker4`,
+network-tools `2.4.5`, 29 backports. DE/EN release notes/splash/message center
+link `v4.6.11` (`v4.6.10...v4.6.11`) with 3 highlights and retain all 4.6.10
+and older contents. Prep checks: Vitest **695/695 in 52 files**, typecheck/
+five SPAs, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test ./...`/`go vet
+./...`, CI release-assets 6/6, developer-scripts 24/24, security-hardening
+9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8. **No new 4.6.11
+VM/RPi images** (latest VM image 4.6.4, latest RPi image 4.6.8; Pi off/not
+on site); no push/tag/GitHub release/package/image build/APT sync in this
+prep; published release remains `v4.6.10`. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+
+4.6.10 (final release 2026-12-30, historical/published snapshot, tag `v4.6.10` → merge `89321ba0`, GitHub
 Release ID `504233110`, 42 assets = 41 `.deb` + `SHA256SUMS`, 248,829,532 B,
 `Release packages` run `52794273972` success Attempt 1) adds **security
 hardening, OpenSSH 10.7p2 and DNS over TCP/53** (PR #56, merge `4335b3b1`,
@@ -306,17 +356,18 @@ Run commands from the repository root unless stated otherwise.
 
 Packaging uses jdeb 1.15 in the target state and produces `.deb` files in
 the module `target` directories (see each `pom.xml`). Current verified test
-counts on this branch (4.6.10 final, see
-`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+counts on this branch (4.6.11 preparation, see
+`/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`; 4.6.10 final
+historical `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
 `.../vm106-final/REPORT.md`; 4.6.9 final historical
 `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
-`.../vm106-final/REPORT.md`): **3028 icapserver backend tests** (0 failures/
-errors, 7 skipped), **86 certificate-validator tests**, **608 UI Vitest
-tests in 48 files**, **22 Playwright smoke/E2E tests** (22 pass/0 fail/0
-skip on VM106 for 4.6.10 and 4.6.9), Go **110 PASS** (CoreDNS 5 packages
-incl. new TCP filtered-view and Unbound hiding tests; TLS-forwarder, QUIC
-proxy incl. race/vet; 4.6.9 final: 109/109);
-npm reports 3 moderate dev-chain advisories (`npm audit --omit=dev`: 0). CI
+`.../vm106-final/REPORT.md`): **3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests**, **695 UI Vitest
+tests in 52 files** (4.6.10: 608/48), **22 Playwright smoke/E2E tests**
+(22 pass/0 fail/0 skip on VM106 for 4.6.10 and 4.6.9), Go license-server
+`go test ./...`/`go vet ./...` PASS, Go **110 PASS** (4.6.10 CoreDNS 5
+packages incl. TCP filtered-view and Unbound hiding tests; TLS-forwarder,
+QUIC proxy incl. race/vet; 4.6.9 final: 109/109);
+npm reports 5 moderate dev-chain advisories (`npm audit --omit=dev`: 0). CI
 (`.github/workflows/verify.yml`) runs `./mvnw -B -ntp verify` on JDK 21 and
 Node 24 with `settings.xml.example` and workflow-token authentication;
 release/security workflows (CodeQL, dependency review, OSV scanner,

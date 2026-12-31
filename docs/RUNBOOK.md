@@ -673,6 +673,82 @@ Corefile is byte-identical to the previous configuration.
    weakened), H4 explicit forward proxy 3128 pre-existing intercept behavior,
    F2/F3 backup-import follow-ups.
 
+#### Diagnose Developer Mode and license service (4.6.11, PR #58/#60)
+
+1. **License service on the APT host:** `curl -fsS
+   http://10.0.17.83:18091/license/healthz` -> `{"status":"ok"}`; external
+   `curl -fsS https://apt-eblocker.clawsucht.eu/license/healthz`;
+   `curl -sI https://apt-eblocker.clawsucht.eu/license/` must return `302`
+   to `/license/admin`, and
+   `https://apt-eblocker.clawsucht.eu/license/admin` loads the admin page
+   without external assets after `admin` + password login (bcrypt-verified,
+   5 failures/5 min per client IP, `HttpOnly; Secure; SameSite=Strict`
+   session cookie). LAN IP `https://10.0.17.138/license/admin` is an internal
+   test/diagnostic fallback only; where OPNsense does not resolve/hairpin the
+   domain internally, add `10.0.17.138 apt-eblocker.clawsucht.eu` temporarily
+   to `/etc/hosts`, test against the domain and restore `/etc/hosts`
+   afterwards.
+2. **Firewall and container:** `docker ps --filter name=eblocker-license-server`
+   (read-only, cap-drop ALL, no-new-privileges, non-root UID 10001, port
+   `10.0.17.83:18091`); `sudo iptables -S DOCKER-USER | grep 18091` shows
+   `RETURN` for `10.0.17.138/32` then `DROP`;
+   `systemctl is-enabled eblocker-license-firewall.service`/`is-active` and
+   `sudo /usr/local/lib/eblocker-license/firewall.sh` re-apply if needed. Do
+   not expose 18091 directly to LAN/internet; ShieldPM serves HTTPS
+   (TLS-only `location /license/`, `nginx -t` with backup rollback via
+   `workflows/proxmox/configure-shieldpm-license.sh`).
+3. **Key and admin page:** login shows the current 8-character developer key
+   with countdown, previous key and standard license `FAMLFT`
+   (`WOL,BAS,PRO,FAM`); `GET /license/admin/api/current-key` behind the
+   session returns `key`, `previousKey`, `validUntil`, `rotationSeconds`,
+   `standardLicense`. Keys/tokens must never appear in logs. State is under
+   `/var/lib/eblocker-license/` (`0700`, `config.json`/`keys/` `0600`); a
+   missing signing key is never regenerated silently (`setup-server.sh
+   --init` keeps existing state; back up state encrypted root-only, never
+   commit private key/rotation secret/password hash).
+4. **Device activation:** settings app -> License page -> Developer Mode card
+   -> enter current key (uppercase, trimmed) -> Activate; device POSTs
+   `{key, deviceId, deviceName, appVersion}` to
+   `<developer.license.server.url>/api/v1/developer/activate` (default
+   `https://apt-eblocker.clawsucht.eu/license`, HTTPS required, 5 s/10 s
+   timeouts), verifies the Ed25519 signature and device UUID offline, stores
+   `/opt/eblocker-icap/developer/activation.json` (`0600` in `0700` dir,
+   survives reboots/updates). Error codes: `invalid_key`, `rate_limited`,
+   `server_unreachable`, `server_error`, `invalid_response`; LAN-IP config
+   override `developer.license.server.url = https://10.0.17.138/license` is
+   last-resort isolated LAN diagnostic only.
+5. **Developer page, console and default lockdown:** active Developer Mode
+   unlocks tabs Access (root password stdin-only min 8; SSH toggle/status and
+   authorized keys `/etc/ssh/eblocker-developer/authorized_keys` `0600`/`0700`),
+   Logs & Debug (allowlisted sources system/squid/coredns/unbound/icapserver/
+   tls-forwarder/quic-proxy/certvalidator/journal, 50-500 lines, 64 KB cap;
+   debug drop-ins under `/etc/unbound/unbound.conf.d/` and
+   `/etc/systemd/system/*.service.d/`; debug logs may contain URLs/hostnames;
+   QUIC verbose omits headers/payloads/query strings), Services (allowlisted
+   restarts), Certificates (CA details/download/regenerate/cache clear) and
+   Tools (ping/traceroute/DNS/system status). Web console: one-time 30 s
+   ticket from `POST .../console/ticket` bound to admin session, fixed 100x30
+   `/bin/login` PTY over Jetty WebSocket, 15 min idle, PTY terminated on
+   close/disconnect; works independently of SSH toggle. While inactive all
+   `/api/adminconsole/developer/*` routes except `status`/`activate` return
+   `403`. Default SSH posture remains installed but disabled/stopped, no
+   listener on port 22, root locked, no host keys; SSH requires password or
+   authorized key (`409` otherwise). Deactivate (confirmation) removes token,
+   disables/stops SSH, locks root, removes authorized keys and debug drop-ins
+   and terminates PTYs; factory reset does the same.
+6. **Sandbox and known limits:** `icapserver.service` keeps
+   `NoNewPrivileges=false`, `ProtectSystem=strict`, `ProtectHome=true`,
+   `PrivateTmp=true` and only adds `/etc/ssh`, `/etc/unbound`,
+   `/etc/systemd/system` to `ReadWritePaths`; `chpasswd`/`passwd -l root` run
+   in transient `systemd-run` units outside the sandbox. Token check is an
+   application-level gate plus OS lockdown, not protection against physical
+   console/root/OS modification; `script_wrapper` runs `developer_*` helpers
+   regardless of the Java gate; a valid token has no expiry and stays active
+   until local deactivation/factory reset; no device registry/heartbeat/
+   statistics/server-side deactivation exists. Evidence:
+   `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md` and
+   `docs/DEVELOPER_MODE.md`.
+
 ### Keystore secrets
 
 * Startup fails with an actionable error if

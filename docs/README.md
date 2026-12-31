@@ -16,8 +16,15 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **final 4.6.10
-  release entry** (2026-12-30): release `v4.6.10` (annotated tag object
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.11
+  preparation entry** (2026-12-31): Developer Mode + license service (PR #58,
+  merge `2fbe6af4`) and license-domain follow-up (PR #60, merge `3fd859b0`:
+  canonical `https://apt-eblocker.clawsucht.eu/license/`, `GET /license/` ->
+  `302 /license/admin`, LAN IP fallback only, temporary `/etc/hosts`),
+  tests/checks (Vitest 695/695 in 52 files, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go
+  license-server `go test`/`go vet`, CI scripts), no new 4.6.11 images (latest
+  VM 4.6.4, RPi 4.6.8), published release remains `v4.6.10`; and the
+  **final 4.6.10 release entry** (2026-12-30): release `v4.6.10` (annotated tag object
   `186880e9…` → merge `89321ba0…`, parents `4335b3b1` + `35f2b235`;
   Release ID `504233110`, 42 assets = 41 `.deb` + `SHA256SUMS`,
   248,829,532 B, notes 5,900 B, `Release packages` run `52794273972`
@@ -160,22 +167,30 @@ depending on external repositories or concurrent work are marked
   service 7777), five request flows, local DNS zones (4.6.9:
   config/validation/plugin chain/DNSSEC-AD/cache/Tor-VPN/API/UI), 4.6.10
   security hardening/OpenSSH 10.7p2 verification incl. H1–H3 fix round and
-  DNS over TCP/53 client transport/fallback, data stores, root scripts via
-  `script_wrapper`, external services/egress, verified-vs-to-verify
-  summary (final 4.6.10 VM106 285/285).
+  DNS over TCP/53 client transport/fallback, 4.6.11 Developer Mode and
+  license service architecture/license-domain follow-up, data stores, root
+  scripts via `script_wrapper`, external services/egress,
+  verified-vs-to-verify summary (4.6.11 prep tests; final 4.6.10 VM106
+  285/285 historical).
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
   fallback, `setup.eblocker.org`, doctor/connection-test probes, OCSP/CRL,
   stored data, backups, diagnostics bundle, 4.6.10 security hardening
   (ICAP loopback/package updates, no new egress) and DNS over TCP/53 client
-  transport, code-verified vs inferred.
+  transport, 4.6.11 Developer Mode/license service data flow (activation
+  request only new outbound call, no device registry/heartbeat/statistics,
+  token `0600` offline, canonical license URL/temporary `/etc/hosts`), and
+  code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
   troubleshooting (including 4.6.9 local DNS zones diagnosis: `/stats`,
   `/test`, `/router`, Corefile check and common error codes; 4.6.10
   security hardening/OpenSSH diagnostics: ICAP loopback, systemd profiles,
-  Squid reload, sysctl, version hiding),
+  Squid reload, sysctl, version hiding; 4.6.11 Developer Mode/license
+  service diagnostics: healthz/302 admin, firewall 18091, key/admin page,
+  device activation `activation.json` `0600`, Developer tabs/web console,
+  default SSH lockdown/sandbox limits),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation

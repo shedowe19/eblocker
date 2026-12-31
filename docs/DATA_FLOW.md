@@ -155,8 +155,9 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (`4.6.10.<timestamp>`; final 4.6.10 build `4.6.10.20261230164612`
-  and APT snapshot `v4.6.10`) and `publish.sh` rejects mismatches. See
+  version (`4.6.11.<timestamp>` preparation; published 4.6.10 build
+  `4.6.10.20261230164612` and APT snapshot `v4.6.10`) and `publish.sh`
+  rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
 * **Cloud opt-in (`apt.eblocker.org`):** `eblocker-bootstrap` can configure
@@ -536,7 +537,65 @@ unless exported via backup/diagnostics.
   mobile and accessible keyboard/ARIA behavior. Evidence:
   `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
-### Security hardening and package updates (4.6.10) **[verified]**
+### Developer Mode and license service (4.6.11) **[verified]**
+
+* **Activation request (only new outbound call):** the admin console posts
+  `{key, deviceId, deviceName, appVersion}` to
+  `https://apt-eblocker.clawsucht.eu/license/api/v1/developer/activate`
+  (configurable via `developer.license.server.url`, HTTPS enforced in
+  production, default JVM truststore, 5 s connect/10 s request timeout);
+  keys and tokens are never logged. On success the device verifies the
+  Ed25519 signature against the embedded public key, checks the device UUID,
+  and stores `activation.json` (`0600` in a `0700` directory) under
+  `/opt/eblocker-icap/developer`; verification afterwards is offline, so
+  reboots, updates and an unreachable license service do not revoke it.
+* **No tracking:** the license service holds only the standard license
+  (`FAMLFT`, `WOL,BAS,PRO,FAM`), bcrypt admin password hash, rotation secret
+  and Ed25519 signing key in `/var/lib/eblocker-license/` (`0700`, files
+  `0600`, container read-only/non-root/cap-drop/no-new-privileges); there is
+  no device registry, heartbeat, statistics, server-side deactivation or
+  external asset load; admin sessions use an `HttpOnly; Secure;
+  SameSite=Strict` cookie and login/activation are rate-limited. Host port
+  `10.0.17.83:18091` is reachable only from ShieldPM `10.0.17.138`
+  (`DOCKER-USER` firewall applied fail-closed before start); forwarding
+  headers are trusted only from that proxy.
+* **Canonical external URL and internal tests:** ShieldPM exposes `/license/`
+  on the existing TLS vhosts for `10.0.17.138` and
+  `apt-eblocker.clawsucht.eu`; `GET /license/` redirects `302` to
+  `/license/admin`, canonical external access is
+  `https://apt-eblocker.clawsucht.eu/license/` (same domain as APT updates),
+  LAN IP URLs are internal test/diagnostic fallbacks only, and internal tests
+  where OPNsense does not resolve/hairpin the domain use a temporary
+  `/etc/hosts` entry (`10.0.17.138 apt-eblocker.clawsucht.eu`) restored
+  afterwards.
+* **Device-local privileged features:** only while Developer Mode is active
+  (`/api/adminconsole/developer/*` routes except `status`/`activate` return
+  `403` otherwise): root password (stdin only, min 8), SSH toggle/status/
+  authorized keys (default posture remains installed but disabled, root
+  locked, no host keys), live logs from allowlisted sources (50-500 lines,
+  64 KB cap), debug switches (Squid/Unbound/ICAP log4j2/TLS forwarder/QUIC
+  proxy; debug logs may contain URLs/hostnames; QUIC verbose omits headers/
+  payloads/query strings), allowlisted service restarts, CA details/download/
+  regenerate/cache clear, ping/traceroute/DNS/system status and web console
+  (fixed 100x30 `/bin/login` PTY over Jetty WebSocket with one-time 30 s
+  ticket, 15 min idle, terminated on close/disconnect); no raw config editors,
+  arbitrary command execution API or packet capture. Deactivate/invalid
+  token/factory reset remove all privileged state.
+* **Verification and limits:** no new 4.6.11 VM/RPi images (latest VM 4.6.4,
+  latest RPi 4.6.8; Pi off/not on site); prep checks Vitest 695/695 in 52
+  files, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test ./...`/`go vet ./...`,
+  CI release-assets/developer-scripts/security-hardening/CoreDNS/Squid/QUIC/
+  helper checks PASS. Token/activation is an application-level gate plus OS
+  lockdown, not protection against physical console/root/OS modification;
+  `script_wrapper` executes `developer_*` helpers regardless of the Java gate
+  (any `icapd` code execution is already equivalent to Developer Mode); a
+  valid token stays active until local deactivation/factory reset; lost
+  signing key only affects new tokens. Operator follow-ups: key/state backup
+  encrypted root-only under `/var/lib/eblocker-license/`, and keeping the
+  deployment host/VM changes out of this preparation. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+
+### Security hardening and package updates (4.6.10, historical) **[verified]**
 
 * **ICAP loopback:** `icapBindAddress` defaults to `127.0.0.1` and
   `EblockerIcapServer` binds `127.0.0.1:1344` only; Squid, the QUIC proxy and
