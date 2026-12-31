@@ -188,7 +188,7 @@ public class AutomaticUpdater {
                     try {
                         if (automaticUpdatesAllowed()) {
                             log.info("Starting system updater now.");
-                            updater.startUpdate();
+                            updater.startAutomaticUpdate();
                         } else {
                             log.info("Automatic updates feature not available.");
                         }
