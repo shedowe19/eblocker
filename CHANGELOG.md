@@ -11,6 +11,40 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Help: backup scope, paths, certificates/password and restore explained
+  (issue #90):** the System → Backup page help and the inline help-center
+  topic “Backup and restore” (DE/EN) now replace the obsolete HTTPS
+  trusted-apps one-liner with the actual scope: every current v7 export
+  contains the complete configuration with no per-area selection (HTTPS
+  CA/renewal CA, enabled state and trusted apps/websites; users, profiles,
+  device records incl. saved IP addresses/online status/last-seen and device
+  settings, dashboard, custom domain filters and custom parental-control
+  lists; blockers, user-defined blockers, element-hiding rules, HTTPS Shield
+  and VirusTotal API key; Tor exit countries; eBlocker Mobile OpenVPN server
+  and VPN client profiles; registration/licence data when present; DNS incl.
+  resolvers, local records and local zones; general settings incl. admin
+  password hash; network incl. IPv6 router advertisements and privacy
+  extensions). Documented exclusions (central domain rules, local licence
+  entitlement, runtime data/caches/recordings) and that saved device IPs are
+  stored in the backup but not applied on restore (devices are rediscovered).
+  Describes both paths (file download/import and FAT32/exFAT USB stick with
+  `eblocker-config.eblcfg`, removal prompt and fresh-install boot restore
+  without automatic unmount), the backup password as the only password for
+  certificates/selected secrets (no separate certificate password; mandatory
+  for v6/v7 even when `includeKeys=false`; not the admin password;
+  unrecoverable), that v7 authenticates the whole archive but encrypts only
+  selected secrets (most settings and VPN client source config/inline
+  contents are plaintext JSON, documented as known limitation),
+  restore/reboot/re-login and passwordless-backup semantics, supported
+  versions (v7 current, v6 readable, legacy v1–v5 with warning + explicit
+  confirmation and per-version scope), and factory-reset verification
+  requirements. Added DE/EN page-help paragraphs P2/P3, clarified the
+  include-keys label and added the missing DE/EN
+  `NO_PASSWORD_CONSOLE_PASSWORD_NOT_IMPORTED` warning text; recorded the
+  user-facing scope in `docs/RUNBOOK.md`. Added Vitest coverage for the DE/EN
+  scope, version and page-help text. Verification: Vitest 794/794 in 67
+  files, `vue-tsc`, settings SPA build; DE/EN locale parity 3179/3179 keys,
+  JSON parse and markdown links clean.
 - **Device list: mobile identifier and independent IP columns (#88):** the name
   column now counts as a device identifier, so both IP columns can be hidden
   on desktop while the name stays visible; hiding the last remaining of name,

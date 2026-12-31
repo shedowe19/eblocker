@@ -382,7 +382,9 @@ export const helpContent: Record<string, HelpContent> = {
   "system/configBackup/help-backup.template.html": {
     "titleKey": "HELP_ICON.SYSTEM.BACKUP.OVERVIEW.TITLE",
     "keys": [
-      "HELP_ICON.SYSTEM.BACKUP.OVERVIEW.P1"
+      "HELP_ICON.SYSTEM.BACKUP.OVERVIEW.P1",
+      "HELP_ICON.SYSTEM.BACKUP.OVERVIEW.P2",
+      "HELP_ICON.SYSTEM.BACKUP.OVERVIEW.P3"
     ]
   },
   "system/diagnostics/help-diagnostics.template.html": {
