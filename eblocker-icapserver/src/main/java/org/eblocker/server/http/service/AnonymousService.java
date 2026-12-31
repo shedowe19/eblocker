@@ -17,6 +17,7 @@
 package org.eblocker.server.http.service;
 
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.openvpn.VpnProfile;
@@ -40,13 +41,21 @@ public class AnonymousService {
     private final OpenVpnService openVpnService;
     private final TorController torController;
     private final NetworkStateMachine networkStateMachine;
+    private final Provider<WireGuardProviderService> wireGuardProviderServiceProvider;
+
+    public AnonymousService(DeviceService deviceService, OpenVpnService openVpnService, TorController torController, NetworkStateMachine networkStateMachine) {
+        this(deviceService, openVpnService, torController, networkStateMachine, null);
+    }
 
     @Inject
-    public AnonymousService(DeviceService deviceService, OpenVpnService openVpnService, TorController torController, NetworkStateMachine networkStateMachine) {
+    public AnonymousService(DeviceService deviceService, OpenVpnService openVpnService, TorController torController,
+                            NetworkStateMachine networkStateMachine,
+                            Provider<WireGuardProviderService> wireGuardProviderServiceProvider) {
         this.deviceService = deviceService;
         this.openVpnService = openVpnService;
         this.torController = torController;
         this.networkStateMachine = networkStateMachine;
+        this.wireGuardProviderServiceProvider = wireGuardProviderServiceProvider;
     }
 
     @SubSystemInit
@@ -69,6 +78,7 @@ public class AnonymousService {
 
     public void enableTor(Device device) {
         log.info("enabling tor for {}", device.getId());
+        removeFromWireGuardProvider(device);
         openVpnService.restoreNormalRoutingForClient(device);
         torController.addDeviceUsingTor(device);
         device.setUseAnonymizationService(true);
@@ -88,6 +98,7 @@ public class AnonymousService {
 
     public void enableVpn(Device device, VpnProfile profile) {
         log.info("enabling vpn {} for {}", profile.getId(), device.getId());
+        removeFromWireGuardProvider(device);
         torController.removeDeviceNotUsingTor(device);
         openVpnService.routeClientThroughVpnTunnel(device, profile);
         device.setUseAnonymizationService(true);
@@ -103,6 +114,18 @@ public class AnonymousService {
         device.setUseAnonymizationService(false);
         deviceService.updateDevice(device);
         networkStateMachine.deviceStateChanged(device);
+    }
+
+    private void removeFromWireGuardProvider(Device device) {
+        if (wireGuardProviderServiceProvider == null || device == null) {
+            return;
+        }
+        try {
+            wireGuardProviderServiceProvider.get().removeDeviceFromAllProfiles(device.getId());
+        } catch (RuntimeException e) {
+            log.warn("Could not remove device {} from WireGuard provider profiles: {}",
+                    device.getId(), e.getClass().getSimpleName());
+        }
     }
 }
 

@@ -32,7 +32,23 @@ class WireGuardRouteSecurityTest {
             EblockerHttpsServer.WIREGUARD_PEER_ROUTING_ROUTE,
             EblockerHttpsServer.WIREGUARD_PEER_CLIENT_CONFIG_ROUTE,
             EblockerHttpsServer.WIREGUARD_PEER_QRCODE_ROUTE,
-            EblockerHttpsServer.WIREGUARD_RESET_ROUTE
+            EblockerHttpsServer.WIREGUARD_RESET_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_STATUS_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILES_GET_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILES_CREATE_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILES_IMPORT_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_GET_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_UPDATE_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_DELETE_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_KEYPAIR_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_ROUTING_GET_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_ROUTING_PUT_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_DEVICES_PUT_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_ENABLED_PUT_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_CLIENT_CONFIG_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PROFILE_QRCODE_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_PREFLIGHT_ROUTE,
+            EblockerHttpsServer.WIREGUARD_PROVIDER_RESET_ROUTE
     };
 
     @Test

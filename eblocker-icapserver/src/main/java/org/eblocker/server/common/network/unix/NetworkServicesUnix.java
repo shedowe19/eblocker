@@ -233,6 +233,7 @@ public class NetworkServicesUnix extends NetworkServicesBase {
                                                   boolean enableMalwareSet) {
         boolean ipv4Applied = false;
         try {
+            firewallConfiguration.setWireGuardProviderState(getWireGuardProviderRuntimeState());
             ipv4Applied = firewallConfiguration.enable(allDevices, vpnClients, wireGuardPeers, masquerade, enableSSL,
                     enableEblockerDns, enableEblockerMobile, enableWireGuardServer, enableMalwareSet,
                     () -> executeCommand(applyFirewallConfigurationCommand, "IPv4") == 0);

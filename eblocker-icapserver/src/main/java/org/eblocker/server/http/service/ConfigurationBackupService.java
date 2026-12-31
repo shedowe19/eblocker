@@ -193,7 +193,27 @@ public class ConfigurationBackupService {
     @Inject
     public void setWireGuardRestoreTeardown(WireGuardServerService wireGuardServerService) {
         if (wireGuardServerService != null) {
-            this.restoreTeardownHook = wireGuardServerService::wipeForRestore;
+            Runnable previous = this.restoreTeardownHook;
+            this.restoreTeardownHook = () -> {
+                previous.run();
+                wireGuardServerService.wipeForRestore();
+            };
+        }
+    }
+
+    /**
+     * Until the #94 provider backup contract exists, restoring a backup also
+     * wipes persisted provider profiles/state/runtime/rules so stale provider
+     * assignments never meet restored devices/users.
+     */
+    @Inject
+    public void setWireGuardProviderRestoreTeardown(WireGuardProviderService wireGuardProviderService) {
+        if (wireGuardProviderService != null) {
+            Runnable previous = this.restoreTeardownHook;
+            this.restoreTeardownHook = () -> {
+                previous.run();
+                wireGuardProviderService.wipeForRestore();
+            };
         }
     }
 

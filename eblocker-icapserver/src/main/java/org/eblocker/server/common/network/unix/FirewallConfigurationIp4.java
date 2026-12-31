@@ -24,6 +24,7 @@ import org.eblocker.server.common.data.IpAddress;
 import org.eblocker.server.common.data.NetworkConfiguration;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.network.NetworkServices;
 import org.eblocker.server.common.network.unix.firewall.IpAddressFilter;
 import org.eblocker.server.common.network.unix.firewall.TableGeneratorIp4;
@@ -49,6 +50,7 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
     private final TableGeneratorIp4 tableGenerator;
     private final NetworkServices networkServices;
     private final ParentalControlAccessRestrictionsService restrictionsService;
+    private WireGuardProviderRuntimeState wireGuardProviderState;
 
 
     @Inject
@@ -88,8 +90,18 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
                                        Supplier<Boolean> applyFirewallRules) throws IOException {
         tableGenerator.setWireGuardServerEnabled(enableWireGuardServer);
         tableGenerator.setWireGuardPeers(wireGuardPeers);
+        tableGenerator.setWireGuardProviderState(wireGuardProviderState);
         return super.enable(allDevices, anonVpnClients, masquerade, enableSSL, enableEblockerDns,
                 enableOpenVpnServer, enableMalwareSet, applyFirewallRules);
+    }
+
+    /**
+     * Provider firewall state (marks, NAT/OUTPUT, guard) is derived from the
+     * persisted provider runtime snapshot read by NetworkServicesUnix before
+     * applying the firewall. Null/disabled state produces no provider rules.
+     */
+    public void setWireGuardProviderState(WireGuardProviderRuntimeState wireGuardProviderState) {
+        this.wireGuardProviderState = wireGuardProviderState;
     }
 
     @Override
