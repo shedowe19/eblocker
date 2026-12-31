@@ -3656,6 +3656,7 @@
                 "SNIPPET_LABEL": "Vorschauausschnitt {index}",
                 "SNIPPETS_TITLE": "Vorschauausschnitte (bereits redigiert)",
                 "TABLE_CAPTION": "Berichtsabschnitte inkl. zurückgehaltener Einträge ({count} Einträge)",
+                "TABLE_SCROLL_ARIA": "Scrollbare Tabelle der Berichtsabschnitte ({count} Einträge)",
                 "WARNINGS_TITLE": "Warnungen",
                 "WITHHELD_COUNT": "{count} Einträge zurückgehalten"
             },
@@ -3708,6 +3709,7 @@
                 "host": "Hostnamen",
                 "ipv4": "IPv4",
                 "ipv6": "IPv6",
+                "list": "Listen",
                 "mac": "MACs",
                 "net": "Netzwerke",
                 "network": "Netzwerke",
@@ -3724,12 +3726,12 @@
             },
             "SERVER_WARNING": {
                 "DETAIL_RAW": "Die Detailanalyse enthält rohe lokale Diagnosedaten. Bewahre das Archiv lokal auf und lade es nicht hoch. Zugangsdaten und Schlüssel werden in jedem Profil durch SecretGuard entfernt.",
-                "PENDING_REDACTION": "In diesem Stand werden {count} Abschnitt(e) zurückgehalten, deren automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.",
-                "SECRETS_EXCLUDED": "SecretGuard: {count} Secret-Fundstelle(n) entfernt.",
+                "PENDING_REDACTION": "{count, select, 1{In diesem Stand wird {count} Abschnitt zurückgehalten, dessen automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.} other{In diesem Stand werden {count} Abschnitte zurückgehalten, deren automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.}}",
+                "SECRETS_EXCLUDED": "{count, select, 1{SecretGuard: {count} Secret-Fundstelle entfernt.} other{SecretGuard: {count} Secret-Fundstellen entfernt.}}",
                 "SUPPORT_INFO": "SUPPORT ersetzt identifizierende Werte durch konsistente Tokens und enthält gekürzte, redigierte Log-Auszüge mit höchstens 500 Zeilen pro Datei. Die Freitext-Redaktion arbeitet heuristisch; prüfe manifest.json vor der Weitergabe.",
-                "UNCLASSIFIED_DETAIL": "Nicht klassifizierte Einträge in der Detailanalyse enthalten: {count}. Prüfe manifest.json vor der Weitergabe.",
-                "VERIFICATION_FAILED": "Die Prüfung nach der Redaktion ist für {count} Abschnitt(e) fehlgeschlagen; sie wurden fail-closed zurückgehalten.",
-                "WITHHELD_SUMMARY": "Zurückgehaltene Einträge: {count} (pending_redaction={pending}, unclassified={unclassified}, key_material={keyMaterial}, withheld={withheld})."
+                "UNCLASSIFIED_DETAIL": "{count, select, 1{Nicht klassifizierter Eintrag in der Detailanalyse enthalten: {count}. Prüfe manifest.json vor der Weitergabe.} other{Nicht klassifizierte Einträge in der Detailanalyse enthalten: {count}. Prüfe manifest.json vor der Weitergabe.}}",
+                "VERIFICATION_FAILED": "{count, select, 1{Die Prüfung nach der Redaktion ist für {count} Abschnitt fehlgeschlagen; er wurde fail-closed zurückgehalten.} other{Die Prüfung nach der Redaktion ist für {count} Abschnitte fehlgeschlagen; sie wurden fail-closed zurückgehalten.}}",
+                "WITHHELD_SUMMARY": "{count, select, 1{Zurückgehaltener Eintrag: {count} (pending_redaction={pending}, unclassified={unclassified}, key_material={keyMaterial}, withheld={withheld}).} other{Zurückgehaltene Einträge: {count} (pending_redaction={pending}, unclassified={unclassified}, key_material={keyMaterial}, withheld={withheld}).}}"
             },
             "SNIPPET_TITLE": {
                 "MANIFEST": "Manifest-Auszug",

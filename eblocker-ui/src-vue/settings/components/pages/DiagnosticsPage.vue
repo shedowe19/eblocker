@@ -14,6 +14,14 @@ import {
     type DiagnosticsSection,
     type DiagnosticsWithheldEntry
 } from '../../services/system';
+import {
+    countSecretSpans,
+    localizeServerWarning,
+    localizeWithheldReason,
+    redactionLabel,
+    replacementSummaryItems,
+    sortRedactionKeys
+} from '../../utils/diagnosticsReport';
 import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
@@ -25,7 +33,6 @@ const COPY_FEEDBACK_MS = 2000;
 const REPORT_FILENAME = 'eblocker-diagnostics-report.zip';
 const SERVER_DETAIL_GENERATION_FAILED = 'generation_failed';
 const PROFILE_IDS: DiagnosticsProfile[] = ['SHORT', 'SUPPORT', 'DETAIL'];
-const SECRET_KEY_PATTERN = /secret/i;
 
 type Step = 'profile' | 'generating' | 'preview' | 'done' | 'error';
 
@@ -124,19 +131,18 @@ const formattedGeneratedAt = computed(() => formatTimestamp(preview.value?.manif
 const shaFull = computed(() => preview.value?.manifest?.manifestSha256 || '');
 const shaShort = computed(() => shaFull.value.length > 16 ? shaFull.value.slice(0, 16) + '…' : shaFull.value);
 
-function withheldReasonText(reason: string | undefined): string {
-    if (typeof reason !== 'string' || reason.trim().length === 0) {
-        return i18n.t('ADMINCONSOLE.REPORT.PREVIEW.NO_REASON');
-    }
-    const key = 'ADMINCONSOLE.REPORT.WITHHELD_REASON.' + reason.trim().toUpperCase();
-    return i18n.has(key) ? i18n.t(key) : reason.trim();
-}
-
 const withheldReasonMap = computed(() => {
     const map = new Map<string, string>();
     withheldEntries.value.forEach((entry) => {
-        if (entry.entryPath && entry.reason) {
-            map.set(entry.entryPath, withheldReasonText(entry.reason));
+        if (!entry.reason) {
+            return;
+        }
+        const reason = localizeWithheldReason(entry.reason, i18n);
+        if (entry.entryPath) {
+            map.set(entry.entryPath, reason);
+        }
+        if (entry.sectionId) {
+            map.set('id:' + entry.sectionId, reason);
         }
     });
     return map;
@@ -145,13 +151,18 @@ const withheldReasonMap = computed(() => {
 const fileRows = computed<FileRow[]>(() => {
     const rows: FileRow[] = [];
     const paths = new Set<string>();
+    const sectionIds = new Set<string>();
     fileSections.value.forEach((section, index) => {
         const entryPath = section.entryPath || section.id || section.title || '—';
         if (section.entryPath) {
             paths.add(section.entryPath);
         }
+        if (section.id) {
+            sectionIds.add(section.id);
+        }
         const status = String(section.status || 'UNKNOWN').toUpperCase();
-        const withheldReason = section.entryPath ? withheldReasonMap.value.get(section.entryPath) : undefined;
+        const withheldReason = (section.entryPath ? withheldReasonMap.value.get(section.entryPath) : undefined)
+            || (section.id ? withheldReasonMap.value.get('id:' + section.id) : undefined);
         rows.push({
             key: (section.id || entryPath) + '-' + index,
             entryPath,
@@ -164,20 +175,24 @@ const fileRows = computed<FileRow[]>(() => {
     });
     withheldEntries.value.forEach((entry, index) => {
         const path = entry.entryPath || '';
-        if (path && paths.has(path)) {
+        const sectionId = entry.sectionId || '';
+        if ((path && paths.has(path)) || (!path && sectionId && sectionIds.has(sectionId))) {
             return;
         }
         if (path) {
             paths.add(path);
         }
+        if (sectionId) {
+            sectionIds.add(sectionId);
+        }
         rows.push({
             key: 'withheld-' + index,
-            entryPath: path || '—',
+            entryPath: path || entry.sectionId || '—',
             bytesText: '—',
             status: 'WITHHELD',
             statusLabel: statusLabel('WITHHELD'),
             redactionsText: '—',
-            reason: withheldReasonText(entry.reason)
+            reason: localizeWithheldReason(entry.reason, i18n)
         });
     });
     return rows;
@@ -193,18 +208,8 @@ const withheldCount = computed(() => {
     }, 0);
 });
 
-const secretCount = computed(() => countMatchingKeys(preview.value?.manifest?.redactionCounts, SECRET_KEY_PATTERN));
-const replacementItems = computed(() => {
-    const counts = preview.value?.manifest?.redactionCounts || {};
-    return Object.keys(counts)
-        .filter((key) => !SECRET_KEY_PATTERN.test(key))
-        .map((key) => ({
-            key,
-            label: redactionLabel(key),
-            count: counts[key]
-        }))
-        .filter((item) => typeof item.count === 'number' && Number.isFinite(item.count) && item.count > 0);
-});
+const secretCount = computed(() => countSecretSpans(preview.value?.manifest?.redactionCounts));
+const replacementItems = computed(() => replacementSummaryItems(preview.value?.manifest?.redactionCounts, i18n));
 const replacedSummary = computed(() => {
     if (replacementItems.value.length === 0) {
         return i18n.t('ADMINCONSOLE.REPORT.PREVIEW.NO_REDACTIONS');
@@ -212,7 +217,9 @@ const replacedSummary = computed(() => {
     return replacementItems.value.map((item) => `${item.count} ${item.label}`).join(', ');
 });
 const snippets = computed<DiagnosticsPreviewSnippet[]>(() => preview.value?.snippets ?? []);
-const warnings = computed<string[]>(() => (preview.value?.warnings ?? []).map(localizeServerWarning));
+const warnings = computed<string[]>(() => (preview.value?.warnings ?? [])
+    .map((warning) => localizeServerWarning(warning, i18n))
+    .filter((warning) => warning.length > 0));
 const errorMessageKey = computed(() => errorKey.value || 'ADMINCONSOLE.REPORT.ERROR.UNKNOWN');
 
 function profileName(profile: DiagnosticsProfile): string {
@@ -227,33 +234,14 @@ function statusLabel(status: string): string {
     return i18n.has(key) ? i18n.t(key) : status;
 }
 
-function redactionLabel(key: string): string {
-    const lower = key.toLowerCase();
-    const translationKey = 'ADMINCONSOLE.REPORT.REDACTION_CLASS.' + lower;
-    return i18n.has(translationKey) ? i18n.t(translationKey) : key;
-}
-
 function formatRedactionMap(redactions: Record<string, number> | undefined): string {
     if (!redactions) {
         return '—';
     }
-    const entries = Object.keys(redactions)
+    const entries = sortRedactionKeys(Object.keys(redactions))
         .filter((key) => typeof redactions[key] === 'number' && Number.isFinite(redactions[key]) && redactions[key] > 0)
-        .map((key) => `${redactionLabel(key)}: ${redactions[key]}`);
+        .map((key) => `${redactionLabel(key, i18n)}: ${redactions[key]}`);
     return entries.length > 0 ? entries.join(', ') : '—';
-}
-
-function countMatchingKeys(counts: Record<string, number> | undefined, pattern: RegExp): number {
-    if (!counts) {
-        return 0;
-    }
-    return Object.keys(counts).reduce((sum, key) => {
-        if (!pattern.test(key)) {
-            return sum;
-        }
-        const value = counts[key];
-        return sum + (typeof value === 'number' && Number.isFinite(value) ? value : 0);
-    }, 0);
 }
 
 function formatBytes(bytes: unknown): string {
@@ -288,37 +276,6 @@ function formatTimestamp(value: unknown): string {
     } catch (error) {
         return date.toLocaleString();
     }
-}
-
-function localizeServerWarning(warning: string): string {
-    const text = typeof warning === 'string' ? warning : '';
-    if (text === 'DETAIL profile contains raw local diagnostic data. Keep this archive local and do not upload it. '
-        + 'Secrets are removed by SecretGuard in every profile.') {
-        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.DETAIL_RAW');
-    }
-    let match = /^This build withholds (\d+) section\(s\) whose automatic redaction or summarization is pending \(fail-closed\)\. See manifest withheld entries\.$/.exec(text);
-    if (match) {
-        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.PENDING_REDACTION', { count: Number(match[1]) });
-    }
-    match = /^Withheld entries: (\d+) \(pending_redaction=(\d+), unclassified=(\d+), key_material=(\d+), withheld=(\d+)\)\.$/.exec(text);
-    if (match) {
-        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.WITHHELD_SUMMARY', {
-            count: Number(match[1]),
-            pending: Number(match[2]),
-            unclassified: Number(match[3]),
-            keyMaterial: Number(match[4]),
-            withheld: Number(match[5])
-        });
-    }
-    match = /^Unclassified entries included in DETAIL: (\d+)\. Review manifest\.json before sharing\.$/.exec(text);
-    if (match) {
-        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.UNCLASSIFIED_DETAIL', { count: Number(match[1]) });
-    }
-    match = /^SecretGuard: (\d+) secret span\(s\) excluded\.$/.exec(text);
-    if (match) {
-        return i18n.t('ADMINCONSOLE.REPORT.SERVER_WARNING.SECRETS_EXCLUDED', { count: Number(match[1]) });
-    }
-    return text;
 }
 
 function localizeSnippetTitle(title: string): string {
@@ -973,7 +930,12 @@ onBeforeUnmount(() => {
 
                 <section class="diag-section" aria-labelledby="diag-files-title">
                     <h4 id="diag-files-title">{{ i18n.t('ADMINCONSOLE.REPORT.PREVIEW.SECTIONS_TITLE', { count: fileRows.length }) }}</h4>
-                    <div class="settings-table-scroll diag-table-scroll">
+                    <div
+                        class="settings-table-scroll diag-table-scroll"
+                        role="region"
+                        tabindex="0"
+                        :aria-label="i18n.t('ADMINCONSOLE.REPORT.PREVIEW.TABLE_SCROLL_ARIA', { count: fileRows.length })"
+                    >
                         <table class="settings-table diag-file-table">
                             <caption>{{ i18n.t('ADMINCONSOLE.REPORT.PREVIEW.TABLE_CAPTION', { count: fileRows.length }) }}</caption>
                             <thead>
@@ -1243,7 +1205,9 @@ onBeforeUnmount(() => {
     outline: none;
 }
 
-.diag-preview-heading:focus-visible {
+.diag-preview-heading:focus,
+.diag-done-step h3:focus,
+.diag-error-step h3:focus {
     outline: 2px solid var(--settings-orange);
     outline-offset: 2px;
 }
@@ -1383,6 +1347,10 @@ onBeforeUnmount(() => {
     padding-left: 18px;
 }
 
+.diag-warnings li {
+    overflow-wrap: anywhere;
+}
+
 .diag-download-hint {
     margin: 0;
 }
@@ -1416,6 +1384,10 @@ onBeforeUnmount(() => {
         height: 20px;
     }
 
+    .diag-detail-ack {
+        min-height: 44px;
+    }
+
     .diag-actions .eb-button {
         flex: 1 1 auto;
         justify-content: center;
@@ -1437,6 +1409,10 @@ onBeforeUnmount(() => {
 
 @media (pointer: coarse) {
     .diag-actions .eb-button {
+        min-height: 44px;
+    }
+
+    .diag-detail-ack {
         min-height: 44px;
     }
 
