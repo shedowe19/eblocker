@@ -645,11 +645,20 @@ Developer Mode (403 `adminconsole.developer.error.inactive`).
   `allowLanAccess` is off, no-`wg0`-restart hint, backend error/retry
   handling without optimistic state). The routing editor is hidden when
   the mode is not FULL or `capabilities.routingApi` is false; routing
-  changes never claim to restart `wg0`. AUS gating is unchanged (no
-  endpoint/peer/routing calls in AUS), and `wireguardModeSwitchFailed` /
-  invalid mode errors reconcile status instead of showing a false state.
-  DE/EN strings have parity; no Phase 2b/3 controls (no DNS push toggle,
-  MTU 1280 setting or provider sub-tab).
+  changes never claim to restart `wg0`. Routing saves in flight lock the
+  mode controls and ignore late results/errors if the mode changes before
+  they resolve. The FULL→LITE no-preflight fast path and the "keeps wg0
+  running" dialog copy apply only when `status.enabled` is true; a persisted
+  FULL mode that is not running (e.g. `boot_start_failed`) shows a
+  "Full mode is selected, but not running" note instead of "Full mode
+  active" and takes the normal LITE preflight/confirmation flow with
+  `confirmWarnings=true`. The preflight target note follows the displayed
+  report's `targetMode` until the next preflight run. AUS gating is
+  unchanged (no endpoint/peer/routing calls in AUS), and
+  `wireguardModeSwitchFailed` / invalid mode errors reconcile status
+  instead of showing a false state. DE/EN strings have parity; no Phase
+  2b/3 controls (no DNS push toggle, MTU 1280 setting or provider
+  sub-tab).
 * **Phase 2a exclusions / seams:** IPv6 tunnel (ULA, `allowedIp6`,
   dual-stack client config, MTU 1280), NAT66/ip6tables WG rules, DNS push,
   per-device DNS mapping (Phase 2b); outgoing provider (Phase 3); #94

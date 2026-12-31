@@ -141,7 +141,7 @@ describe('Developer Mode i18n', () => {
             expect(typeof deWg.ROUTING[key], 'DE ROUTING.' + key).toBe('string');
             expect(deWg.ROUTING[key].trim().length, 'DE ROUTING.' + key).toBeGreaterThan(0);
         });
-        ['FULL_ACTIVE', 'CAPABILITIES_TITLE', 'PHASE', 'MTU', 'DNS_PUSHED', 'DNS_SERVERS', 'NONE',
+        ['FULL_ACTIVE', 'FULL_NOT_RUNNING', 'CAPABILITIES_TITLE', 'PHASE', 'MTU', 'DNS_PUSHED', 'DNS_SERVERS', 'NONE',
             'DEFERRED_PHASE_2B', 'ROUTING_API', 'IPV6_TUNNEL', 'DNS_PUSH_CAPABILITY', 'PHASE2A_NOTE'].forEach((key) => {
             expect(typeof enWg.STATUS[key], 'EN STATUS.' + key).toBe('string');
             expect(typeof deWg.STATUS[key], 'DE STATUS.' + key).toBe('string');

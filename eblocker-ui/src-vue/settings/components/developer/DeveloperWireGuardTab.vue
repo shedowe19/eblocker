@@ -170,35 +170,46 @@ function modeLabel(mode: string): string {
 const currentMode = computed<WireGuardMode>(() => normalizeWireGuardMode(currentModeRaw()));
 const isLiteMode = computed(() => currentMode.value === 'LITE');
 const isFullMode = computed(() => currentMode.value === 'FULL');
+const isFullRunning = computed(() => isFullMode.value && status.value?.enabled === true);
 const isActiveMode = computed(() => isLiteMode.value || isFullMode.value);
 const capabilities = computed(() => (status.value && status.value.capabilities) || {});
 const routingApiAvailable = computed(() => isFullMode.value && capabilities.value.routingApi === true);
+const routingSaving = computed(() => Object.values(routingDrafts.value).some((draft) => draft.saving === true));
 const canApplyMode = computed(() =>
     status.value !== null
     && !statusLoading.value
     && !modeBusy.value
+    && !routingSaving.value
     && !isDeveloperInactive.value
     && selectedMode.value !== currentMode.value);
 
+/*
+ * The backend only skips preflight for FULL -> LITE when the server is
+ * actually running (running === dataSource.getWireGuardServerState()).
+ * A persisted FULL mode that is not running (e.g. boot_start_failed) takes
+ * the normal LITE preflight/confirmation path. Keep the panel target on FULL
+ * while FULL is the current mode (a downgrade needs no preflight when
+ * running); the note/caption follow the loaded report's targetMode below.
+ */
 const preflightTarget = computed<WireGuardMode>(() => {
     if (selectedMode.value === 'FULL') {
         return 'FULL';
-    }
-    if (selectedMode.value === 'LITE') {
-        return 'LITE';
     }
     if (currentMode.value === 'FULL') {
         return 'FULL';
     }
     return 'LITE';
 });
-const preflightTargetLabel = computed(() => modeLabel(preflightTarget.value));
-const preflightReportLabel = computed(() => {
+const preflightReportTarget = computed<WireGuardMode>(() => {
     const raw = preflightReport.value && typeof preflightReport.value.targetMode === 'string'
-        ? preflightReport.value.targetMode
+        ? preflightReport.value.targetMode.trim().toUpperCase()
         : '';
-    return raw.length > 0 ? modeLabel(raw) : preflightTargetLabel.value;
+    if (raw === 'LITE' || raw === 'FULL') {
+        return raw;
+    }
+    return preflightTarget.value;
 });
+const preflightReportLabel = computed(() => modeLabel(preflightReportTarget.value));
 
 const modeLabelText = computed(() => modeLabel(currentModeRaw()));
 const serverPublicKey = computed(() => {
@@ -603,7 +614,9 @@ async function saveRouting(peer: WireGuardPeer): Promise<void> {
     setRoutingDraft(peer.id, savingDraft);
     try {
         const response = await ctx.developer.setWireGuardPeerRouting(peer.id, mode, customEntries);
-        if (disposed || isDeveloperInactive.value) {
+        if (disposed || isDeveloperInactive.value || !routingApiAvailable.value) {
+            // Mode/capability changed while the request was in flight: ignore the
+            // stale result so no toast or hidden draft reappears in Lite/AUS.
             return;
         }
         const updatedRaw = response.data && typeof response.data === 'object'
@@ -619,7 +632,7 @@ async function saveRouting(peer: WireGuardPeer): Promise<void> {
         ctx.notifications.info(WIREGUARD_KEY_PREFIX + 'ROUTING.SAVED', { name: peerDisplayName(peer) });
         focusElementById('wireguard-routing-notice-' + peer.id);
     } catch (error) {
-        if (disposed) {
+        if (disposed || !routingApiAvailable.value) {
             return;
         }
         const key = wireGuardRoutingErrorKey(error);
@@ -862,7 +875,7 @@ async function confirmModeChange(target: WireGuardMode, report: WireGuardPreflig
                 okKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.OK',
                 cancelKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.CANCEL'
             });
-        } else if (target === 'LITE' && isFullMode.value) {
+        } else if (target === 'LITE' && isFullRunning.value) {
             await ctx.dialogService.confirm({
                 titleKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.DOWNGRADE_TITLE',
                 textKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.DOWNGRADE_TEXT',
@@ -879,7 +892,7 @@ async function confirmModeChange(target: WireGuardMode, report: WireGuardPreflig
                 okKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.OK',
                 cancelKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.CANCEL'
             });
-        } else if (isFullMode.value) {
+        } else if (isFullRunning.value) {
             await ctx.dialogService.confirm({
                 titleKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.FULL_TO_AUS_TITLE',
                 textKey: WIREGUARD_KEY_PREFIX + 'MODE.CONFIRM.FULL_TO_AUS_TEXT',
@@ -911,7 +924,7 @@ async function applyMode(): Promise<void> {
     modeNotice.value = '';
     modeBusy.value = true;
     try {
-        const isDowngradeToLite = target === 'LITE' && isFullMode.value;
+        const isDowngradeToLite = target === 'LITE' && isFullRunning.value;
         let report: WireGuardPreflightReport | null = null;
         if (target !== 'AUS' && !isDowngradeToLite) {
             report = await fetchPreflightReport(target);
@@ -1588,12 +1601,20 @@ onBeforeUnmount(() => {
                     </dl>
 
                     <p
-                        v-if="isFullMode"
+                        v-if="isFullRunning"
                         class="settings-info-text settings-wireguard-full-active"
                         data-testid="wireguard-full-active-note"
                         role="status"
                     >
                         {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.FULL_ACTIVE') }}
+                    </p>
+                    <p
+                        v-else-if="isFullMode"
+                        class="settings-info-text settings-wireguard-full-not-running"
+                        data-testid="wireguard-full-not-running-note"
+                        role="status"
+                    >
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.STATUS.FULL_NOT_RUNNING') }}
                     </p>
 
                     <div
@@ -1698,7 +1719,7 @@ onBeforeUnmount(() => {
                             type="radio"
                             name="wireguardMode"
                             :value="option"
-                            :disabled="modeBusy || !status"
+                            :disabled="modeBusy || !status || routingSaving"
                         >
                         <span class="settings-wireguard-mode-body">
                             <span class="settings-wireguard-mode-title">
@@ -1760,7 +1781,7 @@ onBeforeUnmount(() => {
                         </button>
                     </div>
                     <p class="settings-info-text">
-                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.TARGET_NOTE', { mode: preflightTargetLabel }) }}
+                        {{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.PREFLIGHT.TARGET_NOTE', { mode: preflightReportLabel }) }}
                     </p>
                     <p v-if="preflightError" ref="preflightAlert" class="settings-field-error" role="alert" tabindex="-1">
                         {{ i18n.t(preflightError) }}
@@ -2625,6 +2646,14 @@ onBeforeUnmount(() => {
     border-left: 3px solid var(--settings-orange);
     background: var(--eb-bg-subtle, #f8f9fb);
     font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.settings-wireguard-full-not-running {
+    margin: 10px 0 0;
+    padding: 8px 10px;
+    border-left: 3px solid var(--settings-orange);
+    background: var(--eb-bg-subtle, #f8f9fb);
     overflow-wrap: anywhere;
 }
 

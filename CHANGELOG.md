@@ -47,8 +47,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   state, shows `resolvedAllowedIps`, warns for `LAN_ONLY` without
   `allowLanAccess`, explains IPv6 inertness and that routing changes do not
   restart `wg0`. `IPV6_TUNNEL_DEFERRED` preflight check localized; DE/EN
-  parity incl. placeholders; AUS gating unchanged. No Phase 2b/3 controls
-  (no DNS push toggle, MTU 1280 or provider tab).
+  parity incl. placeholders; AUS gating unchanged. A persisted FULL mode
+  that is not running (`enabled:false`, e.g. `boot_start_failed`) is shown
+  as "Full mode is selected, but not running" rather than active, and
+  FULL→LITE uses the normal LITE preflight/confirmation flow with
+  `confirmWarnings=true` instead of the running-only downgrade fast path;
+  routing saves in flight lock mode controls and late results/errors after
+  a mode change are ignored; the preflight target note follows the
+  displayed report until re-run. No Phase 2b/3 controls (no DNS push
+  toggle, MTU 1280 or provider tab).
 - **WireGuard Phase 1 Server Lite backend/helper/firewall/API (issues #93/#107):**
   developer-only WireGuard server experiment (`AUS` / `LITE`, IPv4-only) with
   a persisted experiment mode file, peers/endpoint in the DataSource
