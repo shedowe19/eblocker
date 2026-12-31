@@ -11,6 +11,28 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Devices: saved list views and compact toolbar (issue #87):** the device
+  list toolbar now groups a view selector (presets Compact, Network, Family
+  for FAM licences, All and a single editable Custom view with an optional
+  name of up to 40 characters, default “Benutzerdefiniert”), a Columns panel
+  with the nine column checkboxes, search, an Export dropdown (CSV/TSV/XLSX),
+  Refresh and Edit. Views are stored per browser in
+  `eblocker.settings.devices.views.v2` (`{version:2, activeView, draft,
+  custom:{name, columns}}`); existing `columns.v1` choices are migrated once
+  (subset → Custom, all-true/absent/malformed → All) and the legacy key is
+  kept. Toggling a column in a built-in view switches to Custom without
+  mutating presets, unsaved changes are marked “Nicht gespeichert”, switching
+  away asks before discarding, and Escape/outside click restore the snapshot
+  taken on open with focus returning to the trigger. “Speichern”, “Verwerfen”
+  and “Standard wiederherstellen” (All + default Custom columns) sit in the
+  Columns panel, with a polite live-region confirmation after saving. The
+  identifier rule now counts the device name alongside IPv4/IPv6: the last
+  visible identifier is `aria-disabled` with a tooltip, while both IP columns
+  may be hidden when the name is visible (the mobile fallback remains).
+  Menus and checkboxes support arrow-key/Enter/Space/Escape operation, panels
+  scroll internally (`max-height: min(70dvh, 520px)`), touch targets are
+  ≥44 px on phones, and Export stays available and always exports all devices
+  regardless of search, view, columns or edit mode. DE/EN strings added.
 - **Help: backup scope, paths, certificates/password and restore explained
   (issue #90):** the System → Backup page help and the inline help-center
   topic “Backup and restore” (DE/EN) now replace the obsolete HTTPS
