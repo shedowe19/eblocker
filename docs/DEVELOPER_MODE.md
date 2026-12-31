@@ -700,8 +700,14 @@ UI subsection below); this is the backend contract.
   dedicated authorization endpoints (or the internal service seam) change it.
 * **Peer binding:** `POST /peers` accepts an optional `deviceId`;
   `PUT /peers/{id}/device` with `{"deviceId":"device:..."}` binds a peer
-  to exactly one tracked device (409 if another peer already uses it, 400
-  for unknown device) and `{"deviceId":null}` unbinds it. Unbound
+  to exactly one tracked device and `{"deviceId":null}` unbinds it.
+  Unknown/invalid/non-string device ids return 400 `wireguardInvalidDevice`;
+  a device already bound to another peer returns 409
+  `wireguardPeerUpdateFailed` (both create and bind); malformed JSON or
+  missing/wrong-typed body fields return 400 stable WireGuard error keys
+  (never raw Jackson text). Authorization PUT bodies must be strict JSON
+  booleans; non-boolean/malformed bodies return 400
+  `wireguardInvalidAuthorization`. Unbound
   legacy/admin peers remain eligible (backward compatibility with existing
   peers and archives). Bound peers whose device/user is not authorized, or
   whose bound device is missing, are denied and absent from `wg0` runtime
@@ -822,10 +828,13 @@ progress/loading flags belong to the newest request only.
   was lost is reflected from the API). Binding/create errors map to localized
   `wireguardInvalidDevice`,
   `wireguardDeviceNotFound`, `wireguardPeerUpdateFailed`,
-  `wireguardAuthorizationFailed`, `wireguardPeerCreateFailed` etc.; the
-  backend create endpoint maps invalid device validation to
-  `wireguardInvalidPeerName`, so the UI attributes that error to the selected
-  device when one was chosen.
+  `wireguardAuthorizationFailed`, `wireguardPeerCreateFailed` etc. The
+  UI's legacy fallback that attributed `wireguardInvalidPeerName` to a
+  selected device is no longer needed (create now returns
+  `wireguardInvalidDevice`), while remaining harmless. The create/bind
+  endpoints return `wireguardInvalidDevice` for invalid/unknown device ids
+  and 409 `wireguardPeerUpdateFailed` for already-bound devices; malformed
+  JSON/non-boolean bodies return stable 400 keys without raw Jackson text.
 * **Status / fail-closed / preflight:** the status grid shows
   `authorizedPeerCount` and `deniedPeerCount` (`—` for legacy responses) with
   a denied-peers warning when denied > 0. `lastError=authorization_reconcile_failed`

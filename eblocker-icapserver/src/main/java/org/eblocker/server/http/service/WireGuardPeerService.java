@@ -26,6 +26,27 @@ import java.util.regex.Pattern;
 @Singleton
 public class WireGuardPeerService {
 
+    /**
+     * Typed validation errors so the controller can map device failures to
+     * wireguardInvalidDevice / wireguardPeerUpdateFailed without conflating
+     * them with wireguardInvalidPeerName.
+     */
+    public static class InvalidDeviceException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        public InvalidDeviceException(String message) {
+            super(message);
+        }
+    }
+
+    public static class DeviceAlreadyBoundException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        public DeviceAlreadyBoundException(String message) {
+            super(message);
+        }
+    }
+
     private static final String WG_NET_PREFIX = "10.13.13.";
     private static final int FIRST_PEER_HOST = 2;
     private static final int LAST_PEER_HOST = 254;
@@ -488,7 +509,7 @@ public class WireGuardPeerService {
             return null;
         }
         if (deviceService == null || deviceService.getDeviceById(normalized) == null) {
-            throw new IllegalArgumentException("WireGuard target device not found.");
+            throw new InvalidDeviceException("WireGuard target device not found.");
         }
         for (WireGuardPeer other : currentPeers()) {
             if (other == null || other.getId() == (peerId == null ? -1 : peerId)) {
@@ -496,7 +517,7 @@ public class WireGuardPeerService {
             }
             String otherDeviceId = WireGuardAuthorizedRuntimePeerSelector.normalizeDeviceId(other.getDeviceId());
             if (normalized.equals(otherDeviceId)) {
-                throw new IllegalStateException("Device is already bound to another WireGuard peer.");
+                throw new DeviceAlreadyBoundException("Device is already bound to another WireGuard peer.");
             }
         }
         return normalized;
