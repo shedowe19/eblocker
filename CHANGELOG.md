@@ -11,6 +11,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **DNS: resolver statistics in context and mobile server metrics (#85):** the
+  "Open resolver statistics" action on the DNS status page now scrolls to and
+  focuses the existing inline resolver statistics heading (respecting reduced
+  motion) instead of navigating to the server list. The DNS server list keeps
+  all measurements on small screens: response time and reliability are no
+  longer hidden at 390 px, and compact mobile cards replace the table below
+  600 px without horizontal page scrolling.
 - **Parental controls – fragFINN list labelled as search-helper whitelist
   (#91):** filter list ID 10 (`fragfinn`) and built-in profile 7 no longer
   claim a curated positive list of ~12,000 child-friendly pages. List name,
