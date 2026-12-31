@@ -10,9 +10,9 @@ import java.util.Locale;
 
 /**
  * Strict endpoint validation shared by the endpoint API, preflight and client
- * configuration rendering. Phase 1 Lite accepts an IPv4 literal or bare DNS
- * name: schemes, ports, paths, whitespace, IPv6 literals and zone identifiers
- * are rejected (IPv6 endpoint transport is part of the Full phase).
+ * configuration rendering. Phase 2a accepts an IPv4 literal or bare DNS name:
+ * schemes, ports, paths, whitespace, IPv6 literals and zone identifiers are
+ * rejected. IPv6 endpoint transport and its ip6tables allow rule are Phase 2b.
  */
 final class WireGuardEndpointValidator {
 

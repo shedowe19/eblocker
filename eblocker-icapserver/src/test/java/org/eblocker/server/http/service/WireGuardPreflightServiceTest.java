@@ -97,12 +97,66 @@ class WireGuardPreflightServiceTest {
     }
 
     @Test
-    void fullModeIsRejectedInPhaseOne() {
+    void fullModeIsSupportedInPhaseTwoAWithDeferredIpv6Warning() {
         WireGuardPreflightReport report = service.evaluate(WireGuardExperimentMode.FULL,
                 WireGuardExperimentMode.AUS);
-        assertTrue(report.isBlocked());
-        assertEquals(WireGuardPreflightCheck.FAIL, check(report, "mode_supported").getStatus());
+        assertFalse(report.isBlocked());
+        assertTrue(report.isPassed());
+        assertTrue(report.isRequiresConfirmation());
+        assertEquals(1, report.getWarnings());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "mode_supported").getStatus());
         assertEquals("FULL", check(report, "mode_supported").getValue());
+        WireGuardPreflightCheck deferred = check(report, "ipv6_tunnel_deferred");
+        assertEquals(WireGuardPreflightCheck.WARN, deferred.getStatus());
+        assertEquals("ipv4RoutingOnly", deferred.getValue());
+        assertEquals("adminconsole.developer.wireguard.check.ipv6_tunnel_deferred",
+                deferred.getMessageKey());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_lite_leak").getStatus());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "openvpn_server").getStatus());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "wireguard_module").getStatus());
+    }
+
+    @Test
+    void fullModeWithIpv6ActiveWarnsForLeakAndDeferredTunnelWithoutHardGate() {
+        Mockito.when(featureToggleRouter.isIp6Enabled()).thenReturn(true);
+        Mockito.when(networkInterface.hasGlobalIp6Address()).thenReturn(true);
+        Mockito.when(probe.isIpv6ForwardingEnabled()).thenReturn(true);
+        Mockito.when(probe.isIp6TablesNatAvailable()).thenReturn(true);
+
+        WireGuardPreflightReport report = service.evaluate(WireGuardExperimentMode.FULL,
+                WireGuardExperimentMode.LITE);
+        assertFalse(report.isBlocked());
+        assertTrue(report.isRequiresConfirmation());
+        assertEquals(2, report.getWarnings());
+        assertEquals(WireGuardPreflightCheck.WARN, check(report, "ipv6_tunnel_deferred").getStatus());
+        assertEquals(WireGuardPreflightCheck.WARN, check(report, "ipv6_lite_leak").getStatus());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_feature").getStatus());
+        assertEquals("enabled", check(report, "ipv6_feature").getValue());
+        assertEquals(WireGuardPreflightCheck.PASS, check(report, "ipv6_nat").getStatus());
+
+        WireGuardIpv6Status full = service.getIpv6Status(WireGuardExperimentMode.FULL);
+        assertTrue(full.isRoutingApi());
+        assertTrue(full.isLeakWarning());
+        assertFalse(full.isDnsPushed());
+        assertEquals(null, full.getPrefix());
+        assertFalse(service.getIpv6Status(WireGuardExperimentMode.LITE).isRoutingApi());
+        assertFalse(service.getIpv6Status(WireGuardExperimentMode.AUS).isRoutingApi());
+    }
+
+    @Test
+    void fullModeIsBlockedByOpenVpnServerAndMissingHelpersLikeLite() {
+        Mockito.when(dataSource.getOpenVpnServerState()).thenReturn(true);
+        WireGuardPreflightReport openVpn = service.evaluate(WireGuardExperimentMode.FULL,
+                WireGuardExperimentMode.AUS);
+        assertTrue(openVpn.isBlocked());
+        assertEquals(WireGuardPreflightCheck.FAIL, check(openVpn, "openvpn_server").getStatus());
+
+        Mockito.when(dataSource.getOpenVpnServerState()).thenReturn(false);
+        Mockito.when(controlService.getStatus()).thenThrow(new IllegalStateException("missing"));
+        WireGuardPreflightReport missing = service.evaluate(WireGuardExperimentMode.FULL,
+                WireGuardExperimentMode.AUS);
+        assertTrue(missing.isBlocked());
+        assertEquals(WireGuardPreflightCheck.FAIL, check(missing, "wireguard_helper").getStatus());
     }
 
     @Test

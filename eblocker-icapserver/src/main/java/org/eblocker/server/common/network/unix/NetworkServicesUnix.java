@@ -237,7 +237,8 @@ public class NetworkServicesUnix extends NetworkServicesBase {
         } catch (IOException e) {
             log.error("i/o error applying firewall rules for IPv4", e);
         }
-        // Phase 1 Lite is IPv4-only: IPv6 firewall receives no WireGuard rules.
+        // Phase 2a (Lite and Full) is IPv4-only at the firewall layer: IPv6
+        // receives no WireGuard rules/NAT66 until the IPv6 tunnel in Phase 2b.
         boolean ipv6Applied = false;
         try {
             ipv6Applied = firewallConfigurationIp6.enable(allDevices, vpnClients, masquerade, enableSSL, enableEblockerDns,

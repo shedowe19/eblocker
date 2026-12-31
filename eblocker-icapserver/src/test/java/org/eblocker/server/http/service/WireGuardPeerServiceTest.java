@@ -229,6 +229,90 @@ class WireGuardPeerServiceTest {
     }
 
     @Test
+    void setRoutingPersistsCanonicalMixedPolicyWithoutRestartingOrTouchingFirewall() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.save(existing, 7)).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertTrue(service(fakeWg).setRouting(7,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM,
+                List.of("10.1.2.3/8", "fd00:0:0:1::5/64", "10.0.0.0/8")));
+
+        assertEquals(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM,
+                existing.getTunnelMode());
+        assertEquals(List.of("10.0.0.0/8", "fd00:0:0:1::/64"), existing.getCustomAllowedIps());
+        Mockito.verify(dataSource).save(existing, 7);
+        Mockito.verifyNoInteractions(peerSyncService);
+        Mockito.verifyNoInteractions(networkStateMachine);
+    }
+
+    @Test
+    void setRoutingLanOnlyAndFullTunnelClearCustomList() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        existing.setTunnelMode(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM);
+        existing.setCustomAllowedIps(List.of("10.0.0.0/8"));
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.save(existing, 7)).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertTrue(service(fakeWg).setRouting(7,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.LAN_ONLY, List.of()));
+        assertEquals(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.LAN_ONLY,
+                existing.getTunnelMode());
+        assertTrue(existing.getCustomAllowedIps().isEmpty());
+        assertTrue(service(fakeWg).setRouting(7,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL, null));
+        assertEquals(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL,
+                existing.getTunnelMode());
+        assertTrue(existing.getCustomAllowedIps().isEmpty());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
+    void setRoutingValidatesInputBeforePersistingAndMissingPeerReturnsFalse() {
+        WireGuardPeerService service = service(fakeWg);
+        assertThrows(IllegalArgumentException.class, () -> service.setRouting(7, null, List.of()));
+        assertThrows(IllegalArgumentException.class, () -> service.setRouting(7,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM, List.of("bad")));
+        assertThrows(IllegalArgumentException.class, () -> service.setRouting(7,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL,
+                List.of("10.0.0.0/8")));
+        Mockito.verify(dataSource, Mockito.never()).get(WireGuardPeer.class, 7);
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+
+        Mockito.when(dataSource.get(WireGuardPeer.class, 404)).thenReturn(null);
+        assertFalse(service.setRouting(404,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL, List.of()));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
+    void setRoutingIdempotentPolicyDoesNotSaveOrRestart() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        assertTrue(service(fakeWg).setRouting(7,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL, List.of()));
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
+    void failedSetRoutingSaveRestoresInMemoryPolicyAndThrows() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing);
+        Mockito.when(dataSource.save(existing, 7)).thenThrow(new IllegalStateException("redis down"));
+
+        assertThrows(IllegalStateException.class, () -> service(fakeWg).setRouting(7,
+                org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.CUSTOM,
+                List.of("10.0.0.0/8")));
+        assertEquals(org.eblocker.server.common.data.wireguard.WireGuardTunnelMode.FULL_TUNNEL,
+                existing.getTunnelMode());
+        assertTrue(existing.getCustomAllowedIps().isEmpty());
+        Mockito.verifyNoInteractions(peerSyncService, networkStateMachine);
+    }
+
+    @Test
     void reconcileUsesDataSourceAsSourceOfTruthAndWipeClearsSequence() {
         List<WireGuardPeer> peers = List.of(peer(1, "10.13.13.2/32"), peer(2, "10.13.13.3/32"));
         Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(peers);

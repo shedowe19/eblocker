@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardTunnelMode;
 import org.eblocker.server.common.network.NetworkStateMachine;
 
 import java.io.ByteArrayOutputStream;
@@ -61,6 +62,8 @@ public class WireGuardPeerService {
         peer.setName(normalizedName);
         peer.setAllowedIp(allowedIp);
         peer.setAllowLanAccess(false);
+        peer.setTunnelMode(WireGuardTunnelMode.FULL_TUNNEL);
+        peer.setCustomAllowedIps(new ArrayList<>());
         peer.setPrivateKey(privateKey);
         peer.setPublicKey(publicKey);
         peer.setPresharedKey(presharedKey);
@@ -185,6 +188,48 @@ public class WireGuardPeerService {
                     firewallException);
         }
 
+        return true;
+    }
+
+    /**
+     * Persists the per-peer client routing policy. Routing only affects the
+     * generated client configuration; it never touches server routes, the
+     * firewall or the running wg0 interface (no restart/sync).
+     */
+    public synchronized boolean setRouting(int id, WireGuardTunnelMode tunnelMode,
+                                           List<String> customAllowedIps) {
+        if (tunnelMode == null) {
+            throw new IllegalArgumentException("WireGuard tunnel mode is required.");
+        }
+        List<String> normalized = WireGuardCustomRouteValidator.validateAndNormalize(
+                tunnelMode, customAllowedIps);
+        WireGuardPeer peer = dataSource.get(WireGuardPeer.class, id);
+        if (peer == null) {
+            return false;
+        }
+        if (peer.getTunnelMode() == tunnelMode && peer.getCustomAllowedIps().equals(normalized)) {
+            return true;
+        }
+
+        WireGuardTunnelMode previousMode = peer.getTunnelMode();
+        List<String> previousCustom = peer.getCustomAllowedIps();
+        peer.setTunnelMode(tunnelMode);
+        peer.setCustomAllowedIps(normalized);
+
+        WireGuardPeer saved;
+        try {
+            saved = dataSource.save(peer, peer.getId());
+        } catch (RuntimeException persistenceException) {
+            peer.setTunnelMode(previousMode);
+            peer.setCustomAllowedIps(previousCustom);
+            throw new IllegalStateException("Could not persist WireGuard routing policy.",
+                    persistenceException);
+        }
+        if (saved == null) {
+            peer.setTunnelMode(previousMode);
+            peer.setCustomAllowedIps(previousCustom);
+            throw new IllegalStateException("Could not persist WireGuard routing policy.");
+        }
         return true;
     }
 

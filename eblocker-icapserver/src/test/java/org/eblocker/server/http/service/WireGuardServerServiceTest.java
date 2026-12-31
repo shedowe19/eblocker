@@ -152,15 +152,45 @@ class WireGuardServerServiceTest {
     }
 
     @Test
-    void initWithPersistedFullFailsClosedToAus() throws Exception {
+    void initWithActiveFullRestoresRuntimeAndExposesRoutingApi() throws Exception {
         writeModeFile("FULL");
         service.init();
 
-        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        InOrder order = Mockito.inOrder(peerService, controlService, dataSource, networkStateMachine);
+        order.verify(peerService).reconcilePeers();
+        order.verify(controlService).start();
+        order.verify(dataSource).setWireGuardServerState(true);
+        order.verify(networkStateMachine).updateFirewall();
+        assertEquals(WireGuardExperimentMode.FULL, service.getMode());
+        assertTrue(service.isRoutingApiAvailable());
+        WireGuardServerStatusView status = service.getStatus();
+        assertTrue(status.isEnabled());
+        assertEquals("FULL", status.getMode());
+        assertEquals(null, status.getLastError());
+        assertTrue(status.getCapabilities().isRoutingApi());
+        assertEquals(2, status.getCapabilities().getPhase());
+        assertFalse(status.getCapabilities().isIpv6Tunnel());
+        assertFalse(status.getCapabilities().isDnsPush());
+        assertEquals(1420, status.getMtu());
+        assertFalse(status.isDnsPushed());
+        assertTrue(status.getDnsServers().isEmpty());
+    }
+
+    @Test
+    void initFullFailureFailsClosedWithSafeError() throws Exception {
+        writeModeFile("FULL");
+        Mockito.doThrow(new IllegalStateException("start failed")).when(controlService).start();
+
+        service.init();
+
         Mockito.verify(controlService).stop();
         Mockito.verify(controlService).clearPrivateKey();
         Mockito.verify(dataSource).setWireGuardServerState(false);
-        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        WireGuardServerStatusView status = service.getStatus();
+        assertFalse(status.isEnabled());
+        assertEquals("FULL", status.getMode());
+        assertEquals("boot_start_failed", status.getLastError());
     }
 
     @Test
@@ -233,17 +263,171 @@ class WireGuardServerServiceTest {
     }
 
     @Test
-    void fullModeIsRejectedWithConflict() {
-        WireGuardPreflightCheck fail = new WireGuardPreflightCheck("mode_supported",
-                WireGuardPreflightCheck.FAIL, "key", "FULL");
+    void applyFullRequiresWarningConfirmationThenStartsIpv4Runtime() throws Exception {
+        WireGuardPreflightCheck warn = new WireGuardPreflightCheck("ipv6_tunnel_deferred",
+                WireGuardPreflightCheck.WARN, "key", "ipv4RoutingOnly");
+        Mockito.when(preflightService.evaluate(Mockito.eq(WireGuardExperimentMode.FULL), Mockito.any()))
+                .thenAnswer(invocation -> report(invocation.getArgument(0),
+                        invocation.getArgument(1), List.of(warn)));
+
+        WireGuardModeConflictException conflict = assertThrows(WireGuardModeConflictException.class,
+                () -> service.applyMode(WireGuardExperimentMode.FULL, false));
+        assertEquals("warnings_require_confirmation", conflict.getCode());
+        Mockito.verify(controlService, Mockito.never()).start();
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.FULL, true);
+
+        InOrder order = Mockito.inOrder(controlService, peerService, dataSource, networkStateMachine);
+        order.verify(controlService).init();
+        order.verify(peerService).reconcilePeers();
+        order.verify(controlService).start();
+        order.verify(dataSource).setWireGuardServerState(true);
+        order.verify(networkStateMachine).updateFirewall();
+        assertEquals(WireGuardExperimentMode.FULL, service.getMode());
+        assertTrue(service.isRoutingApiAvailable());
+        assertEquals("FULL", status.getMode());
+        assertTrue(status.isEnabled());
+        assertTrue(status.getCapabilities().isRoutingApi());
+        String modeJson = Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME),
+                StandardCharsets.UTF_8);
+        assertTrue(modeJson.contains("\"FULL\""));
+    }
+
+    @Test
+    void applyFullBlockedByPreflightFailureOrOpenVpnConflict() {
+        WireGuardPreflightCheck fail = new WireGuardPreflightCheck("wireguard_module",
+                WireGuardPreflightCheck.FAIL, "key", "missing");
         Mockito.when(preflightService.evaluate(Mockito.eq(WireGuardExperimentMode.FULL), Mockito.any()))
                 .thenAnswer(invocation -> report(invocation.getArgument(0),
                         invocation.getArgument(1), List.of(fail)));
-
-        WireGuardModeConflictException conflict = assertThrows(WireGuardModeConflictException.class,
+        WireGuardModeConflictException blocked = assertThrows(WireGuardModeConflictException.class,
                 () -> service.applyMode(WireGuardExperimentMode.FULL, true));
-        assertEquals("mode_full_not_supported", conflict.getCode());
+        assertEquals("preflight_failed", blocked.getCode());
         Mockito.verify(controlService, Mockito.never()).start();
+
+        Mockito.reset(preflightService);
+        Mockito.when(preflightService.evaluate(Mockito.any(), Mockito.any()))
+                .thenAnswer(invocation -> report(invocation.getArgument(0),
+                        invocation.getArgument(1), List.of()));
+        Mockito.when(dataSource.getOpenVpnServerState()).thenReturn(true);
+        WireGuardModeConflictException openVpn = assertThrows(WireGuardModeConflictException.class,
+                () -> service.applyMode(WireGuardExperimentMode.FULL, true));
+        assertEquals("openvpn_server_active", openVpn.getCode());
+        Mockito.verify(controlService, Mockito.never()).start();
+    }
+
+    @Test
+    void switchRunningLiteToFullDoesNotRestartWg0AndRefreshesFirewall() throws Exception {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        Mockito.clearInvocations(controlService, peerService, dataSource, networkStateMachine);
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.FULL, true);
+
+        assertEquals("FULL", status.getMode());
+        assertTrue(service.isRoutingApiAvailable());
+        Mockito.verify(controlService, Mockito.never()).init();
+        Mockito.verify(controlService, Mockito.never()).start();
+        Mockito.verify(controlService, Mockito.never()).restart();
+        Mockito.verify(controlService, Mockito.never()).stop();
+        Mockito.verify(peerService, Mockito.never()).reconcilePeers();
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardServerState(Mockito.anyBoolean());
+        Mockito.verify(networkStateMachine).updateFirewall();
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"FULL\""));
+    }
+
+    @Test
+    void downgradeFullToLiteSkipsPreflightRefreshesFirewallWithoutRestart() throws Exception {
+        service.applyMode(WireGuardExperimentMode.FULL, true);
+        Mockito.clearInvocations(controlService, peerService, dataSource, networkStateMachine,
+                preflightService);
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, false);
+
+        assertEquals("LITE", status.getMode());
+        assertFalse(service.isRoutingApiAvailable());
+        assertFalse(status.getCapabilities().isRoutingApi());
+        Mockito.verify(preflightService, Mockito.never()).evaluate(Mockito.any(), Mockito.any());
+        Mockito.verify(controlService, Mockito.never()).init();
+        Mockito.verify(controlService, Mockito.never()).start();
+        Mockito.verify(controlService, Mockito.never()).restart();
+        Mockito.verify(controlService, Mockito.never()).stop();
+        Mockito.verify(peerService, Mockito.never()).reconcilePeers();
+        Mockito.verify(dataSource, Mockito.never()).setWireGuardServerState(Mockito.anyBoolean());
+        Mockito.verify(networkStateMachine).updateFirewall();
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"LITE\""));
+    }
+
+    @Test
+    void failedSwitchFullToLiteRestoresFullModeAndFile() throws Exception {
+        service.applyMode(WireGuardExperimentMode.FULL, true);
+        Mockito.clearInvocations(controlService, networkStateMachine);
+        Mockito.doThrow(new IllegalStateException("firewall failed"))
+                .doNothing().when(networkStateMachine).updateFirewall();
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.LITE, false));
+        assertEquals("adminconsole.developer.error.wireguardModeSwitchFailed", exception.getMessage());
+        assertEquals(500, exception.getHttpStatus().code());
+        assertEquals(WireGuardExperimentMode.FULL, service.getMode());
+        assertTrue(service.isRoutingApiAvailable());
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"FULL\""));
+        Mockito.verify(controlService, Mockito.never()).restart();
+        Mockito.verify(controlService, Mockito.never()).stop();
+        Mockito.verify(networkStateMachine, Mockito.times(2)).updateFirewall();
+    }
+
+    @Test
+    void applyFullStartFailureRollsBackToAus() {
+        Mockito.doThrow(new IllegalStateException("start failed")).when(controlService).start();
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.FULL, true));
+        assertEquals("adminconsole.developer.error.wireguardEnableFailed", exception.getMessage());
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        assertFalse(service.isRoutingApiAvailable());
+        Mockito.verify(controlService).stop();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void switchFromFullToAusStopsRuntimeKeepsDataAndRefreshesFirewall() throws Exception {
+        service.applyMode(WireGuardExperimentMode.FULL, true);
+        Mockito.clearInvocations(controlService, peerService, dataSource, networkStateMachine);
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.AUS, false);
+
+        Mockito.verify(controlService).stop();
+        Mockito.verify(dataSource).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(controlService, Mockito.never()).clearPrivateKey();
+        Mockito.verify(peerService, Mockito.never()).deleteAllPeers();
+        Mockito.verify(dataSource, Mockito.never()).delete(WireGuardEndpointConfig.class);
+        assertEquals("AUS", status.getMode());
+        assertFalse(status.isEnabled());
+        assertFalse(service.isRoutingApiAvailable());
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"AUS\""));
+    }
+
+    @Test
+    void failedDisableFromFullRestoresFullRuntime() {
+        service.applyMode(WireGuardExperimentMode.FULL, true);
+        Mockito.clearInvocations(controlService, dataSource, networkStateMachine);
+        Mockito.doThrow(new IllegalStateException("stop failed")).when(controlService).stop();
+
+        ServiceException exception = assertThrows(ServiceException.class,
+                () -> service.applyMode(WireGuardExperimentMode.AUS, false));
+        assertEquals("adminconsole.developer.error.wireguardDisableFailed", exception.getMessage());
+        Mockito.verify(controlService).start();
+        Mockito.verify(dataSource).setWireGuardServerState(true);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        assertEquals(WireGuardExperimentMode.FULL, service.getMode());
+        assertTrue(service.isRoutingApiAvailable());
     }
 
     @Test
@@ -442,6 +626,49 @@ class WireGuardServerServiceTest {
     }
 
     @Test
+    void concurrentDeactivationDuringFullPreflightNeverLeavesFullEnabled() throws Exception {
+        ArgumentCaptor<Runnable> listenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(developerModeService).addTeardownListener(listenerCaptor.capture());
+        AtomicBoolean active = new AtomicBoolean(true);
+        Mockito.when(developerModeService.isActive()).thenAnswer(invocation -> active.get());
+        CountDownLatch preflightEntered = new CountDownLatch(1);
+        CountDownLatch releasePreflight = new CountDownLatch(1);
+        Mockito.when(preflightService.evaluate(Mockito.any(), Mockito.any())).thenAnswer(invocation -> {
+            preflightEntered.countDown();
+            assertTrue(releasePreflight.await(5, TimeUnit.SECONDS));
+            return report(invocation.getArgument(0), invocation.getArgument(1), List.of());
+        });
+        AtomicReference<Throwable> applyFailure = new AtomicReference<>();
+        Thread applyThread = new Thread(() -> {
+            try {
+                service.applyMode(WireGuardExperimentMode.FULL, true);
+            } catch (Throwable t) {
+                applyFailure.set(t);
+            }
+        }, "wg-apply-full");
+        applyThread.start();
+        assertTrue(preflightEntered.await(5, TimeUnit.SECONDS));
+        active.set(false);
+        Thread deactivateThread = new Thread(listenerCaptor.getValue(), "wg-deactivate-full");
+        deactivateThread.start();
+        releasePreflight.countDown();
+        applyThread.join(5000);
+        deactivateThread.join(5000);
+        assertFalse(applyThread.isAlive());
+        assertFalse(deactivateThread.isAlive());
+        assertTrue(applyFailure.get() instanceof ForbiddenException);
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        assertFalse(service.isEnabled());
+        assertFalse(service.isRoutingApiAvailable());
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
+        Mockito.verify(controlService, Mockito.never()).init();
+        Mockito.verify(controlService, Mockito.never()).start();
+        Mockito.verify(peerService, Mockito.never()).reconcilePeers();
+        Mockito.verify(controlService, Mockito.atLeastOnce()).stop();
+        Mockito.verify(controlService, Mockito.atLeastOnce()).clearPrivateKey();
+    }
+
+    @Test
     void resetWipesPeersEndpointKeysModeAndRefreshesFirewall() throws Exception {
         service.applyMode(WireGuardExperimentMode.LITE, true);
 
@@ -531,7 +758,11 @@ class WireGuardServerServiceTest {
         assertFalse(status.getCapabilities().isRoutingApi());
         assertFalse(status.getCapabilities().isIpv6Tunnel());
         assertFalse(status.getCapabilities().isDnsPush());
-        assertEquals(1, status.getCapabilities().getPhase());
+        assertEquals(2, status.getCapabilities().getPhase());
+        assertEquals(1420, status.getMtu());
+        assertFalse(status.isDnsPushed());
+        assertTrue(status.getDnsServers().isEmpty());
+        assertFalse(status.getIpv6().isRoutingApi());
 
         String json = new ObjectMapper().writeValueAsString(status);
         assertFalse(json.contains("privateKey"));
@@ -550,8 +781,36 @@ class WireGuardServerServiceTest {
     }
 
     @Test
-    void isRoutingApiAvailableIsFalseInPhaseOne() {
+    void routingApiIsAvailableOnlyInFullMode() throws Exception {
         assertFalse(service.isRoutingApiAvailable());
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        assertFalse(service.isRoutingApiAvailable());
+        assertFalse(service.getStatus().getCapabilities().isRoutingApi());
+        service.applyMode(WireGuardExperimentMode.FULL, true);
+        assertTrue(service.isRoutingApiAvailable());
+        assertTrue(service.getStatus().getCapabilities().isRoutingApi());
+        service.applyMode(WireGuardExperimentMode.LITE, false);
+        assertFalse(service.isRoutingApiAvailable());
+        assertFalse(service.getStatus().getCapabilities().isRoutingApi());
+    }
+
+    @Test
+    void developerModeTeardownListenerWipesFullState() throws Exception {
+        ArgumentCaptor<Runnable> listenerCaptor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(developerModeService).addTeardownListener(listenerCaptor.capture());
+        service.applyMode(WireGuardExperimentMode.FULL, true);
+
+        listenerCaptor.getValue().run();
+
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        assertFalse(service.isRoutingApiAvailable());
+        Mockito.verify(controlService, Mockito.atLeastOnce()).stop();
+        Mockito.verify(controlService, Mockito.atLeastOnce()).clearPrivateKey();
+        Mockito.verify(peerService).deleteAllPeers();
+        Mockito.verify(dataSource).delete(WireGuardEndpointConfig.class);
+        Mockito.verify(dataSource, Mockito.atLeastOnce()).setWireGuardServerState(false);
+        Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+        assertFalse(Files.exists(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME)));
     }
 
     private void writeModeFile(String mode) throws Exception {

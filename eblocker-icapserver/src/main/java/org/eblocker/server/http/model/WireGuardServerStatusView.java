@@ -1,8 +1,15 @@
 package org.eblocker.server.http.model;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Combined experiment mode, observed runtime state and read-only IPv6 facts.
- * Contains no private or preshared keys.
+ * Combined experiment mode, observed runtime state, read-only IPv6 facts and
+ * effective DNS/MTU fields. Contains no private or preshared keys.
+ *
+ * In Phase 2a {@code mtu} is 1420, {@code dnsPushed} is false and
+ * {@code dnsServers} is empty; the fields are part of the final contract for
+ * the Phase 2b dual-stack/DNS push implementation.
  */
 public class WireGuardServerStatusView {
 
@@ -14,6 +21,9 @@ public class WireGuardServerStatusView {
     private String lastError;
     private WireGuardIpv6Status ipv6 = new WireGuardIpv6Status();
     private WireGuardCapabilities capabilities = new WireGuardCapabilities();
+    private int mtu = 1420;
+    private boolean dnsPushed;
+    private List<String> dnsServers = new ArrayList<>();
 
     public WireGuardServerStatusView() {
     }
@@ -85,5 +95,29 @@ public class WireGuardServerStatusView {
 
     public void setCapabilities(WireGuardCapabilities capabilities) {
         this.capabilities = capabilities == null ? new WireGuardCapabilities() : capabilities;
+    }
+
+    public int getMtu() {
+        return mtu;
+    }
+
+    public void setMtu(int mtu) {
+        this.mtu = mtu;
+    }
+
+    public boolean isDnsPushed() {
+        return dnsPushed;
+    }
+
+    public void setDnsPushed(boolean dnsPushed) {
+        this.dnsPushed = dnsPushed;
+    }
+
+    public List<String> getDnsServers() {
+        return new ArrayList<>(dnsServers);
+    }
+
+    public void setDnsServers(List<String> dnsServers) {
+        this.dnsServers = dnsServers == null ? new ArrayList<>() : new ArrayList<>(dnsServers);
     }
 }

@@ -1,8 +1,9 @@
 package org.eblocker.server.http.model;
 
 /**
- * Read-only IPv6 facts surfaced in Phase 1 Lite. No IPv6 tunnel is active in
- * Phase 1; these values drive the IPv6 leak warning and guide Phase 2.
+ * Read-only IPv6 facts surfaced in status/preflight. No IPv6 tunnel, ULA,
+ * NAT66 or DNS push is active in Phase 2a (Lite and Full); these values drive
+ * the IPv6 leak warning and guide Phase 2b.
  */
 public class WireGuardIpv6Status {
 

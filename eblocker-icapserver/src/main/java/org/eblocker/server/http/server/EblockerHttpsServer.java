@@ -1268,7 +1268,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 .action("issueTicket", HttpMethod.POST)
                 .name("adminconsole.developer.console.ticket.route");
 
-        // ** Developer Mode: WireGuard server experiment (Phase 1 Lite)
+        // ** Developer Mode: WireGuard server experiment (Phase 2a: AUS/LITE/FULL)
         server
                 .uri("/api/adminconsole/developer/wireguard/status", wireGuardServerController)
                 .action("getStatus", HttpMethod.GET)

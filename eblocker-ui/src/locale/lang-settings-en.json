@@ -512,6 +512,9 @@
                 "WIREGUARD_DISABLE_FAILED": "WireGuard Lite could not be stopped.",
                 "WIREGUARD_MODE_INACTIVE": "WireGuard is off. Switch the experiment to Lite before managing its endpoint, peers or client configuration.",
                 "WIREGUARD_ENDPOINT_SAVE_FAILED": "The WireGuard endpoint could not be saved.",
+                "WIREGUARD_INVALID_TUNNEL_MODE": "Invalid WireGuard tunnel mode.",
+                "WIREGUARD_INVALID_CUSTOM_ROUTES": "Invalid custom routing CIDRs. Use canonical IPv4/IPv6 CIDRs (at most 64 entries, 4096 characters, at least one IPv4 CIDR until Phase 2b).",
+                "WIREGUARD_MODE_SWITCH_FAILED": "The WireGuard mode could not be switched. The previous mode was restored.",
                 "UNKNOWN": "Developer Mode request failed. Please try again."
             },
             "WIREGUARD": {
@@ -533,7 +536,8 @@
                     "IPV6_GLOBAL_ADDRESS": "Global IPv6 address on the uplink (read-only).",
                     "IPV6_FORWARDING": "IPv6 forwarding state (read-only).",
                     "IPV6_NAT": "ip6tables NAT66 availability (read-only).",
-                    "IPV6_LITE_LEAK": "Lite is IPv4-only: IPv6 traffic on the client is not tunneled and may bypass the tunnel."
+                    "IPV6_LITE_LEAK": "Lite is IPv4-only: IPv6 traffic on the client is not tunneled and may bypass the tunnel.",
+                    "IPV6_TUNNEL_DEFERRED": "Full mode in Phase 2a enables IPv4 routing only; the IPv6 tunnel, NAT66 and DNS push follow in Phase 2b, so client IPv6 traffic is not tunneled yet."
                 },
                 "CONFLICT": {
                     "OPENVPN_SERVER_ACTIVE": "The eBlocker Mobile OpenVPN server is active. Disable it before starting WireGuard Lite.",

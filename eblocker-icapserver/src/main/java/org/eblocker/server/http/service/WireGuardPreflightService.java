@@ -20,9 +20,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Read-only preflight evaluation for Phase 1 WireGuard Lite, including the
- * IPv6 facts surfaced to the UI and the IPv6 leak warning on IPv6-active
- * networks. No host state is mutated here.
+ * Read-only preflight evaluation for the WireGuard server experiment
+ * (AUS/LITE/FULL), including the IPv6 facts surfaced to the UI and the IPv6
+ * leak warning on IPv6-active networks. In Phase 2a FULL enables per-peer
+ * IPv4 routing; the IPv6 tunnel, NAT66 and DNS push are Phase 2b, so FULL
+ * warns that IPv6 remains inert and requires confirmation instead of hard
+ * IPv6 gates. No host state is mutated here.
  */
 @Singleton
 public class WireGuardPreflightService {
@@ -66,9 +69,15 @@ public class WireGuardPreflightService {
         add(checks, "developer_mode", developerActive ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
                 "inactive", developerActive ? "active" : "inactive");
 
-        boolean modeSupported = targetMode != WireGuardExperimentMode.FULL;
-        add(checks, "mode_supported", modeSupported ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
-                "fullNotSupported", targetMode.name());
+        add(checks, "mode_supported", WireGuardPreflightCheck.PASS, "modeSupported", targetMode.name());
+
+        if (targetMode == WireGuardExperimentMode.FULL) {
+            // Phase 2a exposes FULL as IPv4 routing only; the dual-stack IPv6
+            // tunnel, ULA/NAT66 and DNS push (with hard IPv6 prerequisites)
+            // are Phase 2b. Keep the warning explicit and confirmable.
+            add(checks, "ipv6_tunnel_deferred", WireGuardPreflightCheck.WARN,
+                    "ipv6TunnelDeferred", "ipv4RoutingOnly");
+        }
 
         if (targetMode != WireGuardExperimentMode.AUS) {
             boolean openVpnActive = dataSource != null && dataSource.getOpenVpnServerState();
@@ -157,8 +166,9 @@ public class WireGuardPreflightService {
 
     private void evaluateDns(List<WireGuardPreflightCheck> checks) {
         boolean dnsEnabled = eblockerDnsServer != null && eblockerDnsServer.isEnabled();
-        // Lite never pushes DNS; record the fact without creating a hard gate.
-        add(checks, "dns", WireGuardPreflightCheck.PASS, "dnsNotPushedInLite",
+        // Phase 2a (Lite and Full) never pushes DNS; Full DNS push is Phase
+        // 2b. Record the fact without creating a hard gate.
+        add(checks, "dns", WireGuardPreflightCheck.PASS, "dnsNotPushedInPhase2a",
                 dnsEnabled ? "enabled" : "disabled");
     }
 
@@ -195,6 +205,12 @@ public class WireGuardPreflightService {
         add(checks, "ipv6_lite_leak", leakRisk ? WireGuardPreflightCheck.WARN : WireGuardPreflightCheck.PASS,
                 "ipv6LiteLeak", "feature=" + featureEnabled + ",global=" + globalAddress);
     }
+
+    /**
+     * IPv6 tunnel/DNS/NAT66 are Phase 2b; Phase 2a status keeps them inactive
+     * and reports the read-only host facts plus the leak warning for both
+     * Lite and Phase 2a Full.
+     */
 
     public WireGuardIpv6Status getIpv6Status(WireGuardExperimentMode mode) {
         boolean featureEnabled = featureToggleRouter != null && featureToggleRouter.isIp6Enabled();
