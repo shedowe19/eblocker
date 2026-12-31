@@ -432,6 +432,8 @@
                 "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "Die OpenVPN-Schlüssel für Anonymisierung können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "Die Lizenz-Schlüssel können nicht wiederhergestellt werden.",
                 "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "Der VirusTotal-API-Key kann nicht wiederhergestellt werden.",
+                "LICENSE_LOCAL_ONLY_NOT_BACKED_UP": "Lokallizenz-Modus: Die lokale Lizenzberechtigung ist auf diesem Gerät aktiv, die Sicherung enthält aber keine Lizenzregistrierung und keine Geräte- oder Lizenzzugangsdaten. Die Lokallizenz wird auf dem Gerät bereitgestellt und nicht durch die Sicherung übertragen.",
+                "REGISTRATION_NOT_BACKED_UP": "Auf diesem Gerät ist keine aktive Lizenzregistrierung gespeichert. In der Sicherung sind keine Lizenz- oder Gerätezugangsdaten enthalten.",
                 "UPNP_PORT_FORWARDING_FAILURE": "Das Einrichten der Port-Weiterleitung für eBlocker Mobile ist fehlgeschlagen.",
                 "ITEM_NOT_EXPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' konnte nicht gesichert werden.",
                 "ITEM_NOT_IMPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' konnte nicht wiederhergestellt werden."
@@ -2305,15 +2307,29 @@
         },
         "FACTORY_RESET": {
             "ACTION": {
-                "RESET": "Auf Werkseinstellungen zurücksetzen"
+                "RESET": "Auf Werkseinstellungen zurücksetzen",
+                "VERIFYING": "Wird geprüft...",
+                "VERIFY_BACKUP": "Sicherung prüfen"
             },
+            "BACKUP_FILE_LABEL": "Aktuelle Sicherungsdatei (.eblcfg)",
+            "ERROR": {
+                "CONFIGURATION_CHANGED": "Die Konfiguration hat sich seit dem Erstellen der Sicherung geändert. Bitte erstelle eine neue Sicherung und prüfe sie erneut.",
+                "EXPORT_INCOMPLETE": "Die Sicherung ist unvollständig. Bitte erstelle eine vollständige Sicherung und prüfe sie erneut.",
+                "EXPORT_MISMATCH": "Die ausgewählte Datei ist nicht der aktuelle Export dieses eBlockers. Bitte exportiere die aktuelle Konfiguration erneut und wähle diese Datei aus.",
+                "EXPORT_REQUIRED": "Vor dem Zurücksetzen ist eine aktuelle Konfigurationssicherung erforderlich. Bitte erstelle zuerst eine Sicherung.",
+                "FILE_REQUIRED": "Bitte wähle die aktuelle Sicherungsdatei aus.",
+                "MISSING_COMPONENTS": "Der Sicherung fehlen erforderliche Bestandteile. Bitte erstelle eine vollständige Sicherung und prüfe sie erneut.",
+                "PASSWORD_REQUIRED": "Für diese Sicherungsdatei ist das Passwort erforderlich.",
+                "RESET_FAILURE": "Das Zurücksetzen konnte nicht gestartet werden. Bitte prüfe die Sicherung erneut.",
+                "VERIFICATION_EXPIRED": "Die Prüfung der Sicherung ist abgelaufen. Bitte prüfe die Sicherung erneut.",
+                "VERIFICATION_FAILURE": "Die Sicherung konnte nicht geprüft werden.",
+                "VERIFICATION_REQUIRED": "Bitte prüfe die Sicherung vor dem Zurücksetzen."
+            },
+            "EXPLAIN_BACKUP_REQUIRED": "Zu deiner Sicherheit ist ein Zurücksetzen auf Werkseinstellungen nur nach dem Erstellen einer aktuellen, vollständigen Sicherung aller Einstellungen und deren Prüfung möglich. Wähle die exportierte Sicherungsdatei aus und gib das Passwort der Sicherung ein.",
             "EXPLAIN_PART1": "Du kannst den eBlocker hier auf die Werkseinstellungen zurücksetzen.",
             "EXPLAIN_PART2": "Bitte beachte, dass dabei alle Einstellungen und die Aktivierung gelöscht werden.",
-            "EXPLAIN_PART3_LABEL": "eBlocker Lizenz-Server",
-            "EXPLAIN_PART3_LINK": "https://eBlocker.org/ebl/de/license-transfer",
-            "EXPLAIN_PART3_POST": " zurücksetzen und deinen eBlocker dann neu aktivieren.",
-            "EXPLAIN_PART3_PRE": "Du kannst die Lizenz über den ",
-            "LABEL": "Werkseinstellungen"
+            "LABEL": "Werkseinstellungen",
+            "VERIFIED": "Die Sicherung ist aktuell und vollständig. Du kannst jetzt das Zurücksetzen auf Werkseinstellungen starten."
         },
         "FACTORY_RESET_SCREEN": {
             "CARD": {
@@ -4364,6 +4380,7 @@
         "HOME": {
             "LICENSE": {
                 "DETAILS": {
+                    "LOCAL": "Dieser eBlocker verwendet eine Lokallizenz. Sie wird automatisch bereitgestellt und weder auf einem Lizenzserver freigegeben noch übertragen oder genehmigt. Ein Zurücksetzen auf Werkseinstellungen löscht die lokale Lizenzaktivierung; im lokalen Modus wird sie beim nächsten Start erneut bereitgestellt.",
                     "P1": "Bei erstmaliger Aktivierung des eBlocker findest du den Lizenzschlüssel immer im Karton deines neuen Gerätes auf einer extra beigelegten Karte.",
                     "P2": "Nach einem Factory-Reset / Zurücksetzen des eBlockers musst du die Lizenz auch auf dem Lizenzserver zunächst vom Gerät lösen. Folge zu diesem Zweck dem Link \"Lizenz übertragen\" und gib auf der sich öffnenden Webseite die bei der erstmaligen Aktivierung verwendete E-Mail-Adresse ein.",
                     "P3_MAIL": "",
@@ -4371,6 +4388,7 @@
                     "P3_PRE": "Wenn du keinen Zugang mehr zu dieser E-Mail-Adresse hast oder einen gebrauchten eBlocker erworben hast, hinterlasse bitte eine Nachricht im Forum"
                 },
                 "OVERVIEW": {
+                    "LOCAL": "Statusanzeige der lokalen eBlocker-Lizenz auf diesem Gerät. Die Lokallizenz benötigt keinen Lizenzschlüssel, keine E-Mail-Adresse und keinen Cloud-Dienst.",
                     "P1": "Statusanzeige deiner aktuellsten, auf diesem Gerät verwendeten eBlocker-Lizenz. Du kannst deinen neuen Lizenzschlüssel eingeben und somit aktivieren, über externe Seiten kannst du den aktuellen Lizenzschlüssel vom Gerät lösen/übertragen oder für einen neuen spenden.",
                     "TITLE": "Lizenz"
                 }
@@ -4554,10 +4572,7 @@
             },
             "RESET": {
                 "OVERVIEW": {
-                    "P1_LINK_TEXT": "Lizenzserver",
-                    "P1_LINK_URL": "https://eBlocker.org/ebl/de/license-transfer",
-                    "P1_POST": " im Rahmen ihrer Gültigkeitsdauer wieder verwendet werden.",
-                    "P1_PRE": "Sollte es notwendig sein, den eBlocker zurückzusetzen, so kann dies hier erfolgen. Der eBlocker muss dann neu aktiviert werden. Dafür muss die Lizenz vorher noch auf unserem Lizenzserver freigegeben werden. Die Lizenz kann nach Lösen auf unserem ",
+                    "P1": "Hier kannst du den eBlocker auf Werkseinstellungen zurücksetzen. Zu deiner Sicherheit muss vor dem Zurücksetzen eine aktuelle und vollständige Konfigurationssicherung erstellt und geprüft werden.",
                     "TITLE": "Werkseinstellungen"
                 }
             },

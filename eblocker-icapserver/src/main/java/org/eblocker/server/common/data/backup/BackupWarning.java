@@ -37,7 +37,9 @@ public class BackupWarning {
         NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED,
         UPNP_PORT_FORWARDING_FAILURE,
         ITEM_NOT_EXPORTED,
-        ITEM_NOT_IMPORTED;
+        ITEM_NOT_IMPORTED,
+        LICENSE_LOCAL_ONLY_NOT_BACKED_UP,
+        REGISTRATION_NOT_BACKED_UP;
     }
 
     public enum ItemId {

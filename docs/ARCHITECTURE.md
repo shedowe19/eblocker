@@ -1007,28 +1007,49 @@ sequenceDiagram
   (`update.automatic.config` default 02:30–04:30) and triggers update checks;
   in local license mode it allows automatic updates without the `AUP` feature
   and skips `RegistrationService.checkAndExecuteUpgrade` (cloud upgrade).
-* **Configuration backup**: `ConfigurationBackupService` exports a v7 JAR
-  (`eblocker-config.eblcfg`) with manifest `BackupAttributes` (version 7,
-  schema version, signed/password-required) and `Backup-Auth-*`/
-  `Backup-Encryption-*` metadata; providers in `http/backup/*BackupProvider`
-  cover HTTPS keys, app modules, users, blockers, Tor config, OpenVPN
-  server/client, registration, DNS, general settings, network. Archive
-  authentication is HMAC-SHA256 with PBKDF2-HmacSHA256/random salt and
+* **Configuration backup**: `ConfigurationBackupService` (singleton)
+  exports a v7 JAR (`eblocker-config.eblcfg`) with manifest
+  `BackupAttributes` (version 7, schema version, signed/password-required)
+  and `Backup-Auth-*`/`Backup-Encryption-*` metadata; providers in
+  `http/backup/*BackupProvider` cover HTTPS keys, app modules, users,
+  blockers, Tor config, OpenVPN server/client, registration, DNS, general
+  settings and network (including IPv6 `routerAdvertisementsEnabled`).
+  Archive authentication is HMAC-SHA256 with PBKDF2-HmacSHA256/random salt and
   domain-separated keys; private provider values are encrypted per value with
   AES-256-GCM (`BackupCryptoService`). v6 archives remain readable; legacy
-  v1–v5 need `allowUnsigned=true`. See [DATA_FLOW.md](DATA_FLOW.md),
-  [VM_BACKUP_SECURITY_FIXES.md](VM_BACKUP_SECURITY_FIXES.md) and ADR-0015/0017.
+  v1–v5 need `allowUnsigned=true`. Normal imports restore network settings
+  through `NetworkStateMachine.updateConfiguration` (not skipped).
+  `RegistrationBackupProvider` records `localLicense`/
+  `registrationBackedUp` and warns when only a local entitlement or no
+  registration credentials are exported; `GeneralSettingsBackupProvider`
+  marks imports that revoke all tokens (`sessionInvalidated=true`). See
+  [DATA_FLOW.md](DATA_FLOW.md), [VM_BACKUP_SECURITY_FIXES.md](VM_BACKUP_SECURITY_FIXES.md)
+  and ADR-0015/0017.
 * **USB restore at boot**: `eblocker-usb-detect@` + `eblocker-usb-mount`
   mount a vfat/exfat partition at `/opt/eblocker-icap/mnt`;
   `eblocker-network-config-import.service` and
   `RestoreFromBackupService` read network + locale settings before Redis is
   needed (`RestoreBackupReader`), then the UI prompts for the backup password
-  to import the rest. `eblocker-reset.sh` handles `eblocker-factory-reset.txt`,
-  `eblocker-update-recovery.txt`, and writes `eblocker-status.html`.
+  to import the rest. The backend tracks `importCompleted`/warnings in
+  `RestoreFromBackupService` and exposes them via
+  `/api/adminconsole/restore/status`; after session invalidation the UI
+  re-logs in and returns to the completion step. The Firefox CA/renewal
+  certificate download endpoints return 404 instead of 500 when the
+  respective CA is absent. `eblocker-reset.sh` handles
+  `eblocker-factory-reset.txt`, `eblocker-update-recovery.txt`, and writes
+  `eblocker-status.html`.
 * **Factory reset**: `factory_reset_start` launches `factory_reset` in the
   background; it resets network interfaces, clears Redis, `/var/log`, keys,
   registration, filters, Squid ACLs/ssl_db, cert caches, eBlocker Mobile
-  data, and powers off.
+  data, and powers off. The REST reset is gated server-side: a complete
+  export records a SHA-256 archive digest and a deterministic configuration
+  fingerprint (volatile device fields `lastSeen`/`isOnline`/`isCurrentDevice`
+  excluded); `/api/adminconsole/factoryreset/verify` requires the uploaded
+  export plus mandatory password, checks completeness/decryption/digest/
+  fingerprint and issues a 5-minute one-time token, and
+  `/api/adminconsole/factoryreset` consumes the token after re-checking the
+  fingerprint. `SquidConfigController` suppresses Squid reload triggers until
+  the first prepared config is written.
 
 ### 4.5 Registration and license flow
 

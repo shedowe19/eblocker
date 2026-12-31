@@ -614,13 +614,17 @@ public class DeviceRegistrationProperties {
     public DeviceRegistrationExport exportRegistration() throws IOException, CryptoException {
         DeviceRegistrationExport export = new DeviceRegistrationExport();
         RegistrationState registrationState = getRegistrationState();
+        export.setLocalLicense(isLocalMode());
         if (registrationState != RegistrationState.OK) {
-            export.setRegistrationState(RegistrationState.NEW);
-            log.warn("Not exporting registration in state {}", registrationState);
+            export.setRegistrationState(registrationState);
+            export.setRegistrationBackedUp(false);
+            log.warn("Not exporting registration credentials in state {}{}", registrationState,
+                    isLocalMode() ? " (local license mode)" : "");
             return export;
         }
 
         export.setRegistrationState(registrationState);
+        export.setRegistrationBackedUp(true);
 
         char[] password = Hex.encodeHex(KeyHandler.createKey());
         export.setKeyStorePassword(password);

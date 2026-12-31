@@ -186,6 +186,21 @@ public class ConfigurationBackupServiceTest {
     }
 
     @Test
+    public void testImportPropagatesSessionInvalidationFromProvider() throws IOException {
+        Mockito.when(generalSettingsBP.isSessionInvalidated()).thenReturn(true);
+        byte[] backup = exportBackup(password);
+        ConfigBackupImportResult result = service.importConfiguration(new ByteArrayInputStream(backup), password);
+        assertTrue(result.isSessionInvalidated());
+
+        Mockito.when(generalSettingsBP.isSessionInvalidated()).thenReturn(false);
+        ConfigBackupImportResult noInvalidation = service.importConfiguration(new ByteArrayInputStream(backup), password);
+        assertFalse(noInvalidation.isSessionInvalidated());
+
+        ConfigBackupImportResult verifyResult = service.verifyConfiguration(new ByteArrayInputStream(backup), password);
+        assertFalse(verifyResult.isSessionInvalidated());
+    }
+
+    @Test
     public void testUnsupportedVersion() throws IOException {
         Manifest manifest = new Manifest();
         BackupAttributes attribs = new BackupAttributes(-666, 42, false);

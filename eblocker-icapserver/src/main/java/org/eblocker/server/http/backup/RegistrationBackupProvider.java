@@ -59,6 +59,11 @@ public class RegistrationBackupProvider extends BackupProvider {
             addWarning(new BackupWarning(BackupWarning.Id.LICENSE_CRYPTO_FAILURE));
             export = new DeviceRegistrationExport();
         }
+        if (export.isLocalLicense()) {
+            addWarning(new BackupWarning(BackupWarning.Id.LICENSE_LOCAL_ONLY_NOT_BACKED_UP));
+        } else if (export.getRegistrationState() != null && !export.isRegistrationBackedUp()) {
+            addWarning(new BackupWarning(BackupWarning.Id.REGISTRATION_NOT_BACKED_UP));
+        }
         writeNextEntry(outputStream, REGISTRATION_ENTRY, objectMapper.writeValueAsBytes(export));
     }
 

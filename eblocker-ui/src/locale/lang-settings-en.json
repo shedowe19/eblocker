@@ -432,6 +432,8 @@
                 "NO_PASSWORD_OPENVPN_CLIENTS_NOT_IMPORTED": "OpenVPN keys for anonymization cannot be restored.",
                 "NO_PASSWORD_REGISTRATION_NOT_IMPORTED": "License keys cannot be restored.",
                 "NO_PASSWORD_VIRUSTOTAL_API_KEY_NOT_IMPORTED": "The VirusTotal API key cannot be restored.",
+                "LICENSE_LOCAL_ONLY_NOT_BACKED_UP": "Local license mode: the local license entitlement is active on this device, but the backup contains no license registration or device/license credentials. The local license is provisioned on the device and is not transferred by the backup.",
+                "REGISTRATION_NOT_BACKED_UP": "No active license registration is stored on this device. No license or device credentials are included in the backup.",
                 "UPNP_PORT_FORWARDING_FAILURE": "Establishing the port forwarding for eBlocker Mobile failed.",
                 "ITEM_NOT_EXPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' could not be saved.",
                 "ITEM_NOT_IMPORTED": "{{ 'ADMINCONSOLE.CONFIG_BACKUP.WARNING.ITEM.' + itemId | translate }} '{{itemName}}' could not be restored."
@@ -2305,15 +2307,29 @@
         },
         "FACTORY_RESET" : {
             "ACTION" : {
-                "RESET" : "Factory reset"
+                "RESET" : "Factory reset",
+                "VERIFYING" : "Verifying...",
+                "VERIFY_BACKUP" : "Verify backup"
             },
+            "BACKUP_FILE_LABEL" : "Current backup file (.eblcfg)",
+            "ERROR" : {
+                "CONFIGURATION_CHANGED" : "The configuration changed since the backup was created. Please create a new backup and verify it again.",
+                "EXPORT_INCOMPLETE" : "The backup is incomplete. Please create a complete backup and verify it again.",
+                "EXPORT_MISMATCH" : "The selected file is not the current export of this eBlocker. Please export the current configuration again and select that file.",
+                "EXPORT_REQUIRED" : "A current configuration backup is required before resetting. Please create a backup first.",
+                "FILE_REQUIRED" : "Please select the current backup file.",
+                "MISSING_COMPONENTS" : "The backup is missing required components. Please create a complete backup and verify it again.",
+                "PASSWORD_REQUIRED" : "Password is required for this backup file.",
+                "RESET_FAILURE" : "The factory reset could not be started. Please verify the backup again.",
+                "VERIFICATION_EXPIRED" : "The backup verification expired. Please verify the backup again.",
+                "VERIFICATION_FAILURE" : "The backup could not be verified.",
+                "VERIFICATION_REQUIRED" : "Please verify the backup before resetting."
+            },
+            "EXPLAIN_BACKUP_REQUIRED" : "For your security, a factory reset is only possible after creating a current, complete backup of all settings and verifying it. Select the exported backup file and enter its backup password.",
             "EXPLAIN_PART1" : "Here you can reset the eBlocker to factory defaults.",
             "EXPLAIN_PART2" : "Please be aware that all settings as well as the license activation will be deleted.",
-            "EXPLAIN_PART3_LABEL" : "eBlocker license server",
-            "EXPLAIN_PART3_LINK" : "https://eBlocker.org/ebl/en/license-transfer",
-            "EXPLAIN_PART3_POST" : " and re-activate your eBlocker afterwards.",
-            "EXPLAIN_PART3_PRE" : "You can release the license on the ",
-            "LABEL" : "Factory Reset"
+            "LABEL" : "Factory Reset",
+            "VERIFIED" : "The backup is current and complete. You can now start the factory reset."
         },
         "FACTORY_RESET_SCREEN" : {
             "CARD" : {
@@ -4364,6 +4380,7 @@
         "HOME" : {
             "LICENSE" : {
                 "DETAILS" : {
+                    "LOCAL" : "This eBlocker uses a local license. It is provisioned automatically and is not released, transferred or approved on a license server. A factory reset deletes the local license activation; in local mode it is provisioned again on the next start.",
                     "P1" : "When you activate eBlocker for the first time, you will always find the license key in the box of your new device on a separate card.",
                     "P2" : "After a factory reset of the eBlocker, the license must also be removed from the device on the license server. To do this, follow the link \"Transfer license\" and enter the e-mail address used when you first activated the software on the website that opens.",
                     "P3_MAIL" : "",
@@ -4371,6 +4388,7 @@
                     "P3_PRE" : "If you no longer have access to this e-mail address or you have purchased a used eBlocker, please post a note in the forum"
                 },
                 "OVERVIEW" : {
+                    "LOCAL" : "Status display of the local eBlocker license on this device. The local license does not require a license key, an e-mail address or a cloud service.",
                     "P1" : "Status display of your most recent eBlocker license used on this device. You can enter your new license key and thus activate it, via external pages you can remove/transfer the current license key from the device or donate a new one.",
                     "TITLE" : "License"
                 }
@@ -4554,10 +4572,7 @@
             },
             "RESET" : {
                 "OVERVIEW" : {
-                    "P1_LINK_TEXT" : "license server",
-                    "P1_LINK_URL" : "https://eBlocker.org/ebl/en/license-transfer",
-                    "P1_POST" : " during its validity period.",
-                    "P1_PRE" : "If it is necessary to reset the eBlocker, this can be done here. The eBlocker must then be reactivated. To do this, the license must first be released on our license server. The license can be reused on our ",
+                    "P1" : "Here you can reset the eBlocker to factory defaults. For your security, a current and complete configuration backup must be created and verified before the reset can be started.",
                     "TITLE" : "Factory reset"
                 }
             },

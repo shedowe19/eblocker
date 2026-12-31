@@ -464,10 +464,31 @@ public class DeviceRegistrationPropertiesTest extends DeviceRegistrationTestBase
         DeviceRegistrationExport export = drp.exportRegistration();
         assertEquals(RegistrationState.NEW, drp.getRegistrationState());
         assertNull(export.getDeviceId());
+        assertFalse(export.isLocalLicense());
+        assertFalse(export.isRegistrationBackedUp());
 
         // Nothing happens during import of "empty" registration
         drp.importRegistration(export);
         assertEquals(initialDeviceId, drp.getDeviceId());
+    }
+
+    @Test
+    public void testLocalLicenseExportDoesNotClaimCloudRegistration() throws Exception {
+        DeviceRegistrationProperties local = createLocalDeviceRegistrationProperties();
+        DeviceRegistrationExport export = local.exportRegistration();
+
+        assertEquals(RegistrationState.OK_UNREGISTERED, export.getRegistrationState());
+        assertTrue(export.isLocalLicense());
+        assertFalse(export.isRegistrationBackedUp());
+        assertNull(export.getDeviceCredentials());
+        assertNull(export.getLicenseCredentials());
+        assertNull(export.getKeyStorePassword());
+        assertNull(export.getDeviceId());
+
+        // Importing a local-license export must not fail or create cloud credentials:
+        local.importRegistration(export);
+        assertEquals(RegistrationState.OK_UNREGISTERED, local.getRegistrationState());
+        assertNull(local.getDeviceRegisteredAt());
     }
 
     private void registerWithCommunityLicense() throws CertificateException, CryptoException {

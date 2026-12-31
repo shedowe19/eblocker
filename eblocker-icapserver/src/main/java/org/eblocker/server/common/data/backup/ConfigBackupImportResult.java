@@ -17,5 +17,17 @@
 package org.eblocker.server.common.data.backup;
 
 public class ConfigBackupImportResult extends ConfigBackupResult {
+    private boolean sessionInvalidated;
 
+    /**
+     * True if the import revoked the administrator session token (e.g. because a console
+     * password hash was restored). Clients must re-authenticate before further requests.
+     */
+    public boolean isSessionInvalidated() {
+        return sessionInvalidated;
+    }
+
+    public void setSessionInvalidated(boolean sessionInvalidated) {
+        this.sessionInvalidated = sessionInvalidated;
+    }
 }

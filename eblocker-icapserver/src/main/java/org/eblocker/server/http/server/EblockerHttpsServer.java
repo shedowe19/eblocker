@@ -1215,6 +1215,11 @@ public class EblockerHttpsServer implements Preprocessor {
                 .name("adminconsole.restore.isBackupAvailable.route");
 
         server
+                .uri("/api/adminconsole/restore/status", restoreFromBackupController)
+                .action("getStatus", HttpMethod.GET)
+                .name("adminconsole.restore.status.route");
+
+        server
                 .uri("/api/adminconsole/restore/verify", restoreFromBackupController)
                 .action("verifyConfiguration", HttpMethod.POST)
                 .name("adminconsole.restore.verify");
@@ -1677,8 +1682,11 @@ public class EblockerHttpsServer implements Preprocessor {
 
         // ** New Adminconsole: System Factory reset
         server.uri("/api/adminconsole/factoryreset", factoryResetController)
-                .action("factoryReset", HttpMethod.GET)
+                .action("factoryReset", HttpMethod.POST)
                 .name("adminconsole.system.factoryreset.route");
+        server.uri("/api/adminconsole/factoryreset/verify", factoryResetController)
+                .action("verifyFactoryReset", HttpMethod.POST)
+                .name("adminconsole.system.factoryreset.verify.route");
 
         // ** New Adminconsole: ParentalControl filterlists
         server

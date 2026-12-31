@@ -176,6 +176,15 @@ export const helpContent: Record<string, HelpContent> = {
       "HELP_ICON.BUTTON.CLOSE"
     ]
   },
+  "home/license/help-license-local.template.html": {
+    "titleKey": "HELP_ICON.HOME.LICENSE.OVERVIEW.TITLE",
+    "keys": [
+      "HELP_ICON.TAB.OVERVIEW",
+      "HELP_ICON.HOME.LICENSE.OVERVIEW.LOCAL",
+      "HELP_ICON.TAB.DETAILS",
+      "HELP_ICON.HOME.LICENSE.DETAILS.LOCAL"
+    ]
+  },
   "home/license/help-license.template.html": {
     "titleKey": "HELP_ICON.HOME.LICENSE.OVERVIEW.TITLE",
     "keys": [
@@ -394,10 +403,7 @@ export const helpContent: Record<string, HelpContent> = {
   "system/reset/help-reset.template.html": {
     "titleKey": "HELP_ICON.SYSTEM.RESET.OVERVIEW.TITLE",
     "keys": [
-      "HELP_ICON.SYSTEM.RESET.OVERVIEW.P1_PRE",
-      "HELP_ICON.SYSTEM.RESET.OVERVIEW.P1_LINK_URL",
-      "HELP_ICON.SYSTEM.RESET.OVERVIEW.P1_LINK_TEXT",
-      "HELP_ICON.SYSTEM.RESET.OVERVIEW.P1_POST"
+      "HELP_ICON.SYSTEM.RESET.OVERVIEW.P1"
     ]
   },
   "system/status/help-status.template.html": {

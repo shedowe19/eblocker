@@ -42,6 +42,8 @@ public class DeviceRegistrationExport {
     private Date licenseNotValidAfter;
     private boolean licenseAutoRenewal;
     private String tosVersion;
+    private boolean localLicense;
+    private boolean registrationBackedUp;
 
     @JsonProperty
     @JsonEncrypt
@@ -163,5 +165,30 @@ public class DeviceRegistrationExport {
 
     public void setTosVersion(String tosVersion) {
         this.tosVersion = tosVersion;
+    }
+
+    /**
+     * True when this backup was created on a device running in local-license mode.
+     * The local license entitlement is not a cloud registration and contains no
+     * license or device credentials.
+     */
+    public boolean isLocalLicense() {
+        return localLicense;
+    }
+
+    public void setLocalLicense(boolean localLicense) {
+        this.localLicense = localLicense;
+    }
+
+    /**
+     * True only if cloud registration credentials (device and license keystores)
+     * are actually contained in this backup.
+     */
+    public boolean isRegistrationBackedUp() {
+        return registrationBackedUp;
+    }
+
+    public void setRegistrationBackedUp(boolean registrationBackedUp) {
+        this.registrationBackedUp = registrationBackedUp;
     }
 }

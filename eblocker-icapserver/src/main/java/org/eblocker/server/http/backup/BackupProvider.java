@@ -40,6 +40,7 @@ import java.util.jar.JarOutputStream;
  */
 public abstract class BackupProvider extends BackupSerializer {
     final private List<BackupWarning> warnings = new ArrayList<>();
+    private boolean sessionInvalidated;
 
     public BackupProvider() {
         super();
@@ -107,6 +108,18 @@ public abstract class BackupProvider extends BackupSerializer {
 
     public List<BackupWarning> getWarnings() {
         return warnings;
+    }
+
+    /**
+     * Whether importing this backup invalidated the current administrator session
+     * (for example because the restored console password hash revoked all tokens).
+     */
+    public boolean isSessionInvalidated() {
+        return sessionInvalidated;
+    }
+
+    protected void markSessionInvalidated() {
+        sessionInvalidated = true;
     }
 
     public boolean canEncrypt() {
