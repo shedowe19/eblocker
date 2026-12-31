@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
 import org.eblocker.server.common.system.LoggingProcess;
 import org.eblocker.server.common.system.ScriptRunner;
 import org.eblocker.server.http.model.WireGuardStatus;
@@ -54,11 +55,19 @@ public class WireGuardServerControlService {
     }
 
     public void init() {
-        runControlCommand("init");
+        init(false);
+    }
+
+    public void init(boolean dualStack) {
+        runControlCommand("init", interfaceMode(dualStack));
     }
 
     public void start() {
-        runControlCommand("start");
+        start(false);
+    }
+
+    public void start(boolean dualStack) {
+        runControlCommand("start", interfaceMode(dualStack));
     }
 
     public void stop() {
@@ -66,7 +75,73 @@ public class WireGuardServerControlService {
     }
 
     public void restart() {
-        runControlCommand("restart");
+        restart(false);
+    }
+
+    public void restart(boolean dualStack) {
+        runControlCommand("restart", interfaceMode(dualStack));
+    }
+
+    private static String interfaceMode(boolean dualStack) {
+        return dualStack ? "dual" : "ipv4";
+    }
+
+    /**
+     * Ensures the persisted per-install ULA /64 prefix exists (generating it
+     * once in the root helper when missing) and returns its canonical form.
+     */
+    public String ensureUla() {
+        ScriptOutput output = runOutputCommand("ensure-ula");
+        if (output.exitCode != 0) {
+            throw new IllegalStateException("WireGuard command ensure-ula failed with exit code "
+                    + output.exitCode + ".");
+        }
+        String candidate = firstNonEmptyLine(output);
+        if (candidate == null) {
+            throw new IllegalStateException("WireGuard ULA prefix command returned no prefix.");
+        }
+        try {
+            return WireGuardIpv6Addressing.canonicalUlaPrefix(candidate);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("WireGuard ULA prefix has invalid format.", e);
+        }
+    }
+
+    /**
+     * Read-only lookup of the persisted ULA prefix; returns null when no
+     * prefix exists yet.
+     */
+    public String getUlaPrefix() {
+        ScriptOutput output = runOutputCommand("ula");
+        if (output.exitCode == 4) {
+            return null;
+        }
+        if (output.exitCode == 8) {
+            throw new IllegalArgumentException("WireGuard ULA prefix is invalid.");
+        }
+        if (output.exitCode != 0) {
+            throw new IllegalStateException("WireGuard ULA prefix lookup failed (exit code "
+                    + output.exitCode + ").");
+        }
+        String candidate = firstNonEmptyLine(output);
+        if (candidate == null) {
+            return null;
+        }
+        try {
+            return WireGuardIpv6Addressing.canonicalUlaPrefix(candidate);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("WireGuard ULA prefix has invalid format.", e);
+        }
+    }
+
+    private String firstNonEmptyLine(ScriptOutput output) {
+        for (String line : output.lines) {
+            String candidate = line.trim();
+            if (!candidate.isEmpty()) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     public void clearPrivateKey() {

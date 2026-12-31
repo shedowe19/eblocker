@@ -26,6 +26,12 @@ public class WireGuardPeer {
     private String allowedIp;
 
     /**
+     * Full mode IPv6 tunnel address ({@code <ula>::n/128}); persisted when
+     * the peer is provisioned in Full and kept inactive in Lite.
+     */
+    private String allowedIp6;
+
+    /**
      * Optional association with an eBlocker device (seam for a later phase;
      * Phase 1 never sets or authorizes by device).
      */
@@ -90,6 +96,14 @@ public class WireGuardPeer {
 
     public void setAllowedIp(String allowedIp) {
         this.allowedIp = allowedIp;
+    }
+
+    public String getAllowedIp6() {
+        return allowedIp6;
+    }
+
+    public void setAllowedIp6(String allowedIp6) {
+        this.allowedIp6 = allowedIp6;
     }
 
     public String getDeviceId() {

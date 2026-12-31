@@ -57,21 +57,140 @@ ensure_keys() {
     fi
 }
 
+random_hex_byte() {
+    od -An -N1 -tx1 /dev/urandom | tr -d ' \n' | tr 'A-F' 'a-f'
+}
+
+random_hextet() {
+    local value=0
+
+    while [ "$value" -eq 0 ]; do
+        value="$(od -An -N2 -tu2 /dev/urandom | tr -d ' \n')"
+    done
+
+    printf '%x' "$value"
+}
+
+validate_ula_value() {
+    local value="$1"
+
+    if [[ ! "$value" =~ ^fd[0-9a-f]{2}(:(0|[1-9a-f][0-9a-f]{0,3})){3}::/64$ ]]; then
+        return 8
+    fi
+}
+
+ula_prefix() {
+    if [ ! -s "$WG_IP6" ]; then
+        return 4
+    fi
+
+    local value
+    value="$(tr -d '\r\n' < "$WG_IP6" | tr 'A-F' 'a-f')"
+
+    if ! validate_ula_value "$value"; then
+        echo "Invalid WireGuard ULA prefix file" >&2
+        return 8
+    fi
+
+    printf '%s\n' "$value"
+}
+
+ensure_ula() {
+    install -d -m 700 "$WG_DIR"
+
+    if [ -s "$WG_IP6" ]; then
+        ula_prefix
+        return $?
+    fi
+
+    umask 077
+
+    local h1 h2 h3 h4 prefix tmp
+    h1="fd$(random_hex_byte)"
+    h2="$(random_hextet)"
+    h3="$(random_hextet)"
+    h4="$(random_hextet)"
+    prefix="${h1}:${h2}:${h3}:${h4}::/64"
+
+    if ! validate_ula_value "$prefix"; then
+        echo "Could not generate a valid WireGuard ULA prefix" >&2
+        return 8
+    fi
+
+    tmp="$(mktemp "$WG_DIR/.${WG_IF}.ip6.XXXXXX")"
+    printf '%s\n' "$prefix" > "$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$WG_IP6"
+
+    printf '%s\n' "$prefix"
+}
+
+write_conf_from_parts() {
+    local mode="$1"
+    local peers_file="$2"
+    local output_file="$3"
+    local ula base
+
+    {
+        printf '[Interface]\n'
+        printf 'PrivateKey = %s\n' "$(cat "$WG_PRIV")"
+
+        if [ "$mode" = "dual" ]; then
+            ula="$(ula_prefix)"
+            base="${ula%/64}"
+            printf 'Address = 10.13.13.1/24, %s1/64\n' "$base"
+            printf 'ListenPort = 51820\n'
+            printf 'MTU = 1280\n'
+        else
+            printf 'Address = 10.13.13.1/24\n'
+            printf 'ListenPort = 51820\n'
+        fi
+
+        printf '\n'
+
+        if [ -n "$peers_file" ] && [ -s "$peers_file" ]; then
+            cat "$peers_file"
+        fi
+    } > "$output_file"
+}
+
 ensure_conf() {
+    local mode="${1:-ipv4}"
+
+    case "$mode" in
+        ipv4|dual)
+            ;;
+        *)
+            echo "Invalid WireGuard interface mode" >&2
+            return 1
+            ;;
+    esac
+
     ensure_keys
 
-    if [ ! -s "$WG_CONF" ]; then
-        umask 077
-
-        cat > "$WG_CONF" <<CONF
-[Interface]
-PrivateKey = $(cat "$WG_PRIV")
-Address = 10.13.13.1/24
-ListenPort = 51820
-CONF
-
-        chmod 600 "$WG_CONF"
+    if [ "$mode" = "dual" ]; then
+        ensure_ula >/dev/null
     fi
+
+    local tmp_peers tmp_conf
+    tmp_peers="$(mktemp "$WG_DIR/.${WG_IF}.peers.XXXXXX")"
+
+    if [ -s "$WG_CONF" ]; then
+        awk '/^\[Peer\][[:space:]]*$/ { found=1 } found { print }' \
+            "$WG_CONF" > "$tmp_peers"
+    fi
+
+    tmp_conf="$(mktemp "$WG_DIR/.${WG_IF}.conf.XXXXXX")"
+    write_conf_from_parts "$mode" "$tmp_peers" "$tmp_conf"
+    rm -f "$tmp_peers"
+    chmod 600 "$tmp_conf"
+
+    if [ -s "$WG_CONF" ] && cmp -s "$tmp_conf" "$WG_CONF"; then
+        rm -f "$tmp_conf"
+        return 0
+    fi
+
+    mv "$tmp_conf" "$WG_CONF"
 }
 
 apply_wg0_sysctls() {
@@ -97,7 +216,9 @@ cleanup_failed_start() {
 }
 
 start_server() {
-    ensure_conf
+    local mode="${1:-ipv4}"
+
+    ensure_conf "$mode"
     ensure_wireguard_tools
 
     if ! "$SYSTEMCTL_COMMAND" start "$WG_SERVICE"; then
@@ -125,14 +246,16 @@ stop_server() {
     fi
 
     # Runtime configuration is always removed while AUS/stopped, even if
-    # systemctl stop failed; keys and peers stay persisted separately until an
-    # explicit wipe.
+    # systemctl stop failed; keys, ULA and peers stay persisted separately
+    # until an explicit wipe.
     rm -f "$WG_CONF"
     return "$stop_status"
 }
 
 restart_server() {
-    ensure_conf
+    local mode="${1:-ipv4}"
+
+    ensure_conf "$mode"
     ensure_wireguard_tools
 
     if "$SYSTEMCTL_COMMAND" is-active \
@@ -231,57 +354,126 @@ validate_transfer_file() {
 
 validate_peer_content() {
     local peer_file="$1"
+    local mode="${2:-ipv4}"
+    local ula="${3:-}"
+    local ula_base=""
 
     if [ ! -s "$peer_file" ]; then
         return 0
     fi
 
-    if grep -Evq \
-        '^(\[Peer\]|PublicKey = [A-Za-z0-9+/]{43}=|PresharedKey = [A-Za-z0-9+/]{43}=|AllowedIPs = 10\.13\.13\.([2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])/32|)$' \
-        "$peer_file"
-    then
-        echo "Peer configuration contains invalid lines" >&2
-        return 8
+    if [ "$mode" = "dual" ]; then
+        if [ -z "$ula" ]; then
+            ula="$(ula_prefix 2>/dev/null || true)"
+        fi
+        if [ -z "$ula" ]; then
+            echo "WireGuard ULA prefix is unavailable" >&2
+            return 8
+        fi
+        ula_base="${ula%/64}"
     fi
+
+    local line value ipv4 ipv6 host expected
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            ""|"[Peer]")
+                ;;
+            "PublicKey = "*|"PresharedKey = "*)
+                value="${line#*= }"
+                if [[ ! "$value" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+                    echo "Peer configuration contains invalid lines" >&2
+                    return 8
+                fi
+                ;;
+            "AllowedIPs = "*)
+                value="${line#AllowedIPs = }"
+
+                if [ "$mode" = "dual" ]; then
+                    case "$value" in
+                        *", "*)
+                            ;;
+                        *)
+                            echo "Peer configuration contains invalid lines" >&2
+                            return 8
+                            ;;
+                    esac
+
+                    ipv4="${value%%, *}"
+                    ipv6="${value#*, }"
+
+                    case "$ipv6" in
+                        *","*)
+                            echo "Peer configuration contains invalid lines" >&2
+                            return 8
+                            ;;
+                    esac
+
+                    if [[ "$ipv4" =~ ^10\.13\.13\.([2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])/32$ ]]; then
+                        host="${BASH_REMATCH[1]}"
+                    else
+                        echo "Peer configuration contains invalid lines" >&2
+                        return 8
+                    fi
+
+                    expected="${ula_base}$(printf '%x' "$host")/128"
+
+                    if [ "$ipv6" != "$expected" ]; then
+                        echo "Peer configuration contains invalid lines" >&2
+                        return 8
+                    fi
+                else
+                    if [[ ! "$value" =~ ^10\.13\.13\.([2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])/32$ ]]; then
+                        echo "Peer configuration contains invalid lines" >&2
+                        return 8
+                    fi
+                fi
+                ;;
+            *)
+                echo "Peer configuration contains invalid lines" >&2
+                return 8
+                ;;
+        esac
+    done < "$peer_file"
 }
 
 apply_peers() {
     PEER_FILE="${1:-}"
+    local mode="${2:-ipv4}"
+    TMP_CONF=""
+
+    trap 'rm -f "${TMP_CONF:-}" "${PEER_FILE:-}"' EXIT INT TERM
+
+    case "$mode" in
+        ipv4|dual)
+            ;;
+        *)
+            echo "Invalid WireGuard interface mode" >&2
+            return 1
+            ;;
+    esac
 
     validate_transfer_file \
         "$PEER_FILE" \
         "peer" \
         "WireGuard peer config"
 
-    validate_peer_content "$PEER_FILE"
+    ensure_keys
 
-    ensure_conf
+    local ula=""
+    if [ "$mode" = "dual" ]; then
+        ula="$(ensure_ula)"
+    fi
+
+    validate_peer_content "$PEER_FILE" "$mode" "$ula"
 
     TMP_CONF="$(mktemp "$WG_DIR/.${WG_IF}.conf.XXXXXX")"
 
-    trap 'rm -f "${TMP_CONF:-}" "${PEER_FILE:-}"' EXIT INT TERM
-
-    # Preserve the interface section, removing trailing blank lines so
-    # repeated reconciles stay byte-identical.
-    awk '
-        /^\[Peer\][[:space:]]*$/ { exit }
-        { lines[++count] = $0 }
-        END {
-            while (count > 0 && lines[count] ~ /^[[:space:]]*$/) {
-                count--
-            }
-            for (i = 1; i <= count; i++) {
-                print lines[i]
-            }
-        }
-    ' "$WG_CONF" > "$TMP_CONF"
-
-    printf '\n' >> "$TMP_CONF"
-    cat "$PEER_FILE" >> "$TMP_CONF"
-
+    write_conf_from_parts "$mode" "$PEER_FILE" "$TMP_CONF"
     chmod 600 "$TMP_CONF"
 
-    # Idempotence: do not restart a healthy interface for an unchanged peer set.
+    # Idempotence: do not restart a healthy interface for an unchanged
+    # interface section and peer set.
     if cmp -s "$TMP_CONF" "$WG_CONF" \
         && "$SYSTEMCTL_COMMAND" is-active --quiet "$WG_SERVICE" 2>/dev/null \
         && "$WG_COMMAND" show "$WG_IF" >/dev/null 2>&1
@@ -298,7 +490,7 @@ apply_peers() {
     if "$SYSTEMCTL_COMMAND" is-active \
         --quiet "$WG_SERVICE" 2>/dev/null
     then
-        restart_server
+        restart_server "$mode"
     fi
 }
 
@@ -370,10 +562,17 @@ import_private_key() {
     trap - EXIT INT TERM
 }
 
+cleanup_transfer_files() {
+    rm -f "${WG_TRANSFER_DIR}"/eblocker-wireguard-peers-*.conf \
+        "${WG_TRANSFER_DIR}"/eblocker-wireguard-server-key-*.key \
+        2>/dev/null || true
+}
+
 clear_private_key() {
     local stop_status=0
     stop_server || stop_status=$?
     rm -f "$WG_CONF" "$WG_PRIV" "$WG_PUB" "$WG_IP6"
+    cleanup_transfer_files
     return "$stop_status"
 }
 
@@ -393,6 +592,7 @@ status_json() {
     PEER_TELEMETRY_JSON="[]"
     MODULE_AVAILABLE="false"
     TOOLS_AVAILABLE="false"
+    ULA_PREFIX="$(ula_prefix 2>/dev/null || true)"
 
     if [ -x "$SYSTEMCTL_COMMAND" ]; then
         SERVICE_STATE="$(
@@ -516,12 +716,13 @@ status_json() {
     fi
 
     printf \
-        '{"iface":"%s","service":"%s","wg":"%s","peers":%s,"error":"%s","moduleAvailable":%s,"toolsAvailable":%s,"peerTelemetry":%s}\n' \
+        '{"iface":"%s","service":"%s","wg":"%s","peers":%s,"error":"%s","ula":"%s","moduleAvailable":%s,"toolsAvailable":%s,"peerTelemetry":%s}\n' \
         "$WG_IF" \
         "$SERVICE_STATE" \
         "$WG_STATE" \
         "$PEERS" \
         "$ERROR" \
+        "$ULA_PREFIX" \
         "$MODULE_AVAILABLE" \
         "$TOOLS_AVAILABLE" \
         "$PEER_TELEMETRY_JSON"
@@ -532,11 +733,11 @@ MODE="${1:-}"
 case "$MODE" in
 
     init)
-        ensure_conf
+        ensure_conf "${2:-ipv4}"
         ;;
 
     start)
-        start_server
+        start_server "${2:-ipv4}"
         ;;
 
     stop)
@@ -544,11 +745,19 @@ case "$MODE" in
         ;;
 
     restart)
-        restart_server
+        restart_server "${2:-ipv4}"
         ;;
 
     apply-peers)
-        apply_peers "${2:-}"
+        apply_peers "${2:-}" "${3:-ipv4}"
+        ;;
+
+    ensure-ula)
+        ensure_ula
+        ;;
+
+    ula)
+        ula_prefix
         ;;
 
     export-private-key)
@@ -573,7 +782,7 @@ case "$MODE" in
 
     *)
         echo \
-            "Usage: $0 {init|start|stop|restart|apply-peers|export-private-key|import-private-key|clear-private-key|public-key|status-json}" \
+            "Usage: $0 {init|start|stop|restart|apply-peers|ensure-ula|ula|export-private-key|import-private-key|clear-private-key|public-key|status-json}" \
             >&2
         exit 1
         ;;

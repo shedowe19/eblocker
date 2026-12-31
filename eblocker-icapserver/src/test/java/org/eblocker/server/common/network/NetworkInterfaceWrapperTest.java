@@ -124,6 +124,13 @@ public class NetworkInterfaceWrapperTest {
     }
 
     @Test
+    public void uniqueLocalAndLinkLocalIp6AddressesAreNotGlobal() {
+        assignAddresses(networkInterface, "fe80::abcd", "fd12:3456:789a:1::1", "fc00::1");
+        wrapper.init();
+        Assertions.assertFalse(wrapper.hasGlobalIp6Address());
+    }
+
+    @Test
     public void getHardwareAddressHex() {
         wrapper.init();
         Assertions.assertEquals("012345abcdef", wrapper.getHardwareAddressHex());

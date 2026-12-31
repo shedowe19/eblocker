@@ -1,8 +1,10 @@
 package org.eblocker.server.http.service;
 
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.network.NetworkStateMachine;
+import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,9 +34,13 @@ class WireGuardPeerServiceTest {
     private static final String PUBLIC_KEY = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
     private static final String PRESHARED_KEY = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=";
 
+    private static final String ULA = "fd12:3456:789a:1::/64";
+
     private DataSource dataSource;
     private WireGuardPeerSyncService peerSyncService;
     private NetworkStateMachine networkStateMachine;
+    private WireGuardServerControlService controlService;
+    private EblockerDnsServer dnsServer;
     private Path fakeWg;
 
     @BeforeEach
@@ -42,8 +48,11 @@ class WireGuardPeerServiceTest {
         dataSource = Mockito.mock(DataSource.class);
         peerSyncService = Mockito.mock(WireGuardPeerSyncService.class);
         networkStateMachine = Mockito.mock(NetworkStateMachine.class);
+        controlService = Mockito.mock(WireGuardServerControlService.class);
+        dnsServer = Mockito.mock(EblockerDnsServer.class);
         fakeWg = createFakeWg(false);
         Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(Collections.emptyList());
+        Mockito.when(controlService.ensureUla()).thenReturn(ULA);
     }
 
     @AfterEach
@@ -66,12 +75,34 @@ class WireGuardPeerServiceTest {
         assertEquals(PUBLIC_KEY, peer.getPublicKey());
         assertEquals(PRESHARED_KEY, peer.getPresharedKey());
         assertFalse(peer.isAllowLanAccess());
+        assertEquals(null, peer.getAllowedIp6());
 
         Mockito.verify(dataSource).save(peer, 7);
         ArgumentCaptor<List<WireGuardPeer>> captor = ArgumentCaptor.forClass(List.class);
-        Mockito.verify(peerSyncService).synchronize(captor.capture());
+        Mockito.verify(peerSyncService).synchronize(captor.capture(), Mockito.eq(false), Mockito.isNull());
         assertEquals(List.of(peer), captor.getValue());
         Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+    }
+
+    @Test
+    void createPeerInFullAssignsDeterministicIpv6UlaAddress() throws Exception {
+        WireGuardPeer first = peer(1, "10.13.13.2/32");
+        WireGuardPeer tenth = peer(2, "10.13.13.10/32");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(first, tenth));
+        Mockito.when(dataSource.nextId(WireGuardPeer.class)).thenReturn(3);
+        Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.eq(3)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WireGuardPeer created = service(fakeWg).createPeer("Laptop", WireGuardExperimentMode.FULL);
+
+        assertEquals("10.13.13.3/32", created.getAllowedIp());
+        assertEquals("fd12:3456:789a:1::3/128", created.getAllowedIp6());
+        Mockito.verify(controlService).ensureUla();
+        ArgumentCaptor<List<WireGuardPeer>> captor = ArgumentCaptor.forClass(List.class);
+        Mockito.verify(peerSyncService).synchronize(captor.capture(), Mockito.eq(true), Mockito.eq(ULA));
+        assertEquals(List.of(first, tenth, created), captor.getValue());
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
     }
 
     @Test
@@ -127,13 +158,13 @@ class WireGuardPeerServiceTest {
         Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.eq(2)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         Mockito.doThrow(new IllegalStateException("sync failed"))
-                .doNothing().when(peerSyncService).synchronize(Mockito.anyList());
+                .doNothing().when(peerSyncService).synchronize(Mockito.anyList(), Mockito.anyBoolean(), Mockito.any());
 
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> service(fakeWg).createPeer("Phone"));
         assertTrue(exception.getMessage().contains("rollback was attempted"));
         Mockito.verify(dataSource).delete(WireGuardPeer.class, 2);
-        Mockito.verify(peerSyncService, Mockito.times(2)).synchronize(Mockito.anyList());
+        Mockito.verify(peerSyncService, Mockito.times(2)).synchronize(Mockito.anyList(), Mockito.eq(false), Mockito.isNull());
         Mockito.verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
     }
 
@@ -154,10 +185,11 @@ class WireGuardPeerServiceTest {
         assertTrue(service(fakeWg).deletePeer(7));
 
         InOrder order = Mockito.inOrder(peerSyncService, dataSource, networkStateMachine);
-        order.verify(peerSyncService).synchronize(Collections.emptyList());
+        order.verify(peerSyncService).synchronize(Collections.emptyList(), false, null);
         order.verify(dataSource).delete(WireGuardPeer.class, 7);
         order.verify(dataSource).get(WireGuardPeer.class, 7);
         order.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
     }
 
     @Test
@@ -178,7 +210,7 @@ class WireGuardPeerServiceTest {
         IllegalStateException exception = assertThrows(IllegalStateException.class,
                 () -> service(fakeWg).deletePeer(7));
         assertTrue(exception.getMessage().contains("runtime rollback was attempted"));
-        Mockito.verify(peerSyncService, Mockito.times(2)).synchronize(Mockito.anyList());
+        Mockito.verify(peerSyncService, Mockito.times(2)).synchronize(Mockito.anyList(), Mockito.eq(false), Mockito.isNull());
     }
 
     @Test
@@ -318,15 +350,73 @@ class WireGuardPeerServiceTest {
         Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(peers);
         WireGuardPeerService service = service(fakeWg);
         service.reconcilePeers();
-        Mockito.verify(peerSyncService).synchronize(peers);
+        Mockito.verify(peerSyncService).synchronize(peers, false, null);
+
+        service.reconcilePeers(true, ULA);
+        Mockito.verify(peerSyncService).synchronize(peers, true, ULA);
 
         service.deleteAllPeers();
         Mockito.verify(dataSource).deleteAll(WireGuardPeer.class);
         Mockito.verify(dataSource).setIdSequence(WireGuardPeer.class, 0);
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+    }
+
+    @Test
+    void deletePeerInRunningFullUsesDualStackSync() {
+        WireGuardPeer existing = peer(7, "10.13.13.2/32");
+        existing.setAllowedIp6("fd12:3456:789a:1::2/128");
+        Mockito.when(dataSource.get(WireGuardPeer.class, 7)).thenReturn(existing, (WireGuardPeer) null);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(existing));
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn(ULA);
+
+        assertTrue(service(fakeWg).deletePeer(7));
+        Mockito.verify(peerSyncService).synchronize(Collections.emptyList(), true, ULA);
+    }
+
+    @Test
+    void assignIpv6AddressesBackfillsValidatesAndPersistsDeterministicPeers() {
+        WireGuardPeer missing = peer(1, "10.13.13.2/32");
+        WireGuardPeer tenth = peer(2, "10.13.13.10/32");
+        tenth.setAllowedIp6("fd12:3456:789a:1::10/128");
+        WireGuardPeer wrong = peer(3, "10.13.13.254/32");
+        wrong.setAllowedIp6("fd00::5/128");
+        List<WireGuardPeer> peers = List.of(missing, tenth, wrong);
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(peers);
+        Mockito.when(dataSource.save(Mockito.any(WireGuardPeer.class), Mockito.anyInt()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service(fakeWg).assignIpv6Addresses(ULA);
+
+        assertEquals("fd12:3456:789a:1::2/128", missing.getAllowedIp6());
+        assertEquals("fd12:3456:789a:1::a/128", tenth.getAllowedIp6());
+        assertEquals("fd12:3456:789a:1::fe/128", wrong.getAllowedIp6());
+        Mockito.verify(dataSource).save(missing, 1);
+        Mockito.verify(dataSource).save(tenth, 2);
+        Mockito.verify(dataSource).save(wrong, 3);
+        Mockito.verify(dnsServer).refreshWireGuardDnsState();
+    }
+
+    @Test
+    void assignIpv6AddressesIsIdempotentAndRollsBackFailedSave() {
+        WireGuardPeer valid = peer(1, "10.13.13.2/32");
+        valid.setAllowedIp6("fd12:3456:789a:1::2/128");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(valid));
+        service(fakeWg).assignIpv6Addresses(ULA);
+        Mockito.verify(dataSource, Mockito.never()).save(Mockito.any(), Mockito.anyInt());
+        Mockito.verifyNoInteractions(dnsServer);
+
+        WireGuardPeer missing = peer(2, "10.13.13.3/32");
+        Mockito.when(dataSource.getAll(WireGuardPeer.class)).thenReturn(List.of(missing));
+        Mockito.when(dataSource.save(missing, 2)).thenReturn(null);
+        assertThrows(IllegalStateException.class,
+                () -> service(fakeWg).assignIpv6Addresses(ULA));
+        assertEquals(null, missing.getAllowedIp6());
     }
 
     private WireGuardPeerService service(Path wg) {
-        return new WireGuardPeerService(dataSource, peerSyncService, networkStateMachine, wg.toString());
+        return new WireGuardPeerService(dataSource, peerSyncService, networkStateMachine,
+                wg.toString(), controlService, dnsServer);
     }
 
     private WireGuardPeer peer(int id, String allowedIp) {

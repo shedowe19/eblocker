@@ -3,6 +3,7 @@ package org.eblocker.server.http.service;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.system.ScriptRunner;
 
@@ -44,9 +45,19 @@ public class WireGuardPeerSyncService {
         this.transferDirectory = transferDirectory.toAbsolutePath().normalize();
     }
 
+    /**
+     * IPv4-only Lite synchronization (kept for callers that do not need the
+     * dual-stack Full interface).
+     */
     public void synchronize(List<WireGuardPeer> peers) {
+        synchronize(peers, false, null);
+    }
+
+    public void synchronize(List<WireGuardPeer> peers, boolean dualStack, String ulaPrefix) {
         Path peerFile = null;
         try {
+            String ula = dualStack ? WireGuardIpv6Addressing.canonicalUlaPrefix(ulaPrefix) : null;
+            String content = renderPeerConfiguration(peers, dualStack, ula);
             peerFile = Files.createTempFile(transferDirectory, "eblocker-wireguard-peers-", ".conf");
             try {
                 Files.setPosixFilePermissions(peerFile,
@@ -54,11 +65,10 @@ public class WireGuardPeerSyncService {
             } catch (UnsupportedOperationException ignored) {
                 // Production is POSIX/Linux.
             }
-            String content = renderPeerConfiguration(peers);
             Files.write(peerFile, content.getBytes(StandardCharsets.UTF_8));
 
             int exitCode = scriptRunner.runScript(wireGuardServerCommand, "apply-peers",
-                    peerFile.toAbsolutePath().toString());
+                    peerFile.toAbsolutePath().toString(), dualStack ? "dual" : "ipv4");
             if (exitCode != 0) {
                 throw new IllegalStateException("Could not apply WireGuard peers (script exit code "
                         + exitCode + ").");
@@ -80,18 +90,34 @@ public class WireGuardPeerSyncService {
     }
 
     String renderPeerConfiguration(List<WireGuardPeer> peers) {
+        return renderPeerConfiguration(peers, false, null);
+    }
+
+    String renderPeerConfiguration(List<WireGuardPeer> peers, boolean dualStack, String ulaPrefix) {
         StringBuilder config = new StringBuilder();
         if (peers == null) {
             return "";
         }
+        String ula = dualStack ? WireGuardIpv6Addressing.canonicalUlaPrefix(ulaPrefix) : null;
         for (WireGuardPeer peer : peers) {
             if (!isCompletePeer(peer)) {
                 continue;
             }
+            String allowedIps;
+            if (dualStack) {
+                String allowedIp6 = peer.getAllowedIp6();
+                if (!WireGuardIpv6Addressing.isPeerIpv6ForIpv4(allowedIp6, ula, peer.getAllowedIp().trim())) {
+                    throw new IllegalStateException(
+                            "WireGuard peer IPv6 address is missing or does not match the ULA prefix.");
+                }
+                allowedIps = peer.getAllowedIp().trim() + ", " + allowedIp6;
+            } else {
+                allowedIps = peer.getAllowedIp().trim();
+            }
             config.append("[Peer]\n")
                     .append("PublicKey = ").append(peer.getPublicKey().trim()).append('\n')
                     .append("PresharedKey = ").append(peer.getPresharedKey().trim()).append('\n')
-                    .append("AllowedIPs = ").append(peer.getAllowedIp().trim()).append('\n')
+                    .append("AllowedIPs = ").append(allowedIps).append('\n')
                     .append('\n');
         }
         return config.toString();

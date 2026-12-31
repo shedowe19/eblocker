@@ -19,6 +19,7 @@ class WireGuardPeerViewTest {
         peer.setId(7);
         peer.setName("Phone");
         peer.setAllowedIp("10.13.13.2/32");
+        peer.setAllowedIp6("fd12:3456:789a:1::2/128");
         peer.setPrivateKey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         peer.setPresharedKey("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=");
         peer.setTunnelMode(WireGuardTunnelMode.CUSTOM);
@@ -29,6 +30,7 @@ class WireGuardPeerViewTest {
         assertEquals(List.of("10.0.0.0/8", "fd00::/8"), view.getCustomAllowedIps());
         assertEquals(List.of("10.0.0.0/8"), view.getResolvedAllowedIps());
         assertEquals("10.13.13.2/32", view.getAllowedIp());
+        assertEquals("fd12:3456:789a:1::2/128", view.getAllowedIp6());
     }
 
     @Test
@@ -47,7 +49,7 @@ class WireGuardPeerViewTest {
         WireGuardPeerView defaultView = WireGuardPeerView.fromPeer(defaultPeer);
         assertEquals(WireGuardTunnelMode.FULL_TUNNEL, defaultView.getTunnelMode());
         assertTrue(defaultView.getCustomAllowedIps().isEmpty());
-        assertEquals(List.of("0.0.0.0/0"), defaultView.getResolvedAllowedIps());
+        assertEquals(List.of("0.0.0.0/0", "::/0"), defaultView.getResolvedAllowedIps());
     }
 
     @Test
@@ -55,6 +57,8 @@ class WireGuardPeerViewTest {
         WireGuardPeer peer = new WireGuardPeer();
         peer.setId(7);
         peer.setName("Phone");
+        peer.setAllowedIp("10.13.13.2/32");
+        peer.setAllowedIp6("fd12:3456:789a:1::2/128");
         peer.setPrivateKey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         peer.setPresharedKey("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=");
         peer.setPublicKey("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=");

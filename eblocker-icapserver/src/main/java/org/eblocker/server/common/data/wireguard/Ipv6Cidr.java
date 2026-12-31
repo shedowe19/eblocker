@@ -151,6 +151,28 @@ public final class Ipv6Cidr {
         return format(network);
     }
 
+    /**
+     * Returns true when the two prefixes share at least one address.
+     */
+    public boolean overlaps(Ipv6Cidr other) {
+        if (other == null) {
+            return false;
+        }
+        int sharedBits = Math.min(prefixLength, other.prefixLength);
+        int fullBytes = sharedBits / 8;
+        int remainingBits = sharedBits % 8;
+        for (int i = 0; i < fullBytes; i++) {
+            if (network[i] != other.network[i]) {
+                return false;
+            }
+        }
+        if (remainingBits > 0) {
+            int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+            return (network[fullBytes] & mask) == (other.network[fullBytes] & mask);
+        }
+        return true;
+    }
+
     @Override
     public String toString() {
         return canonical;

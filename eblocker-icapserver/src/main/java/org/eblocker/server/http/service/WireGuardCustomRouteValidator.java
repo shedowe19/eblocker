@@ -13,10 +13,8 @@ import java.util.Set;
  * Validates and canonicalizes per-peer custom routing lists. Limits and
  * canonicalization follow the WireGuard experiment design: mixed IPv4/IPv6
  * CIDRs, canonical network form, stable-order deduplication, at most 64
- * entries and 4,096 input characters in total.
- *
- * Phase 2a renders IPv4 routes only, so CUSTOM requires at least one IPv4
- * CIDR until the IPv6 tunnel activates in Phase 2b.
+ * entries and 4,096 input characters in total. Since Phase 2b the IPv6
+ * tunnel is active in Full, so IPv6-only CUSTOM lists are valid.
  */
 public final class WireGuardCustomRouteValidator {
 
@@ -46,7 +44,6 @@ public final class WireGuardCustomRouteValidator {
             throw new IllegalArgumentException("CUSTOM routing supports at most " + MAX_ENTRIES + " entries.");
         }
         long totalChars = 0;
-        boolean hasIpv4 = false;
         Set<String> canonical = new LinkedHashSet<>();
         for (String raw : input) {
             if (raw == null) {
@@ -63,17 +60,10 @@ public final class WireGuardCustomRouteValidator {
                 throw new IllegalArgumentException("CUSTOM routing entries must not be empty.");
             }
             String normalized = canonicalize(trimmed);
-            if (normalized.indexOf('.') >= 0) {
-                hasIpv4 = true;
-            }
             canonical.add(normalized);
         }
         if (canonical.isEmpty()) {
             throw new IllegalArgumentException("CUSTOM routing requires at least one CIDR.");
-        }
-        if (!hasIpv4) {
-            throw new IllegalArgumentException(
-                    "CUSTOM routing requires at least one IPv4 CIDR until the IPv6 tunnel is available.");
         }
         return new ArrayList<>(canonical);
     }
@@ -107,8 +97,8 @@ public final class WireGuardCustomRouteValidator {
     }
 
     /**
-     * Returns the canonical IPv4 entries of a validated mixed list. Used by
-     * the Phase 2a renderer while IPv6 routing stays inert.
+     * Returns the canonical IPv4 entries of a validated mixed list (Lite
+     * renders IPv4 routes only).
      */
     public static List<String> ipv4Entries(List<String> canonicalCidrs) {
         List<String> result = new ArrayList<>();
@@ -124,7 +114,7 @@ public final class WireGuardCustomRouteValidator {
     }
 
     /**
-     * Returns the canonical IPv6 entries of a validated mixed list (Phase 2b seam).
+     * Returns the canonical IPv6 entries of a validated mixed list.
      */
     public static List<String> ipv6Entries(List<String> canonicalCidrs) {
         List<String> result = new ArrayList<>();

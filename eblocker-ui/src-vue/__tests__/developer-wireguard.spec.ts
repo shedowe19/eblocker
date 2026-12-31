@@ -869,7 +869,7 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
         expect(rows[0].text()).toContain('The eBlocker Mobile OpenVPN server must be disabled before WireGuard can start.');
         expect(rows[0].text()).toContain('active');
         expect(rows[1].text()).toContain('Warning');
-        expect(rows[1].text()).toContain('Phase 2a (Lite and Full) is IPv4-only');
+        expect(rows[1].text()).toContain('Lite is IPv4-only');
         expect(rows[2].text()).toContain('Passed');
         expect(preflight.get('.settings-wireguard-preflight-summary').text())
             .toContain('Preflight passed with 1 warning(s) that require confirmation.');

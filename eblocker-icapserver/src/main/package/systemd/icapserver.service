@@ -5,6 +5,7 @@ Before=graphical.target
 After=network-online.target
 After=eblocker-reset.service
 After=redis-server.service
+After=eblocker-coredns.service
 After=arpread.service
 After=arpwrite.service
 Wants=network-online.target

@@ -135,6 +135,8 @@ public class JedisDataSource implements DataSource {
     private static final String KEY_IS_OPENVPN_CLIENT = "IsOpenVpnClient";
     private static final String KEY_OPENVPN_SERVER_ENABLED = "OpenVpnServerEnabled";
     private static final String KEY_WIREGUARD_SERVER_ENABLED = "WireGuardServerEnabled";
+    private static final String KEY_WIREGUARD_IPV6_ENABLED = "WireGuardIpv6Enabled";
+    private static final String KEY_WIREGUARD_IPV6_PREFIX = "WireGuardIpv6Prefix";
     private static final String KEY_OPENVPN_FIRST_RUN = "OpenVpnFirstRun";
     private static final String KEY_OPENVPN_SERVER_HOST = "OpenVpnHost";
     private static final String KEY_OPENVPN_MAPPED_PORT = "OpenVpnMappedPort";
@@ -917,6 +919,46 @@ public class JedisDataSource implements DataSource {
     public void setWireGuardServerState(boolean state) {
         try (Jedis jedis = pool.getResource()) {
             jedis.set(KEY_WIREGUARD_SERVER_ENABLED, state ? VALUE_TRUE : VALUE_FALSE);
+        }
+    }
+
+    @Override
+    public void setWireGuardIpv6State(boolean state) {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.set(KEY_WIREGUARD_IPV6_ENABLED, state ? VALUE_TRUE : VALUE_FALSE);
+        }
+    }
+
+    @Override
+    public boolean getWireGuardIpv6State() {
+        try (Jedis jedis = pool.getResource()) {
+            String value = jedis.get(KEY_WIREGUARD_IPV6_ENABLED);
+            return VALUE_TRUE.equals(value);
+        }
+    }
+
+    @Override
+    public void setWireGuardIpv6Prefix(String prefix) {
+        try (Jedis jedis = pool.getResource()) {
+            if (prefix == null) {
+                jedis.del(KEY_WIREGUARD_IPV6_PREFIX);
+            } else {
+                jedis.set(KEY_WIREGUARD_IPV6_PREFIX, prefix);
+            }
+        }
+    }
+
+    @Override
+    public String getWireGuardIpv6Prefix() {
+        try (Jedis jedis = pool.getResource()) {
+            return jedis.get(KEY_WIREGUARD_IPV6_PREFIX);
+        }
+    }
+
+    @Override
+    public void deleteWireGuardIpv6Prefix() {
+        try (Jedis jedis = pool.getResource()) {
+            jedis.del(KEY_WIREGUARD_IPV6_PREFIX);
         }
     }
 

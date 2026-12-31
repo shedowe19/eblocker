@@ -7,9 +7,9 @@ import java.util.List;
  * Combined experiment mode, observed runtime state, read-only IPv6 facts and
  * effective DNS/MTU fields. Contains no private or preshared keys.
  *
- * In Phase 2a {@code mtu} is 1420, {@code dnsPushed} is false and
- * {@code dnsServers} is empty; the fields are part of the final contract for
- * the Phase 2b dual-stack/DNS push implementation.
+ * In Phase 2b Full reports {@code mtu = 1280}, {@code dnsPushed} plus
+ * {@code dnsServers = [<ula>::1, 10.13.13.1]}; Lite keeps {@code mtu = 1420},
+ * {@code dnsPushed = false} and empty {@code dnsServers}.
  */
 public class WireGuardServerStatusView {
 
