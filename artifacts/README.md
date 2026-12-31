@@ -1,6 +1,31 @@
 # Release image artifacts
 
-**4.6.10 final release (current; no new images):** eBlockerOS **4.6.10**
+**4.6.11 preparation (current project version; no new images):** eBlockerOS
+**4.6.11** preparation on `release/4.6.11` based on `origin/main` `3fd859b0`
+(PR #58 developer mode merge `2fbe6af4`, PR #60 license-domain merge
+`3fd859b0`) adds Developer Mode + license service (`tools/license-server`,
+container `eblocker-license-server` on `10.0.17.83:18091`, state
+`/var/lib/eblocker-license/`, standard license `FAMLFT`, rotating 8-character
+developer key, Ed25519 device-bound token `0600` without expiry, Developer
+page tabs + fixed 100x30 Jetty WebSocket web console) and the license-domain
+follow-up (canonical external `https://apt-eblocker.clawsucht.eu/license/`,
+`GET /license/` -> `302 /license/admin`, LAN IP internal fallback only,
+temporary `/etc/hosts` for internal tests). **User decision continued: no new
+4.6.11 VM/RPi images** — latest VM image remains
+`eblocker-vm-4.6.4.20261224160745-amd64.qcow2` (SHA-256 `dcb7f348…65aa`),
+latest RPi image remains
+`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (SHA-256 `2920f1a6…63090`);
+Pi is off/not on site (no Pi verification). `artifacts/SHA256SUMS` (4 lines),
+`images/SHA256SUMS` (12 lines), `rpi/SHA256SUMS` (7 lines) and context
+`SHA256SUMS` (4/4) remain unchanged; no 4.6.11 image entries exist. No
+package/image build, APT sync, tag or GitHub release was performed in this
+prep; published snapshot remains `v4.6.10`. Prep checks: Vitest 695/695 in 52
+files, typecheck/five SPAs, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server
+`go test ./...`/`go vet ./...`, CI release-assets 6/6, developer-scripts
+24/24, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers
+8/8 + 8/8 PASS. Evidence: `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+
+**4.6.10 final release (current published snapshot; no new images):** eBlockerOS **4.6.10**
 (tag `v4.6.10`, annotated tag object `186880e9…`, merge commit
 `89321ba0…`; `main` = `89321ba0`) was published as GitHub Release ID
 `504233110` (`eBlocker v4.6.10`, latest, 42 assets = 41 `.deb` +
@@ -105,7 +130,7 @@ no 4.6.8 VM image was built** on explicit user instruction ("Bitte erstmal
 kein VM image build" – stopped/deferred). The current VM image therefore
 remains the final 4.6.4 VM image build `4.6.4.20261224160745`. No 4.6.8 or
 4.6.9 VM entries exist in the product manifests or in
-`artifacts/SHA256SUMS`; 4.6.5, 4.6.6, 4.6.7, 4.6.9 and 4.6.10 have
+`artifacts/SHA256SUMS`; 4.6.5, 4.6.6, 4.6.7, 4.6.9, 4.6.10 and 4.6.11 have
 neither VM nor RPi images. Binary images are **not
 committed to git**. They live in:
 
@@ -114,8 +139,8 @@ committed to git**. They live in:
   4.6.2 + retained 4.6.0; `sha256sum -c` 12/12 OK). The legacy 4.2.0 VM
   images are retained in the same directory but not listed in the product
   manifest; the superseded 4.5.2 VM images were removed after the 4.6.0
-  build. **4.6.5–4.6.10 have no VM images** (4.6.8 VM image deferred by the
-  user; 4.6.9 and 4.6.10 build no new images).
+  build. **4.6.5–4.6.11 have no VM images** (4.6.8 VM image deferred by the
+  user; 4.6.9, 4.6.10 and 4.6.11 build no new images).
 * `/var/lib/eblocker-vm/images/rpi/`: Raspberry Pi ARM64 images and
   `SHA256SUMS` (**7 lines**, 791 B: 4.6.8 + retained 4.6.4 + 4.6.3 + 4.6.2 +
   4.6.0 + 4.5.2 + legacy 4.2.0; `sha256sum -c` 7/7 OK; base Raspberry Pi OS
@@ -143,7 +168,7 @@ details in [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)):
 
 | File | Location | Size | SHA-256 |
 | --- | --- | --- | --- |
-| `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` | `/var/lib/eblocker-vm/images/` (+ chat context copy; latest VM image, no 4.6.8/4.6.9/4.6.10 VM image built) | 1,427,724,800 B (1.33 GiB) | `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa` |
+| `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` | `/var/lib/eblocker-vm/images/` (+ chat context copy; latest VM image, no 4.6.8/4.6.9/4.6.10/4.6.11 VM image built) | 1,427,724,800 B (1.33 GiB) | `dcb7f34840c473af71e6c76edaf6790dea7429700f94cd58c4d5df4234a065aa` |
 | `eblocker-vm-4.6.4.20261224160745-amd64.vdi` | `/var/lib/eblocker-vm/images/` | 3,405,812,224 B (3.17 GiB) | `d92069b64280f1693f8942557b7defe74163ec4febade622561b2dc2784efc00` |
 | `eblocker-vm-4.6.4.20261224160745-amd64.vmdk` | `/var/lib/eblocker-vm/images/` | 1,391,690,240 B (1.30 GiB) | `ec8e9087167c549edba864ca5a07c6ffb0d6c7685e3a31d5b0adfa26dc2e54d1` |
 | `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` | `/var/lib/eblocker-vm/images/rpi/` (+ chat context copy) | 1,070,427,660 B (1,020.8 MiB; raw 7,054,819,328 B / 6,728.0 MiB) | `2920f1a6c1965dd543aa23f4917a21be8a992b32767fcc4d4c79f74bf5463090` |
@@ -289,9 +314,10 @@ VM qcow2 + 4.6.8 RPi files are also in the context folder):
 | `eblocker-rpi-4.2.0.20261221103325-arm64.img.xz` | 1,047,816,224 B | `bc76e37136e9e461ecf025411dc476539e18e9aba4d24a3f7eac6e855e027d67` |
 
 (Retention: VM 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + legacy 4.2.0, **no 4.6.8,
-4.6.9 or 4.6.10 VM image**, latest VM image remains 4.6.4; RPi 4.6.8 + 4.6.4
-+ 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0, latest RPi image remains 4.6.8, no
-4.6.9 or 4.6.10 image; 4.6.5, 4.6.6 and 4.6.7 had no own images.
+4.6.9, 4.6.10 or 4.6.11 VM image**, latest VM image remains 4.6.4; RPi 4.6.8
++ 4.6.4 + 4.6.3 + 4.6.2 + 4.6.0 + 4.5.2 + 4.2.0, latest RPi image remains
+4.6.8, no 4.6.9, 4.6.10 or 4.6.11 image; 4.6.5, 4.6.6 and 4.6.7 had no own
+images.
 `images/SHA256SUMS` has 12 lines, 12/12 OK; `rpi/SHA256SUMS` has 7 lines,
 7/7 OK.)
 
@@ -304,7 +330,30 @@ remains deferred by the user; when resumed, use
 `TMPDIR=/var/lib/eblocker-vm/tmp`, preserve the retained `images/SHA256SUMS`
 lines and append the new VM lines (see [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)).
 
-## Post-release state and follow-ups (4.6.10)
+## Preparation state and follow-ups (4.6.11)
+
+4.6.11 preparation on `release/4.6.11` based on `3fd859b0` (project version
+`4.6.11`, Developer Mode + license service PR #58/merge `2fbe6af4` and
+license-domain follow-up PR #60/merge `3fd859b0`, DE/EN release notes
+`v4.6.11` with 3 highlights/history, tests Vitest 695/695 in 52 files, Maven
+`3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test`/`go vet`, CI scripts PASS) builds
+**no new 4.6.11 VM/RPi images** (user decision continued): latest VM image
+remains 4.6.4, latest RPi image remains 4.6.8; Pi is off/not on site.
+`artifacts/SHA256SUMS`, `images/SHA256SUMS`, `rpi/SHA256SUMS` and context
+`SHA256SUMS` remain unchanged; no release/tag/package build/APT sync in this
+prep; published snapshot remains `v4.6.10`. Open follow-ups (not 4.6.11
+prep blockers): Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/
+polkit fixes; RPi kernel 6.12.25 separately; long-term `script_wrapper`
+helper split; CI timing flake `tests/ci/test-squid-boot-race.sh`; F2 backup
+import `includeKeys=true` SSL-context rebind and F3
+`UsersBackupProvider`/`importDevices` side effects; H4 explicit forward proxy
+3128 pre-existing intercept behavior; npm 5 moderate dev-chain advisories
+(`npm audit --omit=dev`: 0); operator custody/backup of the license signing
+key, rotation secret and admin password hash; optional LAN-IP fallback only
+for isolated tests (canonical `https://apt-eblocker.clawsucht.eu/license/`).
+Evidence: `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+
+## Post-release state and follow-ups (4.6.10, historical)
 
 Final 4.6.10 release `v4.6.10` (merge `89321ba0`, Release ID `504233110`,
 42 assets, 41/41 OK, APT sync 505 checks, VM106 **285/285 PASS** + 20/20

@@ -110,7 +110,7 @@ and tokens are never logged.
 `POST /license/api/v1/developer/activate` with JSON:
 
 ```json
-{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.10.20261230164612"}
+{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.11.20261231000000"}
 ```
 
 Success returns `200 {"token":"eb1.<base64url(payload)>.<base64url(sig)>"}`.

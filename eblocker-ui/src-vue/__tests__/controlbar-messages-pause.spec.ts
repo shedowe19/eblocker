@@ -277,44 +277,38 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.10');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.10');
-        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.10: security hardening across the local eBlocker services. The ICAP server now binds exclusively to 127.0.0.1:1344 by default (icapBindAddress, configurable; there are no external ICAP clients, and Squid, the QUIC proxy and the TLS forwarder are all local consumers), and the five core services eblocker-coredns, certvalidator, squid, unbound and icapserver run with systemd hardening profiles: NoNewPrivileges=true, ProtectSystem/ProtectHome/PrivateTmp/ProtectKernel*/RestrictAddressFamilies/CapabilityBoundingSet/ReadWritePaths for the four services, and an NNP-neutral profile for icapserver (NoNewPrivileges=false, ProtectSystem=strict, ProtectHome, PrivateTmp, ProtectControlGroups, minimal capabilities and ReadWritePaths) because systemd 252 implicitly applies PR_SET_NO_NEW_PRIVS for the stricter sandbox directives and the setuid-root script_wrapper helpers would otherwise fail. squid_reconfigure hardens reload handling via systemctl is-active/reload with /run/squid.pid and service fallback instead of pidof/procfs, so mode switches work under restricted capabilities, and hides its version with httpd_suppress_version_string on and reply_header_access Server deny all (via off remains); Unbound hides identity and version with hide-identity/hide-version yes. The new /etc/sysctl.d/90-eblocker-hardening.conf sets kernel.kptr_restrict=1, kernel.yama.ptrace_scope=1, kernel.kexec_load_disabled=1 and net.core.bpf_jit_harden=2 while leaving net.ipv4.conf.all.rp_filter=0 documented for the transparent proxy. The OpenSSH Bookworm backport is updated to 10.7p2 (1:10.7p2-1+deb12u0.eblocker1, 14 packages for amd64/arm64 from pinned Debian-sid sources). eblocker-coredns is rebuilt as 0.9-12 (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3) with the hardened service unit and Unbound drop-in. The first hardening dev build failed on VM106 in H1 (icapserver startup), H2 (Squid reload) and H3 (Server header); commit 11a81e2d fixed them and the retest passed 140/140, while OpenSSH 10.7p2 passed 41/41 (client/common only, no sshd/port 22) with rollback to 10.6p2. DNS over TCP/53 for clients is fixed as well: firewall NAT rules now redirect client DNS over both UDP and TCP port 53 to CoreDNS 5300 (IPv4 and IPv6), both for direct queries to the eBlocker IP and, with the DNS firewall enabled, for enabled clients' queries to external servers. Direct client TCP/53 queries and the client's TC-bit retry after a large UDP answer work again (previously only UDP/53 was DNATed and direct TCP/53 was refused; pre-existing UDP-only DNAT, field-test feedback 4.6.9). CoreDNS listens on TCP+UDP 5300 and views, domainfilter/filterstats, hosts, blocklists, localzones, cache and forward apply over TCP as well. Upstream TCP fallback (localzones on TC or for TCP clients; CoreDNS forward UDP-with-TCP fallback) already existed and is separate from the client TCP/53 path. The /stats counters only include queries answered by the localzones plugin; connections refused before CoreDNS (for example an unreachable DNS port or refused TCP connection) are not counted. Limits: IPv6 host rules are added dynamically, ::1:53 still has no IPv6 loopback OUTPUT rule (existing boundary), tun33/Tor/VPN views are covered by unit/golden/Go tests but were not live-tested; DoT/DoQ 853 stays blocked and Tor DNSPort 9053 stays UDP-only when the DNS firewall is disabled. The VM106 dev build passed 74/74 checks with clean rollback to 4.6.9. All 4.6.9 contents (local DNS zones with per-zone forwarding, CoreDNS localzones plugin, admin API/backup/diagnostics and the Local DNS zones UI tab), 4.6.8 (Controlbar readable/decoded/masked blocked URLs, Squid missing_content_type ACL fix), 4.6.7 (download protection gate through Squid RESPMOD/QUIC, Controlbar blocked-request details), 4.6.6 (WebSocket/WebTransport handshake fix) and 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.11');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.11');
+        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.11: Developer Mode for the eBlocker. Activation runs online against the new license service on the APT host (container eblocker-license-server, standard license FAMLFT with features WOL,BAS,PRO,FAM), which shows a rotating 8-character developer key (HMAC-SHA256 over the current and previous 60-second time step on a bcrypt-protected, rate-limited admin page with HttpOnly/Secure/SameSite=Strict session cookie and no external assets) and issues an Ed25519-signed, device-bound activation token without expiry after entering the key in the settings app (Developer Mode card on the License page, POST /license/api/v1/developer/activate, GET /license/healthz). The token is verified offline with the embedded Ed25519 public key and the device UUID and stored as activation.json (0600 in a 0700 directory) under /opt/eblocker-icap/developer; it survives reboots and package updates, and deactivation, an invalid token or a factory reset tear down all privileged state (SSH off, root locked, debug drop-ins removed). There is no device registry, heartbeat, statistics or server-side deactivation. The new Developer settings page provides the tabs Access, Logs & Debug, Services, Certificates and Tools with root password, SSH toggle/status, authorized SSH keys, live logs (allowlisted sources, 50-500 lines) and debug switches (Squid, Unbound, ICAP log4j2, TLS forwarder, QUIC proxy), allowlisted service restarts, eBlocker CA details/download/regenerate/cache clear as well as ping, traceroute, DNS queries and system status, and the browser web console is a fixed 100x30 PTY running /bin/login over a Jetty WebSocket with a one-time 30-second ticket and a 15-minute idle timeout. Privileged actions use strict allowlisted developer_* helper scripts via script_wrapper; icapserver.service only adds /etc/ssh, /etc/unbound and /etc/systemd/system to ReadWritePaths, and chpasswd/passwd -l root run in transient systemd-run units outside the sandbox. The license admin page is reachable externally at https://apt-eblocker.clawsucht.eu/license/ like the APT updates (GET /license/ redirects with 302 to /license/admin), while LAN IP URLs (https://10.0.17.138/license/admin) are internal test/diagnostic fallbacks only; where OPNsense does not resolve or hairpin the domain internally, a temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu) is used for internal tests and restored afterwards. All 4.6.10 contents (security hardening with ICAP loopback, systemd profiles, Squid reload/header hiding and sysctl, OpenSSH 10.7p2 backport, DNS over TCP/53 for clients, CoreDNS 0.9-12) as well as 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included.");
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.10');
-        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.9');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.11');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.10');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
-        expect(rows[1].find('.message-content').text()).toContain('security hardening across the local eBlocker services');
-        expect(rows[1].find('.message-content').text()).toContain('binds exclusively to 127.0.0.1:1344 by default (icapBindAddress');
-        expect(rows[1].find('.message-content').text()).toContain('NNP-neutral profile for icapserver');
-        expect(rows[1].find('.message-content').text()).toContain('systemd 252 implicitly applies PR_SET_NO_NEW_PRIVS');
-        expect(rows[1].find('.message-content').text()).toContain('setuid-root script_wrapper helpers would otherwise fail');
-        expect(rows[1].find('.message-content').text()).toContain('systemctl is-active/reload with /run/squid.pid and service fallback instead of pidof/procfs');
-        expect(rows[1].find('.message-content').text()).toContain('httpd_suppress_version_string on and reply_header_access Server deny all');
-        expect(rows[1].find('.message-content').text()).toContain('hide-identity/hide-version yes');
-        expect(rows[1].find('.message-content').text()).toContain('/etc/sysctl.d/90-eblocker-hardening.conf');
-        expect(rows[1].find('.message-content').text()).toContain('kernel.kptr_restrict=1, kernel.yama.ptrace_scope=1, kernel.kexec_load_disabled=1 and net.core.bpf_jit_harden=2');
-        expect(rows[1].find('.message-content').text()).toContain('net.ipv4.conf.all.rp_filter=0');
-        expect(rows[1].find('.message-content').text()).toContain('OpenSSH Bookworm backport is updated to 10.7p2');
-        expect(rows[1].find('.message-content').text()).toContain('1:10.7p2-1+deb12u0.eblocker1');
-        expect(rows[1].find('.message-content').text()).toContain('eblocker-coredns is rebuilt as 0.9-12');
-        expect(rows[1].find('.message-content').text()).toContain('CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3');
-        expect(rows[1].find('.message-content').text()).toContain('The first hardening dev build failed on VM106 in H1 (icapserver startup), H2 (Squid reload) and H3 (Server header)');
-        expect(rows[1].find('.message-content').text()).toContain('commit 11a81e2d fixed them and the retest passed 140/140');
-        expect(rows[1].find('.message-content').text()).toContain('OpenSSH 10.7p2 passed 41/41 (client/common only, no sshd/port 22) with rollback to 10.6p2');
-        expect(rows[1].find('.message-content').text()).toContain('DNS over TCP/53 for clients is fixed as well');
-        expect(rows[1].find('.message-content').text()).toContain('redirect client DNS over both UDP and TCP port 53 to CoreDNS 5300 (IPv4 and IPv6)');
-        expect(rows[1].find('.message-content').text()).toContain('Direct client TCP/53 queries and the client\'s TC-bit retry after a large UDP answer work again');
-        expect(rows[1].find('.message-content').text()).toContain('pre-existing UDP-only DNAT, field-test feedback 4.6.9');
-        expect(rows[1].find('.message-content').text()).toContain('Upstream TCP fallback');
-        expect(rows[1].find('.message-content').text()).toContain('connections refused before CoreDNS');
-        expect(rows[1].find('.message-content').text()).toContain('The VM106 dev build passed 74/74 checks with clean rollback to 4.6.9');
-        expect(rows[1].find('.message-content').text()).toContain('All 4.6.9 contents (local DNS zones with per-zone forwarding, CoreDNS localzones plugin, admin API/backup/diagnostics and the Local DNS zones UI tab)');
-        expect(rows[1].find('.message-content').text()).toContain('4.6.8 (Controlbar readable/decoded/masked blocked URLs, Squid missing_content_type ACL fix)');
-        expect(rows[1].find('.message-content').text()).toContain('4.6.7 (download protection gate through Squid RESPMOD/QUIC, Controlbar blocked-request details)');
-        expect(rows[1].find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.9');
-        expect(rows[1].find('.message-content').text()).not.toContain('local DNS zones can now be forwarded per zone to a resolver in your local network');
+        expect(rows[1].find('.message-content').text()).toContain("Developer Mode for the eBlocker");
+        expect(rows[1].find('.message-content').text()).toContain("container eblocker-license-server");
+        expect(rows[1].find('.message-content').text()).toContain("standard license FAMLFT with features WOL,BAS,PRO,FAM");
+        expect(rows[1].find('.message-content').text()).toContain("rotating 8-character developer key");
+        expect(rows[1].find('.message-content').text()).toContain("HMAC-SHA256 over the current and previous 60-second time step");
+        expect(rows[1].find('.message-content').text()).toContain("HttpOnly/Secure/SameSite=Strict session cookie");
+        expect(rows[1].find('.message-content').text()).toContain("Ed25519-signed, device-bound activation token without expiry");
+        expect(rows[1].find('.message-content').text()).toContain("POST /license/api/v1/developer/activate");
+        expect(rows[1].find('.message-content').text()).toContain("GET /license/healthz");
+        expect(rows[1].find('.message-content').text()).toContain("activation.json (0600 in a 0700 directory)");
+        expect(rows[1].find('.message-content').text()).toContain("under /opt/eblocker-icap/developer");
+        expect(rows[1].find('.message-content').text()).toContain("no device registry, heartbeat, statistics or server-side deactivation");
+        expect(rows[1].find('.message-content').text()).toContain("tabs Access, Logs & Debug, Services, Certificates and Tools");
+        expect(rows[1].find('.message-content').text()).toContain("fixed 100x30 PTY running /bin/login over a Jetty WebSocket");
+        expect(rows[1].find('.message-content').text()).toContain("one-time 30-second ticket");
+        expect(rows[1].find('.message-content').text()).toContain("15-minute idle timeout");
+        expect(rows[1].find('.message-content').text()).toContain("strict allowlisted developer_* helper scripts via script_wrapper");
+        expect(rows[1].find('.message-content').text()).toContain("https://apt-eblocker.clawsucht.eu/license/");
+        expect(rows[1].find('.message-content').text()).toContain("302 to /license/admin");
+        expect(rows[1].find('.message-content').text()).toContain("temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu)");
+        expect(rows[1].find('.message-content').text()).toContain("All 4.6.10 contents");
+        expect(rows[1].find('.message-content').text()).toContain("CoreDNS 0.9-12");
+        expect(rows[1].find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.10');
+        expect(rows[1].find('.message-content').text()).not.toContain('security hardening across the local eBlocker services');
         expect(rows[1].find('a button').text()).toBe('More...');
         expect(rows[2].text()).toContain('New update installed: eBlockerOS');
         expect(rows[2].find('.message-date').text()).toBe('Dec 9, 2026');
@@ -366,7 +360,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.10' },
+                    context: { version: '4.6.11' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -419,7 +413,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.10 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.11 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -429,7 +423,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.10' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.11' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -439,44 +433,38 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.10');
-        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.10: Sicherheits-Härtung der lokalen eBlocker-Dienste. Der ICAP-Server bindet standardmäßig ausschließlich an 127.0.0.1:1344 (icapBindAddress, konfigurierbar; es gibt keine externen ICAP-Clients, und Squid, QUIC-Proxy sowie TLS-Forwarder sind alle lokale Konsumenten), und die fünf Kerndienste eblocker-coredns, certvalidator, squid, unbound und icapserver laufen mit systemd-Härtungsprofilen: NoNewPrivileges=true, ProtectSystem/ProtectHome/PrivateTmp/ProtectKernel*/RestrictAddressFamilies/CapabilityBoundingSet/ReadWritePaths für die vier Dienste und ein NNP-neutrales Profil für icapserver (NoNewPrivileges=false, ProtectSystem=strict, ProtectHome, PrivateTmp, ProtectControlGroups, minimale Capabilities und ReadWritePaths), weil systemd 252 bei den strengeren Sandbox-Direktiven implizit PR_SET_NO_NEW_PRIVS setzt und die setuid-root script_wrapper-Helfer sonst scheitern. squid_reconfigure härtet die Reload-Behandlung über systemctl is-active/reload mit /run/squid.pid- und service-Fallback statt pidof/procfs, sodass Moduswechsel unter eingeschränkten Capabilities funktionieren, und verbirgt seine Version mit httpd_suppress_version_string on und reply_header_access Server deny all (via off bleibt); Unbound verbirgt Identität und Version mit hide-identity/hide-version yes. Die neue /etc/sysctl.d/90-eblocker-hardening.conf setzt kernel.kptr_restrict=1, kernel.yama.ptrace_scope=1, kernel.kexec_load_disabled=1 und net.core.bpf_jit_harden=2, während net.ipv4.conf.all.rp_filter=0 für den transparenten Proxy dokumentiert unverändert bleibt. Der OpenSSH-Bookworm-Backport ist auf 10.7p2 aktualisiert (1:10.7p2-1+deb12u0.eblocker1, 14 Pakete für amd64/arm64 aus gepinnten Debian-sid-Quellen). eblocker-coredns wird als 0.9-12 neu gebaut (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3) mit gehärteter Service-Unit und Unbound-Drop-in. Der erste Härtungs-Dev-Build scheiterte auf VM106 an H1 (icapserver-Start), H2 (Squid-Reload) und H3 (Server-Header); Commit 11a81e2d behob alle drei, der Retest bestand 140/140, OpenSSH 10.7p2 bestand 41/41 (nur Client/Common, kein sshd/Port 22) mit Rollback auf 10.6p2. DNS über TCP/53 für Clients ist ebenfalls behoben: Firewall-NAT-Regeln leiten Client-DNS jetzt über UDP und TCP Port 53 an CoreDNS 5300 um (IPv4 und IPv6), für direkte Anfragen an die eBlocker-IP und, bei aktivierter DNS-Firewall, für Anfragen aktivierter Clients an externe Server. Direkte Client-TCP/53-Anfragen und der TC-Bit-Retry des Clients nach einer großen UDP-Antwort funktionieren wieder (zuvor wurde nur UDP/53 per DNAT umgeleitet und direkte TCP/53-Verbindungen wurden abgewiesen; vorbestehendes UDP-only-DNAT, Feldtest-Feedback 4.6.9). CoreDNS lauscht auf TCP+UDP 5300, und Views, domainfilter/filterstats, hosts, Blocklisten, localzones, Cache und forward gelten auch über TCP. Der Upstream-TCP-Fallback (localzones bei TC oder für TCP-Clients; CoreDNS-forward UDP-mit-TCP-Fallback) existierte bereits und ist vom Client-TCP/53-Pfad getrennt. Die /stats-Zähler erfassen nur vom localzones-Plugin beantwortete Anfragen; vor CoreDNS abgewiesene Verbindungen (z. B. nicht erreichbarer DNS-Port oder abgelehnte TCP-Verbindung) werden nicht gezählt. Grenzen: IPv6-Hostregeln werden dynamisch ergänzt, ::1:53 hat weiterhin keine IPv6-Loopback-OUTPUT-Regel (bestehende Grenze), tun33-/Tor-/VPN-Views sind durch Unit-/Golden-/Go-Tests abgedeckt, aber nicht live getestet; DoT/DoQ 853 bleibt gesperrt und Tor-DNSPort 9053 bleibt bei deaktivierter DNS-Firewall UDP-only. Der VM106-Dev-Build bestand 74/74 Checks mit sauberem Rollback auf 4.6.9. Alle 4.6.9-Inhalte (Lokale DNS-Zonen mit zonenbezogener Weiterleitung, CoreDNS-Plugin localzones, Admin-API/Backup/Diagnose und UI-Tab „Lokale DNS-Zonen“), 4.6.8 (Controlbar blockierte Aufrufe lesbar/dekodiert/maskiert, Squid-ACL missing_content_type), 4.6.7 (Downloadschutz-Gate über Squid RESPMOD/QUIC, Controlbar-Detailanzeige blockierter URLs), 4.6.6 (WebSocket-/WebTransport-Handshake-Fix) sowie 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.10');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.9');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.11');
+        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.11: Developer Mode (Entwicklermodus) für den eBlocker. Die Aktivierung erfolgt online gegen den neuen Lizenzdienst auf dem APT-Host (Container eblocker-license-server, Standardlizenz FAMLFT mit den Features WOL,BAS,PRO,FAM), der den rotierenden 8-stelligen Developer-Schlüssel (HMAC-SHA256 über den aktuellen und vorherigen 60-Sekunden-Zeitschritt auf einer bcrypt-geschützten, ratenbegrenzten Admin-Seite mit HttpOnly/Secure/SameSite=Strict-Session-Cookie und ohne externe Assets) anzeigt und nach Eingabe des Schlüssels in der Settings-App (Developer-Mode-Karte auf der Lizenzseite, POST /license/api/v1/developer/activate, GET /license/healthz) ein Ed25519-signiertes, an die Geräte-ID gebundenes Aktivierungstoken ohne Ablaufdatum ausstellt. Das Token wird offline mit dem eingebetteten öffentlichen Ed25519-Schlüssel und der Geräte-UUID geprüft und als activation.json (0600 in einem 0700-Verzeichnis) unter /opt/eblocker-icap/developer gespeichert; es überlebt Reboots und Paket-Updates, und Deaktivieren, ein ungültiges Token oder ein Factory-Reset entfernen sämtlichen privilegierten Zustand (SSH aus, Root gesperrt, Debug-Drop-ins entfernt). Es gibt kein Geräte-Register, keine Heartbeats, keine Statistiken und keine serverseitige Deaktivierung. Die neue Developer-Seite bietet die Tabs Zugriff (Zugang), Protokolle & Debug (Logs/Debug), Dienste (Services), Zertifikate und Werkzeuge (Tools) mit Root-Passwort, SSH-Schalter/Status, autorisierten SSH-Schlüsseln, Live-Logs (erlaubte Quellen, 50-500 Zeilen) und Debug-Schaltern (Squid, Unbound, ICAP log4j2, TLS-Forwarder, QUIC-Proxy), Neustart erlaubter Dienste, eBlocker-CA-Details/Download/Regenerieren/Cache leeren sowie Ping, Traceroute, DNS-Abfragen und Systemstatus, und die Browser-Webkonsole ist ein festes 100x30-PTY für /bin/login über einen Jetty-WebSocket mit einmaligem 30-Sekunden-Ticket und 15 Minuten Idle-Timeout. Privilegierte Aktionen nutzen streng erlaubte developer_*-Helfer-Skripte via script_wrapper; icapserver.service erweitert ReadWritePaths nur um /etc/ssh, /etc/unbound und /etc/systemd/system, und chpasswd/passwd -l root laufen in transienten systemd-run-Einheiten außerhalb der Sandbox. Die Lizenz-Admin-Seite ist extern wie die APT-Updates unter https://apt-eblocker.clawsucht.eu/license/ erreichbar (GET /license/ leitet mit 302 auf /license/admin um), während LAN-IP-URLs (https://10.0.17.138/license/admin) nur interne Test-/Diagnose-Fallbacks sind; wo OPNsense die Domain intern nicht auflöst oder kein Hairpinning erlaubt, wird für interne Tests ein temporärer /etc/hosts-Eintrag (10.0.17.138 apt-eblocker.clawsucht.eu) gesetzt und danach wieder entfernt. Alle 4.6.10-Inhalte (Sicherheits-Härtung mit ICAP-Loopback, systemd-Profilen, Squid-Reload/Header-Hiding und sysctl, OpenSSH 10.7p2 Backport, DNS über TCP/53 für Clients, CoreDNS 0.9-12) sowie 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.11');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('Mehr...');
-        expect(row.find('.message-content').text()).toContain('Sicherheits-Härtung der lokalen eBlocker-Dienste');
-        expect(row.find('.message-content').text()).toContain('bindet standardmäßig ausschließlich an 127.0.0.1:1344 (icapBindAddress');
-        expect(row.find('.message-content').text()).toContain('NNP-neutrales Profil für icapserver');
-        expect(row.find('.message-content').text()).toContain('systemd 252 bei den strengeren Sandbox-Direktiven implizit PR_SET_NO_NEW_PRIVS setzt');
-        expect(row.find('.message-content').text()).toContain('setuid-root script_wrapper-Helfer sonst scheitern');
-        expect(row.find('.message-content').text()).toContain('systemctl is-active/reload mit /run/squid.pid- und service-Fallback statt pidof/procfs');
-        expect(row.find('.message-content').text()).toContain('httpd_suppress_version_string on und reply_header_access Server deny all');
-        expect(row.find('.message-content').text()).toContain('hide-identity/hide-version yes');
-        expect(row.find('.message-content').text()).toContain('/etc/sysctl.d/90-eblocker-hardening.conf');
-        expect(row.find('.message-content').text()).toContain('kernel.kptr_restrict=1, kernel.yama.ptrace_scope=1, kernel.kexec_load_disabled=1 und net.core.bpf_jit_harden=2');
-        expect(row.find('.message-content').text()).toContain('net.ipv4.conf.all.rp_filter=0');
-        expect(row.find('.message-content').text()).toContain('OpenSSH-Bookworm-Backport ist auf 10.7p2 aktualisiert');
-        expect(row.find('.message-content').text()).toContain('1:10.7p2-1+deb12u0.eblocker1');
-        expect(row.find('.message-content').text()).toContain('eblocker-coredns wird als 0.9-12 neu gebaut');
-        expect(row.find('.message-content').text()).toContain('CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3');
-        expect(row.find('.message-content').text()).toContain('Der erste Härtungs-Dev-Build scheiterte auf VM106 an H1 (icapserver-Start), H2 (Squid-Reload) und H3 (Server-Header)');
-        expect(row.find('.message-content').text()).toContain('Commit 11a81e2d behob alle drei, der Retest bestand 140/140');
-        expect(row.find('.message-content').text()).toContain('OpenSSH 10.7p2 bestand 41/41 (nur Client/Common, kein sshd/Port 22) mit Rollback auf 10.6p2');
-        expect(row.find('.message-content').text()).toContain('DNS über TCP/53 für Clients ist ebenfalls behoben');
-        expect(row.find('.message-content').text()).toContain('leiten Client-DNS jetzt über UDP und TCP Port 53 an CoreDNS 5300 um (IPv4 und IPv6)');
-        expect(row.find('.message-content').text()).toContain('Direkte Client-TCP/53-Anfragen und der TC-Bit-Retry des Clients nach einer großen UDP-Antwort funktionieren wieder');
-        expect(row.find('.message-content').text()).toContain('vorbestehendes UDP-only-DNAT, Feldtest-Feedback 4.6.9');
-        expect(row.find('.message-content').text()).toContain('Der Upstream-TCP-Fallback');
-        expect(row.find('.message-content').text()).toContain('vor CoreDNS abgewiesene Verbindungen');
-        expect(row.find('.message-content').text()).toContain('Der VM106-Dev-Build bestand 74/74 Checks mit sauberem Rollback auf 4.6.9');
-        expect(row.find('.message-content').text()).toContain('Alle 4.6.9-Inhalte (Lokale DNS-Zonen mit zonenbezogener Weiterleitung, CoreDNS-Plugin localzones, Admin-API/Backup/Diagnose und UI-Tab „Lokale DNS-Zonen“)');
-        expect(row.find('.message-content').text()).toContain('4.6.8 (Controlbar blockierte Aufrufe lesbar/dekodiert/maskiert, Squid-ACL missing_content_type)');
-        expect(row.find('.message-content').text()).not.toContain('Neu in eBlockerOS 4.6.9');
-        expect(row.find('.message-content').text()).not.toContain('Lokale DNS-Zonen lassen sich jetzt je Zone gezielt an einen Resolver im lokalen Netz weiterleiten');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.9');
+        expect(row.find('.message-content').text()).toContain("Developer Mode (Entwicklermodus) für den eBlocker");
+        expect(row.find('.message-content').text()).toContain("Container eblocker-license-server");
+        expect(row.find('.message-content').text()).toContain("Standardlizenz FAMLFT mit den Features WOL,BAS,PRO,FAM");
+        expect(row.find('.message-content').text()).toContain("rotierenden 8-stelligen Developer-Schlüssel");
+        expect(row.find('.message-content').text()).toContain("HMAC-SHA256 über den aktuellen und vorherigen 60-Sekunden-Zeitschritt");
+        expect(row.find('.message-content').text()).toContain("HttpOnly/Secure/SameSite=Strict-Session-Cookie");
+        expect(row.find('.message-content').text()).toContain("Ed25519-signiertes, an die Geräte-ID gebundenes Aktivierungstoken ohne Ablaufdatum");
+        expect(row.find('.message-content').text()).toContain("POST /license/api/v1/developer/activate");
+        expect(row.find('.message-content').text()).toContain("GET /license/healthz");
+        expect(row.find('.message-content').text()).toContain("activation.json (0600 in einem 0700-Verzeichnis)");
+        expect(row.find('.message-content').text()).toContain("unter /opt/eblocker-icap/developer");
+        expect(row.find('.message-content').text()).toContain("kein Geräte-Register, keine Heartbeats, keine Statistiken und keine serverseitige Deaktivierung");
+        expect(row.find('.message-content').text()).toContain("Tabs Zugriff (Zugang), Protokolle & Debug (Logs/Debug), Dienste (Services), Zertifikate und Werkzeuge (Tools)");
+        expect(row.find('.message-content').text()).toContain("festes 100x30-PTY für /bin/login über einen Jetty-WebSocket");
+        expect(row.find('.message-content').text()).toContain("einmaligem 30-Sekunden-Ticket");
+        expect(row.find('.message-content').text()).toContain("15 Minuten Idle-Timeout");
+        expect(row.find('.message-content').text()).toContain("streng erlaubte developer_*-Helfer-Skripte via script_wrapper");
+        expect(row.find('.message-content').text()).toContain("https://apt-eblocker.clawsucht.eu/license/");
+        expect(row.find('.message-content').text()).toContain("302 auf /license/admin um");
+        expect(row.find('.message-content').text()).toContain("temporärer /etc/hosts-Eintrag (10.0.17.138 apt-eblocker.clawsucht.eu)");
+        expect(row.find('.message-content').text()).toContain("Alle 4.6.10-Inhalte");
+        expect(row.find('.message-content').text()).toContain("CoreDNS 0.9-12");
+        expect(row.find('.message-content').text()).not.toContain('Neu in eBlockerOS 4.6.10');
+        expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.10 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.11 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -485,7 +473,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.10' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.11' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -495,36 +483,35 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.10');
-        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.10: security hardening across the local eBlocker services. The ICAP server now binds exclusively to 127.0.0.1:1344 by default (icapBindAddress, configurable; there are no external ICAP clients, and Squid, the QUIC proxy and the TLS forwarder are all local consumers), and the five core services eblocker-coredns, certvalidator, squid, unbound and icapserver run with systemd hardening profiles: NoNewPrivileges=true, ProtectSystem/ProtectHome/PrivateTmp/ProtectKernel*/RestrictAddressFamilies/CapabilityBoundingSet/ReadWritePaths for the four services, and an NNP-neutral profile for icapserver (NoNewPrivileges=false, ProtectSystem=strict, ProtectHome, PrivateTmp, ProtectControlGroups, minimal capabilities and ReadWritePaths) because systemd 252 implicitly applies PR_SET_NO_NEW_PRIVS for the stricter sandbox directives and the setuid-root script_wrapper helpers would otherwise fail. squid_reconfigure hardens reload handling via systemctl is-active/reload with /run/squid.pid and service fallback instead of pidof/procfs, so mode switches work under restricted capabilities, and hides its version with httpd_suppress_version_string on and reply_header_access Server deny all (via off remains); Unbound hides identity and version with hide-identity/hide-version yes. The new /etc/sysctl.d/90-eblocker-hardening.conf sets kernel.kptr_restrict=1, kernel.yama.ptrace_scope=1, kernel.kexec_load_disabled=1 and net.core.bpf_jit_harden=2 while leaving net.ipv4.conf.all.rp_filter=0 documented for the transparent proxy. The OpenSSH Bookworm backport is updated to 10.7p2 (1:10.7p2-1+deb12u0.eblocker1, 14 packages for amd64/arm64 from pinned Debian-sid sources). eblocker-coredns is rebuilt as 0.9-12 (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3) with the hardened service unit and Unbound drop-in. The first hardening dev build failed on VM106 in H1 (icapserver startup), H2 (Squid reload) and H3 (Server header); commit 11a81e2d fixed them and the retest passed 140/140, while OpenSSH 10.7p2 passed 41/41 (client/common only, no sshd/port 22) with rollback to 10.6p2. DNS over TCP/53 for clients is fixed as well: firewall NAT rules now redirect client DNS over both UDP and TCP port 53 to CoreDNS 5300 (IPv4 and IPv6), both for direct queries to the eBlocker IP and, with the DNS firewall enabled, for enabled clients' queries to external servers. Direct client TCP/53 queries and the client's TC-bit retry after a large UDP answer work again (previously only UDP/53 was DNATed and direct TCP/53 was refused; pre-existing UDP-only DNAT, field-test feedback 4.6.9). CoreDNS listens on TCP+UDP 5300 and views, domainfilter/filterstats, hosts, blocklists, localzones, cache and forward apply over TCP as well. Upstream TCP fallback (localzones on TC or for TCP clients; CoreDNS forward UDP-with-TCP fallback) already existed and is separate from the client TCP/53 path. The /stats counters only include queries answered by the localzones plugin; connections refused before CoreDNS (for example an unreachable DNS port or refused TCP connection) are not counted. Limits: IPv6 host rules are added dynamically, ::1:53 still has no IPv6 loopback OUTPUT rule (existing boundary), tun33/Tor/VPN views are covered by unit/golden/Go tests but were not live-tested; DoT/DoQ 853 stays blocked and Tor DNSPort 9053 stays UDP-only when the DNS firewall is disabled. The VM106 dev build passed 74/74 checks with clean rollback to 4.6.9. All 4.6.9 contents (local DNS zones with per-zone forwarding, CoreDNS localzones plugin, admin API/backup/diagnostics and the Local DNS zones UI tab), 4.6.8 (Controlbar readable/decoded/masked blocked URLs, Squid missing_content_type ACL fix), 4.6.7 (download protection gate through Squid RESPMOD/QUIC, Controlbar blocked-request details), 4.6.6 (WebSocket/WebTransport handshake fix) and 4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.10');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.9');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.11');
+        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.11: Developer Mode for the eBlocker. Activation runs online against the new license service on the APT host (container eblocker-license-server, standard license FAMLFT with features WOL,BAS,PRO,FAM), which shows a rotating 8-character developer key (HMAC-SHA256 over the current and previous 60-second time step on a bcrypt-protected, rate-limited admin page with HttpOnly/Secure/SameSite=Strict session cookie and no external assets) and issues an Ed25519-signed, device-bound activation token without expiry after entering the key in the settings app (Developer Mode card on the License page, POST /license/api/v1/developer/activate, GET /license/healthz). The token is verified offline with the embedded Ed25519 public key and the device UUID and stored as activation.json (0600 in a 0700 directory) under /opt/eblocker-icap/developer; it survives reboots and package updates, and deactivation, an invalid token or a factory reset tear down all privileged state (SSH off, root locked, debug drop-ins removed). There is no device registry, heartbeat, statistics or server-side deactivation. The new Developer settings page provides the tabs Access, Logs & Debug, Services, Certificates and Tools with root password, SSH toggle/status, authorized SSH keys, live logs (allowlisted sources, 50-500 lines) and debug switches (Squid, Unbound, ICAP log4j2, TLS forwarder, QUIC proxy), allowlisted service restarts, eBlocker CA details/download/regenerate/cache clear as well as ping, traceroute, DNS queries and system status, and the browser web console is a fixed 100x30 PTY running /bin/login over a Jetty WebSocket with a one-time 30-second ticket and a 15-minute idle timeout. Privileged actions use strict allowlisted developer_* helper scripts via script_wrapper; icapserver.service only adds /etc/ssh, /etc/unbound and /etc/systemd/system to ReadWritePaths, and chpasswd/passwd -l root run in transient systemd-run units outside the sandbox. The license admin page is reachable externally at https://apt-eblocker.clawsucht.eu/license/ like the APT updates (GET /license/ redirects with 302 to /license/admin), while LAN IP URLs (https://10.0.17.138/license/admin) are internal test/diagnostic fallbacks only; where OPNsense does not resolve or hairpin the domain internally, a temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu) is used for internal tests and restored afterwards. All 4.6.10 contents (security hardening with ICAP loopback, systemd profiles, Squid reload/header hiding and sysctl, OpenSSH 10.7p2 backport, DNS over TCP/53 for clients, CoreDNS 0.9-12) as well as 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.11');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('More...');
-        expect(row.find('.message-content').text()).toContain('security hardening across the local eBlocker services');
-        expect(row.find('.message-content').text()).toContain('binds exclusively to 127.0.0.1:1344 by default (icapBindAddress');
-        expect(row.find('.message-content').text()).toContain('NNP-neutral profile for icapserver');
-        expect(row.find('.message-content').text()).toContain('systemctl is-active/reload with /run/squid.pid and service fallback instead of pidof/procfs');
-        expect(row.find('.message-content').text()).toContain('httpd_suppress_version_string on and reply_header_access Server deny all');
-        expect(row.find('.message-content').text()).toContain('hide-identity/hide-version yes');
-        expect(row.find('.message-content').text()).toContain('kernel.kptr_restrict=1, kernel.yama.ptrace_scope=1, kernel.kexec_load_disabled=1 and net.core.bpf_jit_harden=2');
-        expect(row.find('.message-content').text()).toContain('OpenSSH Bookworm backport is updated to 10.7p2');
-        expect(row.find('.message-content').text()).toContain('1:10.7p2-1+deb12u0.eblocker1');
-        expect(row.find('.message-content').text()).toContain('eblocker-coredns is rebuilt as 0.9-12');
-        expect(row.find('.message-content').text()).toContain('The first hardening dev build failed on VM106 in H1 (icapserver startup), H2 (Squid reload) and H3 (Server header)');
-        expect(row.find('.message-content').text()).toContain('commit 11a81e2d fixed them and the retest passed 140/140');
-        expect(row.find('.message-content').text()).toContain('OpenSSH 10.7p2 passed 41/41 (client/common only, no sshd/port 22) with rollback to 10.6p2');
-        expect(row.find('.message-content').text()).toContain('DNS over TCP/53 for clients is fixed as well');
-        expect(row.find('.message-content').text()).toContain('redirect client DNS over both UDP and TCP port 53 to CoreDNS 5300 (IPv4 and IPv6)');
-        expect(row.find('.message-content').text()).toContain('Direct client TCP/53 queries and the client\'s TC-bit retry after a large UDP answer work again');
-        expect(row.find('.message-content').text()).toContain('pre-existing UDP-only DNAT, field-test feedback 4.6.9');
-        expect(row.find('.message-content').text()).toContain('Upstream TCP fallback');
-        expect(row.find('.message-content').text()).toContain('connections refused before CoreDNS');
-        expect(row.find('.message-content').text()).toContain('The VM106 dev build passed 74/74 checks with clean rollback to 4.6.9');
-        expect(row.find('.message-content').text()).toContain('All 4.6.9 contents (local DNS zones with per-zone forwarding, CoreDNS localzones plugin, admin API/backup/diagnostics and the Local DNS zones UI tab)');
-        expect(row.find('.message-content').text()).toContain('4.6.8 (Controlbar readable/decoded/masked blocked URLs, Squid missing_content_type ACL fix)');
-        expect(row.find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.9');
-        expect(row.find('.message-content').text()).not.toContain('local DNS zones can now be forwarded per zone to a resolver in your local network');
-        expect(row.find('a').attributes('href')).not.toContain('v4.6.9');
+        expect(row.find('.message-content').text()).toContain("Developer Mode for the eBlocker");
+        expect(row.find('.message-content').text()).toContain("container eblocker-license-server");
+        expect(row.find('.message-content').text()).toContain("standard license FAMLFT with features WOL,BAS,PRO,FAM");
+        expect(row.find('.message-content').text()).toContain("rotating 8-character developer key");
+        expect(row.find('.message-content').text()).toContain("HMAC-SHA256 over the current and previous 60-second time step");
+        expect(row.find('.message-content').text()).toContain("HttpOnly/Secure/SameSite=Strict session cookie");
+        expect(row.find('.message-content').text()).toContain("Ed25519-signed, device-bound activation token without expiry");
+        expect(row.find('.message-content').text()).toContain("POST /license/api/v1/developer/activate");
+        expect(row.find('.message-content').text()).toContain("GET /license/healthz");
+        expect(row.find('.message-content').text()).toContain("activation.json (0600 in a 0700 directory)");
+        expect(row.find('.message-content').text()).toContain("under /opt/eblocker-icap/developer");
+        expect(row.find('.message-content').text()).toContain("no device registry, heartbeat, statistics or server-side deactivation");
+        expect(row.find('.message-content').text()).toContain("tabs Access, Logs & Debug, Services, Certificates and Tools");
+        expect(row.find('.message-content').text()).toContain("fixed 100x30 PTY running /bin/login over a Jetty WebSocket");
+        expect(row.find('.message-content').text()).toContain("one-time 30-second ticket");
+        expect(row.find('.message-content').text()).toContain("15-minute idle timeout");
+        expect(row.find('.message-content').text()).toContain("strict allowlisted developer_* helper scripts via script_wrapper");
+        expect(row.find('.message-content').text()).toContain("https://apt-eblocker.clawsucht.eu/license/");
+        expect(row.find('.message-content').text()).toContain("302 to /license/admin");
+        expect(row.find('.message-content').text()).toContain("temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu)");
+        expect(row.find('.message-content').text()).toContain("All 4.6.10 contents");
+        expect(row.find('.message-content').text()).toContain("CoreDNS 0.9-12");
+        expect(row.find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.10');
+        expect(row.find('.message-content').text()).not.toContain('security hardening across the local eBlocker services');
     });
 
     it('hides the messages entry when there are no messages', async () => {

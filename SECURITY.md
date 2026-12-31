@@ -2,9 +2,10 @@
 
 ## Supported versions
 
-The current release line in this repository is **4.6.x** (final 4.6.10
-release `v4.6.10`, POM version `4.6.10`; JDK 21 build toolchain, Java 17
-runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12 codebase).
+The current release line in this repository is **4.6.x** (4.6.11 preparation
+on `release/4.6.11`, POM version `4.6.11`; latest published release
+`v4.6.10`; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
+modernized Vue 3/Jetty 12 codebase).
 
 | Version | Supported |
 | --- | --- |
@@ -59,6 +60,49 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
+* **4.6.11 Developer Mode and license service (PR #58/#60, preparation):**
+  online activation against `tools/license-server` (container
+  `eblocker-license-server` on the APT host `10.0.17.83:18091`, state
+  `/var/lib/eblocker-license/`, fail-closed `DOCKER-USER` firewall allowing
+  TCP 18091 only from ShieldPM `10.0.17.138`, forwarding headers trusted
+  only from that proxy, read-only container with dropped capabilities,
+  no-new-privileges and non-root UID `10001`) with the standard license
+  `FAMLFT` (`WOL,BAS,PRO,FAM`), rotating 8-character developer key
+  (HMAC-SHA256 current+previous 60 s step) on a bcrypt-protected,
+  rate-limited admin page (`HttpOnly; Secure; SameSite=Strict` session
+  cookie, no external assets), and Ed25519-signed device-bound activation
+  tokens without expiry (`POST /license/api/v1/developer/activate`,
+  `GET /license/healthz`). Tokens are verified offline with the embedded
+  public key and device UUID, stored `activation.json` `0600` in a `0700`
+  directory under `/opt/eblocker-icap/developer`, survive reboots/updates,
+  and deactivation/invalid token/factory reset tear down all privileged
+  state (SSH off, root locked, authorized keys/debug drop-ins removed, PTYs
+  terminated). No device registry, heartbeat, statistics or server-side
+  deactivation. Developer features are gated behind the activation API
+  (`403` except `status`/`activate` while inactive); privileged actions use
+  strict allowlisted `developer_*` helpers via `script_wrapper`;
+  `icapserver.service` keeps `NoNewPrivileges=false` and adds only
+  `/etc/ssh`, `/etc/unbound` and `/etc/systemd/system` to `ReadWritePaths`;
+  `chpasswd`/`passwd -l root` run in transient `systemd-run` units outside
+  the sandbox. Default SSH posture remains unchanged (`openssh-server`
+  installed but disabled/stopped, no host keys, root locked; VM image
+  removes host keys and cloud-init/developer drop-ins). Web console: admin
+  JWT plus one-time 30 s ticket, fixed 100x30 PTY `/bin/login`, one PTY per
+  connection, 15 min idle timeout, PTY terminated on close/disconnect,
+  xterm.js bundled locally. License admin canonical external URL
+  `https://apt-eblocker.clawsucht.eu/license/` (`GET /license/` -> `302`
+  `/license/admin`, TLS-only ShieldPM vhosts), LAN IP fallback only,
+  temporary `/etc/hosts` entry for internal tests. Private signing key,
+  rotation secret and admin password hash stay under
+  `/var/lib/eblocker-license/` (never committed/logged); losing the private
+  key only prevents new tokens. Guarded by Go license-server tests,
+  `tests/ci/test-developer-scripts.sh` (24 checks) and Vitest/Java tests;
+  prep checks: Vitest 695/695 in 52 files, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go
+  license-server `go test ./...`/`go vet ./...`, CI release-assets 6/6,
+  developer-scripts 24/24, security-hardening 9/9, CoreDNS 4/4, Squid 8/8,
+  QUIC 6/6, helpers 8/8 + 8/8. No new 4.6.11 VM/RPi images (latest VM 4.6.4,
+  latest RPi 4.6.8; Pi off/not on site). Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
 * **4.6.10 security hardening (PR #56):** ICAP binds loopback-only
   `127.0.0.1:1344` by default (`icapBindAddress`, configurable; no external
   ICAP clients; Squid/QUIC proxy/TLS forwarder local); systemd hardening for

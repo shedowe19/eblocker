@@ -4,14 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.10`; the historical `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.11`; the historical `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **Developer Mode and license service:**
+## [4.6.11] - 2026-12-31
+
+- **Developer Mode and license service (PR #58, merge `2fbe6af4`; parents
+  `3bf8aa9c` + `7054dbe6`) and license-domain follow-up (PR #60, merge
+  `3fd859b0`; parents `2fbe6af4` + `fbcdb70a`), based on `origin/main`
+  `3fd859b0`:**
   - **License service on the APT host:** standalone Go module
     `tools/license-server` (container `eblocker-license-server`, host port
     `10.0.17.83:18091`, state `/var/lib/eblocker-license/`) holds the standard
@@ -91,6 +96,81 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     `workflows/proxmox/README.md`, `README.md`, `docs/README.md` and
     `docs/VM_IMAGE.md` updated. No release tag, image build or package build
     was performed as part of this change.
+  - **License-domain follow-up (PR #60, merge `3fd859b0`, commit
+    `fbcdb70a`):** `GET /license/` now redirects (`302`) to `/license/admin`;
+    canonical external access is
+    `https://apt-eblocker.clawsucht.eu/license/` (same domain as APT
+    updates), while LAN-IP URLs are internal test/diagnostic fallbacks only;
+    internal tests where OPNsense does not resolve/hairpin the domain use a
+    temporary `/etc/hosts` entry (`10.0.17.138
+    apt-eblocker.clawsucht.eu`) restored afterwards; documented in
+    `docs/DEVELOPER_MODE.md`, `tools/license-server/README.md`,
+    `docs/APT_SERVER.md` and `workflows/proxmox/README.md`.
+  - **Release preparation, verification and history (2026-12-31):** project
+    version bumped 4.6.10 -> 4.6.11 (POMs root/parent/baseconfig/
+    certificate-validator/icapserver/ui, `eblocker-ui/package.json`/
+    `package-lock.json`, `eblocker-lists` dependency
+    `eblocker-icapserver:4.6.11`); current-version references updated in
+    scripts/CI fixtures/workflow examples/build scripts/issue template/log
+    strings/docs (`tests/ci/test-release-assets.sh` app fixture
+    `4.6.11.20261231000000`, `test-quic-proxy-unit.sh` comment,
+    `tools/vm/build-vm-image.sh`, `workflows/eblocker/build-*.sh`,
+    `workflows/lists/build-eblocker-lists-deb.sh`, `workflows/README.md`,
+    `subprojects/README.md`, `eblocker-icapserver/readme.md`,
+    `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/workflows/release.yml`);
+    historical 4.6.10 and older references/sections preserved. DE/EN splash/
+    release-notes/menu/controlbar messages target eBlockerOS `4.6.11` (link
+    `https://github.com/shedowe19/eblocker/releases/tag/v4.6.11`) with 3
+    highlights (Developer Mode activation against the license service with
+    standard license, rotating 8-character developer key and Ed25519
+    device-bound token `0600` without expiry; Developer page tabs Access/
+    Logs & Debug/Services/Certificates/Tools incl. DNS/system and fixed
+    100x30 `/bin/login` PTY web console over Jetty WebSocket with one-time
+    ticket; license admin canonical external
+    `https://apt-eblocker.clawsucht.eu/license/` with `302` ->
+    `/license/admin`, LAN IP internal test fallback only, temporary
+    `/etc/hosts` entry) and history note retaining all 4.6.10 and older
+    contents. Full-Changelog: `v4.6.10...v4.6.11`
+    (`https://github.com/shedowe19/eblocker/compare/v4.6.10...v4.6.11`).
+    UI tests/fixtures (`controlbar-helpers`, `controlbar-messages-pause`,
+    `settings-app-auth`, `settings-i18n`, `ui-style-regressions`) expect
+    `4.6.11`/`v4.6.11` and the new contents with negative assertions against
+    stale 4.6.10 current titles/links; `SplashView.vue` renders `LI_4` only
+    when present (`i18n.has`). Tests/checks actually run on the prep branch:
+    Maven full reactor `./mvnw -B -ntp test` PASS — **3172 icapserver tests
+    (0 failures/errors, 7 skipped)** (delta +144 vs 4.6.10 from the 13 new
+    Developer Mode test classes), **86 certificate-validator tests**,
+    baseconfig 0 tests; Vitest **695/695 tests in 52 files** (delta +87 tests/
+    4 files from Developer Mode UI tests), typecheck/five SPA builds PASS; Go
+    license-server `go test ./...` PASS (44 top-level tests + 85 subtests =
+    129 PASS lines, 0 fail/skip) and `go vet ./...` PASS; CI scripts:
+    `test-release-assets.sh` 6/6, `test-developer-scripts.sh` 24/24,
+    `test-security-hardening.sh` 9/9, `test-coredns-version.sh` 4/4,
+    `test-squid-boot-race.sh` 8/8, `test-quic-proxy-unit.sh` 6/6, CI helper
+    tests 8/8 + 8/8. Documentation updated for 4.6.11 preparation
+    (`docs/MONOREPO.md`, `docs/VM_IMAGE.md`, `docs/RASPBERRY_PI_IMAGE.md`,
+    `docs/APT_SERVER.md` [published snapshot remains v4.6.10],
+    `docs/GITHUB_ACTIONS.md`, `docs/ARCHITECTURE.md`, `SECURITY.md`,
+    `docs/DATA_FLOW.md`, `docs/UI_MIGRATION.md`, `docs/RUNBOOK.md`,
+    `docs/ECOSYSTEM.md`, `docs/README.md`, `README.md`,
+    `artifacts/README.md`, `docs/DEVELOPER_MODE.md` example) with 4.6.10 and
+    older history preserved. **No new 4.6.11 VM/RPi images** (user decision
+    "no new images"): latest VM image remains `4.6.4.20261224160745`, latest
+    RPi image remains `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`; Pi is
+    off/not on site; manifests/context unchanged. Open follow-ups: Debian
+    Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/polkit fixes; RPi
+    kernel 6.12.25 separately; long-term `script_wrapper` helper split; CI
+    timing flake `tests/ci/test-squid-boot-race.sh`; F2 backup import
+    `includeKeys=true` SSL-context rebind and F3
+    `UsersBackupProvider`/`importDevices` side effects; H4 explicit forward
+    proxy 3128 pre-existing intercept behavior; npm 5 moderate dev-chain
+    advisories (`npm audit --omit=dev`: 0); operator custody/backup of the
+    license signing key, rotation secret and admin password hash (losing the
+    key only affects new tokens). Prep evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`. No release tag,
+    GitHub release, image/package build, APT sync, VM106/Pi change or secret
+    was part of this preparation commit; the published release remains
+    `v4.6.10`.
 
 ## [4.6.10] - 2026-12-30
 

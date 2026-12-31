@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.10` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.11` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -231,6 +231,60 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   flake `tests/ci/test-squid-boot-race.sh` (PR #56 Attempt 1, rerun green,
   test not weakened), H4 explicit forward proxy 3128 pre-existing intercept
   behavior, F2/F3 backup-import follow-ups.
+
+#### Developer Mode and license service (4.6.11, PR #58/#60)
+
+* **License service on the APT host:** standalone Go module
+  `tools/license-server` (container `eblocker-license-server`, host port
+  `10.0.17.83:18091`, state `/var/lib/eblocker-license/`, read-only
+  container with dropped capabilities, no-new-privileges and non-root UID
+  `10001`) holds the standard license `FAMLFT` (`WOL,BAS,PRO,FAM`), shows a
+  rotating 8-character developer key (HMAC-SHA256 over the current and
+  previous 60 s time step on a bcrypt-protected, rate-limited admin page with
+  `HttpOnly; Secure; SameSite=Strict` session cookie and no external assets)
+  and issues Ed25519-signed, device-bound activation tokens without expiry
+  (`POST /license/api/v1/developer/activate`, `GET /license/healthz`). No
+  device registry, heartbeat, statistics or server-side deactivation exists;
+  fail-closed `DOCKER-USER` rules allow TCP 18091 only from ShieldPM
+  `10.0.17.138` (applied/verified before container start and persisted via
+  `eblocker-license-firewall.service`), and forwarding headers are trusted
+  only from that proxy.
+* **Device activation and privileged features:** `DeveloperModeService`,
+  `DeveloperActivationClient`, `DeveloperTokenVerifier`,
+  `DeveloperPrivilegedService`, `DeveloperConsoleService` and allowlisted
+  `developer_*` helpers via `script_wrapper`; activation from the License
+  page Developer Mode card posts key, deviceId, deviceName and appVersion,
+  verifies the token offline with the embedded Ed25519 public key and device
+  UUID, and stores `activation.json` (`0600` in a `0700` directory) under
+  `/opt/eblocker-icap/developer`; it survives reboots/updates, and
+  deactivate/invalid token/factory reset tear down all privileged state
+  (SSH off, root locked, authorized keys/debug drop-ins removed, PTYs
+  terminated). Developer page tabs (Access, Logs & Debug, Services,
+  Certificates, Tools incl. DNS/system), debug switches for Squid/Unbound/
+  ICAP log4j2/TLS forwarder/QUIC proxy, allowlisted restarts, CA details/
+  download/regenerate/cache clear, and browser web console fixed 100x30
+  `/bin/login` PTY over a Jetty WebSocket with one-time 30 s ticket and
+  15 min idle timeout; default SSH posture unchanged (`openssh-server`
+  installed but `ssh.service`/`ssh.socket` disabled/stopped, root locked, no
+  host keys). `icapserver.service` keeps `NoNewPrivileges=false` and adds
+  only `/etc/ssh`, `/etc/unbound` and `/etc/systemd/system` to
+  `ReadWritePaths`; `chpasswd`/`passwd -l root` run in transient
+  `systemd-run` units outside the sandbox.
+* **License-domain follow-up (PR #60):** `GET /license/` redirects `302` to
+  `/license/admin`; canonical external URL is
+  `https://apt-eblocker.clawsucht.eu/license/` (same domain as APT updates,
+  TLS-only ShieldPM `location /license/` on the `10.0.17.138` and
+  `apt-eblocker.clawsucht.eu` vhosts), LAN IP URLs are internal test/
+  diagnostic fallbacks only, and internal tests where OPNsense does not
+  resolve/hairpin the domain use a temporary `/etc/hosts` entry
+  (`10.0.17.138 apt-eblocker.clawsucht.eu`) restored afterwards.
+* **Verification (prep):** Vitest 695/695 in 52 files, typecheck/five SPAs,
+  Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test ./...`/`go vet ./...`, CI
+  release-assets 6/6, developer-scripts 24/24, security-hardening 9/9,
+  CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8 PASS; no new
+  4.6.11 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on
+  site); no package/image build, APT sync or VM106 change; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
 
 ### Startup model (Guice + subsystems)
 
@@ -1089,7 +1143,14 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.10 final): backend **3028 icapserver tests**
+* Local runs (4.6.11 preparation): backend `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, UI **695
+  Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server
+  `go test ./...`/`go vet ./...` PASS, CI release-assets 6/6,
+  developer-scripts 24/24, security-hardening 9/9, CoreDNS 4/4, Squid
+  boot-race 8/8, QUIC unit 6/6, helper tests 8/8 + 8/8; no new 4.6.11
+  VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site);
+  published release remains `v4.6.10`.
+* Local runs (4.6.10 final, historical): backend **3028 icapserver tests**
   (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
   Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/
   vet (CoreDNS 5 packages incl. Unbound hiding test, TLS-forwarder, QUIC
