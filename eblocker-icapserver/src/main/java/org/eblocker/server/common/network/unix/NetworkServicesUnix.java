@@ -178,17 +178,12 @@ public class NetworkServicesUnix extends NetworkServicesBase {
     public void setNameserverAddresses(NetworkConfiguration configuration) {
         List<String> nameservers = new ArrayList<>();
 
-        if (configuration.getNameServerPrimary() != null) {
-            nameservers.add(configuration.getNameServerPrimary());
-        }
+        addNameServer(nameservers, configuration.getNameServerPrimary());
+        addNameServer(nameservers, configuration.getNameServerSecondary());
 
-        if (configuration.getNameServerSecondary() != null) {
-            nameservers.add(configuration.getNameServerSecondary());
-        }
-
-        // fallback: use gateway as nameserver
-        if (nameservers.size() == 0) {
-            nameservers.add(configuration.getGateway());
+        // fallback: use gateway as nameserver, but never write a missing/null gateway.
+        if (nameservers.isEmpty()) {
+            addNameServer(nameservers, configuration.getGateway());
         }
 
         try {
@@ -196,6 +191,12 @@ public class NetworkServicesUnix extends NetworkServicesBase {
             notifyListeners(l -> l.onNameServersChange(nameservers));
         } catch (IOException e) {
             throw new EblockerException("Could not set nameserver addresses to " + nameservers, e);
+        }
+    }
+
+    private static void addNameServer(List<String> nameservers, String address) {
+        if (address != null && !address.isBlank()) {
+            nameservers.add(address);
         }
     }
 

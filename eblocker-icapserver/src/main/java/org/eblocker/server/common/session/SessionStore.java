@@ -36,6 +36,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Singleton
 public class SessionStore {
+    /** Address learning may still be pending immediately after restoring devices. */
+    public static final class UnknownDeviceException extends EblockerException {
+        public UnknownDeviceException() {
+            super("Cannot retrieve a session for an unknown device");
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(SessionStore.class);
     private final Map<String, SessionImpl> store = new ConcurrentHashMap<>();
     private static final long MILLIS_TO_KEEP = 24 * 3600 * 1000L;
@@ -66,8 +73,8 @@ public class SessionStore {
 
         Device device = neighborDeviceResolver.findOrLearnDevice(ip);
         if (device == null) {
-            log.error("Could not find a device with IP {}. Cannot retrieve session", ip);
-            throw new EblockerException("Can not retrieve a session for an unknown device (IP = " + ip + ")");
+            log.debug("Device not yet resolved for session");
+            throw new UnknownDeviceException();
         }
 
         String sessionId = SessionIdUtil.getSessionId(device.getId(), userAgent, device.getOperatingUser());

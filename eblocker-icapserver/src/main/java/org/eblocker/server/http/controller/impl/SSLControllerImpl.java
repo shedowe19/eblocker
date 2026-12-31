@@ -135,15 +135,16 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
         if (sslService.getCa() != null) {
             log.debug("Sending back root ca certificate...");
 
-            Session session = getSession(request);
-            Device device = deviceService.getDeviceById(session.getDeviceId());
+            Device device = certificateDevice(request);
 
             ByteBuf buffer = ByteBufAllocator.DEFAULT.buffer(10000);
             try (OutputStream out = new ByteBufOutputStream(buffer)) {
                 PKI.storeCertificate(sslService.getCa().getCertificate(), out);
                 response.setContentType("application/x-x509-ca-cert");
                 // automatically activate SSL for the device in use
-                setAndUpdateDeviceSSLStatus(device, true);
+                if (device != null) {
+                    setAndUpdateDeviceSSLStatus(device, true);
+                }
 
                 response.addHeader("Content-disposition", "filename=" + sslService.generateFileNameForCertificate());
 
@@ -151,7 +152,9 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
             } catch (CryptoException e) {
                 buffer.release();
                 // automatically disable SSL on error
-                setAndUpdateDeviceSSLStatus(device, false);
+                if (device != null) {
+                    setAndUpdateDeviceSSLStatus(device, false);
+                }
                 throw new EblockerException("failed to send root ca", e);
             }
         }
@@ -171,7 +174,7 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
         response.setContentType("application/octet-stream");
         response.addHeader("Content-disposition", "filename=" + sslService.generateFileNameForCertificate());
         log.debug("Sending back root ca certificate...");
-        return getCertStreamForFirefox(ca.getCertificate(), getSession(request));
+        return getCertStreamForFirefox(ca.getCertificate(), certificateDevice(request));
     }
 
     @Override
@@ -182,23 +185,35 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
         }
         response.setContentType("application/octet-stream");
         log.debug("Sending back renewal certificate...");
-        return getCertStreamForFirefox(renewalCa.getCertificate(), getSession(request));
+        return getCertStreamForFirefox(renewalCa.getCertificate(), certificateDevice(request));
     }
 
-    private ByteBuf getCertStreamForFirefox(X509Certificate cert, Session session) throws IOException {
-        if (cert != null) {
-            Device device = deviceService.getDeviceById(session.getDeviceId());
+    // The certificate is public. Device-specific activation must wait for a known
+    // device, since restore deliberately discards stale IP-to-device mappings.
+    private Device certificateDevice(Request request) {
+        try {
+            return deviceService.getDeviceById(getSession(request).getDeviceId());
+        } catch (SessionStore.UnknownDeviceException pending) {
+            return null;
+        }
+    }
 
+    private ByteBuf getCertStreamForFirefox(X509Certificate cert, Device device) throws IOException {
+        if (cert != null) {
             ByteBuf buffer = ByteBufAllocator.DEFAULT.buffer(10000);
             try (OutputStream out = new ByteBufOutputStream(buffer)) {
                 PKI.storeCertificate(cert, out);
                 // automatically activate SSL for the device in use
-                setAndUpdateDeviceSSLStatus(device, true);
+                if (device != null) {
+                    setAndUpdateDeviceSSLStatus(device, true);
+                }
                 return buffer;
             } catch (CryptoException e) {
                 buffer.release();
                 // automatically disable SSL on error
-                setAndUpdateDeviceSSLStatus(device, false);
+                if (device != null) {
+                    setAndUpdateDeviceSSLStatus(device, false);
+                }
                 throw new EblockerException("failed to send root ca", e);
             }
         }

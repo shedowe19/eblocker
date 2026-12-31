@@ -160,6 +160,14 @@ export class FactoryResetService {
             throw factoryResetError(error, 'ADMINCONSOLE.FACTORY_RESET.ERROR.RESET_FAILURE');
         });
     }
+
+    async cancelVerification(token: string): Promise<void> {
+        try {
+            await this.api.post(FACTORY_RESET_PATH + '/cancel', { token });
+        } catch (error) {
+            this.logger.warn('Factory reset verification cancellation failed', error);
+        }
+    }
 }
 
 function backupHandleError(logger: Logger, msg: string, error: unknown): never {

@@ -76,7 +76,7 @@ public class FactoryResetScriptTest {
                 StandardCharsets.UTF_8);
         assertTrue(applyNetwork.contains("chmod 0644 $CONF_INTERFACES"));
         assertTrue(applyNetwork.contains("chmod 0644 /etc/network/interfaces"));
-        assertTrue(applyNetwork.contains("chmod 0644 $CONF_RESOLV"));
+        assertFalse(applyNetwork.contains("mv $CONF_RESOLV"));
         assertTrue(applyNetwork.contains("chmod 0644 /etc/resolv.conf"));
     }
 

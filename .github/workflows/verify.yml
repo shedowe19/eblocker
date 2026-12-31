@@ -128,6 +128,7 @@ jobs:
           bash tests/ci/test-quic-proxy-unit.sh
           bash tests/ci/test-security-hardening.sh
           bash tests/ci/test-developer-scripts.sh
+          bash tests/ci/test-apply-network-configuration.sh
 
       - name: Test updater scripts
         shell: bash

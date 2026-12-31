@@ -8,6 +8,9 @@ export interface BackupCompletionRecord {
 
 const STORAGE_KEY = 'eblocker.backupCompletion';
 
+// In-app reauthentication can resume even if sessionStorage is blocked or full.
+let fallback: BackupCompletionRecord | undefined;
+
 function getStorage(): Storage | undefined {
     try {
         return typeof sessionStorage !== 'undefined' ? sessionStorage : undefined;
@@ -17,6 +20,7 @@ function getStorage(): Storage | undefined {
 }
 
 export function saveBackupCompletion(record: BackupCompletionRecord): void {
+    fallback = record;
     const storage = getStorage();
     if (!storage) {
         return;
@@ -27,12 +31,16 @@ export function saveBackupCompletion(record: BackupCompletionRecord): void {
             warnings: Array.isArray(record.warnings) ? record.warnings : [],
             fileName: record.fileName
         }));
+        fallback = undefined;
     } catch (e) {
-        // Storage may be unavailable (private mode/quota); the backend status still preserves completion.
+        // Only USB imports have a backend completion status.
     }
 }
 
 export function readBackupCompletion(): BackupCompletionRecord | undefined {
+    if (fallback) {
+        return fallback;
+    }
     const storage = getStorage();
     if (!storage) {
         return undefined;
@@ -66,6 +74,7 @@ export function takeBackupCompletion(kind: BackupCompletionKind): BackupCompleti
 }
 
 export function clearBackupCompletion(): void {
+    fallback = undefined;
     const storage = getStorage();
     if (!storage) {
         return;
