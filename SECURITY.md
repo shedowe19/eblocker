@@ -3,14 +3,14 @@
 ## Supported versions
 
 The current release line in this repository is **4.6.x** (published release
-`v4.6.13`, Release ID `505189937`, tag `v4.6.13` → merge `1b4644b5`; project
-version `4.6.14` in the 4.6.14 hotfix preparation on `release/4.6.14`,
-fixing the 4.6.13 device-export regression (DEFECT-1) on top of all 4.6.13
+`v4.6.14`, Release ID `505269868`, tag `v4.6.14` → merge `f033ec54`; hotfix
+for the 4.6.13 device-export regression (DEFECT-1) on top of all 4.6.13
 contents — CalimerO76 backlog fixes, backup/restore/factory-reset security,
 central domain rules, UI features, CoreDNS `0.9-13` with `cachestats`, and
 the 4.6.12 boot-time Developer-Mode guard plus 4.6.11 Developer Mode/license
 service; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
-modernized Vue 3/Jetty 12 codebase).
+modernized Vue 3/Jetty 12 codebase; 4.6.13 released as `v4.6.13`, Release ID
+`505189937`, tag `v4.6.13` → merge `1b4644b5`).
 
 | Version | Supported |
 | --- | --- |
@@ -66,8 +66,10 @@ Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
 * **4.6.14 hotfix: device export over the real HTTP server (PR #78, commit
-  `0878e9ee`, merge `3da3eaf6`; project version `4.6.14`, published snapshot
-  remains `v4.6.13`):** fixes the 4.6.13 DEFECT-1 where
+  `0878e9ee`, merge `3da3eaf6`; released as `v4.6.14` — Release ID
+  `505269868`, tag object `55d1fb47…` → merge `f033ec54`, workflow
+  `52953828081` success 12m06s, 42 assets, APT sync 505 checks OK, VM106
+  **65/65 PASS** with DEFECT-1 fixed live):** fixes the 4.6.13 DEFECT-1 where
   `/api/adminconsole/devices/export?format=csv|tsv|xlsx` returned HTTP 400
   (`format` is reserved by the HTTP server media-type negotiation) and the
   no-`format` request returned HTTP 500 (route lacked `.noSerialization()`,
@@ -85,12 +87,28 @@ before relying on a release):
   tests 6 packages; CI release-assets 7/7, developer-scripts 35/35,
   security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6,
   helpers 8/8 + 8/8; shellcheck 0, config-reference 426 keys, markdown links
-  0 missing. Evidence: `/var/lib/eblocker-vm/evidence/4.6.14/prep/REPORT.md`.
-* **4.6.13 security fixes and preparation (PRs #65/#67/#69/#70/#72/#74;
+  0 missing. Final release 4.6.14: GitHub Release ID `505269868` (42 assets,
+  249,449,142 B, `SHA256SUMS` `cd181d67…ea1b`, `Release packages` run
+  `52953828081` success Attempt 1, 12m06s), APT sync `v4.6.14` (41/41
+  byte-identical, 505 checks OK, attempt 1 in 19 s), VM106 live **65/65
+  PASS, 0 FAIL** (Before/APT/Reboot 14/14 incl. CoreDNS stays `0.9-13`;
+  Guard/Posture/License 8/8; DEFECT-1 Export Fix Proof & 4.6.13 Feature
+  Sanity 15/15 — CSV/TSV/XLSX/default 200, lossless 16×19 rows, valid OOXML
+  workbook, `type=pdf`/`format=csv` 400, no auth 401, POST 405, real UI
+  downloads and full 16-device export under search filter; UI 4.6.14 11/11;
+  Functional Regression 9/9; Final 8/8, final boot
+  `b51eee1f-3275-4db4-bfb5-7b26053d8b4f`, dpkg-list SHA `e9ed2a7f…5542`,
+  Corefile unchanged `a4bf2a48…eb0c`, both shadow root fields `!`, 0 failed
+  units, 10 core services `NRestarts=0`, 0 App/Journal ERROR). No new
+  4.6.14 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off). PR #77
+  (CalimerO78 `qa/backup-restore-4612-followup`) is not merged and not part
+  of 4.6.13/4.6.14. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.14/{device-export-fix,prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+* **4.6.13 security fixes and release (PRs #65/#67/#69/#70/#72/#74;
   released as v4.6.13 — Release ID `505189937`, tag `d7849c74…` → merge
-  `1b4644b5`, workflow `52942846949` success, 42 assets, APT sync 505 checks
-  OK, VM106 61/65 PASS with DEFECT-1 device export fixed in 4.6.14;
-  historical for 4.6.14 preparation):**
+  `1b4644b5`, workflow `52942846949` success 12m15s, 42 assets, APT sync 505
+  checks OK, VM106 61/65 PASS with DEFECT-1 device export fixed in 4.6.14;
+  historical for 4.6.14):**
   - **Factory-reset gating:** reset is only possible after a current, complete
     export with mandatory password: `POST
     /api/adminconsole/factoryreset/verify` checks full v7 key handling and
@@ -143,10 +161,23 @@ before relying on a release):
     boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck 0, config-reference
     426 keys, markdown links 0 missing. **No new 4.6.13 VM/RPi images**
     (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site); no package/image
-    build, release workflow, tag, GitHub release or APT sync; no VM106
-    live/dev-build verification of 4.6.13 in prep. Evidence:
-    `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
-* **4.6.11 Developer Mode and license service (PR #58/#60, final release `v4.6.11`; historical for 4.6.12/4.6.13):**
+    build, release workflow, tag, GitHub release or APT sync in prep.
+    Final release 4.6.13: GitHub Release ID `505189937` (42 assets,
+    249,468,388 B, `SHA256SUMS` `52c01c57…5678`, `Release packages` run
+    `52942846949` success Attempt 1, 12m15s; tag `v4.6.13` PR #76
+    `ad4d12b4`/merge `1b4644b5`), APT sync `v4.6.13` (41/41 byte-identical,
+    505 checks OK, attempt 1 in 20 s), VM106 live **61/65 PASS, 4 FAIL =
+    DEFECT-1 device export** (GET `devices/export?format=…` HTTP 400
+    because `format` is reserved for media-type negotiation; without
+    `format` HTTP 500 because the route lacked `.noSerialization()` and the
+    ByteBuf went to Jackson; fixed in 4.6.14; Before/APT/Reboot 14/14
+    including CoreDNS `0.9-12 → 0.9-13`, Guard/Posture/License 8/8, New
+    4.6.13 Features 11/15, UI 11/11, Functional Regression 9/9, Final 8/8;
+    final boot `a1ec2b86…`, Corefile `a4bf2a48…eb0c` with `cachestats`
+    before `cache`, both shadow root fields `!`, 0 failed units, 10 core
+    services `NRestarts=0`, 0 App/Journal ERROR). Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
+* **4.6.11 Developer Mode and license service (PR #58/#60, final release `v4.6.11`; historical for 4.6.12/4.6.13/4.6.14):**
   online activation against `tools/license-server` (container
   `eblocker-license-server` on the APT host `10.0.17.83:18091`, state
   `/var/lib/eblocker-license/`, fail-closed `DOCKER-USER` firewall allowing
@@ -204,8 +235,8 @@ before relying on a release):
   latest RPi 4.6.8; Pi off/not on site). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 * **4.6.12 boot-time guard and final release (PR #62, merge `750bec2c`, commit
-  `3548c364`; released 2026-12-31 as `v4.6.12`, published snapshot; historical
-  for 4.6.13 preparation):**
+  `3548c364`; released 2026-12-31 as `v4.6.12`; historical for
+  4.6.13/4.6.14):**
   adds `eblocker-developer-guard.service` (`Type=oneshot`,
   `DefaultDependencies=no`, `After=local-fs.target
   systemd-remount-fs.service`, `Before=sysinit.target ssh.service

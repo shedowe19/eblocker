@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -29,6 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class DnsConfigurationTest {
@@ -47,9 +49,10 @@ public class DnsConfigurationTest {
     @Test
     public void testRead() throws IOException {
         List<String> result = dnsConfiguration.getNameserverAddresses();
-        assertEquals(2, result.size());
+        assertEquals(3, result.size());
         assertEquals("192.168.3.20", result.get(0));
         assertEquals("192.168.3.1", result.get(1));
+        assertEquals("fd00::3681:c4ff:fedc:c5d5", result.get(2));
     }
 
     @Test
@@ -65,6 +68,64 @@ public class DnsConfigurationTest {
         assertEquals(2, result.size());
         assertEquals("192.168.1.23", result.get(0));
         assertEquals("192.168.1.42", result.get(1));
+    }
+
+    @Test
+    public void testWriteSupportsIpv6AndFiltersNullOrBlankEntries() throws IOException {
+        Path tempFile = Files.createTempFile("DnsConfigurationTest", "-resolv-ipv6.conf");
+        tempFile.toFile().deleteOnExit();
+
+        DnsConfiguration output = new DnsConfiguration(null, tempFile.toString());
+        output.setNameserverAddresses(Arrays.asList(
+                "2001:0db8:0000:0000:0000:0000:0000:0053",
+                null,
+                "",
+                "   ",
+                "192.168.1.23",
+                "fe80::1"));
+
+        assertEquals("nameserver 2001:db8::53\nnameserver 192.168.1.23\nnameserver fe80::1\n",
+                new String(Files.readAllBytes(tempFile), StandardCharsets.UTF_8));
+        DnsConfiguration input = new DnsConfiguration(tempFile.toString(), null);
+        assertEquals(Arrays.asList("2001:db8::53", "192.168.1.23", "fe80::1"), input.getNameserverAddresses());
+    }
+
+    @Test
+    public void testWriteWithOnlyNullAndBlankEntriesWritesEmptyFile() throws IOException {
+        Path tempFile = Files.createTempFile("DnsConfigurationTest", "-resolv-empty.conf");
+        tempFile.toFile().deleteOnExit();
+
+        DnsConfiguration output = new DnsConfiguration(null, tempFile.toString());
+        output.setNameserverAddresses(Arrays.asList(null, "", " "));
+
+        assertEquals("", new String(Files.readAllBytes(tempFile), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void testReadSupportsIpv6AndIgnoresInvalidEntries() throws IOException {
+        Path tempFile = Files.createTempFile("DnsConfigurationTest", "-resolv-mixed.conf");
+        tempFile.toFile().deleteOnExit();
+        Files.write(tempFile, ("nameserver 2001:db8::53\n"
+                + "nameserver null\n"
+                + "# nameserver 8.8.8.8\n"
+                + "nameserver 192.168.1.42\n").getBytes(StandardCharsets.UTF_8));
+
+        DnsConfiguration input = new DnsConfiguration(tempFile.toString(), null);
+        assertEquals(Arrays.asList("2001:db8::53", "192.168.1.42"), input.getNameserverAddresses());
+    }
+
+    @Test
+    public void testWriteRejectsInvalidAddressWithoutTruncatingExistingFile() throws IOException {
+        Path tempFile = Files.createTempFile("DnsConfigurationTest", "-resolv-invalid.conf");
+        tempFile.toFile().deleteOnExit();
+        Files.write(tempFile, "nameserver 127.0.0.1\n".getBytes(StandardCharsets.UTF_8));
+
+        DnsConfiguration output = new DnsConfiguration(null, tempFile.toString());
+        assertThrows(IOException.class,
+                () -> output.setNameserverAddresses(Arrays.asList("8.8.8.8", "not-an-address")));
+
+        assertEquals("nameserver 127.0.0.1\n",
+                new String(Files.readAllBytes(tempFile), StandardCharsets.UTF_8));
     }
 
     @Test

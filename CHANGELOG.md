@@ -11,6 +11,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
+  `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
+  commits):**
+  - **Factory reset proof:** export verification allows only the informational
+    `LICENSE_LOCAL_ONLY_NOT_BACKED_UP` notice; all other export warnings still
+    block. Blockers are fingerprinted without volatile refresh metadata
+    (`lastUpdate`, `updateStatus`), so running/failed list refreshes do not
+    block reset while `enabled`, rules, contents and settings still do.
+    Cancelling the reset/dialog or changing the selected file revokes the
+    server-side one-time token via `POST
+    /api/adminconsole/factoryreset/cancel` (unused tokens also expire after
+    five minutes).
+  - **Network backup/restore:** `NetworkConfiguration` carries
+    `privacyExtensionsEnabled` (export/restore; legacy archives preserve the
+    target value), automatic backups without a gateway preserve the target
+    gateway, and `apply_network_configuration` validates the staged resolver
+    (IPv4/IPv6 nameserver lines, empty list) before touching
+    `/etc/network/interfaces`, updates the existing `/etc/resolv.conf` in place
+    under `ProtectSystem=strict` with verified rollback, owner/mode restore and
+    safe creation of a missing target, and never writes `nameserver null`.
+  - **USB restore UI:** drive-status errors are retried instead of treating the
+    drive as removed, import completion survives re-login (including blocked
+    `sessionStorage`), and the public CA certificate endpoints return the CA
+    during pending device rediscovery without auto-enabling SSL for unknown
+    clients; unexpected session errors still propagate.
+  - **Tests/docs:** sandboxed CI regression test for
+    `apply_network_configuration` (`tests/ci/test-apply-network-configuration.sh`),
+    additional backend/UI tests for IPv6/null resolver input, blocker refresh
+    fingerprinting, reset token revocation and CA download, plus
+    `docs/RUNBOOK.md` and `docs/LOCAL_LICENSE.md` updates.
+
 ## [4.6.14] - 2026-12-31
 
 - **Hotfix – device list export over the real HTTP server (4.6.13 regression
@@ -89,8 +120,8 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `v4.6.13` (Release ID `505189937`, tag `v4.6.13` → `1b4644b5`, workflow
   `52942846949` success 12m15s, 42 assets, SHA256SUMS
   `52c01c57…5678`, APT sync `v4.6.13` 505 checks OK, VM106 live 61/65 PASS
-  with DEFECT-1 fixed by this 4.6.14 hotfix; final 4.6.13/4.6.14 facts are
-  finalized by docs-final). **No new 4.6.14 VM/RPi images** (user decision
+  with DEFECT-1 fixed by this 4.6.14 hotfix; at preparation time; the final
+  4.6.14 release followed as described below). **No new 4.6.14 VM/RPi images** (user decision
   "Veröffentliche 4.6.14 als Hotfix ohne neue Images" / "Ja, 4.6.14 ohne neue
   Images (empfohlen)"): last VM image remains 4.6.4, last RPi image remains
   4.6.8; Pi off/not on site; manifests/context unchanged. No package/image
@@ -107,10 +138,104 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   advisories (`npm audit --omit=dev`: 0), operator custody of license signing
   key/rotation secret/admin password hash, and the guard's boot-time limit.
 
+- **Final release `v4.6.14` (2026-12-31; hotfix for the 4.6.13 DEFECT-1
+  device-export regression; annotated tag object
+  `55d1fb475b81d7fbcc82dcb53e3d6e6303ce2ff5` → commit
+  `f033ec54f43eca989fad1c65bb933e8e43154b48`, `Merge pull request #79`):**
+  - **Git history:** export-fix PR #78 (`0878e9ee`, merge
+    `3da3eaf69ecaac2ae64a1a9428bad10283d11ec3`; PR Verify `52948492753`
+    success 4m31s, main Verify `52949209945` success 5m09s), prep PR #79
+    (`release: prepare eBlockerOS 4.6.14`, commit `e655ffe0`, merge
+    `f033ec54`; 47 files, +989/−594; PR Verify `52950937247` success, main
+    Verify `52952316092` success Attempt 1). `v4.6.14` tagged on `f033ec54`.
+  - **Release workflow and GitHub release:** `Release packages` run
+    `52953828081` (`push` of tag `v4.6.14`, 2026-12-31T11:09:40Z–11:21:46Z,
+    12m06s, Attempt 1, all 7 jobs green). GitHub Release ID `505269868`,
+    title `eBlocker v4.6.14`, latest, not draft/prerelease, created
+    `2026-12-31T11:09:37Z`, published `2026-12-31T11:21:41Z`, **42 assets**
+    = 41 `.deb` + `SHA256SUMS` (total **249,449,142 B**); `SHA256SUMS` 4,690
+    B SHA-256
+    `cd181d67f5f989b866dc7905da4c41c133e52e544f8b2d5d4f7a76214199ea1b`,
+    `sha256sum -c` 41/41 OK; DE/EN release notes 22,545 B (body replaced the
+    workflow auto-notes after publish; release ID/assets/timestamps
+    unchanged), Full Changelog `v4.6.13...v4.6.14`; canonical set
+    `/var/lib/eblocker-vm/final-release-4.6.14/`. Packages: app/UI/
+    baseconfig/certificate-validator `4.6.14.20261231111111`; lists
+    `3.1.0~daily+20261231111233` (fresh mirror build, 104 files,
+    `hagezi-pro.txt_src` 5,613,722 B / `hagezi-tif-mini.txt_src` 2,808,399
+    B); CoreDNS `0.9-13` unchanged (with `cachestats`); Squid/-common
+    `7.8-1+eblocker4`; network-tools `2.4.5`; 29 backports. Release counts
+    after publish: 0 `lists-*`, **25 `v*`** releases (`v4.6.14` latest).
+  - **APT sync:** `EBLOCKER_GITHUB_RELEASE=v4.6.14` state `tag=v4.6.14`/
+    `requested_release=v4.6.14`, 42 assets/41 packages, publish exit 0 in
+    19 s; source/pool/canonical 41/41 byte-identical, 0 old entries, 24
+    stanzas per architecture, **505 checks OK / 0 failures**, gpgv exit 0,
+    simulation 24/24 (candidate `eblocker-coredns 0.9-13`, apps
+    `4.6.14.20261231111111`, lists current; `0 upgraded, 234 newly
+    installed`, 0 errors); internal/LAN/external via public IP/SNI
+    `37.221.92.10` HTTP 200 `verify=0`, external `InRelease` gpgv exit 0,
+    external `Packages` 24 stanzas with 4× `4.6.14.20261231111111`, CoreDNS
+    `0.9-13`, lists `3.1.0~daily+20261231111233`; 13 production key/APT
+    source files, `eblocker-apt.gpg` and the 4.6.13 canonical set (42/42)
+    unchanged.
+  - **Final live verification on VM106 (released packages): 65/65 PASS, 0
+    FAIL** (`/var/lib/eblocker-vm/evidence/4.6.14/vm106-final/REPORT.md`);
+    DEFECT-1 verified fixed live. Categories: Before-Baseline & APT
+    Upgrade/Reboot 14/14 (exact 4.6.13 baseline before; 5 upgrades = four
+    app packages `4.6.14.20261231111111` + lists
+    `3.1.0~daily+20261231111233`, 0 new/removed; CoreDNS stays `0.9-13`
+    not in APT history, binary SHA unchanged `a0987488…c976`, Corefile
+    unchanged `a4bf2a48…eb0c`, new dpkg-list SHA `e9ed2a7f…5542`);
+    Guard/Inactive Posture & License Domain 8/8; **DEFECT-1 Export Fix
+    Proof & 4.6.13 Feature Sanity 15/15** (`?type=csv` 200 `text/csv;
+    charset=UTF-8` `devices.csv` 4,537 B, 19-column header + 16×19 rows
+    lossless vs devices API incl. 13 multi-IP devices, IPv6 order, comma
+    vendor; `?type=tsv` 200 `devices.tsv` 4,533 B 17×19 identical; `?type=xlsx`
+    200 OOXML `devices.xlsx` 4,669 B valid ZIP/openpyxl sheet `Devices`
+    17×19; default 200 CSV; `type=pdf` 400; old `format=csv` 400; no auth
+    401; POST 405; search/columns/page parameters leave the full
+    16-device export; UI CSV/TSV/XLSX buttons downloaded real `devices.csv`
+    4,537 B / `devices.tsv` 4,533 B / `devices.xlsx` 4,669 B without
+    errors and exported all 16 devices with active search "OpenClaw";
+    4.6.13 sanity: DNS cache info 200 + UI flush, central rules
+    `[]`/preview + tab, quick-help "percentage", events search 100→78 +
+    pagination, core smoke 7/7); UI 4.6.14/Message Center/Core Smoke 11/11
+    (Splash EN+DE 3 highlights incl. DEFECT-1 hotfix, link `v4.6.14`);
+    Functional Regression 9/9; Final Cleanup & Verification 8/8 (final boot
+    `b51eee1f-3275-4db4-bfb5-7b26053d8b4f`, dpkg-list SHA
+    `e9ed2a7f…5542`, counts 16/18/8/19/14/7, `/etc/hosts`
+    `5c2f3d2b…0616` and Corefile `a4bf2a48…eb0c` byte-identical, both
+    shadow root fields `!`, `apt list --upgradable` empty, 0 failed units,
+    10 core services `NRestarts=0`, 0 App/Journal ERROR, temp/PVE/host
+    routes clean). Harness notes documented transparently (dynamic "Last
+    online" cell, unique-ID count, first runs preserved).
+  - **No new 4.6.14 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi
+    off/not on site; manifests/context and `artifacts/SHA256SUMS`
+    unchanged). Prep checks at release: Maven 3251 icapserver tests (0
+    failures/errors, 7 skipped) incl. `DeviceExportHttpIntegrationTest` +
+    86 certificate-validator + baseconfig 0; Vitest 760/760 in 60 files;
+    vue-tsc + five SPAs; Go license-server 129 PASS lines + `go vet`;
+    CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts
+    35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC
+    6/6, helpers 8/8 + 8/8; shellcheck 0, config-reference 426 keys,
+    markdown 74 files/313 links/0 missing; secret scan 0. Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.14/{device-export-fix,prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+    Follow-ups (not 4.6.14 blockers): central domain rules not yet part of
+    the configuration backup, APP-01 VM image window mapping unproven,
+    developer-mode accessibility reachability open, CI timing flake
+    `tests/ci/test-squid-boot-race.sh`, Debian Bookworm OpenSSL
+    (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25
+    separately, long-term `script_wrapper` helper split, F2 backup import
+    `includeKeys=true` SSL-context rebind and F3 `UsersBackupProvider`/
+    `importDevices` side effects, H4 explicit forward proxy 3128, npm 5
+    moderate dev-chain advisories (`npm audit --omit=dev`: 0), operator
+    custody of license signing key/rotation secret/admin password hash, and
+    the guard's boot-time limit.
+
 ## [4.6.13] - 2026-12-31
 
 > Note: 4.6.13 introduced a device-export regression (DEFECT-1), fixed in
-> 4.6.14 (PR #78, merge `3da3eaf6`).
+> 4.6.14 (PR #78, merge `3da3eaf6`, Release ID `505269868`).
 
 - **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog item 1/4;
   PR #65, feature commit `e2512870`, merge
@@ -370,8 +495,9 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   Documentation updated for 4.6.13 preparation (`README.md`, `SECURITY.md`,
   `artifacts/README.md`,
   `docs/{MONOREPO,VM_IMAGE,RASPBERRY_PI_IMAGE,APT_SERVER,GITHUB_ACTIONS,ARCHITECTURE,DATA_FLOW,DEVELOPER_MODE,ECOSYSTEM,README,RUNBOOK,UI_MIGRATION,VM_LATEST_BUILD_VERIFICATION}.md`);
-  4.6.12 sections remain as history and the published snapshot remains
-  `v4.6.12` (APT and GitHub release). **No new 4.6.13 VM/RPi images**
+  4.6.12 sections remain as history and at preparation time the published
+  snapshot remained `v4.6.12` (APT and GitHub release); the final 4.6.13
+  release followed as described below. **No new 4.6.13 VM/RPi images**
   (user decision "Veröffentliche 4.6.13 ohne neue Images"): last VM image
   remains 4.6.4, last RPi image remains 4.6.8; Pi off/not on site;
   manifests/context unchanged. No package/image build, release workflow, tag,
@@ -387,6 +513,95 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain
   advisories (`npm audit --omit=dev`: 0), operator custody of license signing
   key/rotation secret/admin password hash, and the guard's boot-time limit.
+
+- **Final release `v4.6.13` (2026-12-31; annotated tag object
+  `d7849c74` → commit `1b4644b5aeb15c7719c2875dc47d19f340a41407`, `Merge pull
+  request #76`):**
+  - **Git history:** prep PR #75 (`release: prepare eBlockerOS 4.6.13`,
+    commits `f70bae49`/`cf9a7265`, merge `6b5f30fa`; PR Verify `52937937174`
+    success, main Verify `52939496082` success Attempt 1); CoreDNS `0.9-13`
+    bump PR #76 (`fix(coredns): bump eblocker-coredns to 0.9-13 for
+    cachestats rebuild`, commit `ad4d12b4`, merge `1b4644b5`; PR Verify
+    `52941302853` success, main Verify `52941985537` success Attempt 1);
+    annotated tag `v4.6.13` on `1b4644b5`.
+  - **Release workflow and GitHub release:** `Release packages` run
+    `52942846949` (`push` of tag `v4.6.13`) completed/success Attempt 1,
+    12m15s, all 7 jobs green. GitHub Release ID `505189937`, title
+    `eBlocker v4.6.13`, latest at the time, not draft/prerelease, published
+    `2026-12-31`, **42 assets** = 41 `.deb` + `SHA256SUMS` (total
+    249,468,388 B); `SHA256SUMS` 4,690 B SHA-256
+    `52c01c57aa3313967bfe80699a290d0879e580deb55d9415a6915578727e5678`,
+    `sha256sum -c` 41/41 OK; DE/EN release notes 35,388 B, Full Changelog
+    `v4.6.12...v4.6.13`; canonical set
+    `/var/lib/eblocker-vm/final-release-4.6.13/`. Packages: app/UI/
+    baseconfig/certificate-validator `4.6.13.20261231095159`; lists
+    `3.1.0~daily+20261231095310` (fresh mirror lists; `hagezi-pro.txt_src`
+    5,613,722 B / `hagezi-tif-mini.txt_src` 2,808,399 B); CoreDNS
+    **`0.9-13`** (new `cachestats` plugin, `-plugins` lists `cachestats`;
+    bumped because PR #70 added the plugin while the version was still
+    `0.9-12`; `configupdater` now writes `cachestats` before `cache`);
+    Squid/-common `7.8-1+eblocker4`; network-tools `2.4.5`; 29 backports.
+    Release counts after publish: 0 `lists-*`, **24 `v*`** releases.
+  - **APT sync:** `EBLOCKER_GITHUB_RELEASE=v4.6.13` state `tag=v4.6.13`/
+    `requested_release=v4.6.13`, 42 assets/41 packages, publish exit 0 in
+    20 s; source/pool/canonical 41/41 byte-identical, 0 old entries, 24
+    stanzas per architecture, **505 checks OK / 0 failures**, gpgv exit 0,
+    simulation 24/24 (candidate `eblocker-coredns 0.9-13`, apps
+    `4.6.13.20261231095159`, lists current); external via public IP/SNI
+    `37.221.92.10` `InRelease` HTTP 200 `verify=0` + gpgv 0, `Packages`
+    HTTP 200 `verify=0` with 4× app version `4.6.13.20261231095159`,
+    CoreDNS `0.9-13`, lists `3.1.0~daily+20261231095310`; 13 production
+    key/APT source files and the 4.6.12 canonical set unchanged.
+  - **Final live verification on VM106 (released packages): 61/65 PASS, 4
+    FAIL = DEFECT-1 device export broken**
+    (`/var/lib/eblocker-vm/evidence/4.6.13/vm106-final/REPORT.md`):
+    Before-Baseline & APT Upgrade/Reboot 14/14 (exact 4.6.12 baseline
+    before; **6 upgrades** = four app packages `4.6.13.20261231095159` +
+    lists `3.1.0~daily+20261231095310` + **CoreDNS `0.9-12 → 0.9-13`**, 0
+    new/removed; CoreDNS binary SHA `a0987488…c976`, `-plugins` lists
+    `cachestats`; Corefile now has `cachestats` line 13 before `cache` line
+    14, new hash `a4bf2a487ea0f2c61a6e2721b10d6df7b849d9b9a08e8a15c576a0f7730ceb0c`;
+    dpkg-list SHA `59a0b727…b5f9`); Guard/Inactive Posture & License Domain
+    8/8 (guard enabled/ordered/exit 0, `activation-missing` → `lockdown
+    enforced`; both shadow root fields `!`, root L; SSH off/port 22 closed;
+    developer inactive/default `serverUrl`, 19/19 protected endpoints 403;
+    UI License card inactive/no Developer nav 3/3; domain healthz 200,
+    `/license/` 302, admin 200 verify=0); **New 4.6.13 Features 11/15**
+    (DNS cache info PASS: `/dns/cache/info` 200 `available=true` with
+    rising counters + Redis `dns_cache_stats` + UI cache card/flush 200
+    "Cache flush requested"; central rules PASS: list `[]`, preview
+    `Example.Test.` → `example.test` with affectedDevices/conflicts/
+    protectionRequirements, apply → undo/delete leave `[]`, UI tab +
+    preview; **device export 4 FAIL = DEFECT-1**); UI 4.6.13/Message
+    Center/Core Smoke 11/11 (Splash EN+DE 4 highlights + link `v4.6.13`,
+    Message Center, quick-help "percentage", events search 100→78 +
+    pagination, columns chooser + export buttons visible, core smoke 7/7,
+    no Developer nav); Functional Regression 9/9; Final Cleanup &
+    Verification 8/8 (VM stays on 4.6.13; final boot
+    `a1ec2b86-4076-45e7-a5f5-5f83f9da8c2f`, counts 16/18/8/19/14/7,
+    `/etc/hosts` `5c2f3d2b…0616` byte-identical, Corefile
+    `a4bf2a48…eb0c`, both shadow root fields `!`, `apt list --upgradable`
+    empty, 0 failed units, 10 core services `NRestarts=0`, 0 App/Journal
+    ERROR). **DEFECT-1 (fixed in 4.6.14):** `GET
+    /api/adminconsole/devices/export?format=csv|tsv|xlsx` returned HTTP 400
+    `Requested representation format not supported: … Supported formats:
+    json`; without `format` HTTP 500 `Document nesting depth (1001) exceeds
+    maximum`; UI CSV click 400 + error. Root cause:
+    `Request.parseQueryString()` copied `format` into headers,
+    `WebServer.negotiateResponseMediaType()` reserves `format` and rejects
+    non-json; the route lacked `.noSerialization()` so the ByteBuf was
+    passed to Jackson; unit tests had mocked the fetch layer.
+  - **No new 4.6.13 VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi
+    off/not on site; manifests/context and `artifacts/SHA256SUMS`
+    unchanged). Prep checks at release: Maven 3247 icapserver tests (7
+    skipped, incl. `DeveloperBootGuardPackagingTest`/Calimer tests) + 86
+    certificate-validator + baseconfig 0; Vitest 760/760 in 60 files; Go
+    license-server 129 PASS lines; CoreDNS Go tests 6 packages; CI
+    release-assets 7/7, developer-scripts 35/35, security-hardening 9/9,
+    CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8;
+    shellcheck 0, config-reference 426 keys, markdown 313 links/0 missing.
+    Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.13/{prep,coredns-0913,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 ## [4.6.12] - 2026-12-31
 

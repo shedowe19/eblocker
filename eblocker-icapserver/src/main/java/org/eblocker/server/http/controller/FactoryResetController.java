@@ -8,5 +8,6 @@ import java.io.IOException;
 
 public interface FactoryResetController {
     FactoryResetVerificationResult verifyFactoryReset(Request request, Response response) throws IOException;
+    void revokeFactoryResetVerification(Request request, Response response) throws IOException;
     void factoryReset(Request request, Response response) throws IOException, InterruptedException;
 }

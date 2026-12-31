@@ -47,6 +47,8 @@ public class NetworkConfiguration {
     private int dhcpLeaseTime = IscDhcpServerConfiguration.DEFAULT_LEASE_TIME;
     // null for backups created before the IPv6 router advertisement setting was persisted
     private Boolean routerAdvertisementsEnabled;
+    // Missing in older backups. Keep the target's setting in that case.
+    private Boolean privacyExtensionsEnabled;
 
     @Override
     public int hashCode() {
@@ -67,6 +69,7 @@ public class NetworkConfiguration {
                 .append(isIpFixedByDefault())
                 .append(isRebootNecessary())
                 .append(routerAdvertisementsEnabled)
+                .append(privacyExtensionsEnabled)
                 .toHashCode();
     }
 
@@ -97,6 +100,7 @@ public class NetworkConfiguration {
                 .append(isIpFixedByDefault(), rhs.isIpFixedByDefault())
                 .append(isRebootNecessary(), rhs.isRebootNecessary())
                 .append(routerAdvertisementsEnabled, rhs.routerAdvertisementsEnabled)
+                .append(privacyExtensionsEnabled, rhs.privacyExtensionsEnabled)
                 .isEquals();
     }
 
@@ -294,5 +298,14 @@ public class NetworkConfiguration {
 
     public void setRouterAdvertisementsEnabled(Boolean routerAdvertisementsEnabled) {
         this.routerAdvertisementsEnabled = routerAdvertisementsEnabled;
+    }
+
+    @JsonProperty
+    public Boolean getPrivacyExtensionsEnabled() {
+        return privacyExtensionsEnabled;
+    }
+
+    public void setPrivacyExtensionsEnabled(Boolean privacyExtensionsEnabled) {
+        this.privacyExtensionsEnabled = privacyExtensionsEnabled;
     }
 }

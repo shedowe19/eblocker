@@ -26,7 +26,8 @@ function resetContext(overrides: Record<string, any> = {}) {
     };
     const factoryReset = {
         verifyBackup: vi.fn(async () => ({ token: 'reset-token-1', expiresAt: 12345 })),
-        factoryReset: vi.fn(async () => ({ data: {} }))
+        factoryReset: vi.fn(async () => ({ data: {} })),
+        cancelVerification: vi.fn(async () => undefined)
     };
     const dialogService = {
         confirm: vi.fn(async () => true)
@@ -90,9 +91,10 @@ describe('ResetPage factory reset verification', () => {
         expect(wrapper.text()).toContain('The backup is current and complete');
         expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeUndefined();
 
-        // Selecting another file invalidates the previous verification proof:
+        // Selecting another file invalidates and revokes the previous verification proof:
         await selectBackupFile(wrapper, 'other.eblcfg');
         await settle(5);
+        expect(ctx.factoryReset.cancelVerification).toHaveBeenCalledWith('reset-token-1');
         expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeDefined();
         wrapper.unmount();
     });
@@ -132,6 +134,39 @@ describe('ResetPage factory reset verification', () => {
         expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeDefined();
         expect(ctx.factoryReset.factoryReset).not.toHaveBeenCalled();
         wrapper.unmount();
+    });
+
+    it('requires fresh verification after the user cancels the reset', async () => {
+        const ctx = resetContext({ dialogService: { confirm: vi.fn().mockRejectedValueOnce('cancel') } });
+        const wrapper = mount(ResetPage, { global: { provide: { [settingsContextKey]: ctx } } });
+        await selectBackupFile(wrapper);
+        await wrapper.get('input[type="password"]').setValue('pw');
+        await buttonByText(wrapper, 'Verify backup').trigger('click');
+        await settle(10);
+        await buttonByText(wrapper, 'Factory reset').trigger('click');
+        await settle(10);
+        expect(ctx.factoryReset.factoryReset).not.toHaveBeenCalled();
+        expect(ctx.factoryReset.cancelVerification).toHaveBeenCalledWith('reset-token-1');
+        expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeDefined();
+        expect(buttonByText(wrapper, 'Verify backup').attributes('disabled')).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it('revokes the server-side token when leaving the page after verification', async () => {
+        const ctx = resetContext();
+        const wrapper = mount(ResetPage, {
+            attachTo: document.body,
+            global: { provide: { [settingsContextKey]: ctx } }
+        });
+        await selectBackupFile(wrapper);
+        await wrapper.get('input[type="password"]').setValue('pw');
+        await buttonByText(wrapper, 'Verify backup').trigger('click');
+        await settle(10);
+        expect(ctx.factoryReset.cancelVerification).not.toHaveBeenCalled();
+
+        wrapper.unmount();
+        await settle(5);
+        expect(ctx.factoryReset.cancelVerification).toHaveBeenCalledWith('reset-token-1');
     });
 
     it('confirms and resets with the one-time verification token, clearing it when reset is rejected', async () => {
