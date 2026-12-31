@@ -778,22 +778,46 @@ contract (no `.vue` changes in this backend PR).
   `ipv6_feature`, `ipv6_forwarding`, `ipv6_nat66`, `ipv6_dns`,
   `ipv6_readiness`). An IPv4-only `FULL_TUNNEL` profile on an IPv6-capable
   network installs a fail-closed block dropping selected devices' public
-  IPv6 in IPv6 INPUT/FORWARD, never marks their IPv6 into `wg1`, and reports
-  `ipv6Blocked=true`.
+  IPv6 in IPv6 INPUT/FORWARD **and marked eBlocker-originated (Squid) IPv6
+  egress in filter OUTPUT while guard is inactive**, never marks their IPv6
+  into `wg1`, and reports `ipv6Blocked=true`.
+  Dual-stack `FULL_TUNNEL` keeps on-link LAN/global/ULA prefixes, eBlocker
+  addresses, loopback and link-local/multicast local before marking in the
+  IPv6 `vpn-router`/`OUTPUT` mangle chains (and before the tunnel-address
+  DNS mark), so LAN peers/admin stay local instead of entering the tunnel.
 * **DNS modes and leak validation:** `dnsMode=PROFILE` registers
-  `wgprovider-<id>` in `EblockerDnsServer` bound to the `wg1` IPv4 tunnel
-  address for IPv4 DNS servers and (for mixed/dual-stack DNS lists or
-  IPv6-only lists) `wgprovider-<id>-v6` / primary bound to the IPv6 tunnel
-  address, maps selected devices via the resolver mapping, and removes the
-  resolver/restores the default resolver on disable, fail-open DEGRADED and
-  teardown. `dnsMode=DEFAULT` keeps the eBlocker default resolver over WAN.
-  Preflight reports `dns_leak_risk`: `FULL_TUNNEL` + `killSwitch=true` +
-  `DEFAULT` without `acceptDnsLeak=true` is a hard FAIL; accepted leaks pass
-  with `dns_leak_accepted`; `killSwitch=false` warns (`dns_leak_warning`);
-  `CUSTOM`/`LAN_ONLY` with profile DNS outside tunnel CIDRs warns
-  (`dns_server_not_routed`). Status reports `dnsMode` and truthful
+  `wgprovider-<id>` in `EblockerDnsServer` for IPv4 DNS servers and, for
+  mixed/dual-stack DNS lists (or IPv6-only lists), `wgprovider-<id>-v6`
+  (or the primary resolver) for IPv6 DNS servers; selected device IPv4
+  addresses map to `wgprovider-<id>` and IPv6 addresses to
+  `wgprovider-<id>-v6` when present so CoreDNS renders/uses both client
+  views. CoreDNS does **not** evaluate `bind_host`; tunnel routing is
+  enforced by destination-based policy rules installed on the provider
+  route (`ip -4 rule to <dns>/32 lookup <numeric wireguard table>` and
+  `ip -6 rule to <dns>/128 lookup <numeric table>`, deterministic
+  priorities `1000 + id*8 + slot`, 8 slots/route), refreshed on
+  enable/profile edits/degraded state and removed on clear/disable/switch/
+  teardown/wipe (`wireguard_provider_routes dns-set|dns-clear|clear|cleanup`).
+  No `bind_host` option is stored for provider resolvers. Resolver entries
+  are removed and the default resolver restored on disable, fail-open
+  DEGRADED/ERROR, and teardown. `dnsMode=DEFAULT` keeps the eBlocker default
+  resolver over WAN. Preflight reports `dns_leak_risk`: `FULL_TUNNEL` +
+  `killSwitch=true` + `DEFAULT` without `acceptDnsLeak=true` is a hard FAIL;
+  accepted leaks pass with `dns_leak_accepted`; `killSwitch=false` warns
+  (`dns_leak_warning`); `CUSTOM`/`LAN_ONLY` with profile DNS outside tunnel
+  CIDRs warns (`dns_server_not_routed`). Status reports `dnsMode` and truthful
   `dnsResolverAttached`. DoT/DoQ (853) rejects remain ahead of provider rules
   in IPv4 and IPv6.
+* **QUIC (HTTP/3) handling:** the local QUIC proxy dials upstream unmarked
+  and is not provider-aware. For provider-selected devices in tunnel/guard
+  states (`marksActive`/`guardActive`/`ipv6Blocked`, IPv4 and IPv6 including
+  selected-device MACs for IPv6 privacy addresses), the NAT HTTP/3 redirect
+  to the QUIC proxy is skipped and UDP/443 is rejected in FORWARD, so QUIC
+  cannot bypass the provider tunnel/kill-switch/`ipv6Blocked`; clients fall
+  back to TCP/HTTPS via Squid (marked/tunneled). Unselected devices keep
+  existing QUIC proxy behavior; `killSwitch=false` DEGRADED remains the
+  documented WAN fail-open. This is a firewall block/fallback mechanism, not
+  QUIC upstream marking.
 * **Health, DEGRADED, retry and kill switch:** the provider polls
   `status-json` every `wireguard.provider.status.interval.seconds` (5 s).
   With any peer keepalive > 0, a handshake older than
@@ -813,11 +837,19 @@ contract (no `.vue` changes in this backend PR).
 * **Guard semantics:** `provider-guard` in IPv4/IPv6 FORWARD drops selected
   device traffic to policy destinations while allowing localnet/gateway
   (and IPv6 local prefixes/link-local); OUTPUT guard drops marked
-  Squid/DNS traffic to policy destinations while allowing local/LAN
-  destinations and unmarked eBlocker traffic. Guard is active in
-  `STARTING`/`SWITCHING` (when kill switch applies), `DEGRADED` with
-  `killSwitch=true`, and `ERROR` after a previously working session; it is
-  removed in `CONNECTED` and explicit `DISABLED`.
+  Squid/DNS traffic to policy destinations **and unmarked eBlocker queries to
+  the profile's DNS server destination rules** while allowing local/LAN
+  destinations and unrelated unmarked eBlocker traffic. Guard is active in
+  `STARTING`/`SWITCHING` (when kill switch applies), `DEGRADED`/`ERROR` with
+  `killSwitch=true` after a working session; it is removed in `CONNECTED`
+  and explicit `DISABLED`. ERROR/switch rollback with `killSwitch=false`
+  restores the default resolver, removes the provider resolver config and
+  clears provider table/DNS rules (fail-open, no dead tunnel resolver).
+  Re-enabling a profile in `ERROR` with a held route reuses/clears that
+  route instead of allocating and leaking a new fwmark/table/rule. Runtime-
+  owned profile edits in `DEGRADED`/`ERROR` refresh DNS mappings, resolver
+  registration/removal, table routes and DNS destination rules (no stale
+  resolver/routes).
 * **API / preflight:** existing provider endpoints are unchanged:
   `GET /status`, `GET/POST /profiles`, `POST /profiles/import`,
   `GET/PUT/DELETE /profiles/{id}`, `POST /profiles/{id}/keypair?confirm=true`,
@@ -827,8 +859,10 @@ contract (no `.vue` changes in this backend PR).
   `GET /profiles/{id}/qrcode` (exports contain secrets, served with
   `Cache-Control: no-store`, never logged). Status fields include `state`
   (`DISABLED|STARTING|CONNECTED|DEGRADED|SWITCHING|ERROR|STOPPING`),
-  `guardActive`, `killSwitchActive`, `ipv6Blocked`, `dnsMode`,
-  `dnsResolverAttached`, `retryAttempt`, `retryInSeconds`, `lastError`,
+  `guardActive`, `killSwitchActive` (guard currently enforced; equals
+  `guardActive`), `killSwitchConfigured` (active profile's killSwitch
+  setting, true by default even when CONNECTED/guard inactive), `ipv6Blocked`,
+  `dnsMode`, `dnsResolverAttached`, `retryAttempt`, `retryInSeconds`, `lastError`,
   `serverMode`, addresses (v4/v6), endpoint, handshake/byte telemetry,
   helper telemetry and capabilities. Preflight check ids:
   `developer_mode`, `server_mode_exclusion`, `profile_validation`,

@@ -296,6 +296,17 @@ class WireGuardProviderPackagingTest {
     }
 
     @Test
+    void helperRejectsExpandedIpv6LoopbackAndUnspecifiedHostAddresses() throws Exception {
+        String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard-provider-control") + "); "
+                + "for cidr in \"$@\"; do if validate_ipv6_host_cidr \"$cidr\"; then echo ok; else echo bad; fi; done";
+        Result result = run("bash", "-c", shell, "wgtest",
+                "fd00::2/128", "::/128", "::1/128",
+                "0:0:0:0:0:0:0:1/128", "0:0:0:0:0:0:0:0/128", "2001:db8::1/64");
+        assertEquals(0, result.exitCode, result.output);
+        assertEquals("ok\nbad\nbad\nbad\nbad\nbad\n", result.output.replace("\r\n", "\n"));
+    }
+
+    @Test
     void helperUpFailureRemovesTransferFileAndLeavesNoConf() throws Exception {
         Path tempDir = Files.createTempDirectory("wg-provider-up-fail-test");
         try {
@@ -469,6 +480,83 @@ class WireGuardProviderPackagingTest {
             }
         } finally {
             for (String name : new String[]{"ip", "ip.log", "rt_tables"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void providerRoutesScriptInstallsAndCleansDnsDestinationPolicyRules() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-dns-routes-test");
+        try {
+            Path fakeIp = tempDir.resolve("ip");
+            Files.writeString(fakeIp, "#!/bin/bash\n"
+                    + "echo \"$*\" >> \"" + tempDir.resolve("ip.log") + "\"\n"
+                    + "if [ \"$1\" = \"-4\" ] && [ \"$2\" = \"rule\" ] && [ \"$3\" = \"show\" ]; then\n"
+                    + "  echo '1008: from all to 10.0.0.53/32 lookup 107'\n"
+                    + "  echo '50: from all lookup main'\n"
+                    + "fi\n"
+                    + "if [ \"$1\" = \"-6\" ] && [ \"$2\" = \"rule\" ] && [ \"$3\" = \"show\" ]; then\n"
+                    + "  echo '1009: from all to 2001:db8::53/128 lookup 107'\n"
+                    + "fi\n",
+                    StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeIp, PosixFilePermissions.fromString("rwx------"));
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard_provider_routes") + "); "
+                    + "IP_COMMAND=\"$1/ip\"; "
+                    + "dns_set_routes 7 10.0.0.53 2001:db8::53; dns_clear_routes 7; cleanup_routes";
+            Result valid = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, valid.exitCode, valid.output);
+            String log = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
+            assertTrue(log.contains("-4 rule add prio 1056 to 10.0.0.53/32 lookup 107"), log);
+            assertTrue(log.contains("-6 rule add prio 1057 to 2001:db8::53/128 lookup 107"), log);
+            assertTrue(log.contains("-4 rule del pref 1056"), log);
+            assertTrue(log.contains("-4 rule del pref 1063"), log);
+            assertTrue(log.contains("-6 rule del pref 1056"), log);
+            assertTrue(log.contains("-6 rule del pref 1063"), log);
+            assertTrue(log.contains("-4 rule del pref 1008"), log);
+            assertTrue(log.contains("-6 rule del pref 1009"), log);
+            assertFalse(log.contains("-4 rule del pref 50"), log);
+            assertTrue(log.contains("-4 route flush cache"), log);
+            assertTrue(log.contains("-6 route flush cache"), log);
+
+            // cleanup_routes removes stale provider DNS rules by priority range
+            // from rule show without touching unrelated priorities.
+            Files.writeString(tempDir.resolve("ip.log"), "", StandardCharsets.UTF_8);
+            Result cleanup = run("bash", "-c", "source <(sed -n '1,/^MODE=/p' "
+                    + script("wireguard_provider_routes") + "); IP_COMMAND=\"$1/ip\"; cleanup_dns_rules",
+                    "wgtest", tempDir.toString());
+            assertEquals(0, cleanup.exitCode, cleanup.output);
+            String cleanupLog = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
+            assertTrue(cleanupLog.contains("-4 rule del pref 1008"), cleanupLog);
+            assertTrue(cleanupLog.contains("-6 rule del pref 1009"), cleanupLog);
+            assertFalse(cleanupLog.contains("-4 rule del pref 50"), cleanupLog);
+
+            // clear_routes also clears DNS rules for that route.
+            Files.writeString(tempDir.resolve("ip.log"), "", StandardCharsets.UTF_8);
+            Result cleared = run("bash", "-c", "source <(sed -n '1,/^MODE=/p' "
+                    + script("wireguard_provider_routes") + "); IP_COMMAND=\"$1/ip\"; clear_routes 7",
+                    "wgtest", tempDir.toString());
+            assertEquals(0, cleared.exitCode, cleared.output);
+            String clearLog = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
+            assertTrue(clearLog.contains("-4 rule del pref 1056"), clearLog);
+            assertTrue(clearLog.contains("-6 rule del pref 1063"), clearLog);
+
+            for (String[] args : new String[][]{
+                    {"dns-set", "0", "10.0.0.53"},
+                    {"dns-set", "7", "10.0.0.53;rm"},
+                    {"dns-set", "7", "256.1.1.1"},
+                    {"dns-set", "7", "2001:db8:::1"},
+                    {"dns-clear", "999"}}) {
+                String[] command = new String[args.length + 2];
+                command[0] = "bash";
+                command[1] = script("wireguard_provider_routes").toString();
+                System.arraycopy(args, 0, command, 2, args.length);
+                Result rejected = run(command);
+                assertTrue(rejected.exitCode != 0, String.join(" ", args));
+            }
+        } finally {
+            for (String name : new String[]{"ip", "ip.log"}) {
                 Files.deleteIfExists(tempDir.resolve(name));
             }
             Files.deleteIfExists(tempDir);

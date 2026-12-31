@@ -152,4 +152,14 @@ public class IpAddressFilter {
         return collectIpAddresses(devices.stream()
                 .filter(device -> deviceIds.contains(device.getId())));
     }
+
+    /**
+     * MAC addresses of the given tracked devices, used for MAC-based IPv6
+     * provider policies (QUIC blocking) that must also cover untracked
+     * privacy/temporary addresses of a selected device.
+     */
+    public List<String> getDevicesMacs(Set<String> deviceIds) {
+        return collectDeviceMacs(devices.stream()
+                .filter(device -> deviceIds.contains(device.getId())));
+    }
 }

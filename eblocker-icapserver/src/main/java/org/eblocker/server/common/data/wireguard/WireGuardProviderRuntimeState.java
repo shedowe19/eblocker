@@ -27,6 +27,8 @@ public class WireGuardProviderRuntimeState {
     private List<String> tunnelIpv4Addresses = new ArrayList<>();
     private List<String> tunnelIpv6Addresses = new ArrayList<>();
     private boolean dnsResolverAttached;
+    private List<String> dnsServerAddresses = new ArrayList<>();
+    private List<String> guardDnsServerAddresses = new ArrayList<>();
     private String endpointHost;
     private String endpointResolvedIp;
     private Integer endpointPort;
@@ -174,6 +176,22 @@ public class WireGuardProviderRuntimeState {
 
     public void setDnsResolverAttached(boolean dnsResolverAttached) {
         this.dnsResolverAttached = dnsResolverAttached;
+    }
+
+    public List<String> getDnsServerAddresses() {
+        return dnsServerAddresses == null ? new ArrayList<>() : new ArrayList<>(dnsServerAddresses);
+    }
+
+    public void setDnsServerAddresses(List<String> dnsServerAddresses) {
+        this.dnsServerAddresses = dnsServerAddresses == null ? new ArrayList<>() : new ArrayList<>(dnsServerAddresses);
+    }
+
+    public List<String> getGuardDnsServerAddresses() {
+        return guardDnsServerAddresses == null ? new ArrayList<>() : new ArrayList<>(guardDnsServerAddresses);
+    }
+
+    public void setGuardDnsServerAddresses(List<String> guardDnsServerAddresses) {
+        this.guardDnsServerAddresses = guardDnsServerAddresses == null ? new ArrayList<>() : new ArrayList<>(guardDnsServerAddresses);
     }
 
     public String getEndpointHost() {

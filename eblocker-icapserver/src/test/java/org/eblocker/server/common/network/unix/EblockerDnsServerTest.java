@@ -1685,7 +1685,7 @@ public class EblockerDnsServerTest {
     }
 
     @Test
-    public void testAddWireGuardProviderResolverSplitsFamiliesAndBindsTunnelAddresses() {
+    public void testAddWireGuardProviderResolverSplitsFamilyResolvers() {
         setupDnsServer();
         Mockito.reset(dataSource, pubSubService);
         DnsServerConfig storedConfig = new DnsServerConfig();
@@ -1701,14 +1701,13 @@ public class EblockerDnsServerTest {
         Assertions.assertEquals(List.of("10.0.0.53"),
                 mixed.getResolverConfigs().get("wgprovider-5").getNameServers().stream()
                         .map(n -> n.getAddress().toString()).collect(Collectors.toList()));
-        Assertions.assertEquals("10.99.0.2", mixed.getResolverConfigs().get("wgprovider-5")
-                .getOptions().get(ResolverConfig.OPTION_KEY_BIND_HOST));
+        Assertions.assertFalse(mixed.getResolverConfigs().get("wgprovider-5")
+                .getOptions().containsKey(ResolverConfig.OPTION_KEY_BIND_HOST),
+                "provider resolvers must not rely on CoreDNS-ignored bind_host options");
         Assertions.assertTrue(mixed.getResolverConfigs().containsKey("wgprovider-5-v6"));
         Assertions.assertEquals(List.of("2001:db8::53"),
                 mixed.getResolverConfigs().get("wgprovider-5-v6").getNameServers().stream()
                         .map(n -> n.getAddress().toString()).collect(Collectors.toList()));
-        Assertions.assertEquals("fd00::2", mixed.getResolverConfigs().get("wgprovider-5-v6")
-                .getOptions().get(ResolverConfig.OPTION_KEY_BIND_HOST));
 
         // IPv6-only DNS list uses the IPv6 tunnel address as primary bind host.
         Assertions.assertTrue(eblockerDnsServer.addWireGuardProviderResolver(6,
@@ -1716,8 +1715,9 @@ public class EblockerDnsServerTest {
         DnsServerConfig v6Only = eblockerDnsServer.getConfig();
         Assertions.assertTrue(v6Only.getResolverConfigs().containsKey("wgprovider-6"));
         Assertions.assertFalse(v6Only.getResolverConfigs().containsKey("wgprovider-6-v6"));
-        Assertions.assertEquals("fd00::6", v6Only.getResolverConfigs().get("wgprovider-6")
-                .getOptions().get(ResolverConfig.OPTION_KEY_BIND_HOST));
+        Assertions.assertEquals(List.of("2001:db8::53"),
+                v6Only.getResolverConfigs().get("wgprovider-6").getNameServers().stream()
+                        .map(n -> n.getAddress().toString()).collect(Collectors.toList()));
 
         // Mixed servers without an IPv6 tunnel bind host only register IPv4 safely.
         Assertions.assertTrue(eblockerDnsServer.addWireGuardProviderResolver(7,
@@ -1756,6 +1756,32 @@ public class EblockerDnsServerTest {
         Assertions.assertTrue(config.getResolverConfigs().containsKey("tor"));
         Assertions.assertFalse(config.getResolverConfigNameByIp().containsValue("wgprovider-7"));
         Assertions.assertFalse(state.getResolverByDeviceId().containsKey("id"));
+    }
+
+    @Test
+    public void testWireGuardProviderResolverMapsDeviceIpv6ToV6CompanionResolver() {
+        EblockerDnsServerState state = new EblockerDnsServerState();
+        state.setResolverByDeviceId(new HashMap<>());
+        DnsServerConfig config = new DnsServerConfig();
+        config.setResolverConfigs(new HashMap<>());
+        config.setResolverConfigNameByIp(new HashMap<>());
+        config.getResolverConfigs().put("wgprovider-5", new ResolverConfig());
+        config.getResolverConfigs().put("wgprovider-5-v6", new ResolverConfig());
+        Mockito.when(dataSource.get(EblockerDnsServerState.class)).thenReturn(state);
+        Mockito.when(dataSource.get(DnsServerConfig.class)).thenReturn(config);
+        Mockito.when(dataSource.getCurrentNetworkState()).thenReturn(NetworkStateId.PLUG_AND_PLAY);
+        Device dualStack = createDevice("dual", null);
+        dualStack.setIpAddresses(List.of(IpAddress.parse("192.168.3.50"), IpAddress.parse("2001:db8:1::50")));
+        Mockito.when(deviceService.getDeviceById("dual")).thenReturn(dualStack);
+        setupDnsServer();
+
+        eblockerDnsServer.useWireGuardProviderResolver(dualStack, 5);
+        Assertions.assertEquals("wgprovider-5", config.getResolverConfigNameByIp().get("192.168.3.50"));
+        Assertions.assertEquals("wgprovider-5-v6", config.getResolverConfigNameByIp().get("2001:db8:1::50"));
+        // Without a v6 companion resolver IPv6 clients stay on the primary resolver.
+        config.getResolverConfigs().remove("wgprovider-5-v6");
+        eblockerDnsServer.refreshWireGuardDnsState();
+        Assertions.assertEquals("wgprovider-5", config.getResolverConfigNameByIp().get("2001:db8:1::50"));
     }
 
     @Test

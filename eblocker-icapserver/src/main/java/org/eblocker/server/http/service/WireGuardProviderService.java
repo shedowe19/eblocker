@@ -694,13 +694,31 @@ public class WireGuardProviderService {
                 throw serverActiveConflict(id);
             }
             WireGuardProviderProfile other = findOtherActiveProfile(id);
-            Integer route = routingController.createWireGuardProviderRoute();
-            if (route == null) {
-                WireGuardProviderPreflightReport report = evaluatePreflight(id);
-                report.setBlocked(true);
-                report.setPassed(false);
-                report.setError("fwmark_exhausted");
-                throw profileInvalid(id, List.of(), "fwmark_exhausted", report);
+            boolean reuseErrorRoute = other == null
+                    && isRuntimeProfile(id)
+                    && currentState == WireGuardProviderState.ERROR
+                    && runtime.getRoute() != null
+                    && runtime.getRoute() >= 1 && runtime.getRoute() <= 254;
+            Integer route;
+            boolean clearStaleSquidBeforeStart = false;
+            if (reuseErrorRoute) {
+                route = runtime.getRoute();
+                try {
+                    routingController.clearWireGuardProviderRoutes(route);
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not clear stale provider table/rules before ERROR retry: {}",
+                            e.getClass().getSimpleName());
+                }
+                clearStaleSquidBeforeStart = true;
+            } else {
+                route = routingController.createWireGuardProviderRoute();
+                if (route == null) {
+                    WireGuardProviderPreflightReport report = evaluatePreflight(id);
+                    report.setBlocked(true);
+                    report.setPassed(false);
+                    report.setError("fwmark_exhausted");
+                    throw profileInvalid(id, List.of(), "fwmark_exhausted", report);
+                }
             }
             if (other != null && isRuntimeProfile(other.getId())) {
                 try {
@@ -727,7 +745,7 @@ public class WireGuardProviderService {
                 throw new ServiceException("adminconsole.developer.error.wireguardProviderSaveFailed");
             }
             try {
-                startFreshInternal(profile, route);
+                startFreshInternal(profile, route, clearStaleSquidBeforeStart);
             } catch (ActivationException e) {
                 throw handshakeFailed(id, e.reason, e);
             } catch (RuntimeException e) {
@@ -904,6 +922,11 @@ public class WireGuardProviderService {
     // ------------------------------------------------------------------
 
     private void startFreshInternal(WireGuardProviderProfile profile, Integer preallocatedRoute) {
+        startFreshInternal(profile, preallocatedRoute, false);
+    }
+
+    private void startFreshInternal(WireGuardProviderProfile profile, Integer preallocatedRoute,
+                                    boolean clearStaleSquidBeforeStart) {
         int route;
         if (preallocatedRoute != null) {
             route = preallocatedRoute;
@@ -923,6 +946,10 @@ public class WireGuardProviderService {
         try {
             prepareRuntimeStarting(profile, route);
             persistRuntime();
+            if (clearStaleSquidBeforeStart) {
+                squidConfigController.clearWireGuardProviderDevicesAcl(profile.getId());
+                squidConfigController.updateSquidConfig();
+            }
             try {
                 networkStateMachine.updateFirewall();
             } catch (RuntimeException e) {
@@ -967,6 +994,8 @@ public class WireGuardProviderService {
         next.setTunnelIpv4Addresses(ipv4TunnelAddresses(profile));
         next.setTunnelIpv6Addresses(ipv6TunnelAddresses(profile));
         next.setDnsResolverAttached(false);
+        next.setDnsServerAddresses(profileDnsServerAddresses(profile));
+        next.setGuardDnsServerAddresses(List.of());
         WireGuardProviderPeer firstPeer = profile.getPeers().isEmpty() ? null : profile.getPeers().get(0);
         if (firstPeer != null) {
             next.setEndpointHost(firstPeer.getEndpoint());
@@ -1019,11 +1048,14 @@ public class WireGuardProviderService {
         runtime.setNextRetryEpochMillis(null);
         runtime.setConnectedSinceEpochMillis(clock.millis());
         runtime.setDnsResolverAttached(false);
+        runtime.setDnsServerAddresses(profileDnsServerAddresses(profile));
+        runtime.setGuardDnsServerAddresses(List.of());
         runtime.setLastError(null);
         persistRuntime();
         try {
             routingController.setWireGuardProviderRoutes(route, PROVIDER_INTERFACE,
                     WireGuardProviderValidator.effectiveAllowedIps(profile));
+            routingController.setWireGuardProviderDnsRules(route, profileDnsServerAddresses(profile));
         } catch (RuntimeException e) {
             throw new ActivationException("route_failed");
         }
@@ -1326,6 +1358,10 @@ public class WireGuardProviderService {
             runtime.setGuardEffectiveIpv4Cidrs(guardActive ? guardV4 : List.of());
             runtime.setGuardEffectiveIpv6Cidrs(guardActive ? guardV6 : List.of());
             runtime.setGuardFullTunnel(guardActive ? guardFull : null);
+            runtime.setDnsServerAddresses(profileDnsServerAddresses(from));
+            runtime.setGuardDnsServerAddresses(guardActive
+                    ? unionStrings(profileDnsServerAddresses(from), profileDnsServerAddresses(target))
+                    : List.of());
             runtime.setIpv6Blocked(ipv6Blocked);
             runtime.setIpv6BlockedDeviceIds(ipv6Blocked ? blockedIds : List.of());
             runtime.setRetryAttempt(0);
@@ -1410,13 +1446,14 @@ public class WireGuardProviderService {
         } catch (RuntimeException restoreException) {
             LOG.warn("Could not restore previous provider profile after failed switch: {}",
                     restoreException.getClass().getSimpleName());
-            applySwitchErrorGuard(from, routeA, guardNeeded, guardDevices, guardV4, guardV6,
+            applySwitchErrorGuard(from, target, routeA, guardNeeded, guardDevices, guardV4, guardV6,
                     guardFull, ipv6Blocked, blockedIds, "profile_switch_failed");
             refreshFirewallSafe();
         }
     }
 
-    private void applySwitchErrorGuard(WireGuardProviderProfile previous, int route, boolean guardNeeded,
+    private void applySwitchErrorGuard(WireGuardProviderProfile previous, WireGuardProviderProfile target,
+                                       int route, boolean guardNeeded,
                                        List<String> guardDevices, List<String> guardV4,
                                        List<String> guardV6, boolean guardFull, boolean ipv6Blocked,
                                        List<String> blockedIds, String reason) {
@@ -1443,6 +1480,10 @@ public class WireGuardProviderService {
         failed.setTunnelIpv4Addresses(ipv4TunnelAddresses(previous));
         failed.setTunnelIpv6Addresses(ipv6TunnelAddresses(previous));
         failed.setDnsResolverAttached(false);
+        failed.setDnsServerAddresses(profileDnsServerAddresses(previous));
+        failed.setGuardDnsServerAddresses(guardActive
+                ? unionStrings(profileDnsServerAddresses(previous), profileDnsServerAddresses(target))
+                : List.of());
         WireGuardProviderPeer firstPeer = previous.getPeers().isEmpty() ? null : previous.getPeers().get(0);
         if (firstPeer != null) {
             failed.setEndpointHost(firstPeer.getEndpoint());
@@ -1453,23 +1494,30 @@ public class WireGuardProviderService {
         runtime = failed;
         safeSave(previous);
         persistRuntime();
-        applyFailClosedDnsForGuard(previous);
-        refreshSquidForGuardError(previous, guardActive);
-    }
-
-    private void refreshSquidForGuardError(WireGuardProviderProfile profile, boolean marksActive) {
-        try {
-            if (marksActive) {
-                squidConfigController.updateWireGuardProviderDevicesAcl(profile.getId(),
-                        devicesForProfile(profile));
-            } else {
-                squidConfigController.clearWireGuardProviderDevicesAcl(profile.getId());
+        if (guardActive && effectiveDnsMode(previous) == WireGuardProviderDnsMode.PROFILE) {
+            try {
+                routingController.setWireGuardProviderDnsRules(route,
+                        profileDnsServerAddresses(previous));
+            } catch (RuntimeException e) {
+                LOG.warn("Could not refresh provider DNS rules after failed switch ERROR: {}",
+                        e.getClass().getSimpleName());
             }
-            squidConfigController.updateSquidConfig();
-        } catch (RuntimeException e) {
-            LOG.warn("Could not refresh Squid state for provider guard error: {}",
-                    e.getClass().getSimpleName());
+            applyFailClosedDnsForGuard(previous);
+        } else {
+            restoreDefaultResolverForProfile(previous);
+            removeProviderResolverConfig(previous.getId());
+            runtime.setDnsResolverAttached(false);
+            persistRuntime();
+            if (!guardActive) {
+                try {
+                    routingController.clearWireGuardProviderRoutes(route);
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not clear provider routes after failed switch ERROR: {}",
+                            e.getClass().getSimpleName());
+                }
+            }
         }
+        refreshSquidForGuardError(previous, guardActive);
     }
 
     private void cleanupSourceAfterSwitch(WireGuardProviderProfile from, WireGuardProviderProfile target,
@@ -1615,12 +1663,22 @@ public class WireGuardProviderService {
     }
 
     private void applyDegradedPolicyLocked(WireGuardProviderProfile profile, String reason) {
+        List<String> previousDeviceIds = runtime.getDeviceIds();
         runtime.setState(WireGuardProviderState.DEGRADED.name());
+        runtime.setActiveProfileName(profile.getName());
         runtime.setLastError(reason);
         runtime.setGuardDeviceIds(List.of());
         runtime.setGuardEffectiveIpv4Cidrs(List.of());
         runtime.setGuardEffectiveIpv6Cidrs(List.of());
         runtime.setGuardFullTunnel(null);
+        runtime.setGuardDnsServerAddresses(List.of());
+        runtime.setRoutingMode(profile.getRoutingMode().name());
+        WireGuardProviderPeer firstPeer = profile.getPeers().isEmpty() ? null : profile.getPeers().get(0);
+        if (firstPeer != null) {
+            runtime.setEndpointHost(firstPeer.getEndpoint());
+            runtime.setEndpointPort(firstPeer.getPort());
+            runtime.setEndpointResolvedIp(resolveFirstEndpoint(firstPeer));
+        }
         if (profile.isKillSwitch()) {
             runtime.setKillSwitch(true);
             runtime.setGuardActive(!profile.getDeviceIds().isEmpty());
@@ -1633,8 +1691,35 @@ public class WireGuardProviderService {
             runtime.setEffectiveIpv6Cidrs(WireGuardProviderValidator.effectiveIpv6AllowedIps(profile));
             runtime.setTunnelIpv4Addresses(ipv4TunnelAddresses(profile));
             runtime.setTunnelIpv6Addresses(ipv6TunnelAddresses(profile));
+            runtime.setDnsServerAddresses(profileDnsServerAddresses(profile));
             persistRuntime();
-            applyFailClosedDnsForGuard(profile);
+            Integer route = runtime.getRoute();
+            if (route != null && route >= 1 && route <= 254) {
+                try {
+                    routingController.setWireGuardProviderRoutes(route, PROVIDER_INTERFACE,
+                            WireGuardProviderValidator.effectiveAllowedIps(profile));
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not refresh provider routes in DEGRADED state: {}",
+                            e.getClass().getSimpleName());
+                }
+                try {
+                    routingController.setWireGuardProviderDnsRules(route, profileDnsServerAddresses(profile));
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not refresh provider DNS rules in DEGRADED state: {}",
+                            e.getClass().getSimpleName());
+                }
+            }
+            if (effectiveDnsMode(profile) == WireGuardProviderDnsMode.PROFILE
+                    && !profile.getDnsServers().isEmpty()) {
+                applyFailClosedDnsForGuard(profile);
+            } else {
+                restoreDefaultResolverForProfile(profile);
+                removeProviderResolverConfig(profile.getId());
+                runtime.setDnsResolverAttached(false);
+                persistRuntime();
+            }
+            restoreDefaultResolverForRemovedDevices(profile, previousDeviceIds);
+            refreshSquidForGuardError(profile, true);
             refreshFirewallSafe();
         } else {
             runtime.setKillSwitch(false);
@@ -1647,6 +1732,7 @@ public class WireGuardProviderService {
             runtime.setEffectiveIpv6Cidrs(WireGuardProviderValidator.effectiveIpv6AllowedIps(profile));
             runtime.setTunnelIpv4Addresses(ipv4TunnelAddresses(profile));
             runtime.setTunnelIpv6Addresses(ipv6TunnelAddresses(profile));
+            runtime.setDnsServerAddresses(List.of());
             runtime.setDnsResolverAttached(false);
             persistRuntime();
             Integer route = runtime.getRoute();
@@ -1659,6 +1745,7 @@ public class WireGuardProviderService {
                 }
             }
             restoreDefaultResolverForProfile(profile);
+            restoreDefaultResolverForRemovedDevices(profile, previousDeviceIds);
             removeProviderResolverConfig(profile.getId());
             try {
                 squidConfigController.clearWireGuardProviderDevicesAcl(profile.getId());
@@ -1783,7 +1870,6 @@ public class WireGuardProviderService {
             throw new ServiceException("adminconsole.developer.error.wireguardProviderEnableFailed");
         }
         cancelHealthMonitorLocked();
-        boolean previousDnsAttached = runtime.isDnsResolverAttached();
         prepareRuntimeStarting(candidate, route);
         persistRuntime();
         try {
@@ -1831,6 +1917,8 @@ public class WireGuardProviderService {
             failed.setTunnelIpv4Addresses(ipv4TunnelAddresses(previous));
             failed.setTunnelIpv6Addresses(ipv6TunnelAddresses(previous));
             failed.setDnsResolverAttached(false);
+            failed.setDnsServerAddresses(profileDnsServerAddresses(previous));
+            failed.setGuardDnsServerAddresses(List.of());
             WireGuardProviderPeer firstPeer = previous.getPeers().isEmpty()
                     ? null : previous.getPeers().get(0);
             if (firstPeer != null) {
@@ -1842,7 +1930,7 @@ public class WireGuardProviderService {
             runtime = failed;
             safeSave(previous);
             persistRuntime();
-            if (previous.isKillSwitch() && effectiveDnsMode(previous) == WireGuardProviderDnsMode.PROFILE) {
+            if (guardActive && effectiveDnsMode(previous) == WireGuardProviderDnsMode.PROFILE) {
                 applyFailClosedDnsForGuard(previous);
             } else {
                 restoreDefaultResolverForProfile(previous);
@@ -1875,9 +1963,14 @@ public class WireGuardProviderService {
         runtime.setTunnelIpv6Addresses(ipv6TunnelAddresses(candidate));
         runtime.setIpv6Blocked(ipv6Blocked);
         runtime.setIpv6BlockedDeviceIds(ipv6Blocked ? new ArrayList<>(candidate.getDeviceIds()) : List.of());
+        runtime.setDnsServerAddresses(profileDnsServerAddresses(candidate));
         if (runtime.stateEnum() == WireGuardProviderState.ERROR
                 || runtime.stateEnum() == WireGuardProviderState.DEGRADED) {
-            runtime.setGuardActive(runtime.isKillSwitch() && !candidate.getDeviceIds().isEmpty());
+            boolean guardActive = runtime.isKillSwitch() && !candidate.getDeviceIds().isEmpty();
+            runtime.setGuardActive(guardActive);
+            if (runtime.stateEnum() == WireGuardProviderState.ERROR) {
+                runtime.setMarksActive(guardActive);
+            }
         }
         persistRuntime();
         if (runtime.isDnsResolverAttached() && eblockerDnsServer != null) {
@@ -1928,6 +2021,40 @@ public class WireGuardProviderService {
         }
         return profile.getDnsServers().isEmpty()
                 ? WireGuardProviderDnsMode.DEFAULT : WireGuardProviderDnsMode.PROFILE;
+    }
+
+    private List<String> profileDnsServerAddresses(WireGuardProviderProfile profile) {
+        if (profile == null || effectiveDnsMode(profile) != WireGuardProviderDnsMode.PROFILE) {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        for (String server : profile.getDnsServers()) {
+            if (server != null && !server.trim().isEmpty()) {
+                result.add(server.trim());
+            }
+        }
+        return result;
+    }
+
+    private void restoreDefaultResolverForRemovedDevices(WireGuardProviderProfile profile,
+                                                         List<String> previousDeviceIds) {
+        if (eblockerDnsServer == null || previousDeviceIds == null) {
+            return;
+        }
+        for (String previousId : previousDeviceIds) {
+            if (profile.getDeviceIds().contains(previousId)) {
+                continue;
+            }
+            Device device = deviceService == null ? null : deviceService.getDeviceById(previousId);
+            if (device != null) {
+                try {
+                    eblockerDnsServer.useDefaultResolver(device);
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not restore default resolver for removed provider device: {}",
+                            e.getClass().getSimpleName());
+                }
+            }
+        }
     }
 
     private void applyDnsOnActivate(WireGuardProviderProfile profile) {
@@ -2638,6 +2765,7 @@ public class WireGuardProviderService {
             view.setRoute(runtime.getRoute());
             view.setGuardActive(runtime.isGuardActive());
             view.setKillSwitchActive(runtime.isGuardActive());
+            view.setKillSwitchConfigured(runtime.isKillSwitch());
             view.setIpv6Blocked(runtime.isIpv6Blocked());
             view.setAssignedDeviceIds(runtime.getDeviceIds());
             view.setDnsResolverAttached(runtime.isDnsResolverAttached());
@@ -2775,62 +2903,110 @@ public class WireGuardProviderService {
      */
     private void applyRuntimeOwnedProfileUpdate(WireGuardProviderProfile candidate,
                                                 boolean guardInputsChanged, boolean devicesChanged) {
-        boolean killSwitchChanged = runtime.isKillSwitch() != candidate.isKillSwitch();
-        boolean ipv6Blocked = computeIpv6Blocked(candidate);
-        runtime.setActiveProfileName(candidate.getName());
-        runtime.setDeviceIds(new ArrayList<>(candidate.getDeviceIds()));
-        runtime.setEffectiveIpv4Cidrs(WireGuardProviderValidator.effectiveIpv4AllowedIps(candidate));
-        runtime.setEffectiveIpv6Cidrs(WireGuardProviderValidator.effectiveIpv6AllowedIps(candidate));
-        runtime.setTunnelIpv4Addresses(ipv4TunnelAddresses(candidate));
-        runtime.setTunnelIpv6Addresses(ipv6TunnelAddresses(candidate));
-        runtime.setRoutingMode(candidate.getRoutingMode().name());
-        runtime.setKillSwitch(candidate.isKillSwitch());
-        runtime.setIpv6Blocked(ipv6Blocked);
-        runtime.setIpv6BlockedDeviceIds(ipv6Blocked
-                ? new ArrayList<>(candidate.getDeviceIds()) : List.of());
-        runtime.setGuardDeviceIds(List.of());
-        runtime.setGuardEffectiveIpv4Cidrs(List.of());
-        runtime.setGuardEffectiveIpv6Cidrs(List.of());
-        runtime.setGuardFullTunnel(null);
-        boolean guardActive = candidate.isKillSwitch() && !candidate.getDeviceIds().isEmpty();
-        if (runtime.stateEnum() == WireGuardProviderState.ERROR
-                || runtime.stateEnum() == WireGuardProviderState.DEGRADED) {
+        WireGuardProviderState state = runtime.stateEnum();
+        if (state == WireGuardProviderState.DEGRADED) {
+            if (guardInputsChanged || devicesChanged) {
+                applyDegradedPolicyLocked(candidate, runtime.getLastError() == null
+                        ? "degraded" : runtime.getLastError());
+            } else {
+                runtime.setActiveProfileName(candidate.getName());
+                updateRuntimeEndpoint(candidate);
+                persistRuntime();
+            }
+            return;
+        }
+        if (state == WireGuardProviderState.ERROR) {
+            if (!guardInputsChanged && !devicesChanged) {
+                runtime.setActiveProfileName(candidate.getName());
+                updateRuntimeEndpoint(candidate);
+                persistRuntime();
+                return;
+            }
+            List<String> previousDeviceIds = runtime.getDeviceIds();
+            boolean guardActive = candidate.isKillSwitch() && !candidate.getDeviceIds().isEmpty();
+            boolean ipv6Blocked = computeIpv6Blocked(candidate);
+            runtime.setActiveProfileName(candidate.getName());
+            runtime.setDeviceIds(new ArrayList<>(candidate.getDeviceIds()));
+            runtime.setEffectiveIpv4Cidrs(WireGuardProviderValidator.effectiveIpv4AllowedIps(candidate));
+            runtime.setEffectiveIpv6Cidrs(WireGuardProviderValidator.effectiveIpv6AllowedIps(candidate));
+            runtime.setTunnelIpv4Addresses(ipv4TunnelAddresses(candidate));
+            runtime.setTunnelIpv6Addresses(ipv6TunnelAddresses(candidate));
+            runtime.setRoutingMode(candidate.getRoutingMode().name());
+            runtime.setKillSwitch(candidate.isKillSwitch());
+            runtime.setIpv6Blocked(ipv6Blocked);
+            runtime.setIpv6BlockedDeviceIds(ipv6Blocked
+                    ? new ArrayList<>(candidate.getDeviceIds()) : List.of());
+            runtime.setGuardDeviceIds(List.of());
+            runtime.setGuardEffectiveIpv4Cidrs(List.of());
+            runtime.setGuardEffectiveIpv6Cidrs(List.of());
+            runtime.setGuardFullTunnel(null);
+            runtime.setDnsServerAddresses(profileDnsServerAddresses(candidate));
+            runtime.setGuardDnsServerAddresses(List.of());
             runtime.setGuardActive(guardActive);
-            if (runtime.stateEnum() == WireGuardProviderState.ERROR) {
-                runtime.setMarksActive(guardActive);
+            runtime.setMarksActive(guardActive);
+            updateRuntimeEndpoint(candidate);
+            persistRuntime();
+            Integer route = runtime.getRoute();
+            if (guardActive) {
+                if (route != null && route >= 1 && route <= 254) {
+                    try {
+                        routingController.setWireGuardProviderRoutes(route, PROVIDER_INTERFACE,
+                                WireGuardProviderValidator.effectiveAllowedIps(candidate));
+                    } catch (RuntimeException e) {
+                        LOG.warn("Could not refresh provider routes in ERROR guard state: {}",
+                                e.getClass().getSimpleName());
+                    }
+                    try {
+                        routingController.setWireGuardProviderDnsRules(route,
+                                profileDnsServerAddresses(candidate));
+                    } catch (RuntimeException e) {
+                        LOG.warn("Could not refresh provider DNS rules in ERROR guard state: {}",
+                                e.getClass().getSimpleName());
+                    }
+                }
+                if (effectiveDnsMode(candidate) == WireGuardProviderDnsMode.PROFILE
+                        && !candidate.getDnsServers().isEmpty()) {
+                    applyFailClosedDnsForGuard(candidate);
+                } else {
+                    restoreDefaultResolverForProfile(candidate);
+                    removeProviderResolverConfig(candidate.getId());
+                    runtime.setDnsResolverAttached(false);
+                    persistRuntime();
+                }
+                restoreDefaultResolverForRemovedDevices(candidate, previousDeviceIds);
+                try {
+                    refreshSquidAcl(candidate);
+                } catch (RuntimeException e) {
+                    LOG.warn("Could not refresh Squid ACL in ERROR guard state: {}",
+                            e.getClass().getSimpleName());
+                }
+                refreshFirewallSafe();
+            } else {
+                if (route != null && route >= 1 && route <= 254) {
+                    try {
+                        routingController.clearWireGuardProviderRoutes(route);
+                    } catch (RuntimeException e) {
+                        LOG.warn("Could not clear provider routes in ERROR state: {}",
+                                e.getClass().getSimpleName());
+                    }
+                }
+                restoreDefaultResolverForProfile(candidate);
+                restoreDefaultResolverForRemovedDevices(candidate, previousDeviceIds);
+                removeProviderResolverConfig(candidate.getId());
+                runtime.setDnsResolverAttached(false);
+                persistRuntime();
+                refreshSquidForGuardError(candidate, false);
+                refreshFirewallSafe();
             }
         }
-        WireGuardProviderPeer firstPeer = candidate.getPeers().isEmpty() ? null : candidate.getPeers().get(0);
+    }
+
+    private void updateRuntimeEndpoint(WireGuardProviderProfile profile) {
+        WireGuardProviderPeer firstPeer = profile.getPeers().isEmpty() ? null : profile.getPeers().get(0);
         if (firstPeer != null) {
             runtime.setEndpointHost(firstPeer.getEndpoint());
             runtime.setEndpointPort(firstPeer.getPort());
             runtime.setEndpointResolvedIp(resolveFirstEndpoint(firstPeer));
-        }
-        persistRuntime();
-        if (runtime.stateEnum() == WireGuardProviderState.DEGRADED && killSwitchChanged) {
-            applyDegradedPolicyLocked(candidate, runtime.getLastError() == null
-                    ? "degraded" : runtime.getLastError());
-        } else if (runtime.stateEnum() == WireGuardProviderState.ERROR) {
-            if (guardActive) {
-                applyFailClosedDnsForGuard(candidate);
-            } else if (killSwitchChanged || devicesChanged) {
-                restoreDefaultResolverForProfile(candidate);
-                removeProviderResolverConfig(candidate.getId());
-                runtime.setDnsResolverAttached(false);
-                persistRuntime();
-            }
-            refreshSquidForGuardError(candidate, guardActive);
-        }
-        if (devicesChanged) {
-            try {
-                refreshSquidAcl(candidate);
-            } catch (RuntimeException e) {
-                LOG.warn("Could not refresh Squid ACL in runtime-owned provider state: {}",
-                        e.getClass().getSimpleName());
-            }
-        }
-        if (guardInputsChanged || devicesChanged) {
-            refreshFirewallSafe();
         }
     }
 
@@ -2887,6 +3063,21 @@ public class WireGuardProviderService {
         squidConfigController.updateWireGuardProviderDevicesAcl(profile.getId(),
                 devicesForProfile(profile));
         squidConfigController.updateSquidConfig();
+    }
+
+    private void refreshSquidForGuardError(WireGuardProviderProfile profile, boolean marksActive) {
+        try {
+            if (marksActive) {
+                squidConfigController.updateWireGuardProviderDevicesAcl(profile.getId(),
+                        devicesForProfile(profile));
+            } else {
+                squidConfigController.clearWireGuardProviderDevicesAcl(profile.getId());
+            }
+            squidConfigController.updateSquidConfig();
+        } catch (RuntimeException e) {
+            LOG.warn("Could not refresh Squid state for provider guard error: {}",
+                    e.getClass().getSimpleName());
+        }
     }
 
     private void refreshFirewallSafe() {

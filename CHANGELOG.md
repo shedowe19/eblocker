@@ -11,6 +11,40 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3b provider review fixes (PR #141):** fixes independent
+  review B1/H1–H3/M1–M3 and nits. DNS `PROFILE` tunnel routing no longer
+  relies on CoreDNS-ignored `bind_host`: destination policy rules
+  (`ip -4 rule to <dns>/32` / `ip -6 rule to <dns>/128 lookup <numeric table>`,
+  deterministic priorities 1000+id*8+slot) route CoreDNS queries to profile
+  DNS servers via the provider table, are refreshed on enable/edits/degraded
+  paths and cleared by `wireguard_provider_routes dns-set|dns-clear|clear|
+  cleanup` on disable/fail-open/switch/teardown; mixed dual-stack DNS maps
+  selected device IPv6 addresses to `wgprovider-<id>-v6` so CoreDNS renders
+  and uses both views (provider resolver configs no longer store misleading
+  `bind_host` options); guard OUTPUT drops profile DNS server destinations
+  fail-closed. `ipv6Blocked` also drops marked eBlocker/Squid IPv6 egress in
+  filter OUTPUT while guard is inactive. QUIC/HTTP3 (UDP/443) for
+  provider-selected devices (IPv4 + IPv6 MAC/IP) is no longer redirected to
+  the unmarked QUIC proxy and is rejected in FORWARD in tunnel/guard/
+  `ipv6Blocked` states so clients fall back to TCP/Squid (unselected devices
+  unchanged; documented as firewall block/fallback). Dual-stack `FULL_TUNNEL`
+  mangle returns for LAN prefixes, eBlocker addresses, loopback, link-local
+  and multicast before marking device and tunnel-address DNS traffic
+  (on-link LAN IPv6 stays local). Re-enabling an `ERROR`-with-route profile
+  reuses/clears the held route and stale table/Squid state instead of
+  leaking a new fwmark/table/rule. Double-failure switch ERROR with
+  `killSwitch=false` restores the default resolver, removes provider resolver
+  config and clears table/DNS rules (no dead tunnel resolver). Runtime-owned
+  `DEGRADED`/`ERROR` profile edits refresh device DNS mappings, resolver
+  registration/removal, table routes and DNS destination rules. Adds status
+  `killSwitchConfigured` (configured flag; `killSwitchActive` remains
+  currently-enforced guard), corrects parser message, docs/RUNBOOK/locale
+  wording to the implemented mechanisms, and canonical mixed IPv6 helper host
+  validation (rejects expanded `::`/`::1`). Adds regression tests: DNS
+  destination rule script/routing/service tests, CoreDNS dual-stack view Go
+  test, IPv6 marked OUTPUT/QUIC/LAN-return firewall tests, ERROR retry route
+  reuse, fail-open double-failure DNS cleanup, DEGRADED/ERROR edit refresh.
+
 - **WireGuard Phase 3b outgoing provider backend (dual-stack, DNS, kill switch, profile switching):**
   completes the developer provider backend (no Vue UI). **Dual-stack IPv6:**
   profile IPv6 addresses/`::/0`/LAN_ONLY/CUSTOM routes are applied via the

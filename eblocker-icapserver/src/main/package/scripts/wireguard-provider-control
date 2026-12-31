@@ -163,9 +163,42 @@ validate_ipv6_host_cidr() {
         */128) ;;
         *) return 1 ;;
     esac
-    case "$cidr" in
-        ::/128|::1/128) return 1 ;;
-    esac
+    local address="${cidr%/*}"
+    local -a values=()
+    local part value
+    if [[ "$address" == *"::"* ]]; then
+        local left="${address%%::*}"
+        local right="${address#*::}"
+        local -a lg=() rg=()
+        if [ -n "$left" ]; then IFS=':' read -r -a lg <<< "$left"; fi
+        if [ -n "$right" ]; then IFS=':' read -r -a rg <<< "$right"; fi
+        for part in "${lg[@]}"; do values+=("$((16#$part))"); done
+        local zero_count=$((8 - ${#lg[@]} - ${#rg[@]}))
+        local i
+        for ((i = 0; i < zero_count; i++)); do values+=(0); done
+        for part in "${rg[@]}"; do values+=("$((16#$part))"); done
+    else
+        local -a groups=()
+        IFS=':' read -r -a groups <<< "$address"
+        for part in "${groups[@]}"; do values+=("$((16#$part))"); done
+    fi
+    if [ "${#values[@]}" -ne 8 ]; then
+        return 1
+    fi
+    local nonzero=0
+    for value in "${values[@]}"; do
+        if [ "$value" -ne 0 ]; then
+            nonzero=$((nonzero + 1))
+        fi
+    done
+    # Reject unspecified (all zero) and loopback (only last group == 1)
+    # in compressed or expanded notation.
+    if [ "$nonzero" -eq 0 ]; then
+        return 1
+    fi
+    if [ "$nonzero" -eq 1 ] && [ "${values[7]}" -eq 1 ]; then
+        return 1
+    fi
     return 0
 }
 

@@ -208,6 +208,16 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
             preRouting.rule(new Rule(mobileVpnInput).http().redirectTo(mobileVpnIpAddress, proxyPort));
         }
 
+        // Provider-selected devices must not use the local QUIC proxy (its
+        // upstream sockets are unmarked and bypass tunnel/guard routing).
+        // Skip the HTTP/3 redirect for them and reject UDP/443 in FORWARD
+        // below, so clients fall back to TCP/Squid (marked/tunneled).
+        if (providerQuicBlockActive()) {
+            for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
+                preRouting.rule(autoInputForSource(ip).http3().returnFromChain());
+            }
+        }
+
         if (sslEnabled) {
             //Redirect only devices, which are enabled and SSL is enabled
             ipAddressFilter.getSslEnabledDevicesIps().stream()
@@ -418,6 +428,16 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
                 .rule(new Rule(standardInput).destinationIp(NetworkUtils.privateClassB).accept())
                 .rule(new Rule(standardInput).destinationIp(NetworkUtils.privateClassA).accept());
 
+        // Provider-selected devices' HTTP/3 (UDP/443) is rejected so QUIC
+        // cannot bypass the provider tunnel/kill-switch via the unmarked QUIC
+        // proxy; clients fall back to TCP/Squid. Local/private destinations
+        // were already accepted above.
+        if (providerQuicBlockActive()) {
+            for (String ip : providerQuicBlockedIps(ipAddressFilter, anonVpnClients)) {
+                forward.rule(new Rule(standardInput).sourceIp(ip).http3().reject());
+            }
+        }
+
         // Drop all traffic which has not been diverted to redsocks / tor here
         ipAddressFilter.getTorDevicesIps()
                 .forEach(ip -> forward.rule(new Rule(standardInput).sourceIp(ip).reject()));
@@ -605,6 +625,12 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         if (gatewayIpAddress != null) {
             output.rule(new Rule(marked).destinationIp(gatewayIpAddress).returnFromChain());
         }
+        // CoreDNS queries to profile DNS resolvers are routed by destination
+        // policy rules (unmarked); fail them closed while the kill-switch
+        // guard is active so a missing tunnel cannot leak DNS over WAN.
+        for (String dnsServer : providerGuardDnsServers()) {
+            output.rule(new Rule().destinationIp(dnsServer).drop());
+        }
         if (providerGuardFullTunnel()) {
             output.rule(new Rule(marked).drop());
         } else {
@@ -646,6 +672,43 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
         return wireGuardProviderState != null
                 && wireGuardProviderState.isMarksActive()
                 && validProviderRoute(wireGuardProviderState.getRoute());
+    }
+
+    private boolean providerQuicBlockActive() {
+        return providerMarksActive() || providerGuardActive();
+    }
+
+    private List<String> providerQuicBlockedIps(IpAddressFilter ipAddressFilter,
+                                                Set<OpenVpnClientState> anonVpnClients) {
+        Set<String> result = new LinkedHashSet<>(providerDeviceIps(ipAddressFilter, anonVpnClients));
+        result.addAll(providerGuardDeviceIps(ipAddressFilter, anonVpnClients));
+        return new ArrayList<>(result);
+    }
+
+    private List<String> providerGuardDnsServers() {
+        if (wireGuardProviderState == null) {
+            return List.of();
+        }
+        List<String> source = wireGuardProviderState.getGuardDnsServerAddresses();
+        if (source.isEmpty()) {
+            source = wireGuardProviderState.getDnsServerAddresses();
+        }
+        List<String> result = new ArrayList<>();
+        for (String raw : source) {
+            if (raw == null) {
+                continue;
+            }
+            String value = raw.trim();
+            if (!value.matches("^[0-9.]+$")) {
+                continue;
+            }
+            try {
+                result.add(Ipv4Cidr.parse(value + "/32").getNetworkAddress());
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed runtime entries; the service validates them.
+            }
+        }
+        return result;
     }
 
     private boolean providerGuardActive() {

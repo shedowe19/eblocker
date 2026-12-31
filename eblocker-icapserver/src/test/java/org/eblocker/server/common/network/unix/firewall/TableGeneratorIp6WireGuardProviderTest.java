@@ -85,7 +85,12 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
 
         assertEquals(Action.setMark(ROUTE), mangleVpn.tcpPacket(DEVICE_IPV6, EXTERNAL_IPV6, 443));
         assertEquals(Action.returnFromChain(), mangleVpn.tcpPacket(DEVICE_IPV6, "fe80::1", 443));
+        // H3: on-link LAN prefix, eBlocker address and loopback are never marked into the tunnel.
+        assertEquals(Action.returnFromChain(), mangleVpn.tcpPacket(DEVICE_IPV6, "2a00:1111::5", 443));
+        assertEquals(Action.returnFromChain(), mangleVpn.tcpPacket(DEVICE_IPV6, "fe80::eb10", 443));
+        assertEquals(Action.returnFromChain(), mangleVpn.tcpPacket(DEVICE_IPV6, "::1", 443));
         assertEquals(Action.setMark(ROUTE), mangleOutput.tcpPacket(TUNNEL_IPV6, EXTERNAL_IPV6, 53));
+        assertEquals(Action.returnFromChain(), mangleOutput.tcpPacket(TUNNEL_IPV6, "2a00:1111::5", 53));
         assertEquals(Action.returnFromChain(), mangleOutput.tcpPacket("2001:db8:1::99", EXTERNAL_IPV6, 443));
 
         natPost.setOutput(PROVIDER_IF);
@@ -105,8 +110,10 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
     @Test
     void startingGuardDropsIpv6TunnelBoundTrafficAllowsLocalAndKeepsDotRejectFirst() {
         Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IPV6));
-        generator.setWireGuardProviderState(state(false, true, "FULL_TUNNEL",
-                List.of("::/0"), List.of(TUNNEL_IPV6), false));
+        WireGuardProviderRuntimeState guardState = state(false, true, "FULL_TUNNEL",
+                List.of("::/0"), List.of(TUNNEL_IPV6), false);
+        guardState.setDnsServerAddresses(List.of("2001:db8::53"));
+        generator.setWireGuardProviderState(guardState);
         createTablesAndSimulators(generator);
         filterForward.addSubChain(filterTable.chain("provider-guard"));
         filterForward.setInput(standardInterface);
@@ -129,6 +136,8 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("2001:db8:1::2", "2a00:1111::5", 443,
                 Rule.State.NEW, ROUTE));
         assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("2001:db8:1::2", EXTERNAL_IPV6, 443));
+        // Unmarked CoreDNS query to the profile v6 DNS resolver fails closed in guard state.
+        assertEquals(Action.drop(), filterOutput.udpPacket("fe80::eb10", "2001:db8::53", 53));
     }
 
     @Test
@@ -163,6 +172,13 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         assertEquals(Action.returnFromChain(), filterForward.tcpPacket("2001:db8:1::99", EXTERNAL_IPV6, 443));
         // IPv4-only FULL_TUNNEL never marks selected devices' IPv6 into wg1.
         assertEquals(Action.returnFromChain(), mangleVpn.tcpPacket(DEVICE_IPV6, EXTERNAL_IPV6, 443));
+        // H1: Squid-marked IPv6 egress (and any marked IPv6) is dropped in OUTPUT
+        // while guard is inactive; local/LAN destinations stay reachable.
+        assertEquals(Action.drop(), filterOutput.tcpPacket("fe80::eb10", EXTERNAL_IPV6, 443,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("fe80::eb10", "2a00:1111::5", 443,
+                Rule.State.NEW, ROUTE));
+        assertEquals(Action.returnFromChain(), filterOutput.tcpPacket("2001:db8:1::99", EXTERNAL_IPV6, 443));
         // NAT66 is still active for IPv4-only provider because IPv4 marks are active.
         natPost.setOutput(PROVIDER_IF);
         assertEquals(Action.masquerade(), natPost.tcpPacket(DEVICE_IPV6, EXTERNAL_IPV6, 443));
@@ -178,6 +194,49 @@ class TableGeneratorIp6WireGuardProviderTest extends TableGeneratorTestBase {
         filterForward.setInput(standardInterface);
         assertEquals(Action.returnFromChain(), filterInput.tcpPacket(DEVICE_IPV6_ULA, "2001:db8::1", 443));
         assertEquals(Action.returnFromChain(), filterForward.tcpPacket(DEVICE_IPV6_ULA, EXTERNAL_IPV6, 443));
+    }
+
+    @Test
+    void providerQuicIsRejectedForSelectedSslDevicesIpv6AndMac() {
+        generator.setSslEnabled(true);
+        generator.setPrefixes(Set.of(LAN_PREFIX, "2001:db8:1::/64"));
+        String selectedMac = "02:00:00:00:00:50";
+        String unselectedMac = "02:00:00:00:00:60";
+        String unselectedIp = "2001:db8:1::60";
+        Mockito.when(deviceIpFilter.getSslEnabledDevicesIps()).thenReturn(List.of(DEVICE_IPV6, unselectedIp));
+        Mockito.when(deviceIpFilter.getSslEnabledDevicesMacs()).thenReturn(List.of(selectedMac, unselectedMac));
+        Mockito.when(deviceIpFilter.getTorDevicesMacs()).thenReturn(Collections.emptyList());
+        Mockito.when(deviceIpFilter.getEnabledDevicesMacs()).thenReturn(Collections.emptyList());
+        Mockito.when(deviceIpFilter.getDevicesIps(anySet())).thenReturn(List.of(DEVICE_IPV6));
+        Mockito.when(deviceIpFilter.getDevicesMacs(anySet())).thenReturn(List.of(selectedMac));
+
+        WireGuardProviderRuntimeState connected = state(true, false, "FULL_TUNNEL",
+                List.of("::/0"), List.of(TUNNEL_IPV6), false);
+        generator.setWireGuardProviderState(connected);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        filterForward.setInput(standardInterface);
+        // Selected device HTTP/3 (by IP and by MAC for privacy addresses) bypasses the QUIC proxy.
+        assertEquals(Action.returnFromChain(), natPre.udpPacket(DEVICE_IPV6, EXTERNAL_IPV6, 443));
+        assertEquals(Action.returnFromChain(),
+                natPre.udpPacket("2001:db8:1::99", EXTERNAL_IPV6, 443, selectedMac));
+        assertEquals(Action.redirectTo("fe80::eb10", quicProxyPort),
+                natPre.udpPacket(unselectedIp, EXTERNAL_IPV6, 443));
+        assertEquals(Action.redirectTo("fe80::eb10", quicProxyPort),
+                natPre.udpPacket("2001:db8:1::99", EXTERNAL_IPV6, 443, unselectedMac));
+        assertEquals(Action.reject(), filterForward.udpPacket(DEVICE_IPV6, EXTERNAL_IPV6, 443));
+        assertEquals(Action.reject(),
+                filterForward.udpPacket("2001:db8:1::99", EXTERNAL_IPV6, 443, selectedMac));
+        assertEquals(Action.returnFromChain(), filterForward.udpPacket(unselectedIp, EXTERNAL_IPV6, 443));
+
+        // DEGRADED killSwitch=false falls back to WAN and does not rewrite QUIC.
+        WireGuardProviderRuntimeState fallenOpen = state(false, false, "FULL_TUNNEL",
+                List.of("::/0"), List.of(TUNNEL_IPV6), false);
+        generator.setWireGuardProviderState(fallenOpen);
+        createTablesAndSimulators(generator);
+        natPre.setInput(standardInterface);
+        assertEquals(Action.redirectTo("fe80::eb10", quicProxyPort),
+                natPre.udpPacket(DEVICE_IPV6, EXTERNAL_IPV6, 443));
     }
 
     @Test

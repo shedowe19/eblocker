@@ -360,7 +360,7 @@ public final class WireGuardProviderConfParser {
                 if (hasIpv6Allowed) {
                     errors.add(new WireGuardProviderFieldError("peers[0].AllowedIPs", firstAllowedLine,
                             "ipv6_address_required",
-                            "IPv6 AllowedIPs require an IPv6 tunnel address; IPv6 provider runtime is deferred to Phase 3b."));
+                            "IPv6 AllowedIPs require an IPv6 tunnel address in the profile Address list."));
                 }
             }
         }

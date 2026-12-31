@@ -19,6 +19,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"os"
@@ -389,5 +390,44 @@ func TestUpdateConfig(t *testing.T) {
 	}
 	if !slices.EqualFunc(gotEntries, expectedEntries, equalHostsEntries) {
 		t.Errorf("Hosts file mismatch!\nExpected: %v\nbut got:  %v", expectedEntries, gotEntries)
+	}
+}
+
+func TestProviderResolversRenderDualStackViews(t *testing.T) {
+	raw, err := os.ReadFile("testdata/DnsServerConfig.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg DnsServerConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ResolverConfigs["wgprovider-1"] = ResolverConfig{
+		NameServers: []NameServer{{Address: parseIP("10.99.0.53"), Port: 53}},
+	}
+	cfg.ResolverConfigs["wgprovider-1-v6"] = ResolverConfig{
+		NameServers: []NameServer{{Address: parseIP("2001:db8::53"), Port: 53}},
+	}
+	cfg.ResolverConfigNameByIp["192.168.0.50"] = "wgprovider-1"
+	cfg.ResolverConfigNameByIp["2001:db8:1::50"] = "wgprovider-1-v6"
+	out, err := generateCorefile("hosts-provider", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"(resolver_wgprovider-1) {",
+		"forward . 10.99.0.53:53",
+		"(resolver_wgprovider-1-v6) {",
+		"forward . [2001:db8::53]:53",
+		"view wgprovider-1_pass {",
+		"view wgprovider-1-v6_pass {",
+		"import resolver_wgprovider-1\n",
+		"import resolver_wgprovider-1-v6\n",
+		"192.168.0.50",
+		"2001:db8:1::50",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("generated Corefile missing %q:\n%s", want, out)
+		}
 	}
 }

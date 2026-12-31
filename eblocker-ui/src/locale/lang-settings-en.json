@@ -547,7 +547,7 @@
                         "IPV4_RUNTIME": "IPv4 provider tunnel runtime is active.",
                         "MTU": "Effective provider MTU.",
                         "DNS_MODE": "Configured provider DNS mode.",
-                        "DNS_RUNTIME": "Provider DNS resolver readiness (profile DNS is bound to the wg1 tunnel address).",
+                        "DNS_RUNTIME": "Provider DNS resolver readiness (profile DNS queries are routed via the provider table by destination policy rules).",
                         "DNS_LEAK_RISK": "DNS leak validation (FULL_TUNNEL requires profile DNS or explicit acceptDnsLeak).",
                         "DEVICE_CONFLICTS": "Selected devices must not be routed through Tor or VPN Connect.",
                         "IPV6_FEATURE": "IPv6 feature is enabled for the provider tunnel.",

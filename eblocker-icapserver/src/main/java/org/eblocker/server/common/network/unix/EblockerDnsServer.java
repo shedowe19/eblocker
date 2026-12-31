@@ -774,13 +774,14 @@ public class EblockerDnsServer {
     }
 
     /**
-     * Registers the outgoing WireGuard provider resolver {@code wgprovider-<id>}
-     * bound to the wg1 tunnel address. IPv4 DNS servers use the IPv4 tunnel
-     * address as bind host (primary resolver), IPv6 DNS servers use the IPv6
-     * tunnel address (registered as {@code wgprovider-<id>-v6} when both
-     * families are present, or as primary when only IPv6 servers exist).
-     * ResolverConfig supports a single bind_host, so mixed server lists are
-     * split by family instead of leaking one family via WAN.
+     * Registers the outgoing WireGuard provider resolvers
+     * {@code wgprovider-<id>} (IPv4 DNS servers, or IPv6 when only IPv6
+     * servers exist) and {@code wgprovider-<id>-v6} (IPv6 DNS servers when
+     * mixed dual-stack lists are configured). CoreDNS does not evaluate
+     * ResolverConfig bind_host, so provider tunnel routing is enforced by the
+     * destination policy rules installed via RoutingController/
+     * wireguard_provider_routes dns-set; the bind-host parameters are used
+     * only to require a matching tunnel address family when registering.
      */
     public synchronized boolean addWireGuardProviderResolver(int id, List<String> nameServers,
                                                              String ipv4BindHost, String ipv6BindHost) {
@@ -812,19 +813,23 @@ public class EblockerDnsServer {
         configs.remove(primaryKey);
         configs.remove(v6Key);
         boolean primaryRegistered = false;
+        // CoreDNS does not evaluate ResolverConfig bind_host/options for
+        // upstream source binding, so provider tunnel routing is enforced by
+        // destination policy rules (RoutingController ->
+        // wireguard_provider_routes dns-set) instead. The bind-host arguments
+        // are kept only for API compatibility and to require a matching tunnel
+        // address family at attachment time; no misleading bind_host option is
+        // stored for provider resolvers.
         if (!ipv4Servers.isEmpty() && v4Host != null) {
             ResolverConfig resolverConfig = createResolverConfig(ipv4Servers);
-            resolverConfig.getOptions().put(ResolverConfig.OPTION_KEY_BIND_HOST, v4Host);
             configs.put(primaryKey, resolverConfig);
             primaryRegistered = true;
             if (!ipv6Servers.isEmpty() && v6Host != null) {
                 ResolverConfig v6Config = createResolverConfig(ipv6Servers);
-                v6Config.getOptions().put(ResolverConfig.OPTION_KEY_BIND_HOST, v6Host);
                 configs.put(v6Key, v6Config);
             }
         } else if (ipv4Servers.isEmpty() && !ipv6Servers.isEmpty() && v6Host != null) {
             ResolverConfig resolverConfig = createResolverConfig(ipv6Servers);
-            resolverConfig.getOptions().put(ResolverConfig.OPTION_KEY_BIND_HOST, v6Host);
             configs.put(primaryKey, resolverConfig);
             primaryRegistered = true;
         }
@@ -960,6 +965,7 @@ public class EblockerDnsServer {
 
     private Map<String, String> createResolverConfigNameByIpMapping() {
         Map<String, String> nameByIp = new HashMap<>();
+        DnsServerConfig dnsConfig = getConfig();
         Map<String, List<String>> peerAddressesByDeviceId = new HashMap<>();
         List<WireGuardPeer> peers = dataSource.getAll(WireGuardPeer.class);
         if (peers != null) {
@@ -978,14 +984,40 @@ public class EblockerDnsServer {
         for (Map.Entry<String, String> e : state.getResolverByDeviceId().entrySet()) {
             Device device = deviceService.getDeviceById(e.getKey());
             if (device != null) {
-                device.getIpAddresses().forEach(ip -> nameByIp.put(ip.toString(), e.getValue()));
+                device.getIpAddresses().forEach(ip -> {
+                    String address = ip.toString();
+                    nameByIp.put(address, providerResolverForIp(e.getValue(), address, dnsConfig));
+                });
             }
             List<String> peerAddresses = peerAddressesByDeviceId.get(e.getKey());
             if (peerAddresses != null) {
-                peerAddresses.forEach(address -> nameByIp.put(address, e.getValue()));
+                peerAddresses.forEach(address -> nameByIp.put(address,
+                        providerResolverForIp(e.getValue(), address, dnsConfig)));
             }
         }
         return nameByIp;
+    }
+
+    /**
+     * Selected devices mapped to a provider resolver with mixed dual-stack DNS
+     * servers use the IPv6 companion resolver ({@code wgprovider-<id>-v6}) for
+     * their IPv6 client addresses so CoreDNS renders a v6 client view that
+     * actually references the v6 resolver block.
+     */
+    private String providerResolverForIp(String resolverName, String address,
+                                         DnsServerConfig config) {
+        if (resolverName == null || address == null || address.indexOf(':') < 0) {
+            return resolverName;
+        }
+        if (!resolverName.startsWith(RESOLVER_WG_PROVIDER_PREFIX)
+                || resolverName.endsWith(RESOLVER_WG_PROVIDER_V6_SUFFIX)) {
+            return resolverName;
+        }
+        if (config == null || config.getResolverConfigs() == null) {
+            return resolverName;
+        }
+        String v6Resolver = resolverName + RESOLVER_WG_PROVIDER_V6_SUFFIX;
+        return config.getResolverConfigs().containsKey(v6Resolver) ? v6Resolver : resolverName;
     }
 
     private void loadState() {

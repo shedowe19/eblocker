@@ -882,14 +882,32 @@ before sharing; share only through trusted support channels. Secrets
   gates return 409 `profile_invalid` without touching a running profile. An
   IPv4-only `FULL_TUNNEL` profile on an IPv6-capable network sets status
   `ipv6Blocked=true` and drops selected devices' public IPv6 in ip6tables
-  INPUT/FORWARD (no WAN leak, no mark into `wg1`). `dnsMode=PROFILE`
+  INPUT/FORWARD plus marked eBlocker/Squid IPv6 egress in filter OUTPUT
+  while guard is inactive (no WAN leak, no mark into `wg1`). Dual-stack
+  `FULL_TUNNEL` mangle returns for LAN prefixes/eBlocker/loopback/link-local
+  before marking, keeping on-link LAN IPv6 local. `dnsMode=PROFILE`
   registers `wgprovider-<id>` (and `wgprovider-<id>-v6` for mixed dual-stack
-  DNS lists) bound to the wg1 tunnel address(es), maps selected devices and
-  restores the default resolver on disable/fail-open. `dnsMode=DEFAULT` in
-  `FULL_TUNNEL` with `killSwitch=true` requires explicit
+  DNS lists) and maps selected device IPv4/IPv6 addresses to the matching
+  CoreDNS view; CoreDNS ignores `bind_host`, so tunnel routing is enforced
+  by destination policy rules `ip -4 rule to <dns>/32 lookup <numeric table>`
+  / `ip -6 rule to <dns>/128 lookup <numeric table>` (priorities
+  `1000+id*8+slot`) installed/refreshed via `wireguard_provider_routes
+  dns-set` and removed by `dns-clear`/`clear`/`cleanup` (disable, fail-open,
+  switch, teardown). The default resolver is restored on disable/fail-open.
+  `dnsMode=DEFAULT` in `FULL_TUNNEL` with `killSwitch=true` requires explicit
   `acceptDnsLeak=true` (`dns_leak_risk` hard fail otherwise); CUSTOM/LAN_ONLY
   profile DNS outside tunnel CIDRs warns `dns_server_not_routed`.
   DoT/DoQ (853) rejects remain ahead of all provider rules.
+* QUIC/HTTP3: the local QUIC proxy does not mark upstream sockets. For
+  provider-selected devices in tunnel/guard/`ipv6Blocked` states (IPv4 and
+  IPv6, including selected device MACs for IPv6 privacy addresses), the NAT
+  HTTP/3 redirect to the QUIC proxy is skipped and UDP/443 is rejected in
+  FORWARD so clients fall back to TCP/Squid (marked/tunneled); unselected
+  devices keep existing QUIC proxy behavior. Verify with
+  `iptables -t nat -S | grep 3140` / `ip6tables -t nat -S | grep 3140` and
+  `iptables -S FORWARD | grep 'udp dpt:443'`; check `ip -4/-6 rule | grep
+  'lookup 10[0-9]'` for DNS destination rules (prefs 1008–3039) and
+  `ip -4/-6 rule | grep 'to .*lookup'`.
 * Kill switch / DEGRADED: health polls `status-json` every 5 s
   (`wireguard.provider.status.interval.seconds`); keepalive > 0 handshake
   older than 180 s (`wireguard.provider.handshake.timeout.seconds`) or a
@@ -915,17 +933,23 @@ before sharing; share only through trusted support channels. Secrets
   (`wireguard_provider_routes cleanup`, skipping mapped OpenVPN ids and
   reserved tables 253/254/255), and `wgprovider-*` resolver entries are
   removed with default resolver restoration. While a failed restart/switch
-  leaves `ERROR` with a live guard, device reassignment/edits and routing
-  edits update runtime guard inputs and status `assignedDeviceIds` without
-  restarting `wg1`.
+  leaves `ERROR` with a live guard, device reassignment/edits and
+  routing/DNS edits update runtime guard inputs, DNS mappings, resolver
+  registration, table routes and DNS destination rules without restarting
+  `wg1`; `killSwitch=false` double-failure ERROR restores the default
+  resolver and removes the provider resolver/table/DNS rules. Re-enabling an
+  `ERROR` profile reuses/clears its existing held route (no fwmark leak).
 * Check routing/firewall: `ip rule | grep wireguard`, `ip -4/-6 route show
   table wireguard<id>`, `iptables -t mangle -S vpn-router`, `iptables -t
   nat -S | grep wg1`, `iptables -S provider-guard`, `ip6tables -t mangle -S
   vpn-router`, `ip6tables -t nat -S | grep wg1`, `ip6tables -S
   provider-guard`, `ip -6 addr show dev wg1`, `ip link show wg1`.
-  Resolver check: `DnsServerConfig.resolverConfigs.wgprovider-<id>` and
-  `resolverConfigNameByIp` map selected device IPs to `wgprovider-<id>`
-  while connected (default mapping absent when disabled/fail-open).
+  Resolver check: `DnsServerConfig.resolverConfigs.wgprovider-<id>` /
+  `wgprovider-<id>-v6`, `resolverConfigNameByIp` maps selected device IPv4
+  IPs to `wgprovider-<id>` and IPv6 IPs to `wgprovider-<id>-v6` when present
+  while connected (default mapping absent when disabled/fail-open), and
+  `ip -4/-6 rule` has destination rules for each profile DNS server while
+  active (none after disable/fail-open/switch cleanup).
 * Teardown: `POST .../provider/reset`, Developer Mode deactivation, factory
   reset or backup restore stop `wg1`, delete `/etc/wireguard/wg1.conf` and
   transfer files, remove `wireguard<id>` tables/rules, provider Squid ACLs

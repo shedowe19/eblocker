@@ -547,7 +547,7 @@
                         "IPV4_RUNTIME": "Die IPv4-Provider-Tunnel-Laufzeit ist aktiv.",
                         "MTU": "Effektive Provider-MTU.",
                         "DNS_MODE": "Konfigurierter Provider-DNS-Modus.",
-                        "DNS_RUNTIME": "Bereitschaft des Provider-DNS-Resolvers (Profil-DNS ist an die wg1-Tunneladresse gebunden).",
+                        "DNS_RUNTIME": "Bereitschaft des Provider-DNS-Resolvers (Profil-DNS-Abfragen werden über Ziel-Policy-Regeln durch die Provider-Tabelle geroutet).",
                         "DNS_LEAK_RISK": "DNS-Leak-Prüfung (FULL_TUNNEL erfordert Profil-DNS oder ausdrücklich acceptDnsLeak).",
                         "DEVICE_CONFLICTS": "Ausgewählte Geräte dürfen nicht über Tor oder VPN Connect geroutet werden.",
                         "IPV6_FEATURE": "IPv6-Funktion ist für den Provider-Tunnel aktiviert.",

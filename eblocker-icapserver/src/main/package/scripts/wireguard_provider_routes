@@ -4,6 +4,8 @@
 # Usage:
 #   wireguard_provider_routes set <routeId> wg1 <cidr...>
 #   wireguard_provider_routes clear <routeId>
+#   wireguard_provider_routes dns-set <routeId> [dns-server...]
+#   wireguard_provider_routes dns-clear <routeId>
 #   wireguard_provider_routes cleanup
 #
 # All arguments are validated; only numeric ids, the fixed wg1 interface and
@@ -16,6 +18,10 @@ IP_COMMAND="/usr/sbin/ip"
 TABLE_PREFIX="wireguard"
 ROUTE_TABLE_OFFSET=100
 RT_TABLES_FILE="/etc/iproute2/rt_tables"
+DNS_RULE_PRIORITY_BASE=1000
+DNS_RULE_SLOTS=8
+DNS_PRIORITY_MIN=$((DNS_RULE_PRIORITY_BASE + DNS_RULE_SLOTS))
+DNS_PRIORITY_MAX=$((DNS_RULE_PRIORITY_BASE + 254 * DNS_RULE_SLOTS + DNS_RULE_SLOTS - 1))
 
 validate_route_id() {
     local value="${1:-}"
@@ -36,6 +42,143 @@ validate_cidr() {
         echo "Invalid provider CIDR" >&2
         return 2
     fi
+}
+
+validate_ipv4_literal() {
+    local value="${1:-}"
+    if [[ ! "$value" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+        return 1
+    fi
+    local a="${BASH_REMATCH[1]}" b="${BASH_REMATCH[2]}" c="${BASH_REMATCH[3]}" d="${BASH_REMATCH[4]}"
+    local octet
+    for octet in "$a" "$b" "$c" "$d"; do
+        if [ "${#octet}" -gt 1 ] && [ "${octet:0:1}" = "0" ]; then
+            return 1
+        fi
+        if [ "$octet" -gt 255 ]; then
+            return 1
+        fi
+    done
+    return 0
+}
+
+validate_ipv6_literal() {
+    local address="${1:-}"
+    if [[ ! "$address" =~ ^[0-9a-fA-F:]+$ ]]; then
+        return 1
+    fi
+    local groups=0 part
+    if [[ "$address" == *"::"* ]]; then
+        local left="${address%%::*}"
+        local right="${address#*::}"
+        [[ "$right" == *"::"* ]] && return 1
+        if [ -n "$left" ]; then
+            local IFS=':'
+            local left_groups=()
+            read -r -a left_groups <<< "$left"
+            for part in "${left_groups[@]}"; do
+                [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+                groups=$((groups + 1))
+            done
+        fi
+        if [ -n "$right" ]; then
+            local right_groups=()
+            read -r -a right_groups <<< "$right"
+            for part in "${right_groups[@]}"; do
+                [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+                groups=$((groups + 1))
+            done
+        fi
+        [ "$groups" -le 7 ] || return 1
+    else
+        local all_groups=()
+        local IFS=':'
+        read -r -a all_groups <<< "$address"
+        [ "${#all_groups[@]}" -eq 8 ] || return 1
+        for part in "${all_groups[@]}"; do
+            [[ "$part" =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1
+        done
+    fi
+    return 0
+}
+
+validate_dns_address() {
+    local value="${1:-}"
+    if [[ "$value" == *:* ]]; then
+        validate_ipv6_literal "$value"
+    else
+        validate_ipv4_literal "$value"
+    fi
+}
+
+dns_slot_pref() {
+    local route_id="$1"
+    local slot="$2"
+    echo $((DNS_RULE_PRIORITY_BASE + route_id * DNS_RULE_SLOTS + slot))
+}
+
+dns_clear_slots() {
+    local route_id="$1"
+    local slot pref family
+    for slot in $(seq 0 $((DNS_RULE_SLOTS - 1))); do
+        pref="$(dns_slot_pref "$route_id" "$slot")"
+        for family in -4 -6; do
+            "$IP_COMMAND" "$family" rule del pref "$pref" 2>/dev/null || true
+        done
+    done
+}
+
+dns_set_routes() {
+    local route_id="${1:-}"
+    shift || true
+    validate_route_id "$route_id"
+    local table_id=$((ROUTE_TABLE_OFFSET + route_id))
+    if [ "$#" -gt "$DNS_RULE_SLOTS" ]; then
+        echo "Too many provider DNS servers" >&2
+        return 2
+    fi
+    local addresses=() addr family
+    for addr in "$@"; do
+        if ! validate_dns_address "$addr"; then
+            echo "Invalid provider DNS server" >&2
+            return 2
+        fi
+        addresses+=("$addr")
+    done
+    dns_clear_slots "$route_id"
+    local idx=0 pref
+    for addr in "${addresses[@]}"; do
+        pref="$(dns_slot_pref "$route_id" "$idx")"
+        if [[ "$addr" == *:* ]]; then
+            family="-6"
+            "$IP_COMMAND" "$family" rule add prio "$pref" to "${addr}/128" lookup "$table_id"
+        else
+            family="-4"
+            "$IP_COMMAND" "$family" rule add prio "$pref" to "${addr}/32" lookup "$table_id"
+        fi
+        idx=$((idx + 1))
+    done
+    "$IP_COMMAND" -4 route flush cache 2>/dev/null || true
+    "$IP_COMMAND" -6 route flush cache 2>/dev/null || true
+}
+
+dns_clear_routes() {
+    local route_id="${1:-}"
+    validate_route_id "$route_id"
+    dns_clear_slots "$route_id"
+    "$IP_COMMAND" -4 route flush cache 2>/dev/null || true
+    "$IP_COMMAND" -6 route flush cache 2>/dev/null || true
+}
+
+cleanup_dns_rules() {
+    local family pref
+    for family in -4 -6; do
+        while IFS= read -r pref; do
+            [ -n "$pref" ] || continue
+            "$IP_COMMAND" "$family" rule del pref "$pref" 2>/dev/null || true
+        done < <("$IP_COMMAND" "$family" rule show 2>/dev/null | awk -v min="$DNS_PRIORITY_MIN" -v max="$DNS_PRIORITY_MAX" '
+            { line=$0; sub(/:.*/, "", line); if (line ~ /^[0-9]+$/ && line+0 >= min && line+0 <= max) print line }')
+    done
 }
 
 set_routes() {
@@ -85,10 +228,12 @@ clear_routes() {
     validate_route_id "$route_id"
     local table_id=$((ROUTE_TABLE_OFFSET + route_id))
     flush_table_all_families "$table_id"
+    dns_clear_slots "$route_id"
 }
 
 cleanup_routes() {
     local table table_id
+    cleanup_dns_rules
     local -A mapped=()
     if [ -r "$RT_TABLES_FILE" ]; then
         while read -r table_id table; do
@@ -126,11 +271,19 @@ case "$MODE" in
         shift || true
         clear_routes "$@"
         ;;
+    dns-set)
+        shift || true
+        dns_set_routes "$@"
+        ;;
+    dns-clear)
+        shift || true
+        dns_clear_routes "$@"
+        ;;
     cleanup)
         cleanup_routes
         ;;
     *)
-        echo "Usage: $0 {set <routeId> wg1 <cidr...>|clear <routeId>|cleanup}" >&2
+        echo "Usage: $0 {set <routeId> wg1 <cidr...>|clear <routeId>|dns-set <routeId> [dns...]|dns-clear <routeId>|cleanup}" >&2
         exit 1
         ;;
 esac
