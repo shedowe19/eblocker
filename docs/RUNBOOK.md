@@ -184,6 +184,37 @@ Factory reset clears `/var/lib/redis/*` and registration/keys — see §6.
   `invalid_password`/`password_required`. Legacy v1–v5 archives require
   explicit `allowUnsigned=true` (UI warning + confirmation); legacy archives
   carrying auth metadata are rejected (`integrity_failed`).
+* **User-facing scope (Settings → System → Backup page help and inline help
+  center, DE/EN):** there is no per-area scope selection in the UI; every
+  current v7 export covers the full scope described above, including device
+  records with their saved IP addresses, online status and `lastSeen`
+  (`users.json`; on import saved IPs are cleared, devices are rediscovered,
+  while the exported device status fields are persisted by `updateDevice`).
+  The help documents both paths (file download/import and USB write to a
+  vfat/FAT32 or exFAT stick, then USB boot restore on a fresh installation
+  with `eblocker-config.eblcfg` in the stick root), the backup password as the
+  only password for certificates and selected secrets (there is no separate
+  certificate password; it is not the admin password, is mandatory for v6/v7
+  even with `includeKeys=false`, and cannot be recovered), and the restore
+  steps (verify, import, reboot; restoring an admin password hash logs out
+  pre-restore sessions, and a passwordless backup removes the current admin
+  password; the USB stick must be removed before reboot and the boot restore
+  does not unmount it automatically). Format v7 authenticates the whole
+  archive with HMAC-SHA256 and encrypts only selected secret values with
+  AES-256-GCM (HTTPS CA/renewal CA, eBlocker Mobile OpenVPN keys and shared
+  secret, VPN client login passwords and external profile files, registration
+  keystore password, admin password hash, VirusTotal API key); most
+  configuration data and the VPN client `sourceConfig`/inline profile
+  contents are plaintext JSON in the archive (known limitation — treat every
+  backup as sensitive). Explicitly documented as **not** included: central
+  domain rules, the local licence entitlement (provisioned on the device),
+  and runtime data (events, logs, diagnostics, statistics, recordings,
+  DNS/filter caches). Scope per supported version: v7 current; v6 readable
+  with password; v1–v5 legacy unsigned with explicit confirmation and
+  version-dependent content (v1 apps, v2 + devices, v3 + Tor, v4 + HTTPS
+  keys, v5 full). Factory reset requires a current complete v7 export
+  verified with its password and an unchanged configuration; cancel/file
+  change revokes the verification.
 * `includeKeys=false` still requires the password and verifies the archive,
   but skips key providers (`NO_PASSWORD_*` warnings; CA/JKS/truststore files
   stay unchanged). Treat **every** backup as sensitive.
@@ -1346,7 +1377,7 @@ points:
 | `/opt/eblocker-icap/keys/keystore-secrets.properties` | Per-install passwords for JKS keystores/truststore (generated/rekeyed idempotently by postinst `migrate-keystore-secrets`; no static fallback in packaged config) | `icapd:proxy`, 0640 (certvalidator needs read); never log/share; keep across upgrades; if missing/invalid/incomplete, `icapserver`/`certvalidator` refuse to start with an actionable error—rerun `/opt/eblocker-icap/scripts/migrate-keystore-secrets` as root. |
 | `/opt/eblocker-icap/keys/ssl/registration-truststore.jks` | Rekeyed copy of the registration truststore using per-install secret | `icapd:proxy` group-readable (generated during postinst when jar extraction works). |
 | `/opt/eblocker-icap/keys/license.key`, `license.cert` | Optional cloud opt-in license client key/cert for `apt.eblocker.org` and license state checks; not required/created in default local mode | `icapd`, temporarily chowned `_apt` by update scripts only if present; 0600. |
-| `/opt/eblocker-icap/registration/registration.properties` | Device identity, registration state, encrypted device/license credentials (in local mode provisioned locally with `OK_UNREGISTERED`) | `icapd:icapd`, 0600; included encrypted in config backups only with password. |
+| `/opt/eblocker-icap/registration/registration.properties` | Device identity, registration state, encrypted device/license credentials (in local mode provisioned locally with `OK_UNREGISTERED`) | `icapd:icapd`, 0600; exported in config backups as `registration.json` (only the registration keystore password is encrypted, other fields are plaintext JSON — treat as sensitive). |
 | `/opt/eblocker-icap/conf/configuration.properties` | Local overrides; may contain credential settings | root/`icapd`, 0644 or stricter (readable by service only). |
 | `/etc/eblocker-device.properties` | Device identity/serial/memory info | root, 0644 (shown in diagnostics). |
 | `/etc/openvpn/` keys (`ca.crt`, `eblocker.key`, `ta.key`, `dhcr*.pem`) | VPN server private key/shared secret | root-owned; `ta.key` 0640 `root:icapd` (script requires `icapd` readability for client configs). |
