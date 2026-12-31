@@ -53,6 +53,17 @@ final class IndependentResidualScanner {
             "(?i)(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|[0-9a-f]{4}\\.[0-9a-f]{4}\\.[0-9a-f]{4}");
     private static final Pattern IPV6_DETECTOR = Pattern.compile(
             "\\[[0-9A-Fa-f:.%]+\\]|[0-9A-Fa-f:.%]{2,}");
+    // RFC3339/ISO-8601 timestamps (fractional seconds and numeric offsets are
+    // legitimate generated data, e.g. manifest generatedAt). Masked before
+    // FQDN scanning so fragments like "46.123Z" are never misread as hosts.
+    private static final Pattern TIMESTAMP_SPAN = Pattern.compile(
+            "(?<!\\d)\\d{4}-\\d{2}-\\d{2}[Tt ]\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?"
+                    + "(?:[Zz]|[+-]\\d{2}:?\\d{2})?(?!\\d)"
+                    + "|(?<![\\d:])\\d{1,2}:\\d{2}:\\d{2}(?:[.,]\\d+)?"
+                    + "(?:[Zz]|[+-]\\d{2}:?\\d{2})?(?!\\d)");
+    // Last label allows letters/digits/hyphens (e.g. "example2"), but pure
+    // numeric labels and numeric+Z fragments ("123", "123Z") are rejected in
+    // hasFqdn; timestamps are additionally masked before scanning.
     private static final Pattern FQDN_DETECTOR = Pattern.compile(
             "(?<![A-Za-z0-9_-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+"
                     + "[A-Za-z0-9][A-Za-z0-9-]{1,23}(?![A-Za-z0-9_-])");
@@ -200,7 +211,8 @@ final class IndependentResidualScanner {
     }
 
     private static boolean hasFqdn(String text) {
-        Matcher matcher = FQDN_DETECTOR.matcher(text);
+        String withoutTimestamps = TIMESTAMP_SPAN.matcher(text).replaceAll(" ");
+        Matcher matcher = FQDN_DETECTOR.matcher(withoutTimestamps);
         while (matcher.find()) {
             String raw = matcher.group();
             String lower = raw.toLowerCase(Locale.ROOT);
@@ -214,7 +226,14 @@ final class IndependentResidualScanner {
                 continue;
             }
             int dot = lower.lastIndexOf('.');
-            if (dot < 0 || NON_HOST_SUFFIXES.contains(lower.substring(dot + 1))) {
+            if (dot < 0) {
+                continue;
+            }
+            String lastLabel = lower.substring(dot + 1);
+            if (NON_HOST_SUFFIXES.contains(lastLabel)
+                    || !lastLabel.matches(".*[a-z].*")
+                    || lastLabel.matches("\\d+")
+                    || lastLabel.matches("\\d+[z]")) {
                 continue;
             }
             return true;
