@@ -36,6 +36,8 @@ const torMore = ref(false);
 const cacheInfo = ref<Record<string, any> | null>(null);
 const resolverStats = ref<Record<string, Record<string, any>>>({});
 const cacheInfoLoading = ref(false);
+const resolverStatsSection = ref<HTMLElement | null>(null);
+const resolverStatsHeading = ref<HTMLElement | null>(null);
 
 const isSecureMode = computed(() => ['secure', 'dot', 'doh'].includes(String(configuration.selectedDnsMode || '')));
 
@@ -164,6 +166,26 @@ function goToServerList(state: string): void {
 
 function goToCustomList(): void {
     goToServerList('dnsserver');
+}
+
+function prefersReducedMotion(): boolean {
+    return typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function focusResolverStats(): void {
+    const section = resolverStatsSection.value;
+    const heading = resolverStatsHeading.value;
+    if (section && typeof section.scrollIntoView === 'function') {
+        section.scrollIntoView({
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+            block: 'start'
+        });
+    }
+    if (heading) {
+        heading.focus({ preventScroll: true });
+    }
 }
 
 function loadCacheInfo(): Promise<void> {
@@ -446,7 +468,8 @@ onMounted(() => {
                     <button type="button" class="eb-button eb-button-secondary" :disabled="flushingCache" @click="flushCache">
                         {{ i18n.t('ADMINCONSOLE.DNS_STATUS.ACTION.EMPTY_CACHE') }}
                     </button>
-                    <button type="button" class="settings-link-button dns-cache-open-resolver" @click="goToServerList('dnsserver')">
+                    <button type="button" class="settings-link-button dns-cache-open-resolver"
+                            aria-controls="dns-cache-resolver-stats" @click="focusResolverStats">
                         {{ i18n.t('ADMINCONSOLE.DNS_STATUS.CACHE.OPEN_RESOLVER_STATS') }}
                     </button>
                     <button type="button" class="settings-link-button dns-cache-open-local-zones" @click="goToLocalZones">
@@ -484,8 +507,8 @@ onMounted(() => {
                         </span>
                     </div>
                 </div>
-                <div class="settings-dns-cache-section settings-dns-cache-resolver">
-                    <h5>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.CACHE.RESOLVER_STATS') }}</h5>
+                <div id="dns-cache-resolver-stats" ref="resolverStatsSection" class="settings-dns-cache-section settings-dns-cache-resolver">
+                    <h5 ref="resolverStatsHeading" class="dns-cache-resolver-heading" tabindex="-1">{{ i18n.t('ADMINCONSOLE.DNS_STATUS.CACHE.RESOLVER_STATS') }}</h5>
                     <div class="settings-definition-grid">
                         <div class="settings-label-value">
                             <span class="settings-label">{{ i18n.t('ADMINCONSOLE.DNS_STATUS.CACHE.RESPONSE_TIMES') }}</span>

@@ -11,6 +11,13 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **DNS: resolver statistics in context and mobile server metrics (#85):** the
+  "Open resolver statistics" action on the DNS status page now scrolls to and
+  focuses the existing inline resolver statistics heading (respecting reduced
+  motion) instead of navigating to the server list. The DNS server list keeps
+  all measurements on small screens: response time and reliability are no
+  longer hidden at 390 px, and compact mobile cards replace the table below
+  600 px without horizontal page scrolling.
 - **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
   `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
   commits):**
