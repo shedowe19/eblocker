@@ -47,7 +47,7 @@ for Redis.
 
 | Module | Artifact / package | Role | Evidence |
 | --- | --- | --- | --- |
-| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.11` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
+| `eblocker-parent` | `org.eblocker:eblocker-parent:4.6.12` (pom) | Parent POM: JDK 21 build toolchain (`java.version=21`) with Java 17 bytecode (`java.release=17`) for Bookworm's `default-jre-headless`, dependency versions, plugin versions (jdeb 1.15, maven-source-plugin 3.5.0), GitHub Packages repository. Self-contained since the JUnit 5 migration (previously inherited `eblocker-top:2.4.20`; no JUnit 4/Vintage). | `eblocker-parent/pom.xml` |
 | `eblocker-icapserver` | `org.eblocker:eblocker-icapserver` | Main backend and Debian package: REST/UI server, ICAP server, domain-blocking service, DNS configuration, network/ARP/DHCP/firewall control, registration, updates, backup, Telnet/UPnP/Tor/OpenVPN control. | `eblocker-icapserver/pom.xml`, `src/main/java` |
 | `eblocker-certificate-validator` | `org.eblocker:eblocker-certificate-validator` | Standalone TLS validator for Squid's `sslcrtvalidator_program`: pinning, CRL/OCSP cache, intermediate CA store. | `eblocker-certificate-validator/pom.xml`, `src/main/package/systemd/certvalidator.service` |
 | `eblocker-baseconfig` | `org.eblocker:eblocker-baseconfig` | Debian base configuration: `torrc-eblocker`, DHCP hooks, `/etc/issue.eblocker`, Squid error pages, iptables redirect rules (80→3000, 443→3443 on eth0/tun33). | `eblocker-baseconfig/src/main`, `src/deb/control/postinst` |
@@ -300,12 +300,55 @@ and version via `hide-identity: yes` / `hide-version: yes`.
   release-assets 6/6, developer-scripts 24/24, security-hardening 9/9,
   CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8. **No new 4.6.11
   VM/RPi images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site;
-  manifests/context unchanged). Main additionally carries the merged 4.6.12
-  boot-time Developer-Mode guard (PR #62, merge `750bec2c`, commit
-  `3548c364`; `DeveloperBootGuardPackagingTest` 4 tests, main 3176
-  icapserver tests; `[Unreleased]`, live VM106 verification scheduled
-  separately). Evidence:
+  manifests/context unchanged). At 4.6.11 finalization main additionally
+  carried the merged 4.6.12 boot-time Developer-Mode guard (PR #62, merge
+  `750bec2c`, commit `3548c364`; now part of the 4.6.12 preparation below). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+
+#### Developer Mode boot-time guard (4.6.12 preparation, PR #62)
+
+* **Unit and ordering:** `eblocker-developer-guard.service` (`Type=oneshot`,
+  `DefaultDependencies=no`, `After=local-fs.target
+  systemd-remount-fs.service`, `Before=sysinit.target ssh.service
+  ssh.socket`, `WantedBy=sysinit.target`) runs
+  `/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot,
+  outside the icapserver sandbox and independent of Java/network; packaged
+  in `eblocker-icapserver` (unit, `developer_boot_guard`,
+  `developer_shadow_lock`, root-owned `developer-signing-public.pem`
+  `0644 root:root`) and enabled by `eblocker-icapserver.postinst` (disabled
+  on `postrm`) and `eblocker-baseconfig.postinst`.
+* **Offline verification:** reads `/opt/eblocker-icap/developer/activation.json`
+  and verifies the token offline with the packaged root-owned
+  `/opt/eblocker-icap/scripts/developer-signing-public.pem` and the
+  `deviceId` from `/opt/eblocker-icap/registration/registration.properties`
+  using the same rules as `DeveloperTokenVerifier` (raw base64url
+  `eb1.<payload>.<signature>`, `v=1`, `kid=1`, non-empty `jti`, 64-byte
+  Ed25519 via `openssl pkeyutl -verify -rawin`, device id match, no expiry).
+  Missing/unreadable/malformed/invalid state, missing key/device id, bad
+  signature, unknown kid or missing `python3`/`openssl` fails closed (bash
+  wrapper still locks down if tools are missing).
+* **Lockdown / active behavior:** when not validly activated, removes the
+  root password hash entirely from `/etc/shadow` and `/etc/shadow-` via
+  `developer_shadow_lock` (atomic `!`, owner/mode preserved), removes
+  `/root/.ssh/authorized_keys*`, the developer SSH drop-in and
+  `/etc/ssh/eblocker-developer/authorized_keys*`, stops/disables
+  `ssh.service`/`ssh.socket` and removes enable links; a valid token logs
+  that activation is valid and leaves root/SSH unchanged. Known limit:
+  boot-time and manual unit start (runtime `systemctl start ssh` as root
+  while inactive is corrected only at the next boot).
+  `developer_root_lock` now uses `developer_shadow_lock` (hash-removing) and
+  `DeveloperPrivilegedService.teardown()` uses it on deactivation.
+* **Verification (4.6.12 preparation):** VM106 live verification of dev build
+  `4.6.11~dev20261231` **33/33 PASS, 0 FAIL** (install/reboot 11/11,
+  inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact
+  rollback to 4.6.11 5/5; no product defects); prep Maven 3176 icapserver
+  tests (0 failures/errors, 7 skipped) incl. `DeveloperBootGuardPackagingTest`
+  (4 tests) + 86 certificate-validator + baseconfig 0, `test-developer-scripts.sh`
+  35/35, Vitest 695/695 in 52 files, Go license-server 129 PASS lines,
+  shellcheck 0, config-reference 426 keys. No new 4.6.12 VM/RPi images
+  (latest VM 4.6.4, latest RPi 4.6.8); published release remains `v4.6.11`.
+  Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md` and
+  `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`.
 
 ### Startup model (Guice + subsystems)
 
@@ -1164,7 +1207,20 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   `java.release=17`), jdeb 1.15, Node 24.24.0 frontend build target, Maven
   Wrapper files, `settings.xml.example`, and updated CI workflows (Verify
   path, release/attestation, CodeQL, dependency review, OSV, Dependabot).
-* Local runs (4.6.11 final): backend 3172 icapserver tests (0
+* Local runs (4.6.12 preparation): backend **3176 icapserver tests** (0
+  failures/errors, 7 skipped; incl. `DeveloperBootGuardPackagingTest` 4
+  tests), 86 certificate-validator tests, baseconfig 0 tests, UI **695
+  Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server
+  `go test ./...`/`go vet ./...` PASS (129 PASS lines), CI release-assets
+  6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
+  boot-race 8/8, QUIC unit 6/6, helper tests 8/8 + 8/8, shellcheck 0
+  warnings, config-reference 426 keys, markdown links 0 missing; VM106
+  live verification of the boot guard (dev build `4.6.11~dev20261231`)
+  **33/33 PASS** incl. tamper, fail-closed, active positive, deactivation
+  and exact rollback to 4.6.11; **no new 4.6.12 VM/RPi images** (latest VM
+  4.6.4, latest RPi 4.6.8; Pi off/not on site); published release remains
+  `v4.6.11`. Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+* Local runs (4.6.11 final, published snapshot): backend 3172 icapserver tests (0
   failures/errors, 7 skipped; +144 vs 4.6.10 from 13 Developer-Mode test
   classes), 86 certificate-validator tests, baseconfig 0 tests, UI **695
   Vitest tests in 52 files**, typecheck/five SPAs PASS, Go license-server
@@ -1183,8 +1239,8 @@ Summary of always/potentially contacted endpoints **[verified in code]**:
   canonical 41/41 OK); **no new 4.6.11 VM/RPi images** (latest VM 4.6.4,
   latest RPi 4.6.8; Pi off/not on site); 4.6.12 boot-time guard merged on
   main (PR #62, merge `750bec2c`, commit `3548c364`;
-  `DeveloperBootGuardPackagingTest` 4 tests, main 3176 icapserver tests,
-  `[Unreleased]`, live VM106 verification scheduled separately).
+  `DeveloperBootGuardPackagingTest` 4 tests, 3176 icapserver tests, now part
+  of the 4.6.12 preparation above with VM106 live 33/33).
 * Local runs (4.6.10 final, historical): backend **3028 icapserver tests**
   (0 failures/errors, 7 skipped) + **86 certificate-validator**, UI **608
   Vitest tests in 48 files**, typecheck/five SPAs PASS, Go PASS/build/race/

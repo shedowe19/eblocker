@@ -761,7 +761,7 @@ Corefile is byte-identical to the previous configuration.
    services `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal
    ERROR during regression mode toggling, non-blocking); APT sync 505 checks
    OK, 41/41 byte-identical, attempt 1 in 19 s; no new 4.6.11 images.
-7. **Boot-time guard (4.6.12, `eblocker-developer-guard.service`):** runs as
+7. **Boot-time guard (4.6.12 release preparation, `eblocker-developer-guard.service`):** runs as
    root on every boot before `ssh.service`/`ssh.socket`, independent of
    `icapserver` and network. It verifies
    `/opt/eblocker-icap/developer/activation.json` offline with
@@ -801,6 +801,13 @@ Corefile is byte-identical to the previous configuration.
    port-22 listener, root field `!` in both shadow files, no developer drop-in
    or authorized keys. On an active device: journal shows
    `leaving root/SSH unchanged` and configured root password/SSH stay intact.
+   Live VM106 verification of the guard with dev build `4.6.11~dev20261231`
+   (PR #62, merge `750bec2c`, commit `3548c364`) passed **33/33 PASS, 0 FAIL**
+   (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4,
+   active/deactivation 7/7, exact rollback to 4.6.11 5/5); evidence:
+   `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`
+   and `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`. Published
+   release remains `v4.6.11`.
 
 ### Keystore secrets
 

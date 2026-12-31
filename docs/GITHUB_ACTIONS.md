@@ -1,14 +1,14 @@
 # GitHub Repository, Actions and Releases
 
-Date: 2026-12-31 (updated: final 4.6.11 release `v4.6.11`, tag object
-`494d79df…` → merge `204299e7`; project version `4.6.11`, CoreDNS `0.9-12`,
-OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, no new 4.6.11 images; release
-published via Actions-artifact `Release packages` run `52902391039` success
-(Release ID `504918617`, 42 assets, 249,332,422 B, notes 29,099 B); APT sync
-state `v4.6.11` with 505 checks OK; VM106 live 72/72; 4.6.10/4.6.9/4.6.8/
-4.6.7/4.6.6/4.6.5/4.6.4 historical; main additionally carries the merged
-4.6.12 boot-time Developer-Mode guard PR #62/merge `750bec2c` under
-`[Unreleased]`).
+Date: 2026-12-31 (updated: 4.6.12 preparation on `release/4.6.12`, based on
+`origin/main` `34b058c0` = Merge PR #63 `docs/4.6.11`; project version
+`4.6.12`, boot-time Developer-Mode guard PR #62/merge `750bec2c`/commit
+`3548c364`, VM106 live 33/33 PASS with exact rollback to 4.6.11, prep 3176
+icapserver tests; no new 4.6.12/4.6.11 images; published snapshot remains
+final 4.6.11 release `v4.6.11`, tag object `494d79df…` → merge `204299e7`,
+Release ID `504918617`, 42 assets, 249,332,422 B, notes 29,099 B, `Release
+packages` run `52902391039` success, APT sync `v4.6.11` with 505 checks OK,
+VM106 live 72/72; 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4 historical).
 The eBlocker monorepo
 is hosted as a public GitHub repository:
 
@@ -32,7 +32,7 @@ are built from source first:
 | `org.eblocker:netty-icap:2.1.5` | `subprojects/netty-icap` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-crypto:2.9.8` | `subprojects/eblocker-crypto` | `workflows/eblocker/build-dependencies.sh` |
 | `org.eblocker:eblocker-registration-api:2.7.9` | `subprojects/eblocker-registration-api` | `workflows/eblocker/build-dependencies.sh` |
-| App packages (`4.6.11.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
+| App packages (`4.6.12.<timestamp>`) | repository root; includes statically cross-built `eblocker-tls-forwarder` and `eblocker-quic-proxy` `amd64`/`arm64` Go binaries | `workflows/eblocker/build-eblocker-packages.sh` |
 | `eblocker-lists` (`3.1.0~daily+<timestamp>`) | `subprojects/eblocker-lists` | `workflows/lists/build-eblocker-lists-deb.sh` |
 | `eblocker-coredns` (`amd64`/`arm64`), `eblocker-network-tools`, `eblocker-squid`, `eblocker-squid-common` | `subprojects/*` | `workflows/eblocker/build-external-packages.sh` (CI: native `amd64` on `ubuntu-latest`, native `arm64` on `ubuntu-24.04-arm`) |
 | `eblocker-network-tools`, `eblocker-squid` (`arm64`) | `subprojects/*` | `workflows/eblocker/build-external-arm64.sh` (local QEMU fallback; CI no longer uses it) |
@@ -42,14 +42,14 @@ Notes:
 * The old `.mvn/maven.config` files that pointed to excluded `settings.xml`
   files were removed from the subprojects. Maven settings are optional
   (`EBLOCKER_MAVEN_SETTINGS`, gitignored local `settings.xml`, or none).
-* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.11`
+* `subprojects/eblocker-lists` now depends on `eblocker-icapserver:4.6.12`
   (built from this repository) instead of the historical `3.1.0` artifact.
   The lists sources were adapted for the current dependencies (JAXB
   dependencies, SLF4J 2 / Log4j 2.26.1, `commons-lang3`, public
   `HostnameFilter`/`HashingFilter` constructors) and write atomic temp files
   next to their target to avoid cross-device rename failures.
 * `workflows/eblocker/build-eblocker-packages.sh` runs the root `install`
-  phase, so `eblocker-icapserver:4.6.11` is available to the lists builder.
+  phase, so `eblocker-icapserver:4.6.12` is available to the lists builder.
   For CI/release set `EBLOCKER_DEB_OUTPUT_DIR=<dir>` and
   `EBLOCKER_SKIP_APT_PUBLISH=1`.
 * Native packages must be built on Debian 12 (bookworm) for glibc
@@ -65,7 +65,7 @@ Notes:
   `workflows/eblocker/build-external-arm64.sh` remains available for local
   QEMU-based arm64 builds on hosts without an arm64 machine.
 * The local `tools/apt-server/refresh-eblocker-lists.sh` remains available for
-  manual/local list builds but requires the current `eblocker-icapserver:4.6.11`
+  manual/local list builds but requires the current `eblocker-icapserver:4.6.12`
   in `~/.m2` (run `workflows/eblocker/build-eblocker-packages.sh` or
   `mvn -DskipTests -pl eblocker-icapserver -am install` first).
 
@@ -106,8 +106,10 @@ eBlocker packages and 29 Debian Bookworm security backport packages. The
 final 4.6.11 release uses the 41-package layout with CoreDNS `0.9-12`,
 OpenSSH `1:10.7p2-1+deb12u0.eblocker1`, app packages
 `4.6.11.20261231043649` and lists `3.1.0~daily+20261231043748`; the latest
-published release set is `v4.6.11`, 42 assets = 41 `.deb` + `SHA256SUMS`
-(249,332,422 B, `SHA256SUMS` `a51e27d3…6113`, 41/41 OK); the historical
+published release set remains `v4.6.11`, 42 assets = 41 `.deb` + `SHA256SUMS`
+(249,332,422 B, `SHA256SUMS` `a51e27d3…6113`, 41/41 OK); the 4.6.12
+preparation performs no package/image build and no release workflow, so
+there is no 4.6.12 release set yet; the historical
 4.6.10 release set is `v4.6.10` (app packages `4.6.10.20261230164612`,
 248,829,532 B, `SHA256SUMS` `9f7c4ebe…2959a`, 41/41 OK); the historical
 4.6.9 release set as `v4.6.9`,
@@ -249,7 +251,45 @@ retention) to transfer the built packages from parallel build jobs to
   release or pushes a tag except for an explicit tag push `v*` or a non-empty
   `workflow_dispatch` `release_tag`.
 
-#### Final 4.6.11 release (current; published 2026-12-31)
+#### 4.6.12 preparation (current; unreleased)
+
+The `release/4.6.12` preparation is based on `origin/main` `34b058c0`
+(Merge PR #63 `docs/4.6.11`; includes the boot-time Developer-Mode guard
+merge `750bec2c`, PR #62, feature commit `3548c364`). It bumps the project
+version to **`4.6.12`** (POMs root/parent/baseconfig/certificate-validator/
+icapserver/ui, UI `package.json`/`package-lock.json`, `eblocker-lists`
+dependency on `eblocker-icapserver:4.6.12`) and prepares the boot-time guard
+`eblocker-developer-guard.service` (`Type=oneshot`,
+`DefaultDependencies=no`, `After=local-fs.target
+systemd-remount-fs.service`, `Before=sysinit.target ssh.service
+ssh.socket`, `WantedBy=sysinit.target`, root outside the icapserver
+sandbox) + `developer_boot_guard`/`developer_shadow_lock`: offline
+`activation.json` verification with packaged root-owned
+`developer-signing-public.pem` and `deviceId` (raw base64url
+`eb1.<payload>.<signature>`, `v=1`, `kid=1`, non-empty `jti`, 64-byte
+Ed25519 via `openssl pkeyutl -verify -rawin`), fail-closed lockdown
+removing the root password hash from `/etc/shadow` and `/etc/shadow-`
+(atomic `!`, owner/mode preserved), root/developer SSH keys/drop-in and
+SSH stop/disable, active token no-op, hash-removing `developer_root_lock`
+on deactivation/factory reset, known limit boot-time + manual unit start.
+All 4.6.11 contents (Developer Mode/license service PR #58/merge `2fbe6af4`,
+license-domain follow-up PR #60/merge `3fd859b0`) are retained. DE/EN
+release notes/splash/message center target `4.6.12` (`v4.6.12`) with 3
+highlights and 4.6.11 history. VM106 live verification of the guard (dev
+build `4.6.11~dev20261231`) passed **33/33 PASS, 0 FAIL** with exact rollback
+to the released 4.6.11 baseline. Prep checks: Maven `3176 icapserver tests
+(0 failures/errors, 7 skipped) incl. DeveloperBootGuardPackagingTest (4
+tests), 86 certificate-validator tests, baseconfig 0 tests`, Vitest 695/695
+in 52 files, typecheck/five SPAs, Go license-server 129 PASS lines/`go vet`,
+CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9,
+CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8,
+shellcheck 0 warnings, config-reference 426 keys, markdown links 0
+missing. **No new 4.6.12 VM/RPi images** (latest VM 4.6.4, latest RPi
+4.6.8; Pi off/not on site); no package/image build, release workflow, tag,
+GitHub release or APT sync in this prep; published snapshot remains
+`v4.6.11`. Evidence: `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+
+#### Final 4.6.11 release (published snapshot; historical for 4.6.12 preparation; published 2026-12-31)
 
 Release `v4.6.11` (annotated tag object
 `494d79dfd3c57eaa84c541013a65789878232f16` dereferencing to merge commit
@@ -293,13 +333,12 @@ regression mode toggle, final clean boot 0). **No new 4.6.11 VM/RPi images**
 4 lines, context `SHA256SUMS` 4/4 unchanged; no 4.6.11 image entries).
 Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
-Main additionally carries the merged 4.6.12 boot-time Developer-Mode guard
-(PR #62 `feat(developer-mode): boot-time root/SSH lockdown guard`, commit
-`3548c364`, merge `750bec2c`; CI Attempt 1 hit the known
-`tests/ci/test-squid-boot-race.sh` timing flake, Attempt 2 success;
-`DeveloperBootGuardPackagingTest` 4 tests, main now 3176 icapserver tests;
-`[Unreleased]`, no version/release/notes change and live VM106 verification
-scheduled separately).
+At 4.6.11 finalization main additionally carried the merged 4.6.12
+boot-time Developer-Mode guard (PR #62 `feat(developer-mode): boot-time
+root/SSH lockdown guard`, commit `3548c364`, merge `750bec2c`; CI Attempt 1
+hit the known `tests/ci/test-squid-boot-race.sh` timing flake, Attempt 2
+success; `DeveloperBootGuardPackagingTest` 4 tests, 3176 icapserver tests;
+now part of the 4.6.12 preparation above with VM106 live 33/33).
 
 #### 4.6.11 preparation (historical; final release above)
 
@@ -308,7 +347,7 @@ The `release/4.6.11` preparation is based on `origin/main` `3fd859b0`
 `feat/developer-mode` merge `2fbe6af4`, parents `3bf8aa9c` + `7054dbe6`).
 It bumps the project version to **`4.6.11`** (POMs root/parent/baseconfig/
 certificate-validator/icapserver/ui, UI `package.json`/`package-lock.json`,
-`eblocker-lists` dependency on `eblocker-icapserver:4.6.11`) and adds
+`eblocker-lists` dependency on `eblocker-icapserver:4.6.12`) and adds
 Developer Mode plus the license service: Go `tools/license-server` (wired
 into `verify.yml` Go tests), container `eblocker-license-server` on APT host
 `10.0.17.83:18091`, standard license `FAMLFT` `WOL,BAS,PRO,FAM`, rotating
@@ -1289,12 +1328,12 @@ ARCH=arm64 EBLOCKER_EXTERNAL_PACKAGES=coredns \
 ### Triggering a release manually
 
 ```bash
-# version tag -> builds everything and creates release v4.6.11
-git tag v4.6.11
-git push origin v4.6.11
+# version tag -> builds everything and creates release v4.6.12
+git tag v4.6.12
+git push origin v4.6.12
 
 # or from GitHub CLI: build all packages and publish under a chosen tag
-gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.11
+gh workflow run release.yml --repo shedowe19/eblocker -f release_tag=v4.6.12
 
 # dry run: build all packages, transfer them via Actions artifacts and verify
 # them, publish no release and create no tag
@@ -1310,7 +1349,7 @@ and creates no release and no tag (no staging draft/tag is involved anymore).
 It does not create or update a target release; the workflow artifacts expire
 after 7 days.
 
-Release packages use the Maven build timestamp (`4.6.11.<UTC timestamp>`) and
+Release packages use the Maven build timestamp (`4.6.12.<UTC timestamp>`) and
 the build tag is kept independent of that timestamp. When the workflow updates
 an existing release tag it deletes the old `*.deb`/`SHA256SUMS` assets from that
 release and uploads the complete new 41-package release set for both

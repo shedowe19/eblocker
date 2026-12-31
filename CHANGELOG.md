@@ -4,42 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.11`; the historical `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.12`; the historical `4.6.11`, `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **Developer Mode boot-time guard (targets 4.6.12; live VM106 verification
-  scheduled separately):** new `eblocker-developer-guard.service`
-  (`Type=oneshot`, `DefaultDependencies=no`, `After=local-fs.target
-  systemd-remount-fs.service`, `Before=sysinit.target ssh.service ssh.socket`,
-  `WantedBy=sysinit.target`, packaged in `eblocker-icapserver` and enabled by
-  `eblocker-icapserver.postinst` and `eblocker-baseconfig.postinst`) runs
-  `/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot,
-  outside the icapserver sandbox and independent of the Java process and
-  network. It verifies `/opt/eblocker-icap/developer/activation.json` offline
-  with the packaged root-owned `/opt/eblocker-icap/scripts/developer-signing-public.pem`
-  and the `deviceId` from `/opt/eblocker-icap/registration/registration.properties`
-  using the same rules as `DeveloperTokenVerifier` (raw base64url
-  `eb1.<payload>.<signature>`, Ed25519 via `openssl pkeyutl -verify -rawin`,
-  `v=1`, `kid=1`, non-empty `jti`, 64-byte signature, device id match);
-  missing, unreadable, malformed or invalid state as well as missing
-  `python3`/`openssl` fails closed. When inactive it removes the root password
-  hash entirely from `/etc/shadow` and `/etc/shadow-` via the new
-  `developer_shadow_lock` helper (atomic rewrite to `!`, owner/mode preserved)
-  instead of only prefixing `!` with `passwd -l`, removes
-  `/root/.ssh/authorized_keys*`, the developer SSH drop-in and
-  `/etc/ssh/eblocker-developer/authorized_keys*`, stops/disables
-  `ssh.service`/`ssh.socket` and removes SSH enable links before SSH can
-  start; when validly activated it changes nothing. `developer_root_lock` now
-  clears the hash via `developer_shadow_lock` in transient `systemd-run` units
-  outside the sandbox (or direct fallback), so deactivate and factory reset
-  also remove the hash. Docs updated in `docs/DEVELOPER_MODE.md`,
-  `docs/RUNBOOK.md` and `README.md`; tests extended in
-  `tests/ci/test-developer-scripts.sh` plus a new JUnit packaging test. No
-  version bump, release notes or image changes.
 - **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog items
   1/4):** device firewall ignores stale recorded-domain/filter responses after
   switching devices, clears the selection, and scopes responses to the current
@@ -52,6 +23,150 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   duplicate checks trim whitespace; `RecordedDomainCounter` keeps the last DNS
   blocked state when merging pattern-only bins (`count == 0`). Frontend and
   backend regression tests added.
+
+## [4.6.12] - 2026-12-31
+
+- **Developer Mode boot-time guard (PR #62, merge `750bec2c`; feature commit
+  `3548c364`; based on `origin/main` `34b058c0`, merge PR #63
+  `docs/4.6.11`):**
+  - **Service and packaging:** new `eblocker-developer-guard.service`
+    (`Type=oneshot`, `DefaultDependencies=no`, `After=local-fs.target
+    systemd-remount-fs.service`, `Before=sysinit.target ssh.service
+    ssh.socket`, `WantedBy=sysinit.target`) runs
+    `/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot,
+    outside the icapserver sandbox, before sysinit/SSH, independent of the
+    Java process and network; packaged in `eblocker-icapserver` (unit,
+    `developer_boot_guard`, `developer_shadow_lock`, root-owned
+    `developer-signing-public.pem` `0644 root:root`) and enabled by
+    `eblocker-icapserver.postinst` (disabled on `postrm`) and
+    `eblocker-baseconfig.postinst`.
+  - **Offline verification:** verifies
+    `/opt/eblocker-icap/developer/activation.json` offline with the packaged
+    root-owned `/opt/eblocker-icap/scripts/developer-signing-public.pem` and
+    the `deviceId` from
+    `/opt/eblocker-icap/registration/registration.properties` using the same
+    rules as `DeveloperTokenVerifier` (raw base64url
+    `eb1.<payload>.<signature>`, Ed25519 via
+    `openssl pkeyutl -verify -rawin`, `v=1`, `kid=1`, non-empty `jti`,
+    64-byte signature, device id match, no expiry); honors validated
+    absolute `developer.mode.state.dir` / `registration.properties`
+    overrides. Missing, unreadable, malformed or invalid state, missing
+    device id or public key, wrong device, bad signature, unknown `kid`,
+    tampered token, `v2`, missing `jti`, or missing `python3`/`openssl` fails
+    closed; the bash wrapper still locks down if `python3`/`openssl` are
+    unavailable. The `--root DIR` test/offline option is rejected when
+    installed under `/opt/eblocker-icap/scripts`.
+  - **Lockdown and active behavior:** when not validly activated, removes the
+    root password hash entirely from `/etc/shadow` and `/etc/shadow-` via the
+    new `developer_shadow_lock` helper (atomic rewrite of the root field to
+    `!`, owner/mode preserved, other users untouched, verified after write)
+    instead of only prefixing `!` with `passwd -l`, removes
+    `/root/.ssh/authorized_keys{,2}`, the developer SSH drop-in and
+    `/etc/ssh/eblocker-developer/authorized_keys*`, runs `systemctl disable
+    --now ssh.service ssh.socket` and removes enable links; exit 0 on no-op
+    or successful lockdown, nonzero if enforcement failed. A valid token for
+    the device logs that activation is valid for this device and leaves
+    root/SSH unchanged. Known limit: the guard runs at boot time and on
+    manual unit start; runtime `systemctl start ssh` as root while inactive
+    is corrected only at the next boot.
+  - **Deactivation/factory reset:** `developer_root_lock` now uses
+    `developer_shadow_lock` (hash-removing, transient `systemd-run --wait`
+    outside the sandbox or direct fallback; optional `--direct`/`--root`,
+    installed `--root` rejected) and removes `/root/.ssh/authorized_keys{,2}`;
+    `DeveloperPrivilegedService.teardown()` uses it on deactivation/API.
+  - **Tests:** Maven full reactor `3176 icapserver tests (0 failures/errors,
+    7 skipped)` including new `DeveloperBootGuardPackagingTest` (4 tests),
+    `86 certificate-validator tests`, baseconfig 0;
+    `tests/ci/test-developer-scripts.sh` **35/35** (real Ed25519 signing,
+    temp roots, fake systemctl, valid/missing/malformed/invalid/wrong-device/
+    unknown-kid/other-key/tampered/v2/no-jti/missing-device/
+    missing-public-key/missing-python3/missing-openssl cases, state-dir
+    override, unit/ordering, `systemd-analyze`, packaging/docs);
+    `test-security-hardening.sh` 9/9, `test-release-assets.sh` 6/6,
+    `test-coredns-version.sh` 4/4, `test-squid-boot-race.sh` 8/8,
+    `test-quic-proxy-unit.sh` 6/6, helpers 8/8 + 8/8; Vitest 695/695 in 52
+    files; Go license-server 129 PASS lines and `go vet`; shellcheck 0
+    warnings, config-reference 426 keys, markdown links 0 missing. Docs
+    updated in `docs/DEVELOPER_MODE.md`, `docs/RUNBOOK.md`, `README.md`,
+    `SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/DATA_FLOW.md` and
+    `.github/workflows/verify.yml` package-content checks.
+  - **Live verification on VM106:** dev build `4.6.11~dev20261231` from
+    `750bec2c` installed via dpkg/QGA and verified **33/33 PASS, 0 FAIL**
+    (`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`):
+    install/reboot 11/11 (unit enabled/ordered, exit 0, `activation-missing`
+    -> `lockdown enforced`), default inactive posture and tamper 6/6 (root
+    password + drop-in + keys + SSH active port 22 -> reboot -> both shadow
+    root fields `!`, root L, SSH off/port 22 closed, drop-in/keys removed),
+    fail-closed token cases 4/4 (malformed JSON, unknown `kid`, bad
+    signature), active positive and deactivation 7/7 (valid token across
+    reboot keeps root P, SSH and key unchanged; deactivation removes
+    token/keys/drop-in/debug and locks root via hash-removing helper; reboot
+    confirms), rollback 5/5 (explicit APT downgrade to released 4.6.11,
+    guard unit/scripts/pubkey removed, exact 4.6.11 baseline restored:
+    dpkg-list SHA `07375489…1f29`, counts 16/18/8/19/14/7, hosts/Corefile
+    byte-identical, 0 failed units, 10 core services `NRestarts=0`, 0
+    App/Journal ERROR). No product defects found; harness-only expectation
+    fixes documented.
+  - **Included 4.6.11 contents (unchanged):** Developer Mode and license
+    service (PR #58, merge `2fbe6af4`: `tools/license-server`, standard
+    license `FAMLFT`, rotating 8-character developer key, Ed25519
+    device-bound token `activation.json` `0600` in `0700`, Developer page,
+    web console, default SSH lockdown/teardown) and the license-domain
+    follow-up (PR #60, merge `3fd859b0`: canonical external
+    `https://apt-eblocker.clawsucht.eu/license/`, `GET /license/` `302` to
+    `/license/admin`, LAN IP fallback only, temporary `/etc/hosts` for
+    internal tests), plus 4.6.10 and older history.
+  - **Release prep (this commit):** version bumped `4.6.11 -> 4.6.12` (POMs
+    root/parent/baseconfig/certificate-validator/icapserver/ui, UI
+    `package.json`/`package-lock.json`, `eblocker-lists` dependency on
+    `eblocker-icapserver:4.6.12`); current-version references updated in
+    `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/workflows/release.yml`,
+    `tests/ci/test-release-assets.sh` app fixture
+    `4.6.12.20261231000000`, `test-quic-proxy-unit.sh` comment,
+    `tools/vm/build-vm-image.sh` log text,
+    `workflows/eblocker/build-dependencies.sh`/`build-eblocker-packages.sh`,
+    `workflows/lists/build-eblocker-lists-deb.sh`, `workflows/README.md`,
+    `workflows/backports/README.md`, `subprojects/README.md`,
+    `eblocker-icapserver/readme.md`. DE/EN release-notes/menu/controlbar
+    messages target eBlockerOS `4.6.12` (link
+    `https://github.com/shedowe19/eblocker/releases/tag/v4.6.12`) with 3
+    highlights (boot-time guard verification/lockdown incl. root hash removal
+    in `/etc/shadow` and `/etc/shadow-`, fail-closed cases and unchanged
+    active Developer Mode; VM106 live 33/33 incl. tamper/fail-closed/active/
+    deactivation/rollback and boot-time limit; all 4.6.11 contents retained,
+    tests, no new 4.6.12 images, follow-ups), retaining all 4.6.11 contents
+    and history. Full-Changelog: `v4.6.11...v4.6.12`
+    (`https://github.com/shedowe19/eblocker/compare/v4.6.11...v4.6.12`). UI
+    tests/fixtures (`controlbar-helpers.ts`,
+    `controlbar-messages-pause.spec.ts`, `settings-app-auth.spec.ts`,
+    `settings-i18n.spec.ts`, `ui-style-regressions.spec.ts`) updated to
+    `4.6.12`/`v4.6.12` and the new contents with negative assertions against
+    stale 4.6.11 current titles/links; suite 695/695 in 52 files. Prep
+    checks: Maven full reactor 3176 icapserver (0 failures/errors, 7 skipped)
+    + 86 certificate-validator + baseconfig 0; Vitest 695/695 in 52 files;
+    typecheck + five SPAs; Go license-server 129 PASS lines + `go vet`; CI
+    release-assets 6/6, developer-scripts 35/35, security-hardening 9/9,
+    CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8;
+    shellcheck 0, config-reference 426 keys, markdown 0 missing.
+    Documentation updated for 4.6.12 preparation (`README.md`, `SECURITY.md`,
+    `artifacts/README.md`,
+    `docs/{MONOREPO,VM_IMAGE,RASPBERRY_PI_IMAGE,APT_SERVER,GITHUB_ACTIONS,ARCHITECTURE,DATA_FLOW,DEVELOPER_MODE,ECOSYSTEM,README,RUNBOOK,UI_MIGRATION,VM_LATEST_BUILD_VERIFICATION}.md`);
+    published snapshots remain `v4.6.11` (APT and GitHub release) and 4.6.11
+    history is preserved. **No new 4.6.12 VM/RPi images** (user decision
+    "Ja, 4.6.12 ohne neue Images (empfohlen)"): last VM image remains 4.6.4,
+    last RPi image remains 4.6.8; Pi off/not on site; manifests/context
+    unchanged. No package/image build, release workflow, tag, GitHub release
+    or APT sync in prep. Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`. Open follow-ups
+    (not 4.6.12 blockers): Debian Bookworm OpenSSL (announced 2026-01-26)/
+    sudo/glibc/polkit, RPi kernel 6.12.25 separately, long-term
+    `script_wrapper` helper split, CI timing flake
+    `tests/ci/test-squid-boot-race.sh`, F2/F3 backup-import follow-ups, H4
+    explicit forward proxy 3128, npm 5 moderate dev-chain advisories (`npm
+    audit --omit=dev`: 0), operator custody of license signing key/rotation
+    secret/admin password hash, and the guard's boot-time limit (runtime root
+    SSH start while inactive corrected only at next boot; invalid activation
+    state not auto-deleted by a running icapserver).
 
 ## [4.6.11] - 2026-12-31
 
@@ -320,10 +435,10 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     explicit forward proxy 3128, npm 5 moderate dev-chain advisories (`npm
     audit --omit=dev`: 0), operator custody/backup of license signing key,
     rotation secret and admin password hash, trademark/legal review.
-    `[Unreleased]` above contains the merged 4.6.12 boot-time Developer-Mode
+    `[4.6.12]` above contains the merged 4.6.12 boot-time Developer-Mode
     guard (PR #62, merge `750bec2c`, commit `3548c364`;
     `DeveloperBootGuardPackagingTest` 4 tests, main now 3176 icapserver
-    tests; no version/release/notes change).
+    tests).
 
 ## [4.6.10] - 2026-12-30
 

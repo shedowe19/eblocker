@@ -51,8 +51,8 @@ packages, build/bootstrap tooling) lives in the
 | [`eblocker-icapserver`](eblocker-icapserver/pom.xml) | Main backend: HTTP(S) UI/API on ports 3000/3443, ICAP server on loopback `127.0.0.1:1344` (`icapBindAddress`, default `127.0.0.1`), domain-blocking service on 7777, network integration, Redis persistence, registration/updates/backup. See [`eblocker-icapserver/readme.md`](eblocker-icapserver/readme.md). |
 | [`eblocker-certificate-validator`](eblocker-certificate-validator/pom.xml) | External Squid TLS certificate validator (port 7443) with certificate pinning, OCSP and CRL caches. |
 | [`eblocker-baseconfig`](eblocker-baseconfig/pom.xml) | Debian base configuration package: eBlocker Tor instance, DHCP hooks, Squid error pages, sysctl/network helpers. |
-| [`tools/license-server`](tools/license-server/README.md) | Standalone Go license service for Developer Mode (4.6.11, PR #58/#60): container `eblocker-license-server` on the APT host `10.0.17.83:18091`, standard license `FAMLFT`, rotating 8-character developer key on bcrypt-protected admin page, Ed25519 device-bound activation tokens without expiry; canonical external `https://apt-eblocker.clawsucht.eu/license/` (`GET /license/` -> `302 /license/admin`), LAN IP fallback only, temporary `/etc/hosts` for internal tests. |
-| [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). The Controlbar Tracker/Ads menus expand each domain to show blocked request URLs (accessible buttons, keyboard, dark/light; PR #48, UI-only), rendered readable/decoded/structured with nested `ddforward` values up to two levels, truncation over 120 characters with full masked title, and masking of sensitive parameter names, JWT-like/long hex/Base64 tokens, path tokens, credentials and fragments as `••••` before rendering (raw tokens never reach DOM/title/aria; PR #49, no new i18n keys). PR #54 adds the DNS firewall tab “Lokale DNS-Zonen” / “Local DNS zones” (`#!/dns/localzones`) with per-zone forwarding rules, validation, six warnings, diagnostics, inline 13-type test and confirmed DHCP-router suggestion (UI 695 tests in 52 files for 4.6.11; 4.6.10: 608/48). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
+| [`tools/license-server`](tools/license-server/README.md) | Standalone Go license service for Developer Mode (4.6.11, PR #58/#60; 4.6.12 preparation adds the boot-time Developer Mode guard PR #62/merge `750bec2c`, VM106 live 33/33): container `eblocker-license-server` on the APT host `10.0.17.83:18091`, standard license `FAMLFT`, rotating 8-character developer key on bcrypt-protected admin page, Ed25519 device-bound activation tokens without expiry; canonical external `https://apt-eblocker.clawsucht.eu/license/` (`GET /license/` -> `302 /license/admin`), LAN IP fallback only, temporary `/etc/hosts` for internal tests. |
+| [`eblocker-ui`](eblocker-ui/pom.xml) | Vue 3 + Vite + TypeScript SPAs (`setup`, `advice`, `controlbar`, `dashboard`, `settings`, built from `src-vue/`). The Controlbar Tracker/Ads menus expand each domain to show blocked request URLs (accessible buttons, keyboard, dark/light; PR #48, UI-only), rendered readable/decoded/structured with nested `ddforward` values up to two levels, truncation over 120 characters with full masked title, and masking of sensitive parameter names, JWT-like/long hex/Base64 tokens, path tokens, credentials and fragments as `••••` before rendering (raw tokens never reach DOM/title/aria; PR #49, no new i18n keys). PR #54 adds the DNS firewall tab “Lokale DNS-Zonen” / “Local DNS zones” (`#!/dns/localzones`) with per-zone forwarding rules, validation, six warnings, diagnostics, inline 13-type test and confirmed DHCP-router suggestion (UI 695 tests in 52 files for 4.6.12; 4.6.11: 695/52; 4.6.10: 608/48). See [`eblocker-ui/README.md`](eblocker-ui/README.md) and [docs/UI_MIGRATION.md](docs/UI_MIGRATION.md). |
 
 The Squid download-protection ACL `missing_content_type` in
 `eblocker-icapserver/src/main/package/conf/squid.static` uses the unquoted
@@ -62,7 +62,48 @@ and let responses without `Content-Type` bypass the download gate on the
 Squid RESPMOD fallback path. `download_response any-of` and the dynamic
 `STANDARD`/`STRICT` gate remain unchanged (`OFF` stays HTML-only).
 
-4.6.11 (final release 2026-12-31, tag `v4.6.11` object `494d79df…` → merge
+4.6.12 (preparation on `release/4.6.12`, based on `main` `34b058c0`;
+unpublished, no package/image build) prepares the **boot-time Developer Mode
+guard** (PR #62, merge `750bec2c`, commit `3548c364`): new
+`eblocker-developer-guard.service` (`Type=oneshot`, `DefaultDependencies=no`,
+`After=local-fs.target systemd-remount-fs.service`, `Before=sysinit.target
+ssh.service ssh.socket`, `WantedBy=sysinit.target`) runs
+`/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot
+outside the icapserver sandbox before SSH, verifies
+`/opt/eblocker-icap/developer/activation.json` offline with the packaged
+root-owned `/opt/eblocker-icap/scripts/developer-signing-public.pem` and the
+`deviceId` from `/opt/eblocker-icap/registration/registration.properties`
+(raw base64url `eb1.<payload>.<signature>`, `v=1`, `kid=1`, non-empty `jti`,
+64-byte Ed25519 via `openssl pkeyutl -verify -rawin`, device id match), fails
+closed on missing/unreadable/malformed/invalid state, missing key/device id,
+bad signature, unknown kid or missing `python3`/`openssl`, and when inactive
+removes the root password hash from `/etc/shadow` and `/etc/shadow-` via the
+new `developer_shadow_lock` (atomic `!`, owner/mode preserved), removes
+`/root/.ssh/authorized_keys*`, developer drop-in/keys and stops/disables
+`ssh.service`/`ssh.socket`; a valid token leaves root/SSH unchanged;
+`developer_root_lock` now uses `developer_shadow_lock` on
+deactivation/factory reset. Known limit: boot-time + manual unit start
+(runtime root `systemctl start ssh` while inactive corrected only at the next
+boot). All 4.6.11 contents remain included (Developer Mode and license
+service PR #58/merge `2fbe6af4`; license-domain follow-up PR #60/merge
+`3fd859b0`), `eblocker-lists` depends on `eblocker-icapserver:4.6.12`, DE/EN
+release notes/splash/message center link `v4.6.12` (`v4.6.11...v4.6.12`)
+with 3 highlights and 4.6.11 history. VM106 live verification of the guard
+(dev build `4.6.11~dev20261231`) passed **33/33 PASS, 0 FAIL** with exact
+rollback to the released 4.6.11 baseline. Prep checks: Maven 3176
+icapserver tests (0 failures/errors, 7 skipped) incl.
+`DeveloperBootGuardPackagingTest` (4 tests) + 86 certificate-validator +
+baseconfig 0, Vitest 695/695 in 52 files, typecheck/five SPAs, Go
+license-server 129 PASS lines/`go vet`, CI release-assets 6/6,
+developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
+boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8, shellcheck 0 warnings,
+config-reference 426 keys, markdown links 0 missing. **No new 4.6.12 VM/RPi
+images** (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site); published
+release remains `v4.6.11`; evidence
+`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+
+4.6.11 (final release 2026-12-31, published snapshot; historical for 4.6.12
+preparation, tag `v4.6.11` object `494d79df…` → merge
 `204299e7`, GitHub Release ID `504918617`, 42 assets = 41 `.deb` +
 `SHA256SUMS`, 249,332,422 B, `Release packages` run `52902391039` success
 Attempt 1) adds **Developer Mode and the license service** (PR #58, merge
@@ -142,10 +183,10 @@ tests`, Go license-server `go test ./...`/`go vet ./...`, CI release-assets
 6/6, developer-scripts 24/24, security-hardening 9/9, CoreDNS 4/4, Squid
 8/8, QUIC 6/6, helpers 8/8 + 8/8. **No new 4.6.11 VM/RPi images** (latest VM
 image 4.6.4, latest RPi image 4.6.8; Pi off/not on site); manifests/context
-unchanged. Main additionally carries the merged 4.6.12 boot-time
-Developer-Mode guard (PR #62, merge `750bec2c`, commit `3548c364`;
-`DeveloperBootGuardPackagingTest` 4 tests, 3176 icapserver tests on main
-after merge; `[Unreleased]`, no release/version/notes change). Evidence:
+unchanged. At 4.6.11 finalization main additionally carried the merged
+4.6.12 boot-time Developer-Mode guard (PR #62, merge `750bec2c`, commit
+`3548c364`; now part of the 4.6.12 preparation above with VM106 live 33/33).
+Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 4.6.10 (final release 2026-12-30, historical/published snapshot, tag `v4.6.10` → merge `89321ba0`, GitHub
@@ -399,18 +440,20 @@ Run commands from the repository root unless stated otherwise.
 
 Packaging uses jdeb 1.15 in the target state and produces `.deb` files in
 the module `target` directories (see each `pom.xml`). Current verified test
-counts on this branch (4.6.11 final, see
-`/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md` and
-`.../vm106-final/REPORT.md`; 4.6.10 final
-historical `/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
+counts on this branch (4.6.12 preparation, see
+`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`; 4.6.11 final
+historical `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md` and
+`.../vm106-final/REPORT.md`; 4.6.10 final historical
+`/var/lib/eblocker-vm/evidence/4.6.10/prep/REPORT.md` and
 `.../vm106-final/REPORT.md`; 4.6.9 final historical
 `/var/lib/eblocker-vm/evidence/4.6.9/prep/REPORT.md` and
-`.../vm106-final/REPORT.md`): **3172 icapserver tests at 4.6.11 release
-(0 failures/errors, 7 skipped; main after PR #62 guard: 3176 incl.
-`DeveloperBootGuardPackagingTest` 4 tests), 86 certificate-validator tests,
-baseconfig 0 tests**, **695 UI Vitest tests in 52 files** (4.6.10: 608/48),
-**22 Playwright smoke/E2E tests** (22 pass/0 fail/0 skip on VM106 for 4.6.10
-and 4.6.9; 4.6.11 VM106 UI 11/11 incl. Splash/Message Center), Go license-server
+`.../vm106-final/REPORT.md`): **3176 icapserver tests at 4.6.12 preparation
+(0 failures/errors, 7 skipped incl. `DeveloperBootGuardPackagingTest` 4
+tests; 4.6.11 release: 3172), 86 certificate-validator tests, baseconfig 0
+tests**, **695 UI Vitest tests in 52 files** (4.6.11/4.6.12: 695/52; 4.6.10:
+608/48), **22 Playwright smoke/E2E tests** (22 pass/0 fail/0 skip on VM106
+for 4.6.10 and 4.6.9; 4.6.11 VM106 UI 11/11 incl. Splash/Message Center;
+4.6.12 prep guard VM106 live 33/33), Go license-server
 `go test ./...`/`go vet ./...` PASS, Go **110 PASS** (4.6.10 CoreDNS 5
 packages incl. TCP filtered-view and Unbound hiding tests; TLS-forwarder,
 QUIC proxy incl. race/vet; 4.6.9 final: 109/109);
