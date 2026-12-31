@@ -614,10 +614,25 @@ withheld in `SUPPORT` (`withheld`).
   by ordered passes plus exact replacement of values discovered from
   structured sources (devices, DNS, DHCP, custom lists, status/registration,
   last logins; short/generic discovered values such as `guest`/`admin` are
-  included too). Discovered names are replaced even when followed by `.`, `:`,
-  `_` or `-` punctuation; FQDN detection covers `.localdomain`, real TLDs,
-  numeric/digit last labels and hostnames after `/` while keeping known
-  non-TLD file/systemd suffixes.
+  included too). The local OS hostname is read from `/etc/hostname` with
+  `/proc/sys/kernel/hostname` fallback (invalid, empty, IP-literal,
+  localhost-like and non-ASCII/IDN values are ignored; underscores are allowed;
+  an unresolved hostname adds an explicit SUPPORT warning) and registered as a
+  host identity with strict token boundaries so bare syslog/journal prefix
+  occurrences are tokenized without rewriting unrelated names such as
+  `eblocker-icap.service`. Dotted FQDN hostnames also register their validated
+  short label (syslog often prints the short hostname; a dotted FQDN with an
+  unresolved 1-char/localhost-like short label adds an explicit SUPPORT
+  warning). The OS hostname is registered before other identities and token
+  allocation (including `net-N`/`net-N-host-M`) skips raw known values, so
+  token-shaped hostnames such as `host-1`/`device-1`/`client-1`/`gw-1`/`net-1`
+  do not merge pseudonyms or cause `verification_failed`. Generic short
+  hostnames may fail-safe over-redact standalone identifiers (e.g. `/dev/sda`
+  with hostname `dev`). Discovered names are replaced even when followed by
+  `.`, `:`, `_` or `-` punctuation; FQDN detection covers `.localdomain`, real
+  TLDs, numeric/digit last labels and hostnames after `/` while keeping known
+  non-TLD file/systemd suffixes. Non-personal syslog service/process names
+  (e.g. `eblocker-coredns`, `systemd`) remain literal by design.
 * Fail-closed verification: after redaction/summarization each `SHORT`/
   `SUPPORT` section is re-scanned by an independent scanner (SecretGuard
   residual; separately written PII detectors for URL/e-mail/IPv4/IPv6/MAC/

@@ -94,9 +94,9 @@
     },
     {
       "id": "authorization_bearer",
-      "description": "Authorization header with an unredacted Bearer/Basic credential.",
+      "description": "Authorization header with an unredacted Bearer/Basic credential; prose words excluded only when not continued by credential characters.",
       "ignoreCase": true,
-      "regex": "Authorization\\s*:\\s*(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])[^\\s\"']+"
+      "regex": "Authorization\\s*:\\s*(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])(?!(?i:authentication|authorization|credentials?|tokens?|scheme|headers?|handshake|challenge|negotiation|mechanisms?|required|supported|failed|failure|error|auth)(?![A-Za-z0-9_~+/=-]))[^\\s\"\\']+"
     },
     {
       "id": "jwt_shape",
@@ -105,9 +105,9 @@
     },
     {
       "id": "bearer_credential",
-      "description": "Inline Bearer/Basic credential that is not the [excluded-secret] placeholder.",
+      "description": "Inline Bearer/Basic credential (not [excluded-secret] or prose): requires a non-path token start, >=12 chars and genuine entropy (digit or symbol other than hyphen, or >=2 uppercase letters; no pure lowercase/hyphenated words), excludes sentence-ending periods and excludes prose words only when not continued by credential characters.",
       "ignoreCase": true,
-      "regex": "\\b(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])[A-Za-z0-9._~+/-]{8,}=*"
+      "regex": "\\b(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])(?!(?i:authentication|authorization|credentials?|tokens?|scheme|headers?|handshake|challenge|negotiation|mechanisms?|required|supported|failed|failure|error|auth)(?![A-Za-z0-9_~+/=-]))(?=[A-Za-z0-9_~+-][A-Za-z0-9._~+/=-]{10,}[A-Za-z0-9_~+/=-](?![A-Za-z0-9_~+/=-]))(?=(?:[A-Za-z0-9._~+/=-]*[0-9_~+/=]|(?-i:[^A-Z\\s]*[A-Z][^A-Z\\s]*[A-Z])))[A-Za-z0-9_~+-][A-Za-z0-9._~+/=-]*[A-Za-z0-9_~+/=-]"
     },
     {
       "id": "credential_assignment_marker",
@@ -117,9 +117,9 @@
     },
     {
       "id": "credential_assignment_unredacted",
-      "description": "Credential assignment with a non-placeholder value.",
+      "description": "Credential assignment with a non-placeholder value (including weak/default values such as changeme/example/value).",
       "ignoreCase": true,
-      "regex": "\\b(?:password|passwd|psk|secret|api[_-]?key|license[_-]?key)\\b\\s*[=:]\\s*(?!\\[excluded-secret\\])[\"']?[A-Za-z0-9+/=_-]{4,}"
+      "regex": "\\b(?:password|passwd|psk|secret|api[_-]?key|license[_-]?key)\\b\\s*[=:]\\s*(?!\\[excluded-secret\\])[\"\\']?[A-Za-z0-9+/=_-]{4,}"
     }
   ],
   "keyFileNamePattern": {

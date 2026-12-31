@@ -54,6 +54,51 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   carries `hasPrivateKey`/`hasPresharedKey`; secrets are never rendered and
   normalization strips any unexpected key fields.
 
+
+- **Diagnostics report: redact local OS hostname in SUPPORT (DEFECT-02):**
+  the local system hostname (e.g. syslog/journal prefix) is read from
+  `/etc/hostname` with `/proc/sys/kernel/hostname` fallback through an
+  injectable, testable source and validated: BOM/trailing dot stripped;
+  underscores allowed; empty, <2/>253 chars, invalid syntax, IP literals and
+  `localhost`/`localhost.localdomain`/`localdomain`/`local`/`ip6-localhost`/
+  `ip6-loopback`/generic values are ignored; non-ASCII/IDN input is rejected
+  fail-safe and an unresolved hostname produces an explicit SUPPORT warning
+  (`SUPPORT could not determine the local OS hostname ...`) instead of silent
+  blind redaction. For a dotted FQDN hostname (`vmhost.example.test`) both the
+  full FQDN and its validated short label (`vmhost`) are registered (a dotted
+  FQDN with an unresolved 1-char/localhost-like short label emits an explicit
+  short-label SUPPORT warning). The OS hostname is registered before other
+  identities and token allocation (including `net-N`/`net-N-host-M`) avoids
+  raw token-shaped values (`host-1`, `device-1`, `client-1`, `gw-1`, `net-1`,
+  `net-1-host-1`, ...), preventing pseudonym merges and `verification_failed`
+  for token-shaped hostnames (covered by a regression matrix); the
+  emitted-token skip no longer hides strict OS
+  hostname values in redactor/verifier. Registered as known HOST identities
+  with strict token boundaries (`[A-Za-z0-9_-]` excluded; whitespace, `:`, `,`,
+  `.`, parentheses, `/`, EOL still redact), consistent `host-N` tokens/counters;
+  substring words (`my-host`, `host_extra`, `host2`) and service names
+  (`eblocker-icap.service` for hostname `eblocker`) are not rewritten; the
+  independent verifier checks full+short OS hostname with strict boundary so an
+  unredacted prefix fails closed. SHORT stays aggregate-only, DETAIL stays raw
+  by design; non-personal syslog service/process names stay literal. Generic
+  short hostnames (e.g. `dev`) can over-redact standalone words/paths (e.g.
+  `/dev/sda` → `/host-N/sda`) — fail-safe, documented in RUNBOOK. Adds
+  validation/fallback/FQDN-short/underscore/token-collision/verifier/SHORT/
+  DETAIL tests plus P4 fixture coverage.
+- **Diagnostics P4 scanner: fix `bearer_credential` prose false positives (DEFECT-03):**
+  `rules.json` no longer flags ordinary prose such as `Basic authentication.`,
+  `Basic configuration.`, `Bearer documentation.` or `Basic /usr/share/eblocker/config`:
+  `bearer_credential` requires a non-path token start, ≥12 chars, genuine
+  case-sensitive entropy (digit or symbol other than hyphen, or ≥2 uppercase
+  letters; pure lowercase/hyphenated words are not treated as tokens), and
+  excludes prose words only when not continued by credential characters (so
+  `Bearer token-abc...`/`auth-token-...` still match) plus sentence-ending
+  periods. `authorization_bearer` keeps real header credentials with the same
+  prose-continuation rule; `credential_assignment_unredacted` is restored to
+  flag weak/default assignments too (`password=changeme`, `API_KEY=example`,
+  `secret=value`). JVM `MarkerLeakScanner` loads the same rules; Python and
+  JVM prose/positive-credential tests added, P4 profile matrix/export scanner
+  passes for SHORT/SUPPORT/DETAIL including DETAIL prose lines.
 - **WireGuard Phase 3b provider round-2 review fixes (PR #141):** fixes
   N1–N6. IPv6 guard OUTPUT now filters out IPv4 DNS literals (IPv6 generator
   emits only IPv6 DNS destinations; mixed v4/v6 PROFILE DNS no longer renders

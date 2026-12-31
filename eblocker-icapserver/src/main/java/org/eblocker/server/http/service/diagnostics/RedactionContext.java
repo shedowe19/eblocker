@@ -137,6 +137,8 @@ final class RedactionContext {
     private final Map<String, Integer> nextHostIndexBySubnet = new HashMap<>();
     private final Map<String, Integer> prefixCounters = new HashMap<>();
     private final Set<String> emittedTokens = new HashSet<>();
+    private final Set<String> strictTokenBoundaryValues = new HashSet<>();
+    private final Set<String> knownRawLowerValues = new HashSet<>();
     private final EnumMap<Category, Integer> counts = new EnumMap<>(Category.class);
     private final Map<String, Integer> extraCounts = new LinkedHashMap<>();
     private List<KnownValue> sortedReplacements;
@@ -182,10 +184,23 @@ final class RedactionContext {
     }
 
     private String nextToken(String prefix) {
-        int index = prefixCounters.merge(prefix, 1, Integer::sum);
-        String token = prefix + "-" + index;
-        emittedTokens.add(token);
-        return token;
+        return nextToken(prefix, null);
+    }
+
+    private String nextToken(String prefix, String forbiddenRawLower) {
+        while (true) {
+            int index = prefixCounters.merge(prefix, 1, Integer::sum);
+            String token = prefix + "-" + index;
+            String lower = token.toLowerCase(Locale.ROOT);
+            if (forbiddenRawLower != null && lower.equals(forbiddenRawLower)) {
+                continue;
+            }
+            if (knownRawLowerValues.contains(lower) || emittedTokens.contains(token)) {
+                continue;
+            }
+            emittedTokens.add(token);
+            return token;
+        }
     }
 
     boolean isEmittedToken(String candidate) {
@@ -266,6 +281,8 @@ final class RedactionContext {
         private final Map<String, String> subnetTokens;
         private final Map<String, Integer> nextHostIndexBySubnet;
         private final Set<String> emittedTokens;
+        private final Set<String> strictTokenBoundaryValues;
+        private final Set<String> knownRawLowerValues;
         private final Map<String, Integer> snapshot;
 
         private CounterState(RedactionContext context, Map<String, Integer> snapshot) {
@@ -283,6 +300,8 @@ final class RedactionContext {
             this.subnetTokens = new HashMap<>(context.subnetTokens);
             this.nextHostIndexBySubnet = new HashMap<>(context.nextHostIndexBySubnet);
             this.emittedTokens = new HashSet<>(context.emittedTokens);
+            this.strictTokenBoundaryValues = new HashSet<>(context.strictTokenBoundaryValues);
+            this.knownRawLowerValues = new HashSet<>(context.knownRawLowerValues);
             this.snapshot = snapshot;
         }
 
@@ -331,6 +350,10 @@ final class RedactionContext {
         nextHostIndexBySubnet.putAll(state.nextHostIndexBySubnet);
         emittedTokens.clear();
         emittedTokens.addAll(state.emittedTokens);
+        strictTokenBoundaryValues.clear();
+        strictTokenBoundaryValues.addAll(state.strictTokenBoundaryValues);
+        knownRawLowerValues.clear();
+        knownRawLowerValues.addAll(state.knownRawLowerValues);
         sortedReplacements = null;
     }
 
@@ -354,24 +377,54 @@ final class RedactionContext {
             return raw;
         }
         String canonical = trimmed.toLowerCase(Locale.ROOT);
+        knownRawLowerValues.add(canonical);
         String token;
         if (category.reusesIdentity()) {
             token = identityTokens.get(canonical);
             if (token == null) {
-                token = nextToken(category.getTokenPrefix());
+                token = nextToken(category.getTokenPrefix(), canonical);
                 identityTokens.put(canonical, token);
             }
         } else {
             String key = category.name() + "|" + canonical;
             token = tokenByKey.get(key);
             if (token == null) {
-                token = nextToken(category.getTokenPrefix());
+                token = nextToken(category.getTokenPrefix(), canonical);
                 tokenByKey.put(key, token);
             }
         }
         tokenByKey.putIfAbsent(category.name() + "|" + canonical, token);
         registerKnown(category, trimmed, canonical, token);
         return token;
+    }
+
+    /**
+     * Registers the local OS hostname as a known host value with a strict
+     * token boundary (so "eblocker" does not rewrite "eblocker-icap" or
+     * "eBlockerOS", while syslog prefixes/punctuation/end-of-line still
+     * redact). Returns the host token or null for invalid/localhost-like input.
+     */
+    String registerOsHostname(String hostname) {
+        String value = SystemHostname.normalizeCandidate(hostname);
+        if (value == null) {
+            return null;
+        }
+        String token = registerStrictOsHostValue(value);
+        String shortName = SystemHostname.shortName(value);
+        if (shortName != null && !shortName.equalsIgnoreCase(value)) {
+            registerStrictOsHostValue(shortName);
+        }
+        return token;
+    }
+
+    private String registerStrictOsHostValue(String value) {
+        String token = tokenFor(Category.HOST, value);
+        strictTokenBoundaryValues.add(value.toLowerCase(Locale.ROOT));
+        return token;
+    }
+
+    boolean hasStrictTokenBoundary(String canonical) {
+        return canonical != null && strictTokenBoundaryValues.contains(canonical);
     }
 
     /**
@@ -404,6 +457,7 @@ final class RedactionContext {
         if (knownByCanonical.containsKey(canonical)) {
             return;
         }
+        knownRawLowerValues.add(canonical);
         boolean skip = shouldSkipKnownText(category, raw, canonical);
         boolean replace = !skip;
         boolean verify = !skip;
@@ -558,20 +612,34 @@ final class RedactionContext {
         String subnetKey = ipv6 ? IpAddressUtil.ipv6SubnetKey(bytes) : IpAddressUtil.ipv4SubnetKey(bytes);
         String netToken = subnetTokens.get(subnetKey);
         if (netToken == null) {
-            netToken = "net-" + (++netCounter);
+            netToken = nextNetToken();
             subnetTokens.put(subnetKey, netToken);
-            emittedTokens.add(netToken);
             extraCounts.merge("net", 1, Integer::sum);
         }
         if (networkAddress) {
             token = netToken;
         } else {
-            int hostIndex = nextHostIndexBySubnet.merge(subnetKey, 1, Integer::sum);
-            token = netToken + "-host-" + hostIndex;
+            do {
+                int hostIndex = nextHostIndexBySubnet.merge(subnetKey, 1, Integer::sum);
+                token = netToken + "-host-" + hostIndex;
+            } while (knownRawLowerValues.contains(token.toLowerCase(Locale.ROOT))
+                    || emittedTokens.contains(token));
         }
         addressTokens.put(key, token);
         emittedTokens.add(token);
         return token;
+    }
+
+    private String nextNetToken() {
+        while (true) {
+            String token = "net-" + (++netCounter);
+            String lower = token.toLowerCase(Locale.ROOT);
+            if (knownRawLowerValues.contains(lower) || emittedTokens.contains(token)) {
+                continue;
+            }
+            emittedTokens.add(token);
+            return token;
+        }
     }
 
     private void registerKnownAddress(boolean ipv6, String canonical, byte[] bytes, String key, String token) {
