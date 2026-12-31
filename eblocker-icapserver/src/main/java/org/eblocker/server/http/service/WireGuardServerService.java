@@ -3,6 +3,7 @@ package org.eblocker.server.http.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
+import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.DataSource;
@@ -69,6 +70,7 @@ public class WireGuardServerService {
     private final ObjectMapper objectMapper;
     private final Path stateDir;
     private final Path modeFile;
+    private final Provider<WireGuardProviderService> providerServiceProvider;
     private final Object lock = new Object();
 
     private WireGuardExperimentMode mode = WireGuardExperimentMode.AUS;
@@ -82,7 +84,8 @@ public class WireGuardServerService {
                                   DeveloperModeService developerModeService,
                                   WireGuardPreflightService preflightService,
                                   ObjectMapper objectMapper,
-                                  @Named("developer.mode.state.dir") String stateDir) {
+                                  @Named("developer.mode.state.dir") String stateDir,
+                                  Provider<WireGuardProviderService> providerServiceProvider) {
         this.dataSource = dataSource;
         this.peerService = peerService;
         this.controlService = controlService;
@@ -92,9 +95,22 @@ public class WireGuardServerService {
         this.objectMapper = objectMapper;
         this.stateDir = Paths.get(stateDir);
         this.modeFile = this.stateDir.resolve(MODE_FILE_NAME);
+        this.providerServiceProvider = providerServiceProvider;
         if (developerModeService != null) {
             developerModeService.addTeardownListener(this::onDeveloperModeDeactivated);
         }
+    }
+
+    public WireGuardServerService(DataSource dataSource,
+                                  WireGuardPeerService peerService,
+                                  WireGuardServerControlService controlService,
+                                  NetworkStateMachine networkStateMachine,
+                                  DeveloperModeService developerModeService,
+                                  WireGuardPreflightService preflightService,
+                                  ObjectMapper objectMapper,
+                                  String stateDir) {
+        this(dataSource, peerService, controlService, networkStateMachine, developerModeService,
+                preflightService, objectMapper, stateDir, null);
     }
 
     @SubSystemInit
@@ -202,6 +218,11 @@ public class WireGuardServerService {
             }
             if (targetMode == WireGuardExperimentMode.AUS) {
                 return transitionToAus();
+            }
+            if (isProviderActive()) {
+                WireGuardPreflightReport report = preflightService.evaluate(targetMode, mode);
+                report.setError("wireguard_provider_active");
+                throw new WireGuardModeConflictException("wireguard_provider_active", report);
             }
             boolean running = dataSource.getWireGuardServerState();
             if (mode == targetMode && running) {
@@ -465,6 +486,18 @@ public class WireGuardServerService {
     private void requireDeveloperActive() {
         if (developerModeService == null || !developerModeService.isActive()) {
             throw new ForbiddenException("adminconsole.developer.error.inactive");
+        }
+    }
+
+    private boolean isProviderActive() {
+        if (providerServiceProvider == null) {
+            return false;
+        }
+        try {
+            WireGuardProviderService providerService = providerServiceProvider.get();
+            return providerService != null && providerService.isAnyProfileEnabledOrActive();
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

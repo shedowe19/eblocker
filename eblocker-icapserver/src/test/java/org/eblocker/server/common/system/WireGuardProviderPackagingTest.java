@@ -1,0 +1,335 @@
+package org.eblocker.server.common.system;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WireGuardProviderPackagingTest {
+
+    private static final String PRIVATE_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    private static final String PUBLIC_KEY = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=";
+    private static final String PEER_KEY = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=";
+    private static final String PSK = "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD=";
+
+    private static Path projectRoot() {
+        Path current = Paths.get("").toAbsolutePath();
+        for (Path path = current; path != null; path = path.getParent()) {
+            if (Files.isRegularFile(path.resolve("eblocker-icapserver/pom.xml"))
+                    && Files.isDirectory(path.resolve(".github/workflows"))) {
+                return path;
+            }
+        }
+        throw new IllegalStateException("Cannot locate project root from " + current);
+    }
+
+    private static Path script(String name) {
+        return projectRoot().resolve("eblocker-icapserver/src/main/package/scripts/" + name);
+    }
+
+    private static String readProjectFile(String relativePath) throws IOException {
+        return Files.readString(projectRoot().resolve(relativePath), StandardCharsets.UTF_8);
+    }
+
+    private static final class Result {
+        final int exitCode;
+        final String output;
+
+        Result(int exitCode, String output) {
+            this.exitCode = exitCode;
+            this.output = output;
+        }
+    }
+
+    private static Result run(String... command) throws Exception {
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.redirectErrorStream(true);
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        return new Result(process.waitFor(), output);
+    }
+
+    @Test
+    void providerHelperHasSecurityGuardsAndNoKeyLogging() throws IOException {
+        String helper = readProjectFile("eblocker-icapserver/src/main/package/scripts/wireguard-provider-control");
+        assertTrue(helper.contains("WG_IF=\"wg1\""));
+        assertTrue(helper.contains("WG_DIR=\"/etc/wireguard\""));
+        assertTrue(helper.contains("WG_CONF=\"${WG_DIR}/${WG_IF}.conf\""));
+        assertTrue(helper.contains("WG_TRANSFER_DIR=\"/opt/eblocker-icap/tmp\""));
+        assertTrue(helper.contains("validate_transfer_file"));
+        assertTrue(helper.contains("link_count"));
+        assertTrue(helper.contains("icapd"));
+        assertTrue(helper.contains("MAX_TRANSFER_FILE_SIZE"));
+        assertTrue(helper.contains("build_wg_conf"));
+        assertTrue(helper.contains("validate_ipv4_host_cidr"));
+        assertTrue(helper.contains("apply_wg1_sysctls"));
+        assertTrue(helper.contains("status_json"));
+        assertTrue(helper.contains("genkey_provider"));
+        assertTrue(helper.contains("syncconf"));
+        assertTrue(helper.contains("cleanup_failed_up"));
+        assertTrue(helper.contains("remove_interface"));
+        assertTrue(helper.contains("accept_ra autoconf use_tempaddr"));
+        assertFalse(helper.contains("set -x"));
+        assertFalse(helper.contains("wg-quick"));
+        assertFalse(helper.contains("cat \"$WG_PRIV\" >&2"));
+        assertFalse(helper.contains("echo \"$PRIVATE_KEY\""));
+        assertFalse(helper.contains("showconf"));
+        assertFalse(helper.contains("/tmp/eblocker-wireguard-provider"));
+    }
+
+    @Test
+    void providerScriptsPassBashSyntaxCheck() throws Exception {
+        for (String name : new String[]{"wireguard-provider-control", "wireguard_provider_routes",
+                "vpn_policy_reconfigure", "factory_reset"}) {
+            Result result = run("bash", "-n", script(name).toString());
+            assertEquals(0, result.exitCode, name + ": " + result.output);
+        }
+    }
+
+    @Test
+    void factoryResetWipesProviderRuntimeAndConfig() throws IOException {
+        String script = readProjectFile("eblocker-icapserver/src/main/package/scripts/factory_reset");
+        assertTrue(script.contains("wireguard-provider-control delete"));
+        assertTrue(script.contains("rm -f /etc/wireguard/wg1.conf"));
+        assertTrue(script.contains("eblocker-wireguard-provider-*.conf"));
+        assertTrue(script.contains("eblocker-wireguard-provider-key-*.key"));
+    }
+
+    @Test
+    void vpnPolicyReconfigureCleansOnlyMatchingTablePrefix() throws IOException {
+        String script = readProjectFile("eblocker-icapserver/src/main/package/scripts/vpn_policy_reconfigure");
+        assertTrue(script.contains("${TABLE_NAME_PREFIX}[0-9]"));
+        assertFalse(script.contains("openvpn[0-9]"));
+    }
+
+    @Test
+    void configKeysArePresent() throws IOException {
+        String config = readProjectFile("eblocker-icapserver/src/main/resources/configuration.properties");
+        assertTrue(config.contains("wireguard.provider.command = wireguard-provider-control"));
+        assertTrue(config.contains("wireguard.provider.routes.command = wireguard_provider_routes"));
+        assertTrue(config.contains("vpn.iproute2.rttables.provider.prefix = wireguard"));
+    }
+
+    @Test
+    void helperRejectsInvalidTransferPathsAndWrongOwner() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-path-test");
+        try {
+            Path ownedFile = tempDir.resolve("eblocker-wireguard-provider-1.conf");
+            Files.writeString(ownedFile, "[Interface]\n", StandardCharsets.UTF_8);
+            String shell = "source <(sed -n '/^validate_transfer_file()/,/^}/p' " + script("wireguard-provider-control") + "); "
+                    + "WG_TRANSFER_DIR=\"$1\"; MAX_TRANSFER_FILE_SIZE=262144; MAX_KEY_FILE_SIZE=1024; shift; "
+                    + "for p in \"$@\"; do validate_transfer_file \"$p\" conf test 2>/dev/null; echo \"$?\"; done";
+            Result result = run("bash", "-c", shell, "wgtest", tempDir.toString(),
+                    tempDir + "/eblocker-wireguard-provider-../evil.conf",
+                    tempDir + "/eblocker-wireguard-provider-a/b.conf",
+                    "/tmp/eblocker-wireguard-provider-1.conf",
+                    ownedFile.toString());
+            assertEquals(0, result.exitCode, result.output);
+            String[] lines = result.output.replace("\r\n", "\n").trim().split("\n");
+            assertEquals("2", lines[0]);
+            assertEquals("2", lines[1]);
+            assertEquals("2", lines[2]);
+            // ownedFile exists, regular, link count 1, but owner is not icapd in the test environment.
+            assertEquals("6", lines[3]);
+        } finally {
+            Files.deleteIfExists(tempDir.resolve("eblocker-wireguard-provider-1.conf"));
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperValidatesIpv4CidrsAndCanonicalNetworkBits() throws Exception {
+        String shell = "source <(sed -n '/^validate_ipv4_cidr()/,/^}/p' " + script("wireguard-provider-control") + "); "
+                + "for cidr in \"$@\"; do if validate_ipv4_cidr \"$cidr\"; then echo ok; else echo bad; fi; done";
+        Result result = run("bash", "-c", shell, "wgtest",
+                "0.0.0.0/0", "10.0.0.0/8", "10.0.0.2/32", "192.168.1.0/24",
+                "10.0.0.1/8", "10.0.0.0/33", "256.1.1.1/32", "010.0.0.0/8", "1.2.3/24");
+        assertEquals(0, result.exitCode, result.output);
+        assertEquals("ok\nok\nok\nok\nbad\nbad\nbad\nbad\nbad\n", result.output.replace("\r\n", "\n"));
+    }
+
+    @Test
+    void helperBuildsWg1ConfWithoutAddressOrDnsAndRejectsInvalidPeers() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-conf-test");
+        try {
+            Path valid = tempDir.resolve("valid.conf");
+            Files.writeString(valid, "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                    + "\nAddress = 10.99.0.2/32\n\n[Peer]\nPublicKey = " + PEER_KEY
+                    + "\nPresharedKey = " + PSK + "\nEndpoint = vpn.example.com:51820"
+                    + "\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n", StandardCharsets.UTF_8);
+            Path invalid = tempDir.resolve("invalid.conf");
+            Files.writeString(invalid, "[Interface]\nPrivateKey = " + PRIVATE_KEY
+                    + "\nAddress = 10.99.0.2/32\n[Peer]\nEndpoint = a.example:51820\nAllowedIPs = 0.0.0.0/0\n",
+                    StandardCharsets.UTF_8);
+            Path out = tempDir.resolve("wg1.conf");
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard-provider-control") + "); "
+                    + "if build_wg_conf \"$1\" \"$3\"; then rc=0; else rc=$?; fi; "
+                    + "printf 'ADDRS=%s\\n' \"${PARSED_ADDRESSES[*]:-}\"; exit $rc";
+            Result ok = run("bash", "-c", shell, "wgtest", valid.toString(), "", out.toString());
+            assertEquals(0, ok.exitCode, ok.output);
+            String conf = Files.readString(out, StandardCharsets.UTF_8);
+            assertTrue(conf.contains("[Interface]\nPrivateKey = " + PRIVATE_KEY + "\n"), conf);
+            assertTrue(conf.contains("[Peer]\nPublicKey = " + PEER_KEY), conf);
+            assertTrue(conf.contains("PresharedKey = " + PSK), conf);
+            assertTrue(conf.contains("Endpoint = vpn.example.com:51820"), conf);
+            assertTrue(conf.contains("AllowedIPs = 0.0.0.0/0"), conf);
+            assertTrue(conf.contains("PersistentKeepalive = 25"), conf);
+            assertFalse(conf.contains("Address ="), conf);
+            assertFalse(conf.contains("DNS ="), conf);
+            assertFalse(conf.contains("MTU ="), conf);
+            assertFalse(conf.contains("ListenPort"), conf);
+            assertTrue(ok.output.contains("ADDRS=10.99.0.2/32"), ok.output);
+            assertFalse(ok.output.contains(PRIVATE_KEY));
+            assertFalse(ok.output.contains(PSK));
+
+            Result bad = run("bash", "-c", shell, "wgtest", invalid.toString(), "", out.toString());
+            assertEquals(8, bad.exitCode, bad.output);
+            assertFalse(bad.output.contains(PRIVATE_KEY));
+            assertFalse(bad.output.contains(PEER_KEY));
+        } finally {
+            for (String name : new String[]{"valid.conf", "invalid.conf", "wg1.conf"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperUpFailureRemovesTransferFileAndLeavesNoConf() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-up-fail-test");
+        try {
+            Path transfer = tempDir.resolve("eblocker-wireguard-provider-1.conf");
+            Files.writeString(transfer, "[Interface]\nPrivateKey = " + PRIVATE_KEY + "\n", StandardCharsets.UTF_8);
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard-provider-control") + "); "
+                    + "WG_DIR=\"$1\"; WG_CONF=\"$1/wg1.conf\"; WG_TRANSFER_DIR=\"$1\"; "
+                    + "validate_transfer_file() { :; }; ensure_tools() { :; }; build_wg_conf() { return 8; }; "
+                    + "( up_provider 1 7 1420 ) 2>/dev/null || true; "
+                    + "ls -A \"$1\" | sort";
+            Result result = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, result.exitCode, result.output);
+            assertFalse(Files.exists(transfer), "transfer file must be removed by cleanup trap");
+            assertFalse(Files.exists(tempDir.resolve("wg1.conf")));
+            assertTrue(result.output.trim().isEmpty(), "no temporary or transfer files must remain: " + result.output);
+        } finally {
+            Files.deleteIfExists(tempDir.resolve("eblocker-wireguard-provider-1.conf"));
+            Files.deleteIfExists(tempDir.resolve("wg1.conf"));
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperGenkeyGeneratesAndDerivesWithoutPrintingSecrets() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-genkey-test");
+        try {
+            Path fakeWg = tempDir.resolve("wg");
+            Files.writeString(fakeWg, "#!/bin/bash\nif [ \"$1\" = \"genkey\" ]; then\n  echo '"
+                    + PRIVATE_KEY + "'\nelse\n  cat >/dev/null\n  echo '" + PUBLIC_KEY + "'\nfi\n",
+                    StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeWg, PosixFilePermissions.fromString("rwx------"));
+            Path keyFile = tempDir.resolve("eblocker-wireguard-provider-key-test.key");
+            Files.writeString(keyFile, "", StandardCharsets.UTF_8);
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard-provider-control") + "); "
+                    + "WG_COMMAND=\"$2/wg\"; validate_transfer_file() { :; }; ensure_tools() { :; }; "
+                    + "genkey_provider \"$1\"";
+            Result generated = run("bash", "-c", shell, "wgtest", keyFile.toString(), tempDir.toString());
+            assertEquals(0, generated.exitCode, generated.output);
+            assertTrue(generated.output.isEmpty(), generated.output);
+            String lines = Files.readString(keyFile, StandardCharsets.UTF_8);
+            assertEquals(PRIVATE_KEY, lines.split("\n")[0]);
+            assertEquals(PUBLIC_KEY, lines.split("\n")[1]);
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(keyFile)));
+
+            // Derive path: existing private key in file is kept and public key derived.
+            Files.writeString(keyFile, PRIVATE_KEY + "\n", StandardCharsets.UTF_8);
+            Result derived = run("bash", "-c", shell, "wgtest", keyFile.toString(), tempDir.toString());
+            assertEquals(0, derived.exitCode, derived.output);
+            assertFalse(derived.output.contains(PRIVATE_KEY));
+            assertFalse(derived.output.contains(PUBLIC_KEY));
+            String derivedLines = Files.readString(keyFile, StandardCharsets.UTF_8);
+            assertTrue(derivedLines.startsWith(PRIVATE_KEY + "\n" + PUBLIC_KEY));
+        } finally {
+            for (String name : new String[]{"wg", "eblocker-wireguard-provider-key-test.key"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void helperStatusJsonReportsOnlyPublicTelemetry() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-status-test");
+        try {
+            Path fakeWg = tempDir.resolve("wg");
+            Files.writeString(fakeWg, "#!/bin/bash\n"
+                    + "case \"$3\" in\n"
+                    + "  peers) echo '" + PEER_KEY + "' ;;\n"
+                    + "  latest-handshakes) echo '" + PEER_KEY + " 1725000000' ;;\n"
+                    + "  transfer) echo '" + PEER_KEY + " 1234 5678' ;;\n"
+                    + "  *) exit 0 ;;\n"
+                    + "esac\n", StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeWg, PosixFilePermissions.fromString("rwx------"));
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard-provider-control") + "); "
+                    + "WG_COMMAND=\"$1/wg\"; WG_IF=wg1; status_json";
+            Result result = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, result.exitCode, result.output);
+            assertTrue(result.output.contains("\"iface\":\"wg1\""), result.output);
+            assertTrue(result.output.contains("\"wg\":\"up\""), result.output);
+            assertTrue(result.output.contains("\"latestHandshakeEpochSeconds\":1725000000"), result.output);
+            assertTrue(result.output.contains("\"rxBytes\":1234"), result.output);
+            assertTrue(result.output.contains("\"txBytes\":5678"), result.output);
+            assertFalse(result.output.contains(PRIVATE_KEY));
+            assertFalse(result.output.contains(PSK));
+        } finally {
+            Files.deleteIfExists(tempDir.resolve("wg"));
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void providerRoutesScriptRejectsInvalidArgsAndSetsOnlyWireguardTable() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-provider-routes-test");
+        try {
+            Path fakeIp = tempDir.resolve("ip");
+            Files.writeString(fakeIp, "#!/bin/bash\necho \"$*\" >> \"" + tempDir.resolve("ip.log") + "\"\n",
+                    StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeIp, PosixFilePermissions.fromString("rwx------"));
+            String shell = "source <(sed -n '1,/^MODE=/p' " + script("wireguard_provider_routes") + "); "
+                    + "IP_COMMAND=\"$1/ip\"; RT_TABLES_FILE=\"$1/rt_tables\"; "
+                    + "set_routes 7 wg1 0.0.0.0/0 10.0.0.0/8; clear_routes 7";
+            Result valid = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, valid.exitCode, valid.output);
+            String log = Files.readString(tempDir.resolve("ip.log"), StandardCharsets.UTF_8);
+            assertTrue(log.contains("route flush table wireguard7"), log);
+            assertTrue(log.contains("route replace 0.0.0.0/0 dev wg1 table wireguard7"), log);
+            assertTrue(log.contains("route replace 10.0.0.0/8 dev wg1 table wireguard7"), log);
+
+            for (String[] args : new String[][]{
+                    {"set", "0", "wg1", "0.0.0.0/0"},
+                    {"set", "1", "eth0", "0.0.0.0/0"},
+                    {"set", "1", "wg1"},
+                    {"set", "1", "wg1", "bad;rm"},
+                    {"clear", "999"},
+                    {"bogus"}}) {
+                String[] command = new String[args.length + 2];
+                command[0] = "bash";
+                command[1] = script("wireguard_provider_routes").toString();
+                System.arraycopy(args, 0, command, 2, args.length);
+                Result rejected = run(command);
+                assertTrue(rejected.exitCode != 0, String.join(" ", args));
+            }
+        } finally {
+            for (String name : new String[]{"ip", "ip.log"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+}

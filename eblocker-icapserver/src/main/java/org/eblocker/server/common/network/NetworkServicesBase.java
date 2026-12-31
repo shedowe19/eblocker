@@ -26,6 +26,7 @@ import org.eblocker.server.common.data.NetworkIp6Configuration;
 import org.eblocker.server.common.data.NetworkStateId;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.util.Ip6Utils;
 import org.eblocker.server.http.service.DeviceService;
@@ -90,6 +91,14 @@ public abstract class NetworkServicesBase implements NetworkServices {
 
     protected Set<Device> getDevices() {
         return new HashSet<>(deviceService.getDevices(true));
+    }
+
+    protected DataSource getDataSource() {
+        return dataSource;
+    }
+
+    protected WireGuardProviderRuntimeState getWireGuardProviderRuntimeState() {
+        return dataSource != null ? dataSource.get(WireGuardProviderRuntimeState.class) : null;
     }
 
     @Override

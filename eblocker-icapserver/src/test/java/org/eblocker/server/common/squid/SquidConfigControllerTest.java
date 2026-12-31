@@ -23,6 +23,7 @@ import org.eblocker.server.common.data.Device;
 import org.eblocker.server.common.data.HttpsShieldDownloadProtectionMode;
 import org.eblocker.server.common.data.Ip4Address;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.developer.DeveloperDebugSettings;
 import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
@@ -508,6 +509,59 @@ public class SquidConfigControllerTest {
         sslStateListener.onInit(true);
 
         compareToReference(outputConfigFile, "squid-eblocker-ip6.conf");
+    }
+
+    @Test
+    public void testWireGuardProviderAclAndTcpOutgoingMark() throws Exception {
+        WireGuardProviderRuntimeState state = new WireGuardProviderRuntimeState();
+        state.setState("CONNECTED");
+        state.setActiveProfileId(3);
+        state.setRoute(7);
+        state.setMarksActive(true);
+        when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(state);
+
+        Device device = new Device();
+        device.setId("dev1");
+        controller.updateWireGuardProviderDevicesAcl(3, Set.of(device));
+        ConfigurableDeviceFilterAcl acl = squidAclMocks.get(VPN_ACL_DIR_PATH + "/wireguard-provider-3.acl");
+        Assertions.assertNotNull(acl);
+        verify(acl).setDevices(Set.of(device));
+        Mockito.clearInvocations(reloadingService);
+        when(acl.update()).thenReturn(true);
+        controller.updateWireGuardProviderDevicesAcl(3, Set.of(device));
+        verify(reloadingService).tellSquidToReloadConfig();
+
+        controller.updateSquidConfig();
+        String config = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertTrue(config.contains(
+                "acl outbound_wgprovider_3 src \"/etc/squid/wireguard-provider-3.acl\""), config);
+        Assertions.assertTrue(config.contains(
+                "tcp_outgoing_mark 0x7 outbound_wgprovider_3 !disabledClients"), config);
+
+        controller.clearWireGuardProviderDevicesAcl(3);
+        state.setMarksActive(false);
+        state.setState("DISABLED");
+        controller.updateSquidConfig();
+        String cleared = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(cleared.contains("outbound_wgprovider_3"), cleared);
+    }
+
+    @Test
+    public void testWireGuardProviderOptionsAbsentWhenInactive() throws Exception {
+        when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(null);
+        controller.updateSquidConfig();
+        String config = Files.readString(Paths.get(outputConfigFile));
+        Assertions.assertFalse(config.contains("outbound_wgprovider_"), config);
+
+        WireGuardProviderRuntimeState guardOnly = new WireGuardProviderRuntimeState();
+        guardOnly.setState("STARTING");
+        guardOnly.setActiveProfileId(4);
+        guardOnly.setRoute(8);
+        guardOnly.setMarksActive(false);
+        guardOnly.setGuardActive(true);
+        when(dataSource.get(WireGuardProviderRuntimeState.class)).thenReturn(guardOnly);
+        controller.updateSquidConfig();
+        Assertions.assertFalse(Files.readString(Paths.get(outputConfigFile)).contains("outbound_wgprovider_"));
     }
 
     private void compareToReference(String file, String reference) {

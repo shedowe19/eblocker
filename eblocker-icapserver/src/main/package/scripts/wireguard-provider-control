@@ -1,0 +1,653 @@
+#!/bin/bash
+
+# Root helper for the developer WireGuard outgoing provider (`wg1`).
+# It intentionally does not use quick-start wrappers: no hooks, no route/DNS
+# magic, no Address/DNS/MTU keys in /etc/wireguard/wg1.conf. eBlocker owns
+# interface, address, policy routing, firewall and DNS setup.
+#
+# Modes: up <id> <routeId> <mtu> | down | syncconf <id> | status-json |
+#        delete | genkey <transferFile>
+# Secrets are only read from/written to owner-icapd transfer files and are
+# never printed to stdout/stderr or logged.
+
+set -euo pipefail
+
+WG_IF="wg1"
+WG_DIR="/etc/wireguard"
+WG_CONF="${WG_DIR}/${WG_IF}.conf"
+WG_TRANSFER_DIR="/opt/eblocker-icap/tmp"
+WG_COMMAND="/usr/bin/wg"
+IP_COMMAND="/usr/sbin/ip"
+MAX_TRANSFER_FILE_SIZE=262144
+MAX_KEY_FILE_SIZE=1024
+TRANSFER_CONF_PREFIX="eblocker-wireguard-provider-"
+TRANSFER_KEY_PREFIX="eblocker-wireguard-provider-key-"
+
+ensure_tools() {
+    if [ ! -x "$WG_COMMAND" ]; then
+        echo "WireGuard command not found: $WG_COMMAND" >&2
+        return 1
+    fi
+    if [ ! -x "$IP_COMMAND" ]; then
+        echo "ip command not found: $IP_COMMAND" >&2
+        return 1
+    fi
+}
+
+validate_provider_id() {
+    local value="${1:-}"
+    if [[ ! "$value" =~ ^[1-9][0-9]{0,9}$ ]]; then
+        echo "Invalid provider profile id" >&2
+        return 2
+    fi
+}
+
+validate_route_id() {
+    local value="${1:-}"
+    if [[ ! "$value" =~ ^([1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-4])$ ]]; then
+        echo "Invalid provider route id" >&2
+        return 2
+    fi
+}
+
+validate_mtu() {
+    local value="${1:-}"
+    if [[ ! "$value" =~ ^(12[8-9][0-9]|1[3-4][0-9]{2}|1500)$ ]]; then
+        echo "Invalid provider MTU" >&2
+        return 2
+    fi
+}
+
+validate_key() {
+    local value="${1:-}"
+    if [[ ! "$value" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+        return 1
+    fi
+}
+
+validate_ipv4_cidr() {
+    local cidr="${1:-}"
+    if [[ ! "$cidr" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/(0|[1-9][0-9]?)$ ]]; then
+        return 1
+    fi
+    local a="${BASH_REMATCH[1]}" b="${BASH_REMATCH[2]}" c="${BASH_REMATCH[3]}" d="${BASH_REMATCH[4]}"
+    local prefix="${BASH_REMATCH[5]}"
+    local octet
+    for octet in "$a" "$b" "$c" "$d"; do
+        if [ "${#octet}" -gt 1 ] && [ "${octet:0:1}" = "0" ]; then
+            return 1
+        fi
+        if [ "$octet" -gt 255 ]; then
+            return 1
+        fi
+    done
+    if [ "$prefix" -gt 32 ]; then
+        return 1
+    fi
+    local ip=$(( (a << 24) | (b << 16) | (c << 8) | d ))
+    local mask=0
+    if [ "$prefix" -gt 0 ]; then
+        mask=$(( (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF ))
+    fi
+    if [ $(( ip & mask )) -ne "$ip" ]; then
+        return 1
+    fi
+    return 0
+}
+
+validate_ipv4_host_cidr() {
+    local cidr="${1:-}"
+    validate_ipv4_cidr "$cidr" || return 1
+    case "$cidr" in
+        */32) ;;
+        *) return 1 ;;
+    esac
+    case "$cidr" in
+        0.0.0.0/32) return 1 ;;
+    esac
+    return 0
+}
+
+validate_endpoint() {
+    local value="${1:-}"
+    local host port
+    if [[ "$value" =~ ^\[([0-9a-fA-F:]+)\]:([0-9]{1,5})$ ]]; then
+        host="${BASH_REMATCH[1]}"
+        port="${BASH_REMATCH[2]}"
+    elif [[ "$value" =~ ^([A-Za-z0-9._-]+):([0-9]{1,5})$ ]]; then
+        host="${BASH_REMATCH[1]}"
+        port="${BASH_REMATCH[2]}"
+    else
+        return 1
+    fi
+    [ -n "$host" ] || return 1
+    if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+        return 1
+    fi
+    return 0
+}
+
+validate_transfer_file() {
+    local file_path="$1"
+    local kind="$2"
+    local label="$3"
+
+    case "$file_path" in
+        *..*|*$'\n'*|*$'\r'*)
+            echo "Invalid ${label} transfer path" >&2
+            return 2
+            ;;
+    esac
+
+    local prefix suffix middle
+    case "$kind" in
+        conf)
+            prefix="${WG_TRANSFER_DIR}/${TRANSFER_CONF_PREFIX}"
+            suffix=".conf"
+            ;;
+        key)
+            prefix="${WG_TRANSFER_DIR}/${TRANSFER_KEY_PREFIX}"
+            suffix=".key"
+            ;;
+        *)
+            echo "Invalid ${label} transfer path" >&2
+            return 2
+            ;;
+    esac
+
+    if [[ "$file_path" != "${prefix}"* || "$file_path" != *"${suffix}" ]]; then
+        echo "Invalid ${label} transfer path" >&2
+        return 2
+    fi
+
+    middle="${file_path#"$prefix"}"
+    middle="${middle%"$suffix"}"
+    if [ -z "$middle" ] || [[ "$middle" == *"/"* ]]; then
+        echo "Invalid ${label} transfer path" >&2
+        return 2
+    fi
+
+    if [ ! -e "$file_path" ]; then
+        echo "${label} transfer file not found" >&2
+        return 3
+    fi
+    if [ -L "$file_path" ] || [ ! -f "$file_path" ]; then
+        echo "${label} transfer must be a regular file" >&2
+        return 4
+    fi
+
+    local link_count
+    link_count="$(stat -c '%h' "$file_path" 2>/dev/null || echo 0)"
+    if [ "$link_count" != "1" ]; then
+        echo "${label} transfer file has invalid link count" >&2
+        return 5
+    fi
+
+    local owner
+    owner="$(stat -c '%U' "$file_path" 2>/dev/null || true)"
+    if [ "$owner" != "icapd" ]; then
+        echo "${label} transfer file has invalid owner" >&2
+        return 6
+    fi
+
+    local size
+    size="$(stat -c '%s' "$file_path" 2>/dev/null || echo 0)"
+    local limit="$MAX_TRANSFER_FILE_SIZE"
+    if [ "$kind" = "key" ]; then
+        limit="$MAX_KEY_FILE_SIZE"
+    fi
+    if [ "$size" -gt "$limit" ]; then
+        echo "${label} transfer file is too large" >&2
+        return 7
+    fi
+    return 0
+}
+
+# Parses a canonical provider transfer file, writes the wg1.conf body (only
+# [Interface] PrivateKey + [Peer] blocks) to out_file and populates
+# PARSED_ADDRESSES with the validated IPv4 /32 tunnel addresses.
+build_wg_conf() {
+    local source_file="$1"
+    local out_file="$2"
+    local section="" peers=0
+    local priv_seen=0 addr_seen=0
+    local cur_pub=0 cur_psk=0 cur_endpoint=0 cur_allowed=0 cur_keepalive=0
+    local line key value cidr part
+
+    PARSED_ADDRESSES=()
+    : > "$out_file"
+
+    while IFS= read -r line || [ -n "$line" ]; do
+        [ -n "$line" ] || continue
+        case "$line" in
+            "[Interface]")
+                if [ "$section" != "" ]; then
+                    return 8
+                fi
+                section="interface"
+                printf '[Interface]\n' >> "$out_file"
+                ;;
+            "[Peer]")
+                if [ "$section" != "interface" ] && [ "$section" != "peer" ]; then
+                    return 8
+                fi
+                if [ "$section" = "peer" ]; then
+                    if [ "$cur_pub" -ne 1 ] || [ "$cur_endpoint" -ne 1 ] || [ "$cur_allowed" -ne 1 ]; then
+                        return 8
+                    fi
+                fi
+                peers=$((peers + 1))
+                if [ "$peers" -gt 8 ]; then
+                    return 8
+                fi
+                section="peer"
+                cur_pub=0
+                cur_psk=0
+                cur_endpoint=0
+                cur_allowed=0
+                cur_keepalive=0
+                printf '\n[Peer]\n' >> "$out_file"
+                ;;
+            "PrivateKey = "*)
+                if [ "$section" != "interface" ] || [ "$priv_seen" -ne 0 ]; then
+                    return 8
+                fi
+                value="${line#PrivateKey = }"
+                validate_key "$value" || return 8
+                priv_seen=1
+                printf 'PrivateKey = %s\n' "$value" >> "$out_file"
+                ;;
+            "Address = "*)
+                if [ "$section" != "interface" ] || [ "$addr_seen" -ne 0 ]; then
+                    return 8
+                fi
+                value="${line#Address = }"
+                addr_seen=1
+                local IFS=','
+                local parts=()
+                read -r -a parts <<< "$value"
+                unset IFS
+                if [ "${#parts[@]}" -lt 1 ]; then
+                    return 8
+                fi
+                for part in "${parts[@]}"; do
+                    cidr="${part// /}"
+                    if [ -z "$cidr" ] || ! validate_ipv4_host_cidr "$cidr"; then
+                        return 8
+                    fi
+                    PARSED_ADDRESSES+=("$cidr")
+                done
+                ;;
+            "PublicKey = "*)
+                if [ "$section" != "peer" ] || [ "$cur_pub" -ne 0 ]; then
+                    return 8
+                fi
+                value="${line#PublicKey = }"
+                validate_key "$value" || return 8
+                cur_pub=1
+                printf 'PublicKey = %s\n' "$value" >> "$out_file"
+                ;;
+            "PresharedKey = "*)
+                if [ "$section" != "peer" ] || [ "$cur_psk" -ne 0 ]; then
+                    return 8
+                fi
+                value="${line#PresharedKey = }"
+                validate_key "$value" || return 8
+                cur_psk=1
+                printf 'PresharedKey = %s\n' "$value" >> "$out_file"
+                ;;
+            "Endpoint = "*)
+                if [ "$section" != "peer" ] || [ "$cur_endpoint" -ne 0 ]; then
+                    return 8
+                fi
+                value="${line#Endpoint = }"
+                validate_endpoint "$value" || return 8
+                cur_endpoint=1
+                printf 'Endpoint = %s\n' "$value" >> "$out_file"
+                ;;
+            "AllowedIPs = "*)
+                if [ "$section" != "peer" ] || [ "$cur_allowed" -ne 0 ]; then
+                    return 8
+                fi
+                value="${line#AllowedIPs = }"
+                local IFS=','
+                local allowed=()
+                local normalized=()
+                read -r -a allowed <<< "$value"
+                unset IFS
+                if [ "${#allowed[@]}" -lt 1 ]; then
+                    return 8
+                fi
+                for part in "${allowed[@]}"; do
+                    cidr="${part// /}"
+                    if [ -z "$cidr" ] || ! validate_ipv4_cidr "$cidr"; then
+                        return 8
+                    fi
+                    normalized+=("$cidr")
+                done
+                local joined=""
+                for part in "${normalized[@]}"; do
+                    if [ -n "$joined" ]; then
+                        joined="${joined}, ${part}"
+                    else
+                        joined="${part}"
+                    fi
+                done
+                cur_allowed=1
+                printf 'AllowedIPs = %s\n' "$joined" >> "$out_file"
+                ;;
+            "PersistentKeepalive = "*)
+                if [ "$section" != "peer" ] || [ "$cur_keepalive" -ne 0 ]; then
+                    return 8
+                fi
+                value="${line#PersistentKeepalive = }"
+                if [[ ! "$value" =~ ^[0-9]{1,5}$ ]] || [ "$value" -gt 65535 ]; then
+                    return 8
+                fi
+                cur_keepalive=1
+                printf 'PersistentKeepalive = %s\n' "$value" >> "$out_file"
+                ;;
+            *)
+                return 8
+                ;;
+        esac
+    done < "$source_file"
+
+    if [ "$priv_seen" -ne 1 ] || [ "$addr_seen" -ne 1 ] || [ "$peers" -lt 1 ] || [ "$peers" -gt 8 ]; then
+        return 8
+    fi
+    if [ "$section" != "peer" ] || [ "$cur_pub" -ne 1 ] || [ "$cur_endpoint" -ne 1 ] || [ "$cur_allowed" -ne 1 ]; then
+        return 8
+    fi
+    if [ "${#PARSED_ADDRESSES[@]}" -lt 1 ]; then
+        return 8
+    fi
+    return 0
+}
+
+apply_wg1_sysctls() {
+    if [ -d "/proc/sys/net/ipv6/conf/${WG_IF}" ]; then
+        for setting in accept_ra autoconf use_tempaddr; do
+            if [ -w "/proc/sys/net/ipv6/conf/${WG_IF}/${setting}" ]; then
+                printf '0\n' > "/proc/sys/net/ipv6/conf/${WG_IF}/${setting}" || true
+            fi
+        done
+    fi
+}
+
+remove_interface() {
+    if "$IP_COMMAND" link show dev "$WG_IF" >/dev/null 2>&1; then
+        "$IP_COMMAND" link del dev "$WG_IF" >/dev/null 2>&1 || true
+    fi
+}
+
+cleanup_failed_up() {
+    remove_interface
+    rm -f "$WG_CONF"
+}
+
+cleanup_transfer_files() {
+    rm -f "${WG_TRANSFER_DIR}/${TRANSFER_CONF_PREFIX}"*.conf \
+        "${WG_TRANSFER_DIR}/${TRANSFER_KEY_PREFIX}"*.key \
+        2>/dev/null || true
+}
+
+up_provider() {
+    local provider_id="${1:-}"
+    local route_id="${2:-}"
+    local mtu="${3:-}"
+    TRANSFER_FILE="${WG_TRANSFER_DIR}/${TRANSFER_CONF_PREFIX}${provider_id}.conf"
+    TMP_CONF=""
+    local tmp_conf=""
+    trap 'rm -f "${TMP_CONF:-}" "${TRANSFER_FILE:-}"' EXIT INT TERM
+
+    validate_provider_id "$provider_id"
+    validate_route_id "$route_id"
+    validate_mtu "$mtu"
+    ensure_tools
+    validate_transfer_file "$TRANSFER_FILE" "conf" "WireGuard provider config"
+
+    install -d -m 700 "$WG_DIR"
+    tmp_conf="$(mktemp "${WG_DIR}/.${WG_IF}.conf.XXXXXX")"
+    TMP_CONF="$tmp_conf"
+    chmod 600 "$tmp_conf"
+    if ! build_wg_conf "$TRANSFER_FILE" "$tmp_conf"; then
+        echo "Invalid WireGuard provider configuration" >&2
+        return 8
+    fi
+
+    mv "$tmp_conf" "$WG_CONF"
+    TMP_CONF=""
+    chmod 600 "$WG_CONF"
+
+    remove_interface
+    if ! "$IP_COMMAND" link add dev "$WG_IF" type wireguard; then
+        cleanup_failed_up
+        return 1
+    fi
+    if ! "$WG_COMMAND" setconf "$WG_IF" "$WG_CONF" >/dev/null 2>&1; then
+        echo "Could not apply WireGuard provider configuration" >&2
+        cleanup_failed_up
+        return 1
+    fi
+    local address
+    for address in "${PARSED_ADDRESSES[@]}"; do
+        if ! "$IP_COMMAND" address add "$address" dev "$WG_IF"; then
+            cleanup_failed_up
+            return 1
+        fi
+    done
+    if ! "$IP_COMMAND" link set dev "$WG_IF" mtu "$mtu"; then
+        cleanup_failed_up
+        return 1
+    fi
+    apply_wg1_sysctls
+    if ! "$IP_COMMAND" link set dev "$WG_IF" up; then
+        cleanup_failed_up
+        return 1
+    fi
+    if ! "$WG_COMMAND" show "$WG_IF" >/dev/null 2>&1; then
+        echo "WireGuard provider interface ${WG_IF} did not come up" >&2
+        cleanup_failed_up
+        return 1
+    fi
+    rm -f "$TRANSFER_FILE"
+    trap - EXIT INT TERM
+}
+
+sync_provider_conf() {
+    local provider_id="${1:-}"
+    TRANSFER_FILE="${WG_TRANSFER_DIR}/${TRANSFER_CONF_PREFIX}${provider_id}.conf"
+    TMP_CONF=""
+    local tmp_conf=""
+    trap 'rm -f "${TMP_CONF:-}" "${TRANSFER_FILE:-}"' EXIT INT TERM
+
+    validate_provider_id "$provider_id"
+    ensure_tools
+    validate_transfer_file "$TRANSFER_FILE" "conf" "WireGuard provider config"
+    if ! "$WG_COMMAND" show "$WG_IF" >/dev/null 2>&1; then
+        echo "WireGuard provider interface ${WG_IF} is not up" >&2
+        return 1
+    fi
+
+    install -d -m 700 "$WG_DIR"
+    tmp_conf="$(mktemp "${WG_DIR}/.${WG_IF}.conf.XXXXXX")"
+    TMP_CONF="$tmp_conf"
+    chmod 600 "$tmp_conf"
+    if ! build_wg_conf "$TRANSFER_FILE" "$tmp_conf"; then
+        echo "Invalid WireGuard provider configuration" >&2
+        return 8
+    fi
+    mv "$tmp_conf" "$WG_CONF"
+    TMP_CONF=""
+    chmod 600 "$WG_CONF"
+
+    if ! "$WG_COMMAND" syncconf "$WG_IF" "$WG_CONF" >/dev/null 2>&1; then
+        echo "Could not sync WireGuard provider configuration" >&2
+        return 1
+    fi
+    rm -f "$TRANSFER_FILE"
+    trap - EXIT INT TERM
+}
+
+down_provider() {
+    ensure_tools
+    remove_interface
+    rm -f "$WG_CONF"
+    cleanup_transfer_files
+    return 0
+}
+
+genkey_provider() {
+    local key_file="${1:-}"
+    validate_transfer_file "$key_file" "key" "WireGuard provider key"
+    ensure_tools
+
+    local private_key public_key
+    if [ -s "$key_file" ]; then
+        private_key="$(head -n 1 "$key_file" | tr -d '\r\n')"
+        validate_key "$private_key" || {
+            echo "Invalid WireGuard private key format" >&2
+            return 8
+        }
+    else
+        private_key="$("$WG_COMMAND" genkey)"
+        validate_key "$private_key" || {
+            echo "Could not generate WireGuard private key" >&2
+            return 9
+        }
+    fi
+
+    public_key="$(printf '%s\n' "$private_key" | "$WG_COMMAND" pubkey)"
+    validate_key "$public_key" || {
+        echo "Could not derive WireGuard public key" >&2
+        return 9
+    }
+
+    umask 077
+    printf '%s\n%s\n' "$private_key" "$public_key" > "$key_file"
+    chmod 600 "$key_file"
+}
+
+status_json() {
+    WG_STATE="down"
+    PEERS=0
+    ERROR=""
+    PEER_TELEMETRY_JSON="[]"
+    MODULE_AVAILABLE="false"
+    TOOLS_AVAILABLE="false"
+
+    if [ -d /sys/module/wireguard ]; then
+        MODULE_AVAILABLE="true"
+    elif command -v modprobe >/dev/null 2>&1 \
+        && modprobe -n wireguard >/dev/null 2>&1
+    then
+        MODULE_AVAILABLE="true"
+    fi
+
+    if [ -x "$WG_COMMAND" ]; then
+        TOOLS_AVAILABLE="true"
+    else
+        ERROR="wg-command-missing"
+    fi
+
+    if [ -x "$WG_COMMAND" ]; then
+        if "$WG_COMMAND" show "$WG_IF" >/dev/null 2>&1; then
+            WG_STATE="up"
+
+            PEER_KEYS="$(
+                "$WG_COMMAND" show "$WG_IF" peers 2>/dev/null \
+                || true
+            )"
+            PEERS="$(
+                printf '%s\n' "$PEER_KEYS" \
+                    | awk 'NF { count++ } END { print count + 0 }'
+            )"
+            LATEST_HANDSHAKES="$(
+                "$WG_COMMAND" show "$WG_IF" latest-handshakes 2>/dev/null \
+                || true
+            )"
+            TRANSFER="$(
+                "$WG_COMMAND" show "$WG_IF" transfer 2>/dev/null \
+                || true
+            )"
+
+            PEER_TELEMETRY_JSON="["
+            FIRST_TELEMETRY=1
+            while IFS= read -r PEER_KEY; do
+                [ -n "$PEER_KEY" ] || continue
+                if [[ ! "$PEER_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+                    continue
+                fi
+                LATEST_HANDSHAKE="$(
+                    printf '%s\n' "$LATEST_HANDSHAKES" \
+                        | awk -v key="$PEER_KEY" '$1 == key { print $2; exit }'
+                )"
+                RX_BYTES="$(
+                    printf '%s\n' "$TRANSFER" \
+                        | awk -v key="$PEER_KEY" '$1 == key { print $2; exit }'
+                )"
+                TX_BYTES="$(
+                    printf '%s\n' "$TRANSFER" \
+                        | awk -v key="$PEER_KEY" '$1 == key { print $3; exit }'
+                )"
+                case "$LATEST_HANDSHAKE" in
+                    ''|*[!0-9]*) LATEST_HANDSHAKE=0 ;;
+                esac
+                case "$RX_BYTES" in
+                    ''|*[!0-9]*) RX_BYTES=0 ;;
+                esac
+                case "$TX_BYTES" in
+                    ''|*[!0-9]*) TX_BYTES=0 ;;
+                esac
+                if [ "$FIRST_TELEMETRY" -eq 0 ]; then
+                    PEER_TELEMETRY_JSON="${PEER_TELEMETRY_JSON},"
+                fi
+                PEER_TELEMETRY_JSON="${PEER_TELEMETRY_JSON}"\
+"{\"publicKey\":\"${PEER_KEY}\","\
+"\"latestHandshakeEpochSeconds\":${LATEST_HANDSHAKE},"\
+"\"rxBytes\":${RX_BYTES},"\
+"\"txBytes\":${TX_BYTES}}"
+                FIRST_TELEMETRY=0
+            done <<< "$PEER_KEYS"
+            PEER_TELEMETRY_JSON="${PEER_TELEMETRY_JSON}]"
+        fi
+    fi
+
+    printf \
+        '{"iface":"%s","wg":"%s","peers":%s,"error":"%s","moduleAvailable":%s,"toolsAvailable":%s,"peerTelemetry":%s}\n' \
+        "$WG_IF" \
+        "$WG_STATE" \
+        "$PEERS" \
+        "$ERROR" \
+        "$MODULE_AVAILABLE" \
+        "$TOOLS_AVAILABLE" \
+        "$PEER_TELEMETRY_JSON"
+}
+
+MODE="${1:-}"
+
+case "$MODE" in
+    up)
+        up_provider "${2:-}" "${3:-}" "${4:-}"
+        ;;
+    down)
+        down_provider
+        ;;
+    delete)
+        down_provider
+        ;;
+    syncconf)
+        sync_provider_conf "${2:-}"
+        ;;
+    status-json)
+        status_json
+        ;;
+    genkey)
+        genkey_provider "${2:-}"
+        ;;
+    *)
+        echo "Usage: $0 {up <id> <routeId> <mtu>|down|syncconf <id>|status-json|delete|genkey <file>}" >&2
+        exit 1
+        ;;
+esac

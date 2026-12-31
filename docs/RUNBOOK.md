@@ -812,6 +812,34 @@ before sharing; share only through trusted support channels. Secrets
   restored); failures return safe locale keys `wireguardEnableFailed` /
   `wireguardDisableFailed` / `wireguardModeSwitchFailed`.
 
+#### WireGuard outgoing provider (Developer Mode experiment, Phase 3a)
+
+* Only available while Developer Mode is active. API:
+  `GET /api/adminconsole/developer/wireguard/provider/status`,
+  `GET /api/adminconsole/developer/wireguard/provider/preflight?profileId=<id>`,
+  and profile CRUD under `/api/adminconsole/developer/wireguard/provider/profiles`.
+* Helper: `/opt/eblocker-icap/scripts/wireguard-provider-control status-json`
+  (root via `script_wrapper`); runtime `/etc/wireguard/wg1.conf` (`0600
+  root`, removed on disable/teardown); provider tables `wireguard<id>` and
+  rules prio `100+id` are managed via `wireguard_provider_routes` and
+  `vpn_policy_reconfigure` (never deletes `openvpn<id>` rules). Squid ACLs
+  live in `/opt/eblocker-icap/network/openvpn/wireguard-provider-<id>.acl`.
+* Phase 3a is IPv4-only: IPv6 profiles are rejected at enable, DNS resolver
+  attachment (profile DNS via tunnel) and `DEGRADED`/retry/kill-switch policy
+  are deferred to Phase 3b. Selected devices keep the eBlocker default
+  resolver via WAN in 3a and must not be assigned to Tor or VPN Connect
+  (force reassignment via `PUT .../devices {force:true}`).
+* Check routing: `ip rule | grep wireguard`, `ip route show table
+  wireguard<id>`, `iptables -t mangle -S vpn-router`, `iptables -t nat -S |
+  grep wg1`, `iptables -S provider-guard`, `ip link show wg1`.
+* Teardown: `POST .../provider/reset`, Developer Mode deactivation, factory
+  reset or backup restore stop `wg1`, delete `/etc/wireguard/wg1.conf` and
+  transfer files, remove `wireguard<id>` tables/rules, provider Squid ACLs
+  and refresh the firewall. Server `PUT /mode` is blocked with
+  `409 wireguard_provider_active` while a provider profile is enabled, and
+  provider enable is blocked with `409 wireguard_server_active` while the
+  server experiment is Lite/Full.
+
 ### DNS / CoreDNS
 
 * `systemctl status eblocker-coredns unbound`; check
@@ -1580,6 +1608,7 @@ points:
 | `/etc/openvpn/` keys (`ca.crt`, `eblocker.key`, `ta.key`, `dhcr*.pem`) | VPN server private key/shared secret | root-owned; `ta.key` 0640 `root:icapd` (script requires `icapd` readability for client configs). |
 | `/var/lib/redis/dump.rdb*` | Full configuration DB incl. password hash/PIN hashes, devices, users, VPN profiles, WireGuard peer private/preshared keys (`@JsonEncrypt`) and endpoint | `redis:redis` (0600/0640), directory `/var/lib/redis` restricted; backups `dump.rdb.N` owned by redis group. |
 | `/etc/wireguard/` (`wg0.conf`, `wg0.key`, `wg0.pub`, `wg0.ip6`) | Developer WireGuard Lite/Full (Phase 2b) server private/public keys, runtime config and persisted Full mode ULA `/64` | root:root, directory `0700`, files `0600`; `icapserver.service` `ReadWritePaths=/etc/wireguard`; wiped on reset/deactivation/restore/factory reset. |
+| `/etc/wireguard/wg1.conf` | Developer WireGuard outgoing provider (Phase 3a) runtime config (`[Interface] PrivateKey` + peer blocks only; no hooks/Address/DNS/MTU) | root:root `0600`, written atomically by `wireguard-provider-control` from an owner-`icapd` transfer file; removed on disable/reset/teardown/restore/factory reset. Provider profile keys live in the Redis DataSource with `@JsonEncrypt`. |
 | `/opt/eblocker-icap/developer/wireguard-experiment.json` | Developer WireGuard experiment mode (`AUS`/`LITE`/`FULL`) | `icapd:icapd`, `0600` in `0700` developer dir; removed on deactivation/factory reset/restore wipe. |
 | `/opt/eblocker-icap/mnt/eblocker-config.eblcfg` | Configuration backup (format v7, password-required HMAC/auth + AES-256-GCM for certificates, keys, VPN client configuration and selected secrets; remaining settings plain JSON) | Mounted USB; restrict physical access, remove after restore. |
 | `/var/cache/eblocker-icap/*`, `/var/cache/certvalidator/*` | Filter caches, stats, CRL/OCSP caches | Service users (`icapd`, `certvalidatord`), not world-writable. |

@@ -668,9 +668,116 @@ is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`).
   revoke) and no longer described as IPv4-only in Full. No Phase 3 provider
   controls. DE/EN parity, labels, focus and 44 px touch targets are covered
   by Vitest and a mocked-API Playwright check (EN 1280 px, DE 390 px).
-* **Exclusions:** outgoing provider (Phase 3), #94 backup provider (restore
-  hook wipes IPv6 state/ULA), Device/User authorization (Phase 4), VM106 live
-  IPv6/NAT66/CoreDNS/MTU matrix (QA scope).
+* **Exclusions:** outgoing provider Phase 3b/3c (IPv6 runtime, DNS resolver
+  modes, kill-switch DEGRADED policy, profile switching, backup contract),
+  #94 backup provider (restore hook wipes IPv6 state/ULA and provider state),
+  Device/User authorization (Phase 4), VM106 live IPv6/NAT66/CoreDNS/MTU
+  matrix (QA scope).
+
+### WireGuard outgoing provider (developer experiment, Phase 3a, IPv4)
+
+Phase 3a adds the outgoing provider core (`wg1`) under the same Developer
+Mode gate (403 `adminconsole.developer.error.inactive`) at
+`/api/adminconsole/developer/wireguard/provider/*`. It is IPv4-only in this
+phase; the capability object in `GET /status` reports
+`phase: "3a"`, `ipv4Tunnel: true`, `ipv6Tunnel: false`, `dnsResolver: false`,
+`dnsLeakValidation: false`, `killSwitchPolicy: false`, `degradedRetry: false`,
+`profileSwitching: false` and lists the deferred items explicitly.
+
+* **Profiles and validation:** `WireGuardProviderProfile` (and
+  `WireGuardProviderPeer`) persist in the DataSource with `@JsonEncrypt` on
+  private/preshared keys; DataSource id sequence like other entities. Fields
+  needed by 3b/3c (IPv6 addresses/`::/0`, `dnsMode`/`dnsServers`, `mtu`,
+  `killSwitch`, `acceptDnsLeak`, `deviceIds`) are stored and strictly
+  validated: name 1–64 chars, description ≤256, host-prefix addresses
+  `/32`/`/128` (no unspecified/loopback/link-local/multicast/broadcast),
+  0–4 DNS literals, MTU 1280–1500, 1–8 peers, IPv4/IPv6 CIDR limits ≤64
+  entries/≤4096 chars with canonical network form, endpoint host (IPv4/IPv6
+  literal or DNS) + port 1–65535, key regex, `AllowedIPs` consistency.
+  JSON bodies are limited to 64 KiB with duplicate/unknown keys rejected.
+  `POST /profiles` without a private key asks the helper to generate a key
+  pair; updates treat `************` or an omitted secret as "keep existing"
+  (new value replaces; `clearPresharedKey=true` removes a PSK). GET/status
+  views and errors never echo secrets or raw exception text.
+* **wg-quick import:** `POST /profiles/import` (`text/plain`, ≤64 KiB,
+  ≤500 lines) parses strictly line-based (no shell/eval/includes); only
+  `[Interface]` `PrivateKey`/`Address`/`DNS`/`MTU`/`ListenPort` and
+  `[Peer]` `PublicKey`/`PresharedKey`/`Endpoint`/`AllowedIPs`/
+  `PersistentKeepalive` are accepted. Hooks/setup keys (`PreUp`, `PostUp`,
+  `PreDown`, `PostDown`, `Table`, `SaveConfig`, `FwMark`) and unknown keys
+  are rejected with line/field errors (`unsupported_key`). `ListenPort` is
+  ignored with warning `listen_port_ignored`; absent keepalive imports as 0
+  with warning `persistent_keepalive_zero`. AllowedIPs infer the routing mode
+  (`0.0.0.0/0` optionally with `::/0` → `FULL_TUNNEL`; exact RFC1918+LL set →
+  `LAN_ONLY`; anything else → `CUSTOM`, mixed `0.0.0.0/0` rejected as
+  `ambiguous_full_tunnel`). Preview is secret-free; `?commit=true` persists
+  after key derivation.
+* **Helper:** `/opt/eblocker-icap/scripts/wireguard-provider-control`
+  (root via `script_wrapper`, installed alongside the server helper) supports
+  `up <id> <routeId> <mtu>`, `down`, `syncconf <id>`, `status-json`, `delete`,
+  `genkey <file>`. It never uses `wg-quick` hooks: validates owner-`icapd`
+  regular link-count-1 transfer files, writes `/etc/wireguard/wg1.conf`
+  (0600 root, only `[Interface] PrivateKey` + `[Peer]` blocks), creates
+  `wg1` with `ip link add type wireguard`, `wg setconf`, `/32` addresses,
+  MTU, `accept_ra/autoconf/use_tempaddr=0`, and never prints keys. Status
+  JSON reports interface state, public keys, handshake and byte counters.
+* **State machine (3a):** `DISABLED`/`STARTING`/`CONNECTED` (plus `ERROR`
+  after a failed first start and transient `STOPPING`). Enabling is
+  serialized, runs preflight, rejects active server experiment modes with
+  `409 wireguard_server_active`, allocates a shared fwmark from
+  `RoutingController` (`wireguard<id>` table, prio 100+id), persists
+  `enabled=true`, sets `STARTING` with `provider-guard` hold-down if
+  `killSwitch`, calls helper `up`, waits for the first handshake (≤15 s),
+  then installs `wireguard<id>` routes, refreshes IPv4 firewall
+  (marks/NAT/OUTPUT), attaches the Squid provider ACL/`tcp_outgoing_mark`
+  and verifies the interface. Failures roll back (`wg1` down, route/table
+  released, Squid ACL cleared, firewall refreshed, `enabled=false`,
+  `lastError` + `409 handshake_failed`). Disabling is an intentional
+  fail-open: helper `down`/delete, marks/table/rules/guard/Squid ACL removed,
+  `enabled=false`. Enabling another profile while one is active returns
+  `409 profile_active` (profile switching is deferred to 3b). Profiles that
+  require IPv6 runtime are rejected at enable with `409 profile_invalid`
+  (`ipv6_runtime_deferred`).
+* **Data plane (IPv4):** `TableGeneratorIp4` marks selected device IPs with
+  the provider fwmark in `vpn-router`, marks locally generated traffic whose
+  source is the tunnel IPv4 address in `OUTPUT`, adds `MASQUERADE -o wg1` and
+  `nat OUTPUT -o wg1 -j ACCEPT`, and inserts the `provider-guard` chain early
+  in `FORWARD` (after DoT/DoQ rejects, before private-destination accepts).
+  `RoutingController`/`vpn_policy_reconfigure` reconcile `openvpn<id>` and
+  `wireguard<id>` rules per prefix so cleanup never deletes the other role;
+  `wireguard_provider_routes` manages table routes (FULL_TUNNEL default,
+  LAN_ONLY RFC1918+169.254/16, CUSTOM canonical IPv4 CIDRs). Squid adds
+  `outbound_wgprovider_<id>` (`/etc/squid/wireguard-provider-<id>.acl`) with
+  `tcp_outgoing_mark 0x<route>`. IPv6 provider firewall/routing is untouched
+  in 3a. Device assignment (`PUT /profiles/{id}/devices`) validates tracked
+  devices, rejects conflicts with Tor/VPN Connect with `409 device_conflict`
+  unless `force=true` (reassigns via `AnonymousService`), and
+  `AnonymousService.enableTor/enableVpn` removes the device from provider
+  profiles; generators also exclude conflicting devices defensively.
+* **Coexistence and teardown:** server `PUT /mode` returns
+  `409 wireguard_provider_active` while any provider profile is enabled or
+  active. OpenVPN Mobile warns only. Developer Mode deactivation, factory
+  reset (`factory_reset` calls helper `delete` and removes `wg1.conf`),
+  backup restore and boot without an enabled profile wipe provider
+  profiles/state/runtime/rules/Squid ACLs; boot with `enabled=true` and
+  Developer Mode active re-runs the start flow.
+* **API:** `GET /status`, `GET/POST /profiles`, `POST /profiles/import`,
+  `GET/PUT/DELETE /profiles/{id}`, `POST /profiles/{id}/keypair?confirm=true`,
+  `GET/PUT /profiles/{id}/routing`, `PUT /profiles/{id}/devices`,
+  `PUT /profiles/{id}/enabled`, `GET /preflight?profileId=`,
+  `POST /reset`, `GET /profiles/{id}/client-config` and
+  `GET /profiles/{id}/qrcode` (exports include secrets, served with
+  `Cache-Control: no-store`, never logged). Editing an active profile uses
+  `wg syncconf` for peer/key changes and a guarded restart for
+  address/MTU/routing/keypair changes, restoring the previous profile if the
+  restart fails.
+* **Deferred to 3b/3c:** IPv6 provider runtime/dual-stack policy and
+  fail-closed IPv6 block, DNS resolver attachment (`wgprovider-<id>`) and
+  DNS leak validation/`acceptDnsLeak` enforcement, `DEGRADED` health/retry
+  and kill-switch state semantics, profile switching `SWITCHING` rollback,
+  backup #94 contract, VM106 E2E and Vue UI. In 3a selected devices keep the
+  eBlocker default (filtered) resolver via WAN; `dnsMode=PROFILE` is
+  persisted/validated but reported as not attached.
 
 ## Security model and limits
 

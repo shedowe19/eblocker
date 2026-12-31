@@ -11,6 +11,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 3a outgoing provider core (IPv4, backend):** adds
+  developer-gated provider profiles (`WireGuardProviderProfile`/`Peer`,
+  DataSource persistence with `@JsonEncrypt` keys, strict 64 KiB JSON model
+  validation/canonicalization and secret masking/`clearPresharedKey`), a
+  strict wg-quick `.conf` importer (rejects hooks/unknown keys/non-host
+  addresses/differing peer AllowedIPs, `ListenPort` warning, secret-free
+  preview + commit) and the root helper `wireguard-provider-control`
+  (`up/down/syncconf/status-json/delete/genkey`, owner-`icapd` transfer
+  files, `wg1.conf` 0600, direct `ip`/`wg` without wg-quick). Adds the
+  `WireGuardProviderService` IPv4 state machine (serialized enable,
+  preflight, first-handshake ≤15 s verification + rollback, disable as
+  intentional fail-open, delete/reset/teardown/boot cleanup), shared fwmark
+  allocation and `wireguard<id>` policy tables/rules (`RoutingController`,
+  `vpn_policy_reconfigure`, `wireguard_provider_routes`), `TableGeneratorIp4`
+  provider marks/OUTPUT mark/`MASQUERADE -o wg1`/`OUTPUT accept`/early
+  `provider-guard` chain, Squid provider ACL + `tcp_outgoing_mark`, device
+  assignment with Tor/VPN Connect conflict confirmation (`force`) and
+  bidirectional server/provider exclusion (`409 wireguard_server_active` /
+  `409 wireguard_provider_active`), and the developer API under
+  `/api/adminconsole/developer/wireguard/provider/*` (status, profiles,
+  import, keypair, routing, devices, enabled, preflight, reset,
+  client-config/qrcode with `Cache-Control: no-store`). Phase 3b/3c remain
+  deferred and are reported truthfully via status capabilities: IPv6
+  provider runtime and fail-closed IPv6 block, DNS resolver modes/leak
+  validation/`acceptDnsLeak`, `DEGRADED`/retry/kill-switch policy, profile
+  switching `SWITCHING` rollback, #94 backup contract, VM106 E2E and Vue UI.
+  Adds `wireguard.provider.command`,
+  `wireguard.provider.routes.command` and
+  `vpn.iproute2.rttables.provider.prefix` configuration keys, DE/EN locale
+  keys and docs. No live VM106 verification in this PR.
+
 - **WireGuard Phase 2b Developer UI (Vue, issues #93/#107):** the Developer
   WireGuard tab now matches the Phase 2b backend. FULL shows the dual-stack
   facts (MTU 1280, `dnsPushed=true`, DNS servers `<ula>::1, 10.13.13.1`, ULA

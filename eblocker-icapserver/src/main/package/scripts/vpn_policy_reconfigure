@@ -33,8 +33,9 @@ then
     TABLE_NAME_PREFIX=$2
     OFFSET=$3
 
-    # clear all previously set rules
-    for rule in `ip $IP_VERSION rule | sed -n 's/^\([0-9]\+\):.*openvpn[0-9]\+/\1/p'`; do
+    # clear all previously set rules for this table-name prefix only (never
+    # the other role's rules, e.g. openvpn vs wireguard)
+    for rule in `ip $IP_VERSION rule | sed -n "s/^\([0-9]\+\):.*${TABLE_NAME_PREFIX}[0-9]\+/\1/p"`; do
         ip $IP_VERSION rule del pref $rule
     done
 
