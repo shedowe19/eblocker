@@ -54,6 +54,17 @@ copy_vpn_acls() {
     find "$VPN_ACL_SRC" -maxdepth 1 \
         \( -name 'vpn*.acl' -o -name 'wireguard-provider-*.acl' \) \
         -exec cp {} "$VPN_ACL_DST" \;
+    # Remove installed ACL copies whose source ACL was deleted (switched
+    # profile, disabled provider or orphan cleanup). These copies are created
+    # as root and cannot be unlinked by the icapd process itself.
+    local dst name
+    for dst in "$VPN_ACL_DST"/vpn*.acl "$VPN_ACL_DST"/wireguard-provider-*.acl; do
+        [ -e "$dst" ] || continue
+        name=$(basename "$dst")
+        if [ ! -f "$VPN_ACL_SRC/$name" ]; then
+            rm -f "$dst"
+        fi
+    done
 }
 
 #make sure the config file is ready (exists)

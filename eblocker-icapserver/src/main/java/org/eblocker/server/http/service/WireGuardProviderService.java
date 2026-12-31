@@ -1269,6 +1269,7 @@ public class WireGuardProviderService {
         runtime.setTunnelIpv6Addresses(ipv6TunnelAddresses(profile));
         runtime.setRoutingMode(profile.getRoutingMode().name());
         runtime.setKillSwitch(profile.isKillSwitch());
+        updateRuntimeEndpoint(profile);
         runtime.setIpv6Blocked(ipv6Blocked);
         runtime.setIpv6BlockedDeviceIds(ipv6Blocked ? new ArrayList<>(profile.getDeviceIds()) : List.of());
         runtime.setGuardDeviceIds(List.of());
@@ -3238,6 +3239,10 @@ public class WireGuardProviderService {
             runtime.setEndpointHost(firstPeer.getEndpoint());
             runtime.setEndpointPort(firstPeer.getPort());
             runtime.setEndpointResolvedIp(resolveFirstEndpoint(firstPeer));
+        } else {
+            runtime.setEndpointHost(null);
+            runtime.setEndpointPort(null);
+            runtime.setEndpointResolvedIp(null);
         }
     }
 

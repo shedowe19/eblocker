@@ -541,26 +541,120 @@ public class EblockerHttpsServer implements Preprocessor {
                                WireGuardProviderController wireGuardProviderController,
                                FatalErrorHandler fatalErrorHandler
     ) {
-        this(httpPort, httpsPort, useSystemOut, maxContentSize, securityProcessor,
-                dashboardAuthorizationProcessor, startupStatusReporter, baseUrls,
-                staticFileController, diagnosticsReportController, systemStatusController,
-                sslContextHandler, anonymousController, appModulesController, authenticationController,
-                controlBarController, splashController, deviceController, deviceRegistrationController,
-                developerController, developerConsoleController, developerConsoleService, dnsController,
-                domainWhiteListController, eventController, factoryResetController, featureToggleController,
-                filterController, messageCenterController, networkController, openVpnController,
-                openVpnServerController, pageContextController, parentalControlController,
-                filterListsController, recordingController, redirectController, reminderController,
-                restoreFromBackupController, sslController, settingsController, setupWizardController,
-                timestampController, timezoneController, transactionRecorderController, updateController,
-                userAgentController, userController, productMigrationController, dashboardCardController,
-                customerInfoController, featureController, mobileConnectionCheckController,
-                mobileDnsCheckController, tosController, filterStatisticsController, configBackupController,
-                customDomainFilterConfigController, centralDomainRuleController, tasksController,
-                connectionCheckController, blockerController, domainRecorderController, doctorController,
-                diagnosticToolsController, wireGuardServerController, fatalErrorHandler);
+        this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
+        // Configure JSON serialization to make sure special characters like "&"
+        // are transported to the frontend without HTML encoding.
+        JsonHttpSerializer serializer = new JsonHttpSerializer(mapper -> {
+            mapper.registerModule(new JavaTimeModule());
+            mapper.registerModule(new IpAddressModule());
+            mapper.enable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        });
+        server = new WebServer(serializer)
+                .setUseSystemOut(useSystemOut)
+                .addPreprocessor(this)
+                .addPreprocessor(securityProcessor)
+                .addPreprocessor(dashboardAuthorizationProcessor)
+                .addPostprocessor(new CacheControlPostProcessor())
+                .addFinallyProcessor(new ExceptionLogger(this.fatalErrorHandler))
+                .setExecutorThreadCount(2 * Runtime.getRuntime().availableProcessors())
+                .setMaxContentSize(maxContentSize)
+                .noCompression()
+                .setDeveloperConsoleService(developerConsoleService)
+                .mapException(ServiceNotAvailableException.class, ServiceNotAvailableServiceException.class);
+
+        this.httpPort = httpPort;
+        this.httpsPort = httpsPort;
+
+        this.staticFileController = staticFileController;
+        this.diagnosticsReportController = diagnosticsReportController;
+        this.systemStatusController = systemStatusController;
+        this.sslContextHandler = sslContextHandler;
+
+        this.deviceController = deviceController;
+        this.redirectController = redirectController;
+        this.networkController = networkController;
+        this.parentalControlController = parentalControlController;
+        this.userController = userController;
+        this.filterController = filterController;
+        this.userAgentController = userAgentController;
+        this.anonymousController = anonymousController;
+        this.domainWhiteListController = domainWhiteListController;
+        this.deviceRegistrationController = deviceRegistrationController;
+        this.developerController = developerController;
+        this.developerConsoleController = developerConsoleController;
+        this.wireGuardServerController = wireGuardServerController;
         this.wireGuardProviderController = wireGuardProviderController;
-        registerWireGuardProviderRoutes(wireGuardProviderController);
+        this.factoryResetController = factoryResetController;
+        this.updateController = updateController;
+        this.sslController = sslController;
+        this.recordingController = recordingController;
+        this.featureToggleController = featureToggleController;
+
+        this.restoreFromBackupController = restoreFromBackupController;
+        this.setupWizardController = setupWizardController;
+        this.timezoneController = timezoneController;
+        this.timestampController = timestampController;
+
+        this.messageCenterController = messageCenterController;
+        this.appModulesController = appModulesController;
+
+        this.openVpnController = openVpnController;
+        this.openVpnServerController = openVpnServerController;
+
+        this.controlBarController = controlBarController;
+
+        this.splashController = splashController;
+
+        this.startupStatusReporter = startupStatusReporter;
+        this.baseUrls = baseUrls;
+        this.filterListsController = filterListsController;
+
+        this.transactionRecorderController = transactionRecorderController;
+        this.eventController = eventController;
+        this.settingsController = settingsController;
+        this.pageContextController = pageContextController;
+        this.reminderController = reminderController;
+        this.dnsController = dnsController;
+        this.productMigrationController = productMigrationController;
+
+        this.authenticationController = authenticationController;
+
+        this.dashboardCardController = dashboardCardController;
+        this.customerInfoController = customerInfoController;
+
+        this.featureController = featureController;
+        this.mobileConnectionCheckController = mobileConnectionCheckController;
+        this.mobileDnsCheckController = mobileDnsCheckController;
+
+        this.tosController = tosController;
+        this.filterStatisticsController = filterStatisticsController;
+        this.configBackupController = configBackupController;
+        this.customDomainFilterConfigController = customDomainFilterConfigController;
+        this.centralDomainRuleController = centralDomainRuleController;
+
+        this.tasksController = tasksController;
+        this.connectionCheckController = connectionCheckController;
+        this.blockerController = blockerController;
+        this.doctorController = doctorController;
+        this.diagnosticToolsController = diagnosticToolsController;
+
+        this.domainRecorderController = domainRecorderController;
+
+        setUpRoutes();
+
+        //observe ssl context for changes
+        sslContextHandler.addContextChangeListener(new SSLContextHandler.SslContextChangeListener() {
+            @Override
+            public void onEnable() {
+                scheduleSSLContextUpdate();
+            }
+
+            @Override
+            public void onDisable() {
+                cancelPendingSSLContextUpdate();
+                unbindHttpsChannel();
+            }
+        });
     }
 
     public EblockerHttpsServer(@Named("httpPort") int httpPort,
@@ -636,120 +730,24 @@ public class EblockerHttpsServer implements Preprocessor {
                                WireGuardServerController wireGuardServerController,
                                FatalErrorHandler fatalErrorHandler
     ) {
-        this.fatalErrorHandler = fatalErrorHandler != null ? fatalErrorHandler : FatalErrorHandler.noOp();
-        // Configure JSON serialization to make sure special characters like "&"
-        // are transported to the frontend without HTML encoding.
-        JsonHttpSerializer serializer = new JsonHttpSerializer(mapper -> {
-            mapper.registerModule(new JavaTimeModule());
-            mapper.registerModule(new IpAddressModule());
-            mapper.enable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        });
-        server = new WebServer(serializer)
-                .setUseSystemOut(useSystemOut)
-                .addPreprocessor(this)
-                .addPreprocessor(securityProcessor)
-                .addPreprocessor(dashboardAuthorizationProcessor)
-                .addPostprocessor(new CacheControlPostProcessor())
-                .addFinallyProcessor(new ExceptionLogger(this.fatalErrorHandler))
-                .setExecutorThreadCount(2 * Runtime.getRuntime().availableProcessors())
-                .setMaxContentSize(maxContentSize)
-                .noCompression()
-                .setDeveloperConsoleService(developerConsoleService)
-                .mapException(ServiceNotAvailableException.class, ServiceNotAvailableServiceException.class);
-
-        this.httpPort = httpPort;
-        this.httpsPort = httpsPort;
-
-        this.staticFileController = staticFileController;
-        this.diagnosticsReportController = diagnosticsReportController;
-        this.systemStatusController = systemStatusController;
-        this.sslContextHandler = sslContextHandler;
-
-        this.deviceController = deviceController;
-        this.redirectController = redirectController;
-        this.networkController = networkController;
-        this.parentalControlController = parentalControlController;
-        this.userController = userController;
-        this.filterController = filterController;
-        this.userAgentController = userAgentController;
-        this.anonymousController = anonymousController;
-        this.domainWhiteListController = domainWhiteListController;
-        this.deviceRegistrationController = deviceRegistrationController;
-        this.developerController = developerController;
-        this.developerConsoleController = developerConsoleController;
-        this.wireGuardServerController = wireGuardServerController;
-        this.wireGuardProviderController = null;
-        this.factoryResetController = factoryResetController;
-        this.updateController = updateController;
-        this.sslController = sslController;
-        this.recordingController = recordingController;
-        this.featureToggleController = featureToggleController;
-
-        this.restoreFromBackupController = restoreFromBackupController;
-        this.setupWizardController = setupWizardController;
-        this.timezoneController = timezoneController;
-        this.timestampController = timestampController;
-
-        this.messageCenterController = messageCenterController;
-        this.appModulesController = appModulesController;
-
-        this.openVpnController = openVpnController;
-        this.openVpnServerController = openVpnServerController;
-
-        this.controlBarController = controlBarController;
-
-        this.splashController = splashController;
-
-        this.startupStatusReporter = startupStatusReporter;
-        this.baseUrls = baseUrls;
-        this.filterListsController = filterListsController;
-
-        this.transactionRecorderController = transactionRecorderController;
-        this.eventController = eventController;
-        this.settingsController = settingsController;
-        this.pageContextController = pageContextController;
-        this.reminderController = reminderController;
-        this.dnsController = dnsController;
-        this.productMigrationController = productMigrationController;
-
-        this.authenticationController = authenticationController;
-
-        this.dashboardCardController = dashboardCardController;
-        this.customerInfoController = customerInfoController;
-
-        this.featureController = featureController;
-        this.mobileConnectionCheckController = mobileConnectionCheckController;
-        this.mobileDnsCheckController = mobileDnsCheckController;
-
-        this.tosController = tosController;
-        this.filterStatisticsController = filterStatisticsController;
-        this.configBackupController = configBackupController;
-        this.customDomainFilterConfigController = customDomainFilterConfigController;
-        this.centralDomainRuleController = centralDomainRuleController;
-
-        this.tasksController = tasksController;
-        this.connectionCheckController = connectionCheckController;
-        this.blockerController = blockerController;
-        this.doctorController = doctorController;
-        this.diagnosticToolsController = diagnosticToolsController;
-
-        this.domainRecorderController = domainRecorderController;
-
-        setUpRoutes();
-
-        //observe ssl context for changes
-        sslContextHandler.addContextChangeListener(new SSLContextHandler.SslContextChangeListener() {
-            @Override
-            public void onEnable() {
-                scheduleSSLContextUpdate();
-            }
-
-            @Override
-            public void onDisable() {
-                cancelPendingSSLContextUpdate();
-                unbindHttpsChannel();
-            }
-        });
+        this(httpPort, httpsPort, useSystemOut, maxContentSize, securityProcessor,
+                dashboardAuthorizationProcessor, startupStatusReporter, baseUrls,
+                staticFileController, diagnosticsReportController, systemStatusController,
+                sslContextHandler, anonymousController, appModulesController, authenticationController,
+                controlBarController, splashController, deviceController, deviceRegistrationController,
+                developerController, developerConsoleController, developerConsoleService, dnsController,
+                domainWhiteListController, eventController, factoryResetController, featureToggleController,
+                filterController, messageCenterController, networkController, openVpnController,
+                openVpnServerController, pageContextController, parentalControlController,
+                filterListsController, recordingController, redirectController, reminderController,
+                restoreFromBackupController, sslController, settingsController, setupWizardController,
+                timestampController, timezoneController, transactionRecorderController, updateController,
+                userAgentController, userController, productMigrationController, dashboardCardController,
+                customerInfoController, featureController, mobileConnectionCheckController,
+                mobileDnsCheckController, tosController, filterStatisticsController, configBackupController,
+                customDomainFilterConfigController, centralDomainRuleController, tasksController,
+                connectionCheckController, blockerController, domainRecorderController, doctorController,
+                diagnosticToolsController, wireGuardServerController, null, fatalErrorHandler);
     }
 
     WebServer getWebServer() {
@@ -818,11 +816,17 @@ public class EblockerHttpsServer implements Preprocessor {
             if (newSSLContext == null) {
                 return;
             }
-            log.info("Refreshing SSLContext of HTTPS server...and rebinding.");
+            log.info("Refreshing SSLContext of HTTPS server...");
             server.setSSLContext(newSSLContext);
-            boolean httpsUpdate = httpsChannel != null;
-            if (httpsUpdate) {
-                unbindHttpsChannel();
+            WebServer.BoundConnector existing = httpsChannel;
+            if (existing != null) {
+                try {
+                    existing.updateSslContext(newSSLContext);
+                    return;
+                } catch (Throwable t) {
+                    log.error("failed to update SSLContext on existing HTTPS connector", t);
+                    return;
+                }
             }
             if (stopping) {
                 return;
@@ -838,9 +842,7 @@ public class EblockerHttpsServer implements Preprocessor {
                 }
                 return;
             }
-            if (!httpsUpdate) {
-                startupStatusReporter.portConnected("HTTPS", baseUrls.getHttpsURL());
-            }
+            startupStatusReporter.portConnected("HTTPS", baseUrls.getHttpsURL());
         }
     }
 

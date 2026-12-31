@@ -1,5 +1,6 @@
 package org.eblocker.server.common.system;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -92,6 +93,8 @@ class WireGuardProviderPackagingTest {
             Result result = run("bash", "-n", script(name).toString());
             assertEquals(0, result.exitCode, name + ": " + result.output);
         }
+        Result perl = run("perl", "-c", script("apply_firewall_configuration").toString());
+        assertEquals(0, perl.exitCode, "apply_firewall_configuration: " + perl.output);
     }
 
     @Test
@@ -117,6 +120,11 @@ class WireGuardProviderPackagingTest {
             Files.writeString(src.resolve("vpn-2.acl"), "10.0.0.2/32\n", StandardCharsets.UTF_8);
             Files.writeString(src.resolve("wireguard-provider-3.acl"), "10.0.0.3/32\n", StandardCharsets.UTF_8);
             Files.writeString(src.resolve("unrelated.txt"), "ignore\n", StandardCharsets.UTF_8);
+            // Root-owned stale copies left behind by a switch/disable.
+            Files.writeString(dst.resolve("wireguard-provider-2.acl"), "10.0.0.22/32\n", StandardCharsets.UTF_8);
+            Files.writeString(dst.resolve("wireguard-provider-9.acl"), "10.0.0.29/32\n", StandardCharsets.UTF_8);
+            Files.writeString(dst.resolve("vpn-1.acl"), "10.0.0.21/32\n", StandardCharsets.UTF_8);
+            Files.writeString(dst.resolve("squid.conf"), "# keep\n", StandardCharsets.UTF_8);
             String shell = "source <(sed -n '/^copy_vpn_acls()/,/^}/p' " + script("squid_reconfigure") + "); "
                     + "VPN_ACL_SRC=\"$1\"; VPN_ACL_DST=\"$2\"; copy_vpn_acls";
             Result result = run("bash", "-c", shell, "wgtest", src.toString(), dst.toString());
@@ -124,15 +132,136 @@ class WireGuardProviderPackagingTest {
             assertTrue(Files.exists(dst.resolve("vpn-2.acl")));
             assertTrue(Files.exists(dst.resolve("wireguard-provider-3.acl")));
             assertFalse(Files.exists(dst.resolve("unrelated.txt")));
+            assertFalse(Files.exists(dst.resolve("wireguard-provider-2.acl")));
+            assertFalse(Files.exists(dst.resolve("wireguard-provider-9.acl")));
+            assertFalse(Files.exists(dst.resolve("vpn-1.acl")));
+            assertTrue(Files.exists(dst.resolve("squid.conf")));
             assertEquals("10.0.0.3/32\n",
                     Files.readString(dst.resolve("wireguard-provider-3.acl"), StandardCharsets.UTF_8));
         } finally {
             for (String name : new String[]{"openvpn/vpn-2.acl", "openvpn/wireguard-provider-3.acl",
-                    "openvpn/unrelated.txt", "etc-squid/vpn-2.acl", "etc-squid/wireguard-provider-3.acl"}) {
+                    "openvpn/unrelated.txt", "etc-squid/vpn-2.acl", "etc-squid/wireguard-provider-3.acl",
+                    "etc-squid/wireguard-provider-2.acl", "etc-squid/wireguard-provider-9.acl",
+                    "etc-squid/vpn-1.acl", "etc-squid/squid.conf"}) {
                 Files.deleteIfExists(tempDir.resolve(name));
             }
             Files.deleteIfExists(tempDir.resolve("openvpn"));
             Files.deleteIfExists(tempDir.resolve("etc-squid"));
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void applyFirewallConfigurationHandlesProviderGuardChainDelta() throws Exception {
+        Path tempDir = Files.createTempDirectory("fw-delta-apply-test");
+        try {
+            Path confDir = Files.createDirectory(tempDir.resolve("network"));
+            Path fakeIptables = tempDir.resolve("iptables");
+            Files.writeString(fakeIptables, "#!/bin/bash\n"
+                    + "echo \"$*\" >> \"$FAKE_IPT_LOG\"\n"
+                    + "if [ \"$1\" = \"-t\" ] && [ \"$3\" = \"-N\" ]"
+                    + " && [ \"$4\" = \"${FAKE_EXISTING_CHAIN:-}\" ]; then\n"
+                    + "  exit 1\n"
+                    + "fi\n"
+                    + "exit 0\n", StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeIptables, PosixFilePermissions.fromString("rwx------"));
+            Path fakeRestore = tempDir.resolve("iptables-restore");
+            Files.writeString(fakeRestore, "#!/bin/bash\nexit 0\n", StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(fakeRestore, PosixFilePermissions.fromString("rwx------"));
+            Path applyScript = tempDir.resolve("apply_firewall_configuration");
+            String source = readProjectFile("eblocker-icapserver/src/main/package/scripts/apply_firewall_configuration")
+                    .replace("my $CONFDIR='/opt/eblocker-icap/network';", "my $CONFDIR='" + confDir + "';")
+                    .replace("'/usr/sbin/iptables-restore'", "'" + fakeRestore + "'")
+                    .replace("'/usr/sbin/iptables'", "'" + fakeIptables + "'")
+                    .replace("'/usr/sbin/ip6tables-restore'", "'" + fakeRestore + "'")
+                    .replace("'/usr/sbin/ip6tables'", "'" + fakeIptables + "'");
+            Files.writeString(applyScript, source, StandardCharsets.UTF_8);
+            Path log = tempDir.resolve("iptables.log");
+            Path delta = confDir.resolve("firewall.conf.delta");
+
+            Files.writeString(delta, "*filter\n"
+                    + ":provider-guard -\n"
+                    + "-I FORWARD 3 -j provider-guard\n"
+                    + "-A provider-guard -s 10.0.17.7 -j DROP\n"
+                    + "COMMIT\n", StandardCharsets.UTF_8);
+            Result added = run("env", "FAKE_IPT_LOG=" + log, "perl", applyScript.toString(), "IPv4");
+            assertEquals(0, added.exitCode, added.output);
+            assertEquals("-t filter -N provider-guard\n"
+                    + "-t filter -I FORWARD 3 -j provider-guard\n"
+                    + "-t filter -A provider-guard -s 10.0.17.7 -j DROP\n",
+                    Files.readString(log, StandardCharsets.UTF_8));
+
+            // Retry after a failed partial apply: the chain already exists and is flushed first.
+            Files.writeString(log, "", StandardCharsets.UTF_8);
+            Result existing = run("env", "FAKE_IPT_LOG=" + log, "FAKE_EXISTING_CHAIN=provider-guard",
+                    "perl", applyScript.toString(), "IPv4");
+            assertEquals(0, existing.exitCode, existing.output);
+            assertEquals("-t filter -N provider-guard\n"
+                    + "-t filter -F provider-guard\n"
+                    + "-t filter -I FORWARD 3 -j provider-guard\n"
+                    + "-t filter -A provider-guard -s 10.0.17.7 -j DROP\n",
+                    Files.readString(log, StandardCharsets.UTF_8));
+
+            // Removal delta flushes and deletes the chain after the jump rule has been removed.
+            Files.writeString(log, "", StandardCharsets.UTF_8);
+            Files.writeString(delta, "*filter\n"
+                    + "-D FORWARD 3\n"
+                    + "-F provider-guard\n"
+                    + "-X provider-guard\n"
+                    + "COMMIT\n", StandardCharsets.UTF_8);
+            Result removed = run("env", "FAKE_IPT_LOG=" + log, "perl", applyScript.toString(), "IPv4");
+            assertEquals(0, removed.exitCode, removed.output);
+            assertEquals("-t filter -D FORWARD 3\n"
+                    + "-t filter -F provider-guard\n"
+                    + "-t filter -X provider-guard\n",
+                    Files.readString(log, StandardCharsets.UTF_8));
+
+            // IPv6 uses the same delta applier code path with firewall.ip6.conf.delta.
+            Files.writeString(log, "", StandardCharsets.UTF_8);
+            Files.writeString(confDir.resolve("firewall.ip6.conf.delta"), "*filter\n"
+                    + ":provider-guard -\n"
+                    + "-I FORWARD 3 -j provider-guard\n"
+                    + "-A provider-guard -s fd00::7 -j DROP\n"
+                    + "COMMIT\n", StandardCharsets.UTF_8);
+            Result ipv6 = run("env", "FAKE_IPT_LOG=" + log, "perl", applyScript.toString(), "IPv6");
+            assertEquals(0, ipv6.exitCode, ipv6.output);
+            assertEquals("-t filter -N provider-guard\n"
+                    + "-t filter -I FORWARD 3 -j provider-guard\n"
+                    + "-t filter -A provider-guard -s fd00::7 -j DROP\n",
+                    Files.readString(log, StandardCharsets.UTF_8));
+        } finally {
+            for (String name : new String[]{"apply_firewall_configuration", "iptables.log", "iptables",
+                    "iptables-restore", "network/firewall.conf.delta",
+                    "network/firewall.ip6.conf.delta", "network"}) {
+                Files.deleteIfExists(tempDir.resolve(name));
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
+    void providerGuardTablePassesIptablesRestoreSyntaxCheckWhenAvailable() throws Exception {
+        Path restore = Paths.get("/usr/sbin/iptables-restore");
+        Assumptions.assumeTrue(Files.isExecutable(restore), "iptables-restore not installed");
+        Path tempDir = Files.createTempDirectory("fw-restore-syntax-test");
+        try {
+            Path probe = tempDir.resolve("probe.conf");
+            Files.writeString(probe, "*filter\nCOMMIT\n", StandardCharsets.UTF_8);
+            Result probeResult = run(restore.toString(), "--test", probe.toString());
+            Assumptions.assumeTrue(probeResult.exitCode == 0,
+                    "iptables-restore --test not usable in this environment: " + probeResult.output);
+            Path config = tempDir.resolve("firewall.conf");
+            Files.writeString(config, "*filter\n"
+                    + ":INPUT ACCEPT\n:FORWARD ACCEPT\n:OUTPUT ACCEPT\n"
+                    + ":provider-guard -\n"
+                    + "-I FORWARD 3 -j provider-guard\n"
+                    + "-A provider-guard -s 10.0.17.7 -j DROP\n"
+                    + "COMMIT\n", StandardCharsets.UTF_8);
+            Result result = run(restore.toString(), "--test", config.toString());
+            assertEquals(0, result.exitCode, result.output);
+        } finally {
+            Files.deleteIfExists(tempDir.resolve("probe.conf"));
+            Files.deleteIfExists(tempDir.resolve("firewall.conf"));
             Files.deleteIfExists(tempDir);
         }
     }

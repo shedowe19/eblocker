@@ -53,6 +53,23 @@ sub apply_configuration_delta {
             $table = $1;
         } elsif ($line eq 'COMMIT') {
             undef $table;
+        } elsif ($line =~ /^:([A-Za-z0-9_-]+)\s+(\S+)$/) {
+            # iptables-restore chain declaration. User chains (policy "-")
+            # do not exist yet when a provider guard or other dynamic chain
+            # is added to an existing firewall, so create them via -N; if a
+            # previous partial apply left the chain around, flush it first.
+            my ($chain, $policy) = ($1, $2);
+            unless (defined $table) {
+                die "Cannot apply chain declaration '$line' while table is undefined.";
+            }
+            if ($policy eq '-') {
+                if (system($IPTABLES, '-t', $table, '-N', $chain) != 0) {
+                    if (system($IPTABLES, '-t', $table, '-F', $chain) != 0) {
+                        die "Could not create or flush chain '$chain' in table '$table'.";
+                    }
+                }
+            }
+            # Built-in chains always exist; their policy is unchanged by deltas.
         } else {
             my @args = split(/\s+/, $line);
             if (scalar(@args) == 0) {

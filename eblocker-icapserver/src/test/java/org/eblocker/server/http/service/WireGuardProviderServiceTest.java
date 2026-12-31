@@ -327,6 +327,12 @@ class WireGuardProviderServiceTest {
     @Test
     void enableSuccessInstallsRoutesFirewallSquidAndReportsConnected() {
         WireGuardProviderProfile profile = storeProfile(profile(1));
+        List<Boolean> firewallGuardStates = new ArrayList<>();
+        Mockito.doAnswer(inv -> {
+            WireGuardProviderRuntimeState current = runtimeState();
+            firewallGuardStates.add(current != null && current.isGuardActive());
+            return null;
+        }).when(networkStateMachine).updateFirewall();
         WireGuardProviderStatusView status = service.enableProfile(1);
 
         assertEquals("CONNECTED", status.getState());
@@ -359,6 +365,8 @@ class WireGuardProviderServiceTest {
         verify(squidConfigController).updateWireGuardProviderDevicesAcl(eq(1), any());
         verify(squidConfigController).updateSquidConfig();
         verify(networkStateMachine, times(2)).updateFirewall();
+        assertEquals(List.of(true, false), firewallGuardStates,
+                "killSwitch=true enable must guard in STARTING and remove the guard in CONNECTED");
         WireGuardProviderRuntimeState runtime = runtimeState();
         assertEquals("CONNECTED", runtime.getState());
         assertTrue(runtime.isMarksActive());
@@ -1356,6 +1364,8 @@ class WireGuardProviderServiceTest {
     @Test
     void switchingProfileInstallsTargetGuardsDuringSwitchAndCleansSource() {
         WireGuardProviderProfile first = profile(1);
+        first.getPeers().get(0).setEndpoint("a.example.com");
+        first.getPeers().get(0).setPort(51820);
         first.setAddresses(List.of("10.99.0.2/32", "fd00::2/128"));
         first.setDnsMode(WireGuardProviderDnsMode.PROFILE);
         first.setDnsServers(List.of("10.99.0.53"));
@@ -1367,6 +1377,8 @@ class WireGuardProviderServiceTest {
         devices.add(secondDevice);
         WireGuardProviderProfile second = profile(2);
         second.setName("Second");
+        second.getPeers().get(0).setEndpoint("b.example.com");
+        second.getPeers().get(0).setPort(51821);
         second.setAddresses(List.of("10.98.0.2/32", "fd00::3/128"));
         second.setDnsMode(WireGuardProviderDnsMode.PROFILE);
         second.setDnsServers(List.of("10.98.0.53"));
@@ -1396,6 +1408,10 @@ class WireGuardProviderServiceTest {
         assertEquals(2, status.getActiveProfileId());
         assertEquals("Second", status.getActiveProfileName());
         assertEquals(8, status.getRoute());
+        assertEquals("b.example.com", status.getEndpointHost());
+        assertEquals(51821, status.getEndpointPort());
+        assertEquals("b.example.com", runtimeState().getEndpointHost());
+        assertEquals(51821, runtimeState().getEndpointPort());
         assertFalse(status.isGuardActive());
         assertTrue(status.isDnsResolverAttached());
         assertTrue(storedProfile(2).isEnabled());
@@ -1421,6 +1437,8 @@ class WireGuardProviderServiceTest {
     @Test
     void switchingFailureRestoresSourceRuntimeRulesDnsAndCleansTargetArtifacts() {
         WireGuardProviderProfile first = profile(1);
+        first.getPeers().get(0).setEndpoint("a.example.com");
+        first.getPeers().get(0).setPort(51820);
         first.setDnsMode(WireGuardProviderDnsMode.PROFILE);
         first.setDnsServers(List.of("10.99.0.53"));
         first.setAcceptDnsLeak(false);
@@ -1431,6 +1449,8 @@ class WireGuardProviderServiceTest {
         devices.add(secondDevice);
         WireGuardProviderProfile second = profile(2);
         second.setName("Second");
+        second.getPeers().get(0).setEndpoint("b.example.com");
+        second.getPeers().get(0).setPort(51821);
         second.setDnsMode(WireGuardProviderDnsMode.PROFILE);
         second.setDnsServers(List.of("10.98.0.53"));
         second.setAcceptDnsLeak(false);
@@ -1458,6 +1478,10 @@ class WireGuardProviderServiceTest {
         assertEquals("CONNECTED", status.getState());
         assertEquals(1, status.getActiveProfileId());
         assertEquals(7, status.getRoute());
+        assertEquals("a.example.com", status.getEndpointHost());
+        assertEquals(51820, status.getEndpointPort());
+        assertEquals("a.example.com", runtimeState().getEndpointHost());
+        assertEquals(51820, runtimeState().getEndpointPort());
         assertTrue(status.isDnsResolverAttached());
         assertFalse(status.isGuardActive());
         assertTrue(storedProfile(1).isEnabled());

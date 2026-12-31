@@ -46,11 +46,17 @@ import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,9 +71,13 @@ public class WebServerTest {
     private WebServer.BoundConnector httpConnector;
     private int httpPort;
     private final List<FinallyRecord> finallyRecords = new CopyOnWriteArrayList<>();
+    private static volatile CountDownLatch slowRequestStarted = new CountDownLatch(1);
+    private static volatile CountDownLatch slowRequestRelease = new CountDownLatch(1);
 
     @BeforeEach
     public void setUp() throws Exception {
+        slowRequestStarted = new CountDownLatch(1);
+        slowRequestRelease = new CountDownLatch(1);
         JsonHttpSerializer serializer = JsonHttpSerializer.standard();
         TestController controller = new TestController();
         ProxiedController proxiedController = ControllerWrapperFactory.wrap(ProxiedController.class);
@@ -96,6 +106,8 @@ public class WebServerTest {
                 .name("test.device.get");
         server.uri("/api/echo", controller).action("echo", io.netty.handler.codec.http.HttpMethod.POST)
                 .name("test.echo");
+        server.uri("/api/slow", controller).action("slow", io.netty.handler.codec.http.HttpMethod.GET)
+                .name("test.slow");
         server.uri("/raw/bytes", controller).action("rawBytes", io.netty.handler.codec.http.HttpMethod.GET)
                 .noSerialization().name("test.raw.bytes");
         server.uri("/raw/string", controller).action("rawString", io.netty.handler.codec.http.HttpMethod.GET)
@@ -329,6 +341,37 @@ public class WebServerTest {
     }
 
     @Test
+    public void httpsContextUpdateKeepsInFlightRequestAndAppliesNewCertificate() throws Exception {
+        int httpsPort = freePort();
+        SSLContext firstContext = serverSslContext("test-data/unit-test-https-localhost.jks");
+        SSLContext secondContext = serverSslContext("test-data/unit-test-alternative-ca.jks");
+        server.setSSLContext(firstContext);
+        WebServer.BoundConnector https = server.bind(httpsPort);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            X509Certificate before = fetchServerCertificate(httpsPort);
+            Future<HttpResult> pending = executor.submit(
+                    () -> sendTo(httpsPort, "https", "GET", "/api/slow", null, Map.of()));
+            assertTrue(slowRequestStarted.await(5, TimeUnit.SECONDS),
+                    "slow request did not reach the handler");
+            https.updateSslContext(secondContext);
+            assertTrue(https.isOpen());
+            slowRequestRelease.countDown();
+            HttpResult result = pending.get(10, TimeUnit.SECONDS);
+            assertEquals(200, result.status);
+            assertTrue(result.bodyText().contains("\"slow\":\"done\""), result.bodyText());
+
+            X509Certificate after = fetchServerCertificate(httpsPort);
+            assertFalse(Arrays.equals(before.getEncoded(), after.getEncoded()),
+                    "new TLS connections must use the updated SSLContext");
+        } finally {
+            slowRequestRelease.countDown();
+            executor.shutdownNow();
+            https.close();
+        }
+    }
+
+    @Test
     public void httpsConnectorCanBeAddedReboundAndRemovedWithoutAffectingHttp() throws Exception {
         int httpsPort = freePort();
         server.setSSLContext(serverSslContext());
@@ -419,9 +462,13 @@ public class WebServerTest {
     }
 
     private static SSLContext serverSslContext() throws Exception {
+        return serverSslContext("test-data/unit-test-https-localhost.jks");
+    }
+
+    private static SSLContext serverSslContext(String keystoreResource) throws Exception {
         KeyStore keyStore = KeyStore.getInstance("JKS");
         try (InputStream in = WebServerTest.class.getClassLoader()
-                .getResourceAsStream("test-data/unit-test-https-localhost.jks")) {
+                .getResourceAsStream(keystoreResource)) {
             assertNotNull(in);
             keyStore.load(in, "unit-test".toCharArray());
         }
@@ -431,6 +478,16 @@ public class WebServerTest {
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(factory.getKeyManagers(), null, new SecureRandom());
         return context;
+    }
+
+    private static X509Certificate fetchServerCertificate(int port) throws Exception {
+        SSLContext clientContext = trustAllClientContext();
+        try (javax.net.ssl.SSLSocket socket = (javax.net.ssl.SSLSocket) clientContext.getSocketFactory()
+                .createSocket("127.0.0.1", port)) {
+            socket.setSoTimeout(5000);
+            socket.startHandshake();
+            return (X509Certificate) socket.getSession().getPeerCertificates()[0];
+        }
     }
 
     private static int freePort() throws IOException {
@@ -530,6 +587,14 @@ public class WebServerTest {
         public Object device(Request request, Response response) {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("deviceId", request.getHeader("deviceId"));
+            return result;
+        }
+
+        public Object slow(Request request, Response response) throws InterruptedException {
+            slowRequestStarted.countDown();
+            slowRequestRelease.await(5, TimeUnit.SECONDS);
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("slow", "done");
             return result;
         }
 
