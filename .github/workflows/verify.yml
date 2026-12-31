@@ -130,6 +130,13 @@ jobs:
           bash tests/ci/test-developer-scripts.sh
           bash tests/ci/test-apply-network-configuration.sh
 
+      - name: Test updater scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/updater/test-install-eblocker-updates.sh
+          bash tests/updater/test-quiet-network.sh
+
       # Builds eblocker-top, netty-icap, eblocker-crypto 2.9.8 and
       # eblocker-registration-api from subprojects/ and installs them into the
       # local Maven repository. No GitHub Packages credentials are needed.
@@ -167,7 +174,9 @@ jobs:
             opt/eblocker-icap/scripts/developer_shadow_lock \
             opt/eblocker-icap/scripts/developer-signing-public.pem \
             lib/tmpfiles.d/eblocker-developer.conf \
-            opt/eblocker-icap/developer/; do
+            opt/eblocker-icap/developer/ \
+            etc/default/eblocker-updater \
+            opt/eblocker-icap/scripts/updates-start-automatic; do
             grep -qE " \\./${path}$" <<< "$contents" || { echo "::error::missing /${path} in ${deb}"; exit 1; }
           done
           grep -qE '^-rw-r--r-- root/root .* \./opt/eblocker-icap/scripts/developer-signing-public\.pem$' <<< "$contents" \
@@ -176,6 +185,13 @@ jobs:
             || { echo "::error::/opt/eblocker-icap/developer must be 0700 icapd:icapd in ${deb}"; exit 1; }
           grep -qE '^-rw-r--r-- root/root .* \./lib/tmpfiles\.d/eblocker-developer\.conf$' <<< "$contents" \
             || { echo "::error::/lib/tmpfiles.d/eblocker-developer.conf must be 0644 root:root in ${deb}"; exit 1; }
+          grep -qE '^-rw-r--r-- root/root .* \./etc/default/eblocker-updater$' <<< "$contents" \
+            || { echo "::error::/etc/default/eblocker-updater must be 0644 root:root in ${deb}"; exit 1; }
+          control_dir="$(mktemp -d)"
+          trap 'rm -rf "$control_dir"' EXIT
+          dpkg-deb -e "$deb" "$control_dir"
+          grep -Eq '^\.?/?etc/default/eblocker-updater$' "$control_dir/conffiles" \
+            || { echo "::error::/etc/default/eblocker-updater missing from conffiles in ${deb}"; cat "$control_dir/conffiles" || true; exit 1; }
 
       - name: Compile eblocker-lists against the current icapserver
         run: |

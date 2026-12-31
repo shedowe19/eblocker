@@ -84,4 +84,66 @@ upgrade_line="$(awk '
 [[ "$check_line" -lt "$upgrade_line" ]] || fail "removal guard must run before the real dist-upgrade"
 pass "removal guard precedes the real dist-upgrade"
 
+SERVICE="$REPO_ROOT/eblocker-icapserver/src/main/package/systemd/eblocker-updater.service"
+DEFAULTS="$REPO_ROOT/eblocker-icapserver/src/main/package/default/eblocker-updater"
+START_SCRIPT="$REPO_ROOT/eblocker-icapserver/src/main/package/scripts/updates-start"
+START_AUTO_SCRIPT="$REPO_ROOT/eblocker-icapserver/src/main/package/scripts/updates-start-automatic"
+CONFIG="$REPO_ROOT/eblocker-icapserver/src/main/resources/configuration.properties"
+
+grep -Fq 'EnvironmentFile=-/etc/default/eblocker-updater' "$SERVICE" \
+    || fail "eblocker-updater.service does not load /etc/default/eblocker-updater"
+pass "eblocker-updater.service loads /etc/default/eblocker-updater"
+
+for key in EBLOCKER_QUIET_UPDATE EBLOCKER_QUIET_UPDATE_MAX_WAIT EBLOCKER_QUIET_UPDATE_WINDOW EBLOCKER_QUIET_UPDATE_INTERVAL EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB; do
+    grep -Eq "^${key}=[0-9]+$" "$DEFAULTS" || fail "default file lacks active setting $key"
+done
+grep -Eq '^EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=8$' "$DEFAULTS" \
+    || fail "default quiet-network threshold must cover typical 128-192 kbit/s audio (8 KiB/s)"
+pass "default updater configuration documents active quiet-network settings"
+
+grep -Fq 'rm -f /run/eblocker-updater-automatic' "$START_SCRIPT" \
+    || fail "manual updates-start does not clear the automatic-update marker"
+grep -Fq 'touch /run/eblocker-updater-now' "$START_SCRIPT" \
+    || fail "manual updates-start does not signal an already waiting automatic run"
+grep -Fq 'touch /run/eblocker-updater-automatic' "$START_AUTO_SCRIPT" \
+    || fail "updates-start-automatic does not mark automatic updates"
+grep -Fq 'rm -f /run/eblocker-updater-now' "$START_AUTO_SCRIPT" \
+    || fail "updates-start-automatic does not clear a stale preemption marker"
+grep -Fq 'systemctl start eblocker-updater.service' "$START_AUTO_SCRIPT" \
+    || fail "updates-start-automatic does not start eblocker-updater.service"
+pass "manual and automatic updater start scripts are separated by the marker"
+
+grep -Fq 'updates.start.automatic.command = updates-start-automatic' "$CONFIG" \
+    || fail "configuration.properties lacks updates.start.automatic.command"
+pass "automatic updater command is configured"
+
+python3 - "$REPO_ROOT/eblocker-icapserver/pom.xml" <<'PY' || fail "eblocker-updater is not packaged as a dpkg conffile"
+import sys
+import xml.etree.ElementTree as ET
+
+ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
+root = ET.parse(sys.argv[1]).getroot()
+updater_conffile = False
+directory_excludes_updater = False
+for plugin in root.findall('.//m:plugin', ns):
+    artifact = plugin.findtext('m:artifactId', namespaces=ns)
+    if artifact != 'jdeb':
+        continue
+    for data in plugin.findall('.//m:data', ns):
+        src = (data.findtext('m:src', namespaces=ns) or '').strip()
+        conffile = (data.findtext('m:conffile', namespaces=ns) or '').strip()
+        prefix = (data.findtext('m:mapper/m:prefix', namespaces=ns) or '').strip()
+        excludes = (data.findtext('m:excludes', namespaces=ns) or '').strip()
+        if src.endswith('package/default/eblocker-updater') and prefix == '/etc/default' and conffile == 'true':
+            updater_conffile = True
+        if src.endswith('package/default/') and prefix == '/etc/default':
+            if conffile == 'true' or 'eblocker-updater' in [x.strip() for x in excludes.split(',')]:
+                directory_excludes_updater = True
+if not updater_conffile:
+    sys.exit('missing dedicated jdeb data entry with conffile=true for /etc/default/eblocker-updater')
+if not directory_excludes_updater:
+    sys.exit('package/default directory entry must exclude eblocker-updater to avoid duplicate install')
+PY
+pass "eblocker-updater is packaged as a dpkg conffile"
+
 printf 'all updater install-script tests passed\n'
