@@ -72,7 +72,8 @@
         },
         "BUTTON": {
             "ADD": "Hinzufügen",
-            "CANCEL": "Abbrechen"
+            "CANCEL": "Abbrechen",
+            "CLOSE": "Schließen"
         },
         "DROP_DOWN": {
             "TOOLTIP": "Menü öffnen"

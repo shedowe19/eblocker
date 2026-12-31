@@ -80,9 +80,13 @@ async function submit(): Promise<void> {
             try {
                 await p.uniqueCheck(value.value);
             } catch (e) {
-                error.value = e === 'invalid-format'
-                    ? i18n.t('ADMINCONSOLE.DIALOG.EDIT.ERROR.INVALID_FORMAT')
-                    : i18n.t('ADMINCONSOLE.DIALOG.EDIT.ERROR.VALUE_NOT_UNIQUE');
+                if (e === 'invalid-format') {
+                    error.value = i18n.t('ADMINCONSOLE.DIALOG.EDIT.ERROR.INVALID_FORMAT');
+                } else if (e instanceof ApiError && e.status !== 409) {
+                    error.value = i18n.t('ADMINCONSOLE.DIALOG.EDIT.ERROR.SAVE_FAILED');
+                } else {
+                    error.value = i18n.t('ADMINCONSOLE.DIALOG.EDIT.ERROR.VALUE_NOT_UNIQUE');
+                }
                 return;
             }
         }

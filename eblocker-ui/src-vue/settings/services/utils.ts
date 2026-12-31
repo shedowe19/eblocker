@@ -15,6 +15,7 @@
  * permissions and limitations under the License.
  */
 import moment from 'moment';
+import 'moment/locale/de';
 import type { I18n } from '../../shared/i18n';
 import type { Locale } from '../../shared/types';
 
@@ -70,6 +71,80 @@ export function isIpv6Address(value: string): boolean {
     return /^[0-9a-fA-F:]+$/.test(value) && value.includes(':') && value.length <= 39;
 }
 
+function parseIpv6Groups(ip: string): number[] | undefined {
+    let value = ip.trim().toLowerCase();
+    const zoneIndex = value.indexOf('%');
+    if (zoneIndex >= 0) {
+        value = value.slice(0, zoneIndex);
+    }
+    if (!value.includes(':') || !/^[0-9a-f:.]+$/.test(value)) {
+        return undefined;
+    }
+    const halves = value.split('::');
+    if (halves.length > 2) {
+        return undefined;
+    }
+    const parsePart = (part: string): number[] | undefined => {
+        if (part === '') {
+            return [];
+        }
+        const groups: number[] = [];
+        const tokens = part.split(':');
+        for (let i = 0; i < tokens.length; i++) {
+            const token = tokens[i];
+            if (token.includes('.')) {
+                if (!isIpv4Address(token)) {
+                    return undefined;
+                }
+                const octets = token.split('.').map((item) => parseInt(item, 10));
+                groups.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
+            } else {
+                if (!/^[0-9a-f]{1,4}$/.test(token)) {
+                    return undefined;
+                }
+                groups.push(parseInt(token, 16));
+            }
+        }
+        return groups;
+    };
+    const head = parsePart(halves[0]);
+    if (!head) {
+        return undefined;
+    }
+    if (halves.length === 1) {
+        return head.length === 8 ? head : undefined;
+    }
+    const tail = parsePart(halves[1]);
+    if (!tail || head.length + tail.length >= 8) {
+        return undefined;
+    }
+    const zeros = new Array(8 - head.length - tail.length).fill(0);
+    return head.concat(zeros, tail);
+}
+
+export function ipv6ToBigInt(ip: string): bigint | undefined {
+    const groups = parseIpv6Groups(ip);
+    if (!groups) {
+        return undefined;
+    }
+    return groups.reduce((value, group) => (value << 16n) + BigInt(group), 0n);
+}
+
+export function ipAddressSortKey(ip: string): string {
+    const value = String(ip || '').trim();
+    if (!value) {
+        return '';
+    }
+    if (isIpv4Address(value)) {
+        return '0:' + value.split('.').map((part) => part.padStart(3, '0')).join('.');
+    }
+    const v6 = ipv6ToBigInt(value);
+    if (v6 !== undefined) {
+        return '1:' + v6.toString(16).padStart(32, '0');
+    }
+    return '2:' + value.toLowerCase();
+}
+
 export function sortIpAddresses(addresses: string[]): string[] {
     return addresses.slice().sort((a, b) => {
         const aV6 = a.includes(':');
@@ -79,6 +154,11 @@ export function sortIpAddresses(addresses: string[]): string[] {
         }
         if (!aV6) {
             return ipv4ToNumber(a) - ipv4ToNumber(b);
+        }
+        const aNum = ipv6ToBigInt(a);
+        const bNum = ipv6ToBigInt(b);
+        if (aNum !== undefined && bNum !== undefined) {
+            return aNum < bNum ? -1 : aNum > bNum ? 1 : 0;
         }
         return a.localeCompare(b);
     });
@@ -213,10 +293,15 @@ export function getDeviceDisplayName(device: Record<string, any>): string {
     if (hasName) {
         return device.name;
     }
-    const hasIp = Array.isArray(device.ipAddresses) && device.ipAddresses.length > 0;
-    const address = hasIp ? device.ipAddresses.join(', ') : device.hardwareAddress;
+    let addresses: string[] = [];
+    if (Array.isArray(device.ipAddresses)) {
+        addresses = device.ipAddresses.filter((entry: unknown) => typeof entry === 'string' && entry !== '');
+    } else if (typeof device.displayIpAddresses === 'string' && device.displayIpAddresses.trim() !== '') {
+        addresses = device.displayIpAddresses.split(/\s*,\s*|\s*\n\s*/).filter((entry: string) => entry !== '');
+    }
+    const address = addresses.length > 0 ? addresses.join(', ') : (device.hardwareAddress || '');
     if (typeof device.vendor === 'string' && device.vendor !== '') {
-        return device.vendor + ' (' + address + ')';
+        return address ? device.vendor + ' (' + address + ')' : device.vendor;
     }
     return address || '';
 }

@@ -33,7 +33,7 @@ const PATH_SCAN_DEV = PATH + '/scan';
 const PATH_AUTO_ENABLE_NEW_DEVICES = PATH + '/autoEnableNewDevices';
 const PATH_AUTO_ENABLE_NEW_DEVICES_AFTER_ACTIVATION = PATH + '/autoEnableNewDevicesAfterActivation';
 
-export type DeviceListSortKey = 'sortingKeyIpAddress' | 'name' | 'tmpIsCurrentDevice' | 'isOnline' | 'lastSeen' | 'tmpUser';
+export type DeviceListSortKey = 'sortingKeyIpAddress' | 'name' | 'tmpIsCurrentDevice' | 'enabled' | 'isOnline' | 'lastSeen' | 'tmpUser';
 
 export interface DeviceListSortState {
     orderKey: DeviceListSortKey;
@@ -143,9 +143,11 @@ export class DeviceService {
         let ipAddress = '-';
         device.displayIpAddresses = '';
         device.sortingKeyIpAddress = 0;
+        device.sortingIpAddress = '';
         if (Array.isArray(device.ipAddresses) && device.ipAddresses.length > 0) {
             const ipAddresses = sortIpAddresses(device.ipAddresses);
             device.sortingKeyIpAddress = sortingKeyIpAddress(ipAddresses[0]);
+            device.sortingIpAddress = ipAddresses[0];
             device.displayIpAddresses = ipAddresses.join(',\n');
             ipAddress = ipAddresses[0];
         }
@@ -154,7 +156,7 @@ export class DeviceService {
             ? String(device.hardwareAddress).toUpperCase()
             : '-';
         device.displayVendor = device.vendor !== undefined ? device.vendor : '-';
-        device.displayName = device.name !== undefined
+        device.displayName = device.name !== undefined && device.name !== ''
             ? device.name
             : device.vendor !== undefined ? device.vendor : ipAddress;
         if (typeof device.lastSeen === 'number' && device.lastSeen > 0) {

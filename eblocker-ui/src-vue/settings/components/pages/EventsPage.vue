@@ -6,6 +6,7 @@
 import { computed, inject, onMounted, ref, watch } from 'vue';
 import { settingsContextKey } from '../../context';
 import { formatLocaleDate } from '../../services/utils';
+import { useTableSort } from '../../utils/tableSort';
 import HelpIcon from '../HelpIcon.vue';
 
 const ctx = inject(settingsContextKey)!;
@@ -17,12 +18,16 @@ const deleteEventsMode = ref<'WEEK' | 'ALL'>('WEEK');
 const query = ref('');
 const pageSize = ref(15);
 const page = ref(1);
+type EventSortKey = 'timestamp' | 'message';
+const tableSort = useTableSort<EventSortKey>();
 const search = computed(() => query.value.trim().toLowerCase());
 const matches = computed(() => search.value
     ? events.value.filter((event) => event.searchText.includes(search.value))
     : events.value);
+const sortedEvents = computed(() => tableSort.sortRows(matches.value, (event, key) =>
+    key === 'timestamp' ? event.sortTimestamp : event.message));
 const offset = computed(() => (page.value - 1) * pageSize.value);
-const visibleEvents = computed(() => matches.value.slice(offset.value, offset.value + pageSize.value));
+const visibleEvents = computed(() => sortedEvents.value.slice(offset.value, offset.value + pageSize.value));
 watch([query, pageSize], () => { page.value = 1; });
 
 function mapEvent(event: Record<string, any>): Record<string, any> {
@@ -30,6 +35,7 @@ function mapEvent(event: Record<string, any>): Record<string, any> {
     const details = event.eventDetails || {};
     const row = {
         ...event,
+        sortTimestamp: Number(event.timestamp) || 0,
         eventDate: formatLocaleDate(timestamp, 'ADMINCONSOLE.EVENTS.DATE_FORMAT', i18n),
         eventTime: formatLocaleDate(timestamp, 'ADMINCONSOLE.EVENTS.TIME_FORMAT', i18n),
         message: i18n.t('ADMINCONSOLE.EVENTS.EVENT.' + event.type, {
@@ -110,7 +116,8 @@ onMounted(reloadEvents);
         <div class="events-controls">
             <label>
                 {{ i18n.t('ADMINCONSOLE.EVENTS.SEARCH') }}
-                <input id="events-search" v-model="query" type="search" class="settings-input">
+                <input id="events-search" v-model="query" class="settings-input settings-input-search" type="search"
+                       :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
             </label>
             <label>
                 {{ i18n.t('ADMINCONSOLE.EVENTS.PAGE_SIZE') }}
@@ -123,11 +130,11 @@ onMounted(reloadEvents);
                     {{ i18n.t('ADMINCONSOLE.EVENTS.PREV') }}
                 </button>
                 <span class="events-range" role="status">{{ i18n.t('ADMINCONSOLE.EVENTS.RANGE', {
-                    start: matches.length ? offset + 1 : 0,
+                    start: sortedEvents.length ? offset + 1 : 0,
                     end: offset + visibleEvents.length,
-                    count: matches.length
+                    count: sortedEvents.length
                 }) }}</span>
-                <button type="button" class="eb-button eb-button-flat" :disabled="offset + pageSize >= matches.length" @click="page++">
+                <button type="button" class="eb-button eb-button-flat" :disabled="offset + pageSize >= sortedEvents.length" @click="page++">
                     {{ i18n.t('ADMINCONSOLE.EVENTS.NEXT') }}
                 </button>
             </div>
@@ -136,13 +143,28 @@ onMounted(reloadEvents);
             <table class="settings-table">
                 <thead>
                     <tr>
-                        <th>{{ i18n.t('ADMINCONSOLE.EVENTS.TABLE.COLUMN.DATE') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.EVENTS.TABLE.COLUMN.TIME') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.EVENTS.TABLE.COLUMN.EVENT') }}</th>
+                        <th @click.self="tableSort.changeOrder('timestamp')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('timestamp')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('timestamp')">
+                                {{ i18n.t('ADMINCONSOLE.EVENTS.TABLE.COLUMN.DATE') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('timestamp') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('timestamp')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('timestamp')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('timestamp')">
+                                {{ i18n.t('ADMINCONSOLE.EVENTS.TABLE.COLUMN.TIME') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('timestamp') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('message')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('message')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('message')">
+                                {{ i18n.t('ADMINCONSOLE.EVENTS.TABLE.COLUMN.EVENT') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('message') }}</span>
+                            </button>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-if="!loading && !matches.length">
+                    <tr v-if="!loading && !sortedEvents.length">
                         <td colspan="3" class="settings-empty">
                             {{ i18n.t(events.length ? 'ADMINCONSOLE.EVENTS.NO_MATCH' : 'ADMINCONSOLE.TABLE.EMPTY') }}
                         </td>

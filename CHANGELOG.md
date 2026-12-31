@@ -171,6 +171,35 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   suite for preview/list/conflict/cancel/apply/undo/remove/error/stale-switch
   paths.
 
+- **Settings and dashboard UI fixes (4.6.10 follow-up, branch `fix/calimer-3-ui-bugs`):**
+  - Device list sorts by activation independent of online state, makes every
+    sortable header cell a full-size touch/keyboard target with visible sort
+    direction, sorts IPv6 addresses numerically, shows unique fallback
+    addresses for unnamed devices, localizes relative last-seen times, names
+    the failed activation/deactivation action and marks stale data after load
+    errors with a reload action.
+  - Local device names, events, trusted apps and trusted websites tables are
+    sortable (text/date/address, both directions, combined with search).
+  - Settings sidebar is sticky below the toolbar at >=1280 px with its own
+    scroll area while keeping the collapsible mobile drawer below 1280 px.
+  - Users/profiles: cancelled or failed assignments no longer appear saved,
+    unknown profiles/device assignments are marked unresolved, device removal
+    waits for the update result, false duplicate-name errors are avoided and
+    untranslated filter lists fall back to English.
+  - Analysis tool: search hit count matches visible rows, local table clearing
+    is labeled explicitly and simulation mode is reset when leaving the page.
+  - HTTPS shield and error recording: notifications name the affected setting,
+    stale responses cannot revert a later confirmed toggle, single IP addresses
+    are displayed consistently and manual recording recommendations refresh.
+  - Accessibility/localization: German accessible names for dashboard cards,
+    dialogs and notifications; shutdown and restart toolbar titles are
+    distinguished in English and German.
+  - Import transition: `GET /api/dashboard/operatinguser/devices` returns an
+    empty list instead of HTTP 500 when the current device is not yet known
+    after a configuration import (rediscovery before/after reboot still
+    required).
+  - Tests: Vitest 719/719 in 53 files; backend `DeviceControllerImplTest`.
+
 ## [4.6.12] - 2026-12-31
 
 - **Hotfix — HaGeZi list downloads (PR #66, commit `683a3c65`, merge

@@ -204,6 +204,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     ctx.analysisTool.deactivateStatusCheck();
+    if (whatIfMode.value) {
+        whatIfMode.value = false;
+        ctx.analysisTool.setWhatIfMode(false);
+    }
 });
 
 const timeOptions = [60, 300, 600, 1800];
@@ -258,7 +262,8 @@ const sizeOptions = [10, 50, 100, 500];
 
         <div class="settings-action-bar">
             <div class="settings-action-bar-left">
-                <button v-if="!editMode" type="button" class="eb-button eb-button-danger-outline" @click="clearTable">
+                <button v-if="!editMode" type="button" class="eb-button eb-button-danger-outline"
+                        :title="i18n.t('ADMINCONSOLE.FILTER_ANALYSIS.LOCAL_CLEAR_HINT')" @click="clearTable">
                     {{ i18n.t('ADMINCONSOLE.FILTER_ANALYSIS.ACTION.CLEAR_TABLE') }}
                 </button>
                 <button v-else type="button" class="eb-button eb-button-danger-outline" :disabled="filteredData.filter(e => e._checked).length === 0" @click="removeSelected">
@@ -269,7 +274,12 @@ const sizeOptions = [10, 50, 100, 500];
                 </button>
             </div>
             <div class="settings-action-bar-search">
-                <input v-model="searchTerm" class="settings-input settings-input-search" type="search" :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
+                <label class="sr-only" for="analysis-search">{{ i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL') }}</label>
+                <input id="analysis-search" v-model="searchTerm" class="settings-input settings-input-search" type="search"
+                       :placeholder="i18n.t('ADMINCONSOLE.TABLE.SEARCH_LABEL')">
+                <span v-if="searchTerm.trim()" class="settings-search-count" role="status" aria-live="polite">
+                    {{ i18n.t('ADMINCONSOLE.TABLE.SEARCH_RESULTS', { shown: filteredData.length, total: filteredTableData.length }) }}
+                </span>
             </div>
             <button type="button" class="eb-button eb-button-flat" @click="toggleEditMode">
                 {{ i18n.t(editMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}

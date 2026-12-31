@@ -16,6 +16,9 @@ const ataEnabled = ref(false);
 const devices = ref<DeviceData[]>([]);
 const caOptions = ref<Record<string, any> | undefined>(undefined);
 const loading = ref(false);
+let sslRequestId = 0;
+let ataRequestId = 0;
+let ataSaved = false;
 
 function syncFromService(): void {
     const settings = ctx.ssl.getSslSettings();
@@ -41,14 +44,23 @@ function isDeviceActive(device: DeviceData): boolean {
 }
 
 function sendSSLStateToBackend(enabled: boolean, caOpts?: unknown): void {
+    const requestId = ++sslRequestId;
     loading.value = true;
     ctx.ssl.setStatus({ enabled, caOptions: caOpts }).then(() => {
+        if (requestId !== sslRequestId) {
+            return undefined;
+        }
         return refreshAll();
     }).catch((error) => {
+        if (requestId !== sslRequestId) {
+            return;
+        }
         ctx.notifications.error('ADMINCONSOLE.SERVICE.SSL.ERROR_SERVICE_SSL_GET_STATUS', error);
         syncFromService();
     }).finally(() => {
-        loading.value = false;
+        if (requestId === sslRequestId) {
+            loading.value = false;
+        }
     });
 }
 
@@ -117,9 +129,20 @@ function setSSLState(): void {
 }
 
 function toggleATAState(): void {
-    ctx.ssl.setAtaStatus(ataEnabled.value).then((response) => {
+    const requestId = ++ataRequestId;
+    const requested = ataEnabled.value === true;
+    ctx.ssl.setAtaStatus(requested).then((response) => {
+        if (requestId !== ataRequestId) {
+            return;
+        }
         ataEnabled.value = response === true;
-    }).catch(() => undefined);
+        ataSaved = ataEnabled.value;
+    }).catch(() => {
+        if (requestId !== ataRequestId) {
+            return;
+        }
+        ataEnabled.value = ataSaved;
+    });
 }
 
 onMounted(async () => {
@@ -138,6 +161,7 @@ onMounted(async () => {
             }).catch(() => undefined),
             ctx.ssl.getAtaStatus().then((status) => {
                 ataEnabled.value = status === true;
+                ataSaved = ataEnabled.value;
             }).catch(() => undefined)
         ]);
         if (statusResponse) {

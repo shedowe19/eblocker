@@ -23,6 +23,7 @@ const appEditMode = ref(false);
 const domainEditMode = ref(false);
 const domainActionSelect = ref('');
 const loading = ref(false);
+let recordingRequestId = 0;
 
 function translateDateTimes(list: Array<Record<string, any>>): Array<Record<string, any>> {
     return list.map((entry) => ({
@@ -66,11 +67,22 @@ function sync(): void {
 }
 
 function toggleSslErrorRecording(): void {
-    ctx.ssl.setSslErrorRecordingEnabled(ssl.recordingEnabled === true).then(() => {
+    const requestId = ++recordingRequestId;
+    const requestedEnabled = ssl.recordingEnabled === true;
+    ctx.ssl.setSslErrorRecordingEnabled(requestedEnabled).then(() => {
+        if (requestId !== recordingRequestId) {
+            return;
+        }
         sync();
         ctx.sslSuggestions.resetSuggestions();
         updateSuggestions({ domainsIps: [], modules: [] });
-    }).catch(() => undefined);
+    }).catch((error) => {
+        if (requestId !== recordingRequestId) {
+            return;
+        }
+        sync();
+        ctx.notifications.error('ADMINCONSOLE.SSL_FAILS.NOTIFICATION.ERROR_SAVE_RECORDING', error);
+    });
 }
 
 const filteredApps = ref<Array<Record<string, any>>>([]);

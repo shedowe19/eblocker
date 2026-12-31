@@ -24,9 +24,11 @@ const props = withDefaults(defineProps<{
     colors: string[];
     width?: number;
     height?: number;
+    ariaLabel?: string;
 }>(), {
     width: 400,
-    height: 230
+    height: 230,
+    ariaLabel: ''
 });
 
 const emit = defineEmits<{ (e: 'select', index: number): void }>();
@@ -134,7 +136,7 @@ const xLabels = computed(() => {
         :height="chartHeight"
         :viewBox="'0 0 ' + chartWidth + ' ' + chartHeight"
         role="img"
-        aria-label="Statistics line chart"
+        :aria-label="ariaLabel"
     >
         <g class="chart-grid">
             <template v-for="tick in yTicks" :key="tick.value">

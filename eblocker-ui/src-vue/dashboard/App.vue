@@ -599,7 +599,7 @@ onBeforeUnmount(() => {
             </template>
             <div v-else class="dashboard-loading-screen" role="status" aria-live="polite">
                 <span class="eb-spinner" aria-hidden="true"></span>
-                <span class="sr-only">Loading</span>
+                <span class="sr-only">{{ i18n.t('APP.LOADING') }}</span>
             </div>
 
             <div v-if="ready && showDashboardOverlay" class="dashboard-paused-overlay-visible">
@@ -642,7 +642,7 @@ onBeforeUnmount(() => {
             <LogoutView v-if="route.name === 'logout'" />
             <div v-else class="dashboard-loading-screen" role="status" aria-live="polite">
                 <span class="eb-spinner" aria-hidden="true"></span>
-                <span class="sr-only">Loading</span>
+                <span class="sr-only">{{ i18n.t('APP.LOADING') }}</span>
             </div>
         </template>
 

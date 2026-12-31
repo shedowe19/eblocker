@@ -57,14 +57,28 @@ function getWhitelistedByAsString(whitelistedBy: Array<string[] | string> | unde
     }).join(',');
 }
 
+function formatIpWithMask(ip: string, mask: number | undefined): string {
+    if (!ip) {
+        return 'N/A';
+    }
+    if (mask === undefined || mask === null || Number(mask) === 32) {
+        return ip;
+    }
+    return ip + '/' + mask;
+}
+
 function getDisplayDomainIP(recordedUrl: RecordedUrl | undefined): string {
     if (!recordedUrl) {
         return '(null)';
     }
-    if (recordedUrl.recordedDomain !== undefined) {
-        return recordedUrl.recordedDomain + (recordedUrl.recordedIp !== undefined ? ' (' + recordedUrl.recordedIp + ')' : '');
+    const domain = typeof recordedUrl.recordedDomain === 'string' ? recordedUrl.recordedDomain.trim() : '';
+    const ip = recordedUrl.recordedIp !== undefined && recordedUrl.recordedIp !== null
+        ? String(recordedUrl.recordedIp)
+        : '';
+    if (domain !== '') {
+        return domain + (ip !== '' ? ' (' + ip + ')' : '');
     }
-    return recordedUrl.recordedIp !== undefined ? String(recordedUrl.recordedIp) : '(unknown)';
+    return ip !== '' ? ip : '(unknown)';
 }
 
 function getDisplaySelectedDomainIP(recordedUrl: RecordedUrl): string {
@@ -74,8 +88,9 @@ function getDisplaySelectedDomainIP(recordedUrl: RecordedUrl): string {
     if (recordedUrl.flag === 'domain') {
         return recordedUrl.selectedDomain || 'N/A';
     }
-    if (recordedUrl.flag === 'iprange' && recordedUrl.selectedIp !== undefined && recordedUrl.iprangemask !== undefined) {
-        return recordedUrl.selectedIp + '/' + recordedUrl.iprangemask;
+    if (recordedUrl.flag === 'iprange') {
+        const ip = recordedUrl.selectedIp || recordedUrl.recordedIp;
+        return ip ? formatIpWithMask(String(ip), recordedUrl.iprangemask) : 'N/A';
     }
     return 'N/A';
 }

@@ -5,6 +5,8 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
+import { ipAddressSortKey } from '../../services/utils';
+import { useTableSort } from '../../utils/tableSort';
 import type { DnsRecord } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
@@ -25,6 +27,15 @@ const filteredData = computed(() => {
     return tableData.value.filter((entry) =>
         [entry.name, entry.ipAddress, entry.ip6Address].some((value) => String(value || '').toLowerCase().includes(term)));
 });
+
+type DnsLocalSortKey = 'name' | 'ipAddress' | 'ip6Address';
+const tableSort = useTableSort<DnsLocalSortKey>();
+const sortedData = computed(() => tableSort.sortRows(filteredData.value, (entry, key) => {
+    if (key === 'name') {
+        return entry.name;
+    }
+    return ipAddressSortKey(String(entry[key] || ''));
+}));
 
 function isDeletable(entry: DnsRecord): boolean {
     return entry.builtin !== true;
@@ -170,9 +181,24 @@ onMounted(() => {
                     <tr>
                         <th v-if="editMode" class="settings-col-check"></th>
                         <th aria-hidden="true"></th>
-                        <th>{{ i18n.t('ADMINCONSOLE.DNS_LOCAL.TABLE.COLUMN.NAME') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.DNS_LOCAL.TABLE.COLUMN.IP4') }}</th>
-                        <th v-if="featureToggleIp6">{{ i18n.t('ADMINCONSOLE.DNS_LOCAL.TABLE.COLUMN.IP6') }}</th>
+                        <th @click.self="tableSort.changeOrder('name')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('name')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('name')">
+                                {{ i18n.t('ADMINCONSOLE.DNS_LOCAL.TABLE.COLUMN.NAME') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('name') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('ipAddress')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('ipAddress')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('ipAddress')">
+                                {{ i18n.t('ADMINCONSOLE.DNS_LOCAL.TABLE.COLUMN.IP4') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('ipAddress') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('ip6Address')" v-if="featureToggleIp6" class="settings-sort-header" :aria-sort="tableSort.ariaSort('ip6Address')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('ip6Address')">
+                                {{ i18n.t('ADMINCONSOLE.DNS_LOCAL.TABLE.COLUMN.IP6') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('ip6Address') }}</span>
+                            </button>
+                        </th>
                         <th></th>
                     </tr>
                 </thead>
@@ -180,7 +206,7 @@ onMounted(() => {
                     <tr v-if="filteredData.length === 0 && !loading">
                         <td :colspan="featureToggleIp6 ? 6 : 5" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</td>
                     </tr>
-                    <tr v-for="entry in filteredData" :key="String(entry.name)">
+                    <tr v-for="entry in sortedData" :key="String(entry.name)">
                         <td v-if="editMode" class="settings-col-check">
                             <input v-model="entry._checked" type="checkbox" :disabled="!isDeletable(entry)" :aria-label="entry.name">
                         </td>

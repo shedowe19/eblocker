@@ -7,7 +7,7 @@ import { computed, inject, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { getIdFromParam } from '../../router';
 import type { DeviceListSortKey, DeviceListSortState } from '../../services/devices';
-import { isIpv4Address, isIpv6Address } from '../../services/utils';
+import { getDeviceDisplayName, ipAddressSortKey, isIpv4Address, isIpv6Address } from '../../services/utils';
 import type { DeviceData, UserData, UserProfileData } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
@@ -19,6 +19,7 @@ const devices = ref<DeviceData[]>([]);
 const users = ref<UserData[]>([]);
 const profiles = ref<UserProfileData[]>([]);
 const loading = ref(false);
+const loadFailed = ref(false);
 const searchTerm = ref('');
 const editMode = ref(false);
 const sslEnabled = ref(false);
@@ -121,7 +122,7 @@ function restoreDefaultColumns(): void {
 }
 
 const SORT_KEYS: DeviceListSortKey[] = [
-    'sortingKeyIpAddress', 'name', 'tmpIsCurrentDevice', 'isOnline', 'lastSeen', 'tmpUser'
+    'enabled', 'sortingKeyIpAddress', 'name', 'tmpIsCurrentDevice', 'isOnline', 'lastSeen', 'tmpUser'
 ];
 const DEFAULT_SORT_STATE: DeviceListSortState = {
     orderKey: 'tmpIsCurrentDevice',
@@ -206,14 +207,20 @@ function isDeletable(device: DeviceData): boolean {
     return !device.isEblocker && !device.isGateway && !device.isOnline;
 }
 
+function tableLabel(device: DeviceData): string {
+    return getDeviceDisplayName(device) || device.displayName || String(device.id || '');
+}
+
 function sortValue(device: DeviceData, key: DeviceListSortKey): unknown {
     switch (key) {
         case 'sortingKeyIpAddress':
-            return device.sortingKeyIpAddress;
+            return ipAddressSortKey(device.sortingIpAddress || '');
         case 'name':
             return device.name;
         case 'tmpIsCurrentDevice':
             return device.tmpIsCurrentDevice !== undefined ? device.tmpIsCurrentDevice : 1;
+        case 'enabled':
+            return device.enabled === true ? 1 : 0;
         case 'isOnline':
             return device.isOnline;
         case 'lastSeen':
@@ -348,8 +355,10 @@ async function getAll(reload: boolean = true): Promise<void> {
             device._checked = false;
         });
         devices.value = list;
+        loadFailed.value = false;
     } catch (e) {
         ctx.logger.error('Could not load devices', e);
+        loadFailed.value = true;
     } finally {
         loading.value = false;
     }
@@ -401,8 +410,12 @@ function exportFormat(format: 'csv' | 'tsv' | 'xlsx'): Promise<void> {
 }
 
 function onChangeEnabled(device: DeviceData): void {
+    const attemptedEnabled = device.enabled === true;
     ctx.device.update(device.id, device).catch((error) => {
-        ctx.notifications.error('ADMINCONSOLE.SERVICE.REGISTRATION.ERROR_REGISTRATION_NOT_POSSIBLE', error);
+        const key = attemptedEnabled
+            ? 'ADMINCONSOLE.DEVICES_LIST.NOTIFICATION.ERROR_ENABLE'
+            : 'ADMINCONSOLE.DEVICES_LIST.NOTIFICATION.ERROR_DISABLE';
+        ctx.notifications.error(key, error);
         getAll(true);
     });
 }
@@ -481,6 +494,13 @@ onMounted(async () => {
 <template>
     <div class="settings-child-view settings-devices-view">
         <HelpIcon template="app/components/devices/list/help-devices-list.template.html" />
+        <div v-if="loadFailed" class="settings-warning-banner" role="alert">
+            <img src="/img/icons/ic_warning.svg" alt="" aria-hidden="true">
+            <span>{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.NOTIFICATION.LOAD_ERROR') }}</span>
+            <button type="button" class="eb-button eb-button-secondary" @click="getAll(true)">
+                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.ACTION.REFRESH') }}
+            </button>
+        </div>
         <div class="settings-action-bar">
             <div class="settings-action-bar-left">
                 <template v-if="!editMode">
@@ -531,8 +551,14 @@ onMounted(async () => {
                     <tr>
                         <th v-if="editMode" class="settings-col-check"></th>
                         <th aria-hidden="true"><img src="/img/icons/ic_computer_black.svg" alt="" class="settings-table-header-icon"></th>
-                        <th v-if="columns.activation" data-column="activation">{{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.ACTIVATION') }}</th>
-                        <th v-if="columns.ipv4" data-column="ipv4" class="hide-sm column-ipv4" :aria-sort="ariaSort('sortingKeyIpAddress')">
+                        <th v-if="columns.activation" data-column="activation" @click.self="changeOrder('enabled')" class="settings-sort-header" :aria-sort="ariaSort('enabled')">
+                            <button type="button" class="settings-sort-button" @click="changeOrder('enabled')"
+                                    :title="i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.ENABLED')">
+                                {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.ENABLED') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('enabled') }}</span>
+                            </button>
+                        </th>
+                        <th v-if="columns.ipv4" data-column="ipv4" class="hide-sm column-ipv4 settings-sort-header" @click.self="changeOrder('sortingKeyIpAddress')" :aria-sort="ariaSort('sortingKeyIpAddress')">
                             <button type="button" class="settings-sort-button" @click="changeOrder('sortingKeyIpAddress')">
                                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.IPV4') }}
                                 <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('sortingKeyIpAddress') }}</span>
@@ -541,7 +567,7 @@ onMounted(async () => {
                         <th v-if="columns.ipv6" data-column="ipv6" class="hide-sm column-ipv6">
                             {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.IPV6') }}
                         </th>
-                        <th v-if="columns.name" data-column="name" :aria-sort="ariaSort('name')">
+                        <th v-if="columns.name" data-column="name" @click.self="changeOrder('name')" class="settings-sort-header" :aria-sort="ariaSort('name')">
                             <button type="button" class="settings-sort-button" @click="changeOrder('name')">
                                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.NAME') }}
                                 <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('name') }}</span>
@@ -553,7 +579,7 @@ onMounted(async () => {
                         <th v-if="columns.manufacturer" data-column="manufacturer" class="hide-sm column-manufacturer">
                             {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.COLUMNS.MANUFACTURER') }}
                         </th>
-                        <th data-column="current">
+                        <th data-column="current" @click.self="changeOrder('tmpIsCurrentDevice')" class="settings-sort-header" :aria-sort="ariaSort('tmpIsCurrentDevice')">
                             <button type="button" class="settings-sort-button" @click="changeOrder('tmpIsCurrentDevice')"
                                     :title="i18n.t('ADMINCONSOLE.DEVICES_LIST.TOOLTIP.GO_TO_CURRENT')"
                                     :aria-label="i18n.t('ADMINCONSOLE.DEVICES_LIST.TOOLTIP.GO_TO_CURRENT')">
@@ -561,19 +587,19 @@ onMounted(async () => {
                                 <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('tmpIsCurrentDevice') }}</span>
                             </button>
                         </th>
-                        <th v-if="columns.online" data-column="online" :aria-sort="ariaSort('isOnline')">
+                        <th v-if="columns.online" data-column="online" @click.self="changeOrder('isOnline')" class="settings-sort-header" :aria-sort="ariaSort('isOnline')">
                             <button type="button" class="settings-sort-button" @click="changeOrder('isOnline')">
                                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.STATUS') }}
                                 <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('isOnline') }}</span>
                             </button>
                         </th>
-                        <th class="hide-sm" :aria-sort="ariaSort('lastSeen')">
+                        <th @click.self="changeOrder('lastSeen')" class="settings-sort-header hide-sm" :aria-sort="ariaSort('lastSeen')">
                             <button type="button" class="settings-sort-button" @click="changeOrder('lastSeen')">
                                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.ONLINE') }}
                                 <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('lastSeen') }}</span>
                             </button>
                         </th>
-                        <th v-if="columns.user" data-column="user" class="hide-sm column-user" :aria-sort="ariaSort('tmpUser')">
+                        <th v-if="columns.user" data-column="user" class="hide-sm column-user settings-sort-header" @click.self="changeOrder('tmpUser')" :aria-sort="ariaSort('tmpUser')">
                             <button type="button" class="settings-sort-button" @click="changeOrder('tmpUser')">
                                 {{ i18n.t('ADMINCONSOLE.DEVICES_LIST.TABLE.COLUMN.USER_ASSIGN') }}
                                 <span class="settings-sort-indicator" aria-hidden="true">{{ sortIndicator('tmpUser') }}</span>
@@ -595,7 +621,7 @@ onMounted(async () => {
                         @click="openDevice(device)"
                     >
                         <td v-if="editMode" class="settings-col-check" @click.stop>
-                            <input v-model="device._checked" type="checkbox" :disabled="!isDeletable(device)" :aria-label="device.displayName">
+                            <input v-model="device._checked" type="checkbox" :disabled="!isDeletable(device)" :aria-label="tableLabel(device)">
                         </td>
                         <td @click.stop>
                             <img v-if="device.isEblocker" src="/img/icons/eblocker.svg" alt="" aria-hidden="true" class="settings-table-icon"
@@ -622,7 +648,7 @@ onMounted(async () => {
                             <span v-if="ipv6Addresses(device)">{{ ipv6Addresses(device) }}</span>
                             <span v-else class="settings-muted">–</span>
                         </td>
-                        <td v-if="columns.name">{{ device.name || '' }}</td>
+                        <td v-if="columns.name">{{ tableLabel(device) }}</td>
                         <td v-if="columns.hostname" class="hide-sm column-hostname">{{ deviceHostname(device) || '–' }}</td>
                         <td v-if="columns.manufacturer" class="hide-sm column-manufacturer">{{ device.vendor || device.manufacturer || '–' }}</td>
                         <td @click.stop>

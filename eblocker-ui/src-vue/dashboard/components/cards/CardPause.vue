@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
             >
                 {{ t('PAUSE.CARD.BUTTON.STOP') }}
             </button>
-            <span v-if="pauseIsPending" class="eb-spinner small-spinner" role="status" aria-label="Loading"></span>
+            <span v-if="pauseIsPending" class="eb-spinner small-spinner" role="status" :aria-label="t('APP.LOADING')"></span>
         </template>
     </DashboardCard>
 </template>

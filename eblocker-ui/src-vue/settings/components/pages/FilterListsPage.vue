@@ -39,15 +39,15 @@ const filteredList = computed(() => {
 
 function normalizeList(list: BlockerData, profilesList: UserProfileData[]): BlockerData {
     const lang = i18n.locale.value;
-    if (list.name && typeof list.name === 'object' && list.name[lang] !== undefined) {
-        list.localizedName = list.name[lang];
-        list.localizedDescription = list.description && typeof list.description === 'object'
-            ? (list.description[lang] || list.description.en || '')
-            : String(list.description || '');
-    } else {
-        list.localizedName = typeof list.name === 'string' ? list.name : '';
-        list.localizedDescription = typeof list.description === 'string' ? list.description : '';
-    }
+    const pickLocalized = (value: unknown): string => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+            const record = value as Record<string, unknown>;
+            return String(record[lang] || record.en || '');
+        }
+        return typeof value === 'string' ? value : '';
+    };
+    list.localizedName = pickLocalized(list.name);
+    list.localizedDescription = pickLocalized(list.description);
     list.assignedToProfile = [];
     list.lastUpdateDisplay = formatLocaleDate(list.lastUpdate, prefix.value + '.DATE_FORMAT', i18n);
     list.dateFormat = prefix.value + '.DATE_FORMAT';

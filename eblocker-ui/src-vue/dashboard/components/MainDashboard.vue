@@ -273,7 +273,7 @@ void cardClass;
     <div class="dashboard-main-wrapper">
         <div v-if="!initFinished" class="dashboard-spinner" role="status" aria-live="polite">
             <span class="eb-spinner" aria-hidden="true"></span>
-            <span class="sr-only">Loading</span>
+            <span class="sr-only">{{ t('APP.LOADING') }}</span>
         </div>
         <div
             v-else

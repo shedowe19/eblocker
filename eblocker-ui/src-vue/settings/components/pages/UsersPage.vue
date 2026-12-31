@@ -22,6 +22,7 @@ const editMode = ref(false);
 const dnsEnabled = ref(false);
 const sslEnabled = ref(false);
 const showSslDnsWarningMessage = ref(false);
+const unresolvedAssignmentCount = ref(0);
 
 const filteredUsers = computed(() => {
     const term = searchTerm.value.trim().toLowerCase();
@@ -53,6 +54,7 @@ function updateUserFlags(): void {
     ctx.users.processUserDeviceAssociations(users.value, devices.value);
     users.value.forEach((user) => {
         const profile = user.associatedProfileId !== undefined ? profileById[String(user.associatedProfileId)] : undefined;
+        user.profileUnresolved = profile === undefined;
         if (profile) {
             user.hasTimeRestrictions = profile.controlmodeMaxUsage || profile.controlmodeTime ? 1 : 0;
             user.hasContentRestrictions = profile.controlmodeUrls ? 1 : 0;
@@ -63,9 +65,15 @@ function updateUserFlags(): void {
         } else {
             user.hasTimeRestrictions = 0;
             user.hasContentRestrictions = 0;
+            user.showSslDnsWarningMessage = false;
         }
         user.numDevices = (user.assignedToDevices || []).length;
     });
+    const knownUserIds = new Set(allUsers.value.map((user) => user.id));
+    unresolvedAssignmentCount.value = devices.value.filter((device) => !device.isEblocker && !device.isGateway && (
+        (device.assignedUser !== undefined && !knownUserIds.has(device.assignedUser)) ||
+        (device.operatingUser !== undefined && !knownUserIds.has(device.operatingUser))
+    )).length;
     showSslDnsWarningMessage.value = !dnsEnabled.value && !sslEnabled.value;
 }
 
@@ -147,7 +155,6 @@ async function deleteSelected(): Promise<void> {
                 cancelKey: 'ADMINCONSOLE.DIALOG.DELETE_ASSIGNED_USER_CONFIRM.ACTION.CANCEL',
                 danger: true
             });
-            await ctx.device.reassignDefaultUserToDevices(selected, devicesInUse);
         } catch (e) {
             return;
         }
@@ -162,6 +169,15 @@ async function deleteSelected(): Promise<void> {
         });
     } catch (e) {
         return;
+    }
+    if (devicesInUse.length > 0) {
+        try {
+            await ctx.device.reassignDefaultUserToDevices(selected, devicesInUse);
+        } catch (e) {
+            ctx.notifications.error('ADMINCONSOLE.USER_SERVICE.ERROR.DELETE_USER', e);
+            await getAll(true);
+            return;
+        }
     }
     const userIds = selected.map((user) => user.id);
     const success = await ctx.users.deleteAllUsers(userIds);
@@ -205,6 +221,10 @@ onMounted(async () => {
         <div v-if="showSslDnsWarningMessage" class="settings-warning-banner">
             <img src="/img/icons/ic_warning.svg" alt="" aria-hidden="true">
             <span>{{ i18n.t('ADMINCONSOLE.USERS.EXPLANATION_ACTIVATE_SSL_GLOBAL') }}</span>
+        </div>
+        <div v-if="unresolvedAssignmentCount > 0" class="settings-warning-banner" role="status">
+            <img src="/img/icons/ic_warning.svg" alt="" aria-hidden="true">
+            <span>{{ i18n.t('ADMINCONSOLE.USERS.UNRESOLVED_ASSIGNMENTS', { num: unresolvedAssignmentCount }) }}</span>
         </div>
         <div class="settings-action-bar">
             <div class="settings-action-bar-left">
@@ -269,8 +289,12 @@ onMounted(async () => {
                             <span v-if="(user.assignedToDevices || []).length > 0">{{ (user.assignedToDevices || []).length }}</span>
                             <span v-else>{{ i18n.t('ADMINCONSOLE.USERS.TABLE.BODY.OPERATING_NONE') }}</span>
                         </td>
-                        <td>{{ i18n.t(user.hasContentRestrictions ? 'ADMINCONSOLE.USERS.TABLE.BODY.YES' : 'ADMINCONSOLE.USERS.TABLE.BODY.NO') }}</td>
-                        <td>{{ i18n.t(user.hasTimeRestrictions ? 'ADMINCONSOLE.USERS.TABLE.BODY.YES' : 'ADMINCONSOLE.USERS.TABLE.BODY.NO') }}</td>
+                        <td :title="user.profileUnresolved ? i18n.t('ADMINCONSOLE.USERS.TABLE.BODY.UNRESOLVED_PROFILE_TITLE') : undefined">
+                            {{ i18n.t(user.profileUnresolved ? 'ADMINCONSOLE.USERS.TABLE.BODY.UNRESOLVED' : (user.hasContentRestrictions ? 'ADMINCONSOLE.USERS.TABLE.BODY.YES' : 'ADMINCONSOLE.USERS.TABLE.BODY.NO')) }}
+                        </td>
+                        <td :title="user.profileUnresolved ? i18n.t('ADMINCONSOLE.USERS.TABLE.BODY.UNRESOLVED_PROFILE_TITLE') : undefined">
+                            {{ i18n.t(user.profileUnresolved ? 'ADMINCONSOLE.USERS.TABLE.BODY.UNRESOLVED' : (user.hasTimeRestrictions ? 'ADMINCONSOLE.USERS.TABLE.BODY.YES' : 'ADMINCONSOLE.USERS.TABLE.BODY.NO')) }}
+                        </td>
                     </tr>
                 </tbody>
             </table>

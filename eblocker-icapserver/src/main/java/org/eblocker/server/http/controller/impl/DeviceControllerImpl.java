@@ -59,6 +59,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -241,6 +242,10 @@ public class DeviceControllerImpl implements DeviceController {
     @Override
     public List<Device> getOperatingUserDevices(Request request, Response response) {
         Device current = getCurrentDevice(request);
+        if (current == null) {
+            // After a configuration import devices are rediscovered on the next scan/reboot.
+            return Collections.emptyList();
+        }
         int operatingUser = current.getOperatingUser();
 
         return deviceService.getDevices(true).stream()

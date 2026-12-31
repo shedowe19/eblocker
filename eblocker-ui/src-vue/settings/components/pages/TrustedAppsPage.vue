@@ -6,6 +6,7 @@
 import { computed, inject, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { getIdFromParam } from '../../router';
+import { useTableSort } from '../../utils/tableSort';
 import type { TrustedAppModule } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
@@ -26,6 +27,11 @@ const filteredModules = computed(() => {
         [module.name, module.localizedDescription, module.domainsIps]
             .some((value) => String(value || '').toLowerCase().includes(term)));
 });
+
+type TrustedAppsSortKey = 'name' | 'localizedDescription' | 'domainsIps' | 'status';
+const tableSort = useTableSort<TrustedAppsSortKey>();
+const sortedModules = computed(() => tableSort.sortRows(filteredModules.value, (module, key) =>
+    key === 'status' ? statusText(module) : String((module as Record<string, any>)[key] || '')));
 
 function isDeletable(module: TrustedAppModule): boolean {
     return (!module.builtin && !module.hidden) || (module.builtin === true && module.modified === true);
@@ -112,9 +118,9 @@ function newAppDefinition(): void {
 }
 
 function onChangeEnabled(module: TrustedAppModule): void {
-    ctx.trustedApps.toggleAppModule(module).catch(() => {
+    ctx.trustedApps.toggleAppModule(module).catch((error) => {
         module.enabled = !module.enabled;
-        ctx.notifications.error('ADMINCONSOLE.USER_SERVICE.ERROR.SAVE_USER');
+        ctx.notifications.error('ADMINCONSOLE.TRUSTED_APPS.NOTIFICATION.ERROR_SAVE', error);
     });
 }
 
@@ -172,17 +178,37 @@ onMounted(async () => {
                     <tr>
                         <th v-if="editMode" class="settings-col-check"></th>
                         <th aria-hidden="true"><img src="/img/icons/ic_apps_black.svg" alt="" class="settings-table-header-icon"></th>
-                        <th>{{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.NAME') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.DESCRIPTION') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.DOMAINS') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.STATUS') }}</th>
+                        <th @click.self="tableSort.changeOrder('name')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('name')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('name')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.NAME') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('name') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('localizedDescription')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('localizedDescription')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('localizedDescription')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.DESCRIPTION') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('localizedDescription') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('domainsIps')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('domainsIps')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('domainsIps')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.DOMAINS') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('domainsIps') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('status')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('status')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('status')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_APPS.TABLE.COLUMN.STATUS') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('status') }}</span>
+                            </button>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-if="filteredModules.length === 0 && !loading">
+                    <tr v-if="sortedModules.length === 0 && !loading">
                         <td :colspan="editMode ? 6 : 5" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</td>
                     </tr>
-                    <tr v-for="module in filteredModules" :key="String(module.id)" class="settings-clickable-row" @click="openApp(module)">
+                    <tr v-for="module in sortedModules" :key="String(module.id)" class="settings-clickable-row" @click="openApp(module)">
                         <td v-if="editMode" class="settings-col-check" @click.stop>
                             <input v-model="module._checked" type="checkbox" :disabled="!isSelectable(module)" :aria-label="module.name">
                         </td>
