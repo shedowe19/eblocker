@@ -3,7 +3,7 @@
   Licensed under the EUPL, Version 1.2
 -->
 <script setup lang="ts">
-import { inject, ref } from 'vue';
+import { inject, onBeforeUnmount, ref } from 'vue';
 import { settingsContextKey } from '../../context';
 import { configBackupErrorKey } from '../../services/system';
 import HelpIcon from '../HelpIcon.vue';
@@ -25,9 +25,21 @@ function localizedError(response: unknown, fallback: string): string {
     return i18n.t(i18n.has(key) ? key : fallback);
 }
 
+function revokeVerification(token: string): void {
+    if (!token) {
+        return;
+    }
+    try {
+        void Promise.resolve(ctx.factoryReset.cancelVerification?.(token)).catch(() => undefined);
+    } catch {
+        // Best effort: the server-side token also expires after five minutes.
+    }
+}
+
 function onFileChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files && input.files[0];
+    revokeVerification(resetToken.value);
     resetToken.value = '';
     verified.value = false;
     error.value = '';
@@ -42,6 +54,7 @@ function onFileChange(event: Event): void {
 
 async function verifyBackup(): Promise<void> {
     error.value = '';
+    revokeVerification(resetToken.value);
     resetToken.value = '';
     verified.value = false;
     if (!selectedFile.value) {
@@ -88,8 +101,11 @@ function openConfirmationDialog(): void {
     }).then(() => {
         isResetting.value = true;
         ctx.factoryReset.factoryReset(resetToken.value).then(() => {
+            resetToken.value = '';
+            verified.value = false;
             ctx.router.goToState('factoryResetScreen');
         }).catch((response: any) => {
+            revokeVerification(resetToken.value);
             resetToken.value = '';
             verified.value = false;
             error.value = localizedError(response, 'ADMINCONSOLE.FACTORY_RESET.ERROR.RESET_FAILURE');
@@ -97,10 +113,15 @@ function openConfirmationDialog(): void {
             isResetting.value = false;
         });
     }).catch(() => {
+        revokeVerification(resetToken.value);
         resetToken.value = '';
         verified.value = false;
     });
 }
+
+onBeforeUnmount(() => {
+    revokeVerification(resetToken.value);
+});
 </script>
 
 <template>

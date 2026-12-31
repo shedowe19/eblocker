@@ -1709,6 +1709,9 @@ public class EblockerHttpsServer implements Preprocessor {
         server.uri("/api/adminconsole/factoryreset/verify", factoryResetController)
                 .action("verifyFactoryReset", HttpMethod.POST)
                 .name("adminconsole.system.factoryreset.verify.route");
+        server.uri("/api/adminconsole/factoryreset/cancel", factoryResetController)
+                .action("revokeFactoryResetVerification", HttpMethod.POST)
+                .name("adminconsole.system.factoryreset.cancel.route");
 
         // ** New Adminconsole: ParentalControl filterlists
         server

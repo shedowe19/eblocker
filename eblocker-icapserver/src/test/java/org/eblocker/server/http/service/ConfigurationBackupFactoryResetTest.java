@@ -2,6 +2,7 @@ package org.eblocker.server.http.service;
 
 import org.eblocker.crypto.CryptoService;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.server.common.data.backup.ConfigBackupExportResult;
 import org.eblocker.server.common.data.backup.ConfigBackupReference;
 import org.eblocker.server.common.data.backup.FactoryResetRequest;
@@ -242,8 +243,7 @@ class ConfigurationBackupFactoryResetTest {
         GeneralSettingsBackupProvider warningProvider = mockProvider(GeneralSettingsBackupProvider.class,
                 GeneralSettingsBackupProvider.GENERAL_ENTRY, warningEntries);
         when(warningProvider.getWarnings()).thenReturn(
-                List.of(new org.eblocker.server.common.data.backup.BackupWarning(
-                        org.eblocker.server.common.data.backup.BackupWarning.Id.LICENSE_CRYPTO_FAILURE)));
+                List.of(new BackupWarning(BackupWarning.Id.LICENSE_CRYPTO_FAILURE)));
         ConfigurationBackupService warningService = new ConfigurationBackupService(dataSource,
                 createProviderFactoryWithGeneral(warningEntries, warningProvider));
         byte[] archive = export(warningService);
@@ -258,12 +258,32 @@ class ConfigurationBackupFactoryResetTest {
         when(dataSource.getVersion()).thenReturn("42");
         GeneralSettingsBackupProvider provider = mockProvider(GeneralSettingsBackupProvider.class,
                 GeneralSettingsBackupProvider.GENERAL_ENTRY, entries);
-        when(provider.getWarnings()).thenReturn(List.of(new org.eblocker.server.common.data.backup.BackupWarning(
-                org.eblocker.server.common.data.backup.BackupWarning.Id.LICENSE_LOCAL_ONLY_NOT_BACKED_UP)), List.of());
+        when(provider.getWarnings()).thenReturn(List.of(new BackupWarning(
+                BackupWarning.Id.LICENSE_LOCAL_ONLY_NOT_BACKED_UP)), List.of());
         ConfigurationBackupService local = new ConfigurationBackupService(dataSource,
                 createProviderFactoryWithGeneral(entries, provider));
         byte[] archive = export(local);
         local.consumeFactoryResetVerificationToken(local.verifyConfigurationForFactoryReset(archive, PASSWORD).getToken());
+    }
+
+    @Test
+    void revokedVerificationTokenCannotBeUsedForReset() throws Exception {
+        byte[] archive = export();
+        Path file = writeUpload(archive);
+        when(fileService.getVerifiedLocalPath("upload-1")).thenReturn(file);
+        when(request.getBodyAs(ConfigBackupReference.class))
+                .thenReturn(new ConfigBackupReference("upload-1", PASSWORD, true));
+        FactoryResetVerificationResult result = controller.verifyFactoryReset(request, response);
+
+        FactoryResetRequest cancelRequest = new FactoryResetRequest();
+        cancelRequest.setToken(result.getToken());
+        when(request.getBodyAs(FactoryResetRequest.class)).thenReturn(cancelRequest);
+        controller.revokeFactoryResetVerification(request, response);
+
+        BadRequestException error = assertThrows(BadRequestException.class,
+                () -> controller.factoryReset(request, response));
+        assertEquals(FactoryResetVerificationException.VERIFICATION_REQUIRED, error.getMessage());
+        verify(scriptRunner, never()).runScript(any());
     }
 
     @Test
@@ -277,6 +297,64 @@ class ConfigurationBackupFactoryResetTest {
         FactoryResetVerificationException error = assertThrows(FactoryResetVerificationException.class,
                 () -> service.consumeFactoryResetVerificationToken(token));
         assertEquals(FactoryResetVerificationException.CONFIGURATION_CHANGED, error.getErrorKey());
+    }
+
+    @Test
+    void blockerRuntimeRefreshStatusIsMetadataButRuleAndEnabledChangesBlockReset() throws Exception {
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY,
+                blockerBackup("READY", 100, true, "ads.example").getBytes(StandardCharsets.UTF_8));
+        byte[] archive = export();
+
+        // Refresh starts: READY -> UPDATE. The exported archive is still the current configuration.
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY,
+                blockerBackup("UPDATE", 101, true, "ads.example").getBytes(StandardCharsets.UTF_8));
+        String tokenDuringRefresh = service.verifyConfigurationForFactoryReset(archive, PASSWORD).getToken();
+
+        // Refresh fails: UPDATE -> UPDATE_FAILED. Consuming the proof must still succeed.
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY,
+                blockerBackup("UPDATE_FAILED", 102, true, "ads.example").getBytes(StandardCharsets.UTF_8));
+        service.consumeFactoryResetVerificationToken(tokenDuringRefresh);
+
+        // A later successful refresh (READY with new timestamp) must not block either.
+        String tokenAfterFailedRefresh = service.verifyConfigurationForFactoryReset(archive, PASSWORD).getToken();
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY,
+                blockerBackup("READY", 103, true, "ads.example").getBytes(StandardCharsets.UTF_8));
+        service.consumeFactoryResetVerificationToken(tokenAfterFailedRefresh);
+
+        // Real blocker content changes still block the reset.
+        String tokenBeforeRuleChange = service.verifyConfigurationForFactoryReset(archive, PASSWORD).getToken();
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY,
+                blockerBackup("READY", 104, true, "changed.example").getBytes(StandardCharsets.UTF_8));
+        FactoryResetVerificationException ruleError = assertThrows(FactoryResetVerificationException.class,
+                () -> service.consumeFactoryResetVerificationToken(tokenBeforeRuleChange));
+        assertEquals(FactoryResetVerificationException.CONFIGURATION_CHANGED, ruleError.getErrorKey());
+
+        // Restore the exported rule content, then change enabled: still blocks.
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY,
+                blockerBackup("READY", 105, true, "ads.example").getBytes(StandardCharsets.UTF_8));
+        String tokenBeforeDisable = service.verifyConfigurationForFactoryReset(archive, PASSWORD).getToken();
+        entries.put(BlockersBackupProvider.BLOCKERS_ENTRY,
+                blockerBackup("READY", 106, false, "ads.example").getBytes(StandardCharsets.UTF_8));
+        FactoryResetVerificationException enabledError = assertThrows(FactoryResetVerificationException.class,
+                () -> service.consumeFactoryResetVerificationToken(tokenBeforeDisable));
+        assertEquals(FactoryResetVerificationException.CONFIGURATION_CHANGED, enabledError.getErrorKey());
+    }
+
+    private String blockerBackup(String updateStatus, long lastUpdate, boolean enabled, String content) {
+        return "{\"blockers\":[{\"id\":1,\"name\":{\"en\":\"Ads\",\"de\":\"Ads\"},"
+                + "\"description\":{\"en\":\"Ads\",\"de\":\"Ads\"},\"type\":\"DOMAIN\","
+                + "\"category\":\"ADS\",\"lastUpdate\":" + lastUpdate + ",\"providedByEblocker\":false,"
+                + "\"url\":\"https://lists.example/ads\",\"content\":\"" + content + "\","
+                + "\"format\":\"DOMAINS\",\"error\":null,\"updateInterval\":\"DAYS\","
+                + "\"updateStatus\":\"" + updateStatus + "\",\"enabled\":" + enabled + ","
+                + "\"filterType\":\"blacklist\"}],\"elementHidingRules\":\"##.ad\","
+                + "\"elementHidingEnabled\":true,\"typeIds\":{\"1\":\"ADS\"},"
+                + "\"captivePortalRedirectorState\":false,\"dntHeaderState\":false,"
+                + "\"httpReferrerRemovingState\":false,\"webRtcBlockingState\":false,"
+                + "\"compressionMode\":\"GZIP\",\"httpsShieldMode\":\"OFF\","
+                + "\"httpsShieldMediaAdblockEnabled\":false,"
+                + "\"httpsShieldDownloadProtectionMode\":\"OFF\","
+                + "\"httpsShieldVirusTotalApiKey\":null}";
     }
 
     private byte[] export() throws IOException {
