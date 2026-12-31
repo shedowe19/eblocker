@@ -17,7 +17,11 @@ Developer Mode and the license service were released in eBlockerOS
 **4.6.11** (tag `v4.6.11` → merge `204299e7`, GitHub Release ID `504918617`,
 42 assets, APT sync 505 checks OK) and are included unchanged in **4.6.12**
 (tag `v4.6.12` object `5f4749ae…` → merge `e475fbdb`, GitHub Release ID
-`505019748`, 42 assets, APT sync 505 checks OK). Final VM106 live
+`505019748`, 42 assets, APT sync 505 checks OK; published snapshot) and are
+retained unchanged in the **4.6.13 preparation** on `release/4.6.13`
+(project version `4.6.13`, CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74,
+no new 4.6.13 VM/RPi images, no VM106 live verification of 4.6.13 in prep;
+published release remains `v4.6.12`). Final VM106 live
 verification with the published 4.6.11 packages passed **72/72 checks**
 (historical), and with the released 4.6.12 packages passed **63/63 PASS, 0
 FAIL** (Before-Baseline & APT Upgrade/Reboot 13/13: 5 upgrades, 0
@@ -142,7 +146,7 @@ and tokens are never logged.
 `POST /license/api/v1/developer/activate` with JSON:
 
 ```json
-{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.12.20261231000000"}
+{"key":"ABCD2345","deviceId":"<device-id>","deviceName":"eblocker-vm","appVersion":"4.6.13.20261231000000"}
 ```
 
 Success returns `200 {"token":"eb1.<base64url(payload)>.<base64url(sig)>"}`.
@@ -315,6 +319,8 @@ The boot-time guard is part of the 4.6.12 release (PR #62, merge
 `750bec2c`, commit `3548c364`; prep live VM106 verification **33/33 PASS**
 with exact rollback to 4.6.11; final VM106 live verification with released
 4.6.12 packages **63/63 PASS**, including default shadow root fields `!`,
+(retained unchanged in the 4.6.13 preparation; no new 4.6.13 images or VM106
+live verification of 4.6.13 in prep),
 tamper lockdown, fail-closed cases, active positive across reboot and
 deactivation hash removal; evidence
 `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`,

@@ -3,10 +3,13 @@
 ## Supported versions
 
 The current release line in this repository is **4.6.x** (published release
-`v4.6.12`; project version `4.6.12`, adding the boot-time Developer-Mode
-guard on top of the 4.6.11 Developer Mode/license service; JDK 21 build
-toolchain, Java 17 runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12
-codebase).
+`v4.6.12`; project version `4.6.13` in the 4.6.13 release preparation on
+`release/4.6.13`, adding the CalimerO76 backlog fixes — firewall/DNS/device
+switch, backend data quality, backup/restore/factory-reset security,
+central domain rules and UI features — on top of the 4.6.12 boot-time
+Developer-Mode guard and the 4.6.11 Developer Mode/license service; JDK 21
+build toolchain, Java 17 runtime bytecode, Node 24 and the modernized Vue
+3/Jetty 12 codebase).
 
 | Version | Supported |
 | --- | --- |
@@ -61,7 +64,60 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
-* **4.6.11 Developer Mode and license service (PR #58/#60, final release `v4.6.11`; historical for 4.6.12):**
+* **4.6.13 security fixes and preparation (PRs #65/#67/#69/#70/#72/#74;
+  project version `4.6.13`, published snapshot remains `v4.6.12`):**
+  - **Factory-reset gating:** reset is only possible after a current, complete
+    export with mandatory password: `POST
+    /api/adminconsole/factoryreset/verify` checks full v7 key handling and
+    certificate/private-key decryption, exact 11-module completeness, archive
+    digest matching the last complete export and an unchanged live
+    configuration fingerprint, then issues a short-lived one-time token;
+    `POST /api/adminconsole/factoryreset` requires that token and re-checks
+    the fingerprint. Missing/stale/mismatched/incomplete exports, wrong
+    passwords, changed configuration and missing tokens return HTTP 400.
+    License-server hints were removed from the reset page/help; local-license
+    mode shows local-only help.
+  - **Central domain rules (PR #72, merge `4bd0e0ca`):** rules are previewed
+    server-side (normalized IDN/punycode domain, affected devices, conflicts,
+    protection requirements) and applied atomically with serialized writes,
+    explicit confirmation for opposite/overlapping conflicts and undo
+    snapshots. Central rules take precedence over local allow/block lists and
+    URL pattern whitelists, while the outer malware and parental-control
+    pipeline is unchanged and never bypassed. Central rules are not yet part
+    of the configuration backup.
+  - **Firewall/DNS/device-switch and backend data quality (PR #65, merge
+    `68139679`; PR #67, merge `5b619518`):** stale firewall responses after
+    device switch are ignored/scoped to the current device/request, failed
+    rule saves no longer leak and opposite rules are replaced atomically after
+    confirmation; DNS cache flush reports requested/confirmed state and
+    surfaces errors; local DNS record failures no longer leak; transaction
+    recorder state/limit handling, DST/midnight usage, idempotent device
+    cleanup, resolver/filter statistics and DNS zone cache fixes.
+  - **Backup/restore fixes (REST-01/02/03; PR #69, merge `c425cc9c`):**
+    network backup restores general network configuration including IPv6
+    `routerAdvertisementsEnabled`; registration/local-license export reports
+    actual state/flags and clearer warnings; `sessionInvalidated` and
+    `/api/adminconsole/restore/status` preserve USB restore completion across
+    re-login; absent CA/renewal CA downloads return 404 instead of 500; Squid
+    boot guard avoids pre-init reconfigure failures.
+  - **UI/API features (PR #70, merge `d0fa43ab`; PR #74, merge `c16376ee`):**
+    admin-only device export CSV/TSV/XLSX with XML/CSV escaping, device
+    recording view not auto-starting when opened and distinguishing 403,
+    events removal disabled while searching, localStorage column selection,
+    quick help/table sort/sticky sidebar/accessibility labels.
+  - **Retention and images:** all 4.6.12 contents remain (boot-time guard,
+    Developer Mode/license service, license-domain redirect). Prep checks:
+    Maven 3247 icapserver tests (7 skipped) + 86 certificate-validator +
+    baseconfig 0; Vitest 760/760 in 60 files; Go license-server 129 PASS
+    lines; CoreDNS Go tests 6 packages; CI release-assets 7/7,
+    developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
+    boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck 0, config-reference
+    426 keys, markdown links 0 missing. **No new 4.6.13 VM/RPi images**
+    (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site); no package/image
+    build, release workflow, tag, GitHub release or APT sync; no VM106
+    live/dev-build verification of 4.6.13 in prep. Evidence:
+    `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+* **4.6.11 Developer Mode and license service (PR #58/#60, final release `v4.6.11`; historical for 4.6.12/4.6.13):**
   online activation against `tools/license-server` (container
   `eblocker-license-server` on the APT host `10.0.17.83:18091`, state
   `/var/lib/eblocker-license/`, fail-closed `DOCKER-USER` firewall allowing
@@ -119,7 +175,8 @@ before relying on a release):
   latest RPi 4.6.8; Pi off/not on site). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 * **4.6.12 boot-time guard and final release (PR #62, merge `750bec2c`, commit
-  `3548c364`; released 2026-12-31 as `v4.6.12`):**
+  `3548c364`; released 2026-12-31 as `v4.6.12`, published snapshot; historical
+  for 4.6.13 preparation):**
   adds `eblocker-developer-guard.service` (`Type=oneshot`,
   `DefaultDependencies=no`, `After=local-fs.target
   systemd-remount-fs.service`, `Before=sysinit.target ssh.service

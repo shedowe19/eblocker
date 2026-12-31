@@ -17,8 +17,26 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **final 4.6.12
-  release entry** (2026-12-31): boot-time Developer Mode guard (PR #62,
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.13
+  preparation entry** (2026-12-31): CalimerO76 backlog fixes and features —
+  firewall/DNS/device-switch fixes (PR #65/merge `68139679`), backend data
+  quality (PR #67/merge `5b619518`), backup/restore/factory-reset security
+  incl. reset gating and REST-01/02/03 (PR #69/merge `c425cc9c`), UI features
+  (PR #70/merge `d0fa43ab`), central domain rules (PR #72/merge `4bd0e0ca`),
+  UI/table/navigation/a11y fixes (PR #74/merge `c16376ee`), 4.6.12 docs
+  finalization PR #71/merge `0a01c286` and README rewrite PR #73/merge
+  `4401dddc`; all 4.6.12 contents retained (boot-time guard PR #62/merge
+  `750bec2c`, Developer Mode/license service PR #58/merge `2fbe6af4`,
+  license-domain PR #60/merge `3fd859b0`); project version `4.6.13`, DE/EN
+  release notes 4 highlights link `v4.6.13`, tests (Maven 3247 icapserver
+  incl. 7 skipped + 86 certificate-validator + baseconfig 0, Vitest 760/760
+  in 60 files, Go license-server 129 PASS lines, CoreDNS Go 6 packages, CI
+  release-assets 7/7, developer-scripts 35/35 etc.), **no new 4.6.13 images**
+  (latest VM 4.6.4, RPi 4.6.8), history 4.6.12/…/4.6.1 retained,
+  `[Unreleased]` empty; published snapshot remains `v4.6.12`; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+  The historical **final 4.6.12 release entry** (published snapshot;
+  historical for 4.6.13 preparation; 2026-12-31): boot-time Developer Mode guard (PR #62,
   merge `750bec2c`, commit `3548c364`; `eblocker-developer-guard.service` +
   `developer_boot_guard`/`developer_shadow_lock`, offline `activation.json`
   verification with root-owned public key/device id, fail-closed lockdown
@@ -237,9 +255,12 @@ depending on external repositories or concurrent work are marked
   license service architecture/license-domain follow-up, 4.6.12 boot-time
   Developer-Mode guard (offline verification/lockdown, released in 4.6.12,
   final VM106 63/63, prep guard 33/33; HaGeZi mirror hotfix PR #66; lists
-  cleanup PR #68), data stores, root scripts via `script_wrapper`, external
-  services/egress, verified-vs-to-verify summary (4.6.12 final VM106 63/63;
-  4.6.11 historical VM106 72/72; 4.6.10 historical VM106 285/285).
+  cleanup PR #68), 4.6.13 preparation (firewall/DNS/device-switch, backend
+  data quality, reset gating, central domain rules, cachestats, UI features),
+  data stores, root scripts via `script_wrapper`, external
+  services/egress, verified-vs-to-verify summary (4.6.13 prep local checks,
+  no VM106 live verification; 4.6.12 final VM106 63/63; 4.6.11 historical
+  VM106 72/72; 4.6.10 historical VM106 285/285).
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
   fallback, `setup.eblocker.org`, doctor/connection-test probes, OCSP/CRL,
@@ -249,7 +270,8 @@ depending on external repositories or concurrent work are marked
   request only new outbound call, no device registry/heartbeat/statistics,
   token `0600` offline, canonical license URL/temporary `/etc/hosts`),
   4.6.12 boot-time guard (released, local-only offline verification, no new
-  egress; final VM106 63/63), and code-verified vs inferred.
+  egress; final VM106 63/63), 4.6.13 preparation (local-only central rules/
+  cachestats/export, no new egress), and code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
@@ -260,7 +282,9 @@ depending on external repositories or concurrent work are marked
   service diagnostics: healthz/302 admin, firewall 18091, key/admin page,
   device activation `activation.json` `0600`, Developer tabs/web console,
   default SSH lockdown/sandbox limits; 4.6.12 boot-time guard released,
-  final VM106 live 63/63 with released packages (prep guard 33/33)),
+  final VM106 live 63/63 with released packages (prep guard 33/33); 4.6.13
+  preparation diagnostics for reset gating, network restore, central domain
+  rules, DNS cache/resolver info, device export/recording),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation

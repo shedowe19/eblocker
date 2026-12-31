@@ -4,37 +4,39 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to a version scheme based on the Maven project
-version (current release `4.6.12`; the historical `4.6.11`, `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
+version (current release `4.6.13`; the historical `4.6.12`, `4.6.11`, `4.6.10`, `4.6.9`, `4.6.8`, `4.6.7`, `4.6.6`, `4.6.5`, `4.6.4`, `4.6.3`, `4.6.2`, `4.6.1`,
 `4.6.0`, `4.5.2`, `4.5.1`, `4.5.0`, `4.4.1`, `4.4.0`, `4.3.2`, `4.3.1`,
 `4.3.0`, `4.2.0` and `4.1.2` releases are retained below).
 The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
-- **Docs:** restructured the main `README.md` for users and developers
-  (concise user install/update and Developer Mode sections, compact
-  repository layout, build/test and local development guide); release
-  history and verification details stay in `CHANGELOG.md` and `docs/`.
-- **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog items
-  1/4):** device firewall ignores stale recorded-domain/filter responses after
-  switching devices, clears the selection, and scopes responses to the current
-  device and request; failed block/passlist saves no longer leak into later
-  requests and errors are shown inline, while switching a rule removes the
-  opposite entry atomically after confirmation; DNS cache flush only locks the
-  button during the request, surfaces errors, and reports "Cache flush
-  requested" (`Leerung angefordert`) until the DNS service confirms; local DNS
-  record create/delete failures no longer leak into the next save and
-  duplicate checks trim whitespace; `RecordedDomainCounter` keeps the last DNS
-  blocked state when merging pattern-only bins (`count == 0`). Frontend and
-  backend regression tests added.
-- **Backend quality fixes and regression tests (4.6.10 backlog item 2/4):**
+## [4.6.13] - 2026-12-31
+
+- **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog item 1/4;
+  PR #65, feature commit `e2512870`, merge
+  `68139679090cdfa8c56abf9ea2661aa860bad029`):** the device firewall ignores
+  stale recorded-domain/filter responses after switching devices, clears the
+  selection and scopes responses to the current device and request; failed
+  block/passlist saves no longer leak into later requests and errors are shown
+  inline, while switching a rule removes the opposite entry atomically after
+  confirmation; DNS cache flush only locks the button during the request,
+  surfaces errors and reports "Cache flush requested" (`Leerung angefordert`)
+  until the DNS service confirms; local DNS record create/delete failures no
+  longer leak into the next save and duplicate checks trim whitespace;
+  `RecordedDomainCounter` keeps the last DNS blocked state when merging
+  pattern-only bins (`count == 0`). Frontend and backend regression tests
+  added. PR Verify `52926711055` success Attempt 1.
+- **Backend quality fixes and regression tests (4.6.10 backlog item 2/4; PR
+  #67, feature commit `e3466162`, merge
+  `5b619518d30196aace91a9a2ec2ea1d57f075d28`):**
   - Transaction recorder keeps the running device and limits on rejected
     second starts, counts recorded bytes, and stops with a persistent stop
     reason when the size limit is reached; the analysis UI keeps the running
     settings when a start is rejected.
-  - Parental-control usage accounts real elapsed time across the DST fall-back
-    overlap (including the repeated hour) and safely splits running intervals
-    across midnight.
+  - Parental-control usage accounts real elapsed time across the DST
+    fall-back overlap (including the repeated hour) and safely splits running
+    intervals across midnight.
   - Device cleanup re-checks activity immediately before deleting, treats
     repeated deletion idempotently, reports rejected deletions to the UI, and
     no longer deletes the stored eBlocker device during device list reads.
@@ -47,116 +49,109 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     a hit and replaces existing keys in a full cache without evicting another
     entry; CoreDNS background stats tests wait for flush completion; EasyList
     rule/context regression coverage and certificate/blocklist expiry checks
-    were reviewed.
-
-- **System reset, backup/restore and network restore fixes (4.6.10 backlog 4a):**
+    were reviewed. CoreDNS Go tests all 6 packages PASS (`localzones`,
+    `resolverstats`, `domainfilter`, `filterstats`, `cachestats`, root).
+  - PR Verify `52927705315`: Attempts 1 and 2 failed only in the known
+    `tests/ci/test-squid-boot-race.sh` timing flake; Attempt 3 success
+    unchanged (test not weakened).
+- **System reset, backup/restore and network restore fixes (4.6.10 backlog
+  item 4a; PR #69, feature commit `7f0e87dd`, merge
+  `c425cc9cb66260ac725082f34a5ef08a1905f81b`):**
   - **Factory reset gating:** `POST /api/adminconsole/factoryreset/verify`
     verifies the externally stored export (mandatory password, full v7 keys
-    and certificate decryption, exact 11-module completeness, archive digest
-    matching the last complete export and unchanged live-configuration
-    fingerprint) and issues a short-lived one-time proof token;
-    `POST /api/adminconsole/factoryreset` requires that token and re-checks
-    the configuration fingerprint. Missing/stale/mismatched/incomplete
-    exports, changed configuration and missing tokens are rejected with
-    HTTP 400 error keys. The reset UI now requires selecting the current
+    and certificate/private-key decryption, exact 11-module completeness,
+    archive digest matching the last complete export and unchanged
+    live-configuration fingerprint) and issues a short-lived one-time proof
+    token; `POST /api/adminconsole/factoryreset` requires that token and
+    re-checks the configuration fingerprint. Missing/stale/mismatched/
+    incomplete exports, changed configuration and missing tokens are rejected
+    with HTTP 400 error keys. The reset UI now requires selecting the current
     `.eblcfg` and entering its password before reset; removing/aborting it
     clears the proof. License-server links/hints were removed from the reset
     page and help; local-license mode shows local-only help without a
     license-server release hint.
-  - **Backup completeness and license reporting:** `NetworkBackupProvider`
-    now restores the general network configuration on normal imports via
-    `NetworkStateMachine.updateConfiguration`; `NetworkConfiguration` carries
-    `routerAdvertisementsEnabled` (persisted/restored in normal and USB
-    start-restore paths, legacy backups without the field keep the setting).
-    Registration/local-license exports now report the actual state
-    (`OK_UNREGISTERED` in local mode, no credentials) plus
-    `localLicense`/`registrationBackedUp` flags, and export warnings
+  - **Backup completeness and license reporting (REST-01/02/03):**
+    `NetworkBackupProvider` restores the general network configuration on
+    normal imports via `NetworkStateMachine.updateConfiguration`;
+    `NetworkConfiguration` carries `routerAdvertisementsEnabled`
+    (persisted/restored in normal and USB start-restore paths; legacy backups
+    without the field keep the setting). Registration/local-license exports
+    report the actual state (`OK_UNREGISTERED` in local mode, no credentials)
+    plus `localLicense`/`registrationBackedUp` flags, and export warnings
     distinguish local entitlement from actually backed-up cloud registration.
   - **Post-import session and USB completion:** `ConfigBackupImportResult`
     reports `sessionInvalidated`; the import dialog and USB restore view
     preserve completion across the mandatory re-login (workflow state +
     non-secret session marker) and return to the reboot/completion step
     instead of asking for the password twice. `GET
-    /api/adminconsole/restore/status` exposes `importCompleted`/warnings;
-    the restore view offers Cancel on completion and TLS/Firefox certificate
+    /api/adminconsole/restore/status` exposes `importCompleted`/warnings; the
+    restore view offers Cancel on completion and TLS/Firefox certificate
     downloads return 404 instead of 500 when CA/renewal CA is absent. The
     transient certificate-fetch 500 after CA-import remains related to the
-    known F2 SSL-context rebind follow-up and is documented.
-  - **Squid first-boot guard:** `SquidConfigController` no longer schedules
-    a Squid reload from network events before the first prepared
+    known F2 SSL-context rebind follow-up.
+  - **Squid first-boot guard:** `SquidConfigController` no longer schedules a
+    Squid reload from network events before the first prepared
     `squid-eblocker.conf` was written and writes it during `init()` if
-    needed, avoiding the transient `squid_reconfigure` missing-config
-    message on first boot after factory reset.
+    needed, avoiding the transient `squid_reconfigure` missing-config message
+    on first boot after factory reset.
   - **Tests:** added/updated backend and Vitest regression tests for reset
     proof gating, network/IPv6 restore, license export warnings, session
     invalidation, USB restore completion, certificate null guards and Squid
-    reload gating.
-
-- **Hotfix — HaGeZi list downloads:** switched the two pattern-list URLs
-  (`hagezi-pro`, `hagezi-tif-mini`) in
-  `subprojects/eblocker-lists/src/main/resources/lists.properties` and the
-  five HaGeZi parental-control URLs in
-  `subprojects/eblocker-lists/src/main/resources/parentalcontrol-filter-config.json`
-  from `https://raw.githubusercontent.com/hagezi/dns-blocklists/main/...`
-  (upstream repository unavailable, HTTP 404) to the official HaGeZi mirror
-  `https://hagezi-mirror.dnsbunker.org/...` using the same paths. Updated the
-  `PublicListConfigurationTest` URL assertions accordingly.
-
-- **Lists release retention:** `.github/workflows/lists-release.yml` now
-  deletes older `lists-*` releases and tags after publishing a new daily lists
-  release (keeping only the new release), and `.github/workflows/release.yml`
-  deletes all remaining `lists-*` releases and tags after publishing/updating
-  a product release, which already includes a fresh `eblocker-lists` package.
-  Non-`lists-*` (`v*`) releases are never touched. Added workflow assertions
-  in `tests/ci/test-release-assets.sh`, documented the retention in
-  `docs/GITHUB_ACTIONS.md` and `docs/APT_SERVER.md`, and removed the 12 older
-  `lists-*` releases in a one-time cleanup.
-
-- **4.6.10 UI/API features (device list, personal firewall, DNS cache, events, network, help):**
-  - **Device list:** added persisted column selection (IPv4/IPv6 independently, device name,
-    hostname, manufacturer, user, profile, activation, online status), restore defaults and
-    a guaranteed visible IP identifier. Added backend export `GET
-    /api/adminconsole/devices/export?format=csv|tsv|xlsx` (all devices, full data, multiple
-    IPs and special characters lossless, minimal valid OOXML XLSX writer) and UI export
-    buttons independent of search/columns/page.
+    reload gating. PR Verify `52929232559` success Attempt 1.
+- **UI/API features — device list, personal firewall, DNS cache, events,
+  network, help (4.6.10 backlog item 4b; PR #70, feature commit `b4100b25`,
+  merge `d0fa43ab41d1aafab54ae5070f4de832cd78a7bf`):**
+  - **Device list:** persisted column selection (IPv4/IPv6 independently,
+    device name, hostname, manufacturer, user, profile, activation, online
+    status), restore defaults and a guaranteed visible IP identifier. Backend
+    export `GET /api/adminconsole/devices/export?format=csv|tsv|xlsx` (all
+    devices, full data, multiple IPs and special characters lossless, minimal
+    valid OOXML XLSX writer) and UI export buttons independent of
+    search/columns/page.
   - **Personal firewall recording:** new device-details tab reads `GET
-    /api/adminconsole/device-recorder/{deviceId}` with time range, refresh, domain, status,
-    DNS count, separate pattern counters, states for off/empty/forbidden/load error,
-    search/filter preserved on refresh and no automatic recording start on open. Admin
-    recording endpoint added with tests.
-  - **“Partially blocked”:** dashboard explanation with the 10 DNS / 8 pattern (3 blocked,
-    5 allowed) example, no counter addition, separate last DNS status, causes only when
-    data exists, and expandable long domain buttons for touch devices.
-  - **DNS cache:** CoreDNS `cachestats` plugin counts cache hits/misses in Redis
-    `dns_cache_stats`; confirmed flush/restart/time-window markers and
-    `GET /api/adminconsole/dns/cache/info`; DNS status page shows cache/resolver/local-zone
-    info separately with “No data”/“Keine Daten” when no lookups exist.
-  - **System → Events:** default 15 rows, 10/15/25/50/100 page sizes, live date/time/message
-    filter across all loaded rows with hit count, pagination, removal scope warning,
-    removal checkboxes removed and delete disabled while searching.
-  - **Network:** IPv6 embedded under the first network section, IPv6 tab removed, legacy
-    `#!/network/networksettingsip6` links focus the IPv6 section, one IPv6 read on open.
-  - **Help:** 25 German/English quick answers in 11 offline help topics with body search,
-    auto-expanded match and touch-friendly wrapping.
-  - Tests: Vitest specs for all features, JUnit 5 tests for export/PF recording/DNS cache,
-    Go tests for the CoreDNS `cachestats` plugin and Corefile generation; documented in
-    `docs/RUNBOOK.md`.
-
-- **Central domain rules from device details (4.6.10 item 4c):** added a
-  "Central rules" tab to the device details page (Settings → Devices → device)
-  to allow or block a domain centrally for the selected device or for all
-  devices of a selected user (user list). Before confirmation a server-side
-  preview shows the exact normalized domain (IDN/punycode, lowercase, optional
+    /api/adminconsole/device-recorder/{deviceId}` with time range, refresh,
+    domain, status, DNS count, separate pattern counters, states for
+    off/empty/forbidden/load error, search/filter preserved on refresh and no
+    automatic recording start on open. Admin recording endpoint added with
+    tests.
+  - **"Partially blocked":** dashboard explanation with the 10 DNS / 8
+    pattern (3 blocked, 5 allowed) example, no counter addition, separate
+    last DNS status, causes only when data exists, and expandable long domain
+    buttons for touch devices.
+  - **DNS cache:** CoreDNS `cachestats` plugin counts cache hits/misses in
+    Redis `dns_cache_stats`; confirmed flush/restart/time-window markers and
+    `GET /api/adminconsole/dns/cache/info`; DNS status page shows
+    cache/resolver/local-zone info separately with "No data"/"Keine Daten"
+    when no lookups exist. Go tests for `cachestats` and Corefile generation.
+  - **System -> Events:** default 15 rows, 10/15/25/50/100 page sizes, live
+    date/time/message filter across all loaded rows with hit count,
+    pagination, removal scope warning, removal checkboxes removed and delete
+    disabled while searching.
+  - **Network:** IPv6 embedded under the first network section, IPv6 tab
+    removed, legacy `#!/network/networksettingsip6` links focus the IPv6
+    section, one IPv6 read on open.
+  - **Help:** 25 German/English quick answers in 11 offline help topics with
+    body search, auto-expanded match and touch-friendly wrapping.
+  - Tests: Vitest specs for all features, JUnit 5 tests for export/PF
+    recording/DNS cache, Go CoreDNS tests; documented in `docs/RUNBOOK.md`.
+    PR Verify `52930553478` success Attempt 1.
+- **Central domain rules from device details (4.6.10 backlog item 4c; PR #72,
+  feature commit `20ff848c`, merge
+  `4bd0e0caf8e1c88a3be6742a1c062b69b491ea65`):** added a "Central rules" tab
+  to the device details page (Settings -> Devices -> device) to allow or
+  block a domain centrally for the selected device or for all devices of a
+  selected user (user list). Before confirmation a server-side preview shows
+  the exact normalized domain (IDN/punycode, lowercase, optional
   subdomains), all affected devices, existing opposite/overlapping central
   rules and local user-list counter-rules, plus protection requirements
   (central precedence over local allow/block lists and pattern whitelists,
-  malware/parental-control protection remaining active, per-device disabled/
-  paused/HTTPS warnings). New persistent store `CentralDomainRulesConfig`
-  (Redis key `CentralDomainRulesConfig`) with admin API
-  `GET/POST /api/adminconsole/centraldomainrules`,
-  `POST /api/adminconsole/centraldomainrules/preview`,
-  `DELETE /api/adminconsole/centraldomainrules/{id}` and
-  `POST /api/adminconsole/centraldomainrules/{id}/undo`. Applying is atomic:
+  malware/parental-control protection remaining active, per-device
+  disabled/paused/HTTPS warnings). New persistent store
+  `CentralDomainRulesConfig` (Redis key `CentralDomainRulesConfig`) with
+  admin API `GET/POST /api/adminconsole/centraldomainrules`, `POST
+  /api/adminconsole/centraldomainrules/preview`, `DELETE
+  /api/adminconsole/centraldomainrules/{id}` and `POST
+  /api/adminconsole/centraldomainrules/{id}/undo`. Applying is atomic:
   duplicate rules are rejected, opposite central rules require explicit
   confirmation and are replaced atomically with an undo snapshot; undo
   restores replaced rules, removal deletes own rules. Central rules are
@@ -164,14 +159,17 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   the local filter mode) and in the URL pattern whitelist processor, while
   malware and parental-control filters are never bypassed. UI handles stale
   device switches and failed writes without stale preview/success state.
-  Builds on the rule-conflict and device-switch fixes from item 1 (PR #65,
-  open) without duplicating unrelated changes. Tests: new JUnit 5 suites for
-  normalization/preview/conflicts/atomic apply/undo/user-list fan-out/
-  precedence/controller and DomainBlockingService/processor tests; new Vitest
-  suite for preview/list/conflict/cancel/apply/undo/remove/error/stale-switch
-  paths.
-
-- **Settings and dashboard UI fixes (4.6.10 follow-up, branch `fix/calimer-3-ui-bugs`):**
+  Tests: new JUnit 5 suites for normalization/preview/conflicts/atomic
+  apply/undo/user-list fan-out/precedence/controller and
+  DomainBlockingService/processor tests; new Vitest suite for
+  preview/list/conflict/cancel/apply/undo/remove/error/stale-switch paths.
+  Integration note: `DevicesDetailsPage.vue` keeps both the personal-firewall
+  and central-rules tabs; local/device-firewall tests remain intact. PR
+  Verify `52931651660` success Attempt 1; final main Verify after #72
+  `52932398546` required one rerun (Attempt 2 success) because of the known
+  `test-squid-boot-race.sh` timing flake.
+- **Settings and dashboard UI fixes (4.6.10 follow-up; PR #74, feature commit
+  `53073aa4`, merge `c16376ee979a477d4f82ed9f345ce0a947a652f5`):**
   - Device list sorts by activation independent of online state, makes every
     sortable header cell a full-size touch/keyboard target with visible sort
     direction, sorts IPv6 addresses numerically, shows unique fallback
@@ -198,7 +196,93 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     empty list instead of HTTP 500 when the current device is not yet known
     after a configuration import (rediscovery before/after reboot still
     required).
-  - Tests: Vitest 719/719 in 53 files; backend `DeviceControllerImplTest`.
+  - Tests: Vitest suite grew from 736 to **760/760 in 60 files**; backend
+    `DeviceControllerImplTest`. PR Verify `52934256224` success Attempt 1;
+    main Verify `52935040765` success Attempt 1.
+- **Documentation finalization and README rewrite:** PR #71 (commit
+  `28aace9b`, merge `0a01c286`) finalized the 4.6.12 release, artifact and
+  verification records; PR #73 (commit `fa68e6fe`, merge `4401dddc`)
+  restructured the main `README.md` into the new 303-line two-audience
+  document (For users: install/update, Developer Mode, help; For developers:
+  repository layout, tech stack, build/test, local development, releases/CI),
+  keeping the CI-required strings (`DEVELOPER_MODE.md`,
+  `https://apt-eblocker.clawsucht.eu/license/`, `/license/admin`,
+  `/etc/hosts`).
+- **Integration notes:** all Calimer backlog PRs were merged in order
+  #65 -> #67 -> #69 -> #70 -> #72 -> #74 via
+  `integration/calimer-backlog`; conflicts were resolved semantically
+  (`CHANGELOG.md`, `DnsController`/`DnsService`/`DnsControllerImplTest`,
+  `DnsStatusPage.vue` keeping #65 flush contract plus #70 cache info,
+  `DevicesDetailsPage.vue` keeping both tabs, `DevicesListPage.vue`
+  combining columns/export with sortable headers, `EventsPage.vue` combining
+  filter/pagination with sorting, locale `ADMINCONSOLE.DEVICES_LIST.NOTIFICATION`
+  merged without duplicates, `DeviceControllerImpl` imports/guards). The
+  final `origin/main` before prep is `c16376ee` with Verify
+  `52935040765` success and no open PRs. No product defects were reported by
+  the integration checks; no VM106 live/dev-build verification of 4.6.13 was
+  performed in this preparation (out of scope), so VM106 facts remain the
+  4.6.12 live 63/63 and prep guard 33/33 evidence.
+- **Release prep (this commit):** version bumped `4.6.12 -> 4.6.13` (POMs
+  root/parent/baseconfig/certificate-validator/icapserver/ui, UI
+  `package.json`/`package-lock.json`, `eblocker-lists` dependency on
+  `eblocker-icapserver:4.6.13`); current-version references updated in
+  `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/workflows/release.yml`,
+  `tests/ci/test-release-assets.sh` app fixture
+  `4.6.13.20261231000000`, `tests/ci/test-quic-proxy-unit.sh` comment,
+  `tools/vm/build-vm-image.sh` log text,
+  `workflows/eblocker/build-dependencies.sh`/`build-eblocker-packages.sh`,
+  `workflows/lists/build-eblocker-lists-deb.sh`, `workflows/README.md`,
+  `workflows/backports/README.md`, `subprojects/README.md`,
+  `eblocker-icapserver/readme.md`, `README.md` current-release references
+  (the new 303-line two-audience structure is preserved; historical
+  references and third-party versions such as `java-jwt=4.6.2` unchanged).
+  DE/EN release-notes/menu/toolbar/message-center texts target eBlockerOS
+  `4.6.13` (link
+  `https://github.com/shedowe19/eblocker/releases/tag/v4.6.13`, Full
+  Changelog `v4.6.12...v4.6.13`
+  (`https://github.com/shedowe19/eblocker/compare/v4.6.12...v4.6.13`)) with
+  4 highlights (firewall/DNS/device-switch + backend data quality;
+  backup/restore/reset security + central domain rules; UI features and
+  fixes; all 4.6.12 contents retained, new README, verification, no new
+  4.6.13 images and follow-ups) and the message-center release/patch texts
+  (`New in eBlockerOS 4.6.13` / `Neu in eBlockerOS 4.6.13`), retaining all
+  4.6.12 contents (boot-time Developer Mode guard PR #62/merge `750bec2c`,
+  Developer Mode and license service PR #58/merge `2fbe6af4`,
+  license-domain follow-up PR #60/merge `3fd859b0`) and 4.6.11/.../4.6.1
+  history. `SplashView.vue` renders `LI_4` when present (verified used for
+  the fourth highlight). UI tests/fixtures (`controlbar-helpers.ts`,
+  `controlbar-messages-pause.spec.ts`, `settings-app-auth.spec.ts`,
+  `settings-i18n.spec.ts`, `ui-style-regressions.spec.ts`) updated to
+  `4.6.13`/`v4.6.13` and the new contents with negative assertions against
+  stale 4.6.12 current titles/links/intro texts; suite remains **760/760 in
+  60 files**; nothing removed or weakened. Prep checks: Maven full reactor
+  3247 icapserver tests (0 failures/errors, 7 skipped) + 86
+  certificate-validator tests + baseconfig 0; Vitest 760/760 in 60 files;
+  typecheck + five SPAs; Go license-server 129 PASS lines + `go vet`;
+  CoreDNS Go tests 6 packages; CI release-assets 7/7, developer-scripts
+  35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6,
+  helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys,
+  markdown relative links 0 missing; `git diff --check` clean.
+  Documentation updated for 4.6.13 preparation (`README.md`, `SECURITY.md`,
+  `artifacts/README.md`,
+  `docs/{MONOREPO,VM_IMAGE,RASPBERRY_PI_IMAGE,APT_SERVER,GITHUB_ACTIONS,ARCHITECTURE,DATA_FLOW,DEVELOPER_MODE,ECOSYSTEM,README,RUNBOOK,UI_MIGRATION,VM_LATEST_BUILD_VERIFICATION}.md`);
+  4.6.12 sections remain as history and the published snapshot remains
+  `v4.6.12` (APT and GitHub release). **No new 4.6.13 VM/RPi images**
+  (user decision "Veröffentliche 4.6.13 ohne neue Images"): last VM image
+  remains 4.6.4, last RPi image remains 4.6.8; Pi off/not on site;
+  manifests/context unchanged. No package/image build, release workflow, tag,
+  GitHub release or APT sync in prep. Evidence:
+  `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`. Open follow-ups
+  (not 4.6.13 blockers): central domain rules not yet part of the
+  configuration backup, APP-01 VM image window mapping unproven,
+  developer-mode accessibility reachability open, Debian Bookworm OpenSSL
+  (announced 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25 separately,
+  long-term `script_wrapper` helper split, CI timing flake
+  `tests/ci/test-squid-boot-race.sh`, F2 backup import `includeKeys=true`
+  SSL-context rebind and F3 `UsersBackupProvider`/`importDevices` side
+  effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain
+  advisories (`npm audit --omit=dev`: 0), operator custody of license signing
+  key/rotation secret/admin password hash, and the guard's boot-time limit.
 
 ## [4.6.12] - 2026-12-31
 

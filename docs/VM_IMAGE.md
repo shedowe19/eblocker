@@ -1,8 +1,26 @@
 # Distributable eBlocker VM Image (Debian 12, KVM)
 
-Date: 2026-12-31 (updated: final 4.6.12 release; **no new 4.6.12, 4.6.11, 4.6.10 or 4.6.9 VM/RPi images**, latest VM image remains 4.6.4 and latest RPi image remains 4.6.8; published release is 4.6.12, verified live on VM106 **63/63 PASS** with the released packages; final 4.6.11 release verified live on VM106 72/72 and historical; 4.6.10, 4.6.9, 4.6.8 final release/Pi verification and 4.6.7/4.6.6/4.6.5/4.6.4 historical).
+Date: 2026-12-31 (updated: 4.6.13 preparation on `release/4.6.13`, based on `main` `c16376ee`; project version `4.6.13`; **no new 4.6.13, 4.6.12, 4.6.11, 4.6.10 or 4.6.9 VM/RPi images**, latest VM image remains 4.6.4 and latest RPi image remains 4.6.8; published snapshot remains 4.6.12, verified live on VM106 **63/63 PASS** with the released packages; final 4.6.11 release verified live on VM106 72/72 and historical; 4.6.10, 4.6.9, 4.6.8 final release/Pi verification and 4.6.7/4.6.6/4.6.5/4.6.4 historical).
 
-**Final 4.6.12 release (published snapshot; no VM/RPi image built; project version 4.6.12):**
+**4.6.13 preparation (unreleased; published snapshot remains 4.6.12; no new VM/RPi images):**
+project version `4.6.13` on `release/4.6.13` based on `origin/main` `c16376ee`
+(CalimerO76 backlog PRs #65/merge `68139679`, #67/merge `5b619518`, #69/merge
+`c425cc9c`, #70/merge `d0fa43ab`, #72/merge `4bd0e0ca`, #74/merge `c16376ee`;
+docs PR #71/merge `0a01c286`; README rewrite PR #73/merge `4401dddc`; all
+4.6.12 contents retained). Prep checks: Maven 3247 icapserver tests (0
+failures/errors, 7 skipped) + 86 certificate-validator + baseconfig 0;
+Vitest 760/760 in 60 files; typecheck + five SPAs; Go license-server 129
+PASS lines/`go vet`; CoreDNS Go tests 6 packages; CI release-assets 7/7,
+developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
+boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8; shellcheck 0, config-reference
+426 keys, markdown links 0 missing. **No new 4.6.13 VM/RPi images** (latest
+VM image remains `4.6.4.20261224160745`, latest RPi image remains
+`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`; Pi off/not on site;
+manifests/context unchanged); no package/image build, release workflow, tag,
+GitHub release or APT sync in prep; no VM106 live/dev-build verification of
+4.6.13 in prep. Evidence: `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+
+**Final 4.6.12 release (published snapshot; historical for 4.6.13 preparation; no VM/RPi image built; project version 4.6.12):**
 eBlockerOS **4.6.12** (tag `v4.6.12`, annotated tag object
 `5f4749ae…`, merge commit `e475fbdb…`; GitHub Release ID `505019748`,
 title `eBlocker v4.6.12`, latest, 42 assets = 41 `.deb` + `SHA256SUMS`,
@@ -64,7 +82,7 @@ image remains `4.6.4.20261224160745`, latest RPi image remains
 `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
 and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
-**Final 4.6.11 release (historical; superseded by 4.6.12; no VM/RPi image built; packages released):**
+**Final 4.6.11 release (historical; superseded by 4.6.12/4.6.13; no VM/RPi image built; packages released):**
 eBlockerOS **4.6.11** (tag `v4.6.11`, annotated tag object
 `494d79df…`, merge commit `204299e7…`; GitHub Release ID `504918617`,
 title `eBlocker v4.6.11`, latest, 42 assets = 41 `.deb` + `SHA256SUMS`,
@@ -510,7 +528,7 @@ repository (24 stanzas per architecture index = 7 `all` + 17 arch-specific,
 41 unique pool `.deb` files including `eblocker-lists` and the 29 security
 backports), and the local APT LAN CA certificate.
 
-**4.6.11 final release (historical; superseded by 4.6.12; no VM image built, packages released):**
+**4.6.11 final release (historical; superseded by 4.6.12/4.6.13; no VM image built, packages released):**
 app version `4.6.11` (`4.6.11.20261231043649`); `eblocker-coredns 0.9-12`
 (CoreDNS 1.15.0 / Go 1.27.5 / go-redis 9.6.3), OpenSSH backport
 `1:10.7p2-1+deb12u0.eblocker1`, Squid/-common `7.8-1+eblocker4` and
@@ -687,8 +705,8 @@ EBLOCKER_BUILD_SERIAL_COPY=/var/lib/eblocker-vm/evidence/vm-image-build-serial.l
 Note: the 4.4.1 release (`3082f6fd`) still had the stale `^4\.4\.0\.` guard
 and was built with a temporary copy updated to `^4\.4\.1\.`. This is fixed in
 4.5.0: `tools/vm/build-vm-image.sh` derives the accepted version pattern
-from the project version in `eblocker-parent/pom.xml` (`^4\.6\.12\.[0-9]{14}$`
-for 4.6.12; 4.6.11 used `^4\.6\.11\.[0-9]{14}$`; 4.6.10 used `^4\.6\.10\.[0-9]{14}$`; 4.6.9 used `^4\.6\.9\.[0-9]{14}$`; 4.6.8 used `^4\.6\.8\.[0-9]{14}$`; 4.6.7 used `^4\.6\.7\.[0-9]{14}$`; 4.6.6 used `^4\.6\.6\.[0-9]{14}$`; 4.6.5 used `^4\.6\.5\.[0-9]{14}$`; 4.6.4 used
+from the project version in `eblocker-parent/pom.xml` (`^4\.6\.13\.[0-9]{14}$`
+for 4.6.13; 4.6.12 used `^4\.6\.12\.[0-9]{14}$`; 4.6.11 used `^4\.6\.11\.[0-9]{14}$`; 4.6.10 used `^4\.6\.10\.[0-9]{14}$`; 4.6.9 used `^4\.6\.9\.[0-9]{14}$`; 4.6.8 used `^4\.6\.8\.[0-9]{14}$`; 4.6.7 used `^4\.6\.7\.[0-9]{14}$`; 4.6.6 used `^4\.6\.6\.[0-9]{14}$`; 4.6.5 used `^4\.6\.5\.[0-9]{14}$`; 4.6.4 used
 `^4\.6\.4\.[0-9]{14}$`; 4.6.3 used `^4\.6\.3\.[0-9]{14}$`; 4.5.2 used
 `^4\.5\.2\.[0-9]{14}$`) and reports the expected pattern on mismatch. The
 final 4.6.3 image build (historical) used a temporary external copy of the
@@ -733,7 +751,7 @@ Inputs and environment (see `--help`):
 | Build-time APT URL (`EBLOCKER_BUILD_APT_URL`) | `http://10.0.2.2:18090/eblocker` | Build-time repository inside QEMU slirp (configured with `tools/apt-server/configure-client.sh`); contains the 4 app packages, 4 external packages and `eblocker-lists` |
 | Final APT URL (`EBLOCKER_FINAL_APT_URL`) | `https://10.0.17.138/eblocker` | Written to `/etc/apt/sources.list.d/eblocker-apt.list` (direct LAN IP, avoids DNS/hairpin via OPNsense) |
 | Local APT CA (`EBLOCKER_APT_LAN_CA`) | `tools/vm/eblocker-apt-lan-ca.crt` | CA certificate (`CN=eBlocker APT LAN CA 10.0.17.138`) trusted in the image for the HTTPS reverse proxy at `10.0.17.138` |
-| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.12.<timestamp>` final release, latest verified application package build: `4.6.12.20261231064930` (published 4.6.12), latest/current built VM image: `4.6.4.20261224160745`; no 4.6.8, 4.6.9, 4.6.10, 4.6.11 or 4.6.12 VM image build – 4.6.8 deferred by user, 4.6.9/4.6.10/4.6.11/4.6.12 no new images by user decision) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
+| Expected version (`EBLOCKER_EXPECTED_VERSION`) | empty (accepts any coherent `<project-version>.<timestamp>` install from the configured APT repository; current POM `4.6.13.<timestamp>` in 4.6.13 preparation; published snapshot 4.6.12 build `4.6.12.20261231064930`, latest/current built VM image: `4.6.4.20261224160745`; no 4.6.8, 4.6.9, 4.6.10, 4.6.11, 4.6.12 or 4.6.13 VM image build – 4.6.8 deferred by user, 4.6.9/4.6.10/4.6.11/4.6.12 no new images by user decision) | Build fails on eblocker-icapserver version mismatch or non-`<project-version>.<timestamp>` format (the guard is derived dynamically from the project version; see the build note above) |
 | Disk size (`EBLOCKER_VM_DISK_SIZE`) | `9G` | Virtual disk size (cloud-init grows the root partition on first build boot) |
 | Serial copy (`EBLOCKER_BUILD_SERIAL_COPY`) | none | Optional host path for the build VM serial log |
 | Keep lab (`EBLOCKER_KEEP_LAB`) | `0` | `1` keeps the temporary lab/temp directories for debugging |
@@ -1360,9 +1378,26 @@ secrets:
   with `SAN IP:10.0.17.138,DNS:apt-eblocker.clawsucht.eu`. No public DNS or
   OPNsense hairpin is involved.
 
-## 5. Verification (current VM image build `4.6.4.20261224160745`; final 4.6.12 release verified without VM image – VM106 63/63 PASS with released packages, no Pi verification; historical 4.6.11 release verified without VM image – VM106 72/72 PASS; historical 4.6.10 VM106 285/285 + 20/20 final check, 4.6.9 VM106 245/245 + 15/15 final check, 4.6.8 VM106 42/42, Pi 304/304, RPi image 556/0; 4.6.3, 4.6.2, 4.6.0, 4.5.2, 4.5.1, 4.5.0, 4.4.1, 4.4.0, 4.3.2, 4.3.1 and 4.1.2 reference tables below)
+## 5. Verification (current VM image build `4.6.4.20261224160745`; 4.6.13 preparation verified without VM image/VM106 live verification; published 4.6.12 release verified without VM image – VM106 63/63 PASS with released packages, no Pi verification; historical 4.6.11 release verified without VM image – VM106 72/72 PASS; historical 4.6.10 VM106 285/285 + 20/20 final check, 4.6.9 VM106 245/245 + 15/15 final check, 4.6.8 VM106 42/42, Pi 304/304, RPi image 556/0; 4.6.3, 4.6.2, 4.6.0, 4.5.2, 4.5.1, 4.5.0, 4.4.1, 4.4.0, 4.3.2, 4.3.1 and 4.1.2 reference tables below)
 
-**4.6.12 status (final release; no VM image built):** project version
+**4.6.13 status (preparation; no VM image built, no VM106 live verification in prep):**
+project version `4.6.13`, CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74
+(firewall/DNS/device-switch, backend data quality, backup/restore/reset
+security incl. reset gating REST-01/02/03, UI features, central domain
+rules, UI/table/navigation/a11y fixes), README rewrite PR #73 and 4.6.12 docs
+finalization PR #71; all 4.6.12 contents retained (boot-time Developer Mode
+guard PR #62/merge `750bec2c`, Developer Mode/license service PR #58/merge
+`2fbe6af4`, license-domain follow-up PR #60/merge `3fd859b0`); no new 4.6.13
+VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site);
+published snapshot remains `v4.6.12`; no VM106 live/dev-build verification of
+4.6.13 in prep. Prep checks: Maven 3247 icapserver (0 failures/errors, 7
+skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60
+files; typecheck + five SPAs; Go license-server 129 PASS lines; CoreDNS Go
+tests 6 packages; CI release-assets 7/7, developer-scripts 35/35,
+security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers 8/8 + 8/8.
+Evidence: `/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+
+**4.6.12 status (final release, published snapshot; historical for 4.6.13 preparation; no VM image built):** project version
 `4.6.12`, boot-time Developer Mode guard (PR #62/merge `750bec2c`, commit
 `3548c364`), all 4.6.11 contents retained, HaGeZi mirror hotfix (PR #66)
 and lists cleanup (PR #68); release `v4.6.12` (tag object `5f4749ae…`,
@@ -2255,6 +2290,18 @@ packages and 553 checks OK. VM 106 (43/43 PASS), Pi 4 (258/258 PASS + E2E
 under `/var/lib/eblocker-vm/evidence/4.6.3/`; earlier
 4.6.2/4.6.0/4.5.2/4.5.1/4.5.0/4.4.1/4.4.0/4.3.2/4.3.1/4.3.0 verification
 remains in the corresponding `evidence/<version>/` directories.
+
+**4.6.13 note:** **no new 4.6.13 VM or RPi images are built** (user decision
+"Veröffentliche 4.6.13 ohne neue Images"): project version `4.6.13`,
+CalimerO76 backlog PRs #65/#67/#69/#70/#72/#74 and README rewrite PR #73;
+all 4.6.12 contents retained; no package/image build, release workflow, tag,
+GitHub release or APT sync in prep; published snapshot remains `v4.6.12` and
+no VM106 live/dev-build verification of 4.6.13 was performed in prep; latest
+VM image remains `4.6.4.20261224160745` and latest RPi image
+`eblocker-rpi-4.6.8.20261225021754-arm64.img.xz`; `images/SHA256SUMS` 12/12,
+`rpi/SHA256SUMS` 7/7, `artifacts/SHA256SUMS` 4 lines and context
+`SHA256SUMS` 4/4 unchanged (no 4.6.13 image entries). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
 
 **4.6.12 note:** **no new 4.6.12 VM or RPi images were built** (user decision
 "Ja, 4.6.12 ohne neue Images (empfohlen)"): project version `4.6.12`,

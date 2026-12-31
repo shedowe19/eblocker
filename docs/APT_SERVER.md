@@ -171,6 +171,22 @@ to 4.6.11. Previous snapshots (`v4.6.11`, `v4.6.10`, `v4.6.9`, `v4.6.8`,
 `v4.6.0`, `v4.5.2`) are superseded and documented in the historical
 release-sync sections below.
 
+**4.6.13 preparation (unreleased; no APT sync):** project version `4.6.13` on
+`release/4.6.13` based on `origin/main` `c16376ee` (CalimerO76 backlog
+PRs #65/merge `68139679`, #67/merge `5b619518`, #69/merge `c425cc9c`,
+#70/merge `d0fa43ab`, #72/merge `4bd0e0ca`, #74/merge `c16376ee`; docs
+PR #71, README rewrite PR #73/merge `4401dddc`; all 4.6.12 contents
+retained; no new 4.6.13 VM/RPi images). **No package build and no APT sync
+were performed**, so the published snapshot remains `v4.6.12` as described
+above. Prep checks: Maven 3247 icapserver tests (0 failures/errors, 7
+skipped) + 86 certificate-validator + baseconfig 0; Vitest 760/760 in 60
+files; Go license-server 129 PASS lines/`go vet`; CoreDNS Go tests 6
+packages; CI release-assets 7/7, developer-scripts 35/35, security-hardening
+9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC 6/6, helpers 8/8 + 8/8;
+shellcheck 0, config-reference 426 keys, markdown links 0 missing; no VM106
+live/dev-build verification of 4.6.13 in prep. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
+
 **4.6.12 preparation (historical):** the preparation step (`release/4.6.12`,
 based on `34b058c0`; boot-time guard PR #62/merge `750bec2c`, commit
 `3548c364`; all 4.6.11 contents retained; no new 4.6.12 VM/RPi images) did
@@ -545,6 +561,31 @@ release and APT sync followed (historical 4.6.9 section above and sync
 section below). Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
 and `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
+For the 4.6.13 preparation (`release/4.6.13`, based on `origin/main`
+`c16376ee` = Merge PR #74; CalimerO76 backlog PRs #65/merge `68139679`,
+#67/merge `5b619518`, #69/merge `c425cc9c`, #70/merge `d0fa43ab`, #72/merge
+`4bd0e0ca`, #74/merge `c16376ee`; docs #71, README #73) the project version
+is bumped to **`4.6.13`** (POMs root/parent/baseconfig/certificate-validator/
+icapserver/ui, `eblocker-ui/package.json`/`package-lock.json`,
+`eblocker-lists` dependency on `eblocker-icapserver:4.6.13`) and prepares
+the CalimerO76 backlog content (firewall/DNS/device switch, backend data
+quality, backup/restore/reset security incl. reset gating and REST-01/02/03,
+UI features, central domain rules, UI/table/navigation/a11y fixes) with all
+4.6.12 contents retained. Package baselines unchanged: CoreDNS `0.9-12`,
+OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid/-common
+`7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports. DE/EN release notes
+(4 highlights) link `v4.6.13` (`v4.6.12...v4.6.13`) and retain
+4.6.12/.../4.6.1 contents. No new 4.6.13 images, no package build and no
+APT sync were performed in this preparation; the published snapshot remains
+`v4.6.12`. Prep checks: Maven 3247 icapserver tests (0 failures/errors, 7
+skipped) + 86 certificate-validator tests + baseconfig 0; Vitest 760/760 in
+60 files; Go license-server 129 PASS lines/`go vet`; CoreDNS Go tests 6
+packages; CI release-assets 7/7, developer-scripts 35/35, security-hardening
+9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8;
+shellcheck 0, config-reference 426 keys, markdown links 0 missing; no VM106
+live/dev-build verification of 4.6.13 in prep. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.13/prep/REPORT.md`.
 
 For the 4.6.12 preparation (historical preparation, final release followed below; `release/4.6.12`, based on `origin/main`
 `34b058c0` = Merge PR #63 `docs/4.6.11`; boot-time Developer Mode guard
