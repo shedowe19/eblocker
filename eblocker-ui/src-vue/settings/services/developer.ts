@@ -241,6 +241,7 @@ export interface WireGuardPeer {
     name?: string;
     publicKey?: string;
     allowedIp?: string;
+    allowedIp6?: string | null;
     deviceId?: string | null;
     allowLanAccess?: boolean;
     tunnelMode?: string;
@@ -303,7 +304,8 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     wireguardendpointsavefailed: 'WIREGUARD_ENDPOINT_SAVE_FAILED',
     wireguardinvalidtunnelmode: 'WIREGUARD_INVALID_TUNNEL_MODE',
     wireguardinvalidcustomroutes: 'WIREGUARD_INVALID_CUSTOM_ROUTES',
-    wireguardmodeswitchfailed: 'WIREGUARD_MODE_SWITCH_FAILED'
+    wireguardmodeswitchfailed: 'WIREGUARD_MODE_SWITCH_FAILED',
+    wireguardipv6prerequisitesmissing: 'WIREGUARD_IPV6_PREREQUISITES_MISSING'
 };
 
 function normalizeErrorCode(value: string): string {
@@ -722,8 +724,7 @@ export type WireGuardRouteValidationReason =
     | 'tooLong'
     | 'controlCharacter'
     | 'emptyEntry'
-    | 'invalidEntry'
-    | 'ipv4Required';
+    | 'invalidEntry';
 
 export interface WireGuardRouteValidationResult {
     ok: boolean;
@@ -734,9 +735,10 @@ export interface WireGuardRouteValidationResult {
 
 /*
  * UX mirror of WireGuardCustomRouteValidator.validateAndNormalize for
- * CUSTOM routing: mixed IPv4/IPv6 CIDRs, canonical network form,
- * stable-order deduplication, at most 64 entries and 4096 input characters,
- * and at least one IPv4 CIDR in Phase 2a. The backend remains authoritative.
+ * CUSTOM routing in Phase 2b: IPv4-only, IPv6-only and mixed CIDRs are
+ * valid (including ::/0), canonical network form, stable-order
+ * deduplication, at most 64 entries and 4096 input characters. The backend
+ * remains authoritative.
  */
 export function validateWireGuardCustomRoutes(entries: unknown): WireGuardRouteValidationResult {
     const input = Array.isArray(entries) ? entries : [];
@@ -752,7 +754,6 @@ export function validateWireGuardCustomRoutes(entries: unknown): WireGuardRouteV
         };
     }
     let totalChars = 0;
-    let hasIpv4 = false;
     const canonical: string[] = [];
     for (const raw of input) {
         if (typeof raw !== 'string') {
@@ -783,18 +784,12 @@ export function validateWireGuardCustomRoutes(entries: unknown): WireGuardRouteV
                 params: { entry: trimmed.length > 80 ? trimmed.slice(0, 77) + '...' : trimmed }
             };
         }
-        if (normalized.indexOf('.') >= 0) {
-            hasIpv4 = true;
-        }
         if (canonical.indexOf(normalized) === -1) {
             canonical.push(normalized);
         }
     }
     if (canonical.length === 0) {
         return { ok: false, entries: [], reason: 'empty' };
-    }
-    if (!hasIpv4) {
-        return { ok: false, entries: [], reason: 'ipv4Required' };
     }
     return { ok: true, entries: canonical };
 }
@@ -809,28 +804,56 @@ export function normalizeWireGuardEndpointType(value: unknown): WireGuardEndpoin
     return 'FIXED_IP';
 }
 
-export function isValidWireGuardEndpointHost(host: unknown): boolean {
+/*
+ * Mirrors WireGuardEndpointValidator: accepts a canonicalizable IPv4 literal,
+ * an IPv6 literal (bare or [bracketed], normalized to the bare RFC 5952 form)
+ * or a bare DNS name; rejects schemes, ports, paths, whitespace, zone
+ * identifiers and mismatched brackets. Returns null when invalid.
+ */
+export function normalizeWireGuardEndpointHost(host: unknown): string | null {
     if (typeof host !== 'string') {
-        return false;
+        return null;
     }
-    const value = host.trim();
-    if (value.length === 0 || value !== host || value.length > 253) {
-        return false;
+    if (host.length === 0 || host.length > 253 || host !== host.trim()) {
+        return null;
     }
-    if (/[\s:/\\%@?#\[\]]/.test(value)) {
-        return false;
+    if (/[\s/\\%@?#]/.test(host)) {
+        return null;
     }
-    const ipv4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
-    if (ipv4.test(value)) {
-        return true;
+    const bracketed = host.indexOf('[') >= 0 || host.indexOf(']') >= 0;
+    let candidate = host;
+    if (bracketed) {
+        if (!host.startsWith('[') || !host.endsWith(']')) {
+            return null;
+        }
+        candidate = host.slice(1, -1);
+        if (candidate.length === 0 || candidate.indexOf('[') >= 0 || candidate.indexOf(']') >= 0) {
+            return null;
+        }
     }
-    if (/^[\d.]+$/.test(value)) {
-        return false;
+    if (candidate.indexOf(':') >= 0) {
+        const groups = parseIpv6Address(candidate);
+        return groups === null ? null : formatIpv6Groups(groups);
     }
-    const labels = value.split('.');
-    return labels.every((label) =>
+    if (bracketed || host.indexOf(':') >= 0) {
+        return null;
+    }
+    const ipv4 = parseIpv4Address(host);
+    if (ipv4 !== null) {
+        return formatIpv4Address(ipv4);
+    }
+    if (/^[\d.]+$/.test(host)) {
+        return null;
+    }
+    const labels = host.split('.');
+    const valid = labels.every((label) =>
         label.length >= 1 && label.length <= 63
         && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label));
+    return valid ? host.toLowerCase() : null;
+}
+
+export function isValidWireGuardEndpointHost(host: unknown): boolean {
+    return normalizeWireGuardEndpointHost(host) !== null;
 }
 
 export function isValidWireGuardPeerName(name: unknown): boolean {
