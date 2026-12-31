@@ -1386,4 +1386,16 @@ onBeforeUnmount(() => {
         min-height: 44px;
     }
 }
+@media (pointer: coarse) {
+    .settings-devices-toolbar .eb-button,
+    .settings-devices-menu-item,
+    .settings-devices-column-option,
+    .settings-devices-view-name {
+        min-height: 44px;
+    }
+    .settings-devices-column-option input {
+        width: 20px;
+        height: 20px;
+    }
+}
 </style>
