@@ -2183,6 +2183,8 @@ public class WireGuardProviderService {
             safeSave(previous);
             throw handshakeFailed(candidate.getId(), "sync_failed", e);
         }
+        updateRuntimeEndpoint(candidate);
+        persistRuntime();
     }
 
     private void applyActiveDevices(WireGuardProviderProfile candidate) {
@@ -2196,6 +2198,7 @@ public class WireGuardProviderService {
         runtime.setIpv6Blocked(ipv6Blocked);
         runtime.setIpv6BlockedDeviceIds(ipv6Blocked ? new ArrayList<>(candidate.getDeviceIds()) : List.of());
         runtime.setDnsServerAddresses(profileDnsServerAddresses(candidate));
+        updateRuntimeEndpoint(candidate);
         if (runtime.stateEnum() == WireGuardProviderState.ERROR
                 || runtime.stateEnum() == WireGuardProviderState.DEGRADED) {
             boolean guardActive = runtime.isKillSwitch() && !candidate.getDeviceIds().isEmpty();

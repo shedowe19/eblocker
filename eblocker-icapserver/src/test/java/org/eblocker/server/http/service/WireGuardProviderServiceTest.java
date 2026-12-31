@@ -888,17 +888,33 @@ class WireGuardProviderServiceTest {
 
     @Test
     void updateActiveProfilePeerChangeUsesSyncconfAndRoutingChangeRestartsWithGuard() {
-        storeProfile(profile(1));
+        WireGuardProviderProfile initial = profile(1);
+        initial.getPeers().get(0).setEndpoint("old.example.com");
+        initial.getPeers().get(0).setPort(51820);
+        when(systemProbe.resolveHost("old.example.com")).thenReturn(List.of("203.0.113.11"));
+        when(systemProbe.resolveHost("new.example.com")).thenReturn(List.of("203.0.113.12"));
+        storeProfile(initial);
         service.enableProfile(1);
-        Mockito.clearInvocations(controlService, routingController, networkStateMachine);
+        assertEquals("old.example.com", service.getStatus().getEndpointHost());
+        assertEquals(51820, service.getStatus().getEndpointPort());
+        assertEquals("203.0.113.11", service.getStatus().getEndpointResolvedIp());
+        Mockito.clearInvocations(controlService, routingController, networkStateMachine, dataSource);
 
         String peerUpdate = "{\"name\":\"Work\",\"addresses\":[\"10.99.0.2/32\"],"
-                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY_2 + "\",\"endpoint\":\"vpn.example.com\",\"port\":51821}]}";
+                + "\"peers\":[{\"publicKey\":\"" + PEER_KEY_2 + "\",\"endpoint\":\"new.example.com\",\"port\":51821}]}";
         service.updateProfile(1, peerUpdate.getBytes(StandardCharsets.UTF_8), false);
         verify(controlService).syncConf(any());
         verify(controlService, never()).up(any(), anyInt(), anyInt());
         assertEquals(PEER_KEY_2, storedProfile(1).getPeers().get(0).getPublicKey());
         assertEquals(51821, storedProfile(1).getPeers().get(0).getPort());
+        WireGuardProviderStatusView updated = service.getStatus();
+        assertEquals("new.example.com", updated.getEndpointHost());
+        assertEquals(51821, updated.getEndpointPort());
+        assertEquals("203.0.113.12", updated.getEndpointResolvedIp());
+        assertEquals("new.example.com", runtimeState().getEndpointHost());
+        assertEquals(51821, runtimeState().getEndpointPort());
+        assertEquals("203.0.113.12", runtimeState().getEndpointResolvedIp());
+        verify(dataSource, Mockito.atLeastOnce()).save(any(WireGuardProviderRuntimeState.class));
 
         Mockito.clearInvocations(controlService, routingController, networkStateMachine);
         WireGuardProviderRoutingRequest routing = new WireGuardProviderRoutingRequest();
@@ -911,6 +927,9 @@ class WireGuardProviderServiceTest {
         verify(networkStateMachine, atLeast(2)).updateFirewall();
         assertEquals("CONNECTED", runtimeState().getState());
         assertEquals("CUSTOM", storedProfile(1).getRoutingMode().name());
+        assertEquals("new.example.com", service.getStatus().getEndpointHost());
+        assertEquals(51821, service.getStatus().getEndpointPort());
+        assertEquals("203.0.113.12", service.getStatus().getEndpointResolvedIp());
     }
 
     @Test

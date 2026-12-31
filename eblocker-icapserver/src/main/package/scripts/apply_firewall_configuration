@@ -16,6 +16,8 @@
 # permissions and limitations under the License.
 #
 
+use Text::ParseWords qw(shellwords);
+
 my $CONFDIR='/opt/eblocker-icap/network';
 my ($IPTABLES, $IPTABLES_RESTORE, $FIREWALL_CONF, $FIREWALL_CONF_DELTA);
 
@@ -39,6 +41,36 @@ if ($ip_version eq "IPv4") {
     $FIREWALL_CONF_DELTA="$CONFDIR/firewall.ip6.conf.delta";
 } else {
     usage();
+}
+
+# Remove all rules jumping to a user chain so it can be flushed/rebuilt
+# idempotently after a partial apply or deleted safely.
+sub remove_chain_references {
+    my ($table, $chain) = @_;
+    open(my $list, '-|', $IPTABLES, '-t', $table, '-S')
+        or die "Could not list rules in table '$table': $!";
+    my @lines = <$list>;
+    close($list);
+    if ($? != 0) {
+        die "Could not list rules in table '$table'.";
+    }
+    for my $line (@lines) {
+        chomp($line);
+        next unless $line =~ /^-A\s+(.+)$/;
+        my @args = shellwords($1);
+        my $references = 0;
+        for (my $i = 0; $i + 1 < scalar(@args); $i++) {
+            if (($args[$i] eq '-j' || $args[$i] eq '-g') && $args[$i + 1] eq $chain) {
+                $references = 1;
+                last;
+            }
+        }
+        next unless $references;
+        my @cmd = ($IPTABLES, '-t', $table, '-D', @args);
+        if (system(@cmd) != 0) {
+            die "Could not remove reference to chain '$chain' from table '$table': $?";
+        }
+    }
 }
 
 # This is equivalent to 'iptables-restore -n'
@@ -67,9 +99,20 @@ sub apply_configuration_delta {
                     if (system($IPTABLES, '-t', $table, '-F', $chain) != 0) {
                         die "Could not create or flush chain '$chain' in table '$table'.";
                     }
+                    remove_chain_references($table, $chain);
                 }
             }
             # Built-in chains always exist; their policy is unchanged by deltas.
+        } elsif ($line =~ /^-X\s+([A-Za-z0-9_-]+)$/) {
+            my $chain = $1;
+            unless (defined $table) {
+                die "Cannot apply chain deletion '$line' while table is undefined.";
+            }
+            remove_chain_references($table, $chain);
+            my @args = ($IPTABLES, '-t', $table, '-X', $chain);
+            if (system(@args) != 0) {
+                die "Command '".join(' ', @args)."' failed: $?";
+            }
         } else {
             my @args = split(/\s+/, $line);
             if (scalar(@args) == 0) {

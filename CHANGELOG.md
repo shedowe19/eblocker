@@ -28,7 +28,11 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   with `AccessDeniedException`; HTTPS certificate/CA refresh during v7 backup
   import updates the running connector's `SSLContext` in place instead of
   unbinding/rebinding it, so full `includeKeys=true` imports return their HTTP
-  200 result/warnings response after commit.
+  200 result/warnings response after commit; review follow-ups refresh the
+  runtime endpoint after active peer `syncConf` edits and device updates, make
+  firewall delta retries/removals idempotent even with existing provider-guard
+  jumps, and never prune installed Squid ACLs when the ACL source directory is
+  missing, unreadable or cannot be listed.
 
 - **WireGuard Phase 4 backend: server peer device/user authorization, DNS mapping polish, boot guard and sync hardening:**
   adds independent `wireGuardEnabled` grants on `Device` (Redis
