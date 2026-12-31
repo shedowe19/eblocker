@@ -15,23 +15,34 @@ server-side deactivation or lock state.
 
 Developer Mode and the license service were released in eBlockerOS
 **4.6.11** (tag `v4.6.11` → merge `204299e7`, GitHub Release ID `504918617`,
-42 assets, APT sync 505 checks OK). Final VM106 live verification with the
-published 4.6.11 packages passed **72/72 checks** (Developer Mode
-Activation/Features/Teardown 16/16, Default Posture & License Domain 8/8,
-UI 4.6.11 11/11, functional regression 9/9, final cleanup 11/11): activation
-via the default domain `https://apt-eblocker.clawsucht.eu/license` with
-`/license/` → `302 /license/admin` and system CA `verify=0`, token `0600` in
-`0700` Ed25519/device-bound and reboot-persistent, 19/19 protected routes
-`403` while inactive, full UI deactivation teardown, SSH disabled/stopped/
-port 22 closed/root locked default posture (with `openssh-server` installed
-for Developer Mode use), final boot 0 App/Journal ERROR. Evidence:
-`/var/lib/eblocker-vm/evidence/4.6.11/vm106-final/REPORT.md`. The 4.6.12
-boot-time guard below is part of the 4.6.12 release preparation on
-`release/4.6.12` (PR #62, merge `750bec2c`, commit `3548c364`); live VM106
+42 assets, APT sync 505 checks OK) and are included unchanged in **4.6.12**
+(tag `v4.6.12` object `5f4749ae…` → merge `e475fbdb`, GitHub Release ID
+`505019748`, 42 assets, APT sync 505 checks OK). Final VM106 live
+verification with the published 4.6.11 packages passed **72/72 checks**
+(historical), and with the released 4.6.12 packages passed **63/63 PASS, 0
+FAIL** (Before-Baseline & APT Upgrade/Reboot 13/13: 5 upgrades, 0
+new/removed; Default Posture & License Domain 8/8: both shadow root fields
+exactly `!`, root L, SSH disabled/stopped/port 22 closed, 19/19 protected
+routes 403, default domain URL with system CA `verify=0`, UI License card
+inactive/no Developer nav; Tamper Test Inactive 3/3; Fail-Closed Token Cases
+4/4; Active Positive Test & Deactivation Hash Removal 7/7: token
+byte-identical across reboot, root P/SSH kept, deactivation removes
+token/debug/SSH/keys and locks root via hash-removing helper; UI
+4.6.12/Message Center/Core Smoke 11/11; Functional Regression 9/9; Final
+Cleanup & Verification 8/8: final boot
+`60f5994d-3be9-4197-9e06-677876d2e38d`, dpkg-list SHA `b124b18d…624f`,
+counts 16/18/8/19/14/7, Corefile `4ed8ecaa…44f8` and `/etc/hosts`
+`5c2f3d2b…0616` byte-identical, 0 failed units, 10 core services
+`NRestarts=0`, 0 App/Journal ERROR; defects none). The 4.6.12 boot-time
+guard (PR #62, merge `750bec2c`, commit `3548c364`) and the HaGeZi mirror
+hotfix (PR #66) / lists cleanup (PR #68) are included; prep guard live
 verification with dev build `4.6.11~dev20261231` passed **33/33 PASS, 0
-FAIL** with exact rollback to the 4.6.11 baseline (evidence:
-`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`).
-The published release remains `v4.6.11`.
+FAIL** with exact rollback to 4.6.11. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-apt,vm106-final,docs-final}/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.11/{prep,vm106-final}/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`.
+No new 4.6.12 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi
+off/not on site).
 
 ## Components
 
@@ -300,12 +311,15 @@ directory is also recreated at boot after a factory reset removes it.
 
 ## Boot-time guard
 
-The boot-time guard is part of the 4.6.12 release preparation (PR #62,
-merge `750bec2c`, commit `3548c364`; live VM106 verification **33/33 PASS**
-with exact rollback to 4.6.11; evidence
-`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md` and
-`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`; published release
-remains `v4.6.11`).
+The boot-time guard is part of the 4.6.12 release (PR #62, merge
+`750bec2c`, commit `3548c364`; prep live VM106 verification **33/33 PASS**
+with exact rollback to 4.6.11; final VM106 live verification with released
+4.6.12 packages **63/63 PASS**, including default shadow root fields `!`,
+tamper lockdown, fail-closed cases, active positive across reboot and
+deactivation hash removal; evidence
+`/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`,
+`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md` and
+`/var/lib/eblocker-vm/evidence/4.6.12/vm106-final/REPORT.md`).
 
 `eblocker-developer-guard.service` runs `/opt/eblocker-icap/scripts/developer_boot_guard`
 as root on every boot, completely independent of the Java `icapserver` process

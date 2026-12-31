@@ -155,9 +155,10 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (published snapshot: final 4.6.11 build `4.6.11.20261231043649`
-  and APT snapshot `v4.6.11`; previous 4.6.10 build
-  `4.6.10.20261230164612`; 4.6.12 preparation has no package build) and `publish.sh`
+  version (published snapshot: final 4.6.12 build `4.6.12.20261231064930`
+  and APT snapshot `v4.6.12`; previous 4.6.11 build
+  `4.6.11.20261231043649`; previous 4.6.10 build
+  `4.6.10.20261230164612`) and `publish.sh`
   rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
@@ -538,7 +539,7 @@ unless exported via backup/diagnostics.
   mobile and accessible keyboard/ARIA behavior. Evidence:
   `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
 
-### Developer Mode and license service (4.6.11) **[verified]**
+### Developer Mode and license service (4.6.11, historical for 4.6.12) **[verified]**
 
 * **Activation request (only new outbound call):** the admin console posts
   `{key, deviceId, deviceName, appVersion}` to
@@ -582,7 +583,7 @@ unless exported via backup/diagnostics.
   ticket, 15 min idle, terminated on close/disconnect); no raw config editors,
   arbitrary command execution API or packet capture. Deactivate/invalid
   token/factory reset remove all privileged state.
-* **Final release verification and limits:** released as `v4.6.11` (tag
+* **Final release verification and limits (historical; superseded by 4.6.12):** released as `v4.6.11` (tag
   object `494d79df…` → merge `204299e7`, Release ID `504918617`, 42 assets,
   249,332,422 B, notes 29,099 B, `Release packages` run `52902391039`
   success Attempt 1), APT sync 505 checks OK/41/41 byte-identical/attempt 1
@@ -614,13 +615,13 @@ unless exported via backup/diagnostics.
   affects new tokens. At 4.6.11 finalization main additionally carried the
   merged 4.6.12 boot-time Developer-Mode guard (PR #62, merge `750bec2c`,
   commit `3548c364`; `DeveloperBootGuardPackagingTest` 4 tests, 3176
-  icapserver tests; now part of the 4.6.12 preparation below with VM106
-  live 33/33). Operator
+  icapserver tests; now part of the 4.6.12 release below with VM106 final
+  63/63). Operator
   follow-ups: key/state backup encrypted root-only under
   `/var/lib/eblocker-license/`. Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-### Developer Mode boot-time guard (4.6.12 preparation) **[verified]**
+### Developer Mode boot-time guard (4.6.12, released) **[verified]**
 
 * **No new egress:** `eblocker-developer-guard.service` runs
   `/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot
@@ -648,9 +649,26 @@ unless exported via backup/diagnostics.
   `systemctl start ssh` as root while inactive is corrected at the next boot.
 * **Verification:** live VM106 dev-build check **33/33 PASS, 0 FAIL**
   (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4,
-  active/deactivation 7/7, exact rollback to 4.6.11 5/5). Evidence:
+  active/deactivation 7/7, exact rollback to 4.6.11 5/5). The guard was
+  released in eBlockerOS **4.6.12** (tag `v4.6.12` object `5f4749ae…` →
+  merge `e475fbdb`, Release ID `505019748`, 42 assets, 249,346,108 B,
+  `Release packages` run `52918479932` success Attempt 1; first attempt
+  `52912607028` failed on upstream HaGeZi HTTP 404, fixed by PR #66 mirror;
+  lists cleanup PR #68; APT sync `v4.6.12` 505 checks OK/41/41
+  byte-identical/attempt 1 in 19 s). Final VM106 live verification with the
+  released packages: **63/63 PASS, 0 FAIL** (Before-Baseline & APT
+  Upgrade/Reboot 13/13, Default Posture & License Domain 8/8 incl. both
+  shadow root fields exactly `!`, Tamper Test Inactive 3/3, Fail-Closed
+  Token Cases 4/4, Active Positive Test & Deactivation Hash Removal 7/7, UI
+  4.6.12 11/11, Functional Regression 9/9, Final Cleanup 8/8; final boot
+  `60f5994d-3be9-4197-9e06-677876d2e38d`, 0 failed units, 10 core services
+  `NRestarts=0`, 0 App/Journal ERROR; defects none; no new 4.6.12 VM/RPi
+  images, latest VM 4.6.4, latest RPi 4.6.8, Pi off/not on site). No new
+  egress; the only outbound Developer Mode call remains the activation
+  request above. Evidence:
   `/var/lib/eblocker-vm/evidence/developer-startup-guard/{REPORT.md,vm106/REPORT.md}`
-  and `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+  and
+  `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 ### Security hardening and package updates (4.6.10, historical) **[verified]**
 

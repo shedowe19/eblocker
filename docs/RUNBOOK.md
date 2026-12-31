@@ -674,7 +674,7 @@ Corefile is byte-identical to the previous configuration.
    weakened), H4 explicit forward proxy 3128 pre-existing intercept behavior,
    F2/F3 backup-import follow-ups.
 
-#### Diagnose Developer Mode and license service (4.6.11, PR #58/#60)
+#### Diagnose Developer Mode and license service (4.6.11, PR #58/#60; historical for 4.6.12)
 
 1. **License service on the APT host:** `curl -fsS
    http://10.0.17.83:18091/license/healthz` -> `{"status":"ok"}`; external
@@ -761,7 +761,7 @@ Corefile is byte-identical to the previous configuration.
    services `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal
    ERROR during regression mode toggling, non-blocking); APT sync 505 checks
    OK, 41/41 byte-identical, attempt 1 in 19 s; no new 4.6.11 images.
-7. **Boot-time guard (4.6.12 release preparation, `eblocker-developer-guard.service`):** runs as
+7. **Boot-time guard (4.6.12, released, `eblocker-developer-guard.service`):** runs as
    root on every boot before `ssh.service`/`ssh.socket`, independent of
    `icapserver` and network. It verifies
    `/opt/eblocker-icap/developer/activation.json` offline with
@@ -801,13 +801,34 @@ Corefile is byte-identical to the previous configuration.
    port-22 listener, root field `!` in both shadow files, no developer drop-in
    or authorized keys. On an active device: journal shows
    `leaving root/SSH unchanged` and configured root password/SSH stay intact.
-   Live VM106 verification of the guard with dev build `4.6.11~dev20261231`
-   (PR #62, merge `750bec2c`, commit `3548c364`) passed **33/33 PASS, 0 FAIL**
-   (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4,
-   active/deactivation 7/7, exact rollback to 4.6.11 5/5); evidence:
-   `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`
-   and `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`. Published
-   release remains `v4.6.11`.
+   The guard was released in eBlockerOS **4.6.12** (tag `v4.6.12` object
+   `5f4749ae…` → merge `e475fbdb`, Release ID `505019748`, 42 assets,
+   249,346,108 B, notes 28,731 B, `Release packages` run `52918479932`
+   success Attempt 1; first attempt `52912607028` failed on upstream HaGeZi
+   HTTP 404, fixed by PR #66 mirror; lists cleanup PR #68 pruned old
+   `lists-*` releases). Prep live VM106 verification of the guard with dev
+   build `4.6.11~dev20261231` (PR #62, merge `750bec2c`, commit `3548c364`)
+   passed **33/33 PASS, 0 FAIL** (install/reboot 11/11, inactive/tamper
+   6/6, fail-closed 4/4, active/deactivation 7/7, exact rollback to 4.6.11
+   5/5). Final VM106 live verification with the released 4.6.12 packages
+   passed **63/63 PASS, 0 FAIL** (Before-Baseline & APT Upgrade/Reboot
+   13/13: 5 upgrades, 0 new/removed; Default Posture & License Domain 8/8:
+   both shadow root fields exactly `!`, root L, SSH disabled/stopped/port 22
+   closed, developer inactive, default domain URL, 19/19 protected
+   endpoints 403, UI License card inactive/no Developer nav 3/3; Tamper Test
+   Inactive 3/3; Fail-Closed Token Cases 4/4; Active Positive Test &
+   Deactivation Hash Removal 7/7; UI 4.6.12/Message Center/Core Smoke 11/11;
+   Functional Regression 9/9; Final Cleanup & Verification 8/8: final boot
+   `60f5994d-3be9-4197-9e06-677876d2e38d`, dpkg-list SHA `b124b18d…624f`,
+   counts 16/18/8/19/14/7, Corefile `4ed8ecaa…44f8` and `/etc/hosts`
+   `5c2f3d2b…0616` byte-identical, modes OFF/false/OFF, 0 failed units, 10
+   core services `NRestarts=0`, 0 App/Journal ERROR; defects none). APT sync
+   `v4.6.12` 505 checks OK, 41/41 byte-identical, attempt 1 in 19 s; no new
+   4.6.12 VM/RPi images (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on
+   site). Evidence:
+   `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`,
+   `/var/lib/eblocker-vm/evidence/4.6.12/{prep,release-hotfix/hagezi,release-apt,vm106-final,docs-final}/REPORT.md`
+   and `/var/lib/eblocker-vm/evidence/lists-release-cleanup/REPORT.md`.
 
 ### Keystore secrets
 
