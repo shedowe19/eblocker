@@ -29,6 +29,37 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   preview data, and a new report always starts with Short report. Profile
   selection is not persisted and there are no upload or share controls.
   DE/EN strings added.
+- **Diagnostics report privacy profiles, preview flow and SecretGuard backend
+  (issue #102/#103, P1):** diagnostics reports now support three
+  scope/anonymization presets (`SHORT` default = `MINIMAL`/`AGGREGATE`,
+  `SUPPORT` = `EXTENDED`/`PSEUDONYMIZE`, `DETAIL` = `FULL`/`NONE` plus
+  always-on SecretGuard) with a fixed section registry that withholds
+  unknown entries fail-closed in `SHORT`/`SUPPORT`. The backend runs jobs
+  with an unguessable `jobId` in a single slot, 15-minute expiry, restrictive
+  temp permissions (`0700` dirs / `0600` files under `tmpDir`), one-time
+  download deletion, cancel (`DELETE`), and exposes
+  `GET /api/adminconsole/diagnostics/preview` returning a safe manifest
+  (`sections` statuses/SHA-256, withheld entries + reasons, redaction counts,
+  `manifestSha256`), warnings and snippets (≤20 lines/2 KiB, never raw)
+  before download. `POST /report` accepts `{"profile":"…"}` (`202`; old
+  body-less POST defaults to `SHORT`; invalid profile `400`) and
+  `GET /download?jobId=…` returns `application/zip` only for the matching
+  finished job (`404`/`409` otherwise; no "download last report" shortcut).
+  Archives gain `README.txt` and `manifest.json`. `SecretGuard` removes PEM/
+  static key blocks, Bearer tokens, JWTs, credential/PSK/license fields, the
+  system token and key-material files (`*.key`, `*.pem`, `*.p12`,
+  `*-key.txt`) in every profile including `DETAIL`. In this P1 backend phase
+  `SHORT`/`SUPPORT` fail closed: sections pending the P2 redaction engine are
+  withheld (`pending_redaction`/`withheld`), `SHORT` emits only safe
+  aggregate summaries where trivially available (devices, firewall,
+  custom-list findings, events, log counts) plus `network-packet-info.log`
+  and `netty-pool.txt`; `DETAIL` includes raw non-secret entries and marks
+  unknown entries `UNCLASSIFIED`. Admin JWT authentication is unchanged; no
+  upload/telemetry or new unauthenticated/static routes. Tests cover the
+  profile/preset model, section registry, SecretGuard classes, job lifecycle
+  (conflict/cancel/expiry/one-time download/wrong jobId), fail-closed
+  archives, preview safety, manifest/zip integrity, log hygiene and route
+  authorization. UI preview step follows in the parallel frontend PR.
 - **Help: contextual right-side overlay on every page (issue #89):** built-in
   help now opens as a right-anchored drawer (`min(560px, 92vw)`, full height,
   slide-in 200 ms / backdrop fade 150 ms, disabled for
