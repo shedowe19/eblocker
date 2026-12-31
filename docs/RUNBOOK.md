@@ -1865,6 +1865,28 @@ points:
 * SSL errors: `/var/log/squid/cache.log` is read by `SquidWarningService`
   to detect failed TLS connections and suggest trusted apps; synthetic test
   line recipe is in the README.
+* HTTPS suggested exceptions (#101 backend): exact-host/IP exceptions and
+  temporary per-device/all-device test exceptions live in DataSource
+  (`SslExactExceptionsEntity`, `SslTempExceptionsEntity`,
+  `SslSuggestionDismissalsEntity`, `SslExceptionAuditEntity`; last 50 audit
+  entries, 24 h undo window) and are served under
+  `/api/adminconsole/ssl/exceptions*` (adminconsole JWT). `SslExceptionService`
+  sweeps expiry at startup and every 10 s, revokes active temp exceptions on
+  recording-off (`RECORDING_DISABLED` audit), and writes source ACL artifacts
+  under `/opt/eblocker-icap/network/` (`sslexactexceptions` anchored regex,
+  `sslexactips` exact IP, `ssl-temp-exceptions/ssl-temp-exceptions.conf` plus
+  `ssl-tmp-host-<n>`/`ssl-tmp-dev-<n>`). `squid_reconfigure` copies them to
+  `/etc/squid/` and prunes stale temp files; the template splices exact/temp
+  hosts after the legacy whitelist pairs before `ssl_bump bump` with the
+  parental-control/domain-blacklist pairs and includes
+  `/etc/squid/ssl-temp-exceptions.conf`. `factory_reset` removes the artifacts.
+  Verify with `squid -k parse` and `GET /api/adminconsole/ssl/exceptions`
+  after creating/revoking a temp/exact entry; temp entries expire server-side
+  without a UI call and are never written once expired/revoked. Any expiry
+  observation path (revoke 410, suggestion lookup, overview, scheduler)
+  rewrites the artifacts and triggers a Squid reload; artifact write failures
+  return `500 SSL_EXCEPTION_ARTIFACT_FAILED` and roll back/restore the previous
+  ACL files for retry by the next 10 s sweep (reload itself is asynchronous).
 * Cache/CA mismatch after CA regeneration: `clear_certificate_cache`
   recreates `/var/lib/ssl_db` with `security_file_certgen` and chowns it to
   `proxy`.

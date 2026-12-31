@@ -1302,6 +1302,58 @@ are rendered, and state is never toggled optimistically.
   zero console/page errors. No live VM106 provider run was performed for
   this UI change.
 
+### HTTPS suggested exceptions backend (#101 P4–P6)
+
+The backend for the SSL-failure decision rows is enabled without UI changes
+(Developer Mode adminconsole API):
+
+- `GET /api/adminconsole/ssl/errors` remains compatible (`domains`/`modules`
+  maps and legacy `deviceIds`/`domains`/`errors`/`lastOccurrence`) and adds
+  normalized `domain`/`kind` (`HOST`/`IP`), structured `devices`, mapped
+  `errors` (`CERT_ERROR`/`TLS_RESET`/`OTHER`) plus `rawErrors`,
+  `occurrenceCount`/`occurrences`/`firstOccurrence`/`lastOccurrence`/
+  `windowDays` (7), `existingRules` (exact/temp-enabled apps/trusted websites/
+  central & local DNS allow rules), `activeTest` and `dismissed`; module
+  entries gain devices/errors/count/occurrences/existingRules.
+- New adminconsole JWT endpoints under `/api/adminconsole/ssl/`:
+  `GET /exceptions` (active temp + exact + recent audit + dismissals),
+  `POST /exceptions/temporary` (host, optional deviceIds; duration 1–60 min,
+  default 10; max 20 active, active dedupe), `DELETE
+  /exceptions/temporary/{id}` (200/404/410; expired returns 410), `POST
+  /exceptions/exact` (host or exact IP, optional label ≤60; idempotent),
+  `DELETE /exceptions/exact/{id}`, `POST /suggestions/dismiss` (204),
+  `DELETE /suggestions/dismiss?key=` (204), `POST /exceptions/undo/{auditId}`
+  (24 h/last 50 audit; 409 `UNDO_CONFLICT` if changed), `POST
+  /exceptions/preview` (`TEMP`/`EXACT`/`DNS_ALLOW`; DNS delegates to
+  `CentralDomainRuleService.preview`).
+- Hosts are trimmed/IDN→ASCII lowercased, ≤253 chars, labels validated, no
+  scheme/path/query/`@`/`:`/`*`/leading dot/bare TLD; IP literals only for
+  exact entries and never CIDR. Device IDs must exist.
+- `SslExceptionService` stores `SslExactException`, `SslTempException`,
+  `SslSuggestionDismissal` and `SslExceptionAuditEntry` containers in
+  DataSource (host/device IDs only, no URLs/secrets). Expiry is server-side
+  (startup purge + 10 s low-priority sweep on `Clock`), recording-off revokes
+  active temp entries with `RECORDING_DISABLED` audit, and `clearErrors`
+  leaves exceptions/audit intact. Every expiry observation path regenerates
+  artifacts and reloads Squid synchronously on state change; artifact write
+  failures return `500 SSL_EXCEPTION_ARTIFACT_FAILED`, roll back the mutation
+  and restore previous ACL files (next 10 s sweep retries); inactive
+  EXPIRED/REVOKED entries are pruned persistently at 24 h/100. Suggestion
+  JSON carries `occurrenceCount` plus the legacy `totalCount` alias.
+- Squid artifacts: source files under `/opt/eblocker-icap/network/`
+  (`sslexactexceptions` anchored `^host$` regex lines, `sslexactips` exact IP
+  `dst`, `ssl-temp-exceptions/ssl-temp-exceptions.conf` + `ssl-tmp-host-<n>`
+  + per-device `ssl-tmp-dev-<n>` address files) are copied to `/etc/squid/`
+  by `squid_reconfigure` (pruning stale `ssl-tmp-*`). The template defines
+  `acl sslexactexceptions ssl::server_name_regex`, `acl sslexactips dst`, adds
+  exact splice pairs after the legacy whitelist pairs before `ssl_bump bump`,
+  and includes `/etc/squid/ssl-temp-exceptions.conf` before the default bump
+  (parental-control/domain-blacklist overrides preserved). Legacy
+  `AppWhitelistModule` data is never modified; factory reset removes the
+  artifacts.
+- API details/response examples for the follow-up Vue PR are in the PR
+  evidence `api-contract.md`.
+
 ## Security model and limits
 
 * **Default posture unchanged and re-enforced every boot:**

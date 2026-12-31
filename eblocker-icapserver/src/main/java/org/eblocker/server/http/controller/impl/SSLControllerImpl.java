@@ -47,6 +47,18 @@ import org.eblocker.server.common.ssl.SslCertificateClientInstallationTracker;
 import org.eblocker.server.common.ssl.SslService;
 import org.eblocker.server.http.controller.SSLController;
 import org.eblocker.server.http.model.SslWhitelistEntryDto;
+import org.eblocker.server.http.model.SslExceptionDismissRequest;
+import org.eblocker.server.http.model.SslExceptionPreviewRequest;
+import org.eblocker.server.http.model.SslExceptionPreviewView;
+import org.eblocker.server.http.model.SslExceptionsOverview;
+import org.eblocker.server.http.model.SslExactExceptionRequest;
+import org.eblocker.server.http.model.SslExactExceptionResult;
+import org.eblocker.server.http.model.SslTempExceptionRequest;
+import org.eblocker.server.http.model.SslTempExceptionResult;
+import org.eblocker.server.http.model.SslUndoResponse;
+import org.eblocker.server.common.data.ssl.SslExactException;
+import org.eblocker.server.common.data.ssl.SslTempException;
+import org.eblocker.server.http.service.SslExceptionService;
 import org.eblocker.server.http.server.SessionContextController;
 import org.eblocker.server.http.service.AutoTrustAppService;
 import org.eblocker.server.http.service.DeviceService;
@@ -94,6 +106,8 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
     private final SquidWarningService squidWarningService;
 
     private final ObjectMapper objectMapper;
+    private SslExceptionService sslExceptionService;
+    private static final int MAX_EXCEPTION_BODY_BYTES = 64 * 1024;
 
     @Inject
     public SSLControllerImpl(
@@ -124,6 +138,11 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
         this.objectMapper = objectMapper;
         this.userAgentService = userAgentService;
         this.autoTrustAppService = autoTrustAppService;
+    }
+
+    @Inject(optional = true)
+    public void setSslExceptionService(SslExceptionService sslExceptionService) {
+        this.sslExceptionService = sslExceptionService;
     }
 
     /**
@@ -588,5 +607,111 @@ public class SSLControllerImpl extends SessionContextController implements SSLCo
         } catch (IOException e) {
             throw new ServiceException("failed to set recording to " + squidWarningService, e);
         }
+    }
+
+    private SslExceptionService requireSslExceptionService() {
+        if (sslExceptionService == null) {
+            throw new ServiceException("SSL_EXCEPTION_SERVICE_UNAVAILABLE");
+        }
+        return sslExceptionService;
+    }
+
+    private <T> T readSslExceptionBody(Request request, Class<T> type) {
+        if (request == null) {
+            throw new BadRequestException("REQUEST_REQUIRED");
+        }
+        String contentLength = request.getHeader("Content-Length");
+        if (contentLength != null && !contentLength.isBlank()) {
+            try {
+                if (Long.parseLong(contentLength.trim()) > MAX_EXCEPTION_BODY_BYTES) {
+                    throw new BadRequestException("BODY_TOO_LARGE");
+                }
+            } catch (NumberFormatException ignored) {
+                // let the serializer validate the body
+            }
+        }
+        if (request.getBody() != null && request.getBody().readableBytes() > MAX_EXCEPTION_BODY_BYTES) {
+            throw new BadRequestException("BODY_TOO_LARGE");
+        }
+        T value = request.getBodyAs(type);
+        if (value == null) {
+            throw new BadRequestException("REQUEST_REQUIRED");
+        }
+        return value;
+    }
+
+    private String sslExceptionActorRef() {
+        return "adminconsole";
+    }
+
+    private String sslExceptionPathId(Request request, String headerName, String code) {
+        String id = request == null ? null : request.getHeader(headerName);
+        if (id == null || id.isBlank()) {
+            throw new BadRequestException(code);
+        }
+        return id.trim();
+    }
+
+    @Override
+    public SslExceptionsOverview getSslExceptions(Request request, Response response) {
+        return requireSslExceptionService().getOverview();
+    }
+
+    @Override
+    public SslTempExceptionResult createTemporarySslException(Request request, Response response) {
+        SslTempExceptionRequest body = readSslExceptionBody(request, SslTempExceptionRequest.class);
+        return requireSslExceptionService().createTemporary(body, sslExceptionActorRef());
+    }
+
+    @Override
+    public SslTempException revokeTemporarySslException(Request request, Response response) {
+        String id = sslExceptionPathId(request, "id", "TEMP_ID_REQUIRED");
+        return requireSslExceptionService().revokeTemporary(id, sslExceptionActorRef());
+    }
+
+    @Override
+    public SslExactExceptionResult createExactSslException(Request request, Response response) {
+        SslExactExceptionRequest body = readSslExceptionBody(request, SslExactExceptionRequest.class);
+        return requireSslExceptionService().createExact(body, sslExceptionActorRef());
+    }
+
+    @Override
+    public SslExactException deleteExactSslException(Request request, Response response) {
+        String id = sslExceptionPathId(request, "id", "EXACT_ID_REQUIRED");
+        return requireSslExceptionService().deleteExact(id, sslExceptionActorRef());
+    }
+
+    @Override
+    public void dismissSslSuggestion(Request request, Response response) {
+        SslExceptionDismissRequest body = readSslExceptionBody(request, SslExceptionDismissRequest.class);
+        requireSslExceptionService().dismissSuggestion(body.getKey(), sslExceptionActorRef());
+        if (response != null) {
+            response.setResponseCode(HttpResponseStatus.NO_CONTENT.code());
+        }
+    }
+
+    @Override
+    public void undismissSslSuggestion(Request request, Response response) {
+        Map<String, String> query = request == null ? null : request.getQueryStringMap();
+        String key = query == null ? null : query.get("key");
+        if (key == null || key.isBlank()) {
+            throw new BadRequestException("KEY_REQUIRED");
+        }
+        requireSslExceptionService().undismissSuggestion(key, sslExceptionActorRef());
+        if (response != null) {
+            response.setResponseCode(HttpResponseStatus.NO_CONTENT.code());
+        }
+    }
+
+    @Override
+    public SslUndoResponse undoSslException(Request request, Response response) {
+        String auditId = sslExceptionPathId(request, "auditId", "AUDIT_ID_REQUIRED");
+        return requireSslExceptionService().undo(auditId, sslExceptionActorRef());
+    }
+
+    @Override
+    public SslExceptionPreviewView previewSslException(Request request, Response response) {
+        SslExceptionPreviewRequest body = readSslExceptionBody(request, SslExceptionPreviewRequest.class);
+        return requireSslExceptionService().preview(body);
     }
 }
