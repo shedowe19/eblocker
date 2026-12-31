@@ -273,7 +273,7 @@ public class WireGuardProviderService {
                 cleanupStaleRuntimeInternal(false);
                 return;
             }
-            if (serverService != null && serverService.getMode() != WireGuardExperimentMode.AUS) {
+            if (isServerActivationBlocked()) {
                 enabled.setEnabled(false);
                 safeSave(enabled);
                 cleanupStaleRuntimeInternal(false);
@@ -822,8 +822,10 @@ public class WireGuardProviderService {
             }
             backup.setProfiles(copies);
             backup.setEnabledProfileId(enabledProfileId);
-            backup.setActiveProfileId(runtime.getActiveProfileId());
-            backup.setRuntimeState(runtime.getState());
+            // Runtime-only fields (activeProfileId/runtimeState) are
+            // intentionally not exported: they are re-derived on start and
+            // must not make the backup payload or factory-reset fingerprint
+            // volatile across CONNECTED/DEGRADED/ERROR transitions.
             int sequence = 0;
             try {
                 sequence = dataSource.getIdSequence(WireGuardProviderProfile.class);
@@ -970,39 +972,36 @@ public class WireGuardProviderService {
                         }
                     }
                 }
-                boolean serverActive = serverService != null
-                        && serverService.getMode() != null
-                        && serverService.getMode() != WireGuardExperimentMode.AUS;
+                boolean serverBlocked = isServerActivationBlocked();
                 boolean developerActive = developerModeService != null && developerModeService.isActive();
-                if (serverActive) {
-                    for (WireGuardProviderProfile profile : loadProfiles()) {
-                        if (profile.isEnabled()) {
-                            profile.setEnabled(false);
-                            safeSave(profile);
-                        }
-                    }
+                if (serverBlocked) {
+                    clearEnabledProfilesLocked();
                 }
-                if (enabled != null && developerActive && !serverActive) {
-                    try {
-                        startFreshInternal(enabled, null);
-                    } catch (RuntimeException e) {
-                        LOG.warn("Could not start restored WireGuard provider profile; leaving disabled: {}",
-                                e.getClass().getSimpleName());
-                        cleanupStaleRuntimeInternal(true);
-                        for (WireGuardProviderProfile profile : loadProfiles()) {
-                            if (profile.isEnabled()) {
-                                profile.setEnabled(false);
-                                safeSave(profile);
-                            }
-                        }
-                        runtime = new WireGuardProviderRuntimeState();
-                        runtime.setState(WireGuardProviderState.DISABLED.name());
-                        try {
-                            persistRuntime();
-                        } catch (RuntimeException ignored) {
-                            // Best effort persistence.
-                        }
+                if (enabled != null && developerActive && !serverBlocked) {
+                    // Re-check the server mode/reservation immediately before
+                    // starting wg1, mirroring enableProfile's post-preflight
+                    // guard. Server -> provider lock order is preserved because
+                    // isServerActivationBlocked only reads lock-free server state.
+                    if (isServerActivationBlocked()) {
+                        clearEnabledProfilesLocked();
                         refreshFirewallSafe();
+                    } else {
+                        try {
+                            startFreshInternal(enabled, null);
+                        } catch (RuntimeException e) {
+                            LOG.warn("Could not start restored WireGuard provider profile; leaving disabled: {}",
+                                    e.getClass().getSimpleName());
+                            cleanupStaleRuntimeInternal(true);
+                            clearEnabledProfilesLocked();
+                            runtime = new WireGuardProviderRuntimeState();
+                            runtime.setState(WireGuardProviderState.DISABLED.name());
+                            try {
+                                persistRuntime();
+                            } catch (RuntimeException ignored) {
+                                // Best effort persistence.
+                            }
+                            refreshFirewallSafe();
+                        }
                     }
                 } else {
                     refreshFirewallSafe();
@@ -1015,12 +1014,7 @@ public class WireGuardProviderService {
                 } catch (RuntimeException cleanupException) {
                     e.addSuppressed(cleanupException);
                 }
-                for (WireGuardProviderProfile profile : loadProfiles()) {
-                    if (profile.isEnabled()) {
-                        profile.setEnabled(false);
-                        safeSave(profile);
-                    }
-                }
+                clearEnabledProfilesLocked();
                 runtime = new WireGuardProviderRuntimeState();
                 runtime.setState(WireGuardProviderState.DISABLED.name());
                 try {
@@ -3419,6 +3413,15 @@ public class WireGuardProviderService {
         } catch (RuntimeException e) {
             LOG.warn("Could not persist WireGuard provider profile {}: {}",
                     profile.getId(), e.getClass().getSimpleName());
+        }
+    }
+
+    private void clearEnabledProfilesLocked() {
+        for (WireGuardProviderProfile profile : loadProfiles()) {
+            if (profile.isEnabled()) {
+                profile.setEnabled(false);
+                safeSave(profile);
+            }
         }
     }
 

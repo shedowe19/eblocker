@@ -1,5 +1,6 @@
 package org.eblocker.server.http.backup;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderProfile;
 
 import javax.annotation.Nullable;
@@ -15,7 +16,9 @@ import java.util.List;
 public class WireGuardProviderBackup {
     private List<WireGuardProviderProfile> profiles = new ArrayList<>();
     private Integer enabledProfileId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer activeProfileId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String runtimeState;
     private int profileIdSequence;
 

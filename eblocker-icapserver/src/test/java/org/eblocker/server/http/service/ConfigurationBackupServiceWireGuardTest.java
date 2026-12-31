@@ -6,6 +6,7 @@ import org.eblocker.crypto.CryptoService;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.backup.BackupWarning;
 import org.eblocker.server.common.data.backup.ConfigBackupImportResult;
+import org.eblocker.server.common.data.backup.FactoryResetVerificationResult;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointType;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
@@ -192,6 +193,21 @@ class ConfigurationBackupServiceWireGuardTest {
         assertEquals(PROVIDER_PEER_PSK, restoredProfile.getPeers().get(0).getPresharedKey());
         assertEquals(List.of("10.20.0.0/16"), restoredProfile.getCustomAllowedIps());
         assertEquals(1380, restoredProfile.getMtu());
+    }
+
+    @Test
+    void providerRuntimeStateTransitionsDoNotChangeFactoryResetFingerprint() throws Exception {
+        byte[] archive = export(service);
+        WireGuardProviderBackup changedRuntime = providerBackup();
+        changedRuntime.setRuntimeState("DEGRADED");
+        changedRuntime.setActiveProfileId(null);
+        Mockito.when(providerService.exportBackupState()).thenReturn(changedRuntime);
+
+        FactoryResetVerificationResult result = service.verifyConfigurationForFactoryReset(
+                new ByteArrayInputStream(archive), PASSWORD);
+
+        assertNotNull(result.getToken());
+        assertTrue(result.getExpiresAt() > 0);
     }
 
     @Test

@@ -743,7 +743,7 @@ class WireGuardProviderServiceTest {
         service.enableProfile(1);
         WireGuardProviderStatusView status = service.reset();
         assertEquals("DISABLED", status.getState());
-        verify(controlService, Mockito.atLeastOnce()).delete();
+        verify(controlService).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(squidConfigController).removeOrphanWireGuardProviderAcls(Set.of());
         verify(dataSource).deleteAll(WireGuardProviderProfile.class);
@@ -764,7 +764,7 @@ class WireGuardProviderServiceTest {
         ArgumentCaptor<Runnable> listener = ArgumentCaptor.forClass(Runnable.class);
         verify(developerModeService).addTeardownListener(listener.capture());
         listener.getValue().run();
-        verify(controlService, Mockito.atLeastOnce()).delete();
+        verify(controlService).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(dataSource).deleteAll(WireGuardProviderProfile.class);
         assertEquals("DISABLED", runtimeState().getState());
@@ -775,7 +775,7 @@ class WireGuardProviderServiceTest {
         storeProfile(profile(1));
         when(developerModeService.isActive()).thenReturn(false);
         service.init();
-        verify(controlService, Mockito.atLeastOnce()).delete();
+        verify(controlService).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(dataSource).deleteAll(WireGuardProviderProfile.class);
         verify(dataSource).setIdSequence(WireGuardProviderProfile.class, 0);
@@ -789,7 +789,7 @@ class WireGuardProviderServiceTest {
         profile.setEnabled(false);
         storeProfile(profile);
         service.init();
-        verify(controlService, Mockito.atLeastOnce()).delete();
+        verify(controlService).delete();
         verify(routingController).releaseAllWireGuardProviderRoutes();
         verify(squidConfigController).removeOrphanWireGuardProviderAcls(Set.of(1));
         verify(dataSource, never()).deleteAll(WireGuardProviderProfile.class);
@@ -1928,8 +1928,8 @@ class WireGuardProviderServiceTest {
         WireGuardProviderBackup backup = service.exportBackupState();
 
         assertEquals(1, backup.getEnabledProfileId());
-        assertEquals(1, backup.getActiveProfileId());
-        assertEquals("CONNECTED", backup.getRuntimeState());
+        assertNull(backup.getActiveProfileId());
+        assertNull(backup.getRuntimeState());
         assertEquals(1, backup.getProfileIdSequence());
         assertEquals(1, backup.getProfiles().size());
         WireGuardProviderProfile exported = backup.getProfiles().get(0);
@@ -2042,6 +2042,39 @@ class WireGuardProviderServiceTest {
         assertEquals("DISABLED", service.getStatus().getState());
         verify(controlService, never()).up(any(), anyInt(), anyInt());
         verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void backupRestoreLeavesProviderDisabledWhenServerTransitionIsReserved() {
+        when(serverService.getMode()).thenReturn(WireGuardExperimentMode.AUS);
+        when(serverService.isProviderActivationBlocked()).thenReturn(true);
+        WireGuardProviderBackup backup = singleProfileBackup(3);
+
+        service.restoreBackupState(backup);
+
+        WireGuardProviderProfile stored = storedProfile(3);
+        assertNotNull(stored);
+        assertFalse(stored.isEnabled());
+        assertEquals("DISABLED", service.getStatus().getState());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
+        verify(networkStateMachine, Mockito.atLeastOnce()).updateFirewall();
+    }
+
+    @Test
+    void backupRestoreRecheckSkipsStartWhenServerReservationAppearsAfterProfilesRestored() {
+        WireGuardServerService raceServer = Mockito.mock(WireGuardServerService.class);
+        when(raceServer.getMode()).thenReturn(WireGuardExperimentMode.AUS);
+        when(raceServer.isProviderActivationBlocked()).thenReturn(false, true);
+        WireGuardProviderService raceService = new WireGuardProviderService(dataSource, developerModeService,
+                raceServer, controlService, validator, confParser, routingController, squidConfigController,
+                networkStateMachine, deviceService, anonymousService, systemProbe,
+                eblockerDnsServer, featureToggleRouter, clock, scheduler, 60L, 10L, 180L, 5000L);
+
+        raceService.restoreBackupState(singleProfileBackup(3));
+
+        assertFalse(storedProfile(3).isEnabled());
+        assertEquals("DISABLED", raceService.getStatus().getState());
+        verify(controlService, never()).up(any(), anyInt(), anyInt());
     }
 
     @Test

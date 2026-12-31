@@ -616,6 +616,16 @@ public class ConfigurationBackupService {
                     }
                 }
             }
+            // WireGuard provider runtime fields are re-derived on start and
+            // can change between backup export and factory-reset verification.
+            // Never let CONNECTED/DEGRADED/ERROR transitions change the
+            // configuration fingerprint.
+            if (WireGuardBackupProvider.WIREGUARD_ENTRY.equals(entryName)
+                    && tree.get("provider") instanceof ObjectNode) {
+                ObjectNode provider = (ObjectNode) tree.get("provider");
+                provider.remove("activeProfileId");
+                provider.remove("runtimeState");
+            }
             removeVolatileFields(tree);
             return FINGERPRINT_MAPPER.writeValueAsBytes(tree);
         } catch (IOException e) {

@@ -255,6 +255,50 @@ class WireGuardPackagingTest {
     }
 
     @Test
+    void helperScriptImportUlaWritesSecureFileAndRejectsInvalidOrCompressedForms() throws Exception {
+        Path tempDir = Files.createTempDirectory("wg-helper-import-ula-test");
+        Path script = projectRoot().resolve(
+                "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");
+        try {
+            String shell = "set -euo pipefail; source <(sed -n '/^validate_ula_value()/,/^}/p; /^import_ula()/,/^}/p' "
+                    + script + "); "
+                    + "WG_DIR=\"$1\"; WG_IF=wg0; WG_IP6=\"$1/wg0.ip6\"; "
+                    + "import_ula \"fd12:3456:789a:1::/64\"; "
+                    + "stored=\"$(cat \"$WG_IP6\")\"; mode=\"$(stat -c '%a' \"$WG_IP6\")\"; "
+                    + "left=\"$(find \"$1\" -maxdepth 1 -name '.wg0.ip6.*' | wc -l)\"; "
+                    + "printf 'valid|%s|%s|%s\\n' \"$stored\" \"$mode\" \"$left\"; "
+                    + "import_ula \"fd12:0:0:0::/64\"; "
+                    + "printf 'zero|%s|%s\\n' \"$(cat \"$WG_IP6\")\" "
+                    + "\"$(find \"$1\" -maxdepth 1 -name '.wg0.ip6.*' | wc -l)\"; "
+                    + "for bad in \"fd12::/64\" \"fc00::/64\" "
+                    + "\"FD12:3456:789A:1::/64\" \"fd12:3456:789a:1::1/64\"; do "
+                    + "rc=0; import_ula \"$bad\" >/dev/null 2>&1 || rc=$?; "
+                    + "printf 'bad|%s|%s\\n' \"$bad\" \"$rc\"; done; "
+                    + "after=\"$(cat \"$WG_IP6\")\"; left2=\"$(find \"$1\" -maxdepth 1 -name '.wg0.ip6.*' | wc -l)\"; "
+                    + "printf 'after|%s|%s\\n' \"$after\" \"$left2\"";
+            ProcessResult result = run("bash", "-c", shell, "wgtest", tempDir.toString());
+            assertEquals(0, result.exitCode, result.output);
+            String out = result.output.replace("\r\n", "\n");
+            String[] lines = out.trim().split("\n");
+            assertEquals(7, lines.length, out);
+            assertEquals("valid|fd12:3456:789a:1::/64|600|0", lines[0], out);
+            assertEquals("zero|fd12:0:0:0::/64|0", lines[1], out);
+            assertEquals("bad|fd12::/64|8", lines[2], out);
+            assertEquals("bad|fc00::/64|8", lines[3], out);
+            assertEquals("bad|FD12:3456:789A:1::/64|8", lines[4], out);
+            assertEquals("bad|fd12:3456:789a:1::1/64|8", lines[5], out);
+            assertEquals("after|fd12:0:0:0::/64|0", lines[6], out);
+        } finally {
+            try (var files = Files.list(tempDir)) {
+                for (Path file : files.toList()) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            Files.deleteIfExists(tempDir);
+        }
+    }
+
+    @Test
     void helperScriptRejectsParentTraversalAndEmbeddedSlashTransferPaths() throws Exception {
         Path script = projectRoot().resolve(
                 "eblocker-icapserver/src/main/package/scripts/wireguard-server-control");

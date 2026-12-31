@@ -274,6 +274,71 @@ class WireGuardServerBackupTest {
     }
 
     @Test
+    void restoreRejectsHelperIncompatibleUlaBeforeTeardownAndPreservesExistingState() throws Exception {
+        serverState.set(true);
+        ipv6State.set(true);
+        prefixRef.set(ULA);
+        Path modeFile = tempDir.resolve(WireGuardServerService.MODE_FILE_NAME);
+        Files.writeString(modeFile, "{\"mode\":\"FULL\"}", StandardCharsets.UTF_8);
+
+        WireGuardServerBackup compressed = backup(WireGuardExperimentMode.FULL);
+        compressed.setUlaPrefix("fd12::/64");
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.restoreBackupState(compressed));
+        assertTrue(error.getMessage().toLowerCase().contains("helper"), error.getMessage());
+
+        WireGuardServerBackup zeroHextets = backup(WireGuardExperimentMode.LITE);
+        zeroHextets.setUlaPrefix("fd12:0:0:0::/64");
+        assertThrows(IllegalArgumentException.class, () -> service.restoreBackupState(zeroHextets));
+
+        assertTrue(serverState.get());
+        assertTrue(ipv6State.get());
+        assertEquals(ULA, prefixRef.get());
+        assertTrue(Files.exists(modeFile));
+        Mockito.verifyNoInteractions(controlService, peerService, dataSource, networkStateMachine);
+    }
+
+    @Test
+    void restoreRejectsOverlappingUlaBeforeTeardownForActiveInactiveAndPrereqFailure() {
+        Mockito.when(preflightService.isWireGuardUlaAcceptable(Mockito.anyString())).thenReturn(false);
+        serverState.set(true);
+        ipv6State.set(true);
+        prefixRef.set(ULA);
+
+        // LITE, Developer active
+        assertThrows(IllegalArgumentException.class,
+                () -> service.restoreBackupState(backup(WireGuardExperimentMode.LITE)));
+        // FULL, Developer inactive
+        Mockito.when(developerModeService.isActive()).thenReturn(false);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.restoreBackupState(backup(WireGuardExperimentMode.FULL)));
+        // FULL, Developer active but IPv6 prerequisites missing
+        Mockito.when(developerModeService.isActive()).thenReturn(true);
+        Mockito.when(preflightService.isFullIpv6Ready()).thenReturn(false);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.restoreBackupState(backup(WireGuardExperimentMode.FULL)));
+        // AUS with stored ULA is validated too
+        assertThrows(IllegalArgumentException.class,
+                () -> service.restoreBackupState(backup(WireGuardExperimentMode.AUS)));
+
+        assertTrue(serverState.get());
+        assertTrue(ipv6State.get());
+        assertEquals(ULA, prefixRef.get());
+        Mockito.verifyNoInteractions(controlService, peerService, dataSource, networkStateMachine);
+    }
+
+    @Test
+    void restoreAcceptsCanonicalHelperCompatibleUla() {
+        WireGuardServerBackup backup = backup(WireGuardExperimentMode.FULL);
+        backup.setUlaPrefix("FD12:3456:789A:0001::/64");
+        service.restoreBackupState(backup);
+        assertTrue(serverState.get());
+        assertTrue(ipv6State.get());
+        assertEquals(ULA, prefixRef.get());
+        Mockito.verify(controlService).restoreUlaPrefixForBackup(ULA);
+    }
+
+    @Test
     void restoreNullBackupWipesState() {
         service.restoreBackupState(null);
         assertEquals(WireGuardExperimentMode.AUS, service.getMode());

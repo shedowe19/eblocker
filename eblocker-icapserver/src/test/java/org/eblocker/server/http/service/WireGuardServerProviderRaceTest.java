@@ -11,6 +11,8 @@ import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeStatus;
 import org.eblocker.server.common.data.wireguard.WireGuardProviderTelemetry;
 import org.eblocker.server.common.network.NetworkStateMachine;
+import org.eblocker.server.http.backup.WireGuardProviderBackup;
+import org.eblocker.server.http.backup.WireGuardServerBackup;
 import org.eblocker.server.common.network.WireGuardProviderSystemProbe;
 import org.eblocker.server.common.openvpn.RoutingController;
 import org.eblocker.server.common.squid.SquidConfigController;
@@ -212,6 +214,41 @@ class WireGuardServerProviderRaceTest {
         WireGuardProviderRuntimeState runtimeState() {
             return (WireGuardProviderRuntimeState) singletons.get(WireGuardProviderRuntimeState.class);
         }
+    }
+
+    private static WireGuardServerBackup liteServerBackup() {
+        WireGuardServerBackup backup = new WireGuardServerBackup();
+        backup.setMode("LITE");
+        backup.setPrivateKey(PRIVATE_KEY);
+        backup.setPublicKey(PUBLIC_KEY);
+        backup.setPeerIdSequence(0);
+        backup.setPeers(new ArrayList<>());
+        return backup;
+    }
+
+    private static WireGuardProviderBackup enabledProviderBackup() {
+        WireGuardProviderProfile profile = new WireGuardProviderProfile();
+        profile.setId(1);
+        profile.setName("Work");
+        profile.setEnabled(true);
+        profile.setPrivateKey(PRIVATE_KEY);
+        profile.setPublicKey(PUBLIC_KEY);
+        profile.setAddresses(new ArrayList<>(List.of("10.99.0.2/32")));
+        profile.setDnsMode(WireGuardProviderDnsMode.DEFAULT);
+        profile.setAcceptDnsLeak(true);
+        profile.setRoutingMode(WireGuardProviderRoutingMode.FULL_TUNNEL);
+        profile.setKillSwitch(true);
+        WireGuardProviderPeer peer = new WireGuardProviderPeer();
+        peer.setPublicKey(PEER_KEY);
+        peer.setEndpoint("vpn.example.com");
+        peer.setPort(51820);
+        peer.setPersistentKeepalive(25);
+        profile.setPeers(new ArrayList<>(List.of(peer)));
+        WireGuardProviderBackup backup = new WireGuardProviderBackup();
+        backup.setEnabledProfileId(1);
+        backup.setProfileIdSequence(1);
+        backup.setProfiles(new ArrayList<>(List.of(profile)));
+        return backup;
     }
 
     private static WireGuardPreflightReport passedReport(WireGuardExperimentMode target) {
@@ -430,4 +467,130 @@ class WireGuardServerProviderRaceTest {
             throw new IllegalStateException("interrupted waiting for start", e);
         }
     }
+
+    @Test
+    void providerRestoreWinsAgainstConcurrentServerModeApply() throws Exception {
+        Fixture fixture = new Fixture();
+        fixture.parkProviderHelper.set(true);
+        Outcome providerOutcome = new Outcome();
+        Thread providerThread = startThread("provider-restore", providerOutcome,
+                () -> fixture.providerService.restoreBackupState(enabledProviderBackup()));
+        assertTrue(fixture.providerHelperEntered.await(5, TimeUnit.SECONDS),
+                "provider restore did not reach parked helper");
+
+        Outcome serverOutcome = new Outcome();
+        Thread serverThread = startThread("server-mode-switch", serverOutcome,
+                () -> fixture.serverService.applyMode(WireGuardExperimentMode.LITE, true));
+        fixture.providerHelperRelease.countDown();
+        providerThread.join(5000);
+        serverThread.join(5000);
+        assertFalse(providerThread.isAlive());
+        assertFalse(serverThread.isAlive());
+        assertNull(providerOutcome.failure.get());
+        assertEquals("CONNECTED", fixture.providerService.getStatus().getState());
+        assertTrue(fixture.providerService.getStatus().isEnabled());
+
+        WireGuardModeConflictException loser = assertInstanceOf(WireGuardModeConflictException.class,
+                serverOutcome.failure.get());
+        assertEquals("wireguard_provider_active", loser.getCode());
+        assertEquals(WireGuardExperimentMode.AUS, fixture.serverService.getMode());
+        assertFalse(fixture.serverService.isEnabled());
+        verify(fixture.serverControl, never()).start(anyBoolean());
+        assertEquals("CONNECTED", fixture.runtimeState().getState());
+    }
+
+    @Test
+    void serverRestoreWinsAgainstConcurrentProviderRestoreWithoutWg0Wg1Coexistence() throws Exception {
+        Fixture fixture = new Fixture();
+        CountDownLatch serverStartEntered = new CountDownLatch(1);
+        CountDownLatch serverStartRelease = new CountDownLatch(1);
+        Mockito.doAnswer(inv -> {
+            serverStartEntered.countDown();
+            if (!serverStartRelease.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("timed out releasing server start");
+            }
+            return null;
+        }).when(fixture.serverControl).start(false);
+
+        Outcome serverOutcome = new Outcome();
+        Thread serverThread = startThread("server-restore", serverOutcome,
+                () -> fixture.serverService.restoreBackupState(liteServerBackup()));
+        assertTrue(serverStartEntered.await(5, TimeUnit.SECONDS),
+                "server restore did not reach parked start");
+
+        Outcome providerOutcome = new Outcome();
+        Thread providerThread = startThread("provider-restore", providerOutcome,
+                () -> fixture.providerService.restoreBackupState(enabledProviderBackup()));
+        providerThread.join(5000);
+        assertFalse(providerThread.isAlive());
+        assertNull(providerOutcome.failure.get());
+        assertEquals("DISABLED", fixture.providerService.getStatus().getState());
+        assertFalse(fixture.providerService.getStatus().isEnabled());
+        assertFalse(fixture.profiles.get(1).isEnabled());
+        verify(fixture.providerControl, never()).up(any(), anyInt(), anyInt());
+
+        serverStartRelease.countDown();
+        serverThread.join(5000);
+        assertFalse(serverThread.isAlive());
+        assertNull(serverOutcome.failure.get());
+        assertEquals(WireGuardExperimentMode.LITE, fixture.serverService.getMode());
+        assertTrue(fixture.serverService.isEnabled());
+        assertTrue(fixture.serverState.get());
+        assertFalse(fixture.providerService.getStatus().isEnabled());
+    }
+
+    @Test
+    void serverRestoreReservationRejectsConcurrentProviderEnableWith409() throws Exception {
+        Fixture fixture = new Fixture();
+        CountDownLatch serverStartEntered = new CountDownLatch(1);
+        CountDownLatch serverStartRelease = new CountDownLatch(1);
+        Mockito.doAnswer(inv -> {
+            serverStartEntered.countDown();
+            if (!serverStartRelease.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("timed out releasing server start");
+            }
+            return null;
+        }).when(fixture.serverControl).start(false);
+
+        Outcome serverOutcome = new Outcome();
+        Thread serverThread = startThread("server-restore", serverOutcome,
+                () -> fixture.serverService.restoreBackupState(liteServerBackup()));
+        assertTrue(serverStartEntered.await(5, TimeUnit.SECONDS),
+                "server restore did not reach parked start");
+
+        WireGuardProviderConflictException conflict = org.junit.jupiter.api.Assertions.assertThrows(
+                WireGuardProviderConflictException.class,
+                () -> fixture.providerService.enableProfile(1));
+        assertEquals(409, conflict.getHttpStatus());
+        assertEquals("wireguard_server_active", conflict.getResponse().getError());
+        assertFalse(fixture.profiles.get(1).isEnabled());
+        verify(fixture.providerControl, never()).up(any(), anyInt(), anyInt());
+
+        serverStartRelease.countDown();
+        serverThread.join(5000);
+        assertFalse(serverThread.isAlive());
+        assertNull(serverOutcome.failure.get());
+        assertEquals(WireGuardExperimentMode.LITE, fixture.serverService.getMode());
+        assertTrue(fixture.serverService.isEnabled());
+        assertEquals("DISABLED", fixture.providerService.getStatus().getState());
+    }
+
+    @Test
+    void serverRestoreBacksOffToAusWhenProviderIsAlreadyActive() {
+        Fixture fixture = new Fixture();
+        assertEquals("CONNECTED", fixture.providerService.enableProfile(1).getState());
+
+        fixture.serverService.restoreBackupState(liteServerBackup());
+
+        assertEquals(WireGuardExperimentMode.AUS, fixture.serverService.getMode());
+        assertFalse(fixture.serverService.isEnabled());
+        assertFalse(fixture.serverState.get());
+        assertEquals("wireguard_provider_active", fixture.serverService.getStatus().getLastError());
+        verify(fixture.serverControl, never()).start(anyBoolean());
+        verify(fixture.providerControl, never()).down();
+        assertEquals("CONNECTED", fixture.providerService.getStatus().getState());
+        assertTrue(fixture.providerService.getStatus().isEnabled());
+        assertTrue(fixture.profiles.get(1).isEnabled());
+    }
+
 }
