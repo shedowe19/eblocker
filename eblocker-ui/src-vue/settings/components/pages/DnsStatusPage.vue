@@ -30,7 +30,6 @@ const gatewayIp = ref<string | undefined>(undefined);
 const loading = ref(true);
 const savingDns = ref(false);
 const flushingCache = ref(false);
-const hasBeenFlushed = ref(false);
 const defaultMore = ref(false);
 const torMore = ref(false);
 
@@ -164,15 +163,21 @@ function goToCustomList(): void {
 }
 
 function flushCache(): void {
+    if (flushingCache.value) {
+        return;
+    }
     flushingCache.value = true;
-    ctx.dns.flushDnsCache().then(() => {
-        ctx.notifications.info('ADMINCONSOLE.DNS_STATUS.NOTIFICATION.INFO_CACHE_FLUSHED');
+    ctx.dns.flushDnsCache().then((response) => {
+        if (ctx.dns.isDnsCacheFlushConfirmed(response)) {
+            ctx.notifications.info('ADMINCONSOLE.DNS_STATUS.NOTIFICATION.INFO_CACHE_FLUSHED');
+        } else {
+            ctx.notifications.info('ADMINCONSOLE.DNS_STATUS.NOTIFICATION.INFO_CACHE_FLUSH_REQUESTED');
+        }
     }).catch((response) => {
         ctx.logger.error('error flushing DNS cache ', response);
-        ctx.notifications.info('ADMINCONSOLE.DNS_STATUS.NOTIFICATION.ERROR_CACHE_FLUSHED');
+        ctx.notifications.error('ADMINCONSOLE.DNS_STATUS.NOTIFICATION.ERROR_CACHE_FLUSHED', response);
     }).finally(() => {
         flushingCache.value = false;
-        hasBeenFlushed.value = true;
     });
 }
 
@@ -302,7 +307,7 @@ onMounted(() => {
             <div class="config-frame">
                 <span>{{ i18n.t('ADMINCONSOLE.DNS_STATUS.LABEL_EMPTY_CACHE') }}</span>
                 <div class="settings-inline-actions">
-                    <button type="button" class="eb-button eb-button-secondary" :disabled="flushingCache || hasBeenFlushed" @click="flushCache">
+                    <button type="button" class="eb-button eb-button-secondary" :disabled="flushingCache" @click="flushCache">
                         {{ i18n.t('ADMINCONSOLE.DNS_STATUS.ACTION.EMPTY_CACHE') }}
                     </button>
                 </div>

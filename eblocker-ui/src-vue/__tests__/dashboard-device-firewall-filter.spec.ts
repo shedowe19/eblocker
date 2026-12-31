@@ -82,6 +82,30 @@ function rowFor(card: DOMWrapper<Element>, domain: string): DOMWrapper<Element> 
     return row;
 }
 
+async function switchToDevice(wrapper: VueWrapper, deviceName: string): Promise<void> {
+    const toggles = wrapper.findAll('.dashboard-dropdown-toggle');
+    await toggles[0].trigger('click');
+    await nextTick();
+    const other = wrapper.findAll('.eblocker-dropdown-item')
+        .find((item) => item.text().trim().includes('Other devices...'));
+    if (other) {
+        await other.trigger('click');
+        await vi.advanceTimersByTimeAsync(0);
+        await settleDashboard();
+        await wrapper.find('#admin-password').setValue('admin-pass');
+        await wrapper.find('.admin-login-dialog form').trigger('submit');
+        await settleDashboard();
+    }
+    const deviceItem = wrapper.findAll('.admin-device-item')
+        .find((item) => item.text().trim().includes(deviceName));
+    if (!deviceItem) {
+        throw new Error('Device not found: ' + deviceName);
+    }
+    await deviceItem.trigger('click');
+    await vi.advanceTimersByTimeAsync(0);
+    await settleDashboard();
+}
+
 describe('Dashboard device firewall status filter', () => {
     let wrapper: VueWrapper | undefined;
 
@@ -391,5 +415,182 @@ describe('Dashboard device firewall status filter', () => {
         await rowFor(card, 'www.example.com').find('input[type="checkbox"]').setValue(true);
         await nextTick();
         expect(card.find('.firewall-selection-summary').text()).toBe('1 Domain(s) ausgewählt');
+    });
+
+    it('ignores a late response from the previous device and clears selection on device switch', async () => {
+        let resolveA!: (spec: MockResponseSpec) => void;
+        let resolveB!: (spec: MockResponseSpec) => void;
+        const aDeferred = new Promise<MockResponseSpec>((resolve) => { resolveA = resolve; });
+        const bDeferred = new Promise<MockResponseSpec>((resolve) => { resolveB = resolve; });
+        let aCalls = 0;
+        await start({}, (routes) => ({
+            ...routes,
+            [RECORDER_URL]: () => {
+                aCalls++;
+                if (aCalls === 1) {
+                    return { body: { 'a-device.example': { count: 4, blocked: false, patternBlocked: 0, patternPassed: 0 } } };
+                }
+                return aDeferred;
+            },
+            'GET /api/dashboard/domain/recorder/2': () => bDeferred
+        }));
+        const card = wrapper!.find('.dashboard-card-wrapper#DEVICE_FIREWALL');
+        expect(rowDomains(card)).toEqual(['a-device.example']);
+        await rowFor(card, 'a-device.example').find('input[type="checkbox"]').setValue(true);
+        await nextTick();
+        expect(card.find('.firewall-selection-summary').text()).toBe('1 domain(s) selected');
+
+        await findButton(card, 'Refresh').trigger('click');
+        await settleDashboard();
+        expect(aCalls).toBe(2);
+
+        await switchToDevice(wrapper!, 'Phone');
+        // Device A's rows and selection must disappear immediately while device B is loading.
+        expect(rowDomains(card)).toEqual([]);
+        expect(card.find('.firewall-selection-summary').exists()).toBe(false);
+
+        resolveB({ body: { 'b-device.example': { count: 2, blocked: false, patternBlocked: 0, patternPassed: 0 } } });
+        await settleDashboard();
+        expect(rowDomains(card)).toEqual(['b-device.example']);
+        expect((rowFor(card, 'b-device.example').find('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+
+        resolveA({ body: { 'stale-a.example': { count: 9, blocked: false, patternBlocked: 0, patternPassed: 0 } } });
+        await settleDashboard();
+        expect(rowDomains(card)).toEqual(['b-device.example']);
+        expect(card.text()).not.toContain('stale-a.example');
+        expect(card.text()).not.toContain('a-device.example');
+        expect(card.find('.firewall-selection-summary').exists()).toBe(false);
+    });
+
+    it('does not keep a rejected block rule in the next allow request and shows the error', async () => {
+        let filter = { blacklistedDomains: ['blocked.example'], whitelistedDomains: ['allowed.example'] };
+        let putCalls = 0;
+        const mock = await start({}, (routes) => ({
+            ...routes,
+            [RECORDER_URL]: {
+                body: {
+                    'a.test': { count: 2, blocked: false, patternBlocked: 0, patternPassed: 0 },
+                    'b.test': { count: 1, blocked: false, patternBlocked: 0, patternPassed: 0 }
+                }
+            },
+            'GET /api/dashboard/customdomainfilter/1': () => ({ body: filter }),
+            [FILTER_URL]: (request) => {
+                putCalls++;
+                if (putCalls === 1) {
+                    return { status: 500, statusText: 'Internal Server Error', body: 'block failed' };
+                }
+                filter = request.body as typeof filter;
+                return { body: filter };
+            }
+        }));
+        const card = wrapper!.find('.dashboard-card-wrapper#DEVICE_FIREWALL');
+        await rowFor(card, 'a.test').find('input[type="checkbox"]').setValue(true);
+        await nextTick();
+        await findButton(card, 'Apply').trigger('click');
+        await settleDashboard();
+
+        expect(putCalls).toBe(1);
+        expect(card.find('.firewall-error').exists()).toBe(true);
+        expect(card.find('.firewall-error').attributes('role')).toBe('alert');
+        expect(card.find('.firewall-error').text()).toBe('Could not save the changes.');
+        expect(card.find('.firewall-selection-summary').text()).toBe('1 domain(s) selected');
+        expect(wrapper!.text()).not.toContain('Added 1 domain(s) to the blocker list');
+
+        await rowFor(card, 'a.test').find('input[type="checkbox"]').setValue(false);
+        await rowFor(card, 'b.test').find('input[type="checkbox"]').setValue(true);
+        await nextTick();
+        await card.find('.firewall-actions select').setValue('allow');
+        await findButton(card, 'Apply').trigger('click');
+        await settleDashboard();
+
+        expect(putCalls).toBe(2);
+        const put = mock.find('PUT', '/api/dashboard/customdomainfilter/1');
+        expect(put).toHaveLength(2);
+        const second = put[1].body as { blacklistedDomains: string[]; whitelistedDomains: string[] };
+        expect(second.blacklistedDomains).not.toContain('a.test');
+        expect(second.blacklistedDomains).toEqual(['blocked.example']);
+        expect(second.whitelistedDomains).toEqual(['allowed.example', 'b.test']);
+        expect(card.find('.firewall-error').exists()).toBe(false);
+        expect(wrapper!.text()).toContain('Added 1 domain(s) to the exception list of Alice');
+    });
+
+    it('moves an already allowed domain atomically to the blocklist after confirmation', async () => {
+        let filter = { blacklistedDomains: ['blocked.example'], whitelistedDomains: ['allowed.example', 'a.test'] };
+        const mock = await start({}, (routes) => ({
+            ...routes,
+            [RECORDER_URL]: {
+                body: { 'a.test': { count: 1, blocked: false, patternBlocked: 0, patternPassed: 0 } }
+            },
+            'GET /api/dashboard/customdomainfilter/1': () => ({ body: filter }),
+            [FILTER_URL]: (request) => {
+                filter = request.body as typeof filter;
+                return { body: filter };
+            }
+        }));
+        const card = wrapper!.find('.dashboard-card-wrapper#DEVICE_FIREWALL');
+        await rowFor(card, 'a.test').find('input[type="checkbox"]').setValue(true);
+        await nextTick();
+        await findButton(card, 'Apply').trigger('click');
+        await settleDashboard();
+
+        expect(mock.count('PUT', '/api/dashboard/customdomainfilter/1')).toBe(0);
+        let dialog = wrapper!.find('.dashboard-dialog');
+        expect(dialog.exists()).toBe(true);
+        expect(dialog.text()).toContain('Switch rule?');
+        await dialog.findAll('button').find((button) => button.text().trim() === 'Cancel')!.trigger('click');
+        await settleDashboard();
+        expect(mock.count('PUT', '/api/dashboard/customdomainfilter/1')).toBe(0);
+        expect(card.find('.firewall-selection-summary').text()).toBe('1 domain(s) selected');
+
+        await findButton(card, 'Apply').trigger('click');
+        await settleDashboard();
+        dialog = wrapper!.find('.dashboard-dialog');
+        await dialog.find('form').trigger('submit');
+        await settleDashboard();
+
+        const put = mock.find('PUT', '/api/dashboard/customdomainfilter/1');
+        expect(put).toHaveLength(1);
+        expect(put[0].body).toEqual({
+            blacklistedDomains: ['blocked.example', 'a.test'],
+            whitelistedDomains: ['allowed.example']
+        });
+        expect(wrapper!.text()).toContain('Added 1 domain(s) to the blocker list of Alice');
+        expect(card.find('.firewall-selection-summary').exists()).toBe(false);
+    });
+
+    it('moves an already blocked domain atomically to the passlist after confirmation', async () => {
+        let filter = { blacklistedDomains: ['blocked.example', 'a.test'], whitelistedDomains: ['allowed.example'] };
+        const mock = await start({}, (routes) => ({
+            ...routes,
+            [RECORDER_URL]: {
+                body: { 'a.test': { count: 1, blocked: true, patternBlocked: 0, patternPassed: 0 } }
+            },
+            'GET /api/dashboard/customdomainfilter/1': () => ({ body: filter }),
+            [FILTER_URL]: (request) => {
+                filter = request.body as typeof filter;
+                return { body: filter };
+            }
+        }));
+        const card = wrapper!.find('.dashboard-card-wrapper#DEVICE_FIREWALL');
+        await rowFor(card, 'a.test').find('input[type="checkbox"]').setValue(true);
+        await nextTick();
+        await card.find('.firewall-actions select').setValue('allow');
+        await findButton(card, 'Apply').trigger('click');
+        await settleDashboard();
+
+        expect(mock.count('PUT', '/api/dashboard/customdomainfilter/1')).toBe(0);
+        const dialog = wrapper!.find('.dashboard-dialog');
+        expect(dialog.exists()).toBe(true);
+        await dialog.find('form').trigger('submit');
+        await settleDashboard();
+
+        const put = mock.find('PUT', '/api/dashboard/customdomainfilter/1');
+        expect(put).toHaveLength(1);
+        expect(put[0].body).toEqual({
+            blacklistedDomains: ['blocked.example'],
+            whitelistedDomains: ['allowed.example', 'a.test']
+        });
+        expect(wrapper!.text()).toContain('Added 1 domain(s) to the exception list of Alice');
+        expect(card.find('.firewall-selection-summary').exists()).toBe(false);
     });
 });

@@ -39,6 +39,9 @@ const selectedAction = ref('block');
 const searchProps = ['domain'];
 const searchTerm = ref('');
 const statusFilter = ref<StatusFilter>('all');
+const actionError = ref('');
+let deviceRequestId = 0;
+let filterRequestId = 0;
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 let unsubSelected: (() => void) | undefined;
 let unsubUpdated: (() => void) | undefined;
@@ -138,25 +141,54 @@ function processRecordedDomains(): void {
     statusFilter.value = 'all';
 }
 
+function selectedDeviceId(): unknown {
+    const selected = ctx.deviceSelector.getSelectedDevice();
+    return selected ? selected.id : undefined;
+}
+
+function isCurrentDeviceRequest(requestId: number, requestedDeviceId: unknown): boolean {
+    return requestId === deviceRequestId &&
+        selectedDeviceId() !== undefined &&
+        String(selectedDeviceId()) === String(requestedDeviceId) &&
+        String(device.value.id) === String(requestedDeviceId);
+}
+
 async function loadCustomDomainFilter(): Promise<CustomDomainFilter | undefined> {
+    const requestId = ++filterRequestId;
+    const requestedDeviceId = selectedDeviceId();
     try {
         const response = await ctx.customDomainFilter.getCustomDomainFilter(true);
-        customDomainFilter.value = response.data || ctx.customDomainFilter.emptyFilter();
+        if (requestId !== filterRequestId || String(selectedDeviceId()) !== String(requestedDeviceId)) {
+            return undefined;
+        }
+        const data = response.data || ctx.customDomainFilter.emptyFilter();
+        customDomainFilter.value = {
+            blacklistedDomains: (data.blacklistedDomains || []).slice(),
+            whitelistedDomains: (data.whitelistedDomains || []).slice()
+        };
         return customDomainFilter.value;
     } catch (reason) {
-        ctx.logger.error('Could not get custom domain filter', reason);
+        if (requestId === filterRequestId) {
+            ctx.logger.error('Could not get custom domain filter', reason);
+        }
         return undefined;
     }
 }
 
-async function loadDevice(): Promise<void> {
+async function loadDevice(): Promise<boolean> {
     const selected = ctx.deviceSelector.getSelectedDevice();
+    const requestId = ++deviceRequestId;
+    const requestedDeviceId = selected ? selected.id : undefined;
     device.value = selected ? { ...selected } : {};
-    if (!device.value.id) {
-        return;
+    if (requestedDeviceId === undefined || requestedDeviceId === null || String(requestedDeviceId) === '') {
+        recordedDomains.value = [];
+        return false;
     }
     try {
-        const response = await ctx.domainRecorder.getRecordedDomains(device.value.id);
+        const response = await ctx.domainRecorder.getRecordedDomains(requestedDeviceId);
+        if (!isCurrentDeviceRequest(requestId, requestedDeviceId)) {
+            return false;
+        }
         const data = response.data || {};
         const list: RecordedDomainEntry[] = [];
         Object.keys(data).forEach((domain) => {
@@ -170,16 +202,27 @@ async function loadDevice(): Promise<void> {
             });
         });
         recordedDomains.value = list;
+        processRecordedDomains();
+        return true;
     } catch (reason) {
-        ctx.logger.error('Could not get recorded domains', reason);
+        if (isCurrentDeviceRequest(requestId, requestedDeviceId)) {
+            ctx.logger.error('Could not get recorded domains', reason);
+        }
+        return false;
     }
 }
 
 async function loadData(): Promise<void> {
-    const results = await Promise.allSettled([loadDevice(), loadCustomDomainFilter()]);
-    if (results[0].status === 'fulfilled') {
-        processRecordedDomains();
-    }
+    actionError.value = '';
+    await Promise.allSettled([loadDevice(), loadCustomDomainFilter()]);
+}
+
+function clearRecordedDomainsOnSwitch(): void {
+    recordedDomains.value = [];
+    patternFiltered.value = {};
+    searchTerm.value = '';
+    statusFilter.value = 'all';
+    actionError.value = '';
 }
 
 function onChangeRecordingEnabled(): void {
@@ -238,42 +281,81 @@ function appendDomains(list: string[], domains: string[]): string[] {
     return list;
 }
 
+function syncCustomDomainFilterFromService(): void {
+    customDomainFilter.value = {
+        blacklistedDomains: (ctx.customDomainFilter.customDomainFilter.blacklistedDomains || []).slice(),
+        whitelistedDomains: (ctx.customDomainFilter.customDomainFilter.whitelistedDomains || []).slice()
+    };
+}
+
+function showActionError(reason: unknown): void {
+    const key = 'DEVICE_FIREWALL.CARD.MESSAGE.ERROR';
+    actionError.value = t(key);
+    ctx.notifications.error(key, reason);
+}
+
+async function applyAction(domains: string[], action: 'block' | 'allow'): Promise<void> {
+    actionError.value = '';
+    let toastKey = 'DEVICE_FIREWALL.CARD.MESSAGE.';
+    const requestDeviceId = selectedDeviceId();
+    try {
+        if (action === 'block') {
+            const list = (customDomainFilter.value.blacklistedDomains || []).slice();
+            appendDomains(list, domains);
+            toastKey += 'BLOCK';
+            await ctx.customDomainFilter.updateBlocklist(list);
+        } else {
+            const list = (customDomainFilter.value.whitelistedDomains || []).slice();
+            appendDomains(list, domains);
+            toastKey += 'ALLOW';
+            await ctx.customDomainFilter.updatePasslist(list);
+        }
+        if (String(selectedDeviceId()) !== String(requestDeviceId)) {
+            return;
+        }
+        syncCustomDomainFilterFromService();
+        ctx.events.emit(EVENTS.CUSTOM_DOMAIN_FILTER_UPDATED);
+        deselectDomains();
+        notifyUser(toastKey, domains.length);
+    } catch (reason) {
+        ctx.logger.error('Failed to apply changes:' + action + ': ' + domains, reason);
+        if (String(selectedDeviceId()) === String(requestDeviceId)) {
+            showActionError(reason);
+        }
+    }
+}
+
 async function applyChanges(): Promise<void> {
     const selectedDomains = recordedDomains.value.filter((entry) => entry.selected === true);
     const domains = selectedDomains.map((entry) => entry.domain);
     if (domains.length === 0) {
         return;
     }
-    let toastKey = 'DEVICE_FIREWALL.CARD.MESSAGE.';
-    if (selectedAction.value === 'block') {
-        const list = (customDomainFilter.value.blacklistedDomains || []).slice();
-        appendDomains(list, domains);
-        toastKey += 'BLOCK';
-        try {
-            await ctx.customDomainFilter.updateBlocklist(list);
-            customDomainFilter.value.blacklistedDomains = list;
-            ctx.events.emit(EVENTS.CUSTOM_DOMAIN_FILTER_UPDATED);
-            deselectDomains();
-            notifyUser(toastKey, domains.length);
-        } catch (reason) {
-            ctx.logger.error('Failed to apply changes:block: ' + domains, reason);
-        }
-    } else if (selectedAction.value === 'allow') {
-        const list = (customDomainFilter.value.whitelistedDomains || []).slice();
-        appendDomains(list, domains);
-        toastKey += 'ALLOW';
-        try {
-            await ctx.customDomainFilter.updatePasslist(list);
-            customDomainFilter.value.whitelistedDomains = list;
-            ctx.events.emit(EVENTS.CUSTOM_DOMAIN_FILTER_UPDATED);
-            deselectDomains();
-            notifyUser(toastKey, domains.length);
-        } catch (reason) {
-            ctx.logger.error('Failed to apply changes:allow: ' + domains, reason);
-        }
-    } else {
+    actionError.value = '';
+    const action = selectedAction.value;
+    if (action !== 'block' && action !== 'allow') {
         ctx.logger.error('Unexpected action to apply to domains: ' + selectedAction.value);
+        return;
     }
+    const opposite = action === 'block'
+        ? (customDomainFilter.value.whitelistedDomains || [])
+        : (customDomainFilter.value.blacklistedDomains || []);
+    const switchesRule = domains.some((domain) => opposite.indexOf(domain) !== -1);
+    if (switchesRule) {
+        await ctx.dialog.confirmationDialog(
+            undefined,
+            'DEVICE_FIREWALL.CARD.CONFIRM_SWITCH.TITLE',
+            'DEVICE_FIREWALL.CARD.CONFIRM_SWITCH.TEXT',
+            'DEVICE_FIREWALL.CARD.CONFIRM_SWITCH.ACTION.OK',
+            'DEVICE_FIREWALL.CARD.CONFIRM_SWITCH.ACTION.CANCEL',
+            undefined,
+            async () => {
+                await applyAction(domains, action);
+            }
+        );
+        return;
+    }
+    await applyAction(domains, action);
 }
 
 function onCustomDomainFilterUpdated(): void {
@@ -282,7 +364,10 @@ function onCustomDomainFilterUpdated(): void {
 
 onMounted(() => {
     void loadData();
-    unsubSelected = ctx.events.on(EVENTS.DEVICE_SELECTED, () => { void loadData(); });
+    unsubSelected = ctx.events.on(EVENTS.DEVICE_SELECTED, () => {
+        clearRecordedDomainsOnSwitch();
+        void loadData();
+    });
     unsubUpdated = ctx.events.on(EVENTS.DEVICE_UPDATED, () => { void loadData(); });
     unsubCustomFilter = ctx.events.on(EVENTS.CUSTOM_DOMAIN_FILTER_UPDATED, onCustomDomainFilterUpdated);
     scrollTimer = setTimeout(() => {
@@ -435,6 +520,7 @@ onBeforeUnmount(() => {
                             aria-live="polite"
                         >{{ t('DEVICE_FIREWALL.CARD.SELECTION.COUNT', { numberOfDomains: selectedDomainCount }) }}</span>
                     </div>
+                    <p v-if="actionError" class="firewall-error" role="alert">{{ actionError }}</p>
                 </template>
 
                 <div v-if="showLegend" class="firewall-legend">

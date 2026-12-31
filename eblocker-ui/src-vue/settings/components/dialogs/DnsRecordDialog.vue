@@ -24,13 +24,15 @@ const error = ref('');
 const saving = ref(false);
 
 function validate(): string {
-    if (!working.name || String(working.name).trim() === '') {
+    const name = String(working.name ?? '').trim();
+    if (!name) {
         return i18n.t('ADMINCONSOLE.DIALOG.ADD_EDIT_DNS_RECORD.ERROR.NAME_REQUIRED');
     }
-    if (String(working.name).length > 50) {
+    if (name.length > 50) {
         return i18n.t('ADMINCONSOLE.DIALOG.ADD_EDIT_DNS_RECORD.ERROR.NAME_TOO_LONG');
     }
-    if (working.name !== current.name && typeof props.entry.props.isNotUnique === 'function' && props.entry.props.isNotUnique(working.name)) {
+    const currentName = typeof current.name === 'string' ? current.name.trim() : current.name;
+    if (name !== currentName && typeof props.entry.props.isNotUnique === 'function' && props.entry.props.isNotUnique(name)) {
         return i18n.t('ADMINCONSOLE.DIALOG.ADD_EDIT_DNS_RECORD.ERROR.NAME_NOT_UNIQUE');
     }
     const ip4 = String(working.ipAddress || '').trim();

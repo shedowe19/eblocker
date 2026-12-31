@@ -17,6 +17,7 @@
 package org.eblocker.server.http.controller.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.eblocker.server.common.data.dns.DnsCacheFlushResult;
 import org.eblocker.server.common.data.dns.DnsResolvers;
 import org.eblocker.server.common.data.dns.DnsServerTestRequest;
 import org.eblocker.server.common.data.dns.DnsServerTestResult;
@@ -103,6 +104,19 @@ class DnsControllerImplTest {
         BadRequestException exception = assertThrows(BadRequestException.class,
                 () -> controller.testDnsResolver(request, response));
         assertTrue(exception.getCause() instanceof IllegalArgumentException);
+    }
+
+    @Test
+    void flushCacheReturnsRequestedResultUntilDnsServiceConfirms() {
+        DnsCacheFlushResult requested = DnsCacheFlushResult.requested();
+        when(dnsService.flushCache()).thenReturn(requested);
+
+        DnsCacheFlushResult result = controller.flushCache(request, response);
+
+        assertSame(requested, result);
+        assertTrue(result.isRequested());
+        assertEquals(false, result.isConfirmed());
+        verify(dnsService).flushCache();
     }
 
     @Test

@@ -40,6 +40,18 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `docs/RUNBOOK.md` and `README.md`; tests extended in
   `tests/ci/test-developer-scripts.sh` plus a new JUnit packaging test. No
   version bump, release notes or image changes.
+- **Firewall rules, DNS cache and device switch fixes (4.6.10 backlog items
+  1/4):** device firewall ignores stale recorded-domain/filter responses after
+  switching devices, clears the selection, and scopes responses to the current
+  device and request; failed block/passlist saves no longer leak into later
+  requests and errors are shown inline, while switching a rule removes the
+  opposite entry atomically after confirmation; DNS cache flush only locks the
+  button during the request, surfaces errors, and reports "Cache flush
+  requested" (`Leerung angefordert`) until the DNS service confirms; local DNS
+  record create/delete failures no longer leak into the next save and
+  duplicate checks trim whitespace; `RecordedDomainCounter` keeps the last DNS
+  blocked state when merging pattern-only bins (`count == 0`). Frontend and
+  backend regression tests added.
 
 ## [4.6.11] - 2026-12-31
 

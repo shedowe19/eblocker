@@ -1853,6 +1853,9 @@
                 "REMOVE": "{num, select, 0{Eintrag löschen} 1{{num} Eintrag löschen} other{{num} Einträge löschen}}"
             },
             "LABEL": "Lokale Gerätenamen",
+            "NOTIFICATION": {
+                "ERROR_SAVE": "DNS-Einträge konnten nicht gespeichert werden."
+            },
             "TABLE": {
                 "COLUMN": {
                     "IP4": "IPv4-Adresse",
@@ -2139,6 +2142,7 @@
                 "ERROR_CACHE_FLUSHED": "Der DNS-Cache konnte nicht geleert werden.",
                 "ERROR_SAVED_DNS_CONFIGURATION": "DNS-Einstellung konnte nicht gespeichert werden.",
                 "INFO_CACHE_FLUSHED": "DNS-Cache wurde erfolgreich geleert.",
+                "INFO_CACHE_FLUSH_REQUESTED": "Leerung angefordert",
                 "INFO_SAVED_DNS_CONFIGURATION": "Konfiguration gespeichert"
             },
             "SUMMARY": {

@@ -263,7 +263,7 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         const cacheMock = createMockFetch({
             ...makeSettingsRoutes(),
             ...routes,
-            'DELETE /api/adminconsole/dns/cache': { body: {} }
+            'DELETE /api/adminconsole/dns/cache': { body: { requested: true, confirmed: true } }
         }, settingsFallback);
         vi.stubGlobal('fetch', cacheMock.fetchFn);
         wrapper = mount(SettingsApp, { attachTo: document.body });
@@ -280,7 +280,76 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         await settleSettings();
         expect(cacheMock.count('DELETE', '/api/adminconsole/dns/cache')).toBe(1);
         expect(wrapper!.find('.settings-notification-region').text()).toContain('Successfully flushed the DNS cache');
-        expect(flushButton.attributes('disabled')).toBeDefined();
+        expect(flushButton.attributes('disabled')).toBeUndefined();
+    });
+
+    it('re-enables the DNS cache flush button after an HTTP 500 and shows the error', async () => {
+        let deleteCalls = 0;
+        let resolveFirst!: (spec: MockResponseSpec) => void;
+        const firstRequest = new Promise<MockResponseSpec>((resolve) => { resolveFirst = resolve; });
+        const mock = await start('#!/dns/status', {
+            'DELETE /api/adminconsole/dns/cache': () => {
+                deleteCalls++;
+                if (deleteCalls === 1) {
+                    return firstRequest;
+                }
+                return { body: { requested: true, confirmed: false } };
+            }
+        });
+        const flushButton = () => wrapper!.findAll('.settings-dns-status button')
+            .find((button) => button.text().includes('Empty DNS Cache'))!;
+
+        await flushButton().trigger('click');
+        await settleSettings();
+        expect(flushButton().attributes('disabled')).toBeDefined();
+        expect(mock.count('DELETE', '/api/adminconsole/dns/cache')).toBe(1);
+
+        resolveFirst({ status: 500, statusText: 'Internal Server Error', body: 'flush failed' });
+        await settleSettings();
+        expect(flushButton().attributes('disabled')).toBeUndefined();
+        const alert = wrapper!.find('.settings-notification.notification-error');
+        expect(alert.exists()).toBe(true);
+        expect(alert.attributes('role')).toBe('alert');
+        expect(alert.text()).toContain('Unable to flush DNS Cache.');
+        expect(wrapper!.find('.settings-notification-region').text()).not.toContain('Successfully flushed the DNS cache');
+
+        await flushButton().trigger('click');
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/adminconsole/dns/cache')).toBe(2);
+        expect(flushButton().attributes('disabled')).toBeUndefined();
+        expect(wrapper!.find('.settings-notification-region').text()).toContain('Cache flush requested');
+    });
+
+    it('reports only "Leerung angefordert" until the DNS service confirms the cache flush', async () => {
+        const mock = await start('#!/dns/status', {
+            'DELETE /api/adminconsole/dns/cache': { body: { requested: true, confirmed: false } }
+        }, { localeLanguage: 'de' });
+        const flushButton = wrapper!.findAll('.settings-dns-status button')
+            .find((button) => button.text().includes('DNS-Cache leeren'))!;
+        await flushButton.trigger('click');
+        await settleSettings();
+
+        expect(mock.count('DELETE', '/api/adminconsole/dns/cache')).toBe(1);
+        const region = wrapper!.find('.settings-notification-region').text();
+        expect(region).toContain('Leerung angefordert');
+        expect(region).not.toContain('erfolgreich geleert');
+        expect(flushButton.attributes('disabled')).toBeUndefined();
+    });
+
+    it('treats a legacy empty DNS cache flush response as requested, not confirmed', async () => {
+        const mock = await start('#!/dns/status', {
+            'DELETE /api/adminconsole/dns/cache': { body: {} }
+        });
+        const flushButton = wrapper!.findAll('.settings-dns-status button')
+            .find((button) => button.text().includes('Empty DNS Cache'))!;
+        await flushButton.trigger('click');
+        await settleSettings();
+
+        expect(mock.count('DELETE', '/api/adminconsole/dns/cache')).toBe(1);
+        const region = wrapper!.find('.settings-notification-region').text();
+        expect(region).toContain('Cache flush requested');
+        expect(region).not.toContain('Successfully flushed the DNS cache');
+        expect(flushButton.attributes('disabled')).toBeUndefined();
     });
 
     it('configures DNSSEC, DoT and DoH modes and shows transport and validation status', async () => {
@@ -625,6 +694,144 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         await settleSettings();
         expect(mock.count('PUT', '/api/adminconsole/dns/config/records')).toBe(2);
         expect(wrapper!.find('.settings-dns-local').text()).not.toContain('printer');
+    });
+
+    it('does not leak a rejected local DNS record creation into the next save', async () => {
+        let records: Array<Record<string, any>> = [
+            { name: 'local', ipAddress: '192.168.3.10', builtin: true },
+            { name: 'custom', ipAddress: '192.168.3.20' }
+        ];
+        const putBodies: Array<Array<Record<string, any>>> = [];
+        let putCalls = 0;
+        const mock = await start('#!/dns/local', {
+            'GET /featuretoggle/ip6': { body: true },
+            'GET /api/adminconsole/dns/config/records': () => ({ body: records }),
+            'PUT /api/adminconsole/dns/config/records': (request: any) => {
+                putCalls++;
+                const body = request.body as Array<Record<string, any>>;
+                putBodies.push(body);
+                if (putCalls === 1) {
+                    return { status: 500, statusText: 'Internal Server Error', body: 'rejected' };
+                }
+                records = [...records.filter((record) => record.builtin === true), ...body];
+                return { body: records };
+            }
+        });
+
+        await wrapper!.find('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        let inputs = wrapper!.findAll('.settings-dialog input');
+        await inputs[0].setValue('rejected');
+        await inputs[1].setValue('192.168.3.60');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(true);
+        expect(wrapper!.find('.settings-dialog .settings-field-error').text()).toContain('could not be saved');
+        expect(putCalls).toBe(1);
+
+        await wrapper!.findAll('.settings-dialog button')
+            .find((button) => button.text().trim() === 'Cancel')!.trigger('click');
+        await nextTick();
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+
+        await wrapper!.find('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        inputs = wrapper!.findAll('.settings-dialog input');
+        await inputs[0].setValue('accepted');
+        await inputs[1].setValue('192.168.3.61');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(false);
+        expect(mock.count('PUT', '/api/adminconsole/dns/config/records')).toBe(2);
+        const secondNames = putBodies[1].map((entry) => entry.name);
+        expect(secondNames).toEqual(['custom', 'accepted']);
+        expect(secondNames).not.toContain('rejected');
+        expect(wrapper!.find('.settings-dns-local').text()).not.toContain('rejected');
+        expect(wrapper!.find('.settings-dns-local').text()).toContain('accepted');
+    });
+
+    it('does not leak a rejected local DNS record deletion into the next save', async () => {
+        let records: Array<Record<string, any>> = [
+            { name: 'local', ipAddress: '192.168.3.10', builtin: true },
+            { name: 'custom', ipAddress: '192.168.3.20' },
+            { name: 'keep', ipAddress: '192.168.3.21' }
+        ];
+        const putBodies: Array<Array<Record<string, any>>> = [];
+        let putCalls = 0;
+        const mock = await start('#!/dns/local', {
+            'GET /featuretoggle/ip6': { body: true },
+            'GET /api/adminconsole/dns/config/records': () => ({ body: records }),
+            'PUT /api/adminconsole/dns/config/records': (request: any) => {
+                putCalls++;
+                const body = request.body as Array<Record<string, any>>;
+                putBodies.push(body);
+                if (putCalls === 1) {
+                    return { status: 500, statusText: 'Internal Server Error', body: 'rejected' };
+                }
+                records = [...records.filter((record) => record.builtin === true), ...body];
+                return { body: records };
+            }
+        });
+
+        await wrapper!.findAll('.settings-action-bar .eb-button-flat')
+            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
+        await nextTick();
+        const customRow = wrapper!.findAll('.settings-dns-local tbody tr')
+            .find((row) => row.text().includes('custom'))!;
+        await customRow.get('input[type="checkbox"]').setValue(true);
+        await wrapper!.findAll('.settings-action-bar button')
+            .find((button) => button.text().includes('Remove'))!.trigger('click');
+        await nextTick();
+        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
+        await settleSettings();
+
+        expect(putCalls).toBe(1);
+        const alert = wrapper!.find('.settings-notification.notification-error');
+        expect(alert.exists()).toBe(true);
+        expect(alert.text()).toContain('Could not save DNS records.');
+        expect(wrapper!.find('.settings-dns-local').text()).toContain('custom');
+
+        await wrapper!.findAll('.settings-action-bar .eb-button-flat')
+            .find((button) => button.text().trim() === 'Done')!.trigger('click');
+        await nextTick();
+        await wrapper!.find('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        const inputs = wrapper!.findAll('.settings-dialog input');
+        await inputs[0].setValue('added');
+        await inputs[1].setValue('192.168.3.62');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+
+        expect(mock.count('PUT', '/api/adminconsole/dns/config/records')).toBe(2);
+        const secondNames = putBodies[1].map((entry) => entry.name);
+        expect(secondNames).toContain('custom');
+        expect(secondNames).toContain('keep');
+        expect(secondNames).toContain('added');
+    });
+
+    it('trims whitespace before comparing local DNS record names for duplicates', async () => {
+        const records: Array<Record<string, any>> = [
+            { name: 'local', ipAddress: '192.168.3.10', builtin: true },
+            { name: 'custom', ipAddress: '192.168.3.20' }
+        ];
+        const mock = await start('#!/dns/local', {
+            'GET /featuretoggle/ip6': { body: true },
+            'GET /api/adminconsole/dns/config/records': { body: records },
+            'PUT /api/adminconsole/dns/config/records': (request: any) => ({ body: request.body })
+        });
+
+        await wrapper!.find('.settings-action-bar button.eb-button-primary').trigger('click');
+        await nextTick();
+        const inputs = wrapper!.findAll('.settings-dialog input');
+        await inputs[0].setValue(' custom ');
+        await inputs[1].setValue('192.168.3.70');
+        await wrapper!.get('.settings-dialog form').trigger('submit');
+        await settleSettings();
+
+        expect(mock.count('PUT', '/api/adminconsole/dns/config/records')).toBe(0);
+        expect(wrapper!.find('.settings-dialog').exists()).toBe(true);
+        expect(wrapper!.find('.settings-dialog .settings-field-error').text()).toBe('Server name already used.');
     });
 
     it('validates and saves network settings and updates IPv6 router advertisements', async () => {

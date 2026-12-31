@@ -1853,6 +1853,9 @@
                 "REMOVE" : "{num, select, 0{Remove Entry} 1{Remove {num} Entry} other{Remove {num} Entries}}"
             },
             "LABEL" : "Local Network",
+            "NOTIFICATION" : {
+                "ERROR_SAVE" : "Could not save DNS records."
+            },
             "TABLE" : {
                 "COLUMN" : {
                     "IP4" : "IPv4 address",
@@ -2139,6 +2142,7 @@
                 "ERROR_CACHE_FLUSHED" : "Unable to flush DNS Cache.",
                 "ERROR_SAVED_DNS_CONFIGURATION" : "Could not save DNS settings.",
                 "INFO_CACHE_FLUSHED" : "Successfully flushed the DNS cache",
+                "INFO_CACHE_FLUSH_REQUESTED" : "Cache flush requested",
                 "INFO_SAVED_DNS_CONFIGURATION" : "Successfully saved configuration"
             },
             "SUMMARY" : {
