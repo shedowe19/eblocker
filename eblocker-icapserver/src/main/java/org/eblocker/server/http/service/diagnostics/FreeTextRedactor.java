@@ -29,15 +29,15 @@ final class FreeTextRedactor {
     // Common file/systemd suffixes that make a dotted token a file or unit
     // name rather than a DNS name.
     private static final Set<String> EXCLUDED_EXTENSIONS = new HashSet<>(Arrays.asList(
-            "log", "txt", "json", "tsv", "csv", "xml", "html", "htm", "md", "conf", "cfg", "ini",
+            "log", "txt", "json", "tsv", "csv", "xml", "html", "htm", "conf", "cfg", "ini",
             "properties", "service", "socket", "timer", "target", "mount", "slice", "scope", "path",
             "automount", "swap", "device", "pem", "key", "crt", "cert", "der", "p12", "gz", "xz",
-            "zip", "jar", "sh", "py", "list", "rules", "pid", "lock", "state", "cache", "db", "sqlite",
-            "bin", "so", "class", "java", "yaml", "yml", "js", "css", "vue", "map", "dat", "sa",
-            "history", "term", "old", "bak", "tmp", "swp", "ovpn", "lease", "leases", "localdomain",
+            "jar", "list", "rules", "pid", "lock", "state", "cache", "db", "sqlite",
+            "bin", "class", "java", "yaml", "yml", "js", "css", "vue", "map", "dat",
+            "history", "term", "old", "bak", "tmp", "swp", "ovpn", "lease", "leases",
             "instance", "settings", "stats", "ipv4", "ipv6", "system", "journal", "last",
             "certvalidator", "apt", "updates", "install", "recover", "dns", "firewall", "tasks",
-            "logs", "network", "openvpn", "d", "h", "c", "o", "a"));
+            "logs", "openvpn", "d", "h", "c", "o", "a"));
 
     private static final Pattern URL = Pattern.compile(
             "\\b[A-Za-z][A-Za-z0-9+.-]{1,15}://[^\\s\"'<>\\\\]+");
@@ -73,9 +73,20 @@ final class FreeTextRedactor {
     private static final Pattern SSID_QUOTED = Pattern.compile(
             "(?i)(\\b(?:ssid|wpa_ssid|wireless_ssid)\\b\\s+)('([^']*)'|\"([^\"]*)\")");
 
+    // Unquoted "SSID <name>" (driver/wpa_cli/hostapd style).
+    private static final Pattern SSID_BARE = Pattern.compile(
+            "(?i)(\\b(?:ssid|wpa_ssid|wireless_ssid)\\b\\s+)(?![:=])([^\\s,;'\"()\\[\\]{}]+)");
+
+    private static final Set<String> SSID_STOPWORDS = new HashSet<>(Arrays.asList(
+            "is", "are", "was", "were", "of", "for", "the", "a", "an", "to", "in", "on", "not", "no",
+            "enabled", "disabled", "hidden", "mode", "name", "list", "and", "or", "set", "none",
+            "unknown", "null", "true", "false"));
+
+    // Last label allows digits and hyphens (e.g. "example2"); all-numeric
+    // dotted tokens (versions like 4.6.14) are filtered in isFqdnCandidate.
     private static final Pattern FQDN = Pattern.compile(
-            "(?<![A-Za-z0-9._-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,24}"
-                    + "(?![A-Za-z0-9_-])");
+            "(?<![A-Za-z0-9._-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+"
+                    + "[A-Za-z0-9][A-Za-z0-9-]{1,23}(?![A-Za-z0-9_-])");
 
     private static final Pattern FOR_USER = Pattern.compile("(?i)(\\bfor user\\s+)([A-Za-z0-9._-]+)");
     private static final Pattern USER_KEY = Pattern.compile(
@@ -512,34 +523,66 @@ final class FreeTextRedactor {
             context.count(RedactionContext.Category.SSID, 1);
             return matcher.group(1) + (single ? "'" + token + "'" : "\"" + token + "\"");
         });
-        return replaceGrouped(SSID, result, (matcher) -> {
+        result = replaceGrouped(SSID, result, (matcher) -> {
             int group = matcher.group(2) != null ? 2 : (matcher.group(3) != null ? 3 : 4);
             String value = matcher.group(group);
             if (value == null || value.isEmpty() || isTokenValue(value)) {
                 return matcher.group(0);
+            }
+            if (group == 4) {
+                String[] parts = splitTrailingPunctuation(value);
+                if (parts[0].isEmpty() || isTokenValue(parts[0])) {
+                    return matcher.group(0);
+                }
+                String token = context.tokenFor(RedactionContext.Category.SSID, parts[0]);
+                context.count(RedactionContext.Category.SSID, 1);
+                return matcher.group(1) + token + parts[1];
             }
             String token = context.tokenFor(RedactionContext.Category.SSID, value);
             context.count(RedactionContext.Category.SSID, 1);
             if (matcher.group(2) != null) {
                 return matcher.group(1) + "'" + token + "'";
             }
-            if (matcher.group(3) != null) {
-                return matcher.group(1) + "\"" + token + "\"";
+            return matcher.group(1) + "\"" + token + "\"";
+        });
+        return replaceGrouped(SSID_BARE, result, (matcher) -> {
+            String value = matcher.group(2);
+            if (value == null || value.isEmpty()) {
+                return matcher.group(0);
             }
-            return matcher.group(1) + token;
+            String[] parts = splitTrailingPunctuation(value);
+            String core = parts[0];
+            if (core.isEmpty() || isTokenValue(core)
+                    || SSID_STOPWORDS.contains(core.toLowerCase(Locale.ROOT))) {
+                return matcher.group(0);
+            }
+            String token = context.tokenFor(RedactionContext.Category.SSID, core);
+            context.count(RedactionContext.Category.SSID, 1);
+            return matcher.group(1) + token + parts[1];
         });
     }
 
-    private static boolean isFqdnCandidate(String value) {
+    private static String[] splitTrailingPunctuation(String value) {
+        int end = value.length();
+        while (end > 0 && ".,:;!?".indexOf(value.charAt(end - 1)) >= 0) {
+            end--;
+        }
+        return new String[]{value.substring(0, end), value.substring(end)};
+    }
+
+    static boolean isFqdnCandidate(String value) {
         String lower = value.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".")) {
+        while (lower.endsWith(".")) {
             lower = lower.substring(0, lower.length() - 1);
         }
-        if (ALLOWED_HOSTS.contains(lower)) {
+        if (lower.isEmpty() || ALLOWED_HOSTS.contains(lower)) {
             return false;
         }
         int dot = lower.lastIndexOf('.');
         if (dot < 0) {
+            return false;
+        }
+        if (lower.matches("\\d+(?:\\.\\d+)+")) {
             return false;
         }
         return !EXCLUDED_EXTENSIONS.contains(lower.substring(dot + 1));
@@ -553,13 +596,6 @@ final class FreeTextRedactor {
             String raw = matcher.group();
             if (!isFqdnCandidate(raw)) {
                 continue;
-            }
-            int start = matcher.start();
-            if (start > 0) {
-                char before = text.charAt(start - 1);
-                if (before == '/' || before == '\\' || before == '@') {
-                    continue;
-                }
             }
             String token = context.tokenFor(RedactionContext.Category.HOST, raw);
             context.count(RedactionContext.Category.HOST, 1);
@@ -603,6 +639,29 @@ final class FreeTextRedactor {
         });
     }
 
+    private boolean isInsideEmittedToken(String text, int start, int end) {
+        int left = start;
+        while (left > 0 && isTokenChar(text.charAt(left - 1))) {
+            left--;
+        }
+        int right = end;
+        while (right < text.length() && isTokenChar(text.charAt(right))) {
+            right++;
+        }
+        String chunk = text.substring(left, right);
+        if (context.isEmittedToken(chunk)) {
+            return true;
+        }
+        if (left > 0 && right < text.length() && text.charAt(left - 1) == '[' && text.charAt(right) == ']') {
+            return context.isEmittedToken(text.substring(left - 1, right + 1));
+        }
+        return false;
+    }
+
+    private static boolean isTokenChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '/';
+    }
+
     private String redactKnownValues(String text) {
         String result = text;
         String lower = result.toLowerCase(Locale.ROOT);
@@ -613,13 +672,16 @@ final class FreeTextRedactor {
                 continue;
             }
             Pattern pattern = Pattern.compile(
-                    "(?<![A-Za-z0-9._:-])" + Pattern.quote(raw) + "(?![A-Za-z0-9._:-])",
+                    "(?<![A-Za-z0-9])" + Pattern.quote(raw) + "(?![A-Za-z0-9])",
                     Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
             Matcher matcher = pattern.matcher(result);
             StringBuilder builder = new StringBuilder();
             int last = 0;
             boolean changed = false;
             while (matcher.find()) {
+                if (isInsideEmittedToken(result, matcher.start(), matcher.end())) {
+                    continue;
+                }
                 changed = true;
                 builder.append(result, last, matcher.start()).append(value.getToken());
                 context.count(value.getCategory(), 1);
@@ -663,223 +725,17 @@ final class FreeTextRedactor {
         return builder.toString();
     }
 
-    // ---- residual verification (detect-only; never emits raw values) ----
+    // ---- residual verification delegates to the independent scanner ----
 
     Set<String> findResidualCategories(String text, String entryName) {
         return findResidualCategories(text, entryName, true);
     }
 
     Set<String> findResidualCategories(String text, String entryName, boolean checkKnownValues) {
-        Set<String> findings = new LinkedHashSet<>();
-        if (text == null || text.isEmpty()) {
-            return findings;
-        }
-        if (URL.matcher(text).find()) {
-            findings.add("url");
-        }
-        if (hasResidualIpv6(text)) {
-            findings.add("ipv6");
-        }
-        if (hasResidualIpv4(text)) {
-            findings.add("ipv4");
-        }
-        if (MAC_COLON_DASH.matcher(text).find() || MAC_DOTTED.matcher(text).find()) {
-            findings.add("mac");
-        }
-        if (EMAIL.matcher(text).find()) {
-            findings.add("email");
-        }
-        if (hasResidualSsid(text)) {
-            findings.add("ssid");
-        }
-        if (hasResidualKeyedValue(text)) {
-            findings.add("identifier");
-        }
-        if (hasResidualFqdn(text)) {
-            findings.add("host");
-        }
-        if (hasResidualUsername(text, entryName)) {
-            findings.add("user");
-        }
-        if (hasResidualOpenvpnPath(text)) {
-            findings.add("file");
-        }
-        if (checkKnownValues && hasResidualKnownValue(text)) {
-            findings.add("known_value");
-        }
-        return findings;
+        return IndependentResidualScanner.scan(text, entryName, context, checkKnownValues);
     }
 
     Set<String> findGeneratedResidualCategories(String text) {
-        Set<String> findings = new LinkedHashSet<>();
-        if (text == null || text.isEmpty()) {
-            return findings;
-        }
-        if (URL.matcher(text).find()) {
-            findings.add("url");
-        }
-        if (hasResidualIpv6(text)) {
-            findings.add("ipv6");
-        }
-        if (hasResidualIpv4(text)) {
-            findings.add("ipv4");
-        }
-        if (MAC_COLON_DASH.matcher(text).find() || MAC_DOTTED.matcher(text).find()) {
-            findings.add("mac");
-        }
-        if (EMAIL.matcher(text).find()) {
-            findings.add("email");
-        }
-        if (hasResidualFqdn(text)) {
-            findings.add("host");
-        }
-        return findings;
-    }
-
-    private boolean hasResidualIpv6(String text) {
-        Matcher bracketed = IPV6_BRACKETED.matcher(text);
-        while (bracketed.find()) {
-            String inner = bracketed.group(1);
-            int zone = inner.indexOf('%');
-            if (zone >= 0) {
-                inner = inner.substring(0, zone);
-            }
-            byte[] parsed = IpAddressUtil.parseIpv6(inner);
-            if (parsed != null && !IpAddressUtil.isIpv6Literal(IpAddressUtil.canonicalIpv6(parsed))) {
-                return true;
-            }
-        }
-        Matcher matcher = IPV6_CANDIDATE.matcher(text);
-        while (matcher.find()) {
-            String raw = trimIpv6Candidate(matcher.group(1)).value;
-            int zone = raw.indexOf('%');
-            if (zone >= 0) {
-                raw = raw.substring(0, zone);
-            }
-            byte[] parsed = IpAddressUtil.parseIpv6(raw);
-            if (parsed != null && !IpAddressUtil.isIpv6Literal(IpAddressUtil.canonicalIpv6(parsed))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasResidualIpv4(String text) {
-        Matcher matcher = IPV4.matcher(text);
-        while (matcher.find()) {
-            byte[] parsed = IpAddressUtil.parseIpv4(matcher.group(1));
-            if (parsed != null && !IpAddressUtil.isIpv4Literal(IpAddressUtil.canonicalIpv4(parsed))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasResidualSsid(String text) {
-        Matcher quoted = SSID_QUOTED.matcher(text);
-        while (quoted.find()) {
-            boolean single = quoted.group(2).startsWith("'");
-            String value = single ? quoted.group(3) : quoted.group(4);
-            if (value != null && !value.isEmpty() && !isTokenValue(value)) {
-                return true;
-            }
-        }
-        Matcher matcher = SSID.matcher(text);
-        while (matcher.find()) {
-            int group = matcher.group(2) != null ? 2 : (matcher.group(3) != null ? 3 : 4);
-            String value = matcher.group(group);
-            if (value != null && !value.isEmpty() && !isTokenValue(value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasResidualKeyedValue(String text) {
-        for (KeyedRule rule : KEYED_RULES) {
-            Matcher matcher = rule.pattern.matcher(text);
-            while (matcher.find()) {
-                int valueGroup = matcher.group(2) != null ? 2 : (matcher.group(3) != null ? 3 : 4);
-                String value = matcher.group(valueGroup);
-                if (value != null && !value.isEmpty() && !isTokenValue(value)
-                        && !(rule.username && RedactionContext.isAllowedUsername(value))) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean hasResidualFqdn(String text) {
-        Matcher matcher = FQDN.matcher(text);
-        while (matcher.find()) {
-            String raw = matcher.group();
-            if (!isFqdnCandidate(raw)) {
-                continue;
-            }
-            int start = matcher.start();
-            if (start > 0) {
-                char before = text.charAt(start - 1);
-                if (before == '/' || before == '\\' || before == '@') {
-                    continue;
-                }
-            }
-            return true;
-        }
-        return false;
-    }
-
-    private boolean hasResidualUsername(String text, String entryName) {
-        for (Pattern pattern : new Pattern[]{FOR_USER, SESSION_USER, USER_KEY, HOME_PATH}) {
-            Matcher matcher = pattern.matcher(text);
-            while (matcher.find()) {
-                String value = matcher.group(2);
-                if (value != null && !value.isEmpty() && !isTokenValue(value)
-                        && !RedactionContext.isAllowedUsername(value)) {
-                    return true;
-                }
-            }
-        }
-        if (entryName != null && entryName.endsWith("last.txt")) {
-            for (String line : text.split("\n", -1)) {
-                if (line.trim().isEmpty()) {
-                    continue;
-                }
-                String first = line.trim().split("\\s+", 2)[0];
-                if (!isTokenValue(first) && !RedactionContext.isAllowedUsername(first)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean hasResidualOpenvpnPath(String text) {
-        Matcher matcher = OPENVPN_PATH.matcher(text);
-        while (matcher.find()) {
-            String value = matcher.group(2);
-            if (value != null && !value.isEmpty() && !value.equals("..") && !value.equals(".")
-                    && !isTokenValue(value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasResidualKnownValue(String text) {
-        String lower = text.toLowerCase(Locale.ROOT);
-        for (RedactionContext.KnownValue value : context.verifiableKnownValues()) {
-            String canonical = value.getCanonical();
-            if (canonical.length() < 3 || !lower.contains(canonical)) {
-                continue;
-            }
-            Pattern pattern = Pattern.compile(
-                    "(?<![A-Za-z0-9._:-])" + Pattern.quote(value.getRaw()) + "(?![A-Za-z0-9._:-])",
-                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-            if (pattern.matcher(text).find()) {
-                return true;
-            }
-        }
-        return false;
+        return IndependentResidualScanner.scanGenerated(text);
     }
 }

@@ -109,7 +109,7 @@ public class DiagnosticsReportServiceTest {
             "EBMARK-Device-Laptop-Alice", "EBMARK-DEV-001", "203.0.113.17",
             "EBMARK-List-Name", "EBMARK-list-source.example", "EBMARK-DNS", "EBMARK-DNS-RAW",
             "RAW-STATUS-LINE", "RAW-JOURNAL-LINE", "RAW-APT-RAW", "RAW-APT-TERM-RAW",
-            "EBMARK-SYSSTAT-RAW", "RAW-UNKNOWN-MARKER-42", "EBMARK-KEY-FILE-MATERIAL",
+            "RAW-SYSSTAT-RAW", "RAW-UNKNOWN-MARKER-42", "EBMARK-KEY-FILE-MATERIAL",
             "EBMARK-ONLY-PEM-MATERIAL", "RAW-ERROR-LINE", "RAW-WARN-LINE"
     };
 
@@ -430,6 +430,7 @@ public class DiagnosticsReportServiceTest {
         assertArchiveIntegrity(entries, preview);
         assertSnippetsSafe(preview, concat(RAW_MARKERS, SECRET_VALUES));
         assertNoForbiddenInJson(preview, concat(RAW_MARKERS, SECRET_VALUES));
+        assertNoMarkerEverywhere(entries, archive, preview, "EBMARK-");
         Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("SHORT"));
     }
 
@@ -461,8 +462,10 @@ public class DiagnosticsReportServiceTest {
         Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "private.key"));
         Assertions.assertFalse(entries.containsKey(DiagnosticsReportService.PREFIX + "only-pem.log"));
 
-        // No identifier marker and no secret survives; non-sensitive raw log lines remain.
+        // No EBMARK marker and no secret survives anywhere (archive entries, raw ZIP bytes,
+        // manifest, README, preview JSON). Non-sensitive raw log lines remain redacted-safe.
         assertNoForbiddenInArchive(entries, SECRET_VALUES);
+        assertNoMarkerEverywhere(entries, archive, preview, "EBMARK-");
         assertNoForbiddenInArchive(entries, new String[]{"EBMARK-Device-Laptop-Alice", "EBMARK-DEV-001",
                 "203.0.113.17", "EBMARK-List-Name", "EBMARK-list-source.example", "EBMARK-DNS", "EBMARK-DNS-RAW",
                 "EBMARK-JOURNAL-TOKEN", CLIENT_IP});
@@ -558,6 +561,9 @@ public class DiagnosticsReportServiceTest {
         // Preview snippets never contain raw content, not even in DETAIL
         assertSnippetsSafe(preview, concat(RAW_MARKERS, SECRET_VALUES));
         assertNoForbiddenInJson(preview, concat(RAW_MARKERS, SECRET_VALUES));
+        Assertions.assertFalse(serializePreview(preview).contains("EBMARK-"));
+        Assertions.assertFalse(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY)).contains("EBMARK-"));
+        Assertions.assertFalse(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("EBMARK-"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("DETAIL"));
         Assertions.assertTrue(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("WARNING"));
     }
@@ -748,11 +754,11 @@ public class DiagnosticsReportServiceTest {
             Files.writeString(dir.resolve("network-packet-info.log"),
                     "Ip:\n    1 total packets received\n", StandardCharsets.UTF_8);
             Path apt = Files.createDirectories(dir.resolve("apt"));
-            Files.writeString(apt.resolve("history.log"), "Start-Date: 2026-12-31 EBMARK-APT-RAW\n",
+            Files.writeString(apt.resolve("history.log"), "Start-Date: 2026-12-31 RAW-APT-RAW\n",
                     StandardCharsets.UTF_8);
-            Files.writeString(apt.resolve("term.log"), "EBMARK-APT-TERM-RAW\n", StandardCharsets.UTF_8);
+            Files.writeString(apt.resolve("term.log"), "RAW-APT-TERM-RAW\n", StandardCharsets.UTF_8);
             Path sysstat = Files.createDirectories(dir.resolve("sysstat"));
-            Files.write(sysstat.resolve("sa01"), "EBMARK-SYSSTAT-RAW".getBytes(StandardCharsets.UTF_8));
+            Files.write(sysstat.resolve("sa01"), "RAW-SYSSTAT-RAW".getBytes(StandardCharsets.UTF_8));
             Files.writeString(dir.resolve("unknown.bin"), "RAW-UNKNOWN-MARKER-42\n", StandardCharsets.UTF_8);
             Files.writeString(dir.resolve("private.key"),
                     "-----BEGIN PRIVATE KEY-----\nEBMARK-KEY-FILE-MATERIAL\n-----END PRIVATE KEY-----\n",
@@ -926,6 +932,19 @@ public class DiagnosticsReportServiceTest {
         for (WithheldEntry withheld : preview.getManifest().getWithheld()) {
             Assertions.assertTrue(sectionPaths.contains(withheld.getEntryPath()), withheld.getEntryPath());
         }
+    }
+
+    private void assertNoMarkerEverywhere(Map<String, byte[]> entries, byte[] archive,
+                                          PreviewResponse preview, String marker) {
+        for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            String utf8 = new String(entry.getValue(), StandardCharsets.UTF_8);
+            String latin1 = new String(entry.getValue(), StandardCharsets.ISO_8859_1);
+            Assertions.assertFalse(utf8.contains(marker) || latin1.contains(marker),
+                    entry.getKey() + " contains " + marker);
+        }
+        Assertions.assertFalse(new String(archive, StandardCharsets.ISO_8859_1).contains(marker),
+                "raw ZIP bytes contain " + marker);
+        Assertions.assertFalse(serializePreview(preview).contains(marker), "preview JSON contains " + marker);
     }
 
     // Reads a binary zip file from bytes, verifies CRC-32 per entry, returns entry bytes.

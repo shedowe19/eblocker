@@ -11,6 +11,19 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics P2 follow-up (review #135 fixes):** known discovered
+  device/host/SSID/user/identifier values are now replaced and verified even
+  when adjacent to `.` `:` `_` `-` punctuation or when they are short/generic
+  names (e.g. `guest`, `admin`); FQDN handling covers `.localdomain`, real
+  TLDs such as `.network`/`.zip`, digit-containing and numeric last labels,
+  and hostnames after `/`; unquoted `SSID <name>` is redacted; malformed or
+  deeply nested structured JSON/TSV entries (devices, DNS, tasks, custom
+  lists) are withheld fail-closed with `verification_failed` instead of
+  free-text fallback; post-redaction verification now uses an independent
+  scanner (raw-substring known-value search outside emitted tokens plus
+  separately defined PII detectors) and counter/token state rollback is
+  atomic; structured CIDR addresses and trailing-dot hostnames use the same
+  address/host tokens as free text. Regression/probe tests and docs updated.
 - **Diagnostics: redaction/anonymization engine for Short report and Support (issues #102/#103, P2 backend):**
   `SHORT` and `SUPPORT` now emit real redacted/pseudonymized reports instead
   of fail-closed `pending_redaction` withholding. Adds a server-side

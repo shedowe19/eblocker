@@ -610,16 +610,28 @@ withheld in `SUPPORT` (`withheld`).
   `127.0.0.1`, `255.255.255.0`, `255.255.255.255`, `::`, `::1`) stay literal.
   IPv6 is matched in compressed/expanded/mixed-case/bracketed/zone/mapped/NAT64
   and CIDR forms; zones are stripped. Device/host names, e-mail, usernames,
-  SSIDs, identifiers and URLs are matched by ordered passes plus exact
-  replacement of values discovered from structured sources (devices, DNS,
-  DHCP, custom lists, status/registration, last logins).
+  SSIDs (including unquoted `SSID <name>`), identifiers and URLs are matched
+  by ordered passes plus exact replacement of values discovered from
+  structured sources (devices, DNS, DHCP, custom lists, status/registration,
+  last logins; short/generic discovered values such as `guest`/`admin` are
+  included too). Discovered names are replaced even when followed by `.`, `:`,
+  `_` or `-` punctuation; FQDN detection covers `.localdomain`, real TLDs,
+  numeric/digit last labels and hostnames after `/` while keeping known
+  non-TLD file/systemd suffixes.
 * Fail-closed verification: after redaction/summarization each `SHORT`/
-  `SUPPORT` section is re-scanned (SecretGuard residual, PII patterns, known
-  collected values). A failing section is withheld with reason
-  `verification_failed` and contributes no content or counters; generated
-  README/manifest/snippets are verified too and a failure fails the job.
-  Warnings report verification failures and the withheld summary; no raw
-  match is ever placed in counters, manifest, README or preview.
+  `SUPPORT` section is re-scanned by an independent scanner (SecretGuard
+  residual; separately written PII detectors for URL/e-mail/IPv4/IPv6/MAC/
+  FQDN/SSID/keyed identifiers/usernames; raw-substring scan of every
+  discovered value outside emitted pseudonym tokens, including short/generic
+  values and punctuation contexts). A failing section is withheld with reason
+  `verification_failed` and contributes no content or counters; unparseable
+  or structurally invalid structured JSON/TSV entries (truncated, wrong shape,
+  excessive nesting, non-TSV custom lists) are likewise withheld fail-closed
+  instead of falling back to free text. Token counters/registry state are
+  rolled back atomically for withheld sections. Generated README/manifest/
+  snippets are verified too and a failure fails the job. Warnings report
+  verification failures and the withheld summary; no raw match is ever placed
+  in counters, manifest, README or preview.
 * `redactionCounts` and per-section `redactions` use class keys: `url`, `ipv6`,
   `ipv4`, `net`, `mac`, `bssid`, `email`, `host`, `device`, `user`, `ssid`,
   `serial`, `devid`, `client`, `gateway`, `dns`, `resolver`, `list`, `file`,

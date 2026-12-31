@@ -310,7 +310,13 @@ public final class DiagnosticsReportBuilder {
                                 || curatedResult.getSecretRedactions() > 0;
                     } else {
                         context.addSecrets(entry.secretCount);
-                        outBytes = redactSupportEntry(entry, context);
+                        try {
+                            outBytes = redactSupportEntry(entry, context);
+                        } catch (StructuredRedactor.UnparseableException e) {
+                            context.restoreCounters(before);
+                            addVerificationWithheld(entry, withheld, sections);
+                            continue;
+                        }
                         changed = !Arrays.equals(outBytes, entry.guardedBytes) || entry.secretCount > 0;
                     }
                     if (!effectiveVerifier.isClean(entry.relativePath, outBytes, DiagnosticsProfile.SUPPORT,
@@ -373,16 +379,16 @@ public final class DiagnosticsReportBuilder {
                 return FreeTextRedactor.encode(text, guarded);
             }
             case "devices.json":
-                return StructuredRedactor.redactDevices(guarded, context).getContent();
+                return requireStructured(StructuredRedactor.redactDevices(guarded, context));
             case "dns-settings.json":
-                return StructuredRedactor.redactDnsSettings(guarded, context).getContent();
+                return requireStructured(StructuredRedactor.redactDnsSettings(guarded, context));
             case "dns-state.json":
-                return StructuredRedactor.redactDnsState(guarded, context).getContent();
+                return requireStructured(StructuredRedactor.redactDnsState(guarded, context));
             case "tasks-stats.json":
             case "tasks-log.json":
-                return StructuredRedactor.redactTasks(guarded, context).getContent();
+                return requireStructured(StructuredRedactor.redactTasks(guarded, context));
             case "custom-list-diagnostics.tsv":
-                return StructuredRedactor.redactCustomLists(guarded, context).getContent();
+                return requireStructured(StructuredRedactor.redactCustomLists(guarded, context));
             case "dhcpd.leases": {
                 FreeTextRedactor redactor = new FreeTextRedactor(context);
                 String text = redactor.redactDhcpLeases(FreeTextRedactor.decode(guarded));
@@ -394,6 +400,13 @@ public final class DiagnosticsReportBuilder {
                 return FreeTextRedactor.encode(text, guarded);
             }
         }
+    }
+
+    private static byte[] requireStructured(StructuredRedactor.Result result) {
+        if (result == null || result.isParseError() || result.getContent() == null) {
+            throw new StructuredRedactor.UnparseableException("Structured diagnostics entry could not be parsed");
+        }
+        return result.getContent();
     }
 
     private static boolean isBinaryOrCompressed(byte[] content, String relativePath) {
@@ -654,8 +667,12 @@ public final class DiagnosticsReportBuilder {
                 builder.append("SUPPORT is the extended profile: structured fields are redacted and\n")
                         .append("free-text entries and log excerpts are pseudonymized with consistent\n")
                         .append("replacement tokens. Log excerpts are curated to at most 500 lines per file.\n")
-                        .append("Free-text redaction is heuristic; identifiers that do not match a rule may\n")
-                        .append("remain. Review manifest.json before sharing.\n");
+                        .append("Discovered names are replaced even next to punctuation or in generic/short\n")
+                        .append("forms; FQDNs (including localdomain, real TLDs with digits and paths),\n")
+                        .append("unquoted SSIDs and malformed structured entries are handled fail-closed.\n")
+                        .append("Free-text redaction is still heuristic; unknown identifiers that match no\n")
+                        .append("rule and were not discovered from structured sources may remain. Review\n")
+                        .append("manifest.json before sharing.\n");
                 break;
             case DETAIL:
             default:
@@ -679,10 +696,13 @@ public final class DiagnosticsReportBuilder {
                 .append("are replaced with [excluded-secret]; entries that contain only key material are\n")
                 .append("withheld. SecretGuard never copies matched secret text into the archive.\n\n")
                 .append("Verification and withholding:\n")
-                .append("Redacted and summarized sections are re-scanned before writing (SecretGuard,\n")
-                .append("PII patterns and known collected values). A section that fails verification is\n")
-                .append("withheld with reason verification_failed. Other withheld reasons are withheld,\n")
-                .append("unclassified and key_material. Withheld entries never contain content.\n\n")
+                .append("Redacted and summarized sections are re-scanned before writing by an independent\n")
+                .append("check (SecretGuard, separately defined PII detectors and a raw-substring scan\n")
+                .append("for every discovered value outside emitted tokens). A section that fails\n")
+                .append("verification, or a structured JSON/TSV entry that cannot be parsed/validated,\n")
+                .append("is withheld with reason verification_failed and contributes no content or\n")
+                .append("counters. Other withheld reasons are withheld, unclassified and key_material.\n")
+                .append("Withheld entries never contain content.\n\n")
                 .append("Curated log excerpts:\n")
                 .append("SUPPORT includes at most 500 lines per log file (tail, plus WARN/ERROR lines\n")
                 .append("for the system log and journal up to the same cap). Lines touched by SecretGuard\n")

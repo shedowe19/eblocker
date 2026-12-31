@@ -93,7 +93,8 @@ class DiagnosticsAnonymizationP2Test {
         assertNoForbidden(entries, PII_VALUES);
         assertNoForbidden(entries, SECRET_VALUES);
         assertNoMarkers(entries, "EBMARK-");
-        assertPreviewSafe(report);
+        assertPreviewSafe(report, concat(PII_VALUES, SECRET_VALUES));
+        assertFalse(previewText(report).contains("EBMARK-"), previewText(report));
 
         // no-PII entries included; summaries instead of raw content
         assertTrue(entries.containsKey(DiagnosticsReportService.PREFIX + "network-packet-info.log"));
@@ -153,6 +154,7 @@ class DiagnosticsAnonymizationP2Test {
         assertNoMarkers(entries, "EBMARK-");
         assertPreviewSafe(report, PII_VALUES);
         assertPreviewSafe(report, SECRET_VALUES);
+        assertFalse(previewText(report).contains("EBMARK-"), previewText(report));
 
         // Log excerpts capped at 500 lines in SUPPORT
         String journal = text(entries.get(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
@@ -259,6 +261,9 @@ class DiagnosticsAnonymizationP2Test {
         assertNoForbidden(entries, SECRET_VALUES);
         assertNoForbidden(entries, new String[]{"BEGIN RSA PRIVATE KEY", "BEGIN PRIVATE KEY", "BEGIN OpenVPN Static"});
         assertPreviewSafe(report, SECRET_VALUES);
+        assertFalse(previewText(report).contains("EBMARK-"), previewText(report));
+        assertFalse(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY)).contains("EBMARK-"));
+        assertFalse(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("EBMARK-"));
         // raw PII stays in DETAIL
         String status = text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
         assertTrue(status.contains(DEVICE1));
@@ -295,12 +300,18 @@ class DiagnosticsAnonymizationP2Test {
         assertTrue(devices.getRedactions().isEmpty());
         assertReason(report, "eblocker-diagnostics-report/devices.json", SectionPlanner.REASON_VERIFICATION_FAILED);
         assertTrue(report.getWarnings().stream().anyMatch(w -> w.contains("erification failed") && w.contains("1")));
-        assertEquals(report.getZipBytes().length, report.getManifest().getRedactionCounts().size() > 0 ? report.getZipBytes().length : -1);
-        // devices redactions were rolled back: no device token count from devices.json
-        assertTrue(report.getManifest().getRedactionCounts().get("device") >= 0);
+        long verificationFailed = report.getManifest().getWithheld().stream()
+                .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason()))
+                .count();
+        assertEquals(1, verificationFailed);
+        // Rolled-back section contributes no counters, but later sections still redact consistently.
+        assertTrue(report.getManifest().getRedactionCounts().get("device") > 0);
+        assertTrue(report.getManifest().getRedactionCounts().get("ipv4") > 0);
         assertNoForbidden(entries, PII_VALUES);
         assertNoForbidden(entries, SECRET_VALUES);
         assertNoMarkers(entries, "EBMARK-");
+        assertFalse(previewText(report).contains("EBMARK-"));
+        assertNoMarkerInZipBytes(report.getZipBytes(), "EBMARK-");
     }
 
     @Test
@@ -324,9 +335,96 @@ class DiagnosticsAnonymizationP2Test {
         DiagnosticsReportBuilder.BuiltReport second = DiagnosticsReportBuilder.build(DiagnosticsProfile.SUPPORT,
                 "report-same", "2026-12-31T12:00:00Z", SYSTEM_TOKEN, fixture, CLIENT_IP);
         assertArrayEquals(first.getZipBytes(), second.getZipBytes());
-        assertEquals(JsonHttpSerializer.standard().serialize(first.getManifest()).length,
-                JsonHttpSerializer.standard().serialize(second.getManifest()).length);
-        assertEquals(JsonHttpSerializer.standard().serialize(first.getManifest()).length > 0, true);
+        assertArrayEquals(JsonHttpSerializer.standard().serialize(first.getManifest()),
+                JsonHttpSerializer.standard().serialize(second.getManifest()));
+        assertEquals(first.getManifest().getManifestSha256(), second.getManifest().getManifestSha256());
+        assertEquals(first.getWarnings(), second.getWarnings());
+    }
+
+    @Test
+    void independentReviewProbeLeaksAreFixedEndToEnd() throws Exception {
+        List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+        fixture.add(entry("devices.json", "[{\"id\":\"EBMARK-DEV-001\",\"name\":\"EBMARK-Device-Laptop-Alice\","
+                + "\"hostname\":\"EBMARK-laptop-alice\",\"assignedUser\":\"EBMARK-User-Bob\","
+                + "\"hardwareAddress\":\"02:1a:2b:3c:4d:5e\",\"ipAddresses\":[\"203.0.113.17\"]}]"));
+        fixture.add(entry("journal_catalog.log", ""
+                + "Dec 31 12:00:00 EBMARK-laptop-alice: kernel: device EBMARK-Device-Laptop-Alice. "
+                + "user EBMARK-User-Bob\n"
+                + "Dec 31 12:00:01 host EBMARK-target.localdomain started\n"
+                + "Dec 31 12:00:02 wlan0: SSID EBMARK-WLAN-7\n"
+                + "Dec 31 12:00:03 host EBMARK-target.network and EBMARK-target.example2 and "
+                + "/tmp/EBMARK-target.example/x and /www.example.com/path\n"
+                + "Dec 31 12:00:04 EBMARK-Device-Laptop-Alice_x EBMARK-laptop-alice-suffix "
+                + "EBMARK-WLAN-7 (SSID EBMARK-WLAN-7) guest: admin.\n"
+                + "Dec 31 12:00:05 EBMARK-laptop-alice, next\n"));
+        fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\nGateway: 10.77.88.1\n"
+                + "deviceName=EBMARK-Device-Laptop-Alice\n"));
+        fixture.add(entry("last.txt", "EBMARK-User-Bob pts/0 203.0.113.17 Thu Dec 31 12:00 still logged in\n"
+                + "root tty1 Thu Dec 31 11:00 - 11:30 (00:30)\n"));
+        fixture.add(entry("unknown.bin", "EBMARK-UNKNOWN\n"));
+
+        DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, CLIENT_IP);
+        Map<String, byte[]> entries = readZip(report.getZipBytes());
+        assertNoMarkers(entries, "EBMARK-");
+        assertNoMarkerInZipBytes(report.getZipBytes(), "EBMARK-");
+        assertFalse(previewText(report).contains("EBMARK-"), previewText(report));
+        assertFalse(text(entries.get(DiagnosticsReportBuilder.MANIFEST_ENTRY)).contains("EBMARK-"));
+        assertFalse(text(entries.get(DiagnosticsReportBuilder.README_ENTRY)).contains("EBMARK-"));
+        assertEquals(0, report.getManifest().getWithheld().stream()
+                .filter(w -> !SectionPlanner.REASON_UNCLASSIFIED.equals(w.getReason())).count());
+        SectionStatus journal = section(report, "eblocker-diagnostics-report/journal_catalog.log");
+        assertEquals(SectionStatus.Status.REDACTED, journal.getStatus());
+        String journalText = text(entries.get(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
+        assertTrue(journalText.contains("host-"), journalText);
+        assertTrue(journalText.contains("device-1"), journalText);
+        assertTrue(journalText.contains("ssid-1"), journalText);
+        // guest/admin are not in this fixture's structured sources, so the bare words are not expected
+        // to be tokenized; only discovered values are required to be replaced.
+        for (String leaked : new String[]{"EBMARK-laptop-alice", "EBMARK-Device-Laptop-Alice",
+                "EBMARK-target.localdomain", "EBMARK-target.network", "EBMARK-target.example2",
+                "EBMARK-WLAN-7", "EBMARK-User-Bob", "localdomain", "www.example.com"}) {
+            assertFalse(journalText.contains(leaked), leaked + " leaked in " + journalText);
+        }
+    }
+
+    @Test
+    void malformedStructuredEntriesAreWithheldFailClosedEndToEnd() throws Exception {
+        List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+        fixture.add(entry("devices.json", "[{\"id\":\"EBMARK-DEV-001\",\"name\":\"EBMARK-Device-Laptop-Alice\","
+                + "\"assignedUser\":\"EBMARK-User-Bob\""));
+        fixture.add(entry("dns-settings.json", "{\"resolverConfigs\": {"));
+        fixture.add(entry("dns-state.json", "not-json EBMARK-Device-Laptop-Alice"));
+        fixture.add(entry("tasks-stats.json", "{broken EBMARK-User-Bob"));
+        fixture.add(entry("tasks-log.json", ""));
+        fixture.add(entry("custom-list-diagnostics.tsv", "id\tname\n1\tEBMARK-List\tbroken-extra-column\n"));
+        fixture.add(entry("eblocker-status.log", "Created by: 192.0.2.250\ndeviceName=EBMARK-Device-Laptop-Alice\n"));
+        fixture.add(entry("journal_catalog.log", "Dec 31 host EBMARK-target.localdomain 203.0.113.17 for user EBMARK-User-Bob\n"));
+
+        DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, CLIENT_IP);
+        Map<String, byte[]> entries = readZip(report.getZipBytes());
+        for (String path : new String[]{"devices.json", "dns-settings.json", "dns-state.json",
+                "tasks-stats.json", "tasks-log.json", "custom-list-diagnostics.tsv"}) {
+            String entryPath = DiagnosticsReportService.PREFIX + path;
+            assertFalse(entries.containsKey(entryPath), path + " must not be included");
+            SectionStatus status = section(report, entryPath);
+            assertEquals(SectionStatus.Status.WITHHELD, status.getStatus(), path);
+            assertEquals(0, status.getBytes(), path);
+            assertNull(status.getSha256(), path);
+            assertTrue(status.getRedactions().isEmpty(), path);
+            assertReason(report, entryPath, SectionPlanner.REASON_VERIFICATION_FAILED);
+        }
+        assertNoMarkers(entries, "EBMARK-");
+        assertNoMarkerInZipBytes(report.getZipBytes(), "EBMARK-");
+        assertFalse(previewText(report).contains("EBMARK-"));
+        assertTrue(report.getWarnings().stream().anyMatch(w -> w.contains("erification failed") && w.contains("6")),
+                report.getWarnings().toString());
+        // SHORT summaries for malformed JSON are safe parse_error summaries, never raw content.
+        DiagnosticsReportBuilder.BuiltReport shortReport = build(DiagnosticsProfile.SHORT, fixture, CLIENT_IP);
+        Map<String, byte[]> shortEntries = readZip(shortReport.getZipBytes());
+        assertNoMarkers(shortEntries, "EBMARK-");
+        assertFalse(previewText(shortReport).contains("EBMARK-"));
+        assertTrue(text(shortEntries.get(DiagnosticsReportService.PREFIX + "devices.json"))
+                .contains("parse_error: true"));
     }
 
     // ---- synthetic fixture ----
@@ -700,8 +798,22 @@ class DiagnosticsAnonymizationP2Test {
         }
     }
 
-    private static void assertPreviewSafe(DiagnosticsReportBuilder.BuiltReport report) {
-        assertEquals(0, 0);
+    private static String previewText(DiagnosticsReportBuilder.BuiltReport report) {
+        PreviewResponse preview = new PreviewResponse("job-1", report.getManifest().getProfile(),
+                DiagnosticsJobState.FINISHED, report.getZipBytes().length, report.getFileCount(),
+                report.getManifest(), report.getSnippets(), report.getWarnings());
+        return new String(JsonHttpSerializer.standard().serialize(preview), StandardCharsets.UTF_8);
+    }
+
+    private static void assertNoMarkerInZipBytes(byte[] zipBytes, String marker) {
+        String latin1 = new String(zipBytes, StandardCharsets.ISO_8859_1);
+        assertFalse(latin1.contains(marker), "raw zip bytes contain " + marker);
+    }
+
+    private static String[] concat(String[] a, String[] b) {
+        String[] result = Arrays.copyOf(a, a.length + b.length);
+        System.arraycopy(b, 0, result, a.length, b.length);
+        return result;
     }
 
     private static void assertNoForbidden(Map<String, byte[]> entries, String[] forbidden) {

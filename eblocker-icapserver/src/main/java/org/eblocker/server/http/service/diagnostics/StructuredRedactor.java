@@ -47,10 +47,16 @@ final class StructuredRedactor {
     static final class Result {
         private final byte[] content;
         private final boolean changed;
+        private final boolean parseError;
 
         Result(byte[] content, boolean changed) {
+            this(content, changed, false);
+        }
+
+        Result(byte[] content, boolean changed, boolean parseError) {
             this.content = content;
             this.changed = changed;
+            this.parseError = parseError;
         }
 
         byte[] getContent() {
@@ -60,6 +66,20 @@ final class StructuredRedactor {
         boolean isChanged() {
             return changed;
         }
+
+        boolean isParseError() {
+            return parseError;
+        }
+    }
+
+    static final class UnparseableException extends RuntimeException {
+        UnparseableException(String message) {
+            super(message);
+        }
+    }
+
+    private static Result parseError() {
+        return new Result(null, false, true);
     }
 
     private static JsonNode parse(String text) {
@@ -70,6 +90,32 @@ final class StructuredRedactor {
         }
     }
 
+    private static final int MAX_JSON_DEPTH = 64;
+
+    private static boolean tooDeep(JsonNode node, int depth) {
+        if (node == null) {
+            return false;
+        }
+        if (depth > MAX_JSON_DEPTH) {
+            return true;
+        }
+        if (node.isObject()) {
+            Iterator<JsonNode> elements = node.elements();
+            while (elements.hasNext()) {
+                if (tooDeep(elements.next(), depth + 1)) {
+                    return true;
+                }
+            }
+        } else if (node.isArray()) {
+            for (JsonNode element : node) {
+                if (tooDeep(element, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static byte[] serialize(JsonNode node) {
         return JsonHttpSerializer.standard().serialize(node);
     }
@@ -77,15 +123,16 @@ final class StructuredRedactor {
     static Result redactDevices(byte[] content, RedactionContext ctx) {
         String text = FreeTextRedactor.decode(content);
         JsonNode root = parse(text);
-        if (root == null || !root.isArray()) {
-            return fallbackFreeText(content, text, ctx);
+        if (root == null || !root.isArray() || tooDeep(root, 0)) {
+            return parseError();
+        }
+        for (JsonNode device : root) {
+            if (!device.isObject()) {
+                return parseError();
+            }
         }
         ArrayNode output = JsonNodeFactory.instance.arrayNode();
         for (JsonNode device : root) {
-            if (!device.isObject()) {
-                ctx.countFieldsDropped(1);
-                continue;
-            }
             ObjectNode sanitized = JsonNodeFactory.instance.objectNode();
             Iterator<Map.Entry<String, JsonNode>> fields = device.fields();
             while (fields.hasNext()) {
@@ -379,20 +426,49 @@ final class StructuredRedactor {
 
     static String typedIpOrHost(String raw, RedactionContext ctx, boolean countHost) {
         String trimmed = raw.trim();
-        byte[] v4 = IpAddressUtil.parseIpv4(trimmed);
-        if (v4 != null) {
-            return ctx.addressToken(trimmed, false, null);
+        Integer prefix = null;
+        String addressPart = trimmed;
+        String prefixPart = null;
+        int slash = trimmed.indexOf('/');
+        if (slash > 0 && slash < trimmed.length() - 1) {
+            String digits = trimmed.substring(slash + 1);
+            if (digits.matches("\\d{1,3}")) {
+                int parsedPrefix = Integer.parseInt(digits);
+                if (parsedPrefix >= 0 && parsedPrefix <= 128) {
+                    prefix = parsedPrefix;
+                    addressPart = trimmed.substring(0, slash);
+                    prefixPart = digits;
+                }
+            }
         }
-        if (trimmed.contains(":")) {
-            String noZone = trimmed;
+        byte[] v4 = IpAddressUtil.parseIpv4(addressPart);
+        if (v4 != null) {
+            String canonical = IpAddressUtil.canonicalIpv4(v4);
+            if (IpAddressUtil.isIpv4Literal(canonical)) {
+                return trimmed;
+            }
+            if (prefix != null && prefix > 32) {
+                prefix = null;
+                prefixPart = null;
+            }
+            return ctx.addressToken(addressPart, false, prefix);
+        }
+        if (addressPart.contains(":")) {
+            String noZone = addressPart;
             int zone = noZone.indexOf('%');
-            int slash = noZone.indexOf('/');
-            int cut = zone >= 0 ? zone : (slash >= 0 ? slash : -1);
-            String core = cut >= 0 ? noZone.substring(0, cut) : noZone;
+            String core = zone >= 0 ? noZone.substring(0, zone) : noZone;
             byte[] v6 = IpAddressUtil.parseIpv6(core);
             if (v6 != null) {
-                return ctx.addressToken(core, true, null);
+                String canonical = IpAddressUtil.canonicalIpv6(v6);
+                if (IpAddressUtil.isIpv6Literal(canonical)) {
+                    return trimmed;
+                }
+                return ctx.addressToken(core, true, prefix);
             }
+        }
+        if (prefixPart != null) {
+            // A trailing /digits on a non-IP value is not a CIDR; fall through to host handling.
+            trimmed = raw.trim();
         }
         if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("tcp://")
                 || trimmed.startsWith("udp://") || trimmed.contains("://")) {
@@ -410,8 +486,8 @@ final class StructuredRedactor {
     static Result redactDnsSettings(byte[] content, RedactionContext ctx) {
         String text = FreeTextRedactor.decode(content);
         JsonNode root = parse(text);
-        if (root == null || !root.isObject()) {
-            return fallbackFreeText(content, text, ctx);
+        if (root == null || !root.isObject() || tooDeep(root, 0)) {
+            return parseError();
         }
         ObjectNode output = JsonNodeFactory.instance.objectNode();
         Iterator<Map.Entry<String, JsonNode>> fields = root.fields();
@@ -822,8 +898,8 @@ final class StructuredRedactor {
     static Result redactDnsState(byte[] content, RedactionContext ctx) {
         String text = FreeTextRedactor.decode(content);
         JsonNode root = parse(text);
-        if (root == null || !root.isObject()) {
-            return fallbackFreeText(content, text, ctx);
+        if (root == null || !root.isObject() || tooDeep(root, 0)) {
+            return parseError();
         }
         ObjectNode output = JsonNodeFactory.instance.objectNode();
         Iterator<Map.Entry<String, JsonNode>> fields = root.fields();
@@ -862,16 +938,27 @@ final class StructuredRedactor {
     static Result redactTasks(byte[] content, RedactionContext ctx) {
         String text = FreeTextRedactor.decode(content);
         JsonNode root = parse(text);
-        if (root == null || !(root.isObject() || root.isArray())) {
-            return fallbackFreeText(content, text, ctx);
+        if (root == null || !(root.isObject() || root.isArray()) || tooDeep(root, 0)) {
+            return parseError();
         }
-        FreeTextRedactor freeText = new FreeTextRedactor(ctx);
-        JsonNode sanitized = sanitizeTaskNode(root, ctx, freeText, true);
-        return new Result(serialize(sanitized), true);
+        RedactionContext.CounterState before = ctx.saveCounters();
+        try {
+            FreeTextRedactor freeText = new FreeTextRedactor(ctx);
+            JsonNode sanitized = sanitizeTaskNode(root, ctx, freeText, true, 0);
+            return new Result(serialize(sanitized), true);
+        } catch (RuntimeException e) {
+            ctx.restoreCounters(before);
+            return parseError();
+        }
     }
 
+    private static final int MAX_TASK_JSON_DEPTH = 64;
+
     private static JsonNode sanitizeTaskNode(JsonNode node, RedactionContext ctx, FreeTextRedactor freeText,
-                                             boolean topLevel) {
+                                             boolean topLevel, int depth) {
+        if (depth > MAX_TASK_JSON_DEPTH) {
+            throw new UnparseableException("Task JSON nesting too deep");
+        }
         if (node.isObject()) {
             ObjectNode out = JsonNodeFactory.instance.objectNode();
             Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
@@ -888,7 +975,7 @@ final class StructuredRedactor {
                 if (value.isTextual()) {
                     out.put(outKey, freeText.redact(value.asText()));
                 } else if (value.isObject() || value.isArray()) {
-                    out.set(outKey, sanitizeTaskNode(value, ctx, freeText, false));
+                    out.set(outKey, sanitizeTaskNode(value, ctx, freeText, false, depth + 1));
                 } else {
                     out.set(outKey, value);
                 }
@@ -901,7 +988,7 @@ final class StructuredRedactor {
                 if (element.isTextual()) {
                     out.add(freeText.redact(element.asText()));
                 } else if (element.isObject() || element.isArray()) {
-                    out.add(sanitizeTaskNode(element, ctx, freeText, false));
+                    out.add(sanitizeTaskNode(element, ctx, freeText, false, depth + 1));
                 } else {
                     out.add(element);
                 }
@@ -927,9 +1014,12 @@ final class StructuredRedactor {
             }
         }
         if (headerIndex < 0) {
-            return fallbackFreeText(content, text, ctx);
+            return parseError();
         }
         String[] header = lines[headerIndex].split("\t", -1);
+        if (header.length < 2) {
+            return parseError();
+        }
         List<Integer> keepIndices = new ArrayList<>();
         List<String> keptColumns = new ArrayList<>();
         for (int i = 0; i < header.length; i++) {
@@ -937,12 +1027,26 @@ final class StructuredRedactor {
             if (CUSTOM_LIST_KNOWN.contains(column)) {
                 keepIndices.add(i);
                 keptColumns.add(column);
-            } else {
-                ctx.countFieldsDropped(1);
+            } else if (column.isEmpty()) {
+                return parseError();
             }
         }
-        if (keptColumns.isEmpty()) {
-            return fallbackFreeText(content, text, ctx);
+        if (keptColumns.size() < 2 || (!keptColumns.contains("name") && !keptColumns.contains("finding")
+                && !keptColumns.contains("id"))) {
+            return parseError();
+        }
+        for (int i = headerIndex + 1; i < lines.length; i++) {
+            if (lines[i].trim().isEmpty()) {
+                continue;
+            }
+            if (lines[i].split("\t", -1).length != header.length) {
+                return parseError();
+            }
+        }
+        for (int i = 0; i < header.length; i++) {
+            if (!CUSTOM_LIST_KNOWN.contains(header[i].trim())) {
+                ctx.countFieldsDropped(1);
+            }
         }
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < headerIndex; i++) {
@@ -1010,9 +1114,4 @@ final class StructuredRedactor {
         }
     }
 
-    static Result fallbackFreeText(byte[] content, String text, RedactionContext ctx) {
-        String redacted = new FreeTextRedactor(ctx).redact(text);
-        byte[] result = FreeTextRedactor.encode(redacted, content);
-        return new Result(result, !Arrays.equals(result, content));
-    }
 }

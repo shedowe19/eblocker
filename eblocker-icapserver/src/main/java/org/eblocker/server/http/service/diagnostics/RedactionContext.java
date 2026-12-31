@@ -71,13 +71,17 @@ final class RedactionContext {
     static final String COUNTER_FIELDS_DROPPED = "fields_dropped";
     static final String COUNTER_SECRETS = "secrets";
 
-    private static final Set<String> GENERIC_VALUES = new HashSet<>(Arrays.asList(
-            "default", "local", "localhost", "auto", "none", "unknown", "other", "invalid",
-            "null", "true", "false", "public", "system", "private", "guest", "admin",
-            "root", "reboot", "shutdown", "wtmp", "runlevel", "daemon", "sync", "nobody", "login"));
+    // Resolver config names that are ordinary config keywords and must not be
+    // replaced in free text (e.g. "default via <gw>" route lines). All other
+    // discovered values, including short or common names such as "guest" or
+    // "admin", are replaced and verified.
+    private static final Set<String> RESOLVER_GENERIC = new HashSet<>(Arrays.asList(
+            "default", "local", "auto", "none", "unknown", "other", "system", "public"));
 
-    private static final Set<String> USER_LITERAL_ALLOWLIST = new HashSet<>(Arrays.asList(
-            "root", "reboot", "shutdown", "wtmp", "runlevel", "daemon", "sync", "nobody", "login", "system"));
+    // Pseudo user names emitted by `last` for reboot/shutdown records, not
+    // actual login accounts.
+    private static final Set<String> PSEUDO_LOGINS = new HashSet<>(Arrays.asList(
+            "reboot", "shutdown", "wtmp", "runlevel"));
 
     static final class KnownValue {
         private final Category category;
@@ -132,6 +136,7 @@ final class RedactionContext {
     private final Map<String, String> subnetTokens = new HashMap<>();
     private final Map<String, Integer> nextHostIndexBySubnet = new HashMap<>();
     private final Map<String, Integer> prefixCounters = new HashMap<>();
+    private final Set<String> emittedTokens = new HashSet<>();
     private final EnumMap<Category, Integer> counts = new EnumMap<>(Category.class);
     private final Map<String, Integer> extraCounts = new LinkedHashMap<>();
     private List<KnownValue> sortedReplacements;
@@ -153,17 +158,52 @@ final class RedactionContext {
         return Normalizer.normalize(raw.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 
-    static boolean isAllowedUsername(String value) {
-        return value == null || USER_LITERAL_ALLOWLIST.contains(value.trim().toLowerCase(Locale.ROOT));
+    private static String trimHostTrailingDot(Category category, String value) {
+        if (category != Category.HOST) {
+            return value;
+        }
+        String result = value;
+        while (result.endsWith(".")) {
+            result = result.substring(0, result.length() - 1);
+        }
+        return result;
     }
 
-    private static boolean isGeneric(String canonical) {
-        return canonical.length() < 2 || GENERIC_VALUES.contains(canonical);
+    static boolean isAllowedUsername(String value) {
+        return value == null || PSEUDO_LOGINS.contains(value.trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean shouldSkipKnownText(Category category, String raw, String canonical) {
+        if (category == Category.USER && isAllowedUsername(raw)) {
+            return true;
+        }
+        return category == Category.RESOLVER && (RESOLVER_GENERIC.contains(canonical)
+                || (category == Category.RESOLVER && canonical.matches("[a-z0-9-]{1,2}")));
     }
 
     private String nextToken(String prefix) {
         int index = prefixCounters.merge(prefix, 1, Integer::sum);
-        return prefix + "-" + index;
+        String token = prefix + "-" + index;
+        emittedTokens.add(token);
+        return token;
+    }
+
+    boolean isEmittedToken(String candidate) {
+        if (candidate == null || candidate.isEmpty()) {
+            return false;
+        }
+        String value = candidate;
+        if (value.startsWith("[") && value.endsWith("]")) {
+            value = value.substring(1, value.length() - 1);
+        }
+        if ("excluded-secret".equalsIgnoreCase(value)) {
+            return true;
+        }
+        int slash = value.indexOf('/');
+        if (slash > 0 && value.substring(slash + 1).matches("\\d{1,3}")) {
+            value = value.substring(0, slash);
+        }
+        return emittedTokens.contains(value);
     }
 
     void count(Category category, int amount) {
@@ -214,12 +254,35 @@ final class RedactionContext {
     static final class CounterState {
         private final EnumMap<Category, Integer> counts;
         private final Map<String, Integer> extraCounts;
+        private final Map<String, Integer> prefixCounters;
+        private final int netCounter;
+        private final Map<String, String> tokenByKey;
+        private final Map<String, String> identityTokens;
+        private final Map<String, KnownValue> knownByCanonical;
+        private final Map<String, String> macTokens;
+        private final Map<String, String> roleTokens;
+        private final Map<String, Category> roleCategories;
+        private final Map<String, String> addressTokens;
+        private final Map<String, String> subnetTokens;
+        private final Map<String, Integer> nextHostIndexBySubnet;
+        private final Set<String> emittedTokens;
         private final Map<String, Integer> snapshot;
 
-        private CounterState(EnumMap<Category, Integer> counts, Map<String, Integer> extraCounts,
-                             Map<String, Integer> snapshot) {
-            this.counts = counts;
-            this.extraCounts = extraCounts;
+        private CounterState(RedactionContext context, Map<String, Integer> snapshot) {
+            this.counts = new EnumMap<>(context.counts);
+            this.extraCounts = new LinkedHashMap<>(context.extraCounts);
+            this.prefixCounters = new HashMap<>(context.prefixCounters);
+            this.netCounter = context.netCounter;
+            this.tokenByKey = new HashMap<>(context.tokenByKey);
+            this.identityTokens = new HashMap<>(context.identityTokens);
+            this.knownByCanonical = new LinkedHashMap<>(context.knownByCanonical);
+            this.macTokens = new HashMap<>(context.macTokens);
+            this.roleTokens = new HashMap<>(context.roleTokens);
+            this.roleCategories = new HashMap<>(context.roleCategories);
+            this.addressTokens = new HashMap<>(context.addressTokens);
+            this.subnetTokens = new HashMap<>(context.subnetTokens);
+            this.nextHostIndexBySubnet = new HashMap<>(context.nextHostIndexBySubnet);
+            this.emittedTokens = new HashSet<>(context.emittedTokens);
             this.snapshot = snapshot;
         }
 
@@ -228,8 +291,13 @@ final class RedactionContext {
         }
     }
 
+    /**
+     * Saves all mutable counter and token registry state so a fail-closed
+     * section can be rolled back atomically without skipping token numbers or
+     * leaving counters out of sync with emitted tokens.
+     */
     CounterState saveCounters() {
-        return new CounterState(new EnumMap<>(counts), new LinkedHashMap<>(extraCounts), counterSnapshot());
+        return new CounterState(this, counterSnapshot());
     }
 
     void restoreCounters(CounterState state) {
@@ -240,6 +308,30 @@ final class RedactionContext {
         counts.putAll(state.counts);
         extraCounts.clear();
         extraCounts.putAll(state.extraCounts);
+        prefixCounters.clear();
+        prefixCounters.putAll(state.prefixCounters);
+        netCounter = state.netCounter;
+        tokenByKey.clear();
+        tokenByKey.putAll(state.tokenByKey);
+        identityTokens.clear();
+        identityTokens.putAll(state.identityTokens);
+        knownByCanonical.clear();
+        knownByCanonical.putAll(state.knownByCanonical);
+        macTokens.clear();
+        macTokens.putAll(state.macTokens);
+        roleTokens.clear();
+        roleTokens.putAll(state.roleTokens);
+        roleCategories.clear();
+        roleCategories.putAll(state.roleCategories);
+        addressTokens.clear();
+        addressTokens.putAll(state.addressTokens);
+        subnetTokens.clear();
+        subnetTokens.putAll(state.subnetTokens);
+        nextHostIndexBySubnet.clear();
+        nextHostIndexBySubnet.putAll(state.nextHostIndexBySubnet);
+        emittedTokens.clear();
+        emittedTokens.addAll(state.emittedTokens);
+        sortedReplacements = null;
     }
 
     Map<String, Integer> nonzeroCounters() {
@@ -257,6 +349,7 @@ final class RedactionContext {
             return null;
         }
         String trimmed = Normalizer.normalize(raw.trim(), Normalizer.Form.NFC);
+        trimmed = trimHostTrailingDot(category, trimmed);
         if (trimmed.isEmpty()) {
             return raw;
         }
@@ -295,6 +388,7 @@ final class RedactionContext {
             return;
         }
         String trimmed = Normalizer.normalize(raw.trim(), Normalizer.Form.NFC);
+        trimmed = trimHostTrailingDot(category, trimmed);
         if (trimmed.isEmpty()) {
             return;
         }
@@ -310,10 +404,9 @@ final class RedactionContext {
         if (knownByCanonical.containsKey(canonical)) {
             return;
         }
-        boolean generic = isGeneric(canonical) || (category == Category.USER && isAllowedUsername(raw));
-        boolean numericOnly = canonical.matches("\\d+");
-        boolean replace = !generic && !numericOnly && raw.length() >= 2;
-        boolean verify = !generic && !numericOnly && raw.length() >= 3;
+        boolean skip = shouldSkipKnownText(category, raw, canonical);
+        boolean replace = !skip;
+        boolean verify = !skip;
         knownByCanonical.put(canonical, new KnownValue(category, raw, canonical, token, replace, verify));
         sortedReplacements = null;
     }
@@ -467,6 +560,7 @@ final class RedactionContext {
         if (netToken == null) {
             netToken = "net-" + (++netCounter);
             subnetTokens.put(subnetKey, netToken);
+            emittedTokens.add(netToken);
             extraCounts.merge("net", 1, Integer::sum);
         }
         if (networkAddress) {
@@ -476,6 +570,7 @@ final class RedactionContext {
             token = netToken + "-host-" + hostIndex;
         }
         addressTokens.put(key, token);
+        emittedTokens.add(token);
         return token;
     }
 

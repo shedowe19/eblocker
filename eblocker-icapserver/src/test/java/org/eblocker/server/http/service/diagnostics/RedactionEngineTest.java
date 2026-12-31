@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -195,8 +196,10 @@ class RedactionEngineTest {
         assertFalse(output.contains("EBMARK-laptop-alice"));
         assertTrue(output.contains("user-1"), output);
         assertTrue(output.contains("host-1"), output);
-        assertTrue(output.contains("root"), output);
+        assertFalse(output.contains("root"), output);
+        assertTrue(output.contains("user-2"), output);
         assertTrue(output.contains("reboot"), output);
+        assertFalse(output.contains("6.1.0-eblocker"), output);
         assertTrue(new FreeTextRedactor(context).findResidualCategories(output, "last.txt", false).isEmpty(), output);
     }
 
@@ -239,6 +242,213 @@ class RedactionEngineTest {
             assertFalse(category.contains("EBMARK"));
             assertFalse(category.contains("203.0.113.17"));
         }
+    }
+
+    @Test
+    void knownValuesFollowedByPunctuationAndGenericNamesAreReplacedAndVerified() {
+        RedactionContext context = new RedactionContext();
+        String dev = context.tokenFor(RedactionContext.Category.DEVICE, "EBMARK-Device-Laptop-Alice");
+        String host = context.tokenFor(RedactionContext.Category.HOST, "EBMARK-laptop-alice");
+        String guest = context.tokenFor(RedactionContext.Category.DEVICE, "guest");
+        String admin = context.tokenFor(RedactionContext.Category.HOST, "admin");
+        String input = "EBMARK-laptop-alice: kernel: device EBMARK-Device-Laptop-Alice. "
+                + "EBMARK-laptop-alice_eth0 EBMARK-Device-Laptop-Alice-suffix, EBMARK-laptop-alice; "
+                + "login guest: and host admin. and (guest) [admin]";
+        String output = redact(input, context);
+        for (String raw : new String[]{"EBMARK-laptop-alice", "EBMARK-Device-Laptop-Alice",
+                "guest:", "guest)", "admin.", "admin]"}) {
+            assertFalse(output.contains(raw), raw + " leaked in " + output);
+        }
+        assertTrue(output.contains(host + ":"), output);
+        assertTrue(output.contains(dev + "."), output);
+        assertTrue(output.contains(host + "_eth0"), output);
+        assertTrue(output.contains(dev + "-suffix"), output);
+        assertTrue(output.contains(guest + ":"), output);
+        assertTrue(output.contains(admin + "."), output);
+        assertTrue(new FreeTextRedactor(context).findResidualCategories(output, "journal_catalog.log", true).isEmpty(),
+                output);
+        // Deliberately unredacted output is caught by the independent verifier.
+        RedactionVerifier.Result unredacted = RedactionVerifier.check("journal_catalog.log",
+                "Dec 31 EBMARK-laptop-alice: kernel: guest.".getBytes(StandardCharsets.UTF_8),
+                DiagnosticsProfile.SUPPORT, context, "TOKEN", true);
+        assertFalse(unredacted.isClean());
+        assertTrue(unredacted.getCategories().contains("known_value"));
+        // Independent verifier also catches a known value inside a longer alphanumeric word,
+        // where the redactor boundary intentionally does not match.
+        RedactionVerifier.Result insideWord = RedactionVerifier.check("log",
+                "prefixguest_suffix".getBytes(StandardCharsets.UTF_8),
+                DiagnosticsProfile.SUPPORT, context, "TOKEN", true);
+        assertFalse(insideWord.isClean());
+        assertTrue(insideWord.getCategories().contains("known_value"));
+    }
+
+    @Test
+    void fqdnDetectionCoversLocaldomainNetworkNumericLabelsAndPathsAfterSlash() {
+        RedactionContext context = new RedactionContext();
+        String input = "host EBMARK-target.localdomain connected, host EBMARK-target.network connected, "
+                + "host EBMARK-target.example2 connected, /tmp/EBMARK-target.example/x and /www.example.com/path, "
+                + "keep /etc/eblocker-device.properties, eblocker-icap.service, manifest.json, README.txt, "
+                + "my.eblocker.org and version 4.6.14";
+        String output = redact(input, context);
+        for (String leaked : new String[]{"EBMARK-target.localdomain", "EBMARK-target.network",
+                "EBMARK-target.example2", "EBMARK-target.example", "www.example.com", "localdomain"}) {
+            assertFalse(output.contains(leaked), leaked + " leaked in " + output);
+        }
+        assertTrue(output.contains("/etc/eblocker-device.properties"), output);
+        assertTrue(output.contains("eblocker-icap.service"), output);
+        assertTrue(output.contains("manifest.json"), output);
+        assertTrue(output.contains("README.txt"), output);
+        assertTrue(output.contains("my.eblocker.org"), output);
+        assertTrue(output.contains("4.6.14"), output);
+        assertTrue(new FreeTextRedactor(context).findResidualCategories(output, "log", true).isEmpty(), output);
+        // The independent verifier must catch these raw forms without any known values registered.
+        RedactionContext empty = new RedactionContext();
+        for (String raw : new String[]{"EBMARK-target.localdomain", "EBMARK-target.network",
+                "EBMARK-target.example2", "/tmp/EBMARK-target.example/x", "/www.example.com/path"}) {
+            RedactionVerifier.Result result = RedactionVerifier.check("log",
+                    ("host " + raw + " connected").getBytes(StandardCharsets.UTF_8),
+                    DiagnosticsProfile.SUPPORT, empty, "TOKEN", true);
+            assertFalse(result.isClean(), raw + " was not detected: " + result.getCategories());
+            assertTrue(result.getCategories().contains("host"), raw + " -> " + result.getCategories());
+        }
+    }
+
+    @Test
+    void unquotedSsidIsRedactedAndVerified() {
+        RedactionContext context = new RedactionContext();
+        String output = redact("wlan0: authenticated with EBMARK-WLAN-7 (SSID EBMARK-WLAN-7) and wlan1: SSID HomeNet.",
+                context);
+        assertFalse(output.contains("EBMARK-WLAN-7"), output);
+        assertFalse(output.contains("HomeNet"), output);
+        assertTrue(output.contains("SSID ssid-2."), output);
+        assertFalse(output.contains("HomeNet"), output);
+        assertTrue(output.contains("ssid-1"), output);
+        assertTrue(output.contains("ssid-2"), output);
+        assertTrue(new FreeTextRedactor(context).findResidualCategories(output, "log", true).isEmpty(), output);
+        RedactionVerifier.Result raw = RedactionVerifier.check("log",
+                "wlan0: SSID EBMARK-WLAN-7".getBytes(StandardCharsets.UTF_8),
+                DiagnosticsProfile.SUPPORT, new RedactionContext(), "TOKEN", true);
+        assertFalse(raw.isClean());
+        assertTrue(raw.getCategories().contains("ssid"));
+    }
+
+    @Test
+    void structuredCidrAndTrailingDotHostsUseConsistentTokens() {
+        RedactionContext context = new RedactionContext();
+        String json = "[{\"ipAddresses\":[\"203.0.113.17/32\",\"203.0.113.0/24\",\"2001:db8:102:304::/64\"],"
+                + "\"hostname\":\"EBMARK-target.example.\"}]";
+        StructuredRedactor.Result result = StructuredRedactor.redactDevices(
+                json.getBytes(StandardCharsets.UTF_8), context);
+        assertFalse(result.isParseError());
+        String output = new String(result.getContent(), StandardCharsets.UTF_8);
+        assertFalse(output.contains("203.0.113"), output);
+        assertFalse(output.contains("2001:db8"), output);
+        assertTrue(output.contains("net-"), output);
+        assertTrue(output.contains("/32"), output);
+        assertTrue(output.contains("/24"), output);
+        assertTrue(output.contains("/64"), output);
+        assertTrue(output.contains("\"hostname\":\"host-1\""), output);
+        String free = redact("host EBMARK-target.example: connected", context);
+        assertTrue(free.contains("host-1"), free);
+        assertFalse(free.contains("EBMARK-target.example"), free);
+        assertTrue(new FreeTextRedactor(context).findResidualCategories(output + " " + free, "log", true).isEmpty(),
+                output + " " + free);
+    }
+
+    @Test
+    void reviewerProbeCasesAreAllRedactedAndVerifyClean() {
+        RedactionContext context = new RedactionContext();
+        context.tokenFor(RedactionContext.Category.DEVICE, "EBMARK-Device-Laptop-Alice");
+        context.tokenFor(RedactionContext.Category.HOST, "EBMARK-laptop-alice");
+        String[][] cases = {
+                {"Dec 31 12:00:00 EBMARK-Device-Laptop-Alice: kernel: hello", "EBMARK-Device-Laptop-Alice"},
+                {"The device name is EBMARK-Device-Laptop-Alice.", "EBMARK-Device-Laptop-Alice"},
+                {"device (EBMARK-Device-Laptop-Alice) connected", "EBMARK-Device-Laptop-Alice"},
+                {"id EBMARK-Device-Laptop-Alice_x connected", "EBMARK-Device-Laptop-Alice"},
+                {"id EBMARK-Device-Laptop-Alice-suffix connected", "EBMARK-Device-Laptop-Alice"},
+                {"Dec 31 12:00:00 EBMARK-laptop-alice: hello", "EBMARK-laptop-alice"},
+                {"from EBMARK-laptop-alice. next", "EBMARK-laptop-alice"},
+                {"from EBMARK-laptop-alice, next", "EBMARK-laptop-alice"},
+                {"from \"EBMARK-laptop-alice\" next", "EBMARK-laptop-alice"},
+                {"wlan0: authenticated with EBMARK-WLAN-7 (SSID EBMARK-WLAN-7)", "EBMARK-WLAN-7"},
+                {"wlan0: SSID=EBMARK-WLAN-7", "EBMARK-WLAN-7"},
+                {"host EBMARK-target.localdomain connected", "EBMARK-target.localdomain"},
+                {"host EBMARK-target.network connected", "EBMARK-target.network"},
+                {"host EBMARK-target.example. connected", "EBMARK-target.example"},
+                {"host EBMARK-TARGET.EXAMPLE connected", "EBMARK-TARGET.EXAMPLE"},
+                {"host EBMARK-target.example2 connected", "EBMARK-target.example2"},
+                {"GET https://user:pass@EBMARK-url.example/EBMARK-path?q=1 HTTP/1.1", "EBMARK-url.example"},
+                {"from <EBMARK-User-Bob@EBMARK-mail.example>", "EBMARK-mail.example"},
+                {"connect [2001:db8:102:304::5a%eth0]:8080 ok", "2001:db8:102:304::5a"},
+                {"addr 203.0.113.17, ok", "203.0.113.17"},
+                {"addr x203.0.113.17_y", "203.0.113.17"},
+                {"from 203.0.113.17:4567", "203.0.113.17"},
+                {"from 203.0.113.017", "203.0.113.017"},
+                {"mac 02:1a:2b:3c:4d:5e:foo", "02:1a:2b:3c:4d:5e"},
+                {"/home/EBMARK-User-Bob/.ssh/id_rsa", "EBMARK-User-Bob"},
+                {"https://[2001:db8::1]/path", "2001:db8::1"}
+        };
+        for (String[] testCase : cases) {
+            String output = redact(testCase[0], context);
+            assertFalse(output.toLowerCase().contains(testCase[1].toLowerCase()),
+                    testCase[0] + " leaked " + testCase[1] + " -> " + output);
+            Set<String> residual = new FreeTextRedactor(context).findResidualCategories(output, "log", true);
+            assertTrue(residual.isEmpty(), testCase[0] + " residual " + residual + " -> " + output);
+        }
+    }
+
+    @Test
+    void malformedStructuredEntriesAreRejectedFailClosed() {
+        RedactionContext context = new RedactionContext();
+        byte[] truncated = "[{\"id\":\"EBMARK-DEV-001\",\"name\":\"EBMARK-Device-Laptop-Alice\""
+                .getBytes(StandardCharsets.UTF_8);
+        assertTrue(StructuredRedactor.redactDevices(truncated, context).isParseError());
+        assertTrue(StructuredRedactor.redactDevices("{}".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactDevices("[1]".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactDnsSettings("not json".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactDnsSettings("[]".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactDnsState("{".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactTasks("not-json".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactTasks("".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactCustomLists("not-a-tsv".getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(StructuredRedactor.redactCustomLists("id\tname\n1\tEBMARK-List\textra\n"
+                .getBytes(StandardCharsets.UTF_8), context).isParseError());
+        StringBuilder deep = new StringBuilder("{\"task\":");
+        for (int i = 0; i < 200; i++) {
+            deep.append("[");
+        }
+        deep.append("\"EBMARK-deep\"");
+        for (int i = 0; i < 200; i++) {
+            deep.append("]");
+        }
+        deep.append("}");
+        assertTrue(StructuredRedactor.redactTasks(deep.toString().getBytes(StandardCharsets.UTF_8), context).isParseError());
+        assertTrue(context.verifiableKnownValues().isEmpty(), "failed parses must not register values");
+    }
+
+    @Test
+    void rollbackRestoresCountersAndTokenStateAtomically() {
+        RedactionContext context = new RedactionContext();
+        RedactionContext.CounterState before = context.saveCounters();
+        assertNotNull(context.addressToken("203.0.113.17", false, null));
+        assertNotNull(context.macToken("02:1a:2b:3c:4d:5e", false));
+        context.tokenFor(RedactionContext.Category.DEVICE, "EBMARK-Device-Failed");
+        context.count(RedactionContext.Category.DEVICE, 1);
+        assertFalse(context.counterSnapshot().get("ipv4") == 0);
+        assertFalse(context.verifiableKnownValues().isEmpty());
+
+        context.restoreCounters(before);
+        assertTrue(context.nonzeroCounters().isEmpty(), context.nonzeroCounters().toString());
+        assertTrue(context.verifiableKnownValues().isEmpty());
+        assertEquals("net-1-host-1", context.addressToken("198.51.100.23", false, null));
+        assertEquals("device-1", context.tokenFor(RedactionContext.Category.DEVICE, "EBMARK-Device-Other"));
+        assertEquals("mac-1", context.macToken("02:1a:2b:3c:4d:5f", false));
+        Map<String, Integer> counts = context.counterSnapshot();
+        assertEquals(1, counts.get("net"));
+        assertEquals(1, counts.get("ipv4"));
+        assertEquals(1, counts.get("mac"));
+        assertEquals(0, counts.get("device"));
+        assertEquals(0, counts.get("url"));
     }
 
     @Test

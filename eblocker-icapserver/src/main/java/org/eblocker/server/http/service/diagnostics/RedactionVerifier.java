@@ -50,7 +50,7 @@ final class RedactionVerifier {
         }
         String text = FreeTextRedactor.decode(content);
         Set<String> categories = new LinkedHashSet<>(
-                new FreeTextRedactor(context).findResidualCategories(text, entryName, checkKnownValues));
+                IndependentResidualScanner.scan(text, entryName, context, checkKnownValues));
         return categories.isEmpty() ? CLEAN : new Result(false, categories);
     }
 
@@ -66,8 +66,7 @@ final class RedactionVerifier {
             return false;
         }
         String text = FreeTextRedactor.decode(content);
-        Set<String> categories = new FreeTextRedactor(new RedactionContext())
-                .findGeneratedResidualCategories(text);
+        Set<String> categories = IndependentResidualScanner.scanGenerated(text);
         return categories.isEmpty();
     }
 }
