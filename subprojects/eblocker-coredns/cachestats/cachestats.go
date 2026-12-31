@@ -2,8 +2,8 @@ package cachestats
 
 import (
 	"context"
+	"crypto/rand"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/coredns/coredns/plugin"
@@ -66,10 +66,12 @@ func (c *CacheStats) ServeDNS(ctx context.Context, writer dns.ResponseWriter, re
 // RedisRecorder aggregates hits/misses in memory and periodically writes them
 // to the Redis hash dns_cache_stats.
 type RedisRecorder struct {
-	client    *redis.Client
-	hits      atomic.Int64
-	misses    atomic.Int64
-	startOnce sync.Once
+	client       *redis.Client
+	counters     sync.Mutex
+	hits, misses int64
+	writer       sync.Mutex
+	queue        []windowBatch
+	startOnce    sync.Once
 }
 
 // DefaultRecorder is the process-wide recorder used by all server blocks.
@@ -81,22 +83,15 @@ func NewRedisRecorder() *RedisRecorder {
 }
 
 func (r *RedisRecorder) RecordHit() {
-	r.hits.Add(1)
+	r.counters.Lock()
+	r.hits++
+	r.counters.Unlock()
 }
 
 func (r *RedisRecorder) RecordMiss() {
-	r.misses.Add(1)
-}
-
-// ResetCounters discards unpublished deltas after a confirmed cache flush.
-func (r *RedisRecorder) ResetCounters() {
-	r.hits.Store(0)
-	r.misses.Store(0)
-}
-
-// ResetDefaultRecorderCounters resets the default recorder counters.
-func ResetDefaultRecorderCounters() {
-	DefaultRecorder.ResetCounters()
+	r.counters.Lock()
+	r.misses++
+	r.counters.Unlock()
 }
 
 // Start records a CoreDNS restart marker and starts the periodic flush loop.
@@ -128,19 +123,91 @@ func (r *RedisRecorder) run(ctx context.Context) {
 	}
 }
 
+// A failed or ambiguously acknowledged write retains its ID until Redis
+// confirms it. The recorder serializes writes, but never holds the counter
+// lock while waiting for Redis.
+type windowBatch struct {
+	id                string
+	end, hits, misses int64
+	closed            bool
+}
+
+const pendingKey = "dns_cache_stats_pending"
+
+// This is a separate FIFO from DNS resolver samples: one JSON object per
+// completed cache window, with timestamps in Unix milliseconds. Validate
+// before writing and only reset the active hash after a successful RPUSH.
+var storeWindow = redis.NewScript(`
+local key = KEYS[1]
+if redis.call("HGET", key, "last_batch") == ARGV[1] then return 0 end
+local function count(name, fallback)
+  local v = redis.call("HGET", key, name) or fallback
+  if not string.match(v, "^%d+$") then error("invalid cache statistic " .. name) end
+  return tonumber(v)
+end
+local function exact(n)
+  if n > 9007199254740991 then error("cache statistic exceeds safe range") end
+  return string.format("%.0f", n)
+end
+local hits = exact(count("hits", "0") + tonumber(ARGV[3]))
+local misses = exact(count("misses", "0") + tonumber(ARGV[4]))
+local start = exact(count("window_start", ARGV[2]))
+if ARGV[5] == "1" then
+  local flushes = exact(count("flushes", "0") + 1)
+  local restarts = exact(count("restarts", "0"))
+  local record = '{"version":1,"window_start":' .. start .. ',"window_end":' .. ARGV[2]
+      .. ',"hits":' .. hits .. ',"misses":' .. misses .. ',"flushes":' .. flushes
+      .. ',"restarts":' .. restarts .. '}'
+  redis.call("RPUSH", KEYS[2], record)
+  redis.call("HSET", key, "last_batch", ARGV[1], "last_flush", ARGV[2],
+      "window_start", ARGV[2], "window_end", ARGV[2], "hits", 0, "misses", 0, "flushes", flushes)
+else
+  redis.call("HSET", key, "last_batch", ARGV[1], "window_start", start, "window_end", ARGV[2],
+      "hits", hits, "misses", misses)
+end
+return 1
+`)
+
+func (r *RedisRecorder) persist(ctx context.Context, closeWindow bool) error {
+	r.writer.Lock()
+	defer r.writer.Unlock()
+
+	// Preserve every explicit boundary, even during an outage. A failed
+	// periodic write is retried first so ticks do not grow the queue.
+	if !closeWindow && len(r.queue) > 0 {
+		if err := r.send(ctx); err != nil {
+			return err
+		}
+	}
+	r.counters.Lock()
+	r.queue = append(r.queue, windowBatch{
+		id: rand.Text(), end: time.Now().UnixMilli(), hits: r.hits, misses: r.misses, closed: closeWindow,
+	})
+	r.hits, r.misses = 0, 0
+	r.counters.Unlock()
+	return r.send(ctx)
+}
+
+func (r *RedisRecorder) send(ctx context.Context) error {
+	for len(r.queue) != 0 {
+		b := r.queue[0]
+		err := storeWindow.Run(ctx, r.client, []string{statsKey, pendingKey},
+			b.id, b.end, b.hits, b.misses, b.closed).Err()
+		if err != nil {
+			return err
+		}
+		r.queue = r.queue[1:]
+	}
+	return nil
+}
+
+// RecordConfirmedFlush is called only after the actual cache reload.
+func (r *RedisRecorder) RecordConfirmedFlush(ctx context.Context) error {
+	return r.persist(ctx, true)
+}
+
 func (r *RedisRecorder) flush(ctx context.Context) {
-	hits := r.hits.Swap(0)
-	misses := r.misses.Swap(0)
-	now := time.Now().UnixMilli()
-	pipe := r.client.Pipeline()
-	if hits > 0 {
-		pipe.HIncrBy(ctx, statsKey, "hits", hits)
-	}
-	if misses > 0 {
-		pipe.HIncrBy(ctx, statsKey, "misses", misses)
-	}
-	pipe.HSet(ctx, statsKey, "window_end", now)
-	if _, err := pipe.Exec(ctx); err != nil {
-		log.Warningf("Could not write cachestats to Redis: %v", err)
+	if err := r.persist(ctx, false); err != nil {
+		log.Warningf("Could not write cache statistics; retaining pending data for retry: %v", err)
 	}
 }

@@ -137,7 +137,7 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
         expect(wrapper!.find('.settings-ssl-view').text()).toContain('HTTPS support deactivated');
     });
 
-    it('loads SSL failures, marks suggested apps as trusted, clears recordings and honors disabled recording on deep links', async () => {
+    it('loads SSL failures, marks suggested apps as trusted, preserves recordings and honors disabled recording on deep links', async () => {
         const apps = [
             {
                 id: 5, name: 'App Five', description: { en: 'Five' }, builtin: false, enabled: false, hidden: false,
@@ -194,12 +194,14 @@ describe('Settings Vue app - SSL, DNS, network and mobile pages', () => {
             setEnabled: 'true', id: '5'
         });
 
-        // Clear all recordings.
-        await wrapper!.findAll('.settings-inline-actions button')
-            .find((button) => button.text().includes('Delete all Recordings'))!.trigger('click');
+        expect(wrapper!.get('.history-notice').text()).toContain('Developer Mode');
+        const toggle = wrapper!.get('.settings-ssl-fails input[type="checkbox"]');
+        await toggle.setValue(false);
         await settleSettings();
-        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(1);
-        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('No HTTPS communication failures recorded so far.');
+        await toggle.setValue(true);
+        await settleSettings();
+        expect(mock.count('DELETE', '/api/adminconsole/ssl/errors')).toBe(0);
+        expect(wrapper!.find('.settings-ssl-fails').text()).toContain('App Five');
 
         // A deep link with recording disabled must reflect the backend setting.
         recordingEnabled = false;

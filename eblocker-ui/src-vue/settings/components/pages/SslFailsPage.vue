@@ -87,8 +87,12 @@ function toggleSslErrorRecording(): void {
             return;
         }
         sync();
-        ctx.sslSuggestions.resetSuggestions();
-        updateSuggestions({ domainsIps: [], modules: [] });
+        if (ssl.recordingEnabled) {
+            loadAll();
+        } else {
+            ctx.sslSuggestions.resetSuggestions();
+            updateSuggestions({ domainsIps: [], modules: [] });
+        }
     }).catch((error) => {
         if (requestId !== recordingRequestId) {
             return;
@@ -276,13 +280,6 @@ function domainAction(): void {
         addToExceptionList();
     }
     domainActionSelect.value = '';
-}
-
-function clearErrors(): void {
-    ctx.ssl.clearErrors().then(() => {
-        ctx.sslSuggestions.resetSuggestions();
-        updateSuggestions(ctx.sslSuggestions.getSuggestions() || { domainsIps: [], modules: [] });
-    }).catch(() => undefined);
 }
 
 onMounted(loadAll);
@@ -521,11 +518,7 @@ onMounted(loadAll);
                 </div>
             </template>
 
-            <div v-if="suggestions.modules.length > 0 || suggestions.domainsIps.length > 0" class="settings-inline-actions">
-                <button type="button" class="eb-button eb-button-danger-outline" @click="clearErrors">
-                    {{ i18n.t('ADMINCONSOLE.SSL_FAILS.ACTION.CLEAR_ERRORS') }}
-                </button>
-            </div>
+            <p class="settings-info-text history-notice">{{ i18n.t('ADMINCONSOLE.DEVELOPER.CLEANUP.NOTICE') }}</p>
         </template>
     </div>
 </template>

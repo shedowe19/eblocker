@@ -1,0 +1,91 @@
+#!/bin/bash
+# Called via script_wrapper. Only the transient root unit may execute the destructive phase.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+umask 077
+ulimit -c 0
+cd /
+[[ $EUID == 0 && $# == 1 ]]
+base=/opt/eblocker-icap
+usb=$base/mnt
+state=/run/eblocker-history-usb
+install -d -m 700 "$state"
+media() {
+    local dev
+    dev=$(findmnt -rn -M "$usb" -o SOURCE) || return 1
+    [[ "$dev" =~ ^/dev/sd[a-z][0-9]+$ ]] || return 1
+    [[ $(lsblk -dnro TRAN "/dev/$(lsblk -dnro PKNAME "$dev")") == usb ]] || return 1
+    [[ $(findmnt -rn -M "$usb" -o FSTYPE) =~ ^(vfat|exfat)$ ]] || return 1
+    findmnt -rn -M "$usb" -o MAJ:MIN
+}
+worker() {
+    /usr/bin/java -Xmx192m -XX:-UsePerfData -cp /usr/lib/eblocker-history org.eblocker.server.history.HistoryUsb "$1"
+}
+exec 8>"$state/lock"
+flock -n 8
+device=$(media)
+case "$1" in
+ prepare)
+    worker prepare
+    sync -f "$usb"
+    [[ $(media) == "$device" ]]
+    echo "$device" >"$state/device"
+    ;;
+ restore)
+    worker restore
+    sync -f /var/lib
+    ;;
+ reset)
+    [[ "$device" == "$(cat "$state/device")" ]]
+    IFS= read -r password
+    worker check <<<"$password"
+    rm -f "$state/accepted"
+    flock -u 8
+    systemd-run --quiet --collect --pipe --unit=eblocker-history-reset "$base/scripts/history_usb" finalize <<<"$password" >/dev/null 2>&1 &
+    runner=$!
+    unset password
+    while kill -0 "$runner" 2>/dev/null; do
+        if [[ -f "$state/accepted" ]]; then exit 0; fi
+        sleep 0.1
+    done
+    wait "$runner"
+    [[ -f "$state/accepted" ]]
+    ;;
+ finalize)
+    [[ -n ${INVOCATION_ID:-} && "$device" == "$(cat "$state/device")" ]]
+    grep -q '/eblocker-history-reset.service$' /proc/self/cgroup
+    IFS= read -r password
+    exec </dev/null >/dev/null 2>&1
+    worker check <<<"$password"
+    exec 9>/run/eblocker-recording.lock
+    flock -n 9
+    if [[ -s /run/recording.pid ]] && kill -0 "$(cat /run/recording.pid)" 2>/dev/null; then exit 1; fi
+    touch "$state/accepted"
+    # Allow the web process to finish its response before stopping ICAP.
+    sleep 2
+    mount_id=$(findmnt -rn -M "$usb" -o ID)
+    stopped=()
+    recover() {
+        echo 'History export failed. Reset canceled.'
+        for ((i=${#stopped[@]}-1;i>=0;i--)); do systemctl start --no-block "${stopped[i]}" || true; done
+    }
+    trap recover EXIT
+    for service in eblocker-quic-proxy.path eblocker-quic-proxy eblocker-tls-forwarder eblocker-coredns squid icapserver redis-server; do
+        if systemctl is-active --quiet "$service"; then
+            stopped+=("$service")
+            systemctl stop "$service"
+        fi
+    done
+    [[ "$device" == "$(media)" ]]
+    worker commit <<<"$password"
+    unset password
+    sync -f "$usb"
+    [[ "$device" == "$(media)" ]]
+    [[ $(findmnt -rn -M "$usb" -o ID) == "$mount_id" ]]
+    echo 'USB archive verified'
+    trap - EXIT
+    export EB_HISTORY_VERIFIED="$INVOCATION_ID"
+    exec "$base/scripts/factory_reset"
+    ;;
+ *) exit 64 ;;
+esac

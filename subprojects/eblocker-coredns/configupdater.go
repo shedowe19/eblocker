@@ -1170,7 +1170,6 @@ func (updater *ConfigUpdater) flushCache() {
 		log.Errorf("Could not flush the cache: %v", err)
 		return
 	}
-	cachestats.ResetDefaultRecorderCounters()
 	if recorder, ok := updater.db.(interface {
 		RecordConfirmedFlush(ctx context.Context) error
 	}); ok && recorder != nil {
@@ -1185,18 +1184,9 @@ func (rdb *RedisDatabase) Query(ctx context.Context, query string) (string, erro
 	return rdb.client.Get(ctx, query).Result()
 }
 
-// RecordConfirmedFlush marks a successful cache reload and resets the window.
+// RecordConfirmedFlush archives cached and unpublished counts together.
 func (rdb *RedisDatabase) RecordConfirmedFlush(ctx context.Context) error {
-	now := time.Now().UnixMilli()
-	pipe := rdb.client.Pipeline()
-	pipe.HSet(ctx, "dns_cache_stats", "last_flush", now)
-	pipe.HSet(ctx, "dns_cache_stats", "window_start", now)
-	pipe.HSet(ctx, "dns_cache_stats", "window_end", now)
-	pipe.HSet(ctx, "dns_cache_stats", "hits", 0)
-	pipe.HSet(ctx, "dns_cache_stats", "misses", 0)
-	pipe.HIncrBy(ctx, "dns_cache_stats", "flushes", 1)
-	_, err := pipe.Exec(ctx)
-	return err
+	return cachestats.DefaultRecorder.RecordConfirmedFlush(ctx)
 }
 
 // Subscribe implements interface Database.

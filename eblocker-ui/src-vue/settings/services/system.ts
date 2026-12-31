@@ -49,13 +49,6 @@ export class EventService {
             throw error;
         });
     }
-
-    deleteEvents(mode: string): Promise<ApiResponse<unknown>> {
-        return this.api.delete(EVENTS_PATH + '/' + encodeURIComponent(mode)).catch((error) => {
-            this.logger.error('Error deleting events ', error);
-            throw error;
-        });
-    }
 }
 
 export interface TasksViewConfig {
@@ -314,14 +307,21 @@ export class FactoryResetService {
             includeKeys: true,
             allowUnsigned: false
         }, { timeoutMs: BACKUP_TIMEOUT }).then((response) => response.data as FactoryResetVerification).catch((error) => {
-            this.logger.error('Factory reset backup verification failed', error);
+            this.logger.error('Factory reset backup verification failed');
             throw factoryResetError(error, 'ADMINCONSOLE.FACTORY_RESET.ERROR.VERIFICATION_FAILURE');
         });
     }
 
-    factoryReset(token: string): Promise<ApiResponse<unknown>> {
-        return this.api.post(FACTORY_RESET_PATH, { token }).catch((error) => {
-            this.logger.error('Factory reset failed', error);
+    restoreHistory(password: string): Promise<ApiResponse<unknown>> {
+        return this.api.post(FACTORY_RESET_PATH + '/history/restore', { password, confirmed: true },
+            { timeoutMs: BACKUP_TIMEOUT }).catch((error) => {
+            throw factoryResetError(error, 'ADMINCONSOLE.FACTORY_RESET.ERROR.HISTORY_FAILED');
+        });
+    }
+
+    factoryReset(token: string, password: string): Promise<ApiResponse<unknown>> {
+        return this.api.post(FACTORY_RESET_PATH, { token, password, confirmed: true }, { timeoutMs: BACKUP_TIMEOUT }).catch((error) => {
+            this.logger.error('Factory reset failed');
             this.notifications.error('ADMINCONSOLE.SERVICE.FACTORY_RESET.ERROR', error);
             throw factoryResetError(error, 'ADMINCONSOLE.FACTORY_RESET.ERROR.RESET_FAILURE');
         });

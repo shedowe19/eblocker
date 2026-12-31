@@ -27,6 +27,7 @@ function resetContext(overrides: Record<string, any> = {}) {
     const factoryReset = {
         verifyBackup: vi.fn(async () => ({ token: 'reset-token-1', expiresAt: 12345 })),
         factoryReset: vi.fn(async () => ({ data: {} })),
+        restoreHistory: vi.fn(async () => ({ data: {} })),
         cancelVerification: vi.fn(async () => undefined)
     };
     const dialogService = {
@@ -89,6 +90,8 @@ describe('ResetPage factory reset verification', () => {
         expect(ctx.configBackup.uploadConfig).toHaveBeenCalledTimes(1);
         expect(ctx.factoryReset.verifyBackup).toHaveBeenCalledWith('upload-1', 'backup-password');
         expect(wrapper.text()).toContain('The backup is current and complete');
+        expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeDefined();
+        await wrapper.get('input[type="password"]').setValue('backup-password');
         expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeUndefined();
 
         // Selecting another file invalidates and revokes the previous verification proof:
@@ -143,12 +146,33 @@ describe('ResetPage factory reset verification', () => {
         await wrapper.get('input[type="password"]').setValue('pw');
         await buttonByText(wrapper, 'Verify backup').trigger('click');
         await settle(10);
+        await wrapper.get('input[type="password"]').setValue('pw');
         await buttonByText(wrapper, 'Factory reset').trigger('click');
         await settle(10);
         expect(ctx.factoryReset.factoryReset).not.toHaveBeenCalled();
         expect(ctx.factoryReset.cancelVerification).toHaveBeenCalledWith('reset-token-1');
         expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeDefined();
         expect(buttonByText(wrapper, 'Verify backup').attributes('disabled')).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it('separately confirms USB history restore and clears the password on cancel and success', async () => {
+        const ctx = resetContext();
+        const wrapper = mount(ResetPage, { global: { provide: { [settingsContextKey]: ctx } } });
+        const input = wrapper.findAll('input[type="password"]')[1]!;
+        await input.setValue('pw');
+        vi.mocked(ctx.dialogService.confirm).mockRejectedValueOnce('cancel');
+        await buttonByText(wrapper, 'Import history').trigger('click');
+        await settle(10);
+        expect(ctx.factoryReset.restoreHistory).not.toHaveBeenCalled();
+        expect((input.element as HTMLInputElement).value).toBe('');
+        await input.setValue('pw');
+        await buttonByText(wrapper, 'Import history').trigger('click');
+        await settle(10);
+        expect(ctx.factoryReset.restoreHistory).toHaveBeenCalledWith('pw');
+        expect(ctx.factoryReset.factoryReset).not.toHaveBeenCalled();
+        expect(wrapper.text()).toContain('The separate history archive was saved');
+        expect((input.element as HTMLInputElement).value).toBe('');
         wrapper.unmount();
     });
 
@@ -185,10 +209,11 @@ describe('ResetPage factory reset verification', () => {
         await buttonByText(wrapper, 'Verify backup').trigger('click');
         await settle(10);
 
+        await wrapper.get('input[type="password"]').setValue('pw');
         await buttonByText(wrapper, 'Factory reset').trigger('click');
         await settle(10);
         expect(ctx.dialogService.confirm).toHaveBeenCalledTimes(1);
-        expect(factoryReset).toHaveBeenCalledWith('reset-token-1');
+        expect(factoryReset).toHaveBeenCalledWith('reset-token-1', 'pw');
         expect(wrapper.text()).toContain('The configuration changed since the backup was created');
         expect(buttonByText(wrapper, 'Factory reset').attributes('disabled')).toBeDefined();
 
@@ -196,6 +221,7 @@ describe('ResetPage factory reset verification', () => {
         await wrapper.get('input[type="password"]').setValue('pw');
         await buttonByText(wrapper, 'Verify backup').trigger('click');
         await settle(10);
+        await wrapper.get('input[type="password"]').setValue('pw');
         await buttonByText(wrapper, 'Factory reset').trigger('click');
         await settle(10);
         expect(factoryReset).toHaveBeenCalledTimes(2);

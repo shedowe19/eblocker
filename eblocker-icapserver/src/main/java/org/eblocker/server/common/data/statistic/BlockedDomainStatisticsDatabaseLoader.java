@@ -16,6 +16,7 @@
  */
 package org.eblocker.server.common.data.statistic;
 
+import org.mapdb.CC;
 import org.mapdb.DB;
 import org.mapdb.DBMaker;
 import org.slf4j.Logger;
@@ -24,9 +25,8 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOError;
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
+import java.io.InputStream;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 
 public class BlockedDomainStatisticsDatabaseLoader {
@@ -35,20 +35,26 @@ public class BlockedDomainStatisticsDatabaseLoader {
 
     public DB createOrOpen(String dbPath) {
         try {
-            return createOpen(dbPath);
-        } catch (RuntimeException | IOError e) {
-            // MapDB 3 uses an incompatible file format and cannot read MapDB 1.x databases
-            // (previously stats.db together with legacy .p/.t files). Opening an old or
-            // corrupted file fails here; discard it and start with an empty database. This
-            // resets the blocked-domain statistics instead of preventing startup.
-            log.warn("failed to open blocked domain statistics database {} - resetting statistics", dbPath, e);
-            deleteDatabaseFiles(dbPath);
-            try {
-                return createOpen(dbPath);
-            } catch (RuntimeException | IOError e2) {
-                log.error("failed to create fresh database - statistics for blocked domains will be unavailable!", e2);
+            // MapDB 3 cannot migrate MapDB 1. Do not initialize a new file
+            // over a legacy database or its remaining sidecars.
+            if (Files.exists(Paths.get(dbPath + ".p")) || Files.exists(Paths.get(dbPath + ".t"))) {
+                log.error("Legacy blocked-domain database at {} requires migration; statistics unavailable", dbPath);
                 return null;
             }
+            // Reject empty and foreign files before MapDB takes an exclusive lock.
+            if (Files.exists(Paths.get(dbPath))) {
+                try (InputStream input = Files.newInputStream(Paths.get(dbPath))) {
+                    if (input.read() != CC.FILE_HEADER) {
+                        log.error("Invalid blocked-domain database header at {}; statistics unavailable", dbPath);
+                        return null;
+                    }
+                }
+            }
+            return createOpen(dbPath);
+        } catch (RuntimeException | IOException | IOError e) {
+            // A temporary lock, I/O failure or incompatible format is not permission to erase history.
+            log.error("Cannot open blocked-domain database {}; statistics unavailable", dbPath, e);
+            return null;
         }
     }
 
@@ -62,29 +68,4 @@ public class BlockedDomainStatisticsDatabaseLoader {
                 .closeOnJvmShutdown()
                 .make();
     }
-
-    static void deleteDatabaseFiles(String dbPath) {
-        try {
-            Files.deleteIfExists(Paths.get(dbPath));
-            // Legacy MapDB 1.x files
-            Files.deleteIfExists(Paths.get(dbPath + ".p"));
-            Files.deleteIfExists(Paths.get(dbPath + ".t"));
-            // MapDB 3 write-ahead log files
-            Path path = Paths.get(dbPath);
-            Path parent = path.getParent() == null ? Paths.get(".") : path.getParent();
-            if (Files.isDirectory(parent)) {
-                String walPrefix = path.getFileName().toString() + ".wal.";
-                try (DirectoryStream<Path> files = Files.newDirectoryStream(parent)) {
-                    for (Path file : files) {
-                        if (file.getFileName().toString().startsWith(walPrefix)) {
-                            Files.deleteIfExists(file);
-                        }
-                    }
-                }
-            }
-        } catch (IOException e) {
-            log.warn("failed to delete blocked domain statistics database files for {}", dbPath, e);
-        }
-    }
-
 }

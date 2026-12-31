@@ -80,7 +80,7 @@ public class RecordingService {
         this.clock = clock;
     }
 
-    public boolean recordingStartStop(StartRecordingRequestData requestData) {
+    public synchronized boolean recordingStartStop(StartRecordingRequestData requestData) {
         /*
          * map contains: recordingStatus: either "start" or "stop" targetID: the
          * device id (used to get the ip) timeLimit: integer for the minutes
@@ -117,7 +117,10 @@ public class RecordingService {
                 this.recordingSizeLimit = requestData.getSizeLimit();
                 // start the actual recording
                 try {
-                    this.scriptRunner.runScript("recording_start", deviceHardwareAddress);
+                    if (this.scriptRunner.runScript("recording_start", deviceHardwareAddress,
+                            Integer.toString(recordingTimeLimit), Integer.toString(recordingSizeLimit)) != 0) {
+                        return false;
+                    }
                     this.recordingStartTime = this.clock.instant();
 
                 } catch (IOException e) {
@@ -158,7 +161,7 @@ public class RecordingService {
         return false;
     }
 
-    public boolean getRecordingStatus() {
+    public synchronized boolean getRecordingStatus() {
         try {
             int retVal = this.scriptRunner.runScript("recording_status");
 
@@ -213,23 +216,25 @@ public class RecordingService {
         return false;
     }
 
-    private void recordingStartAnalysis() {
+    private boolean recordingStartAnalysis() {
         log.info("StartAnalysis start");
 
         try {
-            this.scriptRunner.runScript("processing-script.sh");
+            return this.scriptRunner.runScript("processing-script.sh") == 0;
         } catch (IOException e) {
             log.error("recordingStartAnalysis: {}", e);
         } catch (InterruptedException e) {
             log.error("recordingStartAnalysis interrupted", e);
             Thread.currentThread().interrupt();
         }
-        log.info("StartAnalysis stop");
+        return false;
     }
 
-    public List<RecordedUrl> getRecordedDomainList() {
+    public synchronized List<RecordedUrl> getRecordedDomainList() {
         // start the analysis
-        this.recordingStartAnalysis();
+        if (!this.recordingStartAnalysis()) {
+            throw new IllegalStateException("Recording analysis failed");
+        }
 
         Map<Integer, RecordedSSLHandshake> recordedHandshakes = new HashMap<>();
         // read recorded handshakes from file

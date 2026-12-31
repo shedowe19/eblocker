@@ -378,7 +378,7 @@ describe('Dashboard cards', () => {
         await nextTick();
         expect(card.text()).not.toContain('All requests to this domain were allowed.');
 
-        await findButton(card, 'Reset').trigger('click');
+        await findButton(card, 'Clear display only').trigger('click');
         await settleDashboard();
         expect(mock.count('DELETE', '/api/dashboard/domain/recorder/1')).toBe(1);
     });

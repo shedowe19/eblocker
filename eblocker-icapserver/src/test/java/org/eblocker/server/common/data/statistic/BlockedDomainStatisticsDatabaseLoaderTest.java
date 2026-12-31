@@ -16,7 +16,6 @@
  */
 package org.eblocker.server.common.data.statistic;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,19 +36,15 @@ import java.nio.file.StandardOpenOption;
 
 public class BlockedDomainStatisticsDatabaseLoaderTest {
 
+    @org.junit.jupiter.api.io.TempDir
+    Path testDir;
     private Path dbPath;
     private BlockedDomainStatisticsDatabaseLoader loader;
 
     @BeforeEach
     public void setUp() throws IOException {
-        dbPath = Files.createTempFile(BlockedDomainsStatisticServiceTest.class.getName(), ".db");
-        Files.delete(dbPath);
+        dbPath = testDir.resolve("stats.db");
         loader = new BlockedDomainStatisticsDatabaseLoader();
-    }
-
-    @AfterEach
-    public void tearDown() throws IOException {
-        BlockedDomainStatisticsDatabaseLoader.deleteDatabaseFiles(dbPath.toString());
     }
 
     @Test
@@ -117,31 +112,20 @@ public class BlockedDomainStatisticsDatabaseLoaderTest {
             channel.write(buffer, 0);
         }
 
-        db = loader.createOrOpen(dbPath.toString());
-        Assertions.assertNotNull(db);
-        Assertions.assertFalse(db.isClosed());
-        Assertions.assertFalse(db.exists("test"));
+        assertPreserved();
+    }
 
-        db.hashMap("test", Serializer.STRING_ASCII, Serializer.STRING_ASCII)
-                .createOrOpen().put("unit2", "test2");
-        db.commit();
-        Assertions.assertNull(db.hashMap("test", Serializer.STRING_ASCII, Serializer.STRING_ASCII).open().get("unit"));
-        Assertions.assertEquals("test2", db.hashMap("test", Serializer.STRING_ASCII, Serializer.STRING_ASCII).open().get("unit2"));
-        db.close();
+    private void assertPreserved() throws IOException {
+        byte[] before = Files.readAllBytes(dbPath);
+        Assertions.assertNull(loader.createOrOpen(dbPath.toString()));
+        Assertions.assertArrayEquals(before, Files.readAllBytes(dbPath));
     }
 
     @Test
     public void testEmpty() throws IOException {
         Files.createFile(dbPath);
 
-        DB db = loader.createOrOpen(dbPath.toString());
-        Assertions.assertNotNull(db);
-        Assertions.assertFalse(db.isClosed());
-        HTreeMap<String, String> map = db.hashMap("test", Serializer.STRING_ASCII, Serializer.STRING_ASCII).createOrOpen();
-        map.put("unit", "test");
-        db.commit();
-        Assertions.assertEquals("test", map.get("unit"));
-        db.close();
+        assertPreserved();
     }
 
     @Test
@@ -152,42 +136,21 @@ public class BlockedDomainStatisticsDatabaseLoaderTest {
             }
         }
 
-        DB db = loader.createOrOpen(dbPath.toString());
-        Assertions.assertNotNull(db);
-        Assertions.assertFalse(db.isClosed());
-        HTreeMap<String, String> map = db.hashMap("test", Serializer.STRING_ASCII, Serializer.STRING_ASCII).createOrOpen();
-        map.put("unit", "test");
-        db.commit();
-        Assertions.assertEquals("test", map.get("unit"));
-        db.close();
+        assertPreserved();
     }
 
     @Test
-    public void testLegacyMapDb1DatabaseIsReplaced() throws IOException {
+    public void testLegacyMapDb1DatabaseIsPreserved() throws IOException {
         copyResource("legacy-mapdb1-stats.db", dbPath);
-        copyResource("legacy-mapdb1-stats.db.p", dbPath.resolveSibling(dbPath.getFileName() + ".p"));
-        copyResource("legacy-mapdb1-stats.db.t", dbPath.resolveSibling(dbPath.getFileName() + ".t"));
-
-        DB db = loader.createOrOpen(dbPath.toString());
-        Assertions.assertNotNull(db);
-        Assertions.assertFalse(db.isClosed());
-        // The legacy database must not have been migrated or opened; statistics start empty.
-        Assertions.assertFalse(db.exists("001020304050:ADS"));
-        Assertions.assertFalse(db.exists("reset"));
-        Assertions.assertFalse(Files.exists(dbPath.resolveSibling(dbPath.getFileName() + ".p")));
-        Assertions.assertFalse(Files.exists(dbPath.resolveSibling(dbPath.getFileName() + ".t")));
-
-        BTreeMap<String, Integer> stats = db.treeMap("001020304050:ADS", Serializer.STRING, Serializer.INTEGER)
-                .createOrOpen();
-        stats.put("fresh.example", 1);
-        db.commit();
-        db.close();
-
-        db = loader.createOrOpen(dbPath.toString());
-        Assertions.assertNotNull(db);
-        Assertions.assertEquals(Integer.valueOf(1),
-                db.treeMap("001020304050:ADS", Serializer.STRING, Serializer.INTEGER).open().get("fresh.example"));
-        db.close();
+        Path p = testDir.resolve("stats.db.p");
+        Path t = testDir.resolve("stats.db.t");
+        copyResource("legacy-mapdb1-stats.db.p", p);
+        copyResource("legacy-mapdb1-stats.db.t", t);
+        byte[] beforeP = Files.readAllBytes(p);
+        byte[] beforeT = Files.readAllBytes(t);
+        assertPreserved();
+        Assertions.assertArrayEquals(beforeP, Files.readAllBytes(p));
+        Assertions.assertArrayEquals(beforeT, Files.readAllBytes(t));
     }
 
     @Test

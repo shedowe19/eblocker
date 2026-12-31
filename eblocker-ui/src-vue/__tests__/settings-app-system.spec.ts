@@ -321,7 +321,7 @@ describe('Settings Vue app - system pages', () => {
         expect((wrapper!.get('input[type="radio"][value="SHORT"]').element as HTMLInputElement).checked).toBe(true);
     });
 
-    it('lists and deletes events after confirmation and refreshes the table', async () => {
+    it('lists events without offering deletion outside developer settings', async () => {
         let events = [
             { timestamp: 1766000000, type: 'ICAP_SERVER_STARTED', eventDetails: {} },
             {
@@ -345,20 +345,9 @@ describe('Settings Vue app - system pages', () => {
         expect(wrapper!.find('.settings-table').text()).toContain("eBlocker's main process started.");
         expect(wrapper!.find('.settings-table').text()).toContain('Configuration restored (backup.eblcfg).');
 
-        await wrapper!.findAll('.settings-action-bar .eb-button-flat')
-            .find((button) => button.text().trim() === 'Edit')!.trigger('click');
-        await nextTick();
-        await wrapper!.get('#events-delete-mode').setValue('ALL');
-        await wrapper!.findAll('.settings-action-bar button')
-            .find((button) => button.text().trim() === 'Remove')!.trigger('click');
-        await nextTick();
-        expect(wrapper!.find('.settings-dialog').text()).toContain('Remove events');
-        expect(wrapper!.find('.settings-dialog').text()).toContain('Are you sure you want to remove all events?');
-        await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
-        await settleSettings();
-        expect(mock.count('DELETE', '/api/adminconsole/events/ALL')).toBe(1);
-        expect(wrapper!.find('.settings-table').text()).toContain('No data available.');
-        expect(wrapper!.find('.settings-notification-region').text()).toContain('All events removed');
+        expect(wrapper!.find('#events-delete-mode').exists()).toBe(false);
+        expect(wrapper!.get('.history-notice').text()).toContain('Developer Mode');
+        expect(mock.count('DELETE', '/api/adminconsole/events/ALL')).toBe(0);
     });
 
     it('loads tasks, keeps enabled flag while hiding columns and reports shutdown/reboot and factory reset', async () => {
@@ -541,13 +530,14 @@ describe('Settings Vue app - system pages', () => {
             allowUnsigned: false
         });
         expect(wrapper!.text()).toContain('The backup is current and complete');
+        await wrapper!.get('.settings-narrow-view input[type="password"]').setValue('backup-password');
         await wrapper!.findAll('.settings-narrow-view button')
             .find((button) => button.text().trim() === 'Factory reset')!.trigger('click');
         await nextTick();
         expect(wrapper!.find('.settings-dialog').text()).toContain('Confirm factory reset');
         await wrapper!.find('.settings-dialog button[type="submit"]').trigger('click');
         await settleSettings();
-        expect(resetBodies).toEqual([{ token: 'reset-token-1' }]);
+        expect(resetBodies).toEqual([{ token: 'reset-token-1', password: 'backup-password', confirmed: true }]);
         expect(resetMock.count('POST', '/api/adminconsole/factoryreset')).toBe(1);
         expect(window.location.hash).toBe('#!/factoryreset');
     });

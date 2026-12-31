@@ -12,6 +12,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=icapd
+StateDirectory=eblocker-history
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=5s
 TimeoutStartSec=5min

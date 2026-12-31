@@ -496,6 +496,7 @@
                 "INVALID_PASSWORD": "The root password is invalid.",
                 "INVALID_SSH_KEY": "The SSH key is invalid.",
                 "PASSWORD_TOO_SHORT": "The password is too short. Use at least 8 characters.",
+                "ADMIN_PASSWORD_REQUIRED": "Set an administrator password before deleting history.",
                 "CREDENTIALS_REQUIRED": "Set a root password or add an SSH key first.",
                 "CA_GENERATION_FAILED": "The eBlocker CA could not be generated.",
                 "CACHE_CLEAR_FAILED": "The certificate cache could not be cleared.",
@@ -907,6 +908,50 @@
                     "OK": "Regenerate CA",
                     "CANCEL": "Cancel"
                 }
+            },
+            "ROTATION": {
+                "TITLE": "History and log rotation",
+                "INFO": "Time windows for new archive segments. Rotation retains existing segments and never deletes data.",
+                "USB": "Low storage or archive unavailable. Please prepare USB storage for offloading. No automatic formatting.",
+                "FREE": "Available",
+                "firewall": "Personal firewall",
+                "events": "Events",
+                "dns": "DNS",
+                "filter": "Filter statistics",
+                "usage": "Usage time",
+                "DAY": "day",
+                "https": "HTTPS errors",
+                "HOURS": "h",
+                "DAYS": "days",
+                "RESERVE": "Free space reserve",
+                "SAVE": "Save",
+                "RELOAD": "Reload",
+                "SAVED": "Saved",
+                "ERROR": "Archive unavailable. Check admin password, developer mode and storage."
+            },
+            "HISTORY": {
+                "TITLE": "Delete personal firewall history",
+                "DESCRIPTION": "Requires a configured administrator password. Deletion removes all recorded domain data for the selected device from history and analytics. Rules and recording settings remain unchanged.",
+                "DEVICE": "Device",
+                "SELECT": "Select a device",
+                "DELETE": "Permanently delete history",
+                "CANCEL": "Cancel",
+                "WARNING": "Permanently delete all recorded domain data for {device}? This also removes the data from statistics and diagnostics.",
+                "DELETED": "Personal firewall history deleted.",
+                "LOAD_FAILED": "Could not load the device list."
+            },
+            "CLEANUP": {
+                "TITLE": "Clear stored statistics and logs",
+                "DESCRIPTION": "Requires an administrator password. This action clears the active records and preserves separate archive files.",
+                "SELECT": "Select records",
+                "DEVICE": "Blocked domains for one device",
+                "TOTALS": "Global totals and blocked domains for all devices",
+                "EVENTS": "All system events",
+                "HTTPS": "All recorded HTTPS connection failures",
+                "DELETE": "Permanently delete selection",
+                "WARNING": "Permanently delete these active records? {selection}. Archive files are retained.",
+                "DELETED": "Selected records cleared.",
+                "NOTICE": "Only the administrator can clear these records in Developer Mode under Tools."
             },
             "TOOLS": {
                 "PING_TITLE": "Ping",
@@ -2807,6 +2852,9 @@
             },
             "BACKUP_FILE_LABEL" : "Current backup file (.eblcfg)",
             "ERROR" : {
+                "ADMIN_REQUIRED" : "Sign in as an administrator with a password and enable developer mode.",
+                "CONFIRMATION_REQUIRED" : "Please confirm this action.",
+                "HISTORY_FAILED" : "The USB operation failed. Check the drive, available space and backup password.",
                 "CONFIGURATION_CHANGED" : "The configuration changed since the backup was created. Please create a new backup and verify it again.",
                 "EXPORT_INCOMPLETE" : "The backup is incomplete. Please create a complete backup and verify it again.",
                 "EXPORT_MISMATCH" : "The selected file is not the current export of this eBlocker. Please export the current configuration again and select that file.",
@@ -2819,11 +2867,18 @@
                 "VERIFICATION_FAILURE" : "The backup could not be verified.",
                 "VERIFICATION_REQUIRED" : "Please verify the backup before resetting."
             },
+            "USB_REQUIRED" : "Sign in as an administrator with a password and enable developer mode. Connect a USB drive with enough free space before verification. Verification first saves the encrypted configuration to USB. After confirmation, logs and captures are encrypted with the same password and read back before deletion. Leave the drive connected until the operation finishes.",
+            "REPEAT_PASSWORD" : "Re-enter the backup password to confirm",
+            "RESTORE_TITLE" : "Restore history from USB",
+            "RESTORE_CONFIRM" : "After restoring the configuration, you can import the latest USB history backup into a separate protected archive. Current data and statistics stay unchanged. A password-protected administrator account and active developer mode are required.",
+            "RESTORE_ACTION" : "Import history",
+            "RESTORING" : "Importing history…",
+            "RESTORED" : "The separate history archive was saved.",
             "EXPLAIN_BACKUP_REQUIRED" : "For your security, a factory reset is only possible after creating a current, complete backup of all settings and verifying it. Select the exported backup file and enter its backup password.",
             "EXPLAIN_PART1" : "Here you can reset the eBlocker to factory defaults.",
             "EXPLAIN_PART2" : "Please be aware that all settings as well as the license activation will be deleted.",
             "LABEL" : "Factory Reset",
-            "VERIFIED" : "The backup is current and complete. You can now start the factory reset."
+            "VERIFIED" : "The backup is current and complete. History was saved to USB. Re-enter the backup password and confirm the reset within five minutes."
         },
         "FACTORY_RESET_SCREEN" : {
             "CARD" : {

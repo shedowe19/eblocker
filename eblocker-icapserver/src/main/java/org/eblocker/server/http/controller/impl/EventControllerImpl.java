@@ -22,34 +22,16 @@ import org.eblocker.server.http.controller.EventController;
 import org.eblocker.server.http.service.EventService;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
-import org.eblocker.server.http.web.exception.BadRequestException;
+import org.eblocker.server.http.web.exception.ForbiddenException;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Date;
 import java.util.List;
-import java.util.function.Predicate;
 
 /**
  * Allows loading of events for display
  */
 public class EventControllerImpl implements EventController {
 
-    private static final long DAYS_IN_WEEK = 7;
     private final EventService service;
-
-    public enum EventDeletionMode {
-        ALL, WEEK, UNKNOWN;
-
-        public static EventDeletionMode getMode(String modeString) {
-            for (EventDeletionMode mode : EventDeletionMode.values()) {
-                if (mode.toString().equals(modeString)) {
-                    return mode;
-                }
-            }
-            return UNKNOWN;
-        }
-    }
 
     @Inject
     public EventControllerImpl(EventService service) {
@@ -64,24 +46,8 @@ public class EventControllerImpl implements EventController {
         return service.getEvents();
     }
 
-    /**
-     * Deleted events according to a condition
-     */
     @Override
     public void deleteSeveralEvents(Request request, Response response) {
-        Predicate<Event> deletionPredicate;
-        EventDeletionMode mode = EventDeletionMode.getMode(request.getHeader("mode"));
-        switch (mode) {
-            case ALL:
-                service.deleteAllEvents();
-                return;
-            case WEEK:
-                Instant now = new Date().toInstant();
-                deletionPredicate = event -> Duration.between(event.getTimestamp(), now).toDays() > DAYS_IN_WEEK;
-                break;
-            default:
-                throw new BadRequestException("unsupported mode " + request.getHeader("mode"));
-        }
-        service.delete(deletionPredicate);
+        throw new ForbiddenException("adminconsole.developer.error.historyProtected");
     }
 }

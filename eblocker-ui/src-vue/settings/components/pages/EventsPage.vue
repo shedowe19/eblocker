@@ -13,8 +13,6 @@ const ctx = inject(settingsContextKey)!;
 const i18n = ctx.i18n;
 const events = ref<Array<Record<string, any>>>([]);
 const loading = ref(false);
-const editMode = ref(false);
-const deleteEventsMode = ref<'WEEK' | 'ALL'>('WEEK');
 const query = ref('');
 const pageSize = ref(15);
 const page = ref(1);
@@ -61,28 +59,6 @@ function reloadEvents(): void {
     });
 }
 
-function toggleEditMode(): void {
-    editMode.value = !editMode.value;
-}
-
-function deleteEvents(): void {
-    if (search.value || loading.value || !events.value.length) return;
-    const mode = deleteEventsMode.value;
-    ctx.dialogService.confirm({
-        titleKey: 'ADMINCONSOLE.DIALOG.DELETE_EVENTS_CONFIRM.TITLE',
-        textKey: 'ADMINCONSOLE.DIALOG.DELETE_EVENTS_CONFIRM.TEXT.' + mode,
-        okKey: 'ADMINCONSOLE.DIALOG.DELETE_EVENTS_CONFIRM.ACTION.OK',
-        cancelKey: 'ADMINCONSOLE.DIALOG.DELETE_EVENTS_CONFIRM.ACTION.CANCEL'
-    }).then(() => {
-        ctx.events.deleteEvents(mode).then(() => {
-            ctx.notifications.info('ADMINCONSOLE.EVENTS.NOTIFICATION.' + mode);
-            reloadEvents();
-        }).catch((response) => {
-            ctx.notifications.error('ADMINCONSOLE.EVENTS.NOTIFICATION.ERROR_DELETE', response);
-        });
-    }).catch(() => undefined);
-}
-
 onMounted(reloadEvents);
 </script>
 
@@ -91,28 +67,13 @@ onMounted(reloadEvents);
         <HelpIcon template="app/components/system/events/help-events.template.html" />
         <div class="settings-action-bar">
             <div class="settings-action-bar-left">
-                <template v-if="!editMode">
-                    <button type="button" class="eb-button eb-button-secondary" :disabled="loading" @click="reloadEvents">
-                        {{ i18n.t('ADMINCONSOLE.EVENTS.ACTION.RELOAD') }}
-                    </button>
-                    <span v-if="loading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
-                </template>
-                <template v-else>
-                    <label class="sr-only" for="events-delete-mode">{{ i18n.t('ADMINCONSOLE.EVENTS.ARIA_REMOVE') }}</label>
-                    <select id="events-delete-mode" v-model="deleteEventsMode" class="settings-select settings-select-inline">
-                        <option value="WEEK">{{ i18n.t('ADMINCONSOLE.EVENTS.OPTION.WEEK') }}</option>
-                        <option value="ALL">{{ i18n.t('ADMINCONSOLE.EVENTS.OPTION.ALL') }}</option>
-                    </select>
-                    <button type="button" class="eb-button eb-button-danger-outline" :disabled="loading || !!search || !events.length" @click="deleteEvents">
-                        {{ i18n.t('ADMINCONSOLE.EVENTS.ACTION.REMOVE') }}
-                    </button>
-                </template>
+                <button type="button" class="eb-button eb-button-secondary" :disabled="loading" @click="reloadEvents">
+                    {{ i18n.t('ADMINCONSOLE.EVENTS.ACTION.RELOAD') }}
+                </button>
+                <span v-if="loading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
             </div>
-            <button type="button" class="eb-button eb-button-flat" @click="toggleEditMode">
-                {{ i18n.t(editMode ? 'ADMINCONSOLE.TABLE.ACTION.CANCEL' : 'ADMINCONSOLE.TABLE.ACTION.EDIT') }}
-            </button>
         </div>
-        <p v-if="editMode" class="settings-warning-text settings-events-remove-scope">{{ i18n.t('ADMINCONSOLE.EVENTS.REMOVE_SCOPE') }}</p>
+        <p class="settings-info-text history-notice">{{ i18n.t('ADMINCONSOLE.DEVELOPER.CLEANUP.NOTICE') }}</p>
         <div class="events-controls">
             <label>
                 {{ i18n.t('ADMINCONSOLE.EVENTS.SEARCH') }}

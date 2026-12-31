@@ -911,7 +911,7 @@ describe('Settings core services', () => {
 
             const events = new EventService(api, logger);
             expect((await events.getEvents()).data).toEqual([{ id: 1 }]);
-            await events.deleteEvents('ALL');
+            expect('deleteEvents' in events).toBe(false);
 
             const tasks = new TasksService(api, logger);
             expect(await tasks.getLog()).toEqual({ task: [{ id: 1 }] });
@@ -957,7 +957,7 @@ describe('Settings core services', () => {
             const reset = new FactoryResetService(api, notifications, logger);
             expect(await reset.verifyBackup('ref-1', 'pw')).toEqual({ token: 'reset-token', expiresAt: 12345 });
             await reset.cancelVerification('reset-token');
-            await reset.factoryReset('reset-token');
+            await reset.factoryReset('reset-token', 'pw');
 
             const features = new FeatureToggleService(api, logger);
             expect((await features.isFeatureEnabled('ip6')).data).toBe(true);
@@ -976,7 +976,6 @@ describe('Settings core services', () => {
             const notifications = new NotificationStore();
             const api = new AdminApiClient(() => 'jwt', mock.fetchFn);
             await expect(new EventService(api, logger).getEvents()).rejects.toBeInstanceOf(ApiError);
-            await expect(new EventService(api, logger).deleteEvents('ALL')).rejects.toBeInstanceOf(ApiError);
             await expect(new TasksService(api, logger).getLog()).rejects.toBeInstanceOf(ApiError);
             await expect(new TasksService(api, logger).getConfig()).rejects.toBeInstanceOf(ApiError);
             await expect(new TasksService(api, logger).setConfig({})).rejects.toBeInstanceOf(ApiError);
@@ -994,7 +993,7 @@ describe('Settings core services', () => {
             expect(mock.find('POST', '/api/adminconsole/diagnostics/report').length).toBeGreaterThan(0);
             expect(mock.find('POST', '/api/adminconsole/diagnostics/report')[0].body).toEqual({ profile: 'SHORT' });
             await expect(new FactoryResetService(api, notifications, logger).verifyBackup('ref-1', 'pw')).rejects.toBe('FAILED');
-            await expect(new FactoryResetService(api, notifications, logger).factoryReset('token')).rejects.toBe('FAILED');
+            await expect(new FactoryResetService(api, notifications, logger).factoryReset('token', 'pw')).rejects.toBe('FAILED');
             await expect(new FactoryResetService(api, notifications, logger).cancelVerification('token')).resolves.toBeUndefined();
             await expect(new FeatureToggleService(api, logger).isFeatureEnabled('x')).rejects.toBeInstanceOf(ApiError);
             await expect(new TimezoneService(api, logger).getRegions()).rejects.toBeInstanceOf(ApiError);

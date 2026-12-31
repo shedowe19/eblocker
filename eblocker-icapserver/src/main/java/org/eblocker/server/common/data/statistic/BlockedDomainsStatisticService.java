@@ -92,14 +92,9 @@ public class BlockedDomainsStatisticService {
                 }
                 db = null;
             }
-            try {
-                log.error("Trying to create new db");
-                BlockedDomainStatisticsDatabaseLoader.deleteDatabaseFiles(dbPath);
-                initDb(databaseLoader, dbPath, deviceService);
-            } catch (Exception e2) {
-                log.error("Failed to create database - stats unavailable", e2);
-                db = null;
-            }
+            // The failure may be transient. Do not delete the database or expose partial results.
+            lastResetById = null;
+            blockStatsById.clear();
         }
     }
 
@@ -256,8 +251,7 @@ public class BlockedDomainsStatisticService {
             Category category = Category.valueOf(tokens[1]);
 
             if (deviceService.getDeviceById(Device.ID_PREFIX + deviceId) == null) {
-                clearPersistentMap(name);
-                db.commit();
+                // An absent device may return later. Leave its history on disk.
                 continue;
             }
 
@@ -307,15 +301,6 @@ public class BlockedDomainsStatisticService {
         return blockStatsById.get(id).persistentStats.computeIfAbsent(
                 category,
                 c -> db.treeMap(createPersistentMapName(id, category), Serializer.STRING, Serializer.INTEGER).createOrOpen());
-    }
-
-    private void clearPersistentMap(String name) {
-        if (db.exists(name)) {
-            BTreeMap<String, Integer> persistentStats = db.get(name);
-            if (persistentStats != null) {
-                persistentStats.clear();
-            }
-        }
     }
 
     private String createPersistentMapName(String id, Category category) {

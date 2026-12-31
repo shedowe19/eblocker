@@ -188,10 +188,6 @@ export class SslService {
         return this.api.get(PATH_SSL_ERRORS);
     }
 
-    clearErrors(): Promise<ApiResponse<unknown>> {
-        return this.api.delete(PATH_SSL_ERRORS);
-    }
-
     getSslErrorRecordingEnabled(): Promise<ApiResponse<{ enabled?: boolean }>> {
         return this.api.get<{ enabled?: boolean }>(PATH_SSL_RECORDING).then((response) => {
             this.state.recordingEnabled = response.data ? response.data.enabled === true : false;

@@ -32,6 +32,7 @@ import org.eblocker.server.http.service.DeviceService;
 import org.eblocker.server.http.utils.ControllerUtils;
 import org.eblocker.server.http.web.Request;
 import org.eblocker.server.http.web.Response;
+import org.eblocker.server.http.web.exception.ForbiddenException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,8 +91,7 @@ public class FilterStatisticsControllerImpl implements FilterStatisticsControlle
 
     @Override
     public void resetTotalStats(Request request, Response response) {
-        filterStatisticsService.resetTotalStatistics();
-        blockedDomainsStatisticService.resetStats();
+        throw new ForbiddenException("adminconsole.developer.error.historyProtected");
     }
 
     @Override
@@ -101,7 +101,7 @@ public class FilterStatisticsControllerImpl implements FilterStatisticsControlle
 
     @Override
     public BlockedDomainsStats resetBlockedDomainsStats(Request request, Response response) {
-        return blockedDomainsStatisticService.resetStats(getDevice(request).getId());
+        throw new ForbiddenException("adminconsole.developer.error.historyProtected");
     }
 
     private Device getDevice(Request request) {

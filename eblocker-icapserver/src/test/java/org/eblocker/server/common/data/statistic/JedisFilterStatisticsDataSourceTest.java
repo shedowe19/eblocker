@@ -96,6 +96,20 @@ public class JedisFilterStatisticsDataSourceTest {
     }
 
     @Test
+    public void resolverIpv6ListsAreNeverDeletedAsFilterCounters() {
+        try (Jedis jedis = JEDIS_POOL.getResource()) {
+            String key = "dns_stats:2001:db8::1";
+            jedis.rpush(key, "resolver-record");
+            try (var counters = filterStatisticsDataSource.getCounters()) {
+                Assertions.assertEquals(14, counters.count());
+            }
+            filterStatisticsDataSource.deleteCountersBefore(java.time.Instant.now());
+            Assertions.assertEquals(1, jedis.llen(key));
+            Assertions.assertFalse(jedis.exists("dns_stats:201804100900:192.168.1.10:queries"));
+        }
+    }
+
+    @Test
     public void getCounters() {
         List<StatisticsCounter> counters = filterStatisticsDataSource.getCounters().collect(Collectors.toList());
         Assertions.assertNotNull(counters);
