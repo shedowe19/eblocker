@@ -77,8 +77,10 @@ import Toolbar from './components/Toolbar.vue';
 import MainView from './components/MainView.vue';
 import ViewChain from './components/ViewChain.vue';
 import DialogHost from './components/DialogHost.vue';
-import HelpCenter from './components/HelpCenter.vue';
+import HelpOverlay from './components/HelpOverlay.vue';
 import NotificationHost from './components/NotificationHost.vue';
+import { helpContextLabelKey, resolveHelpTopic } from './helpContext';
+import { getHelpTopic } from './helpTopics';
 import TabContainer from './components/TabContainer.vue';
 import AuthView from './components/pages/AuthView.vue';
 import LoginView from './components/pages/LoginView.vue';
@@ -304,6 +306,19 @@ const pageComponents: Record<string, Component> = {
 
 const navOpen = ref(false);
 const helpOpen = ref(false);
+const helpTopic = ref('overview');
+const helpOpenKey = ref(0);
+const helpContextState = ref<string | undefined>(undefined);
+const helpOpenedHash = ref('');
+const helpContextLabel = computed(() => {
+    const stateName = helpContextState.value;
+    const labelKey = helpContextLabelKey(stateName);
+    if (labelKey && i18n.has(labelKey)) {
+        return i18n.t(labelKey);
+    }
+    const topic = getHelpTopic(resolveHelpTopic(stateName) || 'overview');
+    return topic ? topic.title[i18n.locale.value] : '';
+});
 const idleDialogVisible = ref(false);
 const idleCountdown = ref(IDLE_TIMES.TIMEOUT);
 let idleCountdownTimer: ReturnType<typeof setInterval> | undefined;
@@ -399,8 +414,21 @@ function stopIdle(): void {
     hideIdleDialog();
 }
 
-function openHelp(): void {
+function openHelp(options?: { topic?: string }): void {
+    const activeState = router.current.value.name || router.activeStateName.value;
+    const routeTopic = resolveHelpTopic(activeState) || 'overview';
+    const requestedTopic = options && typeof options.topic === 'string' && getHelpTopic(options.topic)
+        ? options.topic
+        : undefined;
+    helpTopic.value = requestedTopic || routeTopic;
+    helpContextState.value = activeState;
+    helpOpenedHash.value = window.location.hash;
     helpOpen.value = true;
+    helpOpenKey.value += 1;
+}
+
+function closeHelp(): void {
+    helpOpen.value = false;
 }
 
 const ctx: SettingsContext = {
@@ -625,6 +653,12 @@ watch(currentStateName, (name) => {
     }
 });
 
+watch(() => router.current.value, () => {
+    if (helpOpen.value && window.location.hash !== helpOpenedHash.value) {
+        helpOpen.value = false;
+    }
+});
+
 onMounted(async () => {
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('hashchange', onHashChange);
@@ -694,7 +728,14 @@ onBeforeUnmount(() => {
         </template>
 
         <DialogHost />
-        <HelpCenter v-if="helpOpen" :i18n="i18n" @close="helpOpen = false" />
+        <HelpOverlay
+            v-if="helpOpen"
+            :key="helpOpenKey"
+            :i18n="i18n"
+            :initial-topic="helpTopic"
+            :context-label="helpContextLabel"
+            @close="closeHelp"
+        />
 
         <div v-if="idleDialogVisible" class="settings-dialog-backdrop">
             <div class="settings-dialog settings-idle-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-idle-title">

@@ -2706,7 +2706,10 @@
             "NO_RESULTS_TITLE": "No matching topic found",
             "NO_RESULTS_HINT": "Try another search term or choose a topic from the list.",
             "RELATED_TITLE": "Related topics",
-            "OFFLINE_HINT": "All articles are stored locally in the eBlocker interface and work without an internet connection."
+            "OFFLINE_HINT": "All articles are stored locally in the eBlocker interface and work without an internet connection.",
+            "CONTEXT_TITLE": "Help for {page}",
+            "CONTEXT_BACK": "Back",
+            "CONTEXT_TOPICS": "Topics"
         },
         "HOME" : {
             "LABEL" : "License & Update"
@@ -3792,6 +3795,7 @@
                     "LABEL": "Navigation"
                 }
             },
+            "HELP_PAGE": "Help for this page",
             "DASHBOARD": "Open dashboard",
             "EBLOCKER_TEXT_ONLY": "eBlocker 4",
             "TITLE": "eBlocker"

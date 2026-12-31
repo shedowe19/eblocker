@@ -146,7 +146,7 @@ export interface SettingsContext {
     dismissIdleDialog(): void;
     startIdle(): void;
     stopIdle(): void;
-    openHelp(): void;
+    openHelp(options?: { topic?: string }): void;
     goToState(name: string, params?: Record<string, unknown> | unknown): void;
 }
 

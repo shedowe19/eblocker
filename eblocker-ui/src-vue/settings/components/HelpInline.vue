@@ -18,6 +18,7 @@
 import { computed, inject } from 'vue';
 import { settingsContextKey } from '../context';
 import { helpContent } from '../helpContent';
+import { resolveHelpTopicForTemplate } from '../helpContext';
 
 const props = defineProps<{ template: string; iconOnly?: boolean }>();
 const ctx = inject(settingsContextKey)!;
@@ -26,6 +27,11 @@ const i18n = ctx.i18n;
 const content = computed(() => helpContent[props.template.replace(/^app\/components\//, '')]);
 
 function openHelp(): void {
+    const topic = resolveHelpTopicForTemplate(props.template);
+    if (topic && typeof ctx.openHelp === 'function') {
+        ctx.openHelp({ topic });
+        return;
+    }
     void ctx.dialogService.information({
         titleKey: content.value && content.value.titleKey ? content.value.titleKey : 'HELP_ICON.ICON',
         textKeys: content.value ? content.value.keys.filter((key) => i18n.has(key)) : [],

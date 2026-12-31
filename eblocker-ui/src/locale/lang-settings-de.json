@@ -2706,7 +2706,10 @@
             "NO_RESULTS_TITLE": "Kein passendes Thema gefunden",
             "NO_RESULTS_HINT": "Versuche einen anderen Suchbegriff oder wähle ein Thema aus der Liste.",
             "RELATED_TITLE": "Verwandte Themen",
-            "OFFLINE_HINT": "Alle Artikel sind lokal in der eBlocker-Oberfläche gespeichert und funktionieren ohne Internetverbindung."
+            "OFFLINE_HINT": "Alle Artikel sind lokal in der eBlocker-Oberfläche gespeichert und funktionieren ohne Internetverbindung.",
+            "CONTEXT_TITLE": "Hilfe zu {page}",
+            "CONTEXT_BACK": "Zurück",
+            "CONTEXT_TOPICS": "Themen"
         },
         "HOME": {
             "LABEL": "Lizenz & Aktualisierung"
@@ -3792,6 +3795,7 @@
                     "LABEL": "Navigation"
                 }
             },
+            "HELP_PAGE": "Hilfe zu dieser Seite",
             "DASHBOARD": "Dashboard öffnen",
             "EBLOCKER_TEXT_ONLY": "eBlocker 4",
             "TITLE": "eBlocker"

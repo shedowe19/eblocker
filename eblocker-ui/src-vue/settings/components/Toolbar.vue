@@ -18,6 +18,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../context';
 import { BRANDING } from '../branding';
+import { resolveHelpTopic } from '../helpContext';
 import ThemeSwitcher from '../../shared/components/ThemeSwitcher.vue';
 
 const ctx = inject(settingsContextKey)!;
@@ -44,6 +45,9 @@ const title = computed(() => {
 
 const isLoggedIn = computed(() => ctx.security.isAuthenticated() && !!ctx.security.getToken());
 const showLogout = computed(() => ctx.security.isPasswordRequired() && ctx.security.isAuthenticated());
+const helpAvailable = computed(() => resolveHelpTopic(
+    ctx.router.current.value.name || ctx.router.activeStateName.value
+) !== null);
 const isLargeScreen = ref(typeof window !== 'undefined' ? window.innerWidth >= 1280 : true);
 
 function onResize(): void {
@@ -129,6 +133,17 @@ onBeforeUnmount(() => {
 
             <div class="settings-toolbar-actions">
                 <ThemeSwitcher :i18n="i18n" />
+                <button
+                    v-if="helpAvailable"
+                    type="button"
+                    class="toolbar-icon-button toolbar-help-button"
+                    data-help-toolbar-button
+                    :title="i18n.t('ADMINCONSOLE.TOOLBAR.HELP_PAGE')"
+                    :aria-label="i18n.t('ADMINCONSOLE.TOOLBAR.HELP_PAGE')"
+                    @click="openHelp"
+                >
+                    <img src="/img/icons/ic_help.svg" alt="" aria-hidden="true" class="toolbar-white-icon">
+                </button>
                 <button
                     type="button"
                     class="toolbar-icon-button"

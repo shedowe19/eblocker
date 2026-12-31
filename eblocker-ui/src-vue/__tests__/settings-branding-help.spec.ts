@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import SettingsApp from '../settings/App.vue';
-import HelpCenter from '../settings/components/HelpCenter.vue';
+import HelpContent from '../settings/components/HelpContent.vue';
 import { createI18n } from '../shared/i18n';
 import { settingsMessages } from '../shared/i18n/locales';
 import { BRANDING } from '../settings/branding';
@@ -150,7 +150,7 @@ describe('Inline help center', () => {
     it('opens in English, navigates categories, searches, handles empty results and closes', async () => {
         const i18n = createI18n(settingsMessages, 'en');
         const onClose = vi.fn();
-        wrapper = mount(HelpCenter, { props: { i18n, onClose }, attachTo: document.body });
+        wrapper = mount(HelpContent, { props: { i18n, onClose }, attachTo: document.body });
 
         expect(wrapper.get('.settings-help-center').text()).toContain('Help');
         expect(wrapper.get('.help-center-header').text()).toContain(`Built-in help for ${BRANDING.edition}`);
@@ -194,16 +194,11 @@ describe('Inline help center', () => {
         // Close button emits close.
         await wrapper.get('.help-center-close').trigger('click');
         expect(onClose).toHaveBeenCalledTimes(1);
-
-        // Escape dismisses via the shared dialog frame.
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-        await nextTick();
-        expect(onClose).toHaveBeenCalledTimes(2);
     });
 
     it('searches and navigates in German', async () => {
         const i18n = createI18n(settingsMessages, 'de');
-        wrapper = mount(HelpCenter, { props: { i18n }, attachTo: document.body });
+        wrapper = mount(HelpContent, { props: { i18n }, attachTo: document.body });
 
         expect(wrapper.get('.help-center-header').text()).toContain('Hilfe');
         expect(wrapper.get('.help-center-header').text()).toContain(`Integrierte Hilfe für ${BRANDING.edition}`);

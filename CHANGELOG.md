@@ -11,6 +11,29 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Help: contextual right-side overlay on every page (issue #89):** built-in
+  help now opens as a right-anchored drawer (`min(560px, 92vw)`, full height,
+  slide-in 200 ms / backdrop fade 150 ms, disabled for
+  `prefers-reduced-motion`) on desktop and fullscreen with safe-area insets
+  on phones, backed by a reusable `SideOverlay` (fixed overlay + backdrop,
+  `role="dialog"`, `aria-modal`, focus trap, Escape/backdrop/close,
+  focus return and scroll lock with scrollbar-gutter compensation). The page
+  stays mounted as a sibling, so search filters, forms and scroll position
+  survive opening and closing; a route change closes the overlay without
+  restoring the old scroll offset. The toolbar gains a visible `?` button
+  (“Hilfe zu dieser Seite” / “Help for this page”) on all content pages; the
+  hamburger menu item opens the same overlay and the button is hidden on
+  auth/system-flow routes. New `helpContext.ts` maps every route to a help
+  topic (unknown content routes fall back to `overview`; auth/system routes
+  return `null`), with the page label shown as “Hilfe zu …”. The overlay
+  starts on the route topic, keeps an internal topic history with a “Zurück”
+  button (hidden at the route topic), clears search when switching topics,
+  keeps search, quick answers, sidebar, related topics and the offline hint,
+  announces result counts/article headings with `aria-live="polite"`, focuses
+  the heading on open and exposes a mobile “Themen” disclosure. Inline help
+  icons (and inline help buttons) now open this contextual overlay for their
+  mapped topic, keeping the legacy rich-text dialog only as an unmapped
+  fallback. DE/EN strings added.
 - **Devices: saved list views and compact toolbar (issue #87):** the device
   list toolbar now groups a view selector (presets Compact, Network, Family
   for FAM licences, All and a single editable Custom view with an optional
