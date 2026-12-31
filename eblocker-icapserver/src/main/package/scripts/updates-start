@@ -17,6 +17,12 @@
 #
 
 # Manual update: clear any stale automatic-update marker so installation
-# starts immediately without quiet-network deferral.
+# starts immediately without quiet-network deferral. The immediate marker
+# also tells an already waiting automatic run to proceed at its next sample;
+# it is consumed by that wait loop or by the install script's startup cleanup.
 rm -f /run/eblocker-updater-automatic
-systemctl start eblocker-updater.service
+touch /run/eblocker-updater-now
+systemctl start eblocker-updater.service || {
+    rm -f /run/eblocker-updater-now
+    exit 1
+}

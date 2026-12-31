@@ -3953,7 +3953,8 @@
                 "UPDATING_DO_NOT_SHUTDOWN_WARNING" : "Do not disconnect the power supply!",
                 "UPDATING_RUNNING" : "Updates are in progress:",
                 "UPDATING_RUNNING_PROGRESS" : "% completed",
-                "WAITING_FOR_QUIET_NETWORK" : "Waiting for a quiet network moment before installing the update."
+                "WAITING_FOR_QUIET_NETWORK" : "Waiting for a quiet network moment before installing the update.",
+                "WAITING_FOR_QUIET_NETWORK_REASON" : "Active network traffic was detected. Automatic installation continues once the network is quiet, at the latest after the configured maximum wait."
             },
             "TOOLBAR" : {
                 "TITLE" : "eBlocker Update"

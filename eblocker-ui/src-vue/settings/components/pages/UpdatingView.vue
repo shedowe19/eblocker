@@ -73,6 +73,7 @@ onBeforeUnmount(stopPolling);
                     <span v-if="!noUpdate">{{ canShowProgress ? (updatingStatus?.progress ?? 0) + '%' : '' }}</span>
                 </template>
             </p>
+            <p v-if="waitingForQuietNetwork">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.WAITING_FOR_QUIET_NETWORK_REASON') }}</p>
             <p class="settings-bold">{{ i18n.t('ADMINCONSOLE.UPDATING.CARD.UPDATING_DO_NOT_SHUTDOWN_WARNING') }}</p>
         </div>
     </div>

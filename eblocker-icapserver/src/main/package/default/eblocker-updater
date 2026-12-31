@@ -1,5 +1,8 @@
 # Default configuration for eblocker-updater, loaded by eblocker-updater.service
-# via EnvironmentFile=-/etc/default/eblocker-updater.
+# via EnvironmentFile=-/etc/default/eblocker-updater. This file is a dpkg
+# conffile, so local edits survive eblocker-icapserver package upgrades.
+# All values must be integers in 1..86400; invalid or oversized values fall
+# back to the defaults.
 
 # Defer automatic (timer-triggered) updates during sustained network traffic.
 # Manual updates from the admin console always install immediately.

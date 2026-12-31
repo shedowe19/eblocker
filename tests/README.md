@@ -24,13 +24,18 @@ convenience:
 * `updater/` — `test-install-eblocker-updates.sh` static regression test for
   the non-interactive updater `dist-upgrade` conffile options, the
   `eblocker-icapserver`/`eblocker-ui` removal guard, the manual/automatic
-  update start scripts/marker and the `/etc/default/eblocker-updater`
-  environment wiring; `test-quiet-network.sh` deterministic (fake-clock)
-  tests for the updater's quiet-network deferral decision path and
-  `/proc/net/dev` parser (idle/burst/limit, thresholds, missing/late
-  counters, rollover, list-only/empty plans, manual bypass, disabled opt-out,
-  removal refusal, parser fixtures and virtual-interface filtering). Both are
-  run by `.github/workflows/verify.yml` (`Test updater scripts`).
+  update start scripts/marker, the `/etc/default/eblocker-updater`
+  environment wiring and its packaging as a dpkg conffile (`pom.xml` jdeb
+  data entry + directory exclusion); `test-quiet-network.sh` deterministic
+  (fake-clock) tests for the updater's quiet-network deferral decision path,
+  env validation/bounds and `/proc/net/dev` parser (idle/burst/limit,
+  thresholds, missing/late counters, rollover, list-only/empty plans, manual
+  bypass/preemption, disabled opt-out, removal refusal, marker cleanup on all
+  failure paths, overflow/leading-zero env fallback, parser fixtures and
+  virtual-interface filtering). Both are run by `.github/workflows/verify.yml`
+  (`Test updater scripts`), and the package verification step checks that
+  `/etc/default/eblocker-updater` is present and listed in the deb's
+  `conffiles`.
 * `proxmox-vm-106/` — Playwright/Chromium UI suites (`ui-nav2.mjs`,
   `ui-functional.mjs`, `ui-controlbar-pause.mjs`, `ui-update-install.mjs`,
   `ui-update-check-final.mjs`, `ui-lists-update.mjs`) and API backup checks

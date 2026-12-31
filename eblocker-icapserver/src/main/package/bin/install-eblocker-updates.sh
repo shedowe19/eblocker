@@ -38,11 +38,6 @@ if id -u _apt > /dev/null 2>&1; then
     done
 fi
 
-apt-get -y update || {
-    echo "$ERROR_TAG: Could not run apt-get update" >&2
-    exit 1
-}
-
 # Count aggregate receive traffic of physical network interfaces, including
 # downloads forwarded to LAN clients. Loopback and common virtual interfaces
 # (bridges, containers, tunnels, VPNs) are excluded to avoid double counting.
@@ -69,12 +64,19 @@ network_rx_bytes() {
     ' "$netdev"
 }
 
-# Read a positive integer environment setting, falling back to the default.
+# Read a positive integer environment setting (1..86400), falling back to the
+# default on invalid, zero or oversized input. Leading zeros are stripped
+# before arithmetic so absurdly long values cannot wrap.
 env_uint() {
     local name=$1
     local default=$2
     local value=${!name:-$default}
-    if [[ ! "$value" =~ ^[0-9]+$ ]] || (( 10#$value <= 0 )); then
+    if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+        echo "$default"
+        return 0
+    fi
+    value=${value#"${value%%[!0]*}"}
+    if [[ -z "$value" || ${#value} -gt 5 ]] || (( 10#$value > 86400 )); then
         echo "$default"
     else
         echo "$((10#$value))"
@@ -99,19 +101,31 @@ QUIET_UPDATE_THRESHOLD_BYTES=$((QUIET_UPDATE_THRESHOLD_KIB * 1024))
 wait_for_quiet_network() {
     local limit=$1 quiet=$2 interval=$3 threshold=$4
     local start last idle_since before after now delay elapsed busy=0
+    local now_marker="${EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now}"
     start=$(now_seconds)
     last=$start
     idle_since=$start
     before=$(network_rx_bytes) || { echo "Update: traffic counters unavailable, proceeding"; return 0; }
     while :; do
+        if [[ -e "$now_marker" ]]; then
+            rm -f "$now_marker"
+            now=$(now_seconds)
+            echo "Update: waiting for quiet network: manual update requested, proceeding after $((now - start)) seconds"
+            return 0
+        fi
         now=$(now_seconds)
         if (( now - start >= limit )); then break; fi
         delay=$((limit - (now - start)))
         if (( delay > interval )); then delay=$interval; fi
         if (( delay <= 0 )); then break; fi
         sleep "$delay" || return 1
-        after=$(network_rx_bytes) || { echo "Update: traffic counters unavailable, proceeding"; return 0; }
         now=$(now_seconds)
+        if [[ -e "$now_marker" ]]; then
+            rm -f "$now_marker"
+            echo "Update: waiting for quiet network: manual update requested, proceeding after $((now - start)) seconds"
+            return 0
+        fi
+        after=$(network_rx_bytes) || { echo "Update: traffic counters unavailable, proceeding"; return 0; }
         elapsed=$((now - last))
         if (( elapsed < 1 )); then elapsed=1; fi
         if (( after < before || after - before >= threshold * elapsed )); then
@@ -146,17 +160,30 @@ check_plan() {
     fi
 }
 
-check_plan
-# Only automatic (timer-triggered) updates are deferred; manual UI/API updates
-# run immediately. Administrators may disable or tune the deferral via
-# /etc/default/eblocker-updater (EnvironmentFile of eblocker-updater.service).
-# Do not hold an apt lock during the wait.
+# Consume the automatic-update marker before any apt operation (including
+# apt-get update and the plan simulation), so failed runs never leave it
+# behind; only automatic starts are deferred.
 AUTOMATIC_UPDATE=0
 AUTOMATIC_UPDATE_MARKER="${EBLOCKER_UPDATE_AUTOMATIC_MARKER:-/run/eblocker-updater-automatic}"
 if [[ -e "$AUTOMATIC_UPDATE_MARKER" ]]; then
     AUTOMATIC_UPDATE=1
     rm -f "$AUTOMATIC_UPDATE_MARKER"
 fi
+# Clear a stale manual-preemption marker on startup; updates-start sets it
+# while an automatic wait is already running.
+IMMEDIATE_UPDATE_MARKER="${EBLOCKER_UPDATE_NOW_MARKER:-/run/eblocker-updater-now}"
+rm -f "$IMMEDIATE_UPDATE_MARKER"
+
+apt-get -y update || {
+    echo "$ERROR_TAG: Could not run apt-get update" >&2
+    exit 1
+}
+
+check_plan
+# Only automatic (timer-triggered) updates are deferred; manual UI/API updates
+# run immediately. Administrators may disable or tune the deferral via
+# /etc/default/eblocker-updater (EnvironmentFile of eblocker-updater.service).
+# Do not hold an apt lock during the wait.
 needs_wait=0
 if grep -Eq '^(Inst|Remv) ' <<< "$plan" &&
     grep -E '^(Inst|Remv) ' <<< "$plan" | grep -qvE '^Inst eblocker-lists(:[^ ]+)? '; then

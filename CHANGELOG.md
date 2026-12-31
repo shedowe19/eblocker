@@ -25,15 +25,25 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   `/etc/default/eblocker-updater` (`EnvironmentFile=-/etc/default/eblocker-updater`):
   `EBLOCKER_QUIET_UPDATE`, `EBLOCKER_QUIET_UPDATE_MAX_WAIT`,
   `EBLOCKER_QUIET_UPDATE_WINDOW`, `EBLOCKER_QUIET_UPDATE_INTERVAL`,
-  `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB`. `DebianUpdater` captures
-  `Update: waiting for quiet network:` progress lines and the Updating view
-  shows a localized waiting status. The removal guard logs the full plan on
-  refusal. Tests: deterministic fake-clock `test-quiet-network.sh` (parser
-  fixtures, threshold boundaries, rollover, late/missing counters, sleep
-  failure, list/empty plans, manual bypass, disabled opt-out, 100× repeat) and
-  extended `test-install-eblocker-updates.sh`, both run by `verify.yml`;
-  documented in `docs/RUNBOOK.md`, `tests/README.md` and
-  `docs/configuration-reference.md` (427 keys).
+  `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB`. All env values are bounded to
+  `1..86400` with overflow-safe validation/fallback. `DebianUpdater` captures
+  all `Update:` status lines and install progress lines; the Updating view
+  derives the wait state from the ordered lines: it shows a localized waiting
+  status plus reason only while waiting and restores install progress once a
+  proceed/limit/manual/install line follows (no sticky wait state). A running
+  automatic wait can be preempted by a manual `updates-start` via
+  `/run/eblocker-updater-now` (checked each sample). The automatic marker is
+  consumed before `apt-get update`/plan simulation and cleaned up on failure
+  paths. `/etc/default/eblocker-updater` is shipped as a dpkg conffile so
+  admin edits survive package upgrades. The removal guard logs the full plan
+  on refusal. Tests: deterministic fake-clock `test-quiet-network.sh` (23
+  scenarios incl. parser fixtures, threshold boundaries, rollover,
+  late/missing counters, sleep failure, list/empty plans, manual
+  bypass/preemption, disabled opt-out, overflow env, marker cleanup on
+  failure, 100× repeat) and extended `test-install-eblocker-updates.sh`
+  (incl. jdeb conffile config), both run by `verify.yml` whose package check
+  also verifies the deb `conffiles`; documented in `docs/RUNBOOK.md`,
+  `tests/README.md` and `docs/configuration-reference.md` (427 keys).
 - **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
   `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
   commits):**

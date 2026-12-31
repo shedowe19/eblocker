@@ -1,5 +1,10 @@
 #!/bin/bash
 # Automatic/timer-triggered update: mark the run so install-eblocker-updates.sh
-# may defer installation during sustained network traffic.
+# may defer installation during sustained network traffic. Clear any stale
+# manual-preemption marker so this automatic run uses the normal quiet wait.
+rm -f /run/eblocker-updater-now
 touch /run/eblocker-updater-automatic
-systemctl start eblocker-updater.service
+systemctl start eblocker-updater.service || {
+    rm -f /run/eblocker-updater-automatic
+    exit 1
+}

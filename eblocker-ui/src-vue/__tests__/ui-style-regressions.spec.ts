@@ -70,10 +70,20 @@ describe('UI style regressions', () => {
         });
         await settle();
         expect(wrapperEn.text()).toContain('Waiting for a quiet network moment before installing the update.');
+        expect(wrapperEn.text()).toContain('Active network traffic was detected.');
         expect(wrapperEn.text()).not.toContain('Updates are in progress:');
+        expect(wrapperEn.text()).not.toContain('40%');
         wrapperEn.unmount();
 
         const i18nDe = createI18n(settingsMessages, 'de');
+        const wrapperDeWaiting = mount(UpdatingView, {
+            global: { provide: { [settingsContextKey]: makeCtx(i18nDe, true) } }
+        });
+        await settle();
+        expect(wrapperDeWaiting.text()).toContain('Warte auf einen ruhigen Netzwerkmoment');
+        expect(wrapperDeWaiting.text()).toContain('Es wurde aktiver Netzwerkverkehr erkannt.');
+        wrapperDeWaiting.unmount();
+
         const wrapperDe = mount(UpdatingView, {
             global: { provide: { [settingsContextKey]: makeCtx(i18nDe, false) } }
         });
@@ -81,6 +91,7 @@ describe('UI style regressions', () => {
         expect(wrapperDe.text()).toContain('Das System wird aktualisiert:');
         expect(wrapperDe.text()).toContain('40%');
         expect(wrapperDe.text()).not.toContain('Warte auf einen ruhigen Netzwerkmoment');
+        expect(wrapperDe.text()).not.toContain('Es wurde aktiver Netzwerkverkehr erkannt.');
         wrapperDe.unmount();
     });
 

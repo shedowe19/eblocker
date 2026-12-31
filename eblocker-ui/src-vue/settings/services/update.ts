@@ -21,6 +21,20 @@ import { formatLocaleDate } from './utils';
 
 const PATH = '/api/adminconsole/updates/';
 
+const QUIET_NETWORK_PREFIX = 'Update: waiting for quiet network:';
+const QUIET_NETWORK_WAITING_PREFIX = QUIET_NETWORK_PREFIX + ' active traffic';
+const QUIET_NETWORK_RESUME_PREFIXES = [
+    QUIET_NETWORK_PREFIX + ' network quiet, proceeding',
+    QUIET_NETWORK_PREFIX + ' deferral limit reached, proceeding',
+    QUIET_NETWORK_PREFIX + ' manual update requested, proceeding'
+];
+const QUIET_NETWORK_CLEAR_PREFIXES = [
+    'Update: traffic counters unavailable, proceeding',
+    'Update: manual update, skipping quiet-network deferral',
+    'Update: quiet-network deferral disabled'
+];
+const INSTALL_PROGRESS_PREFIXES = ['Get:', 'Preparing to unpack', 'Unpacking ', 'Setting up '];
+
 export interface UpdateStatus {
     updating?: boolean;
     recovering?: boolean;
@@ -111,10 +125,32 @@ export class UpdateService {
         status.progress = 0;
         const packages = Array.isArray(updatingStatus.updateablePackages) ? updatingStatus.updateablePackages : [];
         const progress = Array.isArray(updatingStatus.updateProgress) ? updatingStatus.updateProgress : [];
-        status.waitingForQuietNetwork = progress.some((line) =>
-            typeof line === 'string' && line.startsWith('Update: waiting for quiet network:'));
-        const installProgress = progress.filter((line) =>
-            !(typeof line === 'string' && line.startsWith('Update: waiting for quiet network:')));
+        // updateProgress is cumulative: derive the current phase from the latest
+        // relevant line so a wait ends when installation resumes (quiet window
+        // elapsed, deferral limit reached, manual preemption or install output).
+        let waitingForQuietNetwork = false;
+        const installProgress: unknown[] = [];
+        for (const line of progress) {
+            if (typeof line === 'string') {
+                if (line.startsWith('Update: ')) {
+                    if (line.startsWith(QUIET_NETWORK_PREFIX)) {
+                        if (line.startsWith(QUIET_NETWORK_WAITING_PREFIX)) {
+                            waitingForQuietNetwork = true;
+                        } else if (QUIET_NETWORK_RESUME_PREFIXES.some((prefix) => line.startsWith(prefix))) {
+                            waitingForQuietNetwork = false;
+                        }
+                    } else if (QUIET_NETWORK_CLEAR_PREFIXES.some((prefix) => line.startsWith(prefix))) {
+                        waitingForQuietNetwork = false;
+                    }
+                    continue;
+                }
+                if (INSTALL_PROGRESS_PREFIXES.some((prefix) => line.startsWith(prefix))) {
+                    waitingForQuietNetwork = false;
+                }
+            }
+            installProgress.push(line);
+        }
+        status.waitingForQuietNetwork = waitingForQuietNetwork;
         if (packages.length > 0) {
             status.progress = Math.floor(100 / (packages.length * 4 + 1) * installProgress.length);
         }

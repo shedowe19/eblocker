@@ -177,15 +177,20 @@ public class DebianUpdaterTest {
         LoggingProcess process = Mockito.mock(LoggingProcess.class);
         Mockito.when(process.isAlive()).thenReturn(true);
         Mockito.when(process.pollStdout()).thenReturn(
-                "Update: waiting for quiet network: active traffic, deferring automatic installation for up to 900 seconds\n",
+                "Update: waiting for quiet network: active traffic, deferring automatic installation for up to 900 seconds\n"
+                        + "Update: waiting for quiet network: network quiet, proceeding after 30 seconds\n"
+                        + "Update: traffic counters unavailable, proceeding\n",
                 "Preparing to unpack .../eblocker-lists_1.0.0_all.deb ...\n", null);
         Mockito.when(scriptRunner.startScript(updatesRunningInfoCommand)).thenReturn(process);
 
         DebianUpdater debianUpdate = createDebianUpdate();
         debianUpdate.startUpdate();
 
-        assertEquals(2, debianUpdate.getUpdateProgress().size());
+        assertEquals(4, debianUpdate.getUpdateProgress().size());
         assertTrue(debianUpdate.getUpdateProgress().get(0).startsWith("Update: waiting for quiet network: active traffic"));
+        assertTrue(debianUpdate.getUpdateProgress().get(1).startsWith("Update: waiting for quiet network: network quiet, proceeding"));
+        assertTrue(debianUpdate.getUpdateProgress().get(2).startsWith("Update: traffic counters unavailable, proceeding"));
+        assertTrue(debianUpdate.getUpdateProgress().get(3).startsWith("Preparing to unpack"));
     }
 
     @Test

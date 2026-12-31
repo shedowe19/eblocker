@@ -68,18 +68,32 @@ for bad in netdev-empty netdev-malformed netdev-virtual-only; do
 done
 [[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=abc; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
 [[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=08; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
+[[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=0; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
+[[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=000; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
+[[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=86400; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "86400" ]]
+[[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=86401; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
+[[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=99999999999999999999; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
+[[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=9223372036854775808; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
+[[ "$(bash -c 'source ./guard; EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=0000000000000000000000000000000000000008; env_uint EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB 8')" == "8" ]]
 echo "PASS parser"
 
 cat > run <<'EOF'
 set -eu
 ERROR_TAG=test
 export EBLOCKER_UPDATE_AUTOMATIC_MARKER="$PWD/automatic-marker"
+export EBLOCKER_UPDATE_NOW_MARKER="$PWD/now-marker"
 fake_now=0
 source ./guard
 now_seconds() { echo "$fake_now"; }
 sleep() {
     if [[ "$scenario" == sleepfail ]]; then return 1; fi
-    fake_now=$((fake_now + $1))
+    local next=$((fake_now + $1))
+    if [[ "$scenario" == preempt && $next -ge 10 ]]; then
+        fake_now=10
+        : > "$EBLOCKER_UPDATE_NOW_MARKER"
+        return 0
+    fi
+    fake_now=$next
 }
 sync() { :; }
 network_rx_bytes() {
@@ -105,11 +119,15 @@ network_rx_bytes() {
         below) echo $((fake_now * 8191)) ;;
         custom-threshold) echo $((fake_now * 1024)) ;;
         custom-below) echo $((fake_now * 1023)) ;;
-        invalid-env) echo $((fake_now * 8192)) ;;
+        invalid-env|overflow-env) echo $((fake_now * 8192)) ;;
         *) echo 0 ;;
     esac
 }
 apt-get() {
+    if [[ "$*" == "-y update" ]]; then
+        if [[ "$scenario" == updatefail ]]; then return 1; fi
+        return 0
+    fi
     case "$*" in
         *--just-print*)
             if [[ "$scenario" == failed ]]; then return 1; fi
@@ -137,6 +155,8 @@ cases=(
     "custom-threshold|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=1|yes"
     "custom-below|30|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=1|yes"
     "invalid-env|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=abc|yes"
+    "overflow-env|900|1|EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB=99999999999999999999|yes"
+    "preempt|10|1||yes"
     "sleepfail|blocked|1||yes"
     "empty|0|1||yes"
     "lists|0|1||yes"
@@ -145,10 +165,11 @@ cases=(
     "manual|0|1||no"
     "removed|blocked|1||yes"
     "failed|blocked|1||yes"
+    "updatefail|blocked|1||yes"
 )
 for item in "${cases[@]}"; do
     IFS='|' read -r scenario expected enabled extra marker <<< "$item"
-    rm -f installed automatic-marker
+    rm -f installed automatic-marker now-marker
     if [[ $marker == yes ]]; then : > automatic-marker; fi
     env_args=()
     if [[ -n $extra ]]; then env_args=("$extra"); fi
@@ -165,6 +186,16 @@ for item in "${cases[@]}"; do
             exit 1
         fi
     fi
+    if [[ -e automatic-marker ]]; then
+        echo "FAIL $scenario: automatic-update marker left behind" >&2
+        cat "output-$scenario.log" >&2
+        exit 1
+    fi
+    if [[ -e now-marker ]]; then
+        echo "FAIL $scenario: manual-preemption marker left behind" >&2
+        cat "output-$scenario.log" >&2
+        exit 1
+    fi
     echo "PASS $scenario"
 done
 
@@ -172,7 +203,9 @@ grep -q 'Update: manual update, skipping quiet-network deferral' output-manual.l
 grep -q 'Update: waiting for quiet network: active traffic, deferring automatic installation for up to 900 seconds' output-busy.log
 grep -q 'Update: waiting for quiet network: network quiet, proceeding after 30 seconds' output-idle.log
 grep -q 'Update: waiting for quiet network: deferral limit reached, proceeding after 900 seconds' output-busy.log
+grep -q 'Update: waiting for quiet network: manual update requested, proceeding after 10 seconds' output-preempt.log
 grep -q 'Update: quiet-network deferral disabled' output-disabled.log
+grep -q 'Could not run apt-get update' output-updatefail.log
 grep -q 'Update: traffic counters unavailable, proceeding' output-unavailable.log
 grep -q 'Update: traffic counters unavailable, proceeding' output-late-unavailable.log
 grep -q "Output of 'apt-get -y --just-print dist-upgrade':" output-removed.log

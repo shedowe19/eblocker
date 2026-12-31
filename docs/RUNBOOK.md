@@ -316,8 +316,11 @@ access-controlled.
 Automatic (timer-triggered) updates start via `updates-start-automatic`, which
 sets `/run/eblocker-updater-automatic` before starting
 `eblocker-updater.service`. `install-eblocker-updates.sh` consumes the marker
-and, if the simulated plan installs/removes anything other than list-only
-packages, waits for a quiet receive period before installing:
+before `apt-get update`/the plan simulation (so an `apt-get update` failure,
+plan-simulation failure or removal refusal never leaves it behind; if
+`systemctl start` fails, the start script removes it as well) and, if the
+simulated plan installs/removes anything other than list-only packages, waits
+for a quiet receive period before installing:
 
 * Sampling every **5 s** over the aggregate receive bytes of non-virtual
   interfaces (`/proc/net/dev`, `lo` and `veth*`, `docker*`, `br-*`, `tun*`,
@@ -333,25 +336,43 @@ packages, waits for a quiet receive period before installing:
   appliance traffic as busy.
 * **Manual updates** (Settings → System → Update → Update now) use
   `updates-start`, clear the automatic marker and install immediately without
-  waiting. `EBLOCKER_QUIET_UPDATE=0` disables the wait for automatic updates
-  as well.
+  waiting. If an automatic run is already inside the wait loop, `updates-start`
+  additionally touches `/run/eblocker-updater-now`; the loop checks this
+  marker before and after each sample (at most one `EBLOCKER_QUIET_UPDATE_INTERVAL`
+  later, default 5 s), clears it and proceeds immediately with the log line
+  `Update: waiting for quiet network: manual update requested, proceeding ...`.
+  The UI still prevents a second concurrent update through `updates-running`;
+  the preemption marker is for direct script/API intervention.
+  `EBLOCKER_QUIET_UPDATE=0` disables the wait for automatic updates as well.
 * **Log/UI:** the install log (`/var/log/eblocker/install-eblocker-updates.log`)
   contains `Update: waiting for quiet network: active traffic, deferring
   automatic installation for up to ...`, `... network quiet, proceeding ...`,
-  `... deferral limit reached ...`, `Update: manual update, skipping
-  quiet-network deferral`, `Update: quiet-network deferral disabled` or
+  `... deferral limit reached ...`, `... manual update requested, proceeding ...`,
+  `Update: manual update, skipping quiet-network deferral`,
+  `Update: quiet-network deferral disabled` or
   `Update: traffic counters unavailable, proceeding`. `DebianUpdater` captures
-  the `Update: waiting for quiet network:` line into `updateProgress`, and the
-  Updating view shows “Waiting for a quiet network moment before installing
-  the update.” (`Warte auf einen ruhigen Netzwerkmoment...`) instead of a
-  percentage while waiting.
+  all `Update:` status lines (and install progress lines) into
+  `updateProgress`. The Updating view derives the wait state from the ordered
+  progress lines: it shows “Waiting for a quiet network moment before installing
+  the update.”
+  (`Warte auf einen ruhigen Netzwerkmoment...`) plus a localized reason while
+  the latest relevant state is waiting, and clears waiting as soon as a
+  `network quiet, proceeding`, `deferral limit reached, proceeding`,
+  `manual update requested, proceeding`, install-output line (`Get:`,
+  `Preparing to unpack`, `Unpacking`, `Setting up`) or non-wait status line
+  follows. The generic progress view and percentage then return; runs without
+  any wait (no update, list-only, disabled, manual) never show the wait state.
 * **Configuration:** `eblocker-updater.service` loads the optional environment
   file `EnvironmentFile=-/etc/default/eblocker-updater` (defaults shipped in
   `/etc/default/eblocker-updater`): `EBLOCKER_QUIET_UPDATE` (`1`/`0`),
   `EBLOCKER_QUIET_UPDATE_MAX_WAIT`, `EBLOCKER_QUIET_UPDATE_WINDOW`,
   `EBLOCKER_QUIET_UPDATE_INTERVAL`, `EBLOCKER_QUIET_UPDATE_THRESHOLD_KIB`
-  (positive integers; invalid values fall back to the defaults). Edit the file
-  and start the next update (no unit override needed).
+  (integers in `1..86400`; non-numeric, zero, oversized/overflowing values
+  fall back to the defaults; leading zeros are accepted). Edit the file and
+  start the next update (no unit override needed). The file is shipped as a
+  dpkg **conffile** of `eblocker-icapserver`, so local edits (e.g.
+  `EBLOCKER_QUIET_UPDATE=0` or a different threshold) are preserved across
+  package upgrades instead of being overwritten by the packaged defaults.
 * **Limits/TOCTOU:** the heuristic cannot distinguish a video/audio stream
   from other traffic: foreign/LAN-client downloads also count (conservative,
   more false deferrals, never less safe). Interface exclusion is name-based;
@@ -362,8 +383,10 @@ packages, waits for a quiet receive period before installing:
   refused with the full plan logged), but a TOCTOU window remains between the
   final re-check and the real `dist-upgrade` (same as before this feature);
   no apt lock is held during the wait and `updates-running` still prevents a
-  second updater. Deferral can delay `OnSuccess=eblocker-reboot.service` along
-  with the installation by up to ~15 minutes.
+  second updater. Manual preemption takes effect at the next wait-loop check
+  (at most one sample interval, default 5 s), not synchronously. Deferral can
+  delay `OnSuccess=eblocker-reboot.service` along with the installation by up
+  to ~15 minutes.
 
 ### Diagnose a failed update
 
