@@ -202,7 +202,7 @@ public class DiagnosticsReportService {
             String reportId = generateReportId();
             DiagnosticsReportBuilder.BuiltReport built = DiagnosticsReportBuilder.build(
                     job.profile, reportId, DateTimeFormatter.ISO_INSTANT.format(generatedAt),
-                    systemToken, entries);
+                    systemToken, entries, remoteAddress);
             if (isStale(job)) {
                 return;
             }
@@ -223,10 +223,11 @@ public class DiagnosticsReportService {
             }
             scheduleExpiry(job);
             STATUS.info("Created diagnostics report!");
-            log.info("Diagnostics report finished job={} profile={} files={} bytes={} durationMs={} secretsExcluded={}",
+            log.info("Diagnostics report finished job={} profile={} files={} bytes={} durationMs={} secretsExcluded={} withheld={}",
                     job.jobId, job.profile, built.getFileCount(), built.getZipBytes().length,
                     elapsedMillis(submittedAtNanos),
-                    built.getManifest().getRedactionCounts().getOrDefault("secrets", 0));
+                    built.getManifest().getRedactionCounts().getOrDefault("secrets", 0),
+                    built.getManifest().getWithheld().size());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             failJob(job, e);

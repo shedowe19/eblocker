@@ -565,26 +565,98 @@ are replaced with `[excluded-secret]`; files named `*.key`, `*.pem`,
 `*.p12`, `*-key.txt` and entries containing only key material are withheld
 in every profile.
 
-**P1 profile behaviour:** `DETAIL` includes all non-secret entries raw
-(secret-guarded) and marks unknown entries `UNCLASSIFIED`; unknown entries
-are withheld in `SHORT`/`SUPPORT` (`unclassified`). In this phase the
-automatic free-text/structured redaction engine is not yet included, so
-`SHORT`/`SUPPORT` fail closed: sections that will be redacted or
-summarized later are withheld (`pending_redaction`, or `withheld` for
-sysstat) and listed in `manifest.json`. `SHORT` emits only safe aggregate
-summaries where trivially available (device counts, firewall rule/chain
-counts, custom-list finding counts, event-type counts, log line/error/warn
-counts) plus the no-PII entries `network-packet-info.log` and
-`netty-pool.txt`. Preview snippets are generated only from processed
-content/metadata, never from raw entries.
+**P2 profile behaviour (redaction/anonymization engine):** every profile
+runs `SecretGuard` first (and again as the final verification pass);
+`DETAIL` includes all non-secret entries raw (secret-guarded) and marks
+unknown entries `UNCLASSIFIED`; unknown entries are withheld in
+`SHORT`/`SUPPORT` (`unclassified`), key-material entries are withheld in all
+profiles (`key_material`), and `sysstat` plus non-text apt archives are
+withheld in `SUPPORT` (`withheld`).
+
+* `SHORT` (default) is aggregate-only: README, manifest, the no-PII entries
+  `network-packet-info.log` and `netty-pool.txt`, and generated summary files
+  for the known sections (status summary: day-precision date, version,
+  uptime presence, timezone, service active/inactive/failed counts and unit
+  states, memory/disk totals, network link/IP/routes booleans and counts,
+  network-state/DHCP flags, registration state/license type/local-mode flag,
+  device-property availability and safe arch/wifi flags, OpenVPN entry count;
+  device counts; DNS resolver/record/zone counts; firewall chain/rule counts;
+  task counts; event-type counts; custom-list finding counts; log
+  line/error/warn counts). Raw logs, identifiers and unknown entries are
+  never included.
+* `SUPPORT` includes all known entries with redaction: structured JSON
+  (`devices.json`, `dns-settings.json`, `dns-state.json`, `tasks-*.json`) and
+  the custom-list TSV are sanitized field-by-field (unknown fields are dropped
+  and counted as `fields_dropped`); status, iptables, DHCP leases, device
+  properties, registration JSON, task strings, events and logs pass the
+  ordered free-text engine. Log entries are curated to **at most 500 lines
+  per file** (Q3: tail; `eblocker-system.log` and `journal_catalog.log` keep
+  the tail plus WARN/ERROR lines up to the same hard cap); lines touched by
+  SecretGuard are dropped and counted; non-text/gz apt archives are withheld.
+  Curation metadata is recorded per section in `manifest.json`:
+  `originalLines`, `includedLines`, `lineLimit`, `curation` (`tail` or
+  `tail+severity`). `SUPPORT` withholds `sysstat`, key material and unknown
+  entries.
+* Consistent pseudonym tokens: one in-memory `RedactionContext` per report
+  maps `(class, canonical value)` to `class-N` in first-appearance order
+  (deterministic; dropped after the job, never written to the archive,
+  manifest, README or logs). The same value gets the same token in every
+  entry (`device-1`, `host-1`, `user-1`, `mac-1`, `bssid-1`, `email-1`, `url-1`,
+  `ssid-1`, `serial-1`, `devid-1`, `resolver-1`, `list-1`, `file-1`). Admin
+  client IP, gateway and DNS server addresses use role tokens `client-1`,
+  `gw-1`, `dns-1`. IPv4/IPv6 addresses preserve subnet grouping (Q4):
+  `net-N-host-M` (IPv4 `/24`, IPv6 `/64`, host index per subnet); CIDR
+  network addresses use `net-N/<prefix>`. Literal values (`0.0.0.0`,
+  `127.0.0.1`, `255.255.255.0`, `255.255.255.255`, `::`, `::1`) stay literal.
+  IPv6 is matched in compressed/expanded/mixed-case/bracketed/zone/mapped/NAT64
+  and CIDR forms; zones are stripped. Device/host names, e-mail, usernames,
+  SSIDs (including unquoted `SSID <name>`), identifiers and URLs are matched
+  by ordered passes plus exact replacement of values discovered from
+  structured sources (devices, DNS, DHCP, custom lists, status/registration,
+  last logins; short/generic discovered values such as `guest`/`admin` are
+  included too). Discovered names are replaced even when followed by `.`, `:`,
+  `_` or `-` punctuation; FQDN detection covers `.localdomain`, real TLDs,
+  numeric/digit last labels and hostnames after `/` while keeping known
+  non-TLD file/systemd suffixes.
+* Fail-closed verification: after redaction/summarization each `SHORT`/
+  `SUPPORT` section is re-scanned by an independent scanner (SecretGuard
+  residual; separately written PII detectors for URL/e-mail/IPv4/IPv6/MAC/
+  FQDN/SSID/keyed identifiers/usernames; raw-substring scan of every
+  discovered value outside emitted pseudonym tokens, including short/generic
+  values and punctuation contexts). A failing section is withheld with reason
+  `verification_failed` and contributes no content or counters; unparseable
+  or structurally invalid structured JSON/TSV entries (truncated, wrong shape,
+  excessive nesting, non-TSV custom lists) are likewise withheld fail-closed
+  instead of falling back to free text. Token counters/registry state are
+  rolled back atomically for withheld sections. Generated README/manifest/
+  snippets are verified too and a failure fails the job. Warnings report
+  verification failures and the withheld summary; no raw match is ever placed
+  in counters, manifest, README or preview.
+* `redactionCounts` and per-section `redactions` use class keys: `url`, `ipv6`,
+  `ipv4`, `net`, `mac`, `bssid`, `email`, `host`, `device`, `user`, `ssid`,
+  `serial`, `devid`, `client`, `gateway`, `dns`, `resolver`, `list`, `file`,
+  `fields_dropped`, `secrets`. `DETAIL` reports only `secrets` (plus zeros).
+* Preview snippets are built only from post-redaction content/metadata:
+  overview, README, manifest excerpt, section status and either a summary
+  excerpt (`SHORT`), a redacted content sample (`SUPPORT`, never raw), or
+  none (`DETAIL`); truncated to 20 lines / 2 KiB, max 6 snippets. New
+  backend warnings/keys (DE/EN locale keys `SERVER_WARNING.SUPPORT_INFO`,
+  `SERVER_WARNING.VERIFICATION_FAILED`, `WITHHELD_REASON.VERIFICATION_FAILED`,
+  `REDACTION_CLASS.client|gateway|dns|fields_dropped`) are documented for the
+  UI follow-up; the current Vue page already localizes the new redaction
+  classes and withheld reason, while the two new warning sentences render
+  verbatim until wired in the UI. Manifest section objects add optional
+  `originalLines`, `includedLines`, `lineLimit`, `curation`; manifest schema
+  version is now `2`.
 
 **Archive layout:** entries under prefix `eblocker-diagnostics-report/`,
-including new `README.txt` (profile/SecretGuard notes) and `manifest.json`
-(schema version 1, reportId, profile/scope/anonymization, generatedAt,
-per-section status/size/SHA-256/redactions, withheld entries + reason,
-`redactionCounts`, `manifestSha256` computed over the manifest JSON with the
-`manifestSha256` field set to `""`). Original script output lives only in an
-ephemeral dir deleted in `finally`.
+including `README.txt` (profile, token scheme, SecretGuard, verification,
+curation and residual-risk notes) and `manifest.json` (schema version 2,
+reportId, profile/scope/anonymization, generatedAt, per-section
+status/size/SHA-256/redactions, optional log curation fields, withheld
+entries + reason, `redactionCounts`, `manifestSha256` computed over the
+manifest JSON with the `manifestSha256` field set to `""`). Original script
+output lives only in an ephemeral dir deleted in `finally`.
 
 **Contents produced by the collect script [verified from
 `diagnostics-report` script and `DiagnosticsReportService`]**
@@ -613,14 +685,17 @@ ephemeral dir deleted in `finally`.
   `custom-list-diagnostics.tsv`.
 
 **Privacy warning:** the bundle is not uploaded automatically. `SHORT`
-reduces content to aggregates/summaries and withheld entries, `SUPPORT`
-will add consistent pseudonyms and capped redacted log excerpts once the
-redaction engine lands, and `DETAIL` contains raw device
-names/MAC/IPs, network topology, firewall rules, DHCP leases,
-`/etc/eblocker-device.properties` (device identity/serial),
-registration/license status, and logs that may include browsing-related
-domains or URLs. Keep `DETAIL` local and review before sharing; share only
-through trusted support channels.
+reduces content to aggregates/summaries and withheld entries; `SUPPORT`
+emits redacted sections with consistent pseudonyms and capped redacted log
+excerpts, but free-text redaction is heuristic (identifiers that match no
+rule, e.g. a bare surname, may remain), so review `manifest.json` and the
+preview before sharing; `DETAIL` contains raw device names/MAC/IPs, network
+topology, firewall rules, DHCP leases, `/etc/eblocker-device.properties`
+(device identity/serial), registration/license status, and logs that may
+include browsing-related domains or URLs. Keep `DETAIL` local and review
+before sharing; share only through trusted support channels. Secrets
+(credentials, tokens, private keys) are removed in every profile including
+`DETAIL`.
 
 ## 8. Troubleshooting
 
