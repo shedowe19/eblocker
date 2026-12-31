@@ -62,8 +62,6 @@ const DEVICE_NOT_FOUND_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_DEVICE_NOT_FOUN
 const INVALID_AUTHORIZATION_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_AUTHORIZATION';
 const USER_NOT_FOUND_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_USER_NOT_FOUND';
 const USER_SYSTEM_NOT_ALLOWED_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_USER_SYSTEM_NOT_ALLOWED';
-const AUTHORIZATION_FAILED_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_AUTHORIZATION_FAILED';
-const PEER_UPDATE_FAILED_KEY = DEVELOPER_ERROR_PREFIX + 'WIREGUARD_PEER_UPDATE_FAILED';
 const AUTH_RECONCILE_FAILED = 'authorization_reconcile_failed';
 
 interface AuthorizationRetryAction {
@@ -89,6 +87,14 @@ const gatedDataLoaded = ref(false);
 let initializing = false;
 let gatedDataLoading = false;
 let disposed = false;
+// Per-resource request generations: only the latest request may apply its
+// response, so an older in-flight GET (e.g. a manual refresh) can never
+// overwrite a newer post-mutation reconciliation snapshot.
+let statusRequestSeq = 0;
+let peersRequestSeq = 0;
+let devicesRequestSeq = 0;
+let usersRequestSeq = 0;
+let authorizationRequestSeq = 0;
 
 const developerActive = computed(() => {
     const developer = ctx.developer;
@@ -770,7 +776,16 @@ const authorizationDevices = computed<WireGuardDeviceAuthorization[]>(() => {
     const current = authorization.value;
     return current && Array.isArray(current.devices) ? current.devices : [];
 });
-const authorizationGlobalEnabled = computed(() => authorization.value ? authorization.value.globalEnabled === true : false);
+const authorizationGlobalStateText = computed(() => {
+    if (!authorization.value) {
+        return authorizationLoading.value
+            ? i18n.t('ADMINCONSOLE.DEVELOPER.COMMON.LOADING')
+            : '—';
+    }
+    return authorization.value.globalEnabled === true
+        ? i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.GLOBAL_ON')
+        : i18n.t(WIREGUARD_KEY_PREFIX + 'AUTHORIZATION.GLOBAL_OFF');
+});
 
 function peerResolvedAllowedIps(peer: WireGuardPeer): string[] {
     if (Array.isArray(peer.resolvedAllowedIps) && peer.resolvedAllowedIps.length > 0) {
@@ -873,19 +888,19 @@ async function loadDevices(reload: boolean = true): Promise<boolean> {
     }
     const deviceService = ctx.device;
     if (!deviceService || typeof deviceService.getAll !== 'function') {
+        devicesRequestSeq++;
+        devicesLoading.value = false;
         trackedDevices.value = [];
         devicesLoaded.value = true;
         devicesError.value = '';
         return true;
     }
-    if (devicesLoading.value) {
-        return false;
-    }
+    const requestSeq = ++devicesRequestSeq;
     devicesLoading.value = true;
     devicesError.value = '';
     try {
         const response = await deviceService.getAll(reload);
-        if (disposed || isDeveloperInactive.value) {
+        if (disposed || isDeveloperInactive.value || requestSeq !== devicesRequestSeq) {
             return false;
         }
         const list: DeviceData[] = response && Array.isArray(response.data) ? response.data : [];
@@ -895,7 +910,7 @@ async function loadDevices(reload: boolean = true): Promise<boolean> {
         devicesLoaded.value = true;
         return true;
     } catch (error) {
-        if (disposed) {
+        if (disposed || requestSeq !== devicesRequestSeq) {
             return false;
         }
         const key = wireGuardErrorKey(error);
@@ -905,7 +920,9 @@ async function loadDevices(reload: boolean = true): Promise<boolean> {
         devicesError.value = key;
         return false;
     } finally {
-        devicesLoading.value = false;
+        if (requestSeq === devicesRequestSeq) {
+            devicesLoading.value = false;
+        }
     }
 }
 
@@ -915,19 +932,19 @@ async function loadUsers(reload: boolean = true): Promise<boolean> {
     }
     const userService = ctx.users;
     if (!userService || typeof userService.getAll !== 'function') {
+        usersRequestSeq++;
+        usersLoading.value = false;
         trackedUsers.value = [];
         usersLoaded.value = true;
         usersError.value = '';
         return true;
     }
-    if (usersLoading.value) {
-        return false;
-    }
+    const requestSeq = ++usersRequestSeq;
     usersLoading.value = true;
     usersError.value = '';
     try {
         const response = await userService.getAll(reload);
-        if (disposed || isDeveloperInactive.value) {
+        if (disposed || isDeveloperInactive.value || requestSeq !== usersRequestSeq) {
             return false;
         }
         const list: UserData[] = response && Array.isArray(response.data) ? response.data : [];
@@ -935,7 +952,7 @@ async function loadUsers(reload: boolean = true): Promise<boolean> {
         usersLoaded.value = true;
         return true;
     } catch (error) {
-        if (disposed) {
+        if (disposed || requestSeq !== usersRequestSeq) {
             return false;
         }
         const key = wireGuardErrorKey(error);
@@ -945,7 +962,9 @@ async function loadUsers(reload: boolean = true): Promise<boolean> {
         usersError.value = key;
         return false;
     } finally {
-        usersLoading.value = false;
+        if (requestSeq === usersRequestSeq) {
+            usersLoading.value = false;
+        }
     }
 }
 
@@ -955,21 +974,21 @@ async function loadAuthorization(silent: boolean = false): Promise<boolean> {
     }
     const developer = ctx.developer;
     if (!developer || typeof developer.getWireGuardAuthorization !== 'function') {
+        authorizationRequestSeq++;
+        authorizationLoading.value = false;
         authorization.value = { globalEnabled: false, devices: [] };
         authorizationLoaded.value = true;
         authorizationError.value = '';
         return true;
     }
-    if (authorizationLoading.value) {
-        return false;
-    }
+    const requestSeq = ++authorizationRequestSeq;
     authorizationLoading.value = true;
     if (!silent) {
         authorizationError.value = '';
     }
     try {
         const response = await developer.getWireGuardAuthorization();
-        if (disposed || isDeveloperInactive.value) {
+        if (disposed || isDeveloperInactive.value || requestSeq !== authorizationRequestSeq) {
             return false;
         }
         const data: WireGuardAuthorizationOverview = response && response.data && typeof response.data === 'object'
@@ -983,7 +1002,7 @@ async function loadAuthorization(silent: boolean = false): Promise<boolean> {
         authorizationError.value = '';
         return true;
     } catch (error) {
-        if (disposed) {
+        if (disposed || requestSeq !== authorizationRequestSeq) {
             return false;
         }
         const key = wireGuardErrorKey(error);
@@ -996,7 +1015,9 @@ async function loadAuthorization(silent: boolean = false): Promise<boolean> {
         }
         return false;
     } finally {
-        authorizationLoading.value = false;
+        if (requestSeq === authorizationRequestSeq) {
+            authorizationLoading.value = false;
+        }
     }
 }
 
@@ -1352,7 +1373,10 @@ async function applyPeerBinding(peer: WireGuardPeer): Promise<void> {
         ctx.notifications.error(key);
         if (key === WIREGUARD_LITE_REQUIRED_ERROR_KEY) {
             void loadStatus();
-        } else if (key === PEER_UPDATE_FAILED_KEY || key === AUTHORIZATION_FAILED_KEY || key === PEER_NOT_FOUND_KEY) {
+        } else {
+            // Reconcile status/peers/authorization for every failure, including
+            // offline/timeout responses where the bind may have been committed
+            // on the backend before the response was lost.
             await reconcileAfterAuthorizationActionError(false);
         }
         if (!disposed && !isDeveloperInactive.value && isActiveMode.value) {
@@ -1493,6 +1517,13 @@ function setInactive(): void {
     peersError.value = '';
     resetError.value = '';
     resetNotice.value = '';
+    statusLoading.value = false;
+    peersLoading.value = false;
+    statusRequestSeq++;
+    peersRequestSeq++;
+    devicesRequestSeq++;
+    usersRequestSeq++;
+    authorizationRequestSeq++;
     clearRoutingDrafts();
     peerCreateDeviceId.value = '';
     peerBindingDraft.value = {};
@@ -1580,22 +1611,26 @@ function applyEndpoint(data: WireGuardEndpointConfig | null | undefined): void {
 }
 
 async function loadStatus(): Promise<void> {
-    if (isDeveloperInactive.value || statusLoading.value) {
+    if (isDeveloperInactive.value) {
         return;
     }
+    const requestSeq = ++statusRequestSeq;
     statusLoading.value = true;
     statusError.value = '';
     let shouldLoadGated = false;
     try {
         const beforeMode = currentMode.value;
         const response = await ctx.developer.getWireGuardStatus();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || requestSeq !== statusRequestSeq) {
             return;
         }
         applyStatus(response.data, true);
         shouldLoadGated = isActiveMode.value && !gatedDataLoading
             && (!gatedDataLoaded.value || beforeMode !== currentMode.value);
     } catch (error) {
+        if (requestSeq !== statusRequestSeq) {
+            return;
+        }
         const key = wireGuardErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
@@ -1603,7 +1638,9 @@ async function loadStatus(): Promise<void> {
         statusError.value = key;
         focusRef(statusAlert);
     } finally {
-        statusLoading.value = false;
+        if (requestSeq === statusRequestSeq) {
+            statusLoading.value = false;
+        }
     }
     if (shouldLoadGated) {
         await loadGatedData();
@@ -1614,10 +1651,11 @@ async function loadStatusSilently(syncSelection: boolean = false, reloadGated: b
     if (isDeveloperInactive.value) {
         return;
     }
+    const requestSeq = ++statusRequestSeq;
     try {
         const beforeMode = currentMode.value;
         const response = await ctx.developer.getWireGuardStatus();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || requestSeq !== statusRequestSeq) {
             return;
         }
         applyStatus(response.data, syncSelection);
@@ -1626,9 +1664,16 @@ async function loadStatusSilently(syncSelection: boolean = false, reloadGated: b
             await loadGatedData();
         }
     } catch (error) {
+        if (requestSeq !== statusRequestSeq) {
+            return;
+        }
         const key = wireGuardErrorKey(error);
         handleInactiveKey(key);
         // Keep the last known status when a background refresh fails.
+    } finally {
+        if (requestSeq === statusRequestSeq) {
+            statusLoading.value = false;
+        }
     }
 }
 
@@ -1899,14 +1944,15 @@ async function saveEndpoint(): Promise<void> {
 }
 
 async function loadPeers(): Promise<void> {
-    if (isDeveloperInactive.value || !isActiveMode.value || peersLoading.value) {
+    if (isDeveloperInactive.value || !isActiveMode.value) {
         return;
     }
+    const requestSeq = ++peersRequestSeq;
     peersLoading.value = true;
     peersError.value = '';
     try {
         const response = await ctx.developer.getWireGuardPeers();
-        if (isDeveloperInactive.value) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== peersRequestSeq) {
             return;
         }
         peers.value = Array.isArray(response.data) ? response.data : [];
@@ -1916,6 +1962,9 @@ async function loadPeers(): Promise<void> {
             clearQr();
         }
     } catch (error) {
+        if (isDeveloperInactive.value || !isActiveMode.value || requestSeq !== peersRequestSeq) {
+            return;
+        }
         const key = wireGuardGatedErrorKey(error);
         if (handleInactiveKey(key)) {
             return;
@@ -1932,7 +1981,9 @@ async function loadPeers(): Promise<void> {
         peersError.value = key;
         focusRef(peersAlert);
     } finally {
-        peersLoading.value = false;
+        if (requestSeq === peersRequestSeq) {
+            peersLoading.value = false;
+        }
     }
 }
 
@@ -3221,9 +3272,7 @@ onBeforeUnmount(() => {
                     <div class="settings-label-value">
                         <dt class="settings-label">{{ i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GLOBAL_LABEL') }}</dt>
                         <dd class="settings-value" data-testid="wireguard-auth-global-state">
-                            {{ authorizationGlobalEnabled
-                                ? i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GLOBAL_ON')
-                                : i18n.t('ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.GLOBAL_OFF') }}
+                            {{ authorizationGlobalStateText }}
                         </dd>
                     </div>
                 </dl>

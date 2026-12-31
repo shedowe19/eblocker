@@ -998,6 +998,9 @@ describe('DeveloperWireGuardServerTab authorization panel', () => {
         const loadAlert = panel().get('[data-testid="wireguard-auth-load-alert"]');
         expect(loadAlert.text()).toContain('The request failed. The eBlocker may be unreachable or the request timed out.');
         expect(panel().find('[data-testid="wireguard-auth-devices-table"]').exists()).toBe(false);
+        // Never show a misleading "Off" global runtime state while the overview is unavailable.
+        expect(panel().get('[data-testid="wireguard-auth-global-state"]').text()).toBe('—');
+        expect(panel().find('[data-testid="wireguard-auth-global-warning"]').exists()).toBe(false);
         expect((panel().get('[data-testid="wireguard-auth-retry-load"]').element as HTMLButtonElement).disabled).toBe(false);
         await panel().get('[data-testid="wireguard-auth-retry-load"]').trigger('click');
         await flush();
@@ -1289,5 +1292,232 @@ describe('DeveloperWireGuardServerTab authorization preflight and fail-closed st
         expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('LITE');
         expect(h.wrapper.find('[data-testid="wireguard-failclosed-warning"]').exists()).toBe(false);
         expect(h.wrapper.get('.settings-wireguard-status').text()).not.toContain('authorization_reconcile_failed');
+    });
+});
+
+describe('DeveloperWireGuardServerTab stale refresh race protection', () => {
+    it('ignores a stale in-flight authorization refresh after a device grant toggle and awaits a fresh post-action load', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const panel = () => h.wrapper.get('.settings-wireguard-authorization');
+        const staleOverview = JSON.parse(JSON.stringify(h.overviewState));
+        const pendingStaleRefresh = deferred<any>();
+        const pendingFreshRefresh = deferred<any>();
+        // 2nd GET = manual refresh (stale pre-action snapshot), 3rd GET = fresh post-action load.
+        h.developer.getWireGuardAuthorization
+            .mockImplementationOnce(() => pendingStaleRefresh.promise)
+            .mockImplementationOnce(() => pendingFreshRefresh.promise);
+
+        await panel().get('[data-testid="wireguard-authorization-refresh"]').trigger('click');
+        await nextTick();
+        expect(h.developer.getWireGuardAuthorization).toHaveBeenCalledTimes(2);
+        const toggle = () => panel().get('[data-testid="wireguard-auth-device-toggle-device:2"]');
+        expect((toggle().element as HTMLInputElement).checked).toBe(false);
+
+        // Toggle while the older refresh GET is still pending; the PUT succeeds and a fresh GET is started.
+        await toggle().setValue(true);
+        await flush();
+        expect(h.developer.setWireGuardDeviceAuthorization).toHaveBeenCalledWith('device:2', true);
+        expect(h.developer.getWireGuardAuthorization).toHaveBeenCalledTimes(3);
+        // The PUT response view is applied, but success waits for the fresh GET (no notice yet).
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(panel().find('.settings-success-text').exists()).toBe(false);
+
+        // Fresh post-action GET resolves with the updated overview.
+        const freshOverview = JSON.parse(JSON.stringify(h.overviewState));
+        expect(freshOverview.devices[1].deviceWireGuardEnabled).toBe(true);
+        pendingFreshRefresh.resolve({ data: freshOverview });
+        await flush();
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(panel().get('[data-testid="wireguard-auth-device-effective-device:2"]').text()).toContain('Allowed');
+        expect(panel().get('.settings-success-text').text()).toContain('WireGuard grant for device "Laptop" updated.');
+        expect(h.developer.getWireGuardAuthorization).toHaveBeenCalledTimes(3);
+        // Loading state belongs to the latest request only.
+        expect(panel().get('[data-testid="wireguard-authorization-refresh"]').attributes('disabled')).toBeUndefined();
+
+        // Stale refresh snapshot resolves last and must be ignored (no state overwrite).
+        pendingStaleRefresh.resolve({ data: staleOverview });
+        await flush();
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(panel().get('[data-testid="wireguard-auth-device-effective-device:2"]').text()).toContain('Allowed');
+        expect(panel().get('.settings-success-text').text()).toContain('WireGuard grant for device "Laptop" updated.');
+        expect(h.developer.getWireGuardAuthorization).toHaveBeenCalledTimes(3);
+    });
+
+    it('ignores a stale in-flight users refresh after a user grant toggle and applies the fresh users load', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const panel = () => h.wrapper.get('.settings-wireguard-authorization');
+        const staleUsers = h.usersState.map((user) => ({ ...user }));
+        const pendingStaleUsers = deferred<any>();
+        const pendingFreshUsers = deferred<any>();
+        h.users.getAll
+            .mockImplementationOnce(() => pendingStaleUsers.promise)
+            .mockImplementationOnce(() => pendingFreshUsers.promise);
+
+        await panel().get('[data-testid="wireguard-authorization-refresh"]').trigger('click');
+        await nextTick();
+        expect(h.users.getAll).toHaveBeenCalledTimes(2);
+        const toggle = () => panel().get('[data-testid="wireguard-auth-user-toggle-10"]');
+        expect((toggle().element as HTMLInputElement).checked).toBe(false);
+
+        await toggle().setValue(true);
+        await flush();
+        expect(h.developer.setWireGuardUserAuthorization).toHaveBeenCalledWith(10, true);
+        expect(h.users.getAll).toHaveBeenCalledTimes(3);
+        // Confirmed PUT boolean applied; success notice waits for the fresh users/overview/status/peers reconciliation.
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(panel().find('.settings-success-text').exists()).toBe(false);
+
+        const freshUsers = h.usersState.map((user) => ({ ...user }));
+        expect(freshUsers[0].wireGuardEnabled).toBe(true);
+        pendingFreshUsers.resolve({ data: freshUsers });
+        await flush();
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(panel().get('.settings-success-text').text()).toContain('WireGuard grant for user "Alice (#10)" updated.');
+
+        // Stale users snapshot (Alice still not granted) resolves last and must be ignored.
+        pendingStaleUsers.resolve({ data: staleUsers });
+        await flush();
+        expect((toggle().element as HTMLInputElement).checked).toBe(true);
+        expect(panel().get('.settings-success-text').text()).toContain('WireGuard grant for user "Alice (#10)" updated.');
+        expect(h.users.getAll).toHaveBeenCalledTimes(3);
+        expect(panel().get('[data-testid="wireguard-authorization-refresh"]').attributes('disabled')).toBeUndefined();
+    });
+
+    it('ignores a stale in-flight peers refresh after a peer binding change and applies the fresh peers load', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const peers = () => h.wrapper.get('.settings-wireguard-peers');
+        const stalePeers = h.peersState.map((peer) => ({ ...peer }));
+        const pendingStalePeers = deferred<any>();
+        const pendingFreshPeers = deferred<any>();
+        h.developer.getWireGuardPeers
+            .mockImplementationOnce(() => pendingStalePeers.promise)
+            .mockImplementationOnce(() => pendingFreshPeers.promise);
+
+        await h.wrapper.get('.settings-wireguard-status .settings-wireguard-refresh').trigger('click');
+        await flush();
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(2);
+
+        await peers().get('select[name="wireguardPeerDevice-3"]').setValue('device:3');
+        await peers().get('[data-testid="wireguard-peer-bind-3"]').trigger('click');
+        await flush();
+        expect(h.developer.setWireGuardPeerDevice).toHaveBeenCalledWith(3, 'device:3');
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+        // Success waits for the fresh peers load to resolve.
+        expect(peers().find('.settings-success-text').exists()).toBe(false);
+
+        const freshPeers = h.peersState.map((peer) => ({ ...peer }));
+        expect(freshPeers.find((peer) => peer.id === 3)?.deviceId).toBe('device:3');
+        pendingFreshPeers.resolve({ data: freshPeers });
+        await flush();
+        const row3 = () => peers().get('tr[data-peer-id="3"]');
+        expect(row3().attributes('data-authorized')).toBe('true');
+        expect(row3().attributes('data-authorization-reason')).toBe('ALLOWED');
+        expect(row3().text()).toContain('Tablet');
+        expect((peers().get('select[name="wireguardPeerDevice-3"]').element as HTMLSelectElement).value).toBe('device:3');
+        expect(peers().get('.settings-success-text').text()).toContain('Device binding updated for "admin-peer".');
+
+        // Stale peers snapshot (admin-peer unbound) resolves last and must be ignored.
+        pendingStalePeers.resolve({ data: stalePeers });
+        await flush();
+        expect(row3().attributes('data-authorized')).toBe('true');
+        expect(row3().attributes('data-authorization-reason')).toBe('ALLOWED');
+        expect(row3().text()).toContain('Tablet');
+        expect((peers().get('select[name="wireguardPeerDevice-3"]').element as HTMLSelectElement).value).toBe('device:3');
+        expect(peers().get('.settings-success-text').text()).toContain('Device binding updated for "admin-peer".');
+        expect(h.developer.getWireGuardPeers).toHaveBeenCalledTimes(3);
+    });
+
+    it('ignores a stale in-flight status refresh after fail-closed authorization reconciliation', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const pendingStaleStatus = deferred<any>();
+        h.developer.getWireGuardStatus.mockImplementationOnce(() => pendingStaleStatus.promise);
+
+        await h.wrapper.get('.settings-wireguard-status .settings-wireguard-refresh').trigger('click');
+        await nextTick();
+        expect(h.developer.getWireGuardStatus).toHaveBeenCalledTimes(2);
+
+        // Fail-closed toggle while the manual status refresh is still pending.
+        h.developer.setWireGuardDeviceAuthorization.mockRejectedValueOnce(
+            new ApiError(409, 'Conflict', 'adminconsole.developer.error.wireguardAuthorizationFailed')
+        );
+        h.developer.getWireGuardStatus.mockResolvedValueOnce({
+            data: makeStatus({ mode: 'AUS', enabled: false, lastError: 'authorization_reconcile_failed', authorizedPeerCount: 0, deniedPeerCount: 0 })
+        });
+        await h.wrapper.get('[data-testid="wireguard-auth-device-toggle-device:3"]').setValue(true);
+        await flush();
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('AUS');
+        expect(h.wrapper.find('[data-testid="wireguard-failclosed-warning"]').exists()).toBe(true);
+
+        // The older refresh returns a LITE snapshot and must not overwrite the fail-closed state.
+        pendingStaleStatus.resolve({ data: makeStatus({ mode: 'LITE', enabled: true }) });
+        await flush();
+        expect(h.wrapper.get('.settings-wireguard-status').attributes('data-mode')).toBe('AUS');
+        expect(h.wrapper.find('[data-testid="wireguard-failclosed-warning"]').exists()).toBe(true);
+        expect(h.wrapper.get('.settings-wireguard-status').text())
+            .toContain('WireGuard was stopped fail-closed because a device/user authorization or peer-binding change could not be applied');
+    });
+
+    it('shows a loading placeholder and no misleading Off state before the first authorization overview resolves', async () => {
+        const pending = deferred<any>();
+        const h = setup({
+            mode: 'LITE',
+            developerOverrides: {
+                getWireGuardAuthorization: vi.fn(() => pending.promise)
+            }
+        });
+        await flush();
+        const panel = () => h.wrapper.get('.settings-wireguard-authorization');
+        expect(panel().get('[data-testid="wireguard-auth-global-state"]').text()).toBe('Loading...');
+        expect(panel().find('[data-testid="wireguard-auth-global-warning"]').exists()).toBe(false);
+        expect(panel().find('[data-testid="wireguard-auth-devices-table"]').exists()).toBe(false);
+        expect(panel().text()).toContain('Loading authorizations...');
+
+        const offlineOverview = makeOverview();
+        offlineOverview.globalEnabled = false;
+        offlineOverview.devices.forEach((entry: any) => {
+            entry.globalEnabled = false;
+            entry.allowed = false;
+            entry.reason = 'GLOBAL_DISABLED';
+        });
+        pending.resolve({ data: offlineOverview });
+        await flush();
+        expect(panel().get('[data-testid="wireguard-auth-global-state"]').text()).toBe('Off');
+        expect(panel().find('[data-testid="wireguard-auth-global-warning"]').exists()).toBe(true);
+        expect(panel().get('[data-testid="wireguard-auth-device-reason-device:2"]').text())
+            .toContain('Global WireGuard runtime is off.');
+    });
+
+    it('reconciles a committed peer binding after an ambiguous offline binding failure', async () => {
+        const h = setup({ mode: 'LITE' });
+        await flush();
+        const peers = () => h.wrapper.get('.settings-wireguard-peers');
+        // Backend commits the binding, then the response is lost (timeout/offline).
+        h.developer.setWireGuardPeerDevice.mockImplementationOnce(async (peerId: number, deviceId: string | null) => {
+            const peer = h.peersState.find((entry) => entry.id === peerId);
+            if (peer) {
+                peer.deviceId = deviceId;
+                peer.authorized = true;
+                peer.authorizationReason = 'ALLOWED';
+                peer.assignedUserId = 10;
+            }
+            throw new ApiError(0, 'timeout', undefined);
+        });
+        await peers().get('select[name="wireguardPeerDevice-3"]').setValue('device:3');
+        await peers().get('[data-testid="wireguard-peer-bind-3"]').trigger('click');
+        await flush();
+        expect(peers().get('.settings-wireguard-alert[role="alert"]').text())
+            .toContain('The request failed. The eBlocker may be unreachable or the request timed out.');
+        expect(h.notifications.error).toHaveBeenCalledWith(WG_PREFIX + 'ERROR.OFFLINE');
+        // Reconcile from the API instead of keeping the pre-request draft: the committed binding is shown.
+        const row = peers().get('tr[data-peer-id="3"]');
+        expect(row.attributes('data-authorized')).toBe('true');
+        expect(row.attributes('data-authorization-reason')).toBe('ALLOWED');
+        expect(row.text()).toContain('Tablet');
+        expect((peers().get('select[name="wireguardPeerDevice-3"]').element as HTMLSelectElement).value).toBe('device:3');
+        expect(h.developer.getWireGuardPeers.mock.calls.length).toBeGreaterThan(1);
     });
 });

@@ -1014,9 +1014,18 @@ before sharing; share only through trusted support channels. Secrets
   Allow/Deny + localized reason) and users (real-user grant toggle; built-in
   system users are disabled and use device grants only). Toggles are
   confirmed from the API before updating (no optimistic state); after each
-  action the overview, status and peers are reconciled. Load errors/offline
-  states and failed actions show localized alerts with retry/reload; note
-  device ids are URL-encoded in `PUT .../authorization/devices/{deviceId}`.
+  action the overview, status and peers are reconciled from a fresh
+  post-mutation load. Resource loads use per-resource request epochs
+  (latest request wins), so an older in-flight GET (manual refresh,
+  mode/reset reload) is ignored and cannot revert a newer successful
+  grant/binding change; only the newest request controls loading flags.
+  Before the first authorization overview resolves the global runtime state
+  shows a loading placeholder (`Loading...`) or `—` (after an error), never a
+  misleading `Off`. Load errors/offline states and failed actions show
+  localized alerts with retry/reload; binding failures (including
+  offline/timeout) reconcile status, peers and authorization so a binding
+  committed before the response was lost is shown; note device ids are
+  URL-encoded in `PUT .../authorization/devices/{deviceId}`.
   If an action persists but runtime reconciliation fails
   (`409 wireguardAuthorizationFailed` / `wireguardPeerUpdateFailed`), the
   panel shows the fail-closed error, the status switches to `AUS` with the

@@ -784,7 +784,15 @@ UI subsection below); this is the backend contract.
 and `services/developer.ts`) exposes device binding, authorization state and
 the device/user grant panel. All state is read from and reconciled with the
 backend API; toggles and bindings are never applied optimistically and no
-new controls are rendered while Developer Mode is inactive.
+new controls are rendered while Developer Mode is inactive. Each resource
+(status, devices, users, authorization overview, peers) uses a request
+generation/epoch: only the latest request may apply its response, so an older
+in-flight GET (manual refresh, mode/reset reload) is ignored and cannot
+overwrite a newer post-action snapshot. Every mutation awaits a fresh
+post-mutation load that supersedes earlier requests (including an in-flight
+refresh); realtime controls stay usable during a background refresh because
+the stale response simply loses to the fresh epoch. Grouped progress/loading
+flags belong to the newest request only.
 
 * **Peer create/table/binding:** the create form has an optional device
   selector (tracked devices from `/api/adminconsole/devices`; devices already
@@ -803,8 +811,11 @@ new controls are rendered while Developer Mode is inactive.
   that an unbound admin peer remains eligible regardless of grants). Actions
   call `PUT /peers/{id}/device` with `{"deviceId":"device:..."}` or
   `{"deviceId":null}`, then reload peers, status counters and binding drafts
-  from the API; on errors the draft reverts to the last confirmed server state.
-  Binding/create errors map to localized `wireguardInvalidDevice`,
+  from the API; on errors the draft reverts to the last confirmed server state
+  and status, peers and authorization are reconciled (including ambiguous
+  offline/timeout failures, so a bind that was committed before the response
+  was lost is reflected from the API). Binding/create errors map to localized
+  `wireguardInvalidDevice`,
   `wireguardDeviceNotFound`, `wireguardPeerUpdateFailed`,
   `wireguardAuthorizationFailed`, `wireguardPeerCreateFailed` etc.; the
   backend create endpoint maps invalid device validation to
@@ -825,7 +836,11 @@ new controls are rendered while Developer Mode is inactive.
 * **Authorization panel:** available while Developer Mode is active (including
   AUS; authorization endpoints are not mode-gated). Shows the global runtime
   state, the global-runtime prerequisite note and an off warning when
-  `globalEnabled=false`. Device rows from `GET /authorization/devices` show
+  `globalEnabled=false`. Until the first overview resolves the global state
+  shows a loading placeholder (`Loading...`) or `—` (after a load error)
+  instead of a misleading `Off`, and the off warning only renders once a
+  loaded overview reports `globalEnabled=false`. Device rows from
+  `GET /authorization/devices` show
   device name/id, the per-device grant toggle
   (`PUT /authorization/devices/{deviceId}` body `true|false`), assigned user,
   user-grant state/not required, effective Allow/Deny and localized reason;
