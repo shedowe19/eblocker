@@ -16,15 +16,38 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.11
-  preparation entry** (2026-12-31): Developer Mode + license service (PR #58,
-  merge `2fbe6af4`) and license-domain follow-up (PR #60, merge `3fd859b0`:
-  canonical `https://apt-eblocker.clawsucht.eu/license/`, `GET /license/` ->
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **final 4.6.11
+  release entry** (2026-12-31): release `v4.6.11` (annotated tag object
+  `494d79df…` → merge `204299e7…`, Release ID `504918617`, 42 assets =
+  41 `.deb` + `SHA256SUMS`, 249,332,422 B, notes 29,099 B, `Release packages`
+  run `52902391039` success Attempt 1), canonical
+  `/var/lib/eblocker-vm/final-release-4.6.11/` 41/41 OK (`SHA256SUMS`
+  `a51e27d3…6113`), app/UI/baseconfig/certificate-validator
+  `4.6.11.20261231043649`, lists `3.1.0~daily+20261231043748`, CoreDNS
+  `0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid
+  `7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports; APT sync state
+  `v4.6.11` with **505 checks OK** and 41/41 byte-identical (attempt 1 in
+  19 s), external/LAN HTTP 200 `verify=0`, simulation 24/24; final VM106
+  live verification **72/72 PASS, 0 FAIL** (Upgrade & Baseline 17/17,
+  Default Posture & License Domain 8/8, Developer Mode
+  Activation/Features/Teardown 16/16, UI 4.6.11 11/11, Functional Regression
+  9/9, Final Cleanup & Verification 11/11; final boot
+  `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`, 0 failed units, 10 core services
+  `NRestarts=0`, 0 App/Journal ERROR; no rollback), **no Pi verification**;
+  contents Developer Mode + license service (PR #58, merge `2fbe6af4`) and
+  license-domain follow-up (PR #60, merge `3fd859b0`: canonical
+  `https://apt-eblocker.clawsucht.eu/license/`, `GET /license/` →
   `302 /license/admin`, LAN IP fallback only, temporary `/etc/hosts`),
-  tests/checks (Vitest 695/695 in 52 files, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go
-  license-server `go test`/`go vet`, CI scripts), no new 4.6.11 images (latest
-  VM 4.6.4, RPi 4.6.8), published release remains `v4.6.10`; and the
-  **final 4.6.10 release entry** (2026-12-30): release `v4.6.10` (annotated tag object
+  3 release-note highlights, tests (UI 695/695 in 52 files, Maven 3172
+  icapserver (7 skipped) + 86 certificate-validator + baseconfig 0, Go
+  license-server 129 PASS lines/`go vet`, CI scripts), **no new 4.6.11
+  images** (latest VM 4.6.4, RPi 4.6.8; manifests/context unchanged),
+  history 4.6.10/…/4.6.1 retained, `[Unreleased]` carries the merged 4.6.12
+  boot-time Developer-Mode guard (PR #62, merge `750bec2c`, commit
+  `3548c364`; `DeveloperBootGuardPackagingTest` 4 tests, main 3176
+  icapserver tests); evidence
+  `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+  The historical **final 4.6.10 release entry** (2026-12-30): release `v4.6.10` (annotated tag object
   `186880e9…` → merge `89321ba0…`, parents `4335b3b1` + `35f2b235`;
   Release ID `504233110`, 42 assets = 41 `.deb` + `SHA256SUMS`,
   248,829,532 B, notes 5,900 B, `Release packages` run `52794273972`
@@ -170,7 +193,7 @@ depending on external repositories or concurrent work are marked
   DNS over TCP/53 client transport/fallback, 4.6.11 Developer Mode and
   license service architecture/license-domain follow-up, data stores, root
   scripts via `script_wrapper`, external services/egress,
-  verified-vs-to-verify summary (4.6.11 prep tests; final 4.6.10 VM106
+  verified-vs-to-verify summary (4.6.11 final VM106 72/72; 4.6.10 VM106
   285/285 historical).
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
@@ -190,7 +213,8 @@ depending on external repositories or concurrent work are marked
   Squid reload, sysctl, version hiding; 4.6.11 Developer Mode/license
   service diagnostics: healthz/302 admin, firewall 18091, key/admin page,
   device activation `activation.json` `0600`, Developer tabs/web console,
-  default SSH lockdown/sandbox limits),
+  default SSH lockdown/sandbox limits; 4.6.12 boot-time guard merged on main
+  under `[Unreleased]`),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation

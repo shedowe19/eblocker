@@ -1,31 +1,56 @@
 # Release image artifacts
 
-**4.6.11 preparation (current project version; no new images):** eBlockerOS
-**4.6.11** preparation on `release/4.6.11` based on `origin/main` `3fd859b0`
-(PR #58 developer mode merge `2fbe6af4`, PR #60 license-domain merge
-`3fd859b0`) adds Developer Mode + license service (`tools/license-server`,
-container `eblocker-license-server` on `10.0.17.83:18091`, state
-`/var/lib/eblocker-license/`, standard license `FAMLFT`, rotating 8-character
-developer key, Ed25519 device-bound token `0600` without expiry, Developer
-page tabs + fixed 100x30 Jetty WebSocket web console) and the license-domain
-follow-up (canonical external `https://apt-eblocker.clawsucht.eu/license/`,
-`GET /license/` -> `302 /license/admin`, LAN IP internal fallback only,
-temporary `/etc/hosts` for internal tests). **User decision continued: no new
-4.6.11 VM/RPi images** — latest VM image remains
-`eblocker-vm-4.6.4.20261224160745-amd64.qcow2` (SHA-256 `dcb7f348…65aa`),
-latest RPi image remains
+**4.6.11 final release (current; no new images):** eBlockerOS **4.6.11**
+(tag `v4.6.11`, annotated tag object `494d79df…` → merge commit
+`204299e7…`; `main` = `204299e7`, PR #61) was published as GitHub Release
+ID `504918617` (`eBlocker v4.6.11`, latest, 42 assets = 41 `.deb` +
+`SHA256SUMS`, total 249,332,422 B, notes 29,099 B) by `Release packages`
+run `52902391039` (`completed/success`, Attempt 1, 10m17s,
+2026-12-31T04:35:37Z–04:45:54Z, all 7 jobs green). App/UI/baseconfig/
+certificate-validator `4.6.11.20261231043649`, lists
+`3.1.0~daily+20261231043748`, CoreDNS `0.9-12` (CoreDNS 1.15.0 / Go 1.27.5
+/ go-redis 9.6.3, rebuilt same version with new hashes), OpenSSH backport
+`1:10.7p2-1+deb12u0.eblocker1` (14 amd64/arm64 packages), Squid/-common
+`7.8-1+eblocker4` (bytes identical to 4.6.10), network-tools `2.4.5`
+(bytes identical to 4.6.10), 29 backports versions-equal to 4.6.10.
+Canonical set `/var/lib/eblocker-vm/final-release-4.6.11/` (41 `.deb` +
+`SHA256SUMS`, 4,690 B, SHA-256
+`a51e27d38cb5385039fc262cb07992ef905cbe56795350d83834fe18ffe26113`,
+41/41 OK). APT sync `tag=v4.6.11`/`requested_release=v4.6.11` (42 assets,
+41 packages): source/pool/canonical 41/41 byte-identical to canonical, 0 old
+packages/entries, 24 stanzas per architecture, **505 checks OK**, 0
+failures, gpgv/13 key-source files/`eblocker-apt.gpg`/`final-release-4.6.10`
+unchanged, attempt 1 exit 0 in 19 s; external via `37.221.92.10` HTTP 200
+`verify=0` bytes identical with 24 stanzas/app `4.6.11.20261231043649` and
+`InRelease` gpgv exit 0, LAN/internal HTTP 200, simulation 24/24 with 234
+newly installed. Final VM106 live verification with released packages:
+**72/72 PASS, 0 FAIL** (`/var/lib/eblocker-vm/evidence/4.6.11/vm106-final/REPORT.md`):
+Upgrade & Baseline 4.6.11 17/17 (5 upgrades + 2 expected new
+`openssh-server`/`openssh-sftp-server`, 0 removals, `openssh-server`
+installed but SSH disabled/stopped/port 22 closed/root locked L), Default
+Posture & License Domain 8/8, Developer Mode Activation/Features/Teardown
+16/16, UI 4.6.11 11/11, Functional Regression 9/9, Final Cleanup &
+Verification 11/11 (final boot ID `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`,
+dpkg hash `07375489…1f29`, counts 16/18/8/19/14/7, Corefile
+`4ed8ecaa…44f8` and `/etc/hosts` `5c2f3d2b…0616` byte-identical, 0 failed
+units, 10 core services `NRestarts=0`, 0 App/Journal ERROR; 4 transient
+Squid journal ERROR during regression mode toggling, non-blocking; no
+rollback). Contents: Developer Mode + license service (PR #58, merge
+`2fbe6af4`) and license-domain follow-up (PR #60, merge `3fd859b0`).
+**User decision continued: no new 4.6.11 VM/RPi images** — latest VM image
+remains `eblocker-vm-4.6.4.20261224160745-amd64.qcow2` (SHA-256
+`dcb7f348…65aa`), latest RPi image remains
 `eblocker-rpi-4.6.8.20261225021754-arm64.img.xz` (SHA-256 `2920f1a6…63090`);
 Pi is off/not on site (no Pi verification). `artifacts/SHA256SUMS` (4 lines),
 `images/SHA256SUMS` (12 lines), `rpi/SHA256SUMS` (7 lines) and context
-`SHA256SUMS` (4/4) remain unchanged; no 4.6.11 image entries exist. No
-package/image build, APT sync, tag or GitHub release was performed in this
-prep; published snapshot remains `v4.6.10`. Prep checks: Vitest 695/695 in 52
-files, typecheck/five SPAs, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server
-`go test ./...`/`go vet ./...`, CI release-assets 6/6, developer-scripts
-24/24, security-hardening 9/9, CoreDNS 4/4, Squid 8/8, QUIC 6/6, helpers
-8/8 + 8/8 PASS. Evidence: `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+`SHA256SUMS` (4/4) remain unchanged; no 4.6.11 image entries exist. Main
+additionally carries the merged 4.6.12 boot-time Developer-Mode guard
+(PR #62, merge `750bec2c`, commit `3548c364`; `DeveloperBootGuardPackagingTest`
+4 tests, main 3176 icapserver tests; `[Unreleased]`, live VM106
+verification scheduled separately). Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
-**4.6.10 final release (current published snapshot; no new images):** eBlockerOS **4.6.10**
+**4.6.10 final release (historical; no new images):** eBlockerOS **4.6.10**
 (tag `v4.6.10`, annotated tag object `186880e9…`, merge commit
 `89321ba0…`; `main` = `89321ba0`) was published as GitHub Release ID
 `504233110` (`eBlocker v4.6.10`, latest, 42 assets = 41 `.deb` +
@@ -78,7 +103,7 @@ files were read-only checked (byte-identical before/after). Evidence:
 `/var/lib/eblocker-vm/evidence/security-hardening-4610/` and
 `/var/lib/eblocker-vm/evidence/dns-tcp-feedback-4610/vm106-dev/REPORT.md`.
 
-**4.6.9 final release (historical; superseded by 4.6.10; no new images):** eBlockerOS **4.6.9**
+**4.6.9 final release (historical; superseded by 4.6.10/v4.6.11; no new images):** eBlockerOS **4.6.9**
 (tag `v4.6.9`, annotated tag object `3b0a461b…`, merge commit `8faeb36a…`;
 `main` = `8faeb36a`; Main Verify run `52702492857` success) was published
 as GitHub Release ID `503581064` (`eBlocker v4.6.9`, latest, 42 assets =
@@ -330,28 +355,31 @@ remains deferred by the user; when resumed, use
 `TMPDIR=/var/lib/eblocker-vm/tmp`, preserve the retained `images/SHA256SUMS`
 lines and append the new VM lines (see [docs/VM_IMAGE.md](../docs/VM_IMAGE.md)).
 
-## Preparation state and follow-ups (4.6.11)
+## Post-release state and follow-ups (4.6.11)
 
-4.6.11 preparation on `release/4.6.11` based on `3fd859b0` (project version
-`4.6.11`, Developer Mode + license service PR #58/merge `2fbe6af4` and
-license-domain follow-up PR #60/merge `3fd859b0`, DE/EN release notes
-`v4.6.11` with 3 highlights/history, tests Vitest 695/695 in 52 files, Maven
-`3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go license-server `go test`/`go vet`, CI scripts PASS) builds
-**no new 4.6.11 VM/RPi images** (user decision continued): latest VM image
-remains 4.6.4, latest RPi image remains 4.6.8; Pi is off/not on site.
-`artifacts/SHA256SUMS`, `images/SHA256SUMS`, `rpi/SHA256SUMS` and context
-`SHA256SUMS` remain unchanged; no release/tag/package build/APT sync in this
-prep; published snapshot remains `v4.6.10`. Open follow-ups (not 4.6.11
-prep blockers): Debian Bookworm OpenSSL (announced 2026-01-26)/sudo/glibc/
-polkit fixes; RPi kernel 6.12.25 separately; long-term `script_wrapper`
-helper split; CI timing flake `tests/ci/test-squid-boot-race.sh`; F2 backup
-import `includeKeys=true` SSL-context rebind and F3
-`UsersBackupProvider`/`importDevices` side effects; H4 explicit forward proxy
-3128 pre-existing intercept behavior; npm 5 moderate dev-chain advisories
-(`npm audit --omit=dev`: 0); operator custody/backup of the license signing
-key, rotation secret and admin password hash; optional LAN-IP fallback only
-for isolated tests (canonical `https://apt-eblocker.clawsucht.eu/license/`).
-Evidence: `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+Final 4.6.11 release `v4.6.11` (tag object `494d79df…` → merge `204299e7`,
+Release ID `504918617`, 42 assets, 249,332,422 B, notes 29,099 B, 41/41 OK,
+APT sync 505 checks, attempt 1 in 19 s, VM106 **72/72 PASS, 0 FAIL**, final
+boot `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`, no rollback, no Pi
+verification, no new images) is documented above and in `CHANGELOG.md`/
+`docs/`. Main additionally carries the merged 4.6.12 boot-time
+Developer-Mode guard (PR #62, commit `3548c364`, merge `750bec2c`;
+`DeveloperBootGuardPackagingTest` 4 tests, main 3176 icapserver tests,
+`[Unreleased]`, CI Attempt 1 hit the known `tests/ci/test-squid-boot-race.sh`
+timing flake and Attempt 2 succeeded; live VM106 verification scheduled
+separately). Open follow-ups (not 4.6.11 blockers): Debian Bookworm OpenSSL
+(announced 2026-01-26)/sudo/glibc/polkit fixes; RPi kernel 6.12.25
+separately; long-term `script_wrapper` helper split; CI timing flake
+`tests/ci/test-squid-boot-race.sh`; F2 backup import `includeKeys=true`
+SSL-context rebind and F3 `UsersBackupProvider`/`importDevices` side
+effects; H4 explicit forward proxy 3128 pre-existing intercept behavior;
+npm 5 moderate dev-chain advisories (`npm audit --omit=dev`: 0); operator
+custody/backup of the license signing key, rotation secret and admin
+password hash (losing the key only affects new tokens); trademark/legal
+review; RPi `dist-upgrade` manual, global IPv6/Windows tests external,
+Squid template expansion, RPi hardware boot B8, QUIC tunnel/WebTransport
+limits, DNS over TCP/53 limits. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
 
 ## Post-release state and follow-ups (4.6.10, historical)
 

@@ -13,6 +13,22 @@ unchanged and independent of the license service. The service does not track
 devices, receive heartbeats or keep device statistics, and there is no
 server-side deactivation or lock state.
 
+Developer Mode and the license service were released in eBlockerOS
+**4.6.11** (tag `v4.6.11` → merge `204299e7`, GitHub Release ID `504918617`,
+42 assets, APT sync 505 checks OK). Final VM106 live verification with the
+published 4.6.11 packages passed **72/72 checks** (Developer Mode
+Activation/Features/Teardown 16/16, Default Posture & License Domain 8/8,
+UI 4.6.11 11/11, functional regression 9/9, final cleanup 11/11): activation
+via the default domain `https://apt-eblocker.clawsucht.eu/license` with
+`/license/` → `302 /license/admin` and system CA `verify=0`, token `0600` in
+`0700` Ed25519/device-bound and reboot-persistent, 19/19 protected routes
+`403` while inactive, full UI deactivation teardown, SSH disabled/stopped/
+port 22 closed/root locked default posture (with `openssh-server` installed
+for Developer Mode use), final boot 0 App/Journal ERROR. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.11/vm106-final/REPORT.md`. The 4.6.12
+boot-time guard below is merged on `main` under `[Unreleased]` (PR #62,
+merge `750bec2c`) and has no 4.6.12 release yet.
+
 ## Components
 
 | Component | Location | Purpose |

@@ -749,8 +749,18 @@ Corefile is byte-identical to the previous configuration.
    helpers regardless of the Java gate; a valid token has no expiry and stays
    active until local deactivation/factory reset; no device
    registry/heartbeat/statistics/server-side deactivation exists. Evidence:
-   `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md` and
-   `docs/DEVELOPER_MODE.md`.
+   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
+   and `docs/DEVELOPER_MODE.md`. Final release verification with the
+   published 4.6.11 packages passed VM106 **72/72 PASS** (Developer Mode
+   Activation/Features/Teardown 16/16, Default Posture & License Domain
+   8/8, UI 4.6.11 11/11, Functional Regression 9/9, Final Cleanup 11/11;
+   default posture inactive/19/19 403/default domain URL, `/license/` 302 →
+   `/license/admin`, `healthz` 200, admin 200 system CA verify=0, token
+   `0600`/`0700` Ed25519 reboot-persistent, full UI deactivation teardown,
+   final boot `1f1c2e60-7f48-4ef8-991d-e4e30c7ff6c0`, 0 failed units, 10 core
+   services `NRestarts=0`, 0 App/Journal ERROR; 4 transient Squid journal
+   ERROR during regression mode toggling, non-blocking); APT sync 505 checks
+   OK, 41/41 byte-identical, attempt 1 in 19 s; no new 4.6.11 images.
 7. **Boot-time guard (4.6.12, `eblocker-developer-guard.service`):** runs as
    root on every boot before `ssh.service`/`ssh.socket`, independent of
    `icapserver` and network. It verifies

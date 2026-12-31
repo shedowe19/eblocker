@@ -2,10 +2,11 @@
 
 ## Supported versions
 
-The current release line in this repository is **4.6.x** (4.6.11 preparation
-on `release/4.6.11`, POM version `4.6.11`; latest published release
-`v4.6.10`; JDK 21 build toolchain, Java 17 runtime bytecode, Node 24 and the
-modernized Vue 3/Jetty 12 codebase).
+The current release line in this repository is **4.6.x** (final release
+`v4.6.11`, POM version `4.6.11`; main additionally carries the 4.6.12
+boot-time Developer-Mode guard under `[Unreleased]`; JDK 21 build toolchain,
+Java 17 runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12
+codebase).
 
 | Version | Supported |
 | --- | --- |
@@ -60,7 +61,7 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
-* **4.6.11 Developer Mode and license service (PR #58/#60, preparation):**
+* **4.6.11 Developer Mode and license service (PR #58/#60, final release `v4.6.11`):**
   online activation against `tools/license-server` (container
   `eblocker-license-server` on the APT host `10.0.17.83:18091`, state
   `/var/lib/eblocker-license/`, fail-closed `DOCKER-USER` firewall allowing
@@ -100,9 +101,41 @@ before relying on a release):
   prep checks: Vitest 695/695 in 52 files, Maven `3172 icapserver tests (0 failures/errors, 7 skipped), 86 certificate-validator tests, baseconfig 0 tests`, Go
   license-server `go test ./...`/`go vet ./...`, CI release-assets 6/6,
   developer-scripts 24/24, security-hardening 9/9, CoreDNS 4/4, Squid 8/8,
-  QUIC 6/6, helpers 8/8 + 8/8. No new 4.6.11 VM/RPi images (latest VM 4.6.4,
+  QUIC 6/6, helpers 8/8 + 8/8. Final 4.6.11 release (tag `v4.6.11`, object
+  `494d79df…` → merge `204299e7`, GitHub Release ID `504918617`, 42 assets,
+  `SHA256SUMS` `a51e27d3…6113`, 41/41 OK; Release packages run `52902391039`
+  success Attempt 1) was synced to APT (`v4.6.11`, 41/41 byte-identical,
+  505 checks OK, attempt 1 in 19 s) and verified live on VM106 with the
+  published packages: **72/72 PASS, 0 FAIL** (Upgrade & Baseline 17/17,
+  Default Posture & License Domain 8/8, Developer Mode
+  Activation/Features/Teardown 16/16, UI 4.6.11 11/11, Functional Regression
+  9/9, Final Cleanup & Verification 11/11; token `0600`/`0700` Ed25519
+  reboot-persistent, default domain `https://apt-eblocker.clawsucht.eu/license/`
+  `/license/` 302 → `/license/admin`, `healthz` 200, admin 200 with system CA
+  verify=0, 19/19 protected routes 403 while inactive, openSSH-server
+  installed but disabled/stopped/root locked/port 22 closed, full UI
+  deactivation teardown; final boot 0 App/Journal ERROR, 0 failed units, 10
+  services `NRestarts=0`). **No new 4.6.11 VM/RPi images** (latest VM 4.6.4,
   latest RPi 4.6.8; Pi off/not on site). Evidence:
-  `/var/lib/eblocker-vm/evidence/4.6.11/prep/REPORT.md`.
+  `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+* **4.6.12 boot-time guard (merged on main, `[Unreleased]`, not yet
+  released):** PR #62 (`feat(developer-mode): boot-time root/SSH lockdown
+  guard`, commit `3548c364`, merge `750bec2c`, CI Attempt 1 hit the known
+  `tests/ci/test-squid-boot-race.sh` timing flake, Attempt 2 success) adds
+  `eblocker-developer-guard.service` and the `developer_boot_guard`/
+  `developer_shadow_lock` helpers. On every boot before
+  `ssh.service`/`ssh.socket` (independent of Java/network) the guard verifies
+  `activation.json` offline with the packaged root-owned public key and
+  device id; missing/invalid state or missing `python3`/`openssl` fails
+  closed by removing the root password hash entirely from `/etc/shadow` and
+  `/etc/shadow-`, removing `/root/.ssh/authorized_keys*`, the developer SSH
+  drop-in and `/etc/ssh/eblocker-developer/authorized_keys*`, and
+  stopping/disabling SSH before it starts; valid activation is a no-op.
+  Guarded by `DeveloperBootGuardPackagingTest` (4 tests) and
+  `tests/ci/test-developer-scripts.sh` (main now 3176 icapserver tests).
+  See `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`; live VM106 verification
+  of the guard is scheduled separately and no 4.6.12 version/release/notes
+  change exists yet.
 * **4.6.10 security hardening (PR #56):** ICAP binds loopback-only
   `127.0.0.1:1344` by default (`icapBindAddress`, configurable; no external
   ICAP clients; Squid/QUIC proxy/TLS forwarder local); systemd hardening for
