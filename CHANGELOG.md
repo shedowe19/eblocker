@@ -30,6 +30,50 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
   unbinding/rebinding it, so full `includeKeys=true` imports return their HTTP
   200 result/warnings response after commit.
 
+- **WireGuard Phase 4 backend: server peer device/user authorization, DNS mapping polish, boot guard and sync hardening:**
+  adds independent `wireGuardEnabled` grants on `Device` (Redis
+  `wireGuardEnabled`, default off for legacy data) and `UserModule`
+  (default off), with effective policy global WireGuard runtime ->
+  (device grant OR assigned real-user grant; transient operating user
+  ignored, built-in system users device-grant only, missing/foreign
+  users/devices fail closed, generic device enabled/paused orthogonal).
+  Peers can be bound with optional `POST /peers` `deviceId` or
+  `PUT /peers/{id}/device` (`null` unbinds; one peer per device); unbound
+  legacy/admin peers stay eligible. Denied bound peers are filtered from
+  `wg0` runtime AllowedIPs (`wg syncconf` used for peer-only helper
+  updates without interface flap), IPv4+IPv6 firewall peer rules and
+  per-device DNS mapping; authorization/binding changes reconcile
+  runtime/firewall/DNS and stop `wg0` fail-closed if reconciliation fails.
+  Adds Developer-gated authorization endpoints
+  (`GET /authorization/devices`, `GET/PUT /authorization/devices/{deviceId}`,
+  `PUT /authorization/users/{userId}`), peer view `authorized`/
+  `authorizationReason`/`assignedUserId`, status
+  `authorizedPeerCount`/`deniedPeerCount`, and preflight `authorization`
+  check. `EblockerDnsServer` maps IPv6 peer `/128` only in active Full
+  with matching persisted server ULA, applies default fallback for bound
+  devices without explicit filter sets, omits missing/denied binds, and
+  clears peer mappings on revoke/delete/Lite downgrade/server disable/
+  teardown/restore. `UsersBackupProvider`/v7 backups preserve
+  `wireGuardEnabled` on devices/users (old archives load false: unbound
+  peers stay active, bound peers fail closed until granted); device
+  CSV/TSV/XLSX export adds `WireGuard enabled`. `developer_boot_guard`
+  now stops/downs `wg0` and `wg1` first, reports unit/provider/link
+  failures truthfully and only then removes runtime configs/helper transfer
+  files when Developer Mode is inactive at boot. Server start/restore/switch
+  holds the shared peer lock, re-checks the authorization peer signature
+  after `serverState=true` and re-settles firewall/DNS if the signature
+  changed during settle so a revocation racing activation cannot leave a
+  denied peer in `wg0`; generic device assigned-user/delete/reset policy
+  mutations are serialized on the same peer monitor and deferred
+  fail-closed transitions run after releasing it. LITE<->FULL switches
+  reconcile target-mode peers before writing the interface config so
+  Address/MTU/ULA changes restart `wg-quick@wg0` (`wg syncconf` only for
+  peer-only changes). Authorization **and peer-binding** reconciliation
+  failures (including stop-helper failure) transition consistently to
+  `AUS`/disabled with `lastError=authorization_reconcile_failed` and allow
+  same-mode re-apply/provider use. DE/EN locale keys added for authorization
+  errors/check; backend-only, Vue selectors follow in a separate frontend
+  step.
 - **Diagnostics report: fix SUPPORT status-log withholding from JVM property FQDN false positives (DEFECT-05):**
   FQDN/host residual detection now shares one candidate rule between the free-text
   redactor and the independent residual scanner: JVM `-D` dotted system-property

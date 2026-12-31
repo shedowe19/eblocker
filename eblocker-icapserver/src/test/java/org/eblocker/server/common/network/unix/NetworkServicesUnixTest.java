@@ -30,6 +30,7 @@ import org.mockito.Mockito;
 
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -175,6 +176,69 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
                 Mockito.eq(true), Mockito.eq(true), Mockito.eq("fd12:3456:789a:1::/64"),
                 Mockito.eq(false), captor.capture());
         Assertions.assertTrue(captor.getValue().get());
+    }
+
+    @Test
+    public void testEnableFirewallFiltersDeniedBoundPeersForIpv4AndIpv6() throws IOException, InterruptedException {
+        stubFirewallApplyFromSupplier();
+        Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv4")).thenReturn(0);
+        Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv6")).thenReturn(0);
+        org.eblocker.server.common.data.wireguard.WireGuardPeer allowed =
+                new org.eblocker.server.common.data.wireguard.WireGuardPeer();
+        allowed.setId(1);
+        allowed.setAllowedIp("10.13.13.2/32");
+        allowed.setDeviceId("device:allowed");
+        allowed.setAllowLanAccess(true);
+        org.eblocker.server.common.data.wireguard.WireGuardPeer denied =
+                new org.eblocker.server.common.data.wireguard.WireGuardPeer();
+        denied.setId(2);
+        denied.setAllowedIp("10.13.13.3/32");
+        denied.setDeviceId("device:denied");
+        denied.setAllowLanAccess(true);
+        org.eblocker.server.common.data.wireguard.WireGuardPeer unbound =
+                new org.eblocker.server.common.data.wireguard.WireGuardPeer();
+        unbound.setId(3);
+        unbound.setAllowedIp("10.13.13.4/32");
+        List<org.eblocker.server.common.data.wireguard.WireGuardPeer> allPeers = List.of(allowed, denied, unbound);
+        List<org.eblocker.server.common.data.wireguard.WireGuardPeer> authorizedPeers = List.of(allowed, unbound);
+        Mockito.when(dataSource.getAll(org.eblocker.server.common.data.wireguard.WireGuardPeer.class))
+                .thenReturn(allPeers);
+        Mockito.when(dataSource.getAll(org.eblocker.server.common.data.openvpn.OpenVpnClientState.class))
+                .thenReturn(java.util.Collections.emptyList());
+        Mockito.when(deviceService.getDevices(true)).thenReturn(java.util.Set.of());
+        Mockito.when(dataSource.getWireGuardIpv6State()).thenReturn(true);
+        Mockito.when(dataSource.getWireGuardIpv6Prefix()).thenReturn("fd12:3456:789a:1::/64");
+        org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector selector =
+                Mockito.mock(org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector.class);
+        Mockito.when(selector.select(allPeers)).thenReturn(authorizedPeers);
+        networkServices.setWireGuardPeerSelector(selector);
+        Mockito.when(firewallConfiguration.enable(Mockito.any(), Mockito.any(), Mockito.any(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any()))
+                .thenReturn(true);
+        Mockito.when(firewallConfigurationIp6.enable(Mockito.any(), Mockito.any(), Mockito.any(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any(), Mockito.anyBoolean(), Mockito.any()))
+                .thenReturn(true);
+
+        Assertions.assertTrue(networkServices.enableFirewall(false, false, false, true, false));
+
+        ArgumentCaptor<java.util.Collection<org.eblocker.server.common.data.wireguard.WireGuardPeer>> peerCaptor =
+                ArgumentCaptor.forClass(java.util.Collection.class);
+        Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anyCollection(), peerCaptor.capture(),
+                Mockito.eq(false), Mockito.eq(false), Mockito.eq(false), Mockito.eq(false),
+                Mockito.eq(true), Mockito.eq(false), Mockito.any());
+        Assertions.assertEquals(authorizedPeers, new java.util.ArrayList<>(peerCaptor.getValue()));
+
+        ArgumentCaptor<java.util.Collection<org.eblocker.server.common.data.wireguard.WireGuardPeer>> peerCaptorIp6 =
+                ArgumentCaptor.forClass(java.util.Collection.class);
+        Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anyCollection(),
+                peerCaptorIp6.capture(), Mockito.eq(false), Mockito.eq(false), Mockito.eq(false),
+                Mockito.eq(false), Mockito.eq(true), Mockito.eq(true), Mockito.eq("fd12:3456:789a:1::/64"),
+                Mockito.eq(false), Mockito.any());
+        Assertions.assertEquals(authorizedPeers, new java.util.ArrayList<>(peerCaptorIp6.getValue()));
+        Assertions.assertFalse(peerCaptor.getValue().contains(denied));
+        Assertions.assertFalse(peerCaptorIp6.getValue().contains(denied));
     }
 
     @Test

@@ -49,6 +49,7 @@ public class DeviceExportServiceTest {
         first.setAssignedUser(7);
         first.setOperatingUser(8);
         first.setDomainRecordingEnabled(true);
+        first.setWireGuardEnabled(true);
         first.setLastSeen(Instant.parse("2026-12-31T10:15:30Z"));
 
         Device second = new Device();
@@ -101,6 +102,9 @@ public class DeviceExportServiceTest {
             assertEquals("Bob, \"B\"", records.get(2).get(10));
             assertEquals("Default & Standard", records.get(2).get(11));
             assertEquals("disabled", records.get(2).get(7));
+            assertEquals("WireGuard enabled", records.get(0).get(19));
+            assertEquals("true", records.get(1).get(19));
+            assertEquals("false", records.get(2).get(19));
         }
     }
 

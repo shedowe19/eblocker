@@ -939,11 +939,70 @@ before sharing; share only through trusted support channels. Secrets
   reset or backup restore stop `wg0`, remove
   `/etc/wireguard/wg0.{conf,key,pub,ip6}`, peers/endpoint/mode file,
   ULA/prefix mirror, IPv6 firewall state and DNS peer mapping, and refresh
-  IPv4+IPv6 firewall. Exporting a configuration backup does not include
-  WireGuard yet (#94). If firewall apply fails during activation or switch,
+  IPv4+IPv6 firewall. v7 backups include WireGuard server/provider state
+  and user/device authorization (see backup contract and Phase 4 section).
+  If firewall apply fails during activation or switch,
   the transition rolls back (`wg0` stopped/restored, previous mode/state
   restored); failures return safe locale keys `wireguardEnableFailed` /
   `wireguardDisableFailed` / `wireguardModeSwitchFailed`.
+
+#### WireGuard device/user authorization and Phase 4 hardening
+
+* **Authorization:** Device and User grants are `wireGuardEnabled` (default
+  `false`; generic device enabled/paused is orthogonal). Bound peers are
+  active only when the bound device has the grant OR its assigned real user
+  has the grant; unbound legacy/admin peers stay eligible; missing bound
+  devices/users fail closed. Inspect/modify via
+  `GET /api/adminconsole/developer/wireguard/authorization/devices`,
+  `PUT .../authorization/devices/{deviceId}` and
+  `PUT .../authorization/users/{userId}` (boolean body), and bind peers with
+  `PUT .../peers/{id}/device` (`{"deviceId":"..."}` or `null`). Peer views
+  carry `authorized`/`authorizationReason`/`assignedUserId`; `GET /status`
+  carries `authorizedPeerCount`/`deniedPeerCount`; preflight reports the
+  `authorization` check. Denied bound peers must not appear in
+  `wg show wg0 allowed-ips`, `iptables-save`/`ip6tables-save` wg0 rules, or
+  `DnsServerConfig` peer mappings. Reconciliation failure stops `wg0`
+  fail-closed (no stale AllowedIPs/rules/mapping).
+* **Peer sync:** peer-only changes use `wg syncconf wg0` via
+  `wireguard-server-control apply-peers` (no interface flap); address/MTU/mode
+  changes still restart `wg-quick@wg0`. Peer names are trimmed, non-empty,
+  ≤64 chars, no control characters.
+* **IPv6 DNS mapping:** tunnel DNS mapping includes IPv6 peer `/128`
+  only while `WireGuardIpv6State` is active and the address matches the
+  persisted ULA (`/etc/wireguard/wg0.ip6`); Lite/AUS/revoked/deleted peers
+  are absent from `resolverConfigNameByIp`, `filteredPeers` and
+  `filteredPeersDefaultAllow`. Device resolver mappings for LAN addresses
+  remain intact for the outgoing provider.
+* **Boot guard:** on invalid Developer Mode activation at boot,
+  `developer_boot_guard` stops/downs interfaces first (`wg-quick@wg0`/
+  `wg-quick@wg1`, provider helper `down` when `wg1` runtime artifacts exist,
+  then force-deletes leftover `wg0`/`wg1` links), then removes
+  `/etc/wireguard/wg0.conf`/`wg1.conf` and helper transfer files; unit/
+  provider/link failures are logged and return non-zero. Keys/ULA/state are
+  wiped by the inactive backend teardown. Valid activation leaves the
+  runtime unchanged.
+* **Fail-closed auth/binding reconciliation:** if an authorization or
+  peer-binding change fails while `wg0` is active, `wg0` is stopped (even if
+  the stop helper also fails) and the server transitions to
+  `AUS`/`enabled=false` with `lastError=authorization_reconcile_failed`
+  (mode file `AUS`, firewall/DNS cleared, provider coexistence unblocked).
+  Re-apply the desired mode to restart with the authorized peer set; check
+  `GET /status` and `authorization/devices` afterward.
+* **Mode switch/start races:** LITE<->FULL reconciles target-mode peers
+  before writing the interface config so `wg-quick@wg0` restarts with new
+  Address/MTU/ULA; start/restore and switches re-check the authorization peer
+  signature after `serverState=true`, after firewall/DNS apply (settling
+  loop), under the shared peer lock so a racing revocation—including generic
+  device assigned-user/delete/reset mutations serialized by
+  `DeviceService`—removes the denied peer from `wg0`, firewall and DNS
+  before the final settle.
+* **Backup/export:** v7 `users.json` preserves `Device`/`UserModule`
+  `wireGuardEnabled`; device CSV/TSV/XLSX export adds `WireGuard enabled`.
+  Old archives load the fields as `false`: unbound peers stay active, bound
+  peers require explicit grant. Restoring a v7 backup restores authorization
+  before WireGuard peers reconcile; duplicate device bindings are rejected.
+* **UI:** authorization selectors in `DeveloperWireGuardServerTab.vue` are
+  a separate follow-up frontend step; backend endpoints above are stable.
 
 #### WireGuard outgoing provider (Developer Mode experiment, Phase 3b)
 

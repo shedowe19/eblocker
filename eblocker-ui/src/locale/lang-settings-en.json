@@ -505,6 +505,12 @@
                 "WIREGUARD_INVALID_MODE": "Invalid WireGuard mode.",
                 "WIREGUARD_INVALID_ENDPOINT": "Invalid WireGuard endpoint.",
                 "WIREGUARD_INVALID_PEER_NAME": "Invalid WireGuard peer name.",
+                "WIREGUARD_INVALID_DEVICE": "Invalid WireGuard device assignment.",
+                "WIREGUARD_DEVICE_NOT_FOUND": "WireGuard device not found.",
+                "WIREGUARD_INVALID_AUTHORIZATION": "Invalid WireGuard authorization request.",
+                "WIREGUARD_USER_NOT_FOUND": "WireGuard user not found.",
+                "WIREGUARD_USER_SYSTEM_NOT_ALLOWED": "WireGuard authorization cannot be changed for built-in system users.",
+                "WIREGUARD_AUTHORIZATION_FAILED": "WireGuard authorization was changed, but the runtime could not be updated. WireGuard was stopped fail-closed.",
                 "WIREGUARD_PEER_CREATE_FAILED": "The WireGuard peer could not be created.",
                 "WIREGUARD_PEER_DELETE_FAILED": "The WireGuard peer could not be deleted.",
                 "WIREGUARD_PEER_UPDATE_FAILED": "The WireGuard peer could not be updated.",
@@ -1044,6 +1050,7 @@
                     "IPV6_LITE_LEAK": "Lite is IPv4-only: IPv6 traffic of connected clients is not tunneled and may bypass the tunnel. Full provides the IPv6 tunnel, NAT66 and DNS push.",
                     "IPV6_ULA": "Persisted WireGuard ULA /64 prefix (valid, not overlapping LAN prefixes, or generated on activation).",
                     "IPV6_MTU": "Dual-stack WireGuard MTU (1280, IPv6 minimum).",
+                    "AUTHORIZATION": "WireGuard server peers bound to devices follow the device/user authorization grants; unbound admin peers remain eligible.",
                     "DNS_RESOLVER": "Local eBlocker DNS listener on port 5300 is reachable for tunnel DNS."
                 },
                 "CONFLICT": {

@@ -62,6 +62,93 @@ log() {
     printf 'eblocker-developer-guard: %s\n' "$*" >&2
 }
 
+# Inactive Developer Mode must never leave a developer WireGuard runtime
+# (server wg0 or outgoing provider wg1) around after boot. On the real root
+# stop/down live interfaces first (wg-quick units and provider helper), then
+# forcibly delete any remaining wg0/wg1 links, and only then remove runtime
+# configs and helper transfer files. Keys and the persisted ULA are wiped by
+# icapserver's inactive boot teardown.
+cleanup_wireguard_runtime() {
+    local wg_rc=0
+    local provider_control="${ROOT_PREFIX}/opt/eblocker-icap/scripts/wireguard-provider-control"
+    local provider_needed=0
+    local unit
+    local iface
+
+    # Stop/down live interfaces BEFORE removing their configs so
+    # `wg-quick down` and the provider helper can read their configs/keys.
+    if [ "$ROOT_DIR" = "/" ]; then
+        if command -v systemctl >/dev/null 2>&1; then
+            for unit in wg-quick@wg0.service wg-quick@wg1.service; do
+                if systemctl is-active --quiet "$unit" 2>/dev/null; then
+                    if ! systemctl stop "$unit" >/dev/null 2>&1; then
+                        log "could not stop $unit"
+                        wg_rc=1
+                    fi
+                fi
+            done
+        fi
+
+        if [ -s "${ROOT_PREFIX}/etc/wireguard/wg1.conf" ]; then
+            provider_needed=1
+        fi
+        if [ "$provider_needed" -eq 0 ] && command -v ip >/dev/null 2>&1 \
+            && ip link show dev wg1 >/dev/null 2>&1; then
+            provider_needed=1
+        fi
+        if [ "$provider_needed" -eq 0 ] \
+            && compgen -G "${ROOT_PREFIX}/opt/eblocker-icap/tmp/eblocker-wireguard-provider-*" >/dev/null 2>&1; then
+            provider_needed=1
+        fi
+        if [ "$provider_needed" -eq 1 ]; then
+            if [ ! -x "$provider_control" ]; then
+                log "missing WireGuard provider helper; could not stop provider runtime"
+                wg_rc=1
+            elif ! "$provider_control" down >/dev/null 2>&1; then
+                log "could not stop WireGuard provider runtime"
+                wg_rc=1
+            fi
+        fi
+
+        if command -v ip >/dev/null 2>&1; then
+            for iface in wg0 wg1; do
+                if ip link show dev "$iface" >/dev/null 2>&1; then
+                    if ! ip link del dev "$iface" >/dev/null 2>&1; then
+                        log "could not delete WireGuard interface $iface"
+                        wg_rc=1
+                    fi
+                    if ip link show dev "$iface" >/dev/null 2>&1; then
+                        log "WireGuard interface $iface is still present after cleanup"
+                        wg_rc=1
+                    fi
+                fi
+            done
+        else
+            log "ip command not available; could not verify WireGuard interfaces"
+            wg_rc=1
+        fi
+    fi
+
+    # Runtime configs and helper transfer files are only removed after the
+    # interfaces were stopped/removed above.
+    if ! rm -f "${ROOT_PREFIX}/etc/wireguard/wg0.conf" \
+        "${ROOT_PREFIX}/etc/wireguard/wg1.conf"; then
+        log "could not remove WireGuard runtime configs"
+        wg_rc=1
+    fi
+    rm -f "${ROOT_PREFIX}/opt/eblocker-icap/tmp"/eblocker-wireguard-peers-*.conf \
+        "${ROOT_PREFIX}/opt/eblocker-icap/tmp"/eblocker-wireguard-provider-*.conf \
+        "${ROOT_PREFIX}/opt/eblocker-icap/tmp"/eblocker-wireguard-provider-key-*.key \
+        "${ROOT_PREFIX}/opt/eblocker-icap/tmp"/eblocker-wireguard-server-key-*.key \
+        2>/dev/null || true
+
+    if [ "$wg_rc" -eq 0 ]; then
+        log "stopped WireGuard runtime (wg0/wg1) and removed runtime configs"
+    else
+        log "WireGuard runtime cleanup incomplete (see messages above)"
+    fi
+    return "$wg_rc"
+}
 verify_rc=0
 verify_reason="$(python3 - "$ROOT_DIR" <<'PY' 2>/dev/null
 import base64
@@ -378,6 +465,11 @@ log "Developer Mode activation is not valid (${verify_reason}); enforcing lockdo
 
 lock_rc=0
 ssh_rc=0
+wg_rc=0
+
+if ! cleanup_wireguard_runtime; then
+    wg_rc=1
+fi
 
 shadow_args=()
 if [ "$ROOT_DIR" != "/" ]; then
@@ -432,8 +524,8 @@ if ! rm -f "${ROOT_PREFIX}"/etc/systemd/system/*.wants/ssh.service \
     ssh_rc=1
 fi
 
-if [ "$lock_rc" -ne 0 ] || [ "$ssh_rc" -ne 0 ]; then
-    log "lockdown incomplete (root=$lock_rc ssh=$ssh_rc)"
+if [ "$lock_rc" -ne 0 ] || [ "$ssh_rc" -ne 0 ] || [ "$wg_rc" -ne 0 ]; then
+    log "lockdown incomplete (root=$lock_rc ssh=$ssh_rc wireguard=$wg_rc)"
     exit 1
 fi
 log "lockdown enforced"

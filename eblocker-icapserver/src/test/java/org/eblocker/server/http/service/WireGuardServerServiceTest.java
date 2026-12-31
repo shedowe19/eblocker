@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -292,8 +293,8 @@ class WireGuardServerServiceTest {
         WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, false);
 
         InOrder order = Mockito.inOrder(controlService, peerService, dataSource, networkStateMachine);
-        order.verify(controlService).init(false);
         order.verify(peerService).reconcilePeers(false, null);
+        order.verify(controlService).init(false);
         order.verify(controlService).start(false);
         order.verify(dataSource).setWireGuardServerState(true);
         order.verify(dataSource).setWireGuardIpv6State(false);
@@ -371,9 +372,9 @@ class WireGuardServerServiceTest {
         InOrder order = Mockito.inOrder(controlService, peerService, dataSource, networkStateMachine);
         order.verify(controlService).ensureUla();
         order.verify(dataSource).setWireGuardIpv6Prefix(ULA);
-        order.verify(controlService).init(true);
         order.verify(peerService).assignIpv6Addresses(ULA);
         order.verify(peerService).reconcilePeers(true, ULA);
+        order.verify(controlService).init(true);
         order.verify(controlService).start(true);
         order.verify(dataSource).setWireGuardServerState(true);
         order.verify(dataSource).setWireGuardIpv6State(true);
@@ -479,6 +480,124 @@ class WireGuardServerServiceTest {
         assertTrue(ipv6State.get());
         assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
                 .contains("\"FULL\""));
+    }
+
+    @Test
+    void switchRunningLiteToFullReconcilesPeersBeforeWritingInterfaceConfig() throws Exception {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        Mockito.clearInvocations(controlService, peerService, dataSource, networkStateMachine, preflightService);
+
+        service.applyMode(WireGuardExperimentMode.FULL, true);
+
+        InOrder order = Mockito.inOrder(controlService, peerService, dataSource, networkStateMachine);
+        order.verify(controlService).ensureUla();
+        order.verify(peerService).assignIpv6Addresses(ULA);
+        order.verify(peerService).reconcilePeers(true, ULA);
+        order.verify(controlService).init(true);
+        order.verify(dataSource).setWireGuardIpv6State(true);
+        order.verify(networkStateMachine).updateFirewall();
+        order.verify(peerService).refreshPeerDnsMapping();
+        Mockito.verify(controlService, Mockito.never()).start(Mockito.anyBoolean());
+        Mockito.verify(controlService, Mockito.never()).stop();
+    }
+
+    @Test
+    void revocationDuringEnableReconcilesAfterStateTrueBeforeFirewallAndDns() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger reconciles = new java.util.concurrent.atomic.AtomicInteger();
+        Mockito.doAnswer(inv -> {
+            reconciles.incrementAndGet();
+            return null;
+        }).when(peerService).reconcilePeers(Mockito.anyBoolean(), Mockito.any());
+        Mockito.when(peerService.getLastAppliedAuthorizationSignature())
+                .thenAnswer(inv -> reconciles.get() <= 1 ? "allowed" : "denied");
+        Mockito.when(peerService.currentAuthorizationSignature()).thenReturn("denied");
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, true);
+
+        assertEquals("LITE", status.getMode());
+        assertTrue(status.isEnabled());
+        InOrder order = Mockito.inOrder(controlService, peerService, dataSource, networkStateMachine);
+        order.verify(peerService).reconcilePeers(false, null);
+        order.verify(controlService).init(false);
+        order.verify(controlService).start(false);
+        order.verify(dataSource).setWireGuardServerState(true);
+        order.verify(dataSource).setWireGuardIpv6State(false);
+        order.verify(peerService).reconcilePeers(false, null);
+        order.verify(networkStateMachine).updateFirewall();
+        order.verify(peerService).refreshPeerDnsMapping();
+        Mockito.verify(peerService, Mockito.times(2)).reconcilePeers(false, null);
+    }
+
+    @Test
+    void devicePolicyChangeDuringFirewallSettleIsReconciledBeforeFinalFirewallAndDns() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger reconciles = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger firewalls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger dnsRefreshes = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean denied = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Mockito.doAnswer(inv -> {
+            reconciles.incrementAndGet();
+            return null;
+        }).when(peerService).reconcilePeers(Mockito.anyBoolean(), Mockito.any());
+        Mockito.when(peerService.getLastAppliedAuthorizationSignature())
+                .thenAnswer(inv -> reconciles.get() <= 1 ? "allowed" : "denied");
+        Mockito.when(peerService.currentAuthorizationSignature())
+                .thenAnswer(inv -> denied.get() ? "denied" : "allowed");
+        Mockito.doAnswer(inv -> {
+            if (firewalls.incrementAndGet() == 1) {
+                denied.set(true);
+            }
+            return null;
+        }).when(networkStateMachine).updateFirewall();
+        Mockito.doAnswer(inv -> {
+            dnsRefreshes.incrementAndGet();
+            return null;
+        }).when(peerService).refreshPeerDnsMapping();
+
+        WireGuardServerStatusView status = service.applyMode(WireGuardExperimentMode.LITE, true);
+
+        assertEquals("LITE", status.getMode());
+        assertEquals(2, reconciles.get());
+        assertEquals(2, firewalls.get());
+        assertEquals(2, dnsRefreshes.get());
+        InOrder order = Mockito.inOrder(peerService, networkStateMachine);
+        order.verify(peerService).reconcilePeers(false, null);
+        order.verify(networkStateMachine).updateFirewall();
+        order.verify(peerService).reconcilePeers(false, null);
+        order.verify(networkStateMachine).updateFirewall();
+        order.verify(peerService).refreshPeerDnsMapping();
+    }
+
+    @Test
+    void authorizationFailClosedStopMakesServerStateConsistentAndAllowsReenable() throws Exception {
+        service.applyMode(WireGuardExperimentMode.LITE, true);
+        Mockito.clearInvocations(controlService, peerService, networkStateMachine, dataSource);
+
+        service.failClosedAfterAuthorizationReconcileFailure("authorization_reconcile_failed");
+
+        WireGuardServerStatusView status = service.getStatus();
+        assertEquals(WireGuardExperimentMode.AUS, service.getMode());
+        assertFalse(status.isEnabled());
+        assertFalse(status.getCapabilities().isRoutingApi());
+        assertFalse(ipv6State.get());
+        assertEquals("authorization_reconcile_failed", status.getLastError());
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"AUS\""));
+        Mockito.verify(controlService).stop();
+        Mockito.verify(networkStateMachine).updateFirewall();
+        Mockito.verify(peerService).refreshPeerDnsMapping();
+        assertFalse(service.isProviderActivationBlocked());
+
+        Mockito.clearInvocations(controlService, peerService, networkStateMachine, dataSource);
+        WireGuardServerStatusView restarted = service.applyMode(WireGuardExperimentMode.LITE, true);
+
+        assertEquals("LITE", restarted.getMode());
+        assertTrue(restarted.isEnabled());
+        assertNull(restarted.getLastError());
+        Mockito.verify(peerService).reconcilePeers(false, null);
+        Mockito.verify(controlService).init(false);
+        Mockito.verify(controlService).start(false);
+        assertTrue(Files.readString(tempDir.resolve(WireGuardServerService.MODE_FILE_NAME))
+                .contains("\"LITE\""));
     }
 
     @Test
@@ -970,6 +1089,7 @@ class WireGuardServerServiceTest {
         runtime.setPeerTelemetry(List.of(new WireGuardPeerTelemetry(PUBLIC_KEY, 100L, 200L, 300L)));
         Mockito.when(controlService.getStatus()).thenReturn(runtime);
         Mockito.when(peerService.getPeers()).thenReturn(List.of(new WireGuardPeer()));
+        Mockito.when(peerService.countAuthorizedPeers()).thenReturn(1);
         WireGuardIpv6Status ipv6 = new WireGuardIpv6Status();
         ipv6.setFeatureEnabled(true);
         ipv6.setGlobalAddressPresent(true);
@@ -986,6 +1106,8 @@ class WireGuardServerServiceTest {
         assertTrue(status.isEnabled());
         assertEquals(PUBLIC_KEY, status.getServerPublicKey());
         assertEquals(1, status.getPeerCount());
+        assertEquals(1, status.getAuthorizedPeerCount());
+        assertEquals(0, status.getDeniedPeerCount());
         assertEquals(1, status.getRuntime().getPeerTelemetry().size());
         assertTrue(status.getIpv6().isAvailable());
         assertTrue(status.getIpv6().isLeakWarning());
@@ -1002,6 +1124,18 @@ class WireGuardServerServiceTest {
         String json = new ObjectMapper().writeValueAsString(status);
         assertFalse(json.contains("privateKey"));
         assertFalse(json.contains("presharedKey"));
+    }
+
+    @Test
+    void statusReportsAuthorizedAndDeniedPeerCounts() {
+        Mockito.when(peerService.getPeers()).thenReturn(List.of(new WireGuardPeer(), new WireGuardPeer()));
+        Mockito.when(peerService.countAuthorizedPeers()).thenReturn(1);
+
+        WireGuardServerStatusView status = service.getStatus();
+
+        assertEquals(2, status.getPeerCount());
+        assertEquals(1, status.getAuthorizedPeerCount());
+        assertEquals(1, status.getDeniedPeerCount());
     }
 
     @Test

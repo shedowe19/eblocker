@@ -30,6 +30,7 @@ import org.eblocker.server.common.data.wireguard.WireGuardProviderRuntimeState;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
 import org.eblocker.server.common.util.Ip6Utils;
 import org.eblocker.server.http.service.DeviceService;
+import org.eblocker.server.http.service.WireGuardAuthorizedRuntimePeerSelector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,6 +63,7 @@ public abstract class NetworkServicesBase implements NetworkServices {
     private ScheduledFuture<?> arpSpooferFuture;
     private final EblockerDnsServer eblockerDnsServer;
     private final DeviceService deviceService;
+    private WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector;
 
     private List<NetworkChangeListener> listeners = new ArrayList<>();
     private Ip6RouterAdvertiser ip6RouterAdvertiser;
@@ -87,6 +89,16 @@ public abstract class NetworkServicesBase implements NetworkServices {
     @com.google.inject.Inject(optional = true)
     public void setIp6RouterAdvertiser(Ip6RouterAdvertiser ip6RouterAdvertiser) {
         this.ip6RouterAdvertiser = ip6RouterAdvertiser;
+    }
+
+    /**
+     * Optional method injection keeps direct test construction unchanged.
+     * In production the shared authorization selector filters denied bound
+     * peers before IPv4 and IPv6 firewall generation.
+     */
+    @com.google.inject.Inject(optional = true)
+    public void setWireGuardPeerSelector(WireGuardAuthorizedRuntimePeerSelector wireGuardPeerSelector) {
+        this.wireGuardPeerSelector = wireGuardPeerSelector;
     }
 
     protected Set<Device> getDevices() {
@@ -262,6 +274,9 @@ public abstract class NetworkServicesBase implements NetworkServices {
         Set<Device> allDevices = getDevices();
         Collection<OpenVpnClientState> vpnClients = dataSource.getAll(OpenVpnClientState.class);
         Collection<WireGuardPeer> wireGuardPeers = dataSource.getAll(WireGuardPeer.class);
+        if (wireGuardPeerSelector != null) {
+            wireGuardPeers = wireGuardPeerSelector.select(wireGuardPeers);
+        }
         boolean wireGuardIpv6 = enableWireGuardServer && dataSource.getWireGuardIpv6State();
         String wireGuardIpv6Prefix = dataSource.getWireGuardIpv6Prefix();
         return enableFirewall(allDevices, vpnClients, wireGuardPeers, masquerade, enableSSL,
