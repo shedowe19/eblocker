@@ -40,6 +40,11 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
     required).
   - Tests: Vitest 719/719 in 53 files; backend `DeviceControllerImplTest`.
 
+- **Docs:** restructured the main `README.md` for users and developers
+  (concise user install/update and Developer Mode sections, compact
+  repository layout, build/test and local development guide); release
+  history and verification details stay in `CHANGELOG.md` and `docs/`.
+
 ## [4.6.12] - 2026-12-31
 
 - **Hotfix — HaGeZi list downloads (PR #66, commit `683a3c65`, merge
