@@ -11,6 +11,30 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics anonymization verification harness (issue #103, P4):** adds a
+  generated synthetic fixture (`DiagnosticsAnonymizationFixture`, TEST-NET +
+  `EBMARK` markers only, no realistic logs/keys), a parameterized
+  `DiagnosticsAnonymizationProfileTest` over `SHORT`/`SUPPORT`/`DETAIL`, and
+  an in-JVM `MarkerLeakScanner` that both load the single rule file
+  `tools/diagnostics-anonymization-scan/rules.json`. The independent
+  stdlib-only Python scanner `tools/diagnostics-anonymization-scan/scan_archive.py`
+  enforces zip-slip/size guards, byte-wise UTF-8/Latin-1 marker and
+  secret-pattern scans, key-file-name checks, manifest schema v2 structure,
+  per-entry SHA-256/CRC and section-registry verification, preview-dump
+  scanning, and writes JSON + Markdown per-profile reports (non-zero exit on
+  any hit/mismatch); Python `unittest` self-tests cover zip-slip, CRC and
+  manifest tamper detection. The matrix proves zero marker/secret hits in
+  `SHORT`/`SUPPORT` archives and every preview dump, zero secret/key-material
+  hits in `DETAIL` (which remains raw PII by design), SHORT aggregate-only
+  summaries, SUPPORT token consistency (`device-1`, `net-N-host-M`), withheld
+  manifest correctness, fail-closed unclassified entries, `jobId`-gated
+  one-time download and artifact deletion after download/cancel/expiry, and
+  exports archives + previews under
+  `eblocker-icapserver/target/diagnostics-anonymization` when
+  `-Ddiagnostics.export.dir=...` is set. CI runs fixture export + scanner
+  after Maven and uploads the JSON/Markdown scan report; `RUNBOOK.md` §7 and
+  `DATA_FLOW.md` document the harness/scanner usage (`docs/DEVELOPER_MODE.md`
+  unchanged; no UI code changed).
 - **Diagnostics P2 follow-up (review #135 fixes):** known discovered
   device/host/SSID/user/identifier values are now replaced and verified even
   when adjacent to `.` `:` `_` `-` punctuation or when they are short/generic

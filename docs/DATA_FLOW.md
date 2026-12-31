@@ -832,7 +832,14 @@ history, registration status, Tor/anonymization settings and
 tokens, private keys and the system token from every profile including
 `DETAIL`, and key-material entries are withheld in all profiles. The
 in-memory token registry is dropped after the job and never written to the
-archive, manifest, README or logs.
+archive, manifest, README or logs. The #103 verification harness
+(`DiagnosticsAnonymizationProfileTest` + `tools/diagnostics-anonymization-scan/`)
+generates synthetic `EBMARK` fixtures, runs the real service per profile and
+scans extracted archives/preview dumps with an independent stdlib-only Python
+scanner and an in-JVM mirror sharing `rules.json`; CI runs it after Maven and
+uploads the JSON/Markdown scan report. `SHORT`/`SUPPORT` and previews must
+contain zero markers/secrets; `DETAIL` is raw by design but must contain zero
+secrets/key-material entries (details in RUNBOOK §7).
 
 ## 11. Not present (verified absence in this repo)
 

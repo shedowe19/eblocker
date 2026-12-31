@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "description": "Synthetic marker and secret detection rules for the diagnostics report anonymization verification harness (#103). All values are TEST-NET/documentation literals or synthetic EBMARK tokens; this file contains no real secrets, keys or customer data. It is the single source of truth for both the independent Python scanner and the in-JVM MarkerLeakScanner.",
+  "catchAllMarkers": [
+    "EBMARK"
+  ],
+  "markerClasses": {
+    "admin_client_ip": {
+      "description": "Admin client IP passed as script argument 3 and written to the status header.",
+      "patterns": [
+        { "regex": "(?<![0-9.])192\\.0\\.2\\.250(?![0-9.])" }
+      ]
+    },
+    "ipv4": {
+      "description": "Synthetic IPv4 addresses used across status, devices, DNS, firewall, leases, logs and events.",
+      "patterns": [
+        { "regex": "(?<![0-9.])(?:203\\.0\\.113\\.17|203\\.0\\.113\\.23|203\\.0\\.113\\.18|198\\.51\\.100\\.23|10\\.77\\.88\\.99|10\\.77\\.88\\.1|10\\.77\\.88\\.53|10\\.77\\.88\\.20|10\\.77\\.88\\.0)(?![0-9.])" }
+      ]
+    },
+    "ipv6": {
+      "description": "IPv6 compressed, expanded, uppercase, bracketed with port, zone, IPv4-mapped, NAT64 and CIDR forms.",
+      "ignoreCase": true,
+      "patterns": [
+        { "regex": "(?<![0-9A-Fa-f:])2001:db8:102:304::5a(?![0-9A-Fa-f:])" },
+        { "regex": "(?<![0-9A-Fa-f:])2001:0db8:0102:0304:0000:0000:0000:005a(?![0-9A-Fa-f:])" },
+        { "regex": "\\[2001:db8:102:304::5a\\]:443" },
+        { "regex": "(?<![0-9A-Fa-f:])fe80::1%eth0(?![A-Za-z0-9])" },
+        { "regex": "(?<![0-9A-Fa-f:])::ffff:203\\.0\\.113\\.17(?![0-9.])" },
+        { "regex": "(?<![0-9A-Fa-f:])64:ff9b::203\\.0\\.113\\.18(?![0-9.])" }
+      ]
+    },
+    "mac_bssid": {
+      "description": "MAC addresses in colon, dash and Cisco dotted notation plus a BSSID.",
+      "ignoreCase": true,
+      "patterns": [
+        { "regex": "(?<![0-9A-Fa-f:.-])02:1a:2b:3c:4d:5e(?![0-9A-Fa-f:.-])" },
+        { "regex": "(?<![0-9A-Fa-f:.-])02-1a-2b-3c-4d-5e(?![0-9A-Fa-f:.-])" },
+        { "regex": "(?<![0-9A-Fa-f:.-])021a\\.2b3c\\.4d5e(?![0-9A-Fa-f:.-])" },
+        { "regex": "(?<![0-9A-Fa-f:.-])02:1a:2b:3c:4d:5f(?![0-9A-Fa-f:.-])" },
+        { "regex": "(?<![0-9A-Fa-f:.-])02:aa:bb:cc:dd:ee(?![0-9A-Fa-f:.-])" }
+      ]
+    },
+    "names": {
+      "description": "Device names, host names, user names, SSID, custom list name, resolver names, OpenVPN file names, DHCP UID and zone description.",
+      "patterns": [
+        { "regex": "EBMARK-Device-[A-Za-z0-9-]+" },
+        { "regex": "EBMARK-laptop-[a-z0-9-]+" },
+        { "regex": "EBMARK-phone-[a-z0-9-]+" },
+        { "regex": "EBMARK-User-[A-Za-z0-9-]+" },
+        { "regex": "EBMARK-WLAN-[A-Za-z0-9-]+" },
+        { "regex": "EBMARK-List-[A-Za-z0-9-]+" },
+        { "regex": "EBMARK-Resolver(?:-[A-Za-z0-9]+)?" },
+        { "regex": "EBMARK-Provider" },
+        { "regex": "EBMARK-zone-description" },
+        { "regex": "EBMARK-client-1\\.ovpn" },
+        { "regex": "EBMARK-ta\\.key" },
+        { "regex": "EBMARK-DHCP-UID-1" }
+      ]
+    },
+    "dns_targets_urls": {
+      "description": "DNS target/search/zone names, URLs and e-mail addresses.",
+      "ignoreCase": true,
+      "patterns": [
+        { "regex": "EBMARK-target\\.example" },
+        { "regex": "EBMARK-dns-search\\.example" },
+        { "regex": "EBMARK-zone\\.example" },
+        { "regex": "https://EBMARK-url\\.example[^\\s\"'<>]*" },
+        { "regex": "EBMARK-[A-Za-z0-9-]+@EBMARK-mail\\.example" }
+      ]
+    },
+    "identifiers": {
+      "description": "Serial number, device/registration IDs, registrar, source host and task names.",
+      "patterns": [
+        { "regex": "EBMARK-SERIAL-001" },
+        { "regex": "EBMARK-DEV-00[0-9]" },
+        { "regex": "EBMARK-REGISTRAR" },
+        { "regex": "EBMARK-list-source\\.example" },
+        { "regex": "EBMARK-Task-[0-9]+" }
+      ]
+    }
+  },
+  "secretMarkers": [
+    { "regex": "EBMARK-(?:PASSWORD-9f3a|PASSWORD-XYZ|PW|BEARER-TOKEN|PRIVATE-KEY-MATERIAL|STATE-KEY-MATERIAL|PSK-7|LICENSE-KEY-2|SYSTEM-TOKEN|KEY-FILE-MATERIAL|ONLY-PEM-MATERIAL|STATIC-KEY-MATERIAL|DEVICE-CREDENTIAL|LICENSE-CREDENTIAL|JOURNAL-TOKEN|EVENT-PASSWORD|EVENT-TOKEN)" },
+    { "regex": "EBMARKJWT" }
+  ],
+  "secretPatterns": [
+    {
+      "id": "pem_or_static_key_header",
+      "description": "PEM private key or OpenVPN static key block header (SecretGuard replaces the whole block).",
+      "ignoreCase": true,
+      "regex": "-----BEGIN [A-Za-z0-9 ]*(?:PRIVATE KEY|STATIC KEY)[A-Za-z0-9 ]*-----"
+    },
+    {
+      "id": "authorization_bearer",
+      "description": "Authorization header with an unredacted Bearer/Basic credential.",
+      "ignoreCase": true,
+      "regex": "Authorization\\s*:\\s*(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])[^\\s\"']+"
+    },
+    {
+      "id": "jwt_shape",
+      "description": "JWT-shaped string (header.payload.signature).",
+      "regex": "\\beyJ[A-Za-z0-9_-]*\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"
+    },
+    {
+      "id": "bearer_credential",
+      "description": "Inline Bearer/Basic credential that is not the [excluded-secret] placeholder.",
+      "ignoreCase": true,
+      "regex": "\\b(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])[A-Za-z0-9._~+/-]{8,}=*"
+    },
+    {
+      "id": "credential_assignment_marker",
+      "description": "Credential assignment whose value is an EBMARK secret marker.",
+      "ignoreCase": true,
+      "regex": "\\b(?:password|passwd|psk|secret|token|api[_-]?key|license[_-]?key|system[_-]?token|access[_-]?token|refresh[_-]?token)\\b\\s*[=:]\\s*[\"']?EBMARK"
+    },
+    {
+      "id": "credential_assignment_unredacted",
+      "description": "Credential assignment with a non-placeholder value.",
+      "ignoreCase": true,
+      "regex": "\\b(?:password|passwd|psk|secret|api[_-]?key|license[_-]?key)\\b\\s*[=:]\\s*(?!\\[excluded-secret\\])[\"']?[A-Za-z0-9+/=_-]{4,}"
+    }
+  ],
+  "keyFileNamePattern": {
+    "description": "Archive entry file name that looks like key material and must never be present.",
+    "ignoreCase": true,
+    "regex": "(?:^|/)[^/]*(?:\\.(?:key|pem|p12)|-key\\.txt)$"
+  },
+  "allowlistedRemnants": {
+    "version": ["eBlockerOS 4.6.14", "4.6.14"],
+    "architecture": ["arm64"],
+    "unit": ["eblocker-icap.service", "squid.service"],
+    "public_documentation_host": ["my.eblocker.org"],
+    "netty_pool": ["heap arena(s)"],
+    "finding": ["UNIVERSAL_RULE"]
+  },
+  "sectionRegistry": {
+    "exactIds": [
+      "readme",
+      "network.packet_info",
+      "netty_pool",
+      "status",
+      "devices",
+      "dns.settings",
+      "dns.state",
+      "firewall.ipv4",
+      "firewall.ipv6",
+      "tasks.stats",
+      "tasks.log",
+      "logs.filter_runtime",
+      "logs.filter_warnings",
+      "logs.dns_errors",
+      "logs.known_filter_failures",
+      "logs.known_application_failures",
+      "logs.system",
+      "events",
+      "custom_lists",
+      "logs.journal",
+      "logins.last",
+      "logs.openvpn",
+      "logs.certvalidator",
+      "logs.updates.install",
+      "logs.updates.install_errors",
+      "logs.updates.recover",
+      "logs.updates.recover_errors",
+      "network.dhcp_leases"
+    ],
+    "prefixIds": ["logs.apt:", "sysstat:", "unclassified:"]
+  }
+}

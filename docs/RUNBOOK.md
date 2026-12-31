@@ -658,6 +658,35 @@ entries + reason, `redactionCounts`, `manifestSha256` computed over the
 manifest JSON with the `manifestSha256` field set to `""`). Original script
 output lives only in an ephemeral dir deleted in `finally`.
 
+**Verification harness (#103):** `DiagnosticsAnonymizationFixture` generates a
+synthetic collect-script tree, structured JSON/TSV documents, events, custom
+lists and secrets at test runtime using only TEST-NET values and `EBMARK`
+markers (no real logs, keys or customer data are committed).
+`DiagnosticsAnonymizationProfileTest` drives the real
+`DiagnosticsReportService` through `SHORT`/`SUPPORT`/`DETAIL`, scans every
+extracted entry and preview dump with the in-JVM `MarkerLeakScanner`, checks
+manifest/withheld/CRC integrity, token consistency (`device-1`,
+`net-N-host-M`), fail-closed unclassified entries and job lifecycle
+(download requires matching `jobId`; artifact deleted after download, cancel
+and expiry). `SHORT`/`SUPPORT` archives and every preview dump contain zero
+`EBMARK`/class markers and zero secret-pattern hits; `DETAIL` stays raw by
+design (PII markers present) but has zero secret hits and no key-material
+entries. `tools/diagnostics-anonymization-scan/rules.json` is the single rule
+source (also loaded by the JUnit mirror, and asserted to be exercised by the
+fixture); `tools/diagnostics-anonymization-scan/scan_archive.py` is the
+independent stdlib-only scanner (zip-slip/size guards, byte-wise UTF-8 +
+Latin-1 scan, manifest schema v2 / SHA-256 / CRC / section-registry checks,
+preview-dump scan). Run it locally with:
+`mvn -B -ntp -pl eblocker-icapserver -Dtest=DiagnosticsAnonymizationProfileTest -Ddiagnostics.export.dir=target/diagnostics-anonymization test`
+then
+`python3 tools/diagnostics-anonymization-scan/scan_archive.py --export-dir eblocker-icapserver/target/diagnostics-anonymization --report-dir eblocker-icapserver/target/diagnostics-anonymization/scan`
+(or `--profile SHORT --preview preview-SHORT.json SHORT.zip` for a single
+archive); scanner self-tests run with
+`python3 -m unittest discover -s tools/diagnostics-anonymization-scan -p 'test_*.py'`.
+CI runs the same self-tests, fixture export and scanner after Maven and
+uploads `scan-report.json`/`scan-report.md`; any marker/secret hit or
+manifest/CRC mismatch fails the job.
+
 **Contents produced by the collect script [verified from
 `diagnostics-report` script and `DiagnosticsReportService`]**
 
