@@ -637,6 +637,35 @@ Corefile is byte-identical to the previous configuration.
    and clear device IPs. For a DNS-only check use the dedicated DNS backup
    round-trip.
 
+#### Diagnose central domain rules (4.6.10 item 4c)
+
+Central rules created in Settings → Devices → device → **Central rules** are
+stored in the Redis key `CentralDomainRulesConfig` (JSON
+`{"rules":[...],"nextRuleId":N}`). The admin API is
+`/api/adminconsole/centraldomainrules` (list/apply `GET`/`POST`, preview
+`POST .../preview`, remove `DELETE .../{id}`, undo/restore
+`POST .../{id}/undo`). Check from an authenticated admin console session or
+inspect the stored JSON with `redis-cli GET CentralDomainRulesConfig`:
+
+1. **Rule has no effect:** confirm the affected device set in the preview or
+   list (device scope vs. user-list scope matches `operatingUser` and
+   `assignedUser`), check the device is enabled and not paused, and remember
+   that a central allow never bypasses malware or parental-control filters
+   (`DomainBlockingService` logs filter reloads on rule changes). HTTPS
+   warnings in the preview are informational for URL pattern blocking; DNS/
+   domain blocking still applies.
+2. **Conflict or confirmation error (`409`):** re-run the preview; opposite or
+   same-action overlapping central rules and local counter-rules require
+   `confirmConflict=true` (the UI sends it only after the preview). Exact
+   duplicate rules are rejected until the existing rule is removed; verify the
+   local operating-user lists in the preview (`LOCAL_ALLOW`/`LOCAL_BLOCK`).
+3. **Undo/restore:** `POST .../{id}/undo` removes the rule and restores any
+   opposite central rules replaced by it; `DELETE .../{id}` removes the rule
+   permanently. After a device switch, late preview responses are ignored by
+   the UI; a failed write clears the preview and reloads the list.
+4. **Backup note:** central rules are stored as a global entity and are not
+   part of `UsersBackupProvider`'s per-user custom domain filter backup.
+
 #### Diagnose security hardening and OpenSSH 10.7p2 (4.6.10, PR #56)
 
 1. **ICAP loopback check:** `ss -lntp | grep 1344` must show only

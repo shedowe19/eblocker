@@ -69,6 +69,7 @@ import type {
 import type { HttpsShieldService } from './services/httpsShield';
 import type { DnsService, NetworkService } from './services/network';
 import type { LocalDnsZonesService } from './services/localDnsZones';
+import type { CentralDomainRulesService } from './services/centralDomainRules';
 import type {
     DoctorService,
     TorService,
@@ -129,6 +130,7 @@ export interface SettingsContext {
     httpsShield: HttpsShieldService;
     dns: DnsService;
     localDnsZones: LocalDnsZonesService;
+    centralDomainRules: CentralDomainRulesService;
     network: NetworkService;
     tor: TorService;
     vpn: VpnService;

@@ -23,11 +23,13 @@ import org.eblocker.server.common.RequireFeature;
 import org.eblocker.server.common.blacklist.DomainFilter;
 import org.eblocker.server.common.session.Session;
 import org.eblocker.server.common.transaction.Decision;
+import org.eblocker.server.http.model.CentralDomainRule;
 import org.eblocker.server.common.transaction.TransactionContext;
 import org.eblocker.server.common.util.UrlUtils;
 import org.eblocker.server.icap.filter.Filter;
 import org.eblocker.server.icap.filter.FilterPriority;
 import org.eblocker.server.icap.filter.FilterResult;
+import org.eblocker.server.http.service.CentralDomainRuleService;
 import org.eblocker.server.icap.service.CustomDomainFilterWhitelistService;
 import org.eblocker.server.icap.transaction.Transaction;
 import org.eblocker.server.icap.transaction.TransactionProcessor;
@@ -41,10 +43,13 @@ public class CustomDomainFilterWhitelistProcessor implements TransactionProcesso
     private final CustomFilter customFilter = new CustomFilter();
 
     private final CustomDomainFilterWhitelistService customDomainFilterWhitelistService;
+    private final CentralDomainRuleService centralDomainRuleService;
 
     @Inject
-    public CustomDomainFilterWhitelistProcessor(CustomDomainFilterWhitelistService customDomainFilterWhitelistService) {
+    public CustomDomainFilterWhitelistProcessor(CustomDomainFilterWhitelistService customDomainFilterWhitelistService,
+                                                CentralDomainRuleService centralDomainRuleService) {
         this.customDomainFilterWhitelistService = customDomainFilterWhitelistService;
+        this.centralDomainRuleService = centralDomainRuleService;
     }
 
     @Override
@@ -53,6 +58,19 @@ public class CustomDomainFilterWhitelistProcessor implements TransactionProcesso
         Session session = transaction.getSession();
         if (session.isPatternFiltersEnabled()) {
             String hostname = UrlUtils.getHostname(transaction.getUrl());
+            CentralDomainRule.Action centralAction = hostname != null && centralDomainRuleService != null
+                    ? centralDomainRuleService.evaluateForSession(session.getDeviceId(), session.getUserId(), hostname)
+                    : null;
+            if (centralAction == CentralDomainRule.Action.BLOCK) {
+                transaction.setDecision(Decision.BLOCK);
+                transaction.setFilterResult(FilterResult.block(customFilter));
+                return true;
+            }
+            if (centralAction == CentralDomainRule.Action.ALLOW) {
+                transaction.setDecision(Decision.PASS);
+                transaction.setFilterResult(FilterResult.pass(customFilter));
+                return true;
+            }
             DomainFilter<String> filter = customDomainFilterWhitelistService.getWhitelistFilter(session.getUserId());
             if (filter.isBlocked(hostname).isBlocked()) {
                 transaction.setDecision(Decision.PASS);

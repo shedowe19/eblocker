@@ -195,6 +195,7 @@ class EblockerHttpsServerWatchdogTest {
                 Mockito.mock(FilterStatisticsController.class),
                 Mockito.mock(ConfigurationBackupController.class),
                 Mockito.mock(CustomDomainFilterConfigController.class),
+                Mockito.mock(CentralDomainRuleController.class),
                 Mockito.mock(TasksController.class),
                 Mockito.mock(ConnectionCheckController.class),
                 Mockito.mock(BlockerController.class),
