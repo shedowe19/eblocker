@@ -968,7 +968,8 @@ describe('DeveloperWireGuardTab gating and initial status', () => {
         expect(peers.get('table caption').text()).toBe('WireGuard peers (1)');
         const peerHeaders = peers.findAll('thead th');
         expect(peerHeaders.map((header) => header.text())).toEqual([
-            'Name', 'IPv4 address', 'Public key', 'Latest handshake', 'RX / TX', 'LAN access', 'Actions'
+            'Name', 'IPv4 address', 'Public key', 'Latest handshake', 'RX / TX',
+            'Bound device', 'Authorization', 'LAN access', 'Actions'
         ]);
         expect(peerHeaders.every((header) => header.attributes('scope') === 'col')).toBe(true);
         const peerRow = peers.get('tbody tr');
@@ -1389,7 +1390,8 @@ describe('DeveloperWireGuardTab peers, client config and QR', () => {
         const peers = h.wrapper.get('.settings-wireguard-peers');
         expect(peers.text()).toContain('dual-stack with IPv6 address');
         expect(peers.findAll('thead th').map((header) => header.text())).toEqual([
-            'Name', 'IPv4 address', 'IPv6 address', 'Public key', 'Latest handshake', 'RX / TX', 'LAN access', 'Actions'
+            'Name', 'IPv4 address', 'IPv6 address', 'Public key', 'Latest handshake', 'RX / TX',
+            'Bound device', 'Authorization', 'LAN access', 'Actions'
         ]);
         const rows = peers.findAll('tbody tr');
         expect(rows[0].get('[data-testid="wireguard-peer-ipv6-1"]').text()).toBe('fd12:3456:789a:1::2/128');

@@ -31,6 +31,9 @@ export const DEVELOPER_WIREGUARD_MODE_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/m
 export const DEVELOPER_WIREGUARD_PREFLIGHT_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/preflight';
 export const DEVELOPER_WIREGUARD_ENDPOINT_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/endpoint';
 export const DEVELOPER_WIREGUARD_PEERS_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/peers';
+export const DEVELOPER_WIREGUARD_AUTHORIZATION_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/authorization';
+export const DEVELOPER_WIREGUARD_AUTHORIZATION_DEVICES_PATH = DEVELOPER_WIREGUARD_AUTHORIZATION_PATH + '/devices';
+export const DEVELOPER_WIREGUARD_AUTHORIZATION_USERS_PATH = DEVELOPER_WIREGUARD_AUTHORIZATION_PATH + '/users';
 export const DEVELOPER_WIREGUARD_RESET_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/reset';
 
 export const DEVELOPER_WIREGUARD_PROVIDER_BASE_PATH = DEVELOPER_WIREGUARD_BASE_PATH + '/provider';
@@ -213,6 +216,8 @@ export interface WireGuardServerStatus {
     runtime?: WireGuardStatus | null;
     serverPublicKey?: string | null;
     peerCount?: number;
+    authorizedPeerCount?: number;
+    deniedPeerCount?: number;
     lastError?: string | null;
     ipv6?: WireGuardIpv6Status;
     capabilities?: WireGuardCapabilities;
@@ -255,6 +260,44 @@ export interface WireGuardPeer {
     tunnelMode?: string;
     customAllowedIps?: string[];
     resolvedAllowedIps?: string[];
+    authorized?: boolean;
+    authorizationReason?: string | null;
+    assignedUserId?: number | null;
+}
+
+export const WIREGUARD_AUTHORIZATION_REASONS = [
+    'UNBOUND',
+    'ALLOWED',
+    'ALLOWED_NO_ASSIGNED_USER',
+    'GLOBAL_DISABLED',
+    'DEVICE_DISABLED',
+    'DEVICE_NOT_FOUND',
+    'USER_NOT_FOUND',
+    'USER_INCONSISTENT',
+    'USER_DISABLED'
+] as const;
+
+export interface WireGuardDeviceAuthorization {
+    deviceId: string;
+    globalEnabled: boolean;
+    deviceEnabled: boolean;
+    deviceWireGuardEnabled: boolean;
+    assignedUserId: number | null;
+    userPermissionRequired: boolean;
+    userEnabled: boolean | null;
+    allowed: boolean;
+    reason: string;
+}
+
+export interface WireGuardAuthorizationOverview {
+    globalEnabled: boolean;
+    devices: WireGuardDeviceAuthorization[];
+}
+
+export interface WireGuardAuthorizationCheckValue {
+    allowed: number;
+    unbound: number;
+    denied: number;
 }
 
 export interface WireGuardPeerRoutingRequest {
@@ -527,6 +570,12 @@ const ERROR_SUFFIX_BY_CODE: Record<string, string> = {
     wireguardinvalidmode: 'WIREGUARD_INVALID_MODE',
     wireguardinvalidendpoint: 'WIREGUARD_INVALID_ENDPOINT',
     wireguardinvalidpeername: 'WIREGUARD_INVALID_PEER_NAME',
+    wireguardinvaliddevice: 'WIREGUARD_INVALID_DEVICE',
+    wireguarddevicenotfound: 'WIREGUARD_DEVICE_NOT_FOUND',
+    wireguardinvalidauthorization: 'WIREGUARD_INVALID_AUTHORIZATION',
+    wireguardusernotfound: 'WIREGUARD_USER_NOT_FOUND',
+    wireguardusersystemnotallowed: 'WIREGUARD_USER_SYSTEM_NOT_ALLOWED',
+    wireguardauthorizationfailed: 'WIREGUARD_AUTHORIZATION_FAILED',
     wireguardpeercreatefailed: 'WIREGUARD_PEER_CREATE_FAILED',
     wireguardpeerdeletefailed: 'WIREGUARD_PEER_DELETE_FAILED',
     wireguardpeerupdatefailed: 'WIREGUARD_PEER_UPDATE_FAILED',
@@ -1180,8 +1229,12 @@ export function wireGuardRoutingErrorKey(error: unknown): string {
 }
 
 export function wireGuardErrorKey(error: unknown): string {
-    if (typeof error === 'string' && error.indexOf(DEVELOPER_ERROR_PREFIX) === 0) {
-        return error;
+    if (typeof error === 'string') {
+        const key = error.trim();
+        if (key.indexOf(DEVELOPER_ERROR_PREFIX) === 0
+            || key.indexOf('ADMINCONSOLE.DEVELOPER.WIREGUARD.') === 0) {
+            return key;
+        }
     }
     if (error instanceof ApiError && (error.status === 0 || error.status === 503)) {
         return 'ADMINCONSOLE.DEVELOPER.WIREGUARD.ERROR.OFFLINE';
@@ -1202,6 +1255,76 @@ export function wireGuardCheckLabelKey(check: WireGuardPreflightCheck): string |
         return undefined;
     }
     return 'ADMINCONSOLE.DEVELOPER.WIREGUARD.CHECK.' + suffix.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
+}
+
+const AUTHORIZATION_KEY_PREFIX = 'ADMINCONSOLE.DEVELOPER.WIREGUARD.AUTHORIZATION.';
+
+export function normalizeWireGuardDeviceAuthorization(value: unknown): WireGuardDeviceAuthorization | null {
+    const raw = value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : null;
+    if (!raw || typeof raw.deviceId !== 'string' || raw.deviceId.trim().length === 0) {
+        return null;
+    }
+    const assignedUserId = typeof raw.assignedUserId === 'number' && Number.isFinite(raw.assignedUserId)
+        ? Math.trunc(raw.assignedUserId)
+        : null;
+    const userEnabled = typeof raw.userEnabled === 'boolean' ? raw.userEnabled : null;
+    const reason = typeof raw.reason === 'string' && raw.reason.trim().length > 0
+        ? raw.reason.trim().toUpperCase()
+        : '';
+    return {
+        deviceId: raw.deviceId.trim(),
+        globalEnabled: raw.globalEnabled === true,
+        deviceEnabled: raw.deviceEnabled === true,
+        deviceWireGuardEnabled: raw.deviceWireGuardEnabled === true,
+        assignedUserId,
+        userPermissionRequired: raw.userPermissionRequired === true,
+        userEnabled,
+        allowed: raw.allowed === true,
+        reason
+    };
+}
+
+export function normalizeWireGuardAuthorizationOverview(value: unknown): WireGuardAuthorizationOverview {
+    const raw = value && typeof value === 'object' && !Array.isArray(value)
+        ? value as Record<string, unknown>
+        : {};
+    const list = Array.isArray(raw.devices) ? raw.devices : [];
+    const devices: WireGuardDeviceAuthorization[] = [];
+    list.forEach((entry) => {
+        const normalized = normalizeWireGuardDeviceAuthorization(entry);
+        if (normalized) {
+            devices.push(normalized);
+        }
+    });
+    return {
+        globalEnabled: raw.globalEnabled === true,
+        devices
+    };
+}
+
+export function wireGuardAuthorizationReasonKey(reason: unknown): string {
+    const normalized = typeof reason === 'string' ? reason.trim().toUpperCase() : '';
+    if ((WIREGUARD_AUTHORIZATION_REASONS as readonly string[]).indexOf(normalized) !== -1) {
+        return AUTHORIZATION_KEY_PREFIX + 'REASON.' + normalized;
+    }
+    return AUTHORIZATION_KEY_PREFIX + 'REASON.UNKNOWN';
+}
+
+export function parseWireGuardAuthorizationCheckValue(value: unknown): WireGuardAuthorizationCheckValue | null {
+    if (typeof value !== 'string') {
+        return null;
+    }
+    const match = /(?:^|,)\s*allowed=(\d+)\s*,\s*unbound=(\d+)\s*,\s*denied=(\d+)\s*(?:,|$)/.exec(value.trim());
+    if (!match) {
+        return null;
+    }
+    return {
+        allowed: Number(match[1]),
+        unbound: Number(match[2]),
+        denied: Number(match[3])
+    };
 }
 
 const PROVIDER_KEY_PREFIX = 'ADMINCONSOLE.DEVELOPER.WIREGUARD.PROVIDER.';
@@ -2229,13 +2352,20 @@ export class DeveloperService {
         })).catch((error) => this.wireGuardFail(error, 'Unable to load WireGuard peers'));
     }
 
-    createWireGuardPeer(name: string): Promise<ApiResponse<WireGuardPeer>> {
+    createWireGuardPeer(name: string, deviceId?: string | null): Promise<ApiResponse<WireGuardPeer>> {
         if (!isValidWireGuardPeerName(name)) {
             return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_PEER_NAME');
         }
+        const normalizedDeviceId = typeof deviceId === 'string' && deviceId.trim().length > 0
+            ? deviceId.trim()
+            : null;
+        const body: Record<string, unknown> = { name: name.trim() };
+        if (normalizedDeviceId) {
+            body.deviceId = normalizedDeviceId;
+        }
         return this.api.post<WireGuardPeer>(
             DEVELOPER_WIREGUARD_PEERS_PATH,
-            { name: name.trim() },
+            body,
             { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
         ).catch((error) => this.wireGuardFail(error, 'Unable to create WireGuard peer'));
     }
@@ -2259,6 +2389,70 @@ export class DeveloperService {
             allowLanAccess === true,
             { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
         ).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard LAN access'));
+    }
+
+    setWireGuardPeerDevice(peerId: number, deviceId: string | null): Promise<ApiResponse<WireGuardPeer>> {
+        if (!Number.isInteger(peerId) || peerId <= 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'INVALID_REQUEST');
+        }
+        if (deviceId !== null && typeof deviceId !== 'string') {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_DEVICE');
+        }
+        const normalizedDeviceId = typeof deviceId === 'string' && deviceId.trim().length > 0
+            ? deviceId.trim()
+            : null;
+        return this.api.put<WireGuardPeer>(
+            DEVELOPER_WIREGUARD_PEERS_PATH + '/' + peerId + '/device',
+            { deviceId: normalizedDeviceId },
+            { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: response.data && typeof response.data === 'object'
+                ? response.data
+                : ({} as WireGuardPeer)
+        })).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard peer device binding'));
+    }
+
+    getWireGuardAuthorization(): Promise<ApiResponse<WireGuardAuthorizationOverview>> {
+        return this.api.get<unknown>(
+            DEVELOPER_WIREGUARD_AUTHORIZATION_DEVICES_PATH,
+            { timeoutMs: WIREGUARD_STATUS_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: normalizeWireGuardAuthorizationOverview(response.data)
+        })).catch((error) => this.wireGuardFail(error, 'Unable to load WireGuard device authorizations'));
+    }
+
+    setWireGuardDeviceAuthorization(deviceId: string, enabled: boolean): Promise<ApiResponse<WireGuardDeviceAuthorization>> {
+        if (typeof deviceId !== 'string' || deviceId.trim().length === 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_DEVICE');
+        }
+        const normalizedDeviceId = deviceId.trim();
+        return this.api.put<unknown>(
+            DEVELOPER_WIREGUARD_AUTHORIZATION_DEVICES_PATH + '/' + encodeURIComponent(normalizedDeviceId),
+            enabled === true,
+            { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
+        ).then((response) => {
+            const view = normalizeWireGuardDeviceAuthorization(response.data);
+            if (!view) {
+                throw DEVELOPER_ERROR_PREFIX + 'INVALID_RESPONSE';
+            }
+            return { ...response, data: view };
+        }).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard device authorization'));
+    }
+
+    setWireGuardUserAuthorization(userId: number, enabled: boolean): Promise<ApiResponse<boolean>> {
+        if (!Number.isInteger(userId) || userId < 0) {
+            return Promise.reject(DEVELOPER_ERROR_PREFIX + 'WIREGUARD_INVALID_AUTHORIZATION');
+        }
+        return this.api.put<unknown>(
+            DEVELOPER_WIREGUARD_AUTHORIZATION_USERS_PATH + '/' + userId,
+            enabled === true,
+            { timeoutMs: WIREGUARD_ACTION_TIMEOUT_MS }
+        ).then((response) => ({
+            ...response,
+            data: response.data === true
+        })).catch((error) => this.wireGuardFail(error, 'Unable to update WireGuard user authorization'));
     }
 
     setWireGuardPeerRouting(

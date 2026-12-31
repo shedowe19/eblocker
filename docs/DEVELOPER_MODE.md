@@ -674,19 +674,18 @@ is gated by active Developer Mode (403 `adminconsole.developer.error.inactive`).
   the server controls unchanged. DE/EN parity, labels, focus and 44 px touch
   targets are covered by Vitest and a mocked-API Playwright check (EN 1280
   px, DE 390 px).
-* **Exclusions:** Vue UI selectors for Device/User authorization follow in a
-  separate frontend step (the backend API contract is documented below);
-  VM106 live IPv6/NAT66/CoreDNS/MTU/kill-switch/switch/backup-restore matrix
-  is QA scope. The outgoing provider backup contract, #94 format hardening
-  and Phase 4 backend hardening are documented below.
+* **Exclusions:** VM106 live IPv6/NAT66/CoreDNS/MTU/kill-switch/switch/
+  backup-restore matrix and the live Phase 4 packet matrix are QA scope. The
+  outgoing provider backup contract, #94 format hardening and Phase 4
+  backend/UI are documented below.
 
 ### WireGuard device/user authorization (Phase 4 backend)
 
 Phase 4 adds authorization for server peers bound to eBlocker devices. All
 new routes stay under `/api/adminconsole/developer/wireguard/*` and require
 active Developer Mode (403 `adminconsole.developer.error.inactive`). The Vue
-selectors are intentionally deferred to a separate frontend step; this is the
-backend contract.
+selectors are implemented in the Server tab (see the Phase 4 authorization
+UI subsection below); this is the backend contract.
 
 * **Model and semantics (`wireGuardEnabled`):** `Device.wireGuardEnabled`
   (persisted in Redis as `wireGuardEnabled`, default `false` for old data)
@@ -778,6 +777,79 @@ backend contract.
   changes with an unchanged `[Interface]` section.
 * **Peer name limit:** the existing 64-character/control-character
   validation in `WireGuardPeerService` remains the enforced limit.
+
+#### WireGuard device/user authorization UI (Phase 4, Server tab)
+
+`Developer → WireGuard → Server (incoming)` (`DeveloperWireGuardServerTab.vue`
+and `services/developer.ts`) exposes device binding, authorization state and
+the device/user grant panel. All state is read from and reconciled with the
+backend API; toggles and bindings are never applied optimistically and no
+new controls are rendered while Developer Mode is inactive.
+
+* **Peer create/table/binding:** the create form has an optional device
+  selector (tracked devices from `/api/adminconsole/devices`; devices already
+  bound to another peer are disabled) and sends `POST /peers {name, deviceId}`
+  (unbound create sends `{name}` only). The peers table adds **Bound device**
+  (device name + id, or "Not bound (admin peer)") and **Authorization**
+  columns: authorized/denied chip with text+symbol, localized
+  `authorizationReason` for all reasons (`UNBOUND`, `ALLOWED`,
+  `ALLOWED_NO_ASSIGNED_USER`, `GLOBAL_DISABLED`, `DEVICE_DISABLED`,
+  `DEVICE_NOT_FOUND`, `USER_NOT_FOUND`, `USER_INCONSISTENT`, `USER_DISABLED`),
+  assigned user (`assignedUserId` resolved via the users list, system users
+  marked) and a visible explanation on denied rows (`is-denied` row styling,
+  `data-authorized="false"`, `data-authorization-reason`). Each row has a
+  per-peer binding selector plus **Bind device / Change binding / Unbind**
+  action; bind, rebind and unbind require a confirmation dialog (unbind warns
+  that an unbound admin peer remains eligible regardless of grants). Actions
+  call `PUT /peers/{id}/device` with `{"deviceId":"device:..."}` or
+  `{"deviceId":null}`, then reload peers, status counters and binding drafts
+  from the API; on errors the draft reverts to the last confirmed server state.
+  Binding/create errors map to localized `wireguardInvalidDevice`,
+  `wireguardDeviceNotFound`, `wireguardPeerUpdateFailed`,
+  `wireguardAuthorizationFailed`, `wireguardPeerCreateFailed` etc.; the
+  backend create endpoint maps invalid device validation to
+  `wireguardInvalidPeerName`, so the UI attributes that error to the selected
+  device when one was chosen.
+* **Status / fail-closed / preflight:** the status grid shows
+  `authorizedPeerCount` and `deniedPeerCount` (`—` for legacy responses) with
+  a denied-peers warning when denied > 0. `lastError=authorization_reconcile_failed`
+  is localized (`STATUS.LAST_ERROR_AUTHORIZATION_RECONCILE_FAILED`) and shown
+  as a fail-closed `role="alert"` banner explaining that runtime/firewall/DNS
+  are off (AUS) and how to retry: select Lite or Full and apply the mode
+  again (normal preflight + confirmation flow). The preflight `authorization`
+  check uses the existing `CHECK.AUTHORIZATION` label, formats the
+  `allowed=..,unbound=..,denied=..` value into localized details
+  (`PREFLIGHT.AUTHORIZATION_DETAILS`), shows a warning detail paragraph when
+  the check is `WARN`, and remains confirmable through the normal warning
+  count in the mode confirmation dialog.
+* **Authorization panel:** available while Developer Mode is active (including
+  AUS; authorization endpoints are not mode-gated). Shows the global runtime
+  state, the global-runtime prerequisite note and an off warning when
+  `globalEnabled=false`. Device rows from `GET /authorization/devices` show
+  device name/id, the per-device grant toggle
+  (`PUT /authorization/devices/{deviceId}` body `true|false`), assigned user,
+  user-grant state/not required, effective Allow/Deny and localized reason;
+  user rows from the existing users API show real users with a grant toggle
+  (`PUT /authorization/users/{userId}` body `true|false` -> boolean, followed
+  by a fresh users + authorization + status + peers reconcile) and built-in
+  system users with a disabled toggle, note and `aria-describedby` (a backend
+  `wireguardUserSystemNotAllowed` race maps to the localized error).
+  Checkboxes revert immediately while an action is in flight and only reflect
+  API-confirmed state; device actions apply the PUT response view, reload the
+  overview, status and peers, and clear the action error on retry (a retried
+  change that was already persisted before a fail-closed error reconciles
+  from the API instead of re-sending a no-op request). Loading, empty,
+  load-error/offline and action-error states offer localized retry/reload
+  controls; `wireguardAuthorizationFailed` also reconciles the fail-closed
+  AUS status/banner.
+* **i18n/a11y/mobile/tests:** all new labels, reasons, binding dialogs,
+  preflight details and fail-closed copy exist in EN and DE (parity and
+  placeholder checks in `developer-i18n.spec.ts`). Controls have localized
+  labels/aria-labels, focus moves to notices/alerts/retry targets, touch
+  targets are ≥44 px, tables scroll horizontally inside the viewport, and
+  there is no page overflow at 1280 px or 390 px. Service/component tests are
+  in `developer-wireguard-authorization.spec.ts`; a mocked-API Playwright
+  check covers EN 1280 (desktop) and DE 390 (mobile) flows.
 
 ### WireGuard outgoing provider (developer experiment, Phase 3b, dual-stack)
 
@@ -1015,9 +1087,8 @@ every state change is reconciled from `GET /status` and `GET /profiles`.
   exclusivity with Tor/VPN Connect is unchanged, and generator rules
   defensively exclude conflicting devices.
 * **Deferred to follow-up:** VM106 live dual-stack/kill-switch/switch/
-  backup-restore E2E (no live VM run), Vue UI selectors for Phase 4
-  device/user authorization (backend API is ready; see the Phase 4 section
-  below), and telemetry/diagnostics UI polish.
+  backup-restore E2E (no live VM run), the live Phase 4 authorization packet
+  matrix (see the Phase 4 section below) and telemetry/diagnostics UI polish.
 
 ### WireGuard backup contract (Phase 3c)
 

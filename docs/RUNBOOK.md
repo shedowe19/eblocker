@@ -1001,8 +1001,33 @@ before sharing; share only through trusted support channels. Secrets
   Old archives load the fields as `false`: unbound peers stay active, bound
   peers require explicit grant. Restoring a v7 backup restores authorization
   before WireGuard peers reconcile; duplicate device bindings are rejected.
-* **UI:** authorization selectors in `DeveloperWireGuardServerTab.vue` are
-  a separate follow-up frontend step; backend endpoints above are stable.
+* **UI (Phase 4):** `Developer → WireGuard → Server (incoming)` shows the
+  bound device, assigned user and authorization state per peer (denied peers
+  marked with explanation), per-peer **Bind device / Change binding /
+  Unbind** actions with confirmation (`PUT .../peers/{id}/device`; unbound
+  admin peers stay eligible), and status counters `authorizedPeerCount` /
+  `deniedPeerCount` with a denied warning. A peer created or bound to a
+  device without a grant is denied and excluded from `wg0`, firewall and DNS
+  until the device or its assigned real user is authorized. The
+  **Authorization** panel shows the global runtime state/prerequisite, all
+  tracked devices (device grant toggle, assigned user, effective
+  Allow/Deny + localized reason) and users (real-user grant toggle; built-in
+  system users are disabled and use device grants only). Toggles are
+  confirmed from the API before updating (no optimistic state); after each
+  action the overview, status and peers are reconciled. Load errors/offline
+  states and failed actions show localized alerts with retry/reload; note
+  device ids are URL-encoded in `PUT .../authorization/devices/{deviceId}`.
+  If an action persists but runtime reconciliation fails
+  (`409 wireguardAuthorizationFailed` / `wireguardPeerUpdateFailed`), the
+  panel shows the fail-closed error, the status switches to `AUS` with the
+  `authorization_reconcile_failed` warning banner and the persisted grant is
+  kept (reasons show `GLOBAL_DISABLED` until the mode is applied again).
+  Re-apply Lite/Full after fixing the cause; preflight reports the
+  localized `authorization` check (`allowed=..,unbound=..,denied=..`) and a
+  confirmable `WARN` when denied bound peers exist. A binding/create `400`
+  `wireguardInvalidDevice` means the device is unknown; a `409` when binding
+  usually means the device is already bound to another peer (the UI disables
+  such devices, and the backend keeps one peer per device).
 
 #### WireGuard outgoing provider (Developer Mode experiment, Phase 3b)
 

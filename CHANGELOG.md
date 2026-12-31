@@ -11,6 +11,42 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 4 UI: peer device binding, authorization display and device/user grant panel (Developer → WireGuard → Server):**
+  adds an optional device binding selector to the server peer create form
+  (`POST /peers {name, deviceId}`; unbound create unchanged) and **Bound
+  device** / **Authorization** columns to the peers table showing the bound
+  device name+id (or unbound admin peer), assigned user (system users marked),
+  authorized/denied chip with symbol and localized `authorizationReason`
+  (`UNBOUND`, `ALLOWED*`, `DEVICE_DISABLED`, `DEVICE_NOT_FOUND`,
+  `USER_*`) plus a visible explanation on denied rows. Each peer gets a
+  binding selector with **Bind device / Change binding / Unbind** actions
+  (`PUT /peers/{id}/device` with `{"deviceId":"device:..."}` or
+  `{"deviceId":null}`) protected by confirmation dialogs (unbind warns that
+  unbound admin peers remain eligible); devices already bound to another peer
+  are disabled, drafts revert on errors and peers/status/binding drafts are
+  reconciled from the API (no optimistic state). Status adds
+  `authorizedPeerCount`/`deniedPeerCount` with a denied-peers warning and
+  localized `authorization_reconcile_failed`/fail-closed AUS warning banner
+  (retry by re-applying Lite/Full); preflight localizes the `authorization`
+  check and renders `allowed/unbound/denied` details with a confirmable WARN
+  warning. Adds an **Authorization** panel (available while Developer Mode is
+  active, including AUS) with global runtime state/prerequisite/off warning,
+  per-device grant toggles from `GET /authorization/devices`
+  (`PUT /authorization/devices/{deviceId}`) with assigned user, effective
+  Allow/Deny and localized reasons for all reasons, and per-user grants from
+  the existing users API (`PUT /authorization/users/{userId}` -> boolean)
+  with real-user toggles and disabled system-user toggles/note (backend
+  `wireguardUserSystemNotAllowed` mapped); toggles are non-optimistic,
+  reconciled from API responses + overview/status/peers refreshes and include
+  loading, empty, load-error/offline and action-error retry/reload states,
+  including fail-closed `wireguardAuthorizationFailed` reconciliation. Adds
+  EN/DE copy for all new labels/reasons/errors/dialogs (95 keys per locale,
+  parity), localizable error keys (`wireguardInvalidDevice`,
+  `wireguardDeviceNotFound`, `wireguardInvalidAuthorization`,
+  `wireguardUserNotFound`, `wireguardUserSystemNotAllowed`,
+  `wireguardAuthorizationFailed`), aria-labels/44 px targets/scrollable tables
+  with no overflow at 1280/390, Vitest service+component coverage and a
+  mocked-API Playwright check (EN 1280, DE 390). No backend changes.
 - **WireGuard Phase 4 backend: server peer device/user authorization, DNS mapping polish, boot guard and sync hardening:**
   adds independent `wireGuardEnabled` grants on `Device` (Redis
   `wireGuardEnabled`, default off for legacy data) and `UserModule`
