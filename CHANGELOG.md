@@ -11,6 +11,17 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Developer API controller injection fix:** `WireGuardServerController`
+  is now injected into its proxy controller at startup like the other REST
+  controllers, so all `/api/adminconsole/developer/wireguard/*` routes (Phase 1
+  status/mode/preflight/endpoint/peers/client-config/qrcode/reset and Phase 2a
+  per-peer routing) reach the real controller. Previously every route returned
+  HTTP 503 `Controller method … not yet available` in installed builds, and
+  the Developer WireGuard tab was redirected to standby. Adds a regression
+  test that checks every controller wrapped in `EblockerModule` receives an
+  implementation from `EblockerServerApp.doInjectRESTController()` and
+  verifies HTTP-level WireGuard route dispatch returns 403 instead of 503
+  when Developer Mode is inactive.
 - **Diagnostics: report profiles and preview before download (issues #102/#103, P1 UI):**
   the diagnostics page now defaults to the **Short report** (Kurzbericht)
   profile on every visit and offers Support and Local detail analysis as
