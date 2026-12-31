@@ -4,9 +4,12 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.Ipv6Cidr;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointType;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
+import org.eblocker.server.common.network.Ip6PrefixMonitor;
 import org.eblocker.server.common.network.NetworkInterfaceWrapper;
 import org.eblocker.server.common.network.WireGuardSystemProbe;
 import org.eblocker.server.common.network.unix.EblockerDnsServer;
@@ -18,14 +21,15 @@ import org.eblocker.server.http.model.WireGuardStatus;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Read-only preflight evaluation for the WireGuard server experiment
- * (AUS/LITE/FULL), including the IPv6 facts surfaced to the UI and the IPv6
- * leak warning on IPv6-active networks. In Phase 2a FULL enables per-peer
- * IPv4 routing; the IPv6 tunnel, NAT66 and DNS push are Phase 2b, so FULL
- * warns that IPv6 remains inert and requires confirmation instead of hard
- * IPv6 gates. No host state is mutated here.
+ * (AUS/LITE/FULL). Full mode runs the dual-stack IPv6 tunnel with DNS push, so
+ * Full is hard-gated on IPv6 feature, a global IPv6 address on eth0, IPv6
+ * forwarding, ip6tables NAT66, DNS enabled/reachable and valid ULA/MTU
+ * prerequisites. Lite remains IPv4-only and only warns about IPv6 leaks on
+ * IPv6-active networks. No host state is mutated here.
  */
 @Singleton
 public class WireGuardPreflightService {
@@ -38,6 +42,7 @@ public class WireGuardPreflightService {
     private final EblockerDnsServer eblockerDnsServer;
     private final DynDnsService dynDnsService;
     private final WireGuardSystemProbe systemProbe;
+    private final Ip6PrefixMonitor ip6PrefixMonitor;
 
     @Inject
     public WireGuardPreflightService(DeveloperModeService developerModeService,
@@ -47,7 +52,8 @@ public class WireGuardPreflightService {
                                      NetworkInterfaceWrapper networkInterface,
                                      EblockerDnsServer eblockerDnsServer,
                                      DynDnsService dynDnsService,
-                                     WireGuardSystemProbe systemProbe) {
+                                     WireGuardSystemProbe systemProbe,
+                                     Ip6PrefixMonitor ip6PrefixMonitor) {
         this.developerModeService = developerModeService;
         this.dataSource = dataSource;
         this.controlService = controlService;
@@ -56,6 +62,19 @@ public class WireGuardPreflightService {
         this.eblockerDnsServer = eblockerDnsServer;
         this.dynDnsService = dynDnsService;
         this.systemProbe = systemProbe;
+        this.ip6PrefixMonitor = ip6PrefixMonitor;
+    }
+
+    public WireGuardPreflightService(DeveloperModeService developerModeService,
+                                     DataSource dataSource,
+                                     WireGuardServerControlService controlService,
+                                     FeatureToggleRouter featureToggleRouter,
+                                     NetworkInterfaceWrapper networkInterface,
+                                     EblockerDnsServer eblockerDnsServer,
+                                     DynDnsService dynDnsService,
+                                     WireGuardSystemProbe systemProbe) {
+        this(developerModeService, dataSource, controlService, featureToggleRouter, networkInterface,
+                eblockerDnsServer, dynDnsService, systemProbe, null);
     }
 
     public WireGuardPreflightReport evaluate(WireGuardExperimentMode targetMode,
@@ -71,13 +90,8 @@ public class WireGuardPreflightService {
 
         add(checks, "mode_supported", WireGuardPreflightCheck.PASS, "modeSupported", targetMode.name());
 
-        if (targetMode == WireGuardExperimentMode.FULL) {
-            // Phase 2a exposes FULL as IPv4 routing only; the dual-stack IPv6
-            // tunnel, ULA/NAT66 and DNS push (with hard IPv6 prerequisites)
-            // are Phase 2b. Keep the warning explicit and confirmable.
-            add(checks, "ipv6_tunnel_deferred", WireGuardPreflightCheck.WARN,
-                    "ipv6TunnelDeferred", "ipv4RoutingOnly");
-        }
+        boolean fullTarget = targetMode == WireGuardExperimentMode.FULL;
+        Ip6Facts facts = readIpv6Facts();
 
         if (targetMode != WireGuardExperimentMode.AUS) {
             boolean openVpnActive = dataSource != null && dataSource.getOpenVpnServerState();
@@ -113,11 +127,11 @@ public class WireGuardPreflightService {
                     "staleInterface", runtimeStatus != null && runtimeStatus.getWg() != null ? runtimeStatus.getWg() : "unknown");
 
             evaluateEndpoint(checks, targetMode);
-            evaluateDns(checks);
+            evaluateDns(checks, facts, fullTarget);
             evaluateVpnConnect(checks);
         }
 
-        evaluateIpv6(checks);
+        evaluateIpv6(checks, targetMode, facts);
 
         WireGuardPreflightReport report = new WireGuardPreflightReport();
         report.setTargetMode(targetMode.name());
@@ -137,6 +151,20 @@ public class WireGuardPreflightService {
         report.setPassed(!blocked);
         report.setRequiresConfirmation(!blocked && warnings > 0);
         return report;
+    }
+
+    /**
+     * Non-mutating Full readiness check used at boot to fail closed when IPv6
+     * or DNS prerequisites disappeared. A missing ULA file is fine (it will
+     * be generated), an invalid or overlapping one fails.
+     */
+    public boolean isFullIpv6Ready() {
+        Ip6Facts facts = readIpv6Facts();
+        if (!facts.featureEnabled || !facts.globalAddress || !facts.forwarding
+                || !facts.nat || !facts.dnsEnabled || !facts.dnsReachable) {
+            return false;
+        }
+        return !facts.ulaInvalid && !facts.ulaOverlapsLan;
     }
 
     private void evaluateEndpoint(List<WireGuardPreflightCheck> checks, WireGuardExperimentMode targetMode) {
@@ -164,12 +192,19 @@ public class WireGuardPreflightService {
         }
     }
 
-    private void evaluateDns(List<WireGuardPreflightCheck> checks) {
-        boolean dnsEnabled = eblockerDnsServer != null && eblockerDnsServer.isEnabled();
-        // Phase 2a (Lite and Full) never pushes DNS; Full DNS push is Phase
-        // 2b. Record the fact without creating a hard gate.
-        add(checks, "dns", WireGuardPreflightCheck.PASS, "dnsNotPushedInPhase2a",
-                dnsEnabled ? "enabled" : "disabled");
+    private void evaluateDns(List<WireGuardPreflightCheck> checks, Ip6Facts facts, boolean fullTarget) {
+        if (fullTarget) {
+            add(checks, "dns", facts.dnsEnabled ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
+                    "dnsFullRequired", facts.dnsEnabled ? "enabled" : "disabled");
+            add(checks, "dns_resolver",
+                    facts.dnsEnabled && facts.dnsReachable ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
+                    "dnsResolverUnreachable",
+                    facts.dnsReachable ? "reachable" : "unreachable");
+        } else {
+            // Lite never pushes DNS; record the fact without a hard gate.
+            add(checks, "dns", WireGuardPreflightCheck.PASS, "dnsNotPushedInLite",
+                    facts.dnsEnabled ? "enabled" : "disabled");
+        }
     }
 
     private void evaluateVpnConnect(List<WireGuardPreflightCheck> checks) {
@@ -187,51 +222,161 @@ public class WireGuardPreflightService {
                 "vpnConnectActive", Integer.toString(active));
     }
 
-    private void evaluateIpv6(List<WireGuardPreflightCheck> checks) {
-        boolean featureEnabled = featureToggleRouter != null && featureToggleRouter.isIp6Enabled();
-        boolean globalAddress = networkInterface != null && networkInterface.hasGlobalIp6Address();
-        boolean forwarding = systemProbe != null && systemProbe.isIpv6ForwardingEnabled();
-        boolean nat = systemProbe != null && systemProbe.isIp6TablesNatAvailable();
+    private void evaluateIpv6(List<WireGuardPreflightCheck> checks, WireGuardExperimentMode targetMode,
+                              Ip6Facts facts) {
+        if (targetMode == WireGuardExperimentMode.FULL) {
+            add(checks, "ipv6_feature", facts.featureEnabled ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
+                    "ipv6Feature", facts.featureEnabled ? "enabled" : "disabled");
+            add(checks, "ipv6_global_address",
+                    facts.globalAddress ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
+                    "ipv6GlobalAddress", facts.globalAddress ? "present" : "absent");
+            add(checks, "ipv6_forwarding",
+                    facts.forwarding ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
+                    "ipv6Forwarding", facts.forwarding ? "enabled" : "disabled");
+            add(checks, "ipv6_nat", facts.nat ? WireGuardPreflightCheck.PASS : WireGuardPreflightCheck.FAIL,
+                    "ipv6Nat", facts.nat ? "available" : "unavailable");
+            String ulaValue;
+            String ulaStatus;
+            if (facts.ulaInvalid) {
+                ulaValue = "invalid";
+                ulaStatus = WireGuardPreflightCheck.FAIL;
+            } else if (facts.ulaOverlapsLan) {
+                ulaValue = "overlap";
+                ulaStatus = WireGuardPreflightCheck.FAIL;
+            } else if (facts.ulaPresent) {
+                ulaValue = "present";
+                ulaStatus = WireGuardPreflightCheck.PASS;
+            } else {
+                ulaValue = "absent";
+                ulaStatus = WireGuardPreflightCheck.PASS;
+            }
+            add(checks, "ipv6_ula", ulaStatus, "ipv6Ula", ulaValue);
+            add(checks, "ipv6_mtu", WireGuardPreflightCheck.PASS, "ipv6Mtu",
+                    Integer.toString(WireGuardClientConfigurationService.FULL_IPV6_MTU));
+            return;
+        }
 
         add(checks, "ipv6_feature", WireGuardPreflightCheck.PASS, "ipv6Feature",
-                featureEnabled ? "enabled" : "disabled");
+                facts.featureEnabled ? "enabled" : "disabled");
         add(checks, "ipv6_global_address", WireGuardPreflightCheck.PASS, "ipv6GlobalAddress",
-                globalAddress ? "present" : "absent");
+                facts.globalAddress ? "present" : "absent");
         add(checks, "ipv6_forwarding", WireGuardPreflightCheck.PASS, "ipv6Forwarding",
-                forwarding ? "enabled" : "disabled");
+                facts.forwarding ? "enabled" : "disabled");
         add(checks, "ipv6_nat", WireGuardPreflightCheck.PASS, "ipv6Nat",
-                nat ? "available" : "unavailable");
-        boolean leakRisk = featureEnabled || globalAddress;
-        add(checks, "ipv6_lite_leak", leakRisk ? WireGuardPreflightCheck.WARN : WireGuardPreflightCheck.PASS,
-                "ipv6LiteLeak", "feature=" + featureEnabled + ",global=" + globalAddress);
+                facts.nat ? "available" : "unavailable");
+        if (targetMode == WireGuardExperimentMode.LITE) {
+            boolean leakRisk = facts.featureEnabled || facts.globalAddress;
+            add(checks, "ipv6_lite_leak", leakRisk ? WireGuardPreflightCheck.WARN : WireGuardPreflightCheck.PASS,
+                    "ipv6LiteLeak", "feature=" + facts.featureEnabled + ",global=" + facts.globalAddress);
+        }
     }
 
-    /**
-     * IPv6 tunnel/DNS/NAT66 are Phase 2b; Phase 2a status keeps them inactive
-     * and reports the read-only host facts plus the leak warning for both
-     * Lite and Phase 2a Full.
-     */
-
     public WireGuardIpv6Status getIpv6Status(WireGuardExperimentMode mode) {
-        boolean featureEnabled = featureToggleRouter != null && featureToggleRouter.isIp6Enabled();
-        boolean globalAddress = networkInterface != null && networkInterface.hasGlobalIp6Address();
-        boolean forwarding = systemProbe != null && systemProbe.isIpv6ForwardingEnabled();
-        boolean nat = systemProbe != null && systemProbe.isIp6TablesNatAvailable();
+        Ip6Facts facts = readIpv6Facts();
         WireGuardIpv6Status status = new WireGuardIpv6Status();
-        status.setFeatureEnabled(featureEnabled);
-        status.setGlobalAddressPresent(globalAddress);
-        status.setForwardingEnabled(forwarding);
-        status.setNatAvailable(nat);
-        status.setAvailable(featureEnabled && globalAddress);
-        status.setPrefix(null);
-        status.setDnsPushed(false);
-        status.setRoutingApi(mode == WireGuardExperimentMode.FULL);
-        status.setLeakWarning(featureEnabled || globalAddress);
+        status.setFeatureEnabled(facts.featureEnabled);
+        status.setGlobalAddressPresent(facts.globalAddress);
+        status.setForwardingEnabled(facts.forwarding);
+        status.setNatAvailable(facts.nat);
+        status.setAvailable(facts.featureEnabled && facts.globalAddress && facts.forwarding
+                && facts.nat && facts.dnsEnabled && facts.dnsReachable
+                && !facts.ulaInvalid && !facts.ulaOverlapsLan);
+        String prefix = currentUlaPrefix();
+        status.setPrefix(prefix);
+        boolean full = mode == WireGuardExperimentMode.FULL;
+        status.setDnsPushed(full && facts.dnsEnabled && prefix != null);
+        status.setRoutingApi(full);
+        status.setLeakWarning(!full && (facts.featureEnabled || facts.globalAddress));
         return status;
+    }
+
+    public boolean isDnsPushActive(WireGuardExperimentMode mode) {
+        return mode == WireGuardExperimentMode.FULL && eblockerDnsServer != null
+                && eblockerDnsServer.isEnabled();
+    }
+
+    private Ip6Facts readIpv6Facts() {
+        Ip6Facts facts = new Ip6Facts();
+        facts.featureEnabled = featureToggleRouter != null && featureToggleRouter.isIp6Enabled();
+        facts.globalAddress = networkInterface != null && networkInterface.hasGlobalIp6Address();
+        facts.forwarding = systemProbe != null && systemProbe.isIpv6ForwardingEnabled();
+        facts.nat = systemProbe != null && systemProbe.isIp6TablesNatAvailable();
+        facts.dnsEnabled = eblockerDnsServer != null && eblockerDnsServer.isEnabled();
+        facts.dnsReachable = systemProbe != null && systemProbe.isLocalDnsListenerReachable();
+        String existingUla = null;
+        try {
+            existingUla = systemProbe != null ? systemProbe.readWireGuardIpv6Prefix() : null;
+        } catch (RuntimeException e) {
+            existingUla = null;
+        }
+        if (existingUla != null && !existingUla.trim().isEmpty()) {
+            facts.ulaPresent = true;
+            try {
+                Ipv6Cidr ula = WireGuardIpv6Addressing.parseUlaPrefix(existingUla.trim());
+                facts.ulaOverlapsLan = overlapsLanPrefixes(ula);
+            } catch (IllegalArgumentException e) {
+                facts.ulaInvalid = true;
+            }
+        }
+        return facts;
+    }
+
+    private boolean overlapsLanPrefixes(Ipv6Cidr ula) {
+        if (ip6PrefixMonitor == null) {
+            return false;
+        }
+        Set<String> prefixes = ip6PrefixMonitor.getCurrentPrefixes();
+        if (prefixes == null) {
+            return false;
+        }
+        for (String prefix : prefixes) {
+            if (prefix == null) {
+                continue;
+            }
+            try {
+                if (ula.overlaps(Ipv6Cidr.parse(prefix.trim()))) {
+                    return true;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Ignore malformed LAN prefix entries.
+            }
+        }
+        return false;
+    }
+
+    private String currentUlaPrefix() {
+        String candidate = dataSource != null ? dataSource.getWireGuardIpv6Prefix() : null;
+        if (candidate == null || candidate.trim().isEmpty()) {
+            try {
+                candidate = systemProbe != null ? systemProbe.readWireGuardIpv6Prefix() : null;
+            } catch (RuntimeException e) {
+                candidate = null;
+            }
+        }
+        if (candidate == null) {
+            return null;
+        }
+        try {
+            return WireGuardIpv6Addressing.canonicalUlaPrefix(candidate.trim());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private void add(List<WireGuardPreflightCheck> checks, String id, String status, String keySuffix, String value) {
         checks.add(new WireGuardPreflightCheck(id, status,
                 "adminconsole.developer.wireguard.check." + id, value));
+    }
+
+    private static final class Ip6Facts {
+        boolean featureEnabled;
+        boolean globalAddress;
+        boolean forwarding;
+        boolean nat;
+        boolean dnsEnabled;
+        boolean dnsReachable;
+        boolean ulaPresent;
+        boolean ulaInvalid;
+        boolean ulaOverlapsLan;
     }
 }

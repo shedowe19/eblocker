@@ -4,9 +4,8 @@ package org.eblocker.server.http.model;
  * Capabilities of the running backend phase. The UI hides or disables
  * controls based on these flags instead of guessing from the mode string.
  *
- * Phase 2a reports {@code phase = 2}, {@code routingApi = (mode == FULL)},
- * {@code ipv6Tunnel = false} and {@code dnsPush = false} (IPv6 tunnel and DNS
- * push are Phase 2b).
+ * Since Phase 2b {@code phase = 2}, {@code routingApi}, {@code ipv6Tunnel}
+ * and {@code dnsPush} are true in FULL and false in AUS/LITE.
  */
 public class WireGuardCapabilities {
 

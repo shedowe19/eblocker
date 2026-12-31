@@ -20,13 +20,17 @@ import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.Ip6Address;
 import org.eblocker.server.common.data.openvpn.OpenVpnClientState;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
+import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.exceptions.EblockerException;
 import org.eblocker.server.common.util.Ip6Utils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 public class TableGeneratorIp6 extends TableGeneratorBase {
     private static final Logger LOG = LoggerFactory.getLogger(TableGeneratorIp6.class);
@@ -34,9 +38,23 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
     final static Ip6Address publicNetwork = Ip6Address.parse("2000::");
     final static int publicNetworkPrefixLength = 3;
 
+    // Must stay aligned with wireguard-server-control.
+    private static final String WIREGUARD_INTERFACE = "wg0";
+    private static final int WIREGUARD_SERVER_PORT = 51820;
+    private static final String WIREGUARD_WAN_PREFIX = "2000::/3";
+    private static final String WIREGUARD_ULA_PREFIX = "fc00::/7";
+    private static final String WIREGUARD_LINK_LOCAL_PREFIX = "fe80::/10";
+
     private Set<String> prefixes = Set.of();
     private final String malwareIp6SetName;
     private final int proxyHTTPSMacPort;
+
+    private boolean wireGuardServerEnabled;
+    private String wireGuardUlaPrefix;
+    private String wireGuardServerAddress;
+    private final Set<String> wireGuardPeerAddresses = new TreeSet<>();
+    private final Set<String> wireGuardLanAccessAddresses = new TreeSet<>();
+    private final Rule wireGuardInput = new Rule().input(WIREGUARD_INTERFACE);
 
     @Inject
     public TableGeneratorIp6(@Named("network.interface.name") String standardInterface,
@@ -67,6 +85,27 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
         Chain postRouting = natTable.chain("POSTROUTING").accept();
         Chain localRedirects = natTable.chain("local-redirects");
         Chain outputMasquerading = natTable.chain("masquerading");
+
+        // WireGuard Full tunnel peers (Phase 2b): DNS DNAT to CoreDNS and
+        // NAT66 on the uplink independent of masqueradeEnabled. wg0 never
+        // enters the eth0 local-redirects/Squid/Tor chains.
+        if (wireGuardServerEnabled && wireGuardUlaPrefix != null && wireGuardServerAddress != null) {
+            preRouting
+                    .rule(new Rule(wireGuardInput).dns().destinationIp(wireGuardServerAddress)
+                            .redirectTo(wireGuardServerAddress, localDnsPort))
+                    .rule(new Rule(wireGuardInput).dnsTcp().destinationIp(wireGuardServerAddress)
+                            .redirectTo(wireGuardServerAddress, localDnsPort));
+            if (dnsEnabled) {
+                preRouting
+                        .rule(new Rule(wireGuardInput).dns()
+                                .redirectTo(wireGuardServerAddress, localDnsPort))
+                        .rule(new Rule(wireGuardInput).dnsTcp()
+                                .redirectTo(wireGuardServerAddress, localDnsPort));
+            }
+            postRouting.rule(new Rule(standardOutput)
+                    .sourceIp(wireGuardUlaPrefix)
+                    .masquerade());
+        }
 
         if (ownIpAddress == null) {
             LOG.warn("IPv6 link-local address not (yet) available. Unable to set up NAT table.");
@@ -254,6 +293,41 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
                 .rule(new Rule().dot().rejectWithTcpReset())
                 .rule(new Rule().doq().reject());
 
+        // WireGuard is UDP only: allow UDP/51820 on the uplink while the
+        // server is active and keep TCP/51820 closed.
+        if (wireGuardServerEnabled) {
+            input.rule(new Rule(standardInput).tcp()
+                    .destinationPort(WIREGUARD_SERVER_PORT)
+                    .rejectWithTcpReset());
+            input.rule(new Rule(standardInput).udp()
+                    .destinationPort(WIREGUARD_SERVER_PORT)
+                    .accept());
+        }
+
+        // WireGuard peer forwarding whitelist after the DoT/DoQ rejects:
+        // global unicast for every authorized peer, ULA/link-local only with
+        // allowLanAccess, then reject all remaining wg0 forwarding.
+        if (wireGuardServerEnabled) {
+            for (String peerAddress : wireGuardPeerAddresses) {
+                forward.rule(new Rule(wireGuardInput)
+                        .sourceIp(peerAddress)
+                        .output(standardInterface)
+                        .destinationIp(WIREGUARD_WAN_PREFIX)
+                        .accept());
+            }
+            for (String peerAddress : wireGuardLanAccessAddresses) {
+                forward.rule(new Rule(wireGuardInput)
+                        .sourceIp(peerAddress)
+                        .destinationIp(WIREGUARD_ULA_PREFIX)
+                        .accept());
+                forward.rule(new Rule(wireGuardInput)
+                        .sourceIp(peerAddress)
+                        .destinationIp(WIREGUARD_LINK_LOCAL_PREFIX)
+                        .accept());
+            }
+            forward.rule(new Rule(wireGuardInput).reject());
+        }
+
         // Drop all traffic which has not been diverted to tor here (MAC first, then IP fallback)
         ipAddressFilter.getTorDevicesMacs()
                 .forEach(mac -> forward.rule(new Rule(standardInput).macSource(mac).reject()));
@@ -328,6 +402,42 @@ public class TableGeneratorIp6 extends TableGeneratorBase {
 
     public void setPrefixes(Set<String> prefixes) {
         this.prefixes = prefixes;
+    }
+
+    public void setWireGuardServerEnabled(boolean wireGuardServerEnabled) {
+        this.wireGuardServerEnabled = wireGuardServerEnabled;
+    }
+
+    public void setWireGuardUlaPrefix(String ulaPrefix) {
+        try {
+            String canonical = WireGuardIpv6Addressing.canonicalUlaPrefix(ulaPrefix);
+            wireGuardUlaPrefix = canonical;
+            wireGuardServerAddress = WireGuardIpv6Addressing.serverAddress(canonical);
+        } catch (IllegalArgumentException e) {
+            wireGuardUlaPrefix = null;
+            wireGuardServerAddress = null;
+        }
+    }
+
+    public void setWireGuardPeers(Collection<WireGuardPeer> peers) {
+        wireGuardPeerAddresses.clear();
+        wireGuardLanAccessAddresses.clear();
+        if (peers == null || wireGuardUlaPrefix == null) {
+            return;
+        }
+        for (WireGuardPeer peer : peers) {
+            if (peer == null) {
+                continue;
+            }
+            String allowedIp6 = peer.getAllowedIp6();
+            if (!WireGuardIpv6Addressing.isPeerIpv6ForIpv4(allowedIp6, wireGuardUlaPrefix, peer.getAllowedIp())) {
+                continue;
+            }
+            wireGuardPeerAddresses.add(allowedIp6);
+            if (peer.isAllowLanAccess()) {
+                wireGuardLanAccessAddresses.add(allowedIp6);
+            }
+        }
     }
 
     private String selectTargetIp() {

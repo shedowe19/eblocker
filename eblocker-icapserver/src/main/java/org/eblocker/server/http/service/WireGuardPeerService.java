@@ -4,9 +4,12 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
 import org.eblocker.server.common.data.DataSource;
+import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
 import org.eblocker.server.common.data.wireguard.WireGuardPeer;
 import org.eblocker.server.common.data.wireguard.WireGuardTunnelMode;
 import org.eblocker.server.common.network.NetworkStateMachine;
+import org.eblocker.server.common.network.unix.EblockerDnsServer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -30,23 +33,54 @@ public class WireGuardPeerService {
     private final DataSource dataSource;
     private final WireGuardPeerSyncService peerSyncService;
     private final NetworkStateMachine networkStateMachine;
+    private final WireGuardServerControlService controlService;
+    private final EblockerDnsServer dnsServer;
     private final String wireGuardCommand;
 
     @Inject
     public WireGuardPeerService(DataSource dataSource,
                                 WireGuardPeerSyncService peerSyncService,
                                 NetworkStateMachine networkStateMachine,
-                                @Named("wireguard.command") String wireGuardCommand) {
+                                @Named("wireguard.command") String wireGuardCommand,
+                                WireGuardServerControlService controlService,
+                                EblockerDnsServer dnsServer) {
         this.dataSource = dataSource;
         this.peerSyncService = peerSyncService;
         this.networkStateMachine = networkStateMachine;
         this.wireGuardCommand = wireGuardCommand;
+        this.controlService = controlService;
+        this.dnsServer = dnsServer;
     }
 
+    public WireGuardPeerService(DataSource dataSource,
+                                WireGuardPeerSyncService peerSyncService,
+                                NetworkStateMachine networkStateMachine,
+                                String wireGuardCommand) {
+        this(dataSource, peerSyncService, networkStateMachine, wireGuardCommand, null, null);
+    }
+
+    /**
+     * Creates an IPv4-only (Lite) peer.
+     */
     public synchronized WireGuardPeer createPeer(String name) {
+        return createPeer(name, WireGuardExperimentMode.LITE);
+    }
+
+    public synchronized WireGuardPeer createPeer(String name, WireGuardExperimentMode mode) {
         String normalizedName = validateName(name);
+        boolean dualStack = mode == WireGuardExperimentMode.FULL;
         List<WireGuardPeer> existingPeers = currentPeers();
-        String allowedIp = allocateNextIp(existingPeers);
+        int host = allocateNextHost(existingPeers);
+        String allowedIp = WG_NET_PREFIX + host + "/32";
+        String ula = null;
+        String allowedIp6 = null;
+        if (dualStack) {
+            if (controlService == null) {
+                throw new IllegalStateException("WireGuard IPv6 control service is unavailable.");
+            }
+            ula = controlService.ensureUla();
+            allowedIp6 = WireGuardIpv6Addressing.peerAddressCidr(ula, host);
+        }
 
         String privateKey = runWg("genkey");
         String publicKey = runWgWithStdin("pubkey", privateKey);
@@ -61,6 +95,7 @@ public class WireGuardPeerService {
         peer.setId(id);
         peer.setName(normalizedName);
         peer.setAllowedIp(allowedIp);
+        peer.setAllowedIp6(allowedIp6);
         peer.setAllowLanAccess(false);
         peer.setTunnelMode(WireGuardTunnelMode.FULL_TUNNEL);
         peer.setCustomAllowedIps(new ArrayList<>());
@@ -77,10 +112,11 @@ public class WireGuardPeerService {
         desiredPeers.add(peer);
 
         try {
-            peerSyncService.synchronize(desiredPeers);
+            peerSyncService.synchronize(desiredPeers, dualStack, ula);
             networkStateMachine.updateFirewall();
+            refreshDnsMapping();
         } catch (RuntimeException syncException) {
-            rollbackFailedCreate(peer, existingPeers, syncException);
+            rollbackFailedCreate(peer, existingPeers, dualStack, ula, syncException);
             throw new IllegalStateException("Could not activate new WireGuard peer; rollback was attempted.",
                     syncException);
         }
@@ -102,8 +138,11 @@ public class WireGuardPeerService {
             }
         }
 
+        boolean dualStack = isDualStackRuntimeActive();
+        String ula = dualStack ? dataSource.getWireGuardIpv6Prefix() : null;
+
         // Revoke runtime access before deleting the source-of-truth entry.
-        peerSyncService.synchronize(desiredPeers);
+        peerSyncService.synchronize(desiredPeers, dualStack, ula);
 
         try {
             dataSource.delete(WireGuardPeer.class, id);
@@ -112,23 +151,70 @@ public class WireGuardPeerService {
                 throw new IllegalStateException("WireGuard peer remained in persistent storage.");
             }
         } catch (RuntimeException persistenceException) {
-            rollbackRuntimePeers(existingPeers, persistenceException);
+            rollbackRuntimePeers(existingPeers, dualStack, ula, persistenceException);
             throw new IllegalStateException(
                     "Could not remove WireGuard peer from persistent storage; runtime rollback was attempted.",
                     persistenceException);
         }
 
         refreshFirewallAfterPersistentChange("WireGuard peer deletion");
+        refreshDnsMapping();
         return true;
     }
 
     public synchronized void reconcilePeers() {
-        peerSyncService.synchronize(currentPeers());
+        reconcilePeers(false, null);
+    }
+
+    public synchronized void reconcilePeers(boolean dualStack, String ulaPrefix) {
+        peerSyncService.synchronize(currentPeers(), dualStack, ulaPrefix);
+    }
+
+    /**
+     * Backfills/validates persisted peer IPv6 addresses against the given ULA
+     * prefix. Existing peers persisted in Lite get their deterministic
+     * {@code <ula>::<n>/128} derived from the IPv4 host number.
+     */
+    public synchronized void assignIpv6Addresses(String ulaPrefix) {
+        String ula = WireGuardIpv6Addressing.canonicalUlaPrefix(ulaPrefix);
+        boolean changed = false;
+        for (WireGuardPeer peer : currentPeers()) {
+            if (peer == null) {
+                continue;
+            }
+            int host = WireGuardIpv6Addressing.ipv4PeerHost(peer.getAllowedIp());
+            if (host < 0) {
+                continue;
+            }
+            String expected = WireGuardIpv6Addressing.peerAddressCidr(ula, host);
+            if (expected.equals(peer.getAllowedIp6())) {
+                continue;
+            }
+            String previous = peer.getAllowedIp6();
+            peer.setAllowedIp6(expected);
+            WireGuardPeer saved;
+            try {
+                saved = dataSource.save(peer, peer.getId());
+            } catch (RuntimeException persistenceException) {
+                peer.setAllowedIp6(previous);
+                throw new IllegalStateException("Could not persist WireGuard peer IPv6 address.",
+                        persistenceException);
+            }
+            if (saved == null) {
+                peer.setAllowedIp6(previous);
+                throw new IllegalStateException("Could not persist WireGuard peer IPv6 address.");
+            }
+            changed = true;
+        }
+        if (changed) {
+            refreshDnsMapping();
+        }
     }
 
     public synchronized void deleteAllPeers() {
         dataSource.deleteAll(WireGuardPeer.class);
         dataSource.setIdSequence(WireGuardPeer.class, 0);
+        refreshDnsMapping();
     }
 
     public WireGuardPeer getPeer(int id) {
@@ -233,6 +319,14 @@ public class WireGuardPeerService {
         return true;
     }
 
+    private boolean isDualStackRuntimeActive() {
+        if (dataSource == null || !dataSource.getWireGuardIpv6State()) {
+            return false;
+        }
+        String prefix = dataSource.getWireGuardIpv6Prefix();
+        return prefix != null && WireGuardIpv6Addressing.isValidUlaPrefix(prefix);
+    }
+
     private List<WireGuardPeer> currentPeers() {
         List<WireGuardPeer> peers = dataSource.getAll(WireGuardPeer.class);
         return peers == null ? new ArrayList<>() : new ArrayList<>(peers);
@@ -258,17 +352,20 @@ public class WireGuardPeerService {
         return normalized;
     }
 
-    private String allocateNextIp(List<WireGuardPeer> peers) {
-        Set<String> used = new HashSet<>();
+    private int allocateNextHost(List<WireGuardPeer> peers) {
+        Set<Integer> used = new HashSet<>();
         for (WireGuardPeer peer : peers) {
-            if (peer != null && peer.getAllowedIp() != null) {
-                used.add(peer.getAllowedIp().trim());
+            if (peer == null || peer.getAllowedIp() == null) {
+                continue;
+            }
+            int host = WireGuardIpv6Addressing.ipv4PeerHost(peer.getAllowedIp().trim());
+            if (host >= 0) {
+                used.add(host);
             }
         }
         for (int host = FIRST_PEER_HOST; host <= LAST_PEER_HOST; host++) {
-            String candidate = WG_NET_PREFIX + host + "/32";
-            if (!used.contains(candidate)) {
-                return candidate;
+            if (!used.contains(host)) {
+                return host;
             }
         }
         throw new IllegalStateException("No free IPs left in 10.13.13.0/24.");
@@ -290,7 +387,19 @@ public class WireGuardPeerService {
         }
     }
 
+    private void refreshDnsMapping() {
+        if (dnsServer == null) {
+            return;
+        }
+        try {
+            dnsServer.refreshWireGuardDnsState();
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Could not refresh WireGuard DNS peer mapping.", e);
+        }
+    }
+
     private void rollbackFailedCreate(WireGuardPeer peer, List<WireGuardPeer> previousPeers,
+                                      boolean dualStack, String ula,
                                       RuntimeException originalException) {
         try {
             dataSource.delete(WireGuardPeer.class, peer.getId());
@@ -302,7 +411,7 @@ public class WireGuardPeerService {
         } catch (RuntimeException rollbackException) {
             originalException.addSuppressed(rollbackException);
         }
-        rollbackRuntimePeers(previousPeers, originalException);
+        rollbackRuntimePeers(previousPeers, dualStack, ula, originalException);
         try {
             networkStateMachine.updateFirewall();
         } catch (RuntimeException firewallException) {
@@ -310,11 +419,19 @@ public class WireGuardPeerService {
                 originalException.addSuppressed(firewallException);
             }
         }
+        try {
+            refreshDnsMapping();
+        } catch (RuntimeException dnsException) {
+            if (dnsException != originalException) {
+                originalException.addSuppressed(dnsException);
+            }
+        }
     }
 
-    private void rollbackRuntimePeers(List<WireGuardPeer> previousPeers, RuntimeException originalException) {
+    private void rollbackRuntimePeers(List<WireGuardPeer> previousPeers, boolean dualStack,
+                                      String ula, RuntimeException originalException) {
         try {
-            peerSyncService.synchronize(previousPeers);
+            peerSyncService.synchronize(previousPeers, dualStack, ula);
         } catch (RuntimeException rollbackException) {
             if (rollbackException != originalException) {
                 originalException.addSuppressed(rollbackException);

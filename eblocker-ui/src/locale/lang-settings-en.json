@@ -530,14 +530,17 @@
                     "WIREGUARD_CONFIG_DIR": "/etc/wireguard configuration directory state.",
                     "STALE_WIREGUARD_INTERFACE": "A stale wg0 interface was detected.",
                     "ENDPOINT": "WireGuard server endpoint configuration.",
-                    "DNS": "DNS is not pushed in Phase 2a (Lite or Full).",
+                    "DNS": "Full requires the eBlocker DNS server enabled for DNS push; Lite never pushes DNS.",
                     "VPN_CONNECT": "Active VPN Connect profiles are not affected by WireGuard.",
-                    "IPV6_FEATURE": "IPv6 feature state (read-only; Phase 2a does not tunnel IPv6).",
-                    "IPV6_GLOBAL_ADDRESS": "Global IPv6 address on the uplink (read-only).",
-                    "IPV6_FORWARDING": "IPv6 forwarding state (read-only).",
-                    "IPV6_NAT": "ip6tables NAT66 availability (read-only).",
+                    "IPV6_FEATURE": "IPv6 feature must be enabled for Full (IPv6 tunnel). Disabled blocks Full; Lite stays IPv4-only and warns.",
+                    "IPV6_GLOBAL_ADDRESS": "A global IPv6 address on eth0 is required for Full. Absent blocks Full; configure IPv6 on the uplink first.",
+                    "IPV6_FORWARDING": "IPv6 forwarding must be enabled for Full (enable_ip6 with features.enable.ip6). Disabled blocks Full.",
+                    "IPV6_NAT": "ip6tables NAT66 (nat table) support is required for Full. Unavailable blocks Full.",
                     "IPV6_LITE_LEAK": "Phase 2a (Lite and Full) is IPv4-only: IPv6 traffic on the client is not tunneled and may bypass the tunnel.",
-                    "IPV6_TUNNEL_DEFERRED": "Full mode in Phase 2a enables IPv4 routing only; the IPv6 tunnel, NAT66 and DNS push follow in Phase 2b, so client IPv6 traffic is not tunneled yet."
+                    "IPV6_TUNNEL_DEFERRED": "Full mode in Phase 2a enables IPv4 routing only; the IPv6 tunnel, NAT66 and DNS push follow in Phase 2b, so client IPv6 traffic is not tunneled yet.",
+                    "IPV6_ULA": "Persisted WireGuard ULA /64 prefix (valid, not overlapping LAN prefixes, or generated on activation).",
+                    "IPV6_MTU": "Dual-stack WireGuard MTU (1280, IPv6 minimum).",
+                    "DNS_RESOLVER": "Local eBlocker DNS listener on port 5300 is reachable for tunnel DNS."
                 },
                 "CONFLICT": {
                     "OPENVPN_SERVER_ACTIVE": "The eBlocker Mobile OpenVPN server is active. Disable it before starting WireGuard.",

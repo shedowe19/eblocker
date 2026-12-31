@@ -9,10 +9,12 @@ import org.eblocker.server.common.data.DataSource;
 import org.eblocker.server.common.data.systemstatus.SubSystem;
 import org.eblocker.server.common.data.wireguard.WireGuardEndpointConfig;
 import org.eblocker.server.common.data.wireguard.WireGuardExperimentMode;
+import org.eblocker.server.common.data.wireguard.WireGuardIpv6Addressing;
 import org.eblocker.server.common.network.NetworkStateMachine;
 import org.eblocker.server.common.startup.SubSystemInit;
 import org.eblocker.server.common.startup.SubSystemService;
 import org.eblocker.server.http.model.WireGuardCapabilities;
+import org.eblocker.server.http.model.WireGuardIpv6Status;
 import org.eblocker.server.http.model.WireGuardPreflightCheck;
 import org.eblocker.server.http.model.WireGuardPreflightReport;
 import org.eblocker.server.http.model.WireGuardServerStatusView;
@@ -30,18 +32,19 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * Owns the developer-only WireGuard server experiment state machine.
  *
- * Phase 1 implements AUS <-> LITE (IPv4-only). Phase 2a adds FULL: the same
- * IPv4 runtime as Lite plus the per-peer routing API/editor capability.
- * IPv6 tunnel, ULA/NAT66 and DNS push remain Phase 2b; the state machine is
- * gated by Developer Mode at boot, at runtime and on Developer Mode
- * deactivation/backup restore/factory reset.
+ * Lite runs the IPv4-only wg0 runtime; Full runs the dual-stack wg0 runtime
+ * with the per-install ULA /64, per-peer /128, MTU 1280, NAT66/ip6tables
+ * policy and DNS push. The state machine is gated by Developer Mode at boot,
+ * at runtime and on Developer Mode deactivation/backup restore/factory reset.
  */
 @Singleton
 @SubSystemService(value = SubSystem.NETWORK_STATE_MACHINE, initPriority = 50)
@@ -50,6 +53,7 @@ public class WireGuardServerService {
     private static final Logger LOG = LoggerFactory.getLogger(WireGuardServerService.class);
 
     public static final String MODE_FILE_NAME = "wireguard-experiment.json";
+    private static final int PHASE = 2;
 
     private static final Set<PosixFilePermission> DIR_PERMISSIONS =
             PosixFilePermissions.fromString("rwx------");
@@ -108,31 +112,52 @@ public class WireGuardServerService {
                     LOG.warn("Could not stop stale WireGuard runtime at boot: {}", e.getClass().getSimpleName());
                 }
                 safeSetServerState(false);
+                safeSetIpv6State(false);
                 lastError = null;
                 return;
             }
-            restoreRuntime();
+            restoreRuntime(mode);
         }
     }
 
-    private void restoreRuntime() {
+    private void restoreRuntime(WireGuardExperimentMode restoreMode) {
+        boolean full = restoreMode == WireGuardExperimentMode.FULL;
+        if (full && preflightService != null && !preflightService.isFullIpv6Ready()) {
+            LOG.warn("WireGuard Full boot blocked: IPv6/DNS prerequisites are not available");
+            lastError = "ipv6_prerequisites_missing";
+            try {
+                controlService.stop();
+            } catch (RuntimeException e) {
+                LOG.warn("Could not stop WireGuard runtime after IPv6 prerequisite failure: {}",
+                        e.getClass().getSimpleName());
+            }
+            safeSetServerState(false);
+            safeSetIpv6State(false);
+            refreshFirewallSafe();
+            return;
+        }
         try {
-            peerService.reconcilePeers();
-            controlService.start();
+            String ula = null;
+            if (full) {
+                ula = ensureUlaForFull();
+                peerService.assignIpv6Addresses(ula);
+            }
+            peerService.reconcilePeers(full, ula);
+            controlService.start(full);
             dataSource.setWireGuardServerState(true);
+            dataSource.setWireGuardIpv6State(full);
             networkStateMachine.updateFirewall();
             lastError = null;
         } catch (RuntimeException e) {
-            LOG.warn("Could not restore WireGuard {} runtime at boot: {}", mode, e.getClass().getSimpleName());
+            LOG.warn("Could not restore WireGuard {} runtime at boot: {}", restoreMode, e.getClass().getSimpleName());
             lastError = "boot_start_failed";
-            safeStopAndClearRuntime();
+            safeStopAndClearRuntime(full);
             safeSetServerState(false);
-            try {
-                networkStateMachine.updateFirewall();
-            } catch (RuntimeException firewallException) {
-                LOG.warn("Could not refresh firewall after failed WireGuard boot: {}",
-                        firewallException.getClass().getSimpleName());
+            safeSetIpv6State(false);
+            if (full) {
+                safeClearPrefix();
             }
+            refreshFirewallSafe();
         }
     }
 
@@ -182,11 +207,10 @@ public class WireGuardServerService {
             if (mode == targetMode && running) {
                 return buildStatus();
             }
-            // Phase 2a uses the same IPv4 wg0 runtime for LITE and FULL, so a
-            // running downgrade FULL -> LITE switches capabilities only and
-            // needs no preflight. Every activation and upgrade (AUS -> LITE/FULL,
-            // LITE -> FULL) runs preflight, warning confirmation and the OpenVPN
-            // Mobile conflict check.
+            // Every activation and upgrade (AUS -> LITE/FULL, LITE -> FULL)
+            // runs preflight, warning confirmation and the OpenVPN Mobile
+            // conflict check. A running FULL -> LITE downgrade switches the
+            // runtime without preflight.
             boolean downgrade = mode == WireGuardExperimentMode.FULL
                     && targetMode == WireGuardExperimentMode.LITE && running;
             if (!downgrade) {
@@ -231,6 +255,12 @@ public class WireGuardServerService {
         return "preflight_failed";
     }
 
+    private String ensureUlaForFull() {
+        String ula = WireGuardIpv6Addressing.canonicalUlaPrefix(controlService.ensureUla());
+        dataSource.setWireGuardIpv6Prefix(ula);
+        return ula;
+    }
+
     private WireGuardServerStatusView transitionToRunning(WireGuardExperimentMode targetMode) {
         // Re-check immediately before any runtime mutation so a concurrent
         // Developer Mode deactivation that set active=false while this lock
@@ -238,14 +268,23 @@ public class WireGuardServerService {
         requireDeveloperActive();
         WireGuardExperimentMode previousMode = mode;
         boolean previousState = dataSource.getWireGuardServerState();
+        boolean full = targetMode == WireGuardExperimentMode.FULL;
         try {
-            controlService.init();
-            peerService.reconcilePeers();
-            controlService.start();
+            String ula = null;
+            if (full) {
+                ula = ensureUlaForFull();
+            }
+            controlService.init(full);
+            if (full) {
+                peerService.assignIpv6Addresses(ula);
+            }
+            peerService.reconcilePeers(full, ula);
+            controlService.start(full);
             dataSource.setWireGuardServerState(true);
+            dataSource.setWireGuardIpv6State(full);
             writeModeFile(targetMode);
-            networkStateMachine.updateFirewall();
             mode = targetMode;
+            networkStateMachine.updateFirewall();
             lastError = null;
             return buildStatus();
         } catch (RuntimeException e) {
@@ -257,36 +296,86 @@ public class WireGuardServerService {
     }
 
     /**
-     * Switches LITE <-> FULL on an already running wg0 instance. The IPv4
-     * runtime, server peer sync and firewall boolean are identical in both
-     * modes in Phase 2a, so wg0 is never restarted; only the persisted mode
-     * (and with it the routing API capability) changes.
+     * Switches LITE <-> FULL on a running wg0 instance: ensures the ULA and
+     * per-peer /128 addresses for Full, re-syncs runtime peers/interface
+     * (brief wg-quick restart via the helper) and refreshes IPv4+IPv6
+     * firewall state. Downgrading removes the IPv6 runtime/firewall rules and
+     * keeps persisted IPv6 fields inactive.
      */
     private WireGuardServerStatusView switchRunningMode(WireGuardExperimentMode targetMode) {
         requireDeveloperActive();
         WireGuardExperimentMode previousMode = mode;
+        boolean previousDual = previousMode == WireGuardExperimentMode.FULL;
+        boolean previousIpv6State = dataSource.getWireGuardIpv6State();
+        String previousPrefix = dataSource.getWireGuardIpv6Prefix();
+        boolean full = targetMode == WireGuardExperimentMode.FULL;
         try {
+            String ula = null;
+            if (full) {
+                ula = ensureUlaForFull();
+            }
+            controlService.init(full);
+            if (full) {
+                peerService.assignIpv6Addresses(ula);
+            }
+            peerService.reconcilePeers(full, ula);
+            dataSource.setWireGuardIpv6State(full);
             writeModeFile(targetMode);
             mode = targetMode;
-            lastError = null;
             networkStateMachine.updateFirewall();
+            lastError = null;
             return buildStatus();
         } catch (RuntimeException e) {
             LOG.error("Could not switch WireGuard mode to {}; restoring {}: {}",
                     targetMode, previousMode, e.getClass().getSimpleName());
-            mode = previousMode;
             lastError = "mode_switch_failed";
+            rollbackSwitchMode(previousMode, previousDual, previousIpv6State, previousPrefix, e);
+            throw new ServiceException("adminconsole.developer.error.wireguardModeSwitchFailed", e);
+        }
+    }
+
+    private void rollbackSwitchMode(WireGuardExperimentMode previousMode, boolean previousDual,
+                                    boolean previousIpv6State, String previousPrefix,
+                                    RuntimeException originalException) {
+        try {
+            controlService.stop();
+        } catch (RuntimeException rollbackException) {
+            suppress(originalException, rollbackException);
+        }
+        try {
+            String ula = previousDual ? previousPrefix : null;
+            if (previousDual && (ula == null || !WireGuardIpv6Addressing.isValidUlaPrefix(ula))) {
+                ula = ensureUlaForFull();
+            }
+            controlService.init(previousDual);
+            if (previousDual) {
+                peerService.reconcilePeers(true, ula);
+            } else {
+                peerService.reconcilePeers(false, null);
+            }
+            controlService.start(previousDual);
+            dataSource.setWireGuardServerState(true);
+            dataSource.setWireGuardIpv6State(previousDual && previousIpv6State);
+            writeModeFile(previousMode);
+            mode = previousMode;
+            networkStateMachine.updateFirewall();
+        } catch (RuntimeException rollbackException) {
+            suppress(originalException, rollbackException);
+            LOG.error("Could not restore WireGuard {} runtime after failed mode switch", previousMode);
+            try {
+                controlService.stop();
+            } catch (RuntimeException stopException) {
+                suppress(originalException, stopException);
+            }
+            safeSetServerState(false);
+            safeSetIpv6State(false);
             try {
                 writeModeFile(previousMode);
-            } catch (RuntimeException rollbackException) {
-                suppress(e, rollbackException);
+            } catch (RuntimeException writeException) {
+                suppress(originalException, writeException);
             }
-            try {
-                networkStateMachine.updateFirewall();
-            } catch (RuntimeException rollbackException) {
-                suppress(e, rollbackException);
-            }
-            throw new ServiceException("adminconsole.developer.error.wireguardModeSwitchFailed", e);
+            mode = previousMode;
+            refreshFirewallSafe();
         }
     }
 
@@ -299,6 +388,11 @@ public class WireGuardServerService {
         }
         try {
             dataSource.setWireGuardServerState(false);
+        } catch (RuntimeException rollbackException) {
+            suppress(originalException, rollbackException);
+        }
+        try {
+            dataSource.setWireGuardIpv6State(false);
         } catch (RuntimeException rollbackException) {
             suppress(originalException, rollbackException);
         }
@@ -321,9 +415,11 @@ public class WireGuardServerService {
     private WireGuardServerStatusView transitionToAus() {
         WireGuardExperimentMode previousMode = mode;
         boolean previousState = dataSource.getWireGuardServerState();
+        boolean previousIpv6State = dataSource.getWireGuardIpv6State();
         try {
             controlService.stop();
             dataSource.setWireGuardServerState(false);
+            dataSource.setWireGuardIpv6State(false);
             writeModeFile(WireGuardExperimentMode.AUS);
             mode = WireGuardExperimentMode.AUS;
             lastError = null;
@@ -335,8 +431,12 @@ public class WireGuardServerService {
             if (previousMode != WireGuardExperimentMode.AUS) {
                 try {
                     if (previousState) {
-                        controlService.start();
+                        boolean previousDual = previousMode == WireGuardExperimentMode.FULL;
+                        controlService.start(previousDual);
                         dataSource.setWireGuardServerState(true);
+                        dataSource.setWireGuardIpv6State(previousDual && previousIpv6State);
+                    } else {
+                        dataSource.setWireGuardIpv6State(false);
                     }
                     writeModeFile(previousMode);
                     mode = previousMode;
@@ -409,6 +509,16 @@ public class WireGuardServerService {
         } catch (RuntimeException e) {
             failure = append(failure, e);
         }
+        try {
+            dataSource.setWireGuardIpv6State(false);
+        } catch (RuntimeException e) {
+            failure = append(failure, e);
+        }
+        try {
+            dataSource.deleteWireGuardIpv6Prefix();
+        } catch (RuntimeException e) {
+            failure = append(failure, e);
+        }
         deleteModeFile();
         mode = WireGuardExperimentMode.AUS;
         lastError = null;
@@ -454,7 +564,23 @@ public class WireGuardServerService {
         }
     }
 
-    private void safeStopAndClearRuntime() {
+    private void safeSetIpv6State(boolean enabled) {
+        try {
+            dataSource.setWireGuardIpv6State(enabled);
+        } catch (RuntimeException e) {
+            LOG.warn("Could not persist WireGuard IPv6 state: {}", e.getClass().getSimpleName());
+        }
+    }
+
+    private void safeClearPrefix() {
+        try {
+            dataSource.deleteWireGuardIpv6Prefix();
+        } catch (RuntimeException e) {
+            LOG.warn("Could not clear WireGuard IPv6 prefix state: {}", e.getClass().getSimpleName());
+        }
+    }
+
+    private void safeStopAndClearRuntime(boolean full) {
         try {
             controlService.stop();
         } catch (RuntimeException ignored) {
@@ -464,6 +590,15 @@ public class WireGuardServerService {
             controlService.clearPrivateKey();
         } catch (RuntimeException ignored) {
             // Best effort during failure handling.
+        }
+    }
+
+    private void refreshFirewallSafe() {
+        try {
+            networkStateMachine.updateFirewall();
+        } catch (RuntimeException firewallException) {
+            LOG.warn("Could not refresh firewall after WireGuard failure: {}",
+                    firewallException.getClass().getSimpleName());
         }
     }
 
@@ -495,15 +630,33 @@ public class WireGuardServerService {
         } catch (RuntimeException e) {
             view.setPeerCount(0);
         }
-        view.setIpv6(preflightService.getIpv6Status(mode));
-        view.setMtu(WireGuardClientConfigurationService.DEFAULT_MTU);
-        view.setDnsPushed(false);
-        view.setDnsServers(java.util.Collections.emptyList());
+        boolean full = mode == WireGuardExperimentMode.FULL;
+        WireGuardIpv6Status ipv6 = preflightService.getIpv6Status(mode);
+        if (ipv6 == null) {
+            ipv6 = new WireGuardIpv6Status();
+        }
+        view.setIpv6(ipv6);
+        view.setMtu(full ? WireGuardClientConfigurationService.FULL_IPV6_MTU
+                : WireGuardClientConfigurationService.DEFAULT_MTU);
+        boolean dnsPushed = full && ipv6.isDnsPushed();
+        view.setDnsPushed(dnsPushed);
+        List<String> dnsServers = new ArrayList<>();
+        if (dnsPushed && ipv6.getPrefix() != null) {
+            try {
+                dnsServers.add(WireGuardIpv6Addressing.serverAddress(ipv6.getPrefix()));
+                dnsServers.add(WireGuardClientConfigurationService.IPV4_DNS_SERVER);
+            } catch (IllegalArgumentException e) {
+                dnsPushed = false;
+                dnsServers.clear();
+                view.setDnsPushed(false);
+            }
+        }
+        view.setDnsServers(dnsServers);
         WireGuardCapabilities capabilities = new WireGuardCapabilities();
-        capabilities.setRoutingApi(mode == WireGuardExperimentMode.FULL);
-        capabilities.setIpv6Tunnel(false);
-        capabilities.setDnsPush(false);
-        capabilities.setPhase(2);
+        capabilities.setRoutingApi(full);
+        capabilities.setIpv6Tunnel(full);
+        capabilities.setDnsPush(full);
+        capabilities.setPhase(PHASE);
         view.setCapabilities(capabilities);
         return view;
     }

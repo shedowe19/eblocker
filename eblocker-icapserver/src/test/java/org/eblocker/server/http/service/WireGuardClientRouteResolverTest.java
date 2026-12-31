@@ -59,8 +59,12 @@ class WireGuardClientRouteResolverTest {
                 WireGuardTunnelMode.CUSTOM, List.of()));
         assertEquals(WireGuardTunnelMode.FULL_TUNNEL, WireGuardClientRouteResolver.effectiveMode(
                 WireGuardTunnelMode.CUSTOM, List.of("garbage")));
-        assertEquals(WireGuardTunnelMode.FULL_TUNNEL, WireGuardClientRouteResolver.effectiveMode(
+        assertEquals(WireGuardTunnelMode.CUSTOM, WireGuardClientRouteResolver.effectiveMode(
                 WireGuardTunnelMode.CUSTOM, List.of("fd00::/8")));
+        assertEquals(List.of("fd00::/8"), WireGuardClientRouteResolver.resolveAllowedIps(
+                WireGuardTunnelMode.CUSTOM, List.of("fd00::/8"), true));
+        assertEquals(List.of("0.0.0.0/0"), WireGuardClientRouteResolver.resolveAllowedIps(
+                WireGuardTunnelMode.CUSTOM, List.of("fd00::/8"), false));
         assertEquals(WireGuardTunnelMode.FULL_TUNNEL, WireGuardClientRouteResolver.effectiveMode(
                 WireGuardTunnelMode.LAN_ONLY, List.of("10.0.0.0/8")));
         assertEquals(List.of("0.0.0.0/0"), WireGuardClientRouteResolver.resolveAllowedIps(
@@ -78,7 +82,8 @@ class WireGuardClientRouteResolverTest {
         peer.setCustomAllowedIps(List.of("10.1.2.3/8", "fd00::1/8"));
         assertEquals(WireGuardTunnelMode.CUSTOM, WireGuardClientRouteResolver.effectiveMode(
                 peer.getTunnelMode(), peer.getCustomAllowedIps()));
-        assertEquals(List.of("10.0.0.0/8"), WireGuardClientRouteResolver.resolveAllowedIpsForPeer(peer, true));
+        assertEquals(List.of("10.0.0.0/8", "fd00::/8"),
+                WireGuardClientRouteResolver.resolveAllowedIpsForPeer(peer, true));
         assertEquals(List.of("10.0.0.0/8"),
                 WireGuardClientRouteResolver.resolveAllowedIpsForPeer(peer, true, false));
         assertEquals(List.of("10.0.0.0/8", "fd00::/8"),

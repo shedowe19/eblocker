@@ -11,6 +11,42 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **WireGuard Phase 2b Full IPv6 tunnel + DNS push backend (issues #93/#107):**
+  Full now runs the dual-stack server: per-install ULA `/64` in
+  `/etc/wireguard/wg0.ip6` (`fd00::/8`, helper-generated once, canonical
+  validation, no LAN-prefix overlap), server `<ula>::1/64`, deterministic
+  per-peer `allowedIp6` (`<ula>::n/128` matching `10.13.13.n/32`), dual-stack
+  `wg0` config with `MTU = 1280` and helper `ipv4|dual` modes, `accept_ra=0`
+  /`autoconf=0`/`use_tempaddr=0`, and backfill of existing Full peers.
+  Full preflight hard-gates IPv6 feature, global IPv6 on eth0, IPv6
+  forwarding, ip6tables NAT66, enabled/reachable eBlocker DNS and valid ULA
+  (replacing the confirmable `ipv6_tunnel_deferred` warning); Lite remains
+  IPv4-only with the IPv6 leak warning. `LITE ↔ FULL` re-syncs runtime
+  peers/interface (brief helper restart); Full boot without prerequisites
+  fails closed (`ipv6_prerequisites_missing`, keys/ULA kept); downgrade to
+  Lite removes IPv6 runtime/firewall state while keeping stored IPv6/routing
+  fields inactive. Client configs in Full render IPv6 Address/AllowedIPs
+  (`0.0.0.0/0, ::/0`; `LAN_ONLY` `fc00::/7, fe80::/10`; mixed/IPv6-only
+  `CUSTOM` now valid), `MTU = 1280` and `DNS = <ula>::1, 10.13.13.1` for
+  `FULL_TUNNEL` only while DNS is enabled; Lite renders IPv4 only with no
+  DNS/MTU/IPv6. Endpoint validation/rendering supports IPv6 literals
+  (`[addr]:51820`, bracketed or bare input normalized). Firewall:
+  `TableGeneratorIp4` adds wg0 DNS DNAT to `10.13.13.1:5300`;
+  `TableGeneratorIp6` adds Full-only wg0 DNS DNAT to `<ula>::1:5300`, NAT66
+  `-s <ula>::/64 -o eth0` MASQUERADE, UDP/51820 INPUT allow with TCP/51820
+  rejected, FORWARD whitelist (`2000::/3` per peer, `allowLanAccess`
+  `fc00::/7`/`fe80::/10`, default reject; invalid ULA fails closed) after
+  DoT/DoQ rejects; Lite/AUS leave ip6tables without WG rules. DNS per-device
+  mapping (`EblockerDnsServer`) registers bound peer IPv4+IPv6 addresses for
+  the device resolver/filter sets and includes unbound peers in the default
+  filtered peer set, refreshed on peer changes/wipe. Status exposes
+  `mtu`/`dnsPushed`/`dnsServers`/`ipv6.prefix` and
+  `capabilities.ipv6Tunnel/dnsPush` (FULL), persists ULA/IPv6 state in
+  DataSource and wipes it on reset/deactivation/factory reset/restore; DE/EN
+  check labels and docs updated. No Vue 2b UI, provider, #94 backup provider
+  or Device/User authorization; live IPv6/NAT66/CoreDNS/MTU matrix is QA
+  scope.
+
 - **Backup restore: system users with custom profiles (issue #129):** importing a
   v7 backup no longer fails with HTTP 500 `adminconsole.config_backup.error.import_failure`
   when a system/built-in user (e.g. `Parent/Eltern`) is assigned to a custom

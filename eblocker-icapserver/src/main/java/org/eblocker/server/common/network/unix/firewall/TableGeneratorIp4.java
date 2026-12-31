@@ -37,6 +37,7 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
     // Must stay aligned with wireguard-server-control.
     private static final String WIREGUARD_INTERFACE = "wg0";
     private static final String WIREGUARD_SUBNET = "10.13.13.0/24";
+    private static final String WIREGUARD_SERVER_ADDRESS = "10.13.13.1";
     private static final int WIREGUARD_SERVER_PORT = 51820;
 
     // fixed configuration parameters
@@ -111,6 +112,24 @@ public class TableGeneratorIp4 extends TableGeneratorBase {
             preRouting
                     .rule(new Rule(mobileVpnInput).dns().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort))
                     .rule(new Rule(mobileVpnInput).dnsTcp().destinationIp(mobileVpnIpAddress).redirectTo(mobileVpnIpAddress, localDnsPort));
+        }
+
+        // WireGuard tunnel peers get routed/NAT and DNS only (no Squid/Tor
+        // redirects). DNS to the tunnel resolver is always answered by CoreDNS;
+        // when the DNS firewall is enabled all wg0 DNS is redirected.
+        if (wireGuardServerEnabled) {
+            preRouting
+                    .rule(new Rule(wireGuardInput).dns().destinationIp(WIREGUARD_SERVER_ADDRESS)
+                            .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort))
+                    .rule(new Rule(wireGuardInput).dnsTcp().destinationIp(WIREGUARD_SERVER_ADDRESS)
+                            .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort));
+            if (dnsEnabled) {
+                preRouting
+                        .rule(new Rule(wireGuardInput).dns()
+                                .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort))
+                        .rule(new Rule(wireGuardInput).dnsTcp()
+                                .redirectTo(WIREGUARD_SERVER_ADDRESS, localDnsPort));
+            }
         }
 
         // Redirect port 80 & 443 to icapserver backend for user friendly URLs if not running in server mode

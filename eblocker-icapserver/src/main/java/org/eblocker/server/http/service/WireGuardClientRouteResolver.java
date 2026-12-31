@@ -13,10 +13,9 @@ import java.util.List;
  * FULL_TUNNEL and LAN_ONLY are static policies; CUSTOM uses persisted
  * canonical CIDRs. Invalid legacy stored policies fall back to FULL_TUNNEL.
  *
- * Phase 2a keeps IPv6 routes inert: the active resolver returns only IPv4
- * CIDRs because the IPv6 tunnel, ULA address and NAT66 are Phase 2b. The
- * dual-stack policy including IPv6 CIDRs is available through the
- * ipv6TunnelActive flag so Phase 2b only has to activate it.
+ * Since Phase 2b Full runs the dual-stack IPv6 tunnel: the active Full
+ * resolver includes IPv6 CIDRs ({@code ::/0}, {@code fc00::/7},
+ * {@code fe80::/10} and CUSTOM IPv6 entries). Lite remains IPv4-only.
  */
 public final class WireGuardClientRouteResolver {
 
@@ -50,10 +49,11 @@ public final class WireGuardClientRouteResolver {
 
     /**
      * Resolves the stored peer policy, replacing invalid legacy values with
-     * FULL_TUNNEL. IPv6 is not active in Phase 2a.
+     * FULL_TUNNEL. Full mode includes the active IPv6 tunnel; Lite stays
+     * IPv4-only.
      */
     public static List<String> resolveAllowedIpsForPeer(WireGuardPeer peer, boolean fullRoutingActive) {
-        return resolveAllowedIpsForPeer(peer, fullRoutingActive, false);
+        return resolveAllowedIpsForPeer(peer, fullRoutingActive, fullRoutingActive);
     }
 
     public static List<String> resolveAllowedIpsForPeer(WireGuardPeer peer,
@@ -66,7 +66,7 @@ public final class WireGuardClientRouteResolver {
     }
 
     /**
-     * Phase 2a active resolution (IPv4 only).
+     * Resolves a policy without the IPv6 tunnel (Lite / IPv4-only view).
      */
     public static List<String> resolveAllowedIps(WireGuardTunnelMode mode, List<String> customAllowedIps) {
         return resolveAllowedIps(mode, customAllowedIps, false);

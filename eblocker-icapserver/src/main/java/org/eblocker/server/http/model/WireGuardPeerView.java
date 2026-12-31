@@ -12,9 +12,9 @@ import java.util.List;
  * intentionally do not exist in this type.
  *
  * {@code tunnelMode} and {@code customAllowedIps} are the persisted routing
- * policy (invalid legacy values read as FULL_TUNNEL); {@code resolvedAllowedIps}
- * are the currently active client AllowedIPs (IPv4 only in Phase 2a, and
- * always 0.0.0.0/0 while the experiment mode is LITE).
+ * policy (invalid legacy values read as FULL_TUNNEL); {@code allowedIp6} is
+ * the Full mode ULA /128 address; {@code resolvedAllowedIps} are the currently
+ * active client AllowedIPs (dual-stack in Full, IPv4-only 0.0.0.0/0 in Lite).
  */
 public class WireGuardPeerView {
 
@@ -22,6 +22,7 @@ public class WireGuardPeerView {
     private String name;
     private String publicKey;
     private String allowedIp;
+    private String allowedIp6;
     private String deviceId;
     private boolean allowLanAccess;
     private WireGuardTunnelMode tunnelMode = WireGuardTunnelMode.FULL_TUNNEL;
@@ -41,6 +42,7 @@ public class WireGuardPeerView {
         view.setName(peer.getName());
         view.setPublicKey(peer.getPublicKey());
         view.setAllowedIp(peer.getAllowedIp());
+        view.setAllowedIp6(peer.getAllowedIp6());
         view.setDeviceId(peer.getDeviceId());
         view.setAllowLanAccess(peer.isAllowLanAccess());
         view.setTunnelMode(WireGuardClientRouteResolver.effectiveMode(
@@ -82,6 +84,14 @@ public class WireGuardPeerView {
 
     public void setAllowedIp(String allowedIp) {
         this.allowedIp = allowedIp;
+    }
+
+    public String getAllowedIp6() {
+        return allowedIp6;
+    }
+
+    public void setAllowedIp6(String allowedIp6) {
+        this.allowedIp6 = allowedIp6;
     }
 
     public String getDeviceId() {
