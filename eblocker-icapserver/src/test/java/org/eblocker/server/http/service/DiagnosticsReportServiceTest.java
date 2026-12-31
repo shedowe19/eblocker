@@ -293,6 +293,53 @@ public class DiagnosticsReportServiceTest {
     }
 
     @Test
+    public void supportProfileRedactsInjectedOsHostnameFromSyslogLogs() throws Exception {
+        String osHostname = "fixture-os-host";
+        DiagnosticsReportService serviceWithHost = new DiagnosticsReportService(REPORT_FILE, REPORT_CREATE_SCRIPT,
+                executorService, scriptRunner, tokenHandler, tmpDir.toString(), systemLogPath.toString(),
+                eventService, dataSource, clock, () -> osHostname);
+        Mockito.when(scriptRunner.runScript(Mockito.eq(REPORT_CREATE_SCRIPT), Mockito.anyString(),
+                Mockito.eq(SYSTEM_TOKEN), Mockito.eq(CLIENT_IP))).thenAnswer(invocation -> {
+            Path dir = Paths.get((String) invocation.getArgument(1));
+            Files.writeString(dir.resolve("dns-service-errors.log"),
+                    "2026-12-31T12:00:00.123Z fixture-os-host eblocker-coredns[57132]: [ERROR] lookup 203.0.113.17\n"
+                            + "2026-12-31T12:00:01.987654321Z fixture-os-host eblocker-coredns[57132]: "
+                            + "[ERROR] timeout 198.51.100.23\n",
+                    StandardCharsets.UTF_8);
+            Files.writeString(dir.resolve("journal_catalog.log"),
+                    "Dec 31 12:00:02 fixture-os-host systemd[1]: message\n", StandardCharsets.UTF_8);
+            Files.writeString(dir.resolve("eblocker-status.log"),
+                    "Created by: 192.0.2.250\nunit eblocker-icap.service running\n", StandardCharsets.UTF_8);
+            return 0;
+        });
+        Mockito.clearInvocations(executorService);
+        serviceWithHost.startGeneration(CLIENT_IP, DiagnosticsProfile.SUPPORT);
+        ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+        Mockito.verify(executorService).execute(captor.capture());
+        captor.getValue().run();
+        DiagnosticsReportStatus status = serviceWithHost.getStatus();
+        Assertions.assertEquals(DiagnosticsJobState.FINISHED, status.getState());
+        PreviewResponse preview = serviceWithHost.getPreview();
+        byte[] archive = serviceWithHost.downloadReport(status.getJobId());
+        Map<String, byte[]> entries = readZip(archive);
+        java.util.regex.Pattern standalone = java.util.regex.Pattern.compile(
+                "(?<![A-Za-z0-9_-])" + java.util.regex.Pattern.quote(osHostname) + "(?![A-Za-z0-9_-])");
+        for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            String text = text(entry.getValue());
+            Assertions.assertFalse(standalone.matcher(text).find(), entry.getKey() + " leaked OS hostname");
+        }
+        String dnsErrors = text(entries.get(DiagnosticsReportService.PREFIX + "dns-service-errors.log"));
+        Assertions.assertNotNull(dnsErrors);
+        Assertions.assertTrue(dnsErrors.matches("(?s).*host-\\d+ eblocker-coredns\\[57132\\]:.*"), dnsErrors);
+        Assertions.assertFalse(standalone.matcher(dnsErrors).find());
+        Assertions.assertTrue(preview.getManifest().getRedactionCounts().get("host") >= 3);
+        Assertions.assertEquals(0, preview.getManifest().getWithheld().stream()
+                .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count());
+        String previewJson = new String(JsonHttpSerializer.standard().serialize(preview), StandardCharsets.UTF_8);
+        Assertions.assertFalse(standalone.matcher(previewJson).find(), previewJson);
+    }
+
+    @Test
     public void testSystemLogNotFound() throws IOException {
         Files.delete(systemLogPath);
         Runnable runnable = startAndCapture(DiagnosticsProfile.DETAIL);

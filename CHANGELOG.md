@@ -11,6 +11,32 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics report: redact local OS hostname in SUPPORT (DEFECT-02):**
+  the local system hostname (e.g. syslog/journal prefix) is now read from
+  `/etc/hostname` through an injectable, testable source, validated (empty,
+  too short/long, invalid syntax, IP literals and localhost-like values are
+  ignored safely) and registered as a known host identity with strict token
+  boundaries. Bare hostname occurrences in SUPPORT logs (syslog prefixes,
+  before `:`/punctuation/pid, end-of-line) are replaced consistently with the
+  existing `host-N` token and counted; substring words such as
+  `my-host`/`host_extra`/`host2` and service names like `eblocker-icap.service`
+  (for hostname `eblocker`) are not rewritten; the independent verifier checks
+  the OS hostname with the same strict boundary so an unredacted prefix fails
+  closed. SHORT remains aggregate-only (no hostname), DETAIL remains raw by
+  design; non-personal syslog service/process names stay literal and are
+  documented. Adds source-validation, syslog/prefix/token-consistency,
+  negative-boundary, verifier and SHORT/DETAIL tests plus P4 fixture coverage.
+- **Diagnostics P4 scanner: fix `bearer_credential` prose false positives (DEFECT-03):**
+  `tools/diagnostics-anonymization-scan/rules.json` no longer flags ordinary
+  prose such as `Basic authentication.`, `Bearer token` or `Basic auth`:
+  the inline Bearer/Basic credential rule now requires credential-like
+  length/entropy and excludes sentence-ending punctuation and prose words;
+  `authorization_bearer` and `credential_assignment_unredacted` similarly
+  exclude common prose placeholders while still detecting real headers
+  (`Authorization: Bearer <token/JWT>`, `Authorization: Basic <base64>`),
+  inline opaque tokens/JWTs and credential assignments. Adds Python and JVM
+  mirror negative prose / positive credential tests; P4 profile matrix/export
+  scanner still passes for SHORT/SUPPORT/DETAIL (including DETAIL prose lines).
 - **Diagnostics report: fractional manifest timestamps no longer fail verification (DEFECT-01):**
   every real report job previously ended `FAILED / generation_failed` because
   `generatedAt` is formatted with `ISO_INSTANT` (fractional seconds on a real

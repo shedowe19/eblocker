@@ -676,8 +676,11 @@ final class FreeTextRedactor {
             if (raw.length() < 2 || !lower.contains(canonical)) {
                 continue;
             }
+            boolean strict = context.hasStrictTokenBoundary(canonical);
+            String leftBoundary = strict ? "(?<![A-Za-z0-9_-])" : "(?<![A-Za-z0-9])";
+            String rightBoundary = strict ? "(?![A-Za-z0-9_-])" : "(?![A-Za-z0-9])";
             Pattern pattern = Pattern.compile(
-                    "(?<![A-Za-z0-9])" + Pattern.quote(raw) + "(?![A-Za-z0-9])",
+                    leftBoundary + Pattern.quote(raw) + rightBoundary,
                     Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
             Matcher matcher = pattern.matcher(result);
             StringBuilder builder = new StringBuilder();

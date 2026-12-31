@@ -365,6 +365,20 @@ final class IndependentResidualScanner {
                 }
                 continue;
             }
+            if (context.hasStrictTokenBoundary(known.getCanonical())) {
+                // OS hostname: token boundary matching avoids false failures on
+                // unrelated words containing the hostname as a substring.
+                Pattern strict = Pattern.compile(
+                        "(?<![A-Za-z0-9_-])" + Pattern.quote(raw) + "(?![A-Za-z0-9_-])",
+                        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+                Matcher matcher = strict.matcher(text);
+                while (matcher.find()) {
+                    if (!insideAnySpan(emittedSpans, matcher.start(), matcher.end())) {
+                        return true;
+                    }
+                }
+                continue;
+            }
             int from = 0;
             while (from <= textLower.length() - rawLower.length()) {
                 int index = textLower.indexOf(rawLower, from);

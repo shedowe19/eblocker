@@ -197,6 +197,52 @@ class ScanArchiveTest(unittest.TestCase):
                                   str(archive), "--quiet"])
         self.assertEqual(1, code)
 
+    def test_secret_rules_ignore_prose_but_catch_credentials(self):
+        compiled = self.rules["secretPatterns"] + self.rules["secretMarkers"]
+        prose_cases = [
+            "2026-12-31T12:00:02 warn Basic authentication.",
+            "Basic authentication.",
+            "Bearer token",
+            "Basic auth",
+            "Bearer authentication.",
+            "Basic credentials required",
+            "Basic authorization failed",
+            "Bearer scheme supported",
+        ]
+        for prose in prose_cases:
+            hits = [rule["id"] for rule in compiled if rule["pattern"].search(prose)]
+            self.assertEqual([], hits, f"false positive on prose {prose!r}: {hits}")
+
+        credential_cases = [
+            "Authorization: Bearer EBMARK-BEARER-TOKEN",
+            "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
+            "Authorization: Basic dXNlcjpwYXNzd29yZA==",
+            "inline Bearer AbCdEf1234567890",
+            "inline Basic dXNlcjpwYXNz",
+            "standalone eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+            "password=Hunter2Secret",
+        ]
+        for credential in credential_cases:
+            hits = [rule["id"] for rule in compiled if rule["pattern"].search(credential)]
+            self.assertTrue(hits, f"credential not detected: {credential!r}")
+
+        prose_entries = default_entries("DETAIL")
+        prose_entries[STATUS_PATH] = (
+            b"raw log line: Basic authentication.\n"
+            b"raw log line: Bearer token and Basic auth.\n"
+        )
+        archive = write_archive(self.dir / "DETAIL-prose.zip", "DETAIL", prose_entries)
+        result = scan_archive.scan_archive(archive, self.rules, "DETAIL")
+        self.assertEqual("PASS", result["verdict"], result["failures"])
+        self.assertEqual(0, result["secret_hit_total"])
+
+        leak_entries = default_entries("DETAIL")
+        leak_entries[STATUS_PATH] = b"raw log line: Authorization: Bearer opaqueToken1234567890\n"
+        archive = write_archive(self.dir / "DETAIL-bearer-leak.zip", "DETAIL", leak_entries)
+        result = scan_archive.scan_archive(archive, self.rules, "DETAIL")
+        self.assertEqual("FAIL", result["verdict"])
+        self.assertGreater(result["secret_hit_total"], 0)
+
     def test_detail_raw_pii_allowed_but_secrets_fail(self):
         entries = default_entries("DETAIL")
         entries[STATUS_PATH] = b"raw 203.0.113.17 EBMARK-Device-Laptop-Alice 02:1a:2b:3c:4d:5e\n"

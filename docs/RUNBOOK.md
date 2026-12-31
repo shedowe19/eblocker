@@ -614,10 +614,15 @@ withheld in `SUPPORT` (`withheld`).
   by ordered passes plus exact replacement of values discovered from
   structured sources (devices, DNS, DHCP, custom lists, status/registration,
   last logins; short/generic discovered values such as `guest`/`admin` are
-  included too). Discovered names are replaced even when followed by `.`, `:`,
-  `_` or `-` punctuation; FQDN detection covers `.localdomain`, real TLDs,
-  numeric/digit last labels and hostnames after `/` while keeping known
-  non-TLD file/systemd suffixes.
+  included too). The local OS hostname is read from `/etc/hostname` (invalid,
+  empty, IP-literal and localhost-like values are ignored) and registered as a
+  host identity with strict token boundaries so bare syslog/journal prefix
+  occurrences are tokenized without rewriting unrelated names such as
+  `eblocker-icap.service`. Discovered names are replaced even when followed by
+  `.`, `:`, `_` or `-` punctuation; FQDN detection covers `.localdomain`, real
+  TLDs, numeric/digit last labels and hostnames after `/` while keeping known
+  non-TLD file/systemd suffixes. Non-personal syslog service/process names
+  (e.g. `eblocker-coredns`, `systemd`) remain literal by design.
 * Fail-closed verification: after redaction/summarization each `SHORT`/
   `SUPPORT` section is re-scanned by an independent scanner (SecretGuard
   residual; separately written PII detectors for URL/e-mail/IPv4/IPv6/MAC/

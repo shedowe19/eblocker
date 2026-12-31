@@ -137,6 +137,7 @@ final class RedactionContext {
     private final Map<String, Integer> nextHostIndexBySubnet = new HashMap<>();
     private final Map<String, Integer> prefixCounters = new HashMap<>();
     private final Set<String> emittedTokens = new HashSet<>();
+    private final Set<String> strictTokenBoundaryValues = new HashSet<>();
     private final EnumMap<Category, Integer> counts = new EnumMap<>(Category.class);
     private final Map<String, Integer> extraCounts = new LinkedHashMap<>();
     private List<KnownValue> sortedReplacements;
@@ -266,6 +267,7 @@ final class RedactionContext {
         private final Map<String, String> subnetTokens;
         private final Map<String, Integer> nextHostIndexBySubnet;
         private final Set<String> emittedTokens;
+        private final Set<String> strictTokenBoundaryValues;
         private final Map<String, Integer> snapshot;
 
         private CounterState(RedactionContext context, Map<String, Integer> snapshot) {
@@ -283,6 +285,7 @@ final class RedactionContext {
             this.subnetTokens = new HashMap<>(context.subnetTokens);
             this.nextHostIndexBySubnet = new HashMap<>(context.nextHostIndexBySubnet);
             this.emittedTokens = new HashSet<>(context.emittedTokens);
+            this.strictTokenBoundaryValues = new HashSet<>(context.strictTokenBoundaryValues);
             this.snapshot = snapshot;
         }
 
@@ -331,6 +334,8 @@ final class RedactionContext {
         nextHostIndexBySubnet.putAll(state.nextHostIndexBySubnet);
         emittedTokens.clear();
         emittedTokens.addAll(state.emittedTokens);
+        strictTokenBoundaryValues.clear();
+        strictTokenBoundaryValues.addAll(state.strictTokenBoundaryValues);
         sortedReplacements = null;
     }
 
@@ -372,6 +377,26 @@ final class RedactionContext {
         tokenByKey.putIfAbsent(category.name() + "|" + canonical, token);
         registerKnown(category, trimmed, canonical, token);
         return token;
+    }
+
+    /**
+     * Registers the local OS hostname as a known host value with a strict
+     * token boundary (so "eblocker" does not rewrite "eblocker-icap" or
+     * "eBlockerOS", while syslog prefixes/punctuation/end-of-line still
+     * redact). Returns the host token or null for invalid/localhost-like input.
+     */
+    String registerOsHostname(String hostname) {
+        String value = SystemHostname.normalizeCandidate(hostname);
+        if (value == null) {
+            return null;
+        }
+        String token = tokenFor(Category.HOST, value);
+        strictTokenBoundaryValues.add(value.toLowerCase(Locale.ROOT));
+        return token;
+    }
+
+    boolean hasStrictTokenBoundary(String canonical) {
+        return canonical != null && strictTokenBoundaryValues.contains(canonical);
     }
 
     /**

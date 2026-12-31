@@ -71,6 +71,23 @@ class DiagnosticsAnonymizationProfileTest {
             assertEquals(archive.length, preview.getSizeBytes());
             assertManifestConsistency(entries, preview);
 
+            if (profile == DiagnosticsProfile.SHORT || profile == DiagnosticsProfile.SUPPORT) {
+                String osHostname = DiagnosticsAnonymizationFixture.OS_HOSTNAME;
+                for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                    String text = new String(entry.getValue(), StandardCharsets.ISO_8859_1);
+                    assertFalse(text.contains(osHostname),
+                            "OS hostname leaked in " + profile + " " + entry.getKey());
+                }
+                assertFalse(new String(previewBytes, StandardCharsets.ISO_8859_1).contains(osHostname),
+                        "OS hostname leaked in " + profile + " preview");
+            }
+            if (profile == DiagnosticsProfile.SUPPORT) {
+                String dnsErrors = text(entries.get(PREFIX + "dns-service-errors.log"));
+                assertNotNull(dnsErrors);
+                org.junit.jupiter.api.Assertions.assertNotEquals(-1, dnsErrors.indexOf("host-"),
+                        "SUPPORT dns-service-errors.log must contain host token");
+                assertTrue(dnsErrors.contains("eblocker-coredns[57132]"), dnsErrors);
+            }
             MarkerLeakScanner.ScanResult archiveScan = MarkerLeakScanner.scanEntries(entries, profile);
             assertEquals(0, archiveScan.secretHitTotal(), "secret hits in " + profile + ": " + archiveScan.secretHits);
             assertTrue(archiveScan.keyFileHits.isEmpty(), "key-material entries in " + profile + ": "
@@ -538,6 +555,33 @@ class DiagnosticsAnonymizationProfileTest {
         MarkerLeakScanner.ScanResult scan = MarkerLeakScanner.scanEntries(entries, DiagnosticsProfile.DETAIL);
         assertFalse(scan.isClean());
         assertEquals(List.of(PREFIX + "private.key"), scan.keyFileHits);
+    }
+
+    @Test
+    void secretRulesIgnoreOrdinaryProseButCatchRealCredentialShapes() {
+        MarkerLeakScanner.Rules rules = MarkerLeakScanner.load();
+        for (String prose : new String[]{
+                "2026-12-31T12:00:02 warn Basic authentication.",
+                "Bearer token",
+                "Basic auth",
+                "Bearer authentication.",
+                "Basic credentials required",
+                "Basic authorization failed",
+                "Bearer scheme supported"}) {
+            assertFalse(rules.secretRules.stream().anyMatch(rule -> rule.pattern.matcher(prose).find()),
+                    "false positive on prose: " + prose);
+        }
+        for (String credential : new String[]{
+                "Authorization: Bearer EBMARK-BEARER-TOKEN",
+                "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
+                "Authorization: Basic dXNlcjpwYXNzd29yZA==",
+                "inline Bearer AbCdEf1234567890",
+                "inline Basic dXNlcjpwYXNz",
+                "standalone eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig",
+                "password=Hunter2Secret"}) {
+            assertTrue(rules.secretRules.stream().anyMatch(rule -> rule.pattern.matcher(credential).find()),
+                    "credential not detected: " + credential);
+        }
     }
 
     @Test

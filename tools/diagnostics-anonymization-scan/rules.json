@@ -96,7 +96,7 @@
       "id": "authorization_bearer",
       "description": "Authorization header with an unredacted Bearer/Basic credential.",
       "ignoreCase": true,
-      "regex": "Authorization\\s*:\\s*(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])[^\\s\"']+"
+      "regex": "Authorization\\s*:\\s*(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])(?!(?i:authentication|authorization|credentials?|tokens?|scheme|headers?|handshake|challenge|negotiation|mechanisms?|required|supported|failed|failure|error|auth)\\b)[^\\s\"']+"
     },
     {
       "id": "jwt_shape",
@@ -105,9 +105,9 @@
     },
     {
       "id": "bearer_credential",
-      "description": "Inline Bearer/Basic credential that is not the [excluded-secret] placeholder.",
+      "description": "Inline Bearer/Basic credential that is not the [excluded-secret] placeholder or ordinary prose (requires credential-like length/entropy and excludes prose words/sentence periods).",
       "ignoreCase": true,
-      "regex": "\\b(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])[A-Za-z0-9._~+/-]{8,}=*"
+      "regex": "\\b(?:Bearer|Basic)\\s+(?!\\[excluded-secret\\])(?!(?i:authentication|authorization|credentials?|tokens?|scheme|headers?|handshake|challenge|negotiation|mechanisms?|required|supported|failed|failure|error|auth)\\b)(?=[A-Za-z0-9._~+/=-]{12,})(?:(?=[A-Za-z0-9._~+/=-]*[0-9A-Z_~+/=-])[A-Za-z0-9_~+/-][A-Za-z0-9._~+/=-]*[A-Za-z0-9_~+/=-]|[A-Za-z0-9_~+/-][A-Za-z0-9._~+/=-]{23,}[A-Za-z0-9_~+/=-])"
     },
     {
       "id": "credential_assignment_marker",
@@ -119,7 +119,7 @@
       "id": "credential_assignment_unredacted",
       "description": "Credential assignment with a non-placeholder value.",
       "ignoreCase": true,
-      "regex": "\\b(?:password|passwd|psk|secret|api[_-]?key|license[_-]?key)\\b\\s*[=:]\\s*(?!\\[excluded-secret\\])[\"']?[A-Za-z0-9+/=_-]{4,}"
+      "regex": "\\b(?:password|passwd|psk|secret|api[_-]?key|license[_-]?key)\\b\\s*[=:]\\s*(?!\\[excluded-secret\\])[\"']?(?!(?i:required|missing|invalid|incorrect|failed|failure|error|empty|none|null|true|false|unknown|authentication|authorization|redacted|excluded|hidden|unset|notset|changeme|example|dummy|value|values)\\b)[A-Za-z0-9+/=_-]{4,}"
     }
   ],
   "keyFileNamePattern": {

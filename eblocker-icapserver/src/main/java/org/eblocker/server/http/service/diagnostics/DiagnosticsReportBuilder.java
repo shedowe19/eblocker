@@ -134,17 +134,32 @@ public final class DiagnosticsReportBuilder {
 
     public static BuiltReport build(DiagnosticsProfile profile, String reportId, String generatedAt,
                                     String systemToken, List<RawEntry> rawEntries) throws IOException {
-        return build(profile, reportId, generatedAt, systemToken, rawEntries, null, DEFAULT_VERIFIER);
+        return build(profile, reportId, generatedAt, systemToken, rawEntries, null,
+                SystemHostname.readDefault(), DEFAULT_VERIFIER);
     }
 
     public static BuiltReport build(DiagnosticsProfile profile, String reportId, String generatedAt,
                                     String systemToken, List<RawEntry> rawEntries, String clientIp) throws IOException {
-        return build(profile, reportId, generatedAt, systemToken, rawEntries, clientIp, DEFAULT_VERIFIER);
+        return build(profile, reportId, generatedAt, systemToken, rawEntries, clientIp,
+                SystemHostname.readDefault(), DEFAULT_VERIFIER);
+    }
+
+    public static BuiltReport build(DiagnosticsProfile profile, String reportId, String generatedAt,
+                                    String systemToken, List<RawEntry> rawEntries, String clientIp,
+                                    String osHostname) throws IOException {
+        return build(profile, reportId, generatedAt, systemToken, rawEntries, clientIp, osHostname, DEFAULT_VERIFIER);
     }
 
     static BuiltReport build(DiagnosticsProfile profile, String reportId, String generatedAt,
                              String systemToken, List<RawEntry> rawEntries, String clientIp,
                              EntryVerifier verifier) throws IOException {
+        return build(profile, reportId, generatedAt, systemToken, rawEntries, clientIp,
+                SystemHostname.readDefault(), verifier);
+    }
+
+    static BuiltReport build(DiagnosticsProfile profile, String reportId, String generatedAt,
+                             String systemToken, List<RawEntry> rawEntries, String clientIp,
+                             String osHostname, EntryVerifier verifier) throws IOException {
         EntryVerifier effectiveVerifier = verifier == null ? DEFAULT_VERIFIER : verifier;
         Map<String, RawEntry> sorted = new TreeMap<>();
         if (rawEntries != null) {
@@ -200,7 +215,7 @@ public final class DiagnosticsReportBuilder {
 
         RedactionContext context = new RedactionContext();
         if (profile == DiagnosticsProfile.SUPPORT) {
-            RedactionDiscovery.discover(discoveryEntries, clientIp, context);
+            RedactionDiscovery.discover(discoveryEntries, clientIp, osHostname, context);
         }
 
         // Phase 2: scope + redaction/summary + verification per entry.
@@ -670,6 +685,8 @@ public final class DiagnosticsReportBuilder {
                         .append("Discovered names are replaced even next to punctuation or in generic/short\n")
                         .append("forms; FQDNs (including localdomain, real TLDs with digits and paths),\n")
                         .append("unquoted SSIDs and malformed structured entries are handled fail-closed.\n")
+                        .append("The local OS hostname is registered from the system hostname file and\n")
+                        .append("replaced in bare syslog/journal prefixes with strict token boundaries.\n")
                         .append("Free-text redaction is still heuristic; unknown identifiers that match no\n")
                         .append("rule and were not discovered from structured sources may remain. Review\n")
                         .append("manifest.json before sharing.\n");
