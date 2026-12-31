@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
+import { ApiError } from '../../../shared/api/http';
 import type { DialogEntry } from '../../dialog';
 import DialogFrame from './DialogFrame.vue';
 import { useDialog } from './useDialog';
@@ -78,7 +79,9 @@ async function submit(): Promise<void> {
     try {
         await ctx.users.uniqueName(name, user.id);
     } catch (e) {
-        error.value = i18n.t('ADMINCONSOLE.DIALOG.ADD_USER.ERROR.NAME_NOT_UNIQUE');
+        error.value = i18n.t(e instanceof ApiError && e.status !== 409
+            ? 'ADMINCONSOLE.DIALOG.ADD_USER.ERROR.NAME_CHECK_FAILED'
+            : 'ADMINCONSOLE.DIALOG.ADD_USER.ERROR.NAME_NOT_UNIQUE');
         processing.value = false;
         return;
     }

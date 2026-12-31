@@ -109,7 +109,7 @@ const statusIcon = computed(() => {
                 <button
                     type="button"
                     class="dashboard-card-collapse-button unselectable icon-pointer"
-                    :aria-label="isExpanded ? 'Collapse' : 'Expand'"
+                    :aria-label="isExpanded ? t('APP.CARD.COLLAPSE') : t('APP.CARD.EXPAND')"
                     @click="toggleCollapse"
                 >
                     <img

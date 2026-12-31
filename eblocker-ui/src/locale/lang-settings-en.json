@@ -990,7 +990,10 @@
             "LABEL" : "Device list",
             "LABEL_CURRENT_DEVICE" : "(Your current device)",
             "NOTIFICATION" : {
-                "ERROR_DELETE" : "Could not delete device."
+                "ERROR_DELETE" : "Could not delete device.",
+                "ERROR_ENABLE": "Activation failed.",
+                "ERROR_DISABLE": "Deactivation failed.",
+                "LOAD_ERROR": "Devices could not be loaded. The displayed data may be outdated."
             },
             "TABLE" : {
                 "COLUMN" : {
@@ -1000,7 +1003,8 @@
                     "NAME" : "Name",
                     "STATUS" : "State",
                     "USER_ASSIGN" : "Owner",
-                    "ONLINE" : "Last Online"
+                    "ONLINE" : "Last Online",
+                    "ENABLED" : "Activated"
                 }
             },
             "TOOLTIP" : {
@@ -1134,7 +1138,8 @@
                 "ERROR" : {
                     "NAME_NOT_UNIQUE" : "The name is not unique",
                     "NAME_REQUIRED" : "The name is required",
-                    "NAME_TOO_LONG" : "The name is too long"
+                    "NAME_TOO_LONG" : "The name is too long",
+                    "NAME_CHECK_FAILED" : "The name could not be checked. Please try again."
                 },
                 "LABEL_NAME" : "Name",
                 "LABEL_PARENT": "Parent",
@@ -1183,7 +1188,7 @@
                     "CANCEL" : "Cancel",
                     "OK" : "Remove"
                 },
-                "TEXT" : "Are you sure you want to remove all selected recordings?",
+                "TEXT" : "This only clears the displayed table locally. Recorded requests remain on the eBlocker. Continue?",
                 "TITLE" : "Remove Recordings"
             },
             "DELETE_ALL_TOR_COUNTRIES_CONFIRM" : {
@@ -1392,7 +1397,8 @@
                 "TITLE_ARIA" : "Define access time slot",
                 "TITLE_EDIT" : "Edit access time slot",
                 "TITLE_NEW" : "New access time slot",
-                "TO" : "to"
+                "TO" : "to",
+                "DAY" : "Day"
             },
             "EDIT_ACCESS_RESTRICTION" : {
                 "ACTION" : {
@@ -1744,7 +1750,9 @@
                 "TIME_RANGE_CONJ" : "and",
                 "TIME_RANGE_LABEL" : "Daily update between",
                 "TIME_RANGE_OCLOCK" : "",
-                "TITLE" : "Edit Update Time"
+                "TITLE" : "Edit Update Time",
+                "HOUR" : "Hour",
+                "MINUTE" : "Minute"
             },
             "SET_PIN" : {
                 "ACTION" : {
@@ -2524,7 +2532,7 @@
         },
         "FILTER_ANALYSIS" : {
             "ACTION" : {
-                "CLEAR_TABLE" : "Clear Table",
+                "CLEAR_TABLE" : "Clear Table (local only)",
                 "CSV_DOWNLOAD" : "CSV Download",
                 "REFRESH_TABLE" : "Refresh",
                 "REMOVE" : "{num, select, 0{Remove Entry} 1{Remove {num} Entry} other{Remove {num} Entries}}",
@@ -2567,7 +2575,8 @@
             "TITLE_RECORD" : "Configure recording",
             "TOOLTIP" : {
                 "WHAT_IF_MODE" : "Enable this setting to simulate blocking."
-            }
+            },
+            "LOCAL_CLEAR_HINT" : "This only clears the displayed table locally. Recorded requests remain on the eBlocker."
         },
         "FILTER_OVERVIEW" : {
             "ACTION" : {
@@ -2771,7 +2780,13 @@
                 "VIRUSTOTAL_KEY_SAVED": "VirusTotal API key saved.",
                 "VIRUSTOTAL_KEY_REMOVED": "VirusTotal API key removed.",
                 "VIRUSTOTAL_KEY_ERROR_SAVE": "Could not save the VirusTotal API key.",
-                "VIRUSTOTAL_KEY_ERROR_REMOVE": "Could not remove the VirusTotal API key."
+                "VIRUSTOTAL_KEY_ERROR_REMOVE": "Could not remove the VirusTotal API key.",
+                "CONTENT_BLOCKER_SAVED" : "Content blocker mode saved.",
+                "CONTENT_BLOCKER_ERROR_SAVE" : "Could not save the content blocker mode.",
+                "MEDIA_ADBLOCK_SAVED" : "Media ad blocking setting saved.",
+                "MEDIA_ADBLOCK_ERROR_SAVE" : "Could not save the media ad blocking setting.",
+                "DOWNLOAD_PROTECTION_SAVED" : "Download protection mode saved.",
+                "DOWNLOAD_PROTECTION_ERROR_SAVE" : "Could not save the download protection mode."
             }
         },
         "IP_ANON" : {
@@ -3410,7 +3425,9 @@
                 "TITLE_SHUTDOWN" : "Please wait..."
             },
             "TOOLBAR" : {
-                "TITLE" : "eBlocker restart"
+                "TITLE" : "eBlocker restart",
+                "TITLE_SHUTDOWN" : "eBlocker shutdown",
+                "TITLE_REBOOT" : "eBlocker restart"
             }
         },
         "SPLASH_SCREEN" : {
@@ -3524,7 +3541,8 @@
                 "DOMAIN_APP" : "Added to app",
                 "DOMAIN_NO_ACTION" : "No action executed.",
                 "DOMAIN_WHITELIST" : "Added to whitelist"
-            }
+            },
+            "NOTIFICATION" : {"ERROR_SAVE_RECORDING": "Could not save the HTTPS error recording setting."}
         },
         "SSL_STATUS" : {
             "ACTION" : {
@@ -3644,7 +3662,8 @@
                 "PREVIOUS" : "Previous",
                 "NEXT" : "Next"
             },
-            "SEARCH_LABEL" : "Search..."
+            "SEARCH_LABEL" : "Search...",
+            "SEARCH_RESULTS" : "{shown} of {total} results"
         },
         "TASKS" : {
             "BUTTONS" : {
@@ -3831,7 +3850,8 @@
                 "UPDATES_MODIFIED" : "System updates have not been applied to this exception list due to custom modifications.",
                 "USER_DEFINED" : "User-defined app"
             },
-            "UPDATE_WARNING" : "System updates have not been applied to some exception lists due to custom modifications. Please reset those exception lists to get the latest updates. You may make a copy of your changes to apply them again if required."
+            "UPDATE_WARNING" : "System updates have not been applied to some exception lists due to custom modifications. Please reset those exception lists to get the latest updates. You may make a copy of your changes to apply them again if required.",
+            "NOTIFICATION" : {"ERROR_SAVE": "Could not save trusted app."}
         },
         "TRUSTED_DOMAINS" : {
             "ACTION" : {
@@ -3983,7 +4003,9 @@
                     "ERROR_SAVE_USER" : "User could not be saved",
                     "PIN_RESET" : "PIN has been removed",
                     "PIN_SET" : "PIN has been set",
-                    "PIN_ERROR" : "PIN could not be set"
+                    "PIN_ERROR" : "PIN could not be set",
+                    "ERROR_ASSIGN_DEVICE" : "Could not assign device.",
+                    "ERROR_REMOVE_DEVICE" : "Could not remove device."
                 },
                 "PROFILE": {
                     "ACTION" : {
@@ -4022,7 +4044,8 @@
                     "USAGE_RESTRICTIONS_MINUTES" : "{{minutes}} minutes",
                     "USAGE_RESTRICTIONS_NO_TIME" : "No Internet access",
                     "WHITELIST_EXCEPTIONS" : "As exceptions, these categories are restricted:"
-                }
+                },
+                "PROFILE_UNRESOLVED" : "The assigned profile could not be resolved. Restrictions are shown as unresolved."
             },
             "EXPLANATION_ACTIVATE_SSL_GLOBAL" : "eBlocker's HTTPS support and DNS support are not activated. One of these options is required to block access to websites loaded through HTTPS. You may either use domain blockers (require DNS) or pattern blockers (require HTTPS support).",
             "LABEL" : "Users",
@@ -4035,7 +4058,9 @@
                     "YES": "Yes",
                     "NO": "No",
                     "YEAR_LABEL": "y",
-                    "NO_BIRTHDAY": "Please set the birthday for this user!"
+                    "NO_BIRTHDAY": "Please set the birthday for this user!",
+                    "UNRESOLVED" : "Unresolved",
+                    "UNRESOLVED_PROFILE_TITLE" : "The assigned profile could not be resolved."
                 },
                 "COLUMN" : {
                     "NAME" : "Username",
@@ -4047,7 +4072,8 @@
             },
             "TOOLTIP" : {
                 "REMOVE_BUTTON" : "You may only delete users that are not assigned to any devices."
-            }
+            },
+            "UNRESOLVED_ASSIGNMENTS" : "{num, select, 1{1 device assignment refers to an unknown user or profile and is shown as unresolved.} other{{num} device assignments refer to unknown users or profiles and are shown as unresolved.}}"
         },
         "USER_SERVICE" : {
             "ERROR" : {
@@ -4057,7 +4083,8 @@
                 "SAVE_NEW" : "Could not save user.",
                 "SAVE_USER" : "Could not save user.",
                 "SET_PIN" : "Error setting the PIN",
-                "UNIQUE" : "Name is not unique."
+                "UNIQUE" : "Name is not unique.",
+                "CHECK_NAME" : "Could not check whether the name is unique."
             },
             "INFO" : {
                 "RESET_PIN" : " PIN removed."

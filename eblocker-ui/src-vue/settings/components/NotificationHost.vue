@@ -35,7 +35,7 @@ const i18n = ctx.i18n;
                 <strong v-if="item.title" class="notification-title">{{ item.title }}</strong>
                 <span>{{ i18n.t(item.messageKey, item.params) }}</span>
             </div>
-            <button type="button" class="notification-close" aria-label="Close" @click="ctx.notifications.remove(item.id)">
+            <button type="button" class="notification-close" :aria-label="i18n.t('SHARED.BUTTON.CLOSE')" @click="ctx.notifications.remove(item.id)">
                 <img src="/img/icons/ic_close_black_24px.svg" alt="" aria-hidden="true">
             </button>
         </div>

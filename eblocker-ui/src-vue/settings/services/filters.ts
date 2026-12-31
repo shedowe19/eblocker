@@ -420,6 +420,7 @@ export class ManualRecordingService {
                         found = true;
                         if (oldUrl.recommendation === 'RECOMMENDATION_BUMP') {
                             oldUrl.recommendation = newUrl.recommendation;
+                            oldUrl.recommendedConfig = getRecommendedConfiguration(oldUrl);
                         }
                     }
                 });

@@ -105,7 +105,7 @@ describe('Settings device list columns, export and personal firewall recording',
             'IPv4', 'IPv6', 'Device name', 'Hostname', 'Manufacturer', 'User', 'Profile', 'Activation', 'Online status'
         ]));
         expect(headers()).toEqual(expect.arrayContaining([
-            'IPv4', 'IPv6', 'Name', 'Hostname', 'Manufacturer', 'Owner', 'Profile', 'Activation', 'State'
+            'IPv4', 'IPv6', 'Name', 'Hostname', 'Manufacturer', 'Owner', 'Profile', 'Activated', 'State'
         ]));
         const laptop = () => table().findAll('tbody tr').find((row) => row.text().includes('Laptop'))!;
         expect(laptop().text()).toContain('192.168.3.50');

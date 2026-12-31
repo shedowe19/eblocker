@@ -5,6 +5,8 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue';
 import { settingsContextKey } from '../../context';
+import { ipAddressSortKey } from '../../services/utils';
+import { useTableSort } from '../../utils/tableSort';
 import type { TrustedAppModule } from '../../types';
 import HelpIcon from '../HelpIcon.vue';
 
@@ -23,6 +25,18 @@ const filteredRows = computed(() => {
     return rows.value.filter((row) =>
         ['name', 'url', 'trustedAppName'].some((prop) => String(row[prop] || '').toLowerCase().includes(term)));
 });
+
+type TrustedDomainsSortKey = 'name' | 'url' | 'trustedAppName' | 'enabled';
+const tableSort = useTableSort<TrustedDomainsSortKey>();
+const sortedRows = computed(() => tableSort.sortRows(filteredRows.value, (row, key) => {
+    if (key === 'enabled') {
+        return row.enabled === true ? 1 : 0;
+    }
+    if (key === 'url') {
+        return ipAddressSortKey(String(row.url || ''));
+    }
+    return String(row[key] || '');
+}));
 
 function isDeletable(row: Record<string, any>): boolean {
     return row.deletable === true;
@@ -131,17 +145,37 @@ onMounted(() => {
                     <tr>
                         <th v-if="editMode" class="settings-col-check"></th>
                         <th aria-hidden="true"><img src="/img/icons/ic_web_asset_black.svg" alt="" class="settings-table-header-icon"></th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.NAME') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.DOMAIN') }}</th>
-                        <th class="hide-sm">{{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.APP') }}</th>
-                        <th>{{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.STATUS') }}</th>
+                        <th @click.self="tableSort.changeOrder('name')" class="settings-sort-header hide-sm" :aria-sort="tableSort.ariaSort('name')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('name')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.NAME') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('name') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('url')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('url')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('url')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.DOMAIN') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('url') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('trustedAppName')" class="settings-sort-header hide-sm" :aria-sort="tableSort.ariaSort('trustedAppName')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('trustedAppName')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.APP') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('trustedAppName') }}</span>
+                            </button>
+                        </th>
+                        <th @click.self="tableSort.changeOrder('enabled')" class="settings-sort-header" :aria-sort="tableSort.ariaSort('enabled')">
+                            <button type="button" class="settings-sort-button" @click="tableSort.changeOrder('enabled')">
+                                {{ i18n.t('ADMINCONSOLE.TRUSTED_DOMAINS.TABLE.COLUMN.STATUS') }}
+                                <span class="settings-sort-indicator" aria-hidden="true">{{ tableSort.sortIndicator('enabled') }}</span>
+                            </button>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-if="filteredRows.length === 0 && !loading">
+                    <tr v-if="sortedRows.length === 0 && !loading">
                         <td :colspan="editMode ? 6 : 5" class="settings-empty">{{ i18n.t('ADMINCONSOLE.TABLE.EMPTY') }}</td>
                     </tr>
-                    <tr v-for="(row, index) in filteredRows" :key="index">
+                    <tr v-for="(row, index) in sortedRows" :key="index">
                         <td v-if="editMode" class="settings-col-check">
                             <input v-model="row._checked" type="checkbox" :disabled="!isDeletable(row)" :aria-label="row.name">
                         </td>

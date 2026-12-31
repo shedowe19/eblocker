@@ -35,6 +35,8 @@ const showSetBirthdayHint = ref(false);
 const showAddDevicesHint = ref(false);
 const showSSLWarning = ref(false);
 const showCheckParentalControlHint = ref(false);
+const profileUnresolved = ref(false);
+let lastSavedProfile: UserProfileData = {};
 const bonusTime = ref<{ bonusMinutes?: number } | null>(null);
 const hasBonusTime = ref(false);
 const blacklists = ref<Array<Record<string, any>>>([]);
@@ -111,6 +113,23 @@ function updateUserDashboard(): Promise<unknown> {
     return ctx.users.updateUserDashboardView(user.id);
 }
 
+function cloneProfile(profile: UserProfileData): UserProfileData {
+    return JSON.parse(JSON.stringify(profile || {}));
+}
+
+function restoreSavedProfile(): void {
+    Object.keys(assignedProfile).forEach((key) => delete (assignedProfile as Record<string, unknown>)[key]);
+    Object.assign(assignedProfile, cloneProfile(lastSavedProfile));
+    if (!Array.isArray(assignedProfile.internetAccessContingents)) {
+        assignedProfile.internetAccessContingents = [];
+    }
+    if (!assignedProfile.normalizedMaxUsageTimeByDay) {
+        assignedProfile.normalizedMaxUsageTimeByDay = ctx.profiles.normalizeMaxUsageTimeByDay(assignedProfile);
+    }
+    showAddDevicesHint.value = isShowAddDeviceHint(user, assignedProfile);
+    showSSLWarning.value = user.showSslDnsWarningMessage === true;
+}
+
 function afterSaveProfile(profile: UserProfileData): void {
     ctx.users.processUserDeviceAssociations(tableUserData.value, devices.value);
     user.showSslDnsWarningMessage = !dnsEnabled.value && profile.controlmodeUrls === true &&
@@ -128,8 +147,10 @@ function doSaveProfile(profile: UserProfileData): Promise<void> {
             Object.assign(assignedProfile, saved);
         }
         afterSaveProfile(assignedProfile);
+        lastSavedProfile = cloneProfile(assignedProfile);
     }).catch((error) => {
         ctx.notifications.error('ADMINCONSOLE.USER_SERVICE.ERROR.SAVE_USER', error);
+        restoreSavedProfile();
     });
 }
 
@@ -140,7 +161,9 @@ function refreshValues(target: UserData, deviceList: DeviceData[]): void {
         ctx.device.setDisplayValues(device);
     });
     editMode.value = false;
-    const profile = getAssignedProfileFn ? getAssignedProfileFn(target) : ({} as UserProfileData);
+    const resolvedProfile = getAssignedProfileFn ? getAssignedProfileFn(target) : undefined;
+    profileUnresolved.value = !resolvedProfile || resolvedProfile.id === undefined;
+    const profile = resolvedProfile || ({} as UserProfileData);
     Object.keys(assignedProfile).forEach((key) => delete (assignedProfile as Record<string, unknown>)[key]);
     Object.assign(assignedProfile, JSON.parse(JSON.stringify(profile || {})));
     if (!assignedProfile.normalizedMaxUsageTimeByDay) {
@@ -156,10 +179,11 @@ function refreshValues(target: UserData, deviceList: DeviceData[]): void {
     showSSLWarning.value = target.showSslDnsWarningMessage === true;
     showCheckParentalControlHint.value = target.userRole === 'CHILD' &&
         isParentalControlActivated(assignedProfile) && !assignedProfile.parentalControlSettingValidated;
-    if (showCheckParentalControlHint.value) {
+    if (showCheckParentalControlHint.value && !profileUnresolved.value) {
         assignedProfile.parentalControlSettingValidated = true;
         doSaveProfile(assignedProfile);
     }
+    lastSavedProfile = cloneProfile(assignedProfile);
     tableDataDevices.value = JSON.parse(JSON.stringify(user.assignedToDevices || []));
     filteredTableData.value = JSON.parse(JSON.stringify(user.assignedToDevices || []));
     if (isStandardUser(target)) {
@@ -171,13 +195,14 @@ function refreshValues(target: UserData, deviceList: DeviceData[]): void {
     }
 }
 
-function onChangePaginator(entry: UserData): void {
+async function onChangePaginator(entry: UserData): Promise<void> {
     tableDataDevices.value = [];
     filteredTableData.value = [];
-    Promise.all([
-        ctx.users.getAll(false),
-        ctx.device.getAll(false)
-    ]).then(([userResponse, deviceResponse]) => {
+    try {
+        const [userResponse, deviceResponse] = await Promise.all([
+            ctx.users.getAll(false),
+            ctx.device.getAll(false)
+        ]);
         allUsers.value = userResponse.data;
         devices.value = deviceResponse.data;
         ctx.users.processUserDeviceAssociations(tableUserData.value, devices.value);
@@ -186,7 +211,9 @@ function onChangePaginator(entry: UserData): void {
             Object.assign(user, found);
         }
         refreshValues(user, devices.value);
-    }).catch(() => undefined);
+    } catch (e) {
+        ctx.logger.error('Could not refresh user details', e);
+    }
 }
 
 function toggleEditMode(): void {
@@ -247,8 +274,7 @@ function editUserName(): void {
         minLength: 1,
         uniqueCheck: (value: string) => ctx.users.uniqueName(value, user.id)
     }).then((name) => {
-        user.name = name;
-        onChangeUser(user);
+        onChangeUser({ ...user, name });
     }).catch(() => undefined);
 }
 
@@ -269,8 +295,7 @@ function editBirthday(): void {
     }).then((result) => {
         if (result) {
             const parts = result.split('-').map((part) => parseInt(part, 10));
-            user.birthday = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
-            onChangeUser(user);
+            onChangeUser({ ...user, birthday: new Date(parts[0], parts[1] - 1, parts[2]).getTime() });
         }
     }).catch(() => undefined);
 }
@@ -317,22 +342,11 @@ function addDeviceToUser(): void {
         }
         const alreadyAssigned = checkedDevices.filter((device) =>
             typeof device.assignedUser === 'number' && device.assignedUser !== device.defaultSystemUser);
-        const doAssign = (devicesToAssign: DeviceData[]): void => {
-            const userId = isStandardUser(user) ? undefined : user.id;
-            devicesToAssign.forEach((device) => {
-                // Standard user is a proxy for default system users.
-                const targetUserId = isStandardUser(user) ? device.defaultSystemUser : userId;
-                device.assignedUser = targetUserId;
-                device.operatingUser = targetUserId;
-                ctx.device.update(device.id, device).catch(() => undefined);
-            });
-            ctx.device.invalidateCache();
-            ctx.users.invalidateCache();
-            setTimeout(() => onChangePaginator(user), 50);
-        };
         if (isStandardUser(user)) {
-            doAssign(checkedDevices);
-        } else if (alreadyAssigned.length > 0) {
+            void assignDevices(checkedDevices);
+            return;
+        }
+        if (alreadyAssigned.length > 0) {
             let oldUserName = '';
             let devName = '';
             if (alreadyAssigned.length === 1) {
@@ -356,15 +370,33 @@ function addDeviceToUser(): void {
                 }),
                 okKey: 'ADMINCONSOLE.DIALOG.REASSIGN_DEVICES_CONFIRM.ACTION.OK',
                 cancelKey: 'ADMINCONSOLE.DIALOG.REASSIGN_DEVICES_CONFIRM.ACTION.CANCEL'
-            }).then(() => doAssign(checkedDevices)).catch(() => {
-                const unassignedOnly = checkedDevices.filter((device) =>
-                    !(typeof device.assignedUser === 'number') || device.assignedUser === device.defaultSystemUser);
-                doAssign(unassignedOnly);
-            });
+            }).then(() => assignDevices(checkedDevices)).catch(() => undefined);
         } else {
-            doAssign(checkedDevices);
+            void assignDevices(checkedDevices);
         }
     }).catch(() => undefined);
+}
+
+async function assignDevices(devicesToAssign: DeviceData[]): Promise<void> {
+    const userId = isStandardUser(user) ? undefined : user.id;
+    let failed = 0;
+    for (const device of devicesToAssign) {
+        const targetUserId = isStandardUser(user) ? device.defaultSystemUser : userId;
+        const payload = { ...device, assignedUser: targetUserId, operatingUser: targetUserId };
+        try {
+            const response = await ctx.device.update(device.id, payload);
+            Object.assign(device, response && response.data ? response.data : payload);
+        } catch (e) {
+            failed++;
+            ctx.logger.error('Could not assign device', e);
+        }
+    }
+    if (failed > 0) {
+        ctx.notifications.error('ADMINCONSOLE.USERS.DETAILS.NOTIFICATION.ERROR_ASSIGN_DEVICE');
+    }
+    ctx.device.invalidateCache();
+    ctx.users.invalidateCache();
+    await onChangePaginator(user);
 }
 
 function bulkDeleteDevices(): void {
@@ -379,18 +411,22 @@ function bulkDeleteDevices(): void {
         cancelKey: 'ADMINCONSOLE.DIALOG.DELETE_ALL_DEVICES_FROM_USER_CONFIRM.ACTION.CANCEL',
         danger: true
     }).then(async () => {
+        let failed = 0;
         for (const device of selected) {
-            device.assignedUser = device.defaultSystemUser;
-            device.operatingUser = device.defaultSystemUser;
+            const payload = { ...device, assignedUser: device.defaultSystemUser, operatingUser: device.defaultSystemUser };
             try {
-                await ctx.device.update(device.id, device);
+                await ctx.device.update(device.id, payload);
             } catch (e) {
+                failed++;
                 ctx.logger.error('Could not update device', e);
             }
         }
+        if (failed > 0) {
+            ctx.notifications.error('ADMINCONSOLE.USERS.DETAILS.NOTIFICATION.ERROR_REMOVE_DEVICE');
+        }
         ctx.device.invalidateCache();
         ctx.users.invalidateCache();
-        onChangePaginator(user);
+        await onChangePaginator(user);
     }).catch(() => undefined);
 }
 
@@ -572,7 +608,7 @@ onMounted(async () => {
 
         <div v-if="showSetBirthdayHint" class="config-frame settings-hint-box">
             <span>{{ i18n.t('ADMINCONSOLE.USERS.DETAILS.SET_BIRTHDAY_HINT') }}</span>
-            <button type="button" class="settings-icon-button" aria-label="Close" @click="showSetBirthdayHint = false">×</button>
+            <button type="button" class="settings-icon-button" :aria-label="i18n.t('HELP_ICON.BUTTON.CLOSE')" @click="showSetBirthdayHint = false">×</button>
         </div>
         <div v-if="isStandardUser()" class="config-frame">
             <span>{{ i18n.t('ADMINCONSOLE.USERS.DETAILS.STANDARD_USER_EXPLAIN') }}</span>
@@ -613,13 +649,16 @@ onMounted(async () => {
             </div>
         </div>
 
+        <div v-if="profileUnresolved" class="config-frame settings-warning-banner" role="alert">
+            <span>{{ i18n.t('ADMINCONSOLE.USERS.DETAILS.PROFILE_UNRESOLVED') }}</span>
+        </div>
         <div v-if="showSSLWarning" class="config-frame settings-warning-banner">
             <span>{{ i18n.t('ADMINCONSOLE.USERS.DETAILS.ACTIVATE_SSL_PROFILE_MSG') }}</span>
-            <button type="button" class="settings-icon-button" aria-label="Close" @click="showSSLWarning = false">×</button>
+            <button type="button" class="settings-icon-button" :aria-label="i18n.t('HELP_ICON.BUTTON.CLOSE')" @click="showSSLWarning = false">×</button>
         </div>
         <div v-if="showAddDevicesHint" class="config-frame settings-hint-box">
             <span>{{ i18n.t('ADMINCONSOLE.USERS.DETAILS.ADD_DEVICES_HINT') }}</span>
-            <button type="button" class="settings-icon-button" aria-label="Close" @click="showAddDevicesHint = false">×</button>
+            <button type="button" class="settings-icon-button" :aria-label="i18n.t('HELP_ICON.BUTTON.CLOSE')" @click="showAddDevicesHint = false">×</button>
         </div>
 
         <div class="config-frame">
@@ -629,7 +668,7 @@ onMounted(async () => {
                         {{ i18n.t(isStandardUser() ? 'ADMINCONSOLE.USERS.DETAILS.ACTION.RELEASE_DEVICE' : 'ADMINCONSOLE.USERS.DETAILS.ACTION.ADD_DEVICE') }}
                     </button>
                     <button v-else type="button" class="eb-button eb-button-danger-outline" :disabled="selectedDeletable.length === 0" @click="bulkDeleteDevices">
-                        {{ i18n.t('ADMINCONSOLE.USERS.DETAILS.ACTION.REMOVE_DEVICE') }}
+                        {{ i18n.t('ADMINCONSOLE.USERS.DETAILS.ACTION.REMOVE_DEVICE', { num: selectedDeletable.length }) }}
                     </button>
                     <span v-if="loading" class="eb-spinner eb-spinner-small" aria-hidden="true"></span>
                 </div>
@@ -676,10 +715,10 @@ onMounted(async () => {
 
         <div v-if="showCheckParentalControlHint" class="config-frame settings-hint-box">
             <span>{{ i18n.t('ADMINCONSOLE.USERS.DETAILS.CHECK_PC_HINT') }}</span>
-            <button type="button" class="settings-icon-button" aria-label="Close" @click="showCheckParentalControlHint = false">×</button>
+            <button type="button" class="settings-icon-button" :aria-label="i18n.t('HELP_ICON.BUTTON.CLOSE')" @click="showCheckParentalControlHint = false">×</button>
         </div>
 
-        <div v-if="assignedProfile" class="config-frame">
+        <div v-if="assignedProfile && !profileUnresolved" class="config-frame">
             <label class="settings-switch-row">
                 <input v-model="assignedProfile.controlmodeUrls" type="checkbox" @change="onChangeUrlRestrictions">
                 <span>{{ i18n.t(!assignedProfile.controlmodeUrls
@@ -713,7 +752,7 @@ onMounted(async () => {
             </button>
         </div>
 
-        <div class="config-frame">
+        <div v-if="!profileUnresolved" class="config-frame">
             <label class="settings-switch-row">
                 <input v-model="assignedProfile.controlmodeTime" type="checkbox" @change="onChangeTimeRestrictions">
                 <span>{{ i18n.t(assignedProfile.controlmodeTime && (assignedProfile.internetAccessContingents || []).length > 0
@@ -737,7 +776,7 @@ onMounted(async () => {
             </template>
         </div>
 
-        <div class="config-frame">
+        <div v-if="!profileUnresolved" class="config-frame">
             <label class="settings-switch-row">
                 <input v-model="assignedProfile.controlmodeMaxUsage" type="checkbox" @change="doSaveProfile(assignedProfile)">
                 <span>{{ i18n.t(assignedProfile.controlmodeMaxUsage

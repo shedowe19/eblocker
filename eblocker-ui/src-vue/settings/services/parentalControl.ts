@@ -217,7 +217,7 @@ export class UserService {
             if (error instanceof ApiError && error.status === 409) {
                 throw error;
             }
-            this.notifications.error('ADMINCONSOLE.USER_SERVICE.ERROR.UNIQUE', error);
+            this.notifications.error('ADMINCONSOLE.USER_SERVICE.ERROR.CHECK_NAME', error);
             throw error;
         });
     }

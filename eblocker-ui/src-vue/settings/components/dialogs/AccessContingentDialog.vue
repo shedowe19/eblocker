@@ -73,7 +73,7 @@ function save(): void {
             <div class="settings-dialog-content">
                 <div class="settings-inline-fields">
                     <span>{{ i18n.t('ADMINCONSOLE.DIALOG.EDIT_ACCESS_CONTINGENT.EVERY') }}</span>
-                    <label class="sr-only" for="contingent-day">Day</label>
+                    <label class="sr-only" for="contingent-day">{{ i18n.t('ADMINCONSOLE.DIALOG.EDIT_ACCESS_CONTINGENT.DAY') }}</label>
                     <select id="contingent-day" v-model.number="module.onDay" class="settings-select">
                         <option v-for="day in days" :key="day" :value="day">
                             {{ i18n.t('SHARED.PARENTAL_CONTROL.ACCESS_CONTINGENTS.PARENTAL_CONTROL_DAY_' + day) }}
@@ -82,10 +82,10 @@ function save(): void {
                 </div>
                 <div class="settings-inline-fields">
                     <span>{{ i18n.t('ADMINCONSOLE.DIALOG.EDIT_ACCESS_CONTINGENT.FROM') }}</span>
-                    <label class="sr-only" for="contingent-from">From</label>
+                    <label class="sr-only" for="contingent-from">{{ i18n.t('ADMINCONSOLE.DIALOG.EDIT_ACCESS_CONTINGENT.FROM') }}</label>
                     <input id="contingent-from" v-model="from" class="settings-input settings-input-time" type="time" required>
                     <span>{{ i18n.t('ADMINCONSOLE.DIALOG.EDIT_ACCESS_CONTINGENT.TO') }}</span>
-                    <label class="sr-only" for="contingent-till">To</label>
+                    <label class="sr-only" for="contingent-till">{{ i18n.t('ADMINCONSOLE.DIALOG.EDIT_ACCESS_CONTINGENT.TO') }}</label>
                     <input id="contingent-till" v-model="till" class="settings-input settings-input-time" type="time" :disabled="endOfDay" required>
                 </div>
                 <label class="settings-checkbox">

@@ -86,7 +86,7 @@ const ROUTE_CASES: RouteCase[] = [
     { name: 'factory reset screen', hash: '#!/factoryreset', expectedHash: '#!/factoryreset', selector: '.settings-pending-card', toolbarTitle: 'eBlocker System Status' },
     { name: 'booting', hash: '#!/booting', expectedHash: '#!/booting', selector: '.settings-pending-card', toolbarTitle: 'eBlocker Booting' },
     { name: 'updating', hash: '#!/updating', expectedHash: '#!/updating', selector: '.settings-pending-card', toolbarTitle: 'eBlocker Update' },
-    { name: 'shutdown', hash: '#!/shutdown', expectedHash: '#!/shutdown', selector: '.settings-pending-card', toolbarTitle: 'eBlocker restart' }
+    { name: 'shutdown', hash: '#!/shutdown', expectedHash: '#!/shutdown', selector: '.settings-pending-card', toolbarTitle: 'eBlocker shutdown' }
 ];
 
 describe('Settings Vue app - route rendering', () => {
