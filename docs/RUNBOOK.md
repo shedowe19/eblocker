@@ -613,8 +613,15 @@ withheld in `SUPPORT` (`withheld`).
   SSIDs (including unquoted `SSID <name>`), identifiers and URLs are matched
   by ordered passes plus exact replacement of values discovered from
   structured sources (devices, DNS, DHCP, custom lists, status/registration,
-  last logins; short/generic discovered values such as `guest`/`admin` are
-  included too). The local OS hostname is read from `/etc/hostname` with
+  last logins; short/generic discovered identities such as `guest`/`admin`
+  are included too). Non-identifying generic directory/resolver labels
+  (e.g. OpenVPN `/etc/openvpn/client` and `/etc/openvpn/server`, resolver
+  `dhcp`/`tor`, `default`/`local`/`keys`/`certs`/`config`) are not registered
+  as identifying known values, so they cannot cause substring collisions
+  (`nameservers`, `monitor`, `factor`, `torrent`); a real identity discovered
+  separately (e.g. a device actually named `client`) still overrides that
+  exclusion and is replaced/verified. The local OS hostname is read from
+  `/etc/hostname` with
   `/proc/sys/kernel/hostname` fallback (invalid, empty, IP-literal,
   localhost-like and non-ASCII/IDN values are ignored; underscores are allowed;
   an unresolved hostname adds an explicit SUPPORT warning) and registered as a
@@ -636,9 +643,12 @@ withheld in `SUPPORT` (`withheld`).
 * Fail-closed verification: after redaction/summarization each `SHORT`/
   `SUPPORT` section is re-scanned by an independent scanner (SecretGuard
   residual; separately written PII detectors for URL/e-mail/IPv4/IPv6/MAC/
-  FQDN/SSID/keyed identifiers/usernames; raw-substring scan of every
+  FQDN/SSID/keyed identifiers/usernames; token/word-boundary scan of every
   discovered value outside emitted pseudonym tokens, including short/generic
-  values and punctuation contexts). A failing section is withheld with reason
+  identities and punctuation contexts `name:`, `name.`, `name_x`,
+  `name-suffix`, but never matching inside longer alphanumeric words such as
+  `nameservers`, `monitor`, `factor` or `torrent`; strict OS hostname values
+  additionally treat `-`/`_` as name characters). A failing section is withheld with reason
   `verification_failed` and contributes no content or counters; unparseable
   or structurally invalid structured JSON/TSV entries (truncated, wrong shape,
   excessive nesting, non-TSV custom lists) are likewise withheld fail-closed

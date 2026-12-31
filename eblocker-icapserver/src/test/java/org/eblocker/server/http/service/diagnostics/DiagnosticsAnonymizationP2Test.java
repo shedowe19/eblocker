@@ -388,6 +388,45 @@ class DiagnosticsAnonymizationP2Test {
     }
 
     @Test
+    void genericDirectoryAndResolverLabelsDoNotWithholdRealisticSections() throws Exception {
+        List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
+        for (DiagnosticsReportBuilder.RawEntry raw : richFixture()) {
+            String content = new String(raw.getContent(), StandardCharsets.UTF_8);
+            if ("eblocker-status.log".equals(raw.getRelativePath())) {
+                content += "\nOpenVPN server directory (/etc/openvpn):\n"
+                        + "/etc/openvpn/:\n"
+                        + "/etc/openvpn/client/:\n"
+                        + "/etc/openvpn/server/:\n"
+                        + "-rw------- 1 root root 1234 Dec 31 12:00 client.ovpn\n"
+                        + "nameservers monitor factor torrent dhcp tor client server\n";
+            } else if ("dns-settings.json".equals(raw.getRelativePath())) {
+                content = content.replace("\"resolverConfigs\":{",
+                        "\"resolverConfigs\":{\"dhcp\":{\"nameServers\":[]},\"tor\":{\"nameServers\":[]},");
+            }
+            fixture.add(entry(raw.getRelativePath(), content));
+        }
+        DiagnosticsReportBuilder.BuiltReport report = build(DiagnosticsProfile.SUPPORT, fixture, CLIENT_IP);
+        Map<String, byte[]> entries = readZip(report.getZipBytes());
+        assertEquals(0, report.getManifest().getWithheld().stream()
+                .filter(w -> SectionPlanner.REASON_VERIFICATION_FAILED.equals(w.getReason())).count(),
+                "generic labels must not withhold: " + report.getManifest().getWithheld());
+        assertStatus(report, "eblocker-status.log", SectionStatus.Status.REDACTED);
+        assertStatus(report, "dns-settings.json", SectionStatus.Status.REDACTED);
+        assertStatus(report, "journal_catalog.log", SectionStatus.Status.REDACTED);
+        assertStatus(report, "devices.json", SectionStatus.Status.REDACTED);
+        assertNoMarkers(entries, "EBMARK-");
+        assertNoForbidden(entries, PII_VALUES);
+        String dns = text(entries.get(DiagnosticsReportService.PREFIX + "dns-settings.json"));
+        assertTrue(dns.contains("nameServers"), dns);
+        assertFalse(dns.contains(RESOLVER), dns);
+        String status = text(entries.get(DiagnosticsReportService.PREFIX + "eblocker-status.log"));
+        assertTrue(status.contains("nameservers"), status);
+        assertTrue(status.contains("client server"), status);
+        String journal = text(entries.get(DiagnosticsReportService.PREFIX + "journal_catalog.log"));
+        assertTrue(journal.contains("client-hostname"), journal);
+    }
+
+    @Test
     void malformedStructuredEntriesAreWithheldFailClosedEndToEnd() throws Exception {
         List<DiagnosticsReportBuilder.RawEntry> fixture = new ArrayList<>();
         fixture.add(entry("devices.json", "[{\"id\":\"EBMARK-DEV-001\",\"name\":\"EBMARK-Device-Laptop-Alice\","

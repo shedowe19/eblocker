@@ -348,47 +348,29 @@ final class IndependentResidualScanner {
             if (raw == null || raw.isEmpty()) {
                 continue;
             }
+            String rawLower = Normalizer.normalize(raw, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+            if (rawLower.isEmpty() || !textLower.contains(rawLower)) {
+                continue;
+            }
             boolean strictValue = context.hasStrictTokenBoundary(known.getCanonical());
             if (!strictValue && context.isEmittedToken(raw)) {
                 continue;
             }
-            String rawLower = Normalizer.normalize(raw, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-            if (rawLower.isEmpty()) {
-                continue;
-            }
-            if (rawLower.length() == 1) {
-                Pattern single = Pattern.compile("(?i)(?<![a-z0-9])" + Pattern.quote(rawLower) + "(?![a-z0-9])");
-                Matcher matcher = single.matcher(text);
-                while (matcher.find()) {
-                    if (!insideAnySpan(emittedSpans, matcher.start(), matcher.end())) {
-                        return true;
-                    }
-                }
-                continue;
-            }
-            if (strictValue) {
-                // OS hostname: token boundary matching avoids false failures on
-                // unrelated words containing the hostname as a substring. Do not
-                // skip matches inside emitted-token spans: a raw hostname equal to
-                // a generated token must never be hidden by the token skip.
-                Pattern strict = Pattern.compile(
-                        "(?<![A-Za-z0-9_-])" + Pattern.quote(raw) + "(?![A-Za-z0-9_-])",
-                        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-                if (strict.matcher(text).find()) {
+            // Word/token boundary matching for all known values: a known value
+            // never matches inside a longer alphanumeric word ("nameservers",
+            // "monitor", "torrent"), but punctuation/underscore/hyphen contexts
+            // ("name:", "name.", "name_x", "name-suffix") are still detected.
+            // Strict OS-hostname values additionally treat '-'/'_' as name chars.
+            Pattern boundary = Pattern.compile(
+                    (strictValue ? "(?<![A-Za-z0-9_-])" : "(?<![A-Za-z0-9])")
+                            + Pattern.quote(raw)
+                            + (strictValue ? "(?![A-Za-z0-9_-])" : "(?![A-Za-z0-9])"),
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Matcher matcher = boundary.matcher(text);
+            while (matcher.find()) {
+                if (strictValue || !insideAnySpan(emittedSpans, matcher.start(), matcher.end())) {
                     return true;
                 }
-                continue;
-            }
-            int from = 0;
-            while (from <= textLower.length() - rawLower.length()) {
-                int index = textLower.indexOf(rawLower, from);
-                if (index < 0) {
-                    break;
-                }
-                if (!insideAnySpan(emittedSpans, index, index + rawLower.length())) {
-                    return true;
-                }
-                from = index + 1;
             }
         }
         return false;

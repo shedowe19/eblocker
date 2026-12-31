@@ -11,6 +11,21 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Diagnostics report: fix SUPPORT over-withholding from generic labels (DEFECT-04):**
+  non-identifying generic directory/resolver labels (`client`/`server` from
+  OpenVPN listings, `dhcp`/`tor` and other generic resolver/config names)
+  are no longer registered as identifying known values (real identities such
+  as `guest`/`admin` or a device actually named `client` remain redacted and
+  verified), and known-value residual verification now uses token/word
+  boundaries consistent with the redactor instead of raw substring matching,
+  so ordinary words/keys (`nameservers`, `monitor`, `factor`, `torrent`) no
+  longer trigger `known_value` residuals and withhold `devices.json`,
+  `dns-settings.json`, `eblocker-status.log`, `eblocker-system.log`,
+  `events.log`, `tasks-log.json`, `journal_catalog.log`, apt/update logs and
+  related sections as `verification_failed`. True leaks (discovered
+  identities followed/preceded by punctuation/underscore/hyphen, short
+  generic identities and an unredacted OS hostname) are still caught
+  fail-closed.
 - **Diagnostics report: redact local OS hostname in SUPPORT (DEFECT-02):**
   the local system hostname (e.g. syslog/journal prefix) is read from
   `/etc/hostname` with `/proc/sys/kernel/hostname` fallback through an
