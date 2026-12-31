@@ -183,6 +183,14 @@
                 "SELECT_ACTION" : "Select action",
                 "SELECT_DOMAIN" : "Select {{domain}}"
             },
+            "CONFIRM_SWITCH" : {
+                "ACTION" : {
+                    "CANCEL" : "Cancel",
+                    "OK" : "Switch rule"
+                },
+                "TEXT" : "The selected domains are already on the opposite list. They will be removed from that list and added to this list in one step.",
+                "TITLE" : "Switch rule?"
+            },
             "LEGEND" : {
                 "BLOCK" : "All requests were blocked.",
                 "FILTER" : "Some requests were blocked by the pattern blocker.",
@@ -192,7 +200,8 @@
                 "BLOCK" : "Added {{numberOfDomains}} domain(s) to the blocker list",
                 "BLOCK_USER" : "Added {{numberOfDomains}} domain(s) to the blocker list of {{userName}}",
                 "ALLOW" : "Added {{numberOfDomains}} domain(s) to the exception list",
-                "ALLOW_USER" : "Added {{numberOfDomains}} domain(s) to the exception list of {{userName}}"
+                "ALLOW_USER" : "Added {{numberOfDomains}} domain(s) to the exception list of {{userName}}",
+                "ERROR" : "Could not save the changes."
             },
             "RECORDING" : {
                 "DISABLED" : "Not recording",

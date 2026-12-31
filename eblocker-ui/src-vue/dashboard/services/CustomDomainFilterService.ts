@@ -87,14 +87,9 @@ export class CustomDomainFilterService {
             const body = response.data && typeof response.data === 'object'
                 ? response.data as Partial<CustomDomainFilter>
                 : undefined;
-            if (body) {
-                if (Array.isArray(body.blacklistedDomains)) {
-                    this.customDomainFilter.blacklistedDomains = body.blacklistedDomains.slice();
-                }
-                if (Array.isArray(body.whitelistedDomains)) {
-                    this.customDomainFilter.whitelistedDomains = body.whitelistedDomains.slice();
-                }
-            }
+            const hasFilterLists = body !== undefined &&
+                (Array.isArray(body.blacklistedDomains) || Array.isArray(body.whitelistedDomains));
+            this.applyFilter(hasFilterLists ? body : filter);
             return response;
         } catch (error) {
             this.logger.error('Unable to save custom domain filter', error);
@@ -103,16 +98,38 @@ export class CustomDomainFilterService {
     }
 
     updateBlocklist(domains: string[]): Promise<ApiResponse<unknown>> {
-        this.customDomainFilter.blacklistedDomains = domains.slice();
-        return this.save();
+        const wanted = domains.slice();
+        return this.save({
+            blacklistedDomains: wanted,
+            whitelistedDomains: this.customDomainFilter.whitelistedDomains.filter((domain) => wanted.indexOf(domain) === -1)
+        });
     }
 
     updatePasslist(domains: string[]): Promise<ApiResponse<unknown>> {
-        this.customDomainFilter.whitelistedDomains = domains.slice();
-        return this.save();
+        const wanted = domains.slice();
+        return this.save({
+            blacklistedDomains: this.customDomainFilter.blacklistedDomains.filter((domain) => wanted.indexOf(domain) === -1),
+            whitelistedDomains: wanted
+        });
     }
 
-    private async save(): Promise<ApiResponse<unknown>> {
+    private applyFilter(filter: Partial<CustomDomainFilter> | undefined): void {
+        if (!filter) {
+            return;
+        }
+        if (Array.isArray(filter.blacklistedDomains)) {
+            this.customDomainFilter.blacklistedDomains = filter.blacklistedDomains.slice();
+        }
+        if (Array.isArray(filter.whitelistedDomains)) {
+            this.customDomainFilter.whitelistedDomains = filter.whitelistedDomains.slice();
+        }
+    }
+
+    private async save(filter: CustomDomainFilter): Promise<ApiResponse<unknown>> {
+        const pending = {
+            blacklistedDomains: filter.blacklistedDomains.slice(),
+            whitelistedDomains: filter.whitelistedDomains.slice()
+        };
         let device: DashboardDevice | undefined;
         try {
             const response = await this.deviceService.getDevice(false);
@@ -121,10 +138,7 @@ export class CustomDomainFilterService {
             device = undefined;
         }
         if (!device || !device.showDnsFilterInfoDialog) {
-            return this.setCustomDomainFilter({
-                blacklistedDomains: this.customDomainFilter.blacklistedDomains.slice(),
-                whitelistedDomains: this.customDomainFilter.whitelistedDomains.slice()
-            });
+            return this.setCustomDomainFilter(pending);
         }
         const deviceToUpdate = device;
         try {
@@ -136,9 +150,6 @@ export class CustomDomainFilterService {
         } catch (e) {
             // Legacy semantics: the filter is saved even when the info dialog is dismissed.
         }
-        return this.setCustomDomainFilter({
-            blacklistedDomains: this.customDomainFilter.blacklistedDomains.slice(),
-            whitelistedDomains: this.customDomainFilter.whitelistedDomains.slice()
-        });
+        return this.setCustomDomainFilter(pending);
     }
 }

@@ -50,19 +50,29 @@ function loadDnsRecords(): Promise<void> {
 }
 
 function isRecordNotUnique(name: string): boolean {
-    return name in records.value;
+    const candidate = String(name ?? '').trim();
+    if (!candidate) {
+        return false;
+    }
+    return Object.keys(records.value).some((existing) => existing.trim() === candidate);
 }
 
 async function saveDnsRecord(working: DnsRecord, record: DnsRecord): Promise<Record<string, DnsRecord>> {
-    if (working.name) {
-        records.value[working.name] = working;
-    }
+    const candidate: Record<string, DnsRecord> = { ...records.value };
     if (record.name && working.name && working.name !== record.name) {
-        delete records.value[record.name];
+        delete candidate[record.name];
     }
-    const saved = await ctx.dns.saveDnsRecords(records.value);
-    setRecordsAndUpdateTable(saved);
-    return saved;
+    if (working.name) {
+        candidate[working.name] = { ...working };
+    }
+    try {
+        const saved = await ctx.dns.saveDnsRecords(candidate);
+        setRecordsAndUpdateTable(saved);
+        return saved;
+    } catch (e) {
+        ctx.logger.error('Could not save DNS records', e);
+        throw e;
+    }
 }
 
 function newLocalDnsEntry(): void {
@@ -107,16 +117,18 @@ function bulkDelete(): void {
         cancelKey: 'ADMINCONSOLE.DIALOG.DELETE_LOCAL_DNS_ENTRY_CONFIRM.ACTION.CANCEL',
         danger: true
     }).then(async () => {
+        const candidate: Record<string, DnsRecord> = { ...records.value };
         values.forEach((entry) => {
             if (!entry.builtin && entry.name) {
-                delete records.value[entry.name];
+                delete candidate[entry.name];
             }
         });
         try {
-            const saved = await ctx.dns.saveDnsRecords(records.value);
+            const saved = await ctx.dns.saveDnsRecords(candidate);
             setRecordsAndUpdateTable(saved);
         } catch (e) {
             ctx.logger.error('Could not save DNS records', e);
+            ctx.notifications.error('ADMINCONSOLE.DNS_LOCAL.NOTIFICATION.ERROR_SAVE', e);
         }
     }).catch(() => undefined);
 }

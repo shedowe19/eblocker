@@ -85,6 +85,29 @@ public class DomainRequestRecorderTest extends EmbeddedRedisTestBase {
     }
 
     @Test
+    public void patternOnlyBinDoesNotResetBlockedStateAcrossIntervalBoundary() {
+        // Identical order: blocked DNS request followed by an allowed pattern request.
+        // Within one interval the domain stays blocked.
+        recorder.recordRequest(deviceId1, "blocked-then-pattern.test", true, false);
+        recorder.recordRequest(deviceId1, "blocked-then-pattern.test", false, true);
+
+        RecordedDomainCounter sameInterval = recorder.getRecordedDomainRequests(deviceId1).get("blocked-then-pattern.test");
+        Assertions.assertTrue(sameInterval.isBlocked());
+        Assertions.assertEquals(1, sameInterval.getCount());
+
+        // Same order across the interval boundary: the pattern-only counter in the second
+        // interval has count == 0 and must not overwrite the blocked DNS state.
+        recorder.resetRecording(deviceId1);
+        recorder.recordRequest(deviceId1, "across-boundary.test", true, false);
+        clock.setInstant(clock.instant().plusSeconds(binLength + 1));
+        recorder.recordRequest(deviceId1, "across-boundary.test", false, true);
+
+        RecordedDomainCounter acrossBoundary = recorder.getRecordedDomainRequests(deviceId1).get("across-boundary.test");
+        Assertions.assertTrue(acrossBoundary.isBlocked());
+        Assertions.assertEquals(1, acrossBoundary.getCount());
+    }
+
+    @Test
     public void dontCountSavedCurrentBinTwice() throws IOException {
         recorder.recordRequest(deviceId1, "tracker.com", true, false);
         recorder.saveCurrent();
