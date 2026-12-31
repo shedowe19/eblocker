@@ -277,38 +277,53 @@ describe('Controlbar messages', () => {
         await rows[0].trigger('mouseenter');
         expect(rows[0].find('.message-close-button').exists()).toBe(false);
 
-        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.11');
-        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.11');
-        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.11: Developer Mode for the eBlocker. Activation runs online against the new license service on the APT host (container eblocker-license-server, standard license FAMLFT with features WOL,BAS,PRO,FAM), which shows a rotating 8-character developer key (HMAC-SHA256 over the current and previous 60-second time step on a bcrypt-protected, rate-limited admin page with HttpOnly/Secure/SameSite=Strict session cookie and no external assets) and issues an Ed25519-signed, device-bound activation token without expiry after entering the key in the settings app (Developer Mode card on the License page, POST /license/api/v1/developer/activate, GET /license/healthz). The token is verified offline with the embedded Ed25519 public key and the device UUID and stored as activation.json (0600 in a 0700 directory) under /opt/eblocker-icap/developer; it survives reboots and package updates, and deactivation, an invalid token or a factory reset tear down all privileged state (SSH off, root locked, debug drop-ins removed). There is no device registry, heartbeat, statistics or server-side deactivation. The new Developer settings page provides the tabs Access, Logs & Debug, Services, Certificates and Tools with root password, SSH toggle/status, authorized SSH keys, live logs (allowlisted sources, 50-500 lines) and debug switches (Squid, Unbound, ICAP log4j2, TLS forwarder, QUIC proxy), allowlisted service restarts, eBlocker CA details/download/regenerate/cache clear as well as ping, traceroute, DNS queries and system status, and the browser web console is a fixed 100x30 PTY running /bin/login over a Jetty WebSocket with a one-time 30-second ticket and a 15-minute idle timeout. Privileged actions use strict allowlisted developer_* helper scripts via script_wrapper; icapserver.service only adds /etc/ssh, /etc/unbound and /etc/systemd/system to ReadWritePaths, and chpasswd/passwd -l root run in transient systemd-run units outside the sandbox. The license admin page is reachable externally at https://apt-eblocker.clawsucht.eu/license/ like the APT updates (GET /license/ redirects with 302 to /license/admin), while LAN IP URLs (https://10.0.17.138/license/admin) are internal test/diagnostic fallbacks only; where OPNsense does not resolve or hairpin the domain internally, a temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu) is used for internal tests and restored afterwards. All 4.6.10 contents (security hardening with ICAP loopback, systemd profiles, Squid reload/header hiding and sysctl, OpenSSH 10.7p2 backport, DNS over TCP/53 for clients, CoreDNS 0.9-12) as well as 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included.");
+        expect(rows[1].text()).toContain('New update installed: eBlockerOS v4.6.12');
+        expect(rows[1].text()).toContain('New in eBlockerOS 4.6.12');
+        expect(rows[1].find('.message-content').text()).toBe("New in eBlockerOS 4.6.12: boot-time Developer Mode guard for root and SSH. On every boot eblocker-developer-guard.service runs /opt/eblocker-icap/scripts/developer_boot_guard as root outside the icapserver sandbox before SSH and verifies /opt/eblocker-icap/developer/activation.json offline with the packaged root-owned /opt/eblocker-icap/scripts/developer-signing-public.pem and the deviceId from /opt/eblocker-icap/registration/registration.properties (token eb1.[payload].[signature] raw base64url, v=1, kid=1, non-empty jti, 64-byte Ed25519 signature via openssl pkeyutl -verify -rawin, device id match, no expiry). Missing, unreadable, malformed or invalid state, missing device id or public key, bad signature, unknown kid or missing python3/openssl fail closed. When not validly activated, the guard sets the root field in /etc/shadow and /etc/shadow- to ! via developer_shadow_lock (hash removed, owner/mode preserved), removes /root/.ssh/authorized_keys*, developer drop-in and keys, stops/disables ssh.service and ssh.socket and removes enable links; a valid token leaves everything unchanged (PR #62, merge 750bec2c, commit 3548c364). developer_root_lock now also removes the hash via developer_shadow_lock (deactivation/factory reset). Known limit: boot-time and manual unit start; runtime systemctl start ssh as root while inactive is corrected only at the next boot. VM106 live verification of the dev build passed 33/33 (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact rollback to 4.6.11 5/5) with no product defects. Tests: Maven 3176 icapserver tests (7 skipped) incl. DeveloperBootGuardPackagingTest (4 tests) + 86 certificate-validator + baseconfig 0; Go license-server 129 PASS lines; Vitest 695/695 in 52 files; typecheck and five SPAs PASS; CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site). All 4.6.11 contents (Developer Mode + license service PR #58/merge 2fbe6af4, license-domain redirect PR #60/merge 3fd859b0 with canonical https://apt-eblocker.clawsucht.eu/license/ and GET /license/ 302 to /license/admin) as well as 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. Open follow-ups: Debian Bookworm OpenSSL (announced for 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, CI timing flake tests/ci/test-squid-boot-race.sh, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
         expect(rows[1].find('.message-date').text()).toBe('Dec 11, 2026');
-        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.11');
+        expect(rows[1].find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.12');
+        expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.11');
         expect(rows[1].find('a').attributes('href')).not.toContain('v4.6.10');
         expect(rows[1].find('a').attributes('target')).toBe('_blank');
         expect(rows[1].find('a').attributes('rel')).toBe('noopener noreferrer');
-        expect(rows[1].find('.message-content').text()).toContain("Developer Mode for the eBlocker");
-        expect(rows[1].find('.message-content').text()).toContain("container eblocker-license-server");
-        expect(rows[1].find('.message-content').text()).toContain("standard license FAMLFT with features WOL,BAS,PRO,FAM");
-        expect(rows[1].find('.message-content').text()).toContain("rotating 8-character developer key");
-        expect(rows[1].find('.message-content').text()).toContain("HMAC-SHA256 over the current and previous 60-second time step");
-        expect(rows[1].find('.message-content').text()).toContain("HttpOnly/Secure/SameSite=Strict session cookie");
-        expect(rows[1].find('.message-content').text()).toContain("Ed25519-signed, device-bound activation token without expiry");
-        expect(rows[1].find('.message-content').text()).toContain("POST /license/api/v1/developer/activate");
-        expect(rows[1].find('.message-content').text()).toContain("GET /license/healthz");
-        expect(rows[1].find('.message-content').text()).toContain("activation.json (0600 in a 0700 directory)");
-        expect(rows[1].find('.message-content').text()).toContain("under /opt/eblocker-icap/developer");
-        expect(rows[1].find('.message-content').text()).toContain("no device registry, heartbeat, statistics or server-side deactivation");
-        expect(rows[1].find('.message-content').text()).toContain("tabs Access, Logs & Debug, Services, Certificates and Tools");
-        expect(rows[1].find('.message-content').text()).toContain("fixed 100x30 PTY running /bin/login over a Jetty WebSocket");
-        expect(rows[1].find('.message-content').text()).toContain("one-time 30-second ticket");
-        expect(rows[1].find('.message-content').text()).toContain("15-minute idle timeout");
-        expect(rows[1].find('.message-content').text()).toContain("strict allowlisted developer_* helper scripts via script_wrapper");
-        expect(rows[1].find('.message-content').text()).toContain("https://apt-eblocker.clawsucht.eu/license/");
-        expect(rows[1].find('.message-content').text()).toContain("302 to /license/admin");
-        expect(rows[1].find('.message-content').text()).toContain("temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu)");
-        expect(rows[1].find('.message-content').text()).toContain("All 4.6.10 contents");
-        expect(rows[1].find('.message-content').text()).toContain("CoreDNS 0.9-12");
-        expect(rows[1].find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.10');
-        expect(rows[1].find('.message-content').text()).not.toContain('security hardening across the local eBlocker services');
+        const enMsg = rows[1].find('.message-content').text();
+        expect(enMsg).toContain("boot-time Developer Mode guard for root and SSH");
+        expect(enMsg).toContain("eblocker-developer-guard.service");
+        expect(enMsg).toContain("developer_boot_guard");
+        expect(enMsg).toContain("developer-signing-public.pem");
+        expect(enMsg).toContain("registration.properties");
+        expect(enMsg).toContain("developer_shadow_lock");
+        expect(enMsg).toContain("/etc/shadow and /etc/shadow- to !");
+        expect(enMsg).toContain("hash removed, owner/mode preserved");
+        expect(enMsg).toContain("ssh.service and ssh.socket");
+        expect(enMsg).toContain("fail closed");
+        expect(enMsg).toContain("PR #62, merge 750bec2c, commit 3548c364");
+        expect(enMsg).toContain("runtime systemctl start ssh as root while inactive is corrected only at the next boot");
+        expect(enMsg).toContain("VM106 live verification of the dev build passed 33/33");
+        expect(enMsg).toContain("inactive/tamper 6/6");
+        expect(enMsg).toContain("fail-closed 4/4");
+        expect(enMsg).toContain("active/deactivation 7/7");
+        expect(enMsg).toContain("exact rollback to 4.6.11 5/5");
+        expect(enMsg).toContain("Maven 3176 icapserver tests (7 skipped)");
+        expect(enMsg).toContain("DeveloperBootGuardPackagingTest (4 tests)");
+        expect(enMsg).toContain("86 certificate-validator");
+        expect(enMsg).toContain("Vitest 695/695 in 52 files");
+        expect(enMsg).toContain("No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site)");
+        expect(enMsg).toContain("All 4.6.11 contents");
+        expect(enMsg).toContain("Developer Mode + license service PR #58/merge 2fbe6af4");
+        expect(enMsg).toContain("license-domain redirect PR #60/merge 3fd859b0");
+        expect(enMsg).toContain("https://apt-eblocker.clawsucht.eu/license/");
+        expect(enMsg).toContain("GET /license/ 302 to /license/admin");
+        expect(enMsg).toContain("4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
+        expect(enMsg).toContain("Open follow-ups: Debian Bookworm OpenSSL (announced for 2026-01-26)/sudo/glibc/polkit");
+        expect(enMsg).toContain("CI timing flake tests/ci/test-squid-boot-race.sh");
+        expect(enMsg).toContain("F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects");
+        expect(enMsg).toContain("H4 explicit forward proxy 3128");
+        expect(enMsg).toContain("npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0)");
+        expect(enMsg).not.toContain('New in eBlockerOS 4.6.11');
+        expect(enMsg).not.toContain('New in eBlockerOS 4.6.10');
+        expect(enMsg).not.toContain('Developer Mode for the eBlocker');
+        expect(enMsg).not.toContain('security hardening across the local eBlocker services');
         expect(rows[1].find('a button').text()).toBe('More...');
         expect(rows[2].text()).toContain('New update installed: eBlockerOS');
         expect(rows[2].find('.message-date').text()).toBe('Dec 9, 2026');
@@ -360,7 +375,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { version: '4.6.11' },
+                    context: { version: '4.6.12' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -413,7 +428,7 @@ describe('Controlbar messages', () => {
         expect(wrapper!.text()).toContain('Du hast wichtige Nachrichten!');
     });
 
-    it('renders the German 4.6.11 release-notes message with GitHub release link', async () => {
+    it('renders the German 4.6.12 release-notes message with GitHub release link', async () => {
         await start({
             language: 'de',
             messages: [
@@ -423,7 +438,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.11' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.12' },
                     date: '2026-12-11T09:39:51.667Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -433,38 +448,52 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.11');
-        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.11: Developer Mode (Entwicklermodus) für den eBlocker. Die Aktivierung erfolgt online gegen den neuen Lizenzdienst auf dem APT-Host (Container eblocker-license-server, Standardlizenz FAMLFT mit den Features WOL,BAS,PRO,FAM), der den rotierenden 8-stelligen Developer-Schlüssel (HMAC-SHA256 über den aktuellen und vorherigen 60-Sekunden-Zeitschritt auf einer bcrypt-geschützten, ratenbegrenzten Admin-Seite mit HttpOnly/Secure/SameSite=Strict-Session-Cookie und ohne externe Assets) anzeigt und nach Eingabe des Schlüssels in der Settings-App (Developer-Mode-Karte auf der Lizenzseite, POST /license/api/v1/developer/activate, GET /license/healthz) ein Ed25519-signiertes, an die Geräte-ID gebundenes Aktivierungstoken ohne Ablaufdatum ausstellt. Das Token wird offline mit dem eingebetteten öffentlichen Ed25519-Schlüssel und der Geräte-UUID geprüft und als activation.json (0600 in einem 0700-Verzeichnis) unter /opt/eblocker-icap/developer gespeichert; es überlebt Reboots und Paket-Updates, und Deaktivieren, ein ungültiges Token oder ein Factory-Reset entfernen sämtlichen privilegierten Zustand (SSH aus, Root gesperrt, Debug-Drop-ins entfernt). Es gibt kein Geräte-Register, keine Heartbeats, keine Statistiken und keine serverseitige Deaktivierung. Die neue Developer-Seite bietet die Tabs Zugriff (Zugang), Protokolle & Debug (Logs/Debug), Dienste (Services), Zertifikate und Werkzeuge (Tools) mit Root-Passwort, SSH-Schalter/Status, autorisierten SSH-Schlüsseln, Live-Logs (erlaubte Quellen, 50-500 Zeilen) und Debug-Schaltern (Squid, Unbound, ICAP log4j2, TLS-Forwarder, QUIC-Proxy), Neustart erlaubter Dienste, eBlocker-CA-Details/Download/Regenerieren/Cache leeren sowie Ping, Traceroute, DNS-Abfragen und Systemstatus, und die Browser-Webkonsole ist ein festes 100x30-PTY für /bin/login über einen Jetty-WebSocket mit einmaligem 30-Sekunden-Ticket und 15 Minuten Idle-Timeout. Privilegierte Aktionen nutzen streng erlaubte developer_*-Helfer-Skripte via script_wrapper; icapserver.service erweitert ReadWritePaths nur um /etc/ssh, /etc/unbound und /etc/systemd/system, und chpasswd/passwd -l root laufen in transienten systemd-run-Einheiten außerhalb der Sandbox. Die Lizenz-Admin-Seite ist extern wie die APT-Updates unter https://apt-eblocker.clawsucht.eu/license/ erreichbar (GET /license/ leitet mit 302 auf /license/admin um), während LAN-IP-URLs (https://10.0.17.138/license/admin) nur interne Test-/Diagnose-Fallbacks sind; wo OPNsense die Domain intern nicht auflöst oder kein Hairpinning erlaubt, wird für interne Tests ein temporärer /etc/hosts-Eintrag (10.0.17.138 apt-eblocker.clawsucht.eu) gesetzt und danach wieder entfernt. Alle 4.6.10-Inhalte (Sicherheits-Härtung mit ICAP-Loopback, systemd-Profilen, Squid-Reload/Header-Hiding und sysctl, OpenSSH 10.7p2 Backport, DNS über TCP/53 für Clients, CoreDNS 0.9-12) sowie 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten.");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.11');
+        expect(row.text()).toContain('Neues Update installiert: eBlockerOS v4.6.12');
+        expect(row.text()).toContain('Neu in eBlockerOS 4.6.12');
+        expect(row.find('.message-content').text()).toBe("Neu in eBlockerOS 4.6.12: Boot-Zeit-Guard für Root und SSH im Developer Mode. Bei jedem Boot führt eblocker-developer-guard.service /opt/eblocker-icap/scripts/developer_boot_guard als Root außerhalb der icapserver-Sandbox vor SSH aus und prüft /opt/eblocker-icap/developer/activation.json offline mit dem mitgelieferten, root-eigenen /opt/eblocker-icap/scripts/developer-signing-public.pem und der deviceId aus /opt/eblocker-icap/registration/registration.properties (Token eb1.[payload].[signature] rohes base64url, v=1, kid=1, nicht-leere jti, 64-Byte-Ed25519-Signatur via openssl pkeyutl -verify -rawin, Geräte-ID-Übereinstimmung, kein Ablaufdatum). Fehlender, unlesbarer, fehlerhafter oder ungültiger Zustand, fehlende Geräte-ID oder fehlender Public Key, ungültige Signatur, unbekannte kid oder fehlendes python3/openssl führen fail-closed in den Lockdown. Ohne gültige Aktivierung setzt der Guard das Root-Feld in /etc/shadow und /etc/shadow- über developer_shadow_lock auf ! (Hash entfernt, Besitzer/Rechte erhalten), entfernt /root/.ssh/authorized_keys*, Developer-Drop-in und Schlüssel, stoppt/deaktiviert ssh.service und ssh.socket und entfernt Enable-Links; ein gültiges Token lässt alles unverändert (PR #62, Merge 750bec2c, Commit 3548c364). developer_root_lock entfernt den Hash jetzt ebenfalls über developer_shadow_lock (Deaktivierung/Factory-Reset). Bekannte Grenze: Bootzeitpunkt und manueller Unit-Start; ein systemctl start ssh als Root im laufenden Betrieb bei inaktivem Developer Mode wird erst beim nächsten Boot korrigiert. Die VM106-Live-Verifikation des Dev-Builds bestand 33/33 (Installation/Reboot 11/11, Inaktiv/Tamper 6/6, Fail-closed 4/4, Aktiv/Deaktivierung 7/7, exakter Rollback auf 4.6.11 5/5) ohne Produktfehler. Tests: Maven 3176 icapserver-Tests (7 übersprungen) inkl. DeveloperBootGuardPackagingTest (4 Tests) + 86 certificate-validator + baseconfig 0; Go license-server 129 PASS-Zeilen; Vitest 695/695 in 52 Dateien; Typecheck und fünf SPAs PASS; CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC-Unit 6/6, Helfer 8/8 + 8/8; shellcheck 0 Warnungen, Konfig-Referenz 426 Keys, Markdown-Links 0 fehlend. Es werden keine neuen 4.6.12 VM-/RPi-Images gebaut (letztes VM-Image 4.6.4, letztes RPi-Image 4.6.8; Pi aus/nicht vor Ort). Alle 4.6.11-Inhalte (Developer Mode + Lizenzdienst PR #58/Merge 2fbe6af4, Lizenz-Domain-Redirect PR #60/Merge 3fd859b0 mit kanonischem https://apt-eblocker.clawsucht.eu/license/ und GET /license/ 302 auf /license/admin) sowie 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten. Offene Follow-ups: Debian-Bookworm-OpenSSL (angekündigt für 2026-01-26)/sudo/glibc/polkit, RPi-Kernel 6.12.25, Trennung der script_wrapper-Helfer, CI-Timing-Flake tests/ci/test-squid-boot-race.sh, F2-Backup-Import includeKeys=true/SSL-Context-Rebind und F3 UsersBackupProvider/importDevices-Seiteneffekte, H4 expliziter Forward-Proxy 3128, npm 5 moderate Dev-Ketten-Advisories (npm audit --omit=dev: 0), Betreiber-Verwahrung von Lizenz-Signierschlüssel/Rotationsgeheimnis/Admin-Passwort-Hash sowie die Boot-Zeit-Grenze des Guards.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.12');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.11');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('Mehr...');
-        expect(row.find('.message-content').text()).toContain("Developer Mode (Entwicklermodus) für den eBlocker");
-        expect(row.find('.message-content').text()).toContain("Container eblocker-license-server");
-        expect(row.find('.message-content').text()).toContain("Standardlizenz FAMLFT mit den Features WOL,BAS,PRO,FAM");
-        expect(row.find('.message-content').text()).toContain("rotierenden 8-stelligen Developer-Schlüssel");
-        expect(row.find('.message-content').text()).toContain("HMAC-SHA256 über den aktuellen und vorherigen 60-Sekunden-Zeitschritt");
-        expect(row.find('.message-content').text()).toContain("HttpOnly/Secure/SameSite=Strict-Session-Cookie");
-        expect(row.find('.message-content').text()).toContain("Ed25519-signiertes, an die Geräte-ID gebundenes Aktivierungstoken ohne Ablaufdatum");
-        expect(row.find('.message-content').text()).toContain("POST /license/api/v1/developer/activate");
-        expect(row.find('.message-content').text()).toContain("GET /license/healthz");
-        expect(row.find('.message-content').text()).toContain("activation.json (0600 in einem 0700-Verzeichnis)");
-        expect(row.find('.message-content').text()).toContain("unter /opt/eblocker-icap/developer");
-        expect(row.find('.message-content').text()).toContain("kein Geräte-Register, keine Heartbeats, keine Statistiken und keine serverseitige Deaktivierung");
-        expect(row.find('.message-content').text()).toContain("Tabs Zugriff (Zugang), Protokolle & Debug (Logs/Debug), Dienste (Services), Zertifikate und Werkzeuge (Tools)");
-        expect(row.find('.message-content').text()).toContain("festes 100x30-PTY für /bin/login über einen Jetty-WebSocket");
-        expect(row.find('.message-content').text()).toContain("einmaligem 30-Sekunden-Ticket");
-        expect(row.find('.message-content').text()).toContain("15 Minuten Idle-Timeout");
-        expect(row.find('.message-content').text()).toContain("streng erlaubte developer_*-Helfer-Skripte via script_wrapper");
-        expect(row.find('.message-content').text()).toContain("https://apt-eblocker.clawsucht.eu/license/");
-        expect(row.find('.message-content').text()).toContain("302 auf /license/admin um");
-        expect(row.find('.message-content').text()).toContain("temporärer /etc/hosts-Eintrag (10.0.17.138 apt-eblocker.clawsucht.eu)");
-        expect(row.find('.message-content').text()).toContain("Alle 4.6.10-Inhalte");
-        expect(row.find('.message-content').text()).toContain("CoreDNS 0.9-12");
-        expect(row.find('.message-content').text()).not.toContain('Neu in eBlockerOS 4.6.10');
+        const deMsg = row.find('.message-content').text();
+        expect(deMsg).toContain("Boot-Zeit-Guard für Root und SSH im Developer Mode");
+        expect(deMsg).toContain("eblocker-developer-guard.service");
+        expect(deMsg).toContain("developer_boot_guard");
+        expect(deMsg).toContain("developer-signing-public.pem");
+        expect(deMsg).toContain("registration.properties");
+        expect(deMsg).toContain("developer_shadow_lock");
+        expect(deMsg).toContain("/etc/shadow und /etc/shadow-");
+        expect(deMsg).toContain("auf ! (Hash entfernt, Besitzer/Rechte erhalten)");
+        expect(deMsg).toContain("ssh.service und ssh.socket");
+        expect(deMsg).toContain("fail-closed");
+        expect(deMsg).toContain("PR #62, Merge 750bec2c, Commit 3548c364");
+        expect(deMsg).toContain("systemctl start ssh als Root im laufenden Betrieb bei inaktivem Developer Mode wird erst beim nächsten Boot korrigiert");
+        expect(deMsg).toContain("33/33");
+        expect(deMsg).toContain("Installation/Reboot 11/11, Inaktiv/Tamper 6/6, Fail-closed 4/4, Aktiv/Deaktivierung 7/7, exakter Rollback auf 4.6.11 5/5");
+        expect(deMsg).toContain("Maven 3176 icapserver-Tests (7 übersprungen)");
+        expect(deMsg).toContain("DeveloperBootGuardPackagingTest (4 Tests)");
+        expect(deMsg).toContain("86 certificate-validator");
+        expect(deMsg).toContain("Vitest 695/695 in 52 Dateien");
+        expect(deMsg).toContain("keine neuen 4.6.12 VM-/RPi-Images gebaut (letztes VM-Image 4.6.4, letztes RPi-Image 4.6.8; Pi aus/nicht vor Ort)");
+        expect(deMsg).toContain("Alle 4.6.11-Inhalte");
+        expect(deMsg).toContain("Developer Mode + Lizenzdienst PR #58/Merge 2fbe6af4");
+        expect(deMsg).toContain("Lizenz-Domain-Redirect PR #60/Merge 3fd859b0");
+        expect(deMsg).toContain("https://apt-eblocker.clawsucht.eu/license/");
+        expect(deMsg).toContain("302 auf /license/admin");
+        expect(deMsg).toContain("4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1-Inhalte bleiben enthalten");
+        expect(deMsg).toContain("Offene Follow-ups: Debian-Bookworm-OpenSSL (angekündigt für 2026-01-26)/sudo/glibc/polkit");
+        expect(deMsg).toContain("CI-Timing-Flake tests/ci/test-squid-boot-race.sh");
+        expect(deMsg).toContain("F2-Backup-Import includeKeys=true/SSL-Context-Rebind und F3 UsersBackupProvider/importDevices-Seiteneffekte");
+        expect(deMsg).toContain("H4 expliziter Forward-Proxy 3128");
+        expect(deMsg).toContain("npm 5 moderate Dev-Ketten-Advisories (npm audit --omit=dev: 0)");
+        expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.11');
+        expect(deMsg).not.toContain('Neu in eBlockerOS 4.6.10');
+        expect(deMsg).not.toContain('Developer Mode (Entwicklermodus) für den eBlocker');
+        expect(deMsg).not.toContain('Sicherheits-Härtung der lokalen eBlocker-Dienste');
         expect(row.find('a button').text()).toBe('Mehr...');
     });
 
-    it('renders the English 4.6.11 patch release-notes message with GitHub release link', async () => {
+    it('renders the English 4.6.12 patch release-notes message with GitHub release link', async () => {
         await start({
             messages: [
                 {
@@ -473,7 +502,7 @@ describe('Controlbar messages', () => {
                     contentKey: 'MESSAGE_PATCH_RELEASE_NOTES_CONTENT',
                     actionButtonLabelKey: 'MESSAGE_PATCH_RELEASE_NOTES_LABEL',
                     actionButtonUrlKey: 'MESSAGE_PATCH_RELEASE_NOTES_URL',
-                    context: { versionMajorMinor: '4-6', version: '4.6.11' },
+                    context: { versionMajorMinor: '4-6', version: '4.6.12' },
                     date: '2026-12-24T00:00:00.000Z',
                     showDoNotShowAgain: true,
                     messageSeverity: 'INFO'
@@ -483,35 +512,30 @@ describe('Controlbar messages', () => {
         await messagesEntry().find('.controlbar-entry-button').trigger('click');
         await flush();
         const row = wrapper!.get('.message-dialog .message-row');
-        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.11');
-        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.11: Developer Mode for the eBlocker. Activation runs online against the new license service on the APT host (container eblocker-license-server, standard license FAMLFT with features WOL,BAS,PRO,FAM), which shows a rotating 8-character developer key (HMAC-SHA256 over the current and previous 60-second time step on a bcrypt-protected, rate-limited admin page with HttpOnly/Secure/SameSite=Strict session cookie and no external assets) and issues an Ed25519-signed, device-bound activation token without expiry after entering the key in the settings app (Developer Mode card on the License page, POST /license/api/v1/developer/activate, GET /license/healthz). The token is verified offline with the embedded Ed25519 public key and the device UUID and stored as activation.json (0600 in a 0700 directory) under /opt/eblocker-icap/developer; it survives reboots and package updates, and deactivation, an invalid token or a factory reset tear down all privileged state (SSH off, root locked, debug drop-ins removed). There is no device registry, heartbeat, statistics or server-side deactivation. The new Developer settings page provides the tabs Access, Logs & Debug, Services, Certificates and Tools with root password, SSH toggle/status, authorized SSH keys, live logs (allowlisted sources, 50-500 lines) and debug switches (Squid, Unbound, ICAP log4j2, TLS forwarder, QUIC proxy), allowlisted service restarts, eBlocker CA details/download/regenerate/cache clear as well as ping, traceroute, DNS queries and system status, and the browser web console is a fixed 100x30 PTY running /bin/login over a Jetty WebSocket with a one-time 30-second ticket and a 15-minute idle timeout. Privileged actions use strict allowlisted developer_* helper scripts via script_wrapper; icapserver.service only adds /etc/ssh, /etc/unbound and /etc/systemd/system to ReadWritePaths, and chpasswd/passwd -l root run in transient systemd-run units outside the sandbox. The license admin page is reachable externally at https://apt-eblocker.clawsucht.eu/license/ like the APT updates (GET /license/ redirects with 302 to /license/admin), while LAN IP URLs (https://10.0.17.138/license/admin) are internal test/diagnostic fallbacks only; where OPNsense does not resolve or hairpin the domain internally, a temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu) is used for internal tests and restored afterwards. All 4.6.10 contents (security hardening with ICAP loopback, systemd profiles, Squid reload/header hiding and sysctl, OpenSSH 10.7p2 backport, DNS over TCP/53 for clients, CoreDNS 0.9-12) as well as 4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included.");
-        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.11');
+        expect(row.text()).toContain('New update installed: eBlockerOS v4.6.12');
+        expect(row.text()).toContain('New in eBlockerOS 4.6.12');
+        expect(row.find('.message-content').text()).toBe("New in eBlockerOS 4.6.12: boot-time Developer Mode guard for root and SSH. On every boot eblocker-developer-guard.service runs /opt/eblocker-icap/scripts/developer_boot_guard as root outside the icapserver sandbox before SSH and verifies /opt/eblocker-icap/developer/activation.json offline with the packaged root-owned /opt/eblocker-icap/scripts/developer-signing-public.pem and the deviceId from /opt/eblocker-icap/registration/registration.properties (token eb1.[payload].[signature] raw base64url, v=1, kid=1, non-empty jti, 64-byte Ed25519 signature via openssl pkeyutl -verify -rawin, device id match, no expiry). Missing, unreadable, malformed or invalid state, missing device id or public key, bad signature, unknown kid or missing python3/openssl fail closed. When not validly activated, the guard sets the root field in /etc/shadow and /etc/shadow- to ! via developer_shadow_lock (hash removed, owner/mode preserved), removes /root/.ssh/authorized_keys*, developer drop-in and keys, stops/disables ssh.service and ssh.socket and removes enable links; a valid token leaves everything unchanged (PR #62, merge 750bec2c, commit 3548c364). developer_root_lock now also removes the hash via developer_shadow_lock (deactivation/factory reset). Known limit: boot-time and manual unit start; runtime systemctl start ssh as root while inactive is corrected only at the next boot. VM106 live verification of the dev build passed 33/33 (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact rollback to 4.6.11 5/5) with no product defects. Tests: Maven 3176 icapserver tests (7 skipped) incl. DeveloperBootGuardPackagingTest (4 tests) + 86 certificate-validator + baseconfig 0; Go license-server 129 PASS lines; Vitest 695/695 in 52 files; typecheck and five SPAs PASS; CI release-assets 6/6, developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8; shellcheck 0 warnings, config-reference 426 keys, markdown links 0 missing. No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site). All 4.6.11 contents (Developer Mode + license service PR #58/merge 2fbe6af4, license-domain redirect PR #60/merge 3fd859b0 with canonical https://apt-eblocker.clawsucht.eu/license/ and GET /license/ 302 to /license/admin) as well as 4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included. Open follow-ups: Debian Bookworm OpenSSL (announced for 2026-01-26)/sudo/glibc/polkit, RPi kernel 6.12.25, script_wrapper helper split, CI timing flake tests/ci/test-squid-boot-race.sh, F2 backup import includeKeys=true SSL-context rebind and F3 UsersBackupProvider/importDevices side effects, H4 explicit forward proxy 3128, npm 5 moderate dev-chain advisories (npm audit --omit=dev: 0), operator custody of license signing key/rotation secret/admin password hash, and the guard's boot-time limit.");
+        expect(row.find('a').attributes('href')).toBe('https://github.com/shedowe19/eblocker/releases/tag/v4.6.12');
+        expect(row.find('a').attributes('href')).not.toContain('v4.6.11');
         expect(row.find('a').attributes('href')).not.toContain('v4.6.10');
         expect(row.find('a button').text()).toBe('More...');
-        expect(row.find('.message-content').text()).toContain("Developer Mode for the eBlocker");
-        expect(row.find('.message-content').text()).toContain("container eblocker-license-server");
-        expect(row.find('.message-content').text()).toContain("standard license FAMLFT with features WOL,BAS,PRO,FAM");
-        expect(row.find('.message-content').text()).toContain("rotating 8-character developer key");
-        expect(row.find('.message-content').text()).toContain("HMAC-SHA256 over the current and previous 60-second time step");
-        expect(row.find('.message-content').text()).toContain("HttpOnly/Secure/SameSite=Strict session cookie");
-        expect(row.find('.message-content').text()).toContain("Ed25519-signed, device-bound activation token without expiry");
-        expect(row.find('.message-content').text()).toContain("POST /license/api/v1/developer/activate");
-        expect(row.find('.message-content').text()).toContain("GET /license/healthz");
-        expect(row.find('.message-content').text()).toContain("activation.json (0600 in a 0700 directory)");
-        expect(row.find('.message-content').text()).toContain("under /opt/eblocker-icap/developer");
-        expect(row.find('.message-content').text()).toContain("no device registry, heartbeat, statistics or server-side deactivation");
-        expect(row.find('.message-content').text()).toContain("tabs Access, Logs & Debug, Services, Certificates and Tools");
-        expect(row.find('.message-content').text()).toContain("fixed 100x30 PTY running /bin/login over a Jetty WebSocket");
-        expect(row.find('.message-content').text()).toContain("one-time 30-second ticket");
-        expect(row.find('.message-content').text()).toContain("15-minute idle timeout");
-        expect(row.find('.message-content').text()).toContain("strict allowlisted developer_* helper scripts via script_wrapper");
-        expect(row.find('.message-content').text()).toContain("https://apt-eblocker.clawsucht.eu/license/");
-        expect(row.find('.message-content').text()).toContain("302 to /license/admin");
-        expect(row.find('.message-content').text()).toContain("temporary /etc/hosts entry (10.0.17.138 apt-eblocker.clawsucht.eu)");
-        expect(row.find('.message-content').text()).toContain("All 4.6.10 contents");
-        expect(row.find('.message-content').text()).toContain("CoreDNS 0.9-12");
-        expect(row.find('.message-content').text()).not.toContain('New in eBlockerOS 4.6.10');
-        expect(row.find('.message-content').text()).not.toContain('security hardening across the local eBlocker services');
+        const enPatch = row.find('.message-content').text();
+        expect(enPatch).toContain("boot-time Developer Mode guard for root and SSH");
+        expect(enPatch).toContain("developer_shadow_lock");
+        expect(enPatch).toContain("ssh.service and ssh.socket");
+        expect(enPatch).toContain("PR #62, merge 750bec2c, commit 3548c364");
+        expect(enPatch).toContain("33/33");
+        expect(enPatch).toContain("Maven 3176 icapserver tests (7 skipped)");
+        expect(enPatch).toContain("Vitest 695/695 in 52 files");
+        expect(enPatch).toContain("No new 4.6.12 VM/RPi images are built (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site)");
+        expect(enPatch).toContain("All 4.6.11 contents");
+        expect(enPatch).toContain("https://apt-eblocker.clawsucht.eu/license/");
+        expect(enPatch).toContain("GET /license/ 302 to /license/admin");
+        expect(enPatch).toContain("4.6.10/4.6.9/4.6.8/4.6.7/4.6.6/4.6.5/4.6.4/4.6.3/4.6.2/4.6.1 contents remain included");
+        expect(enPatch).not.toContain('New in eBlockerOS 4.6.11');
+        expect(enPatch).not.toContain('New in eBlockerOS 4.6.10');
+        expect(enPatch).not.toContain('Developer Mode for the eBlocker');
+        expect(enPatch).not.toContain('security hardening across the local eBlocker services');
     });
 
     it('hides the messages entry when there are no messages', async () => {

@@ -171,6 +171,13 @@ byte-identical to 4.6.10. Previous snapshots (`v4.6.10`, `v4.6.9`,
 `v4.6.1`, `v4.6.0`, `v4.5.2`) are superseded and documented in the
 historical release-sync sections below.
 
+**4.6.12 preparation (unreleased; no APT sync):** project version `4.6.12` on
+`release/4.6.12` (boot-time Developer Mode guard PR #62/merge `750bec2c`,
+commit `3548c364`; all 4.6.11 contents retained; no new 4.6.12 VM/RPi
+images); **no package build and no APT sync were performed**, so the
+published snapshot remains `v4.6.11` as described above. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+
 **Build-qualified package version (resolved):** Previously the jdeb control files
 said `Version: 4.1.2` while filenames carried the build timestamp, and `publish.sh`
 had to rewrite `Version` in the `Packages` index. That discrepancy is fixed at the
@@ -535,6 +542,47 @@ release and APT sync followed (historical 4.6.9 section above and sync
 section below). Evidence:
 `/var/lib/eblocker-vm/evidence/4.6.9/{prep,release-apt,vm106-final,docs-final}/REPORT.md`
 and `/var/lib/eblocker-vm/evidence/local-dns-zones/`.
+
+For the 4.6.12 preparation (`release/4.6.12`, based on `origin/main`
+`34b058c0` = Merge PR #63 `docs/4.6.11`; boot-time Developer Mode guard
+PR #62 merge `750bec2c`, feature commit `3548c364`) the project version is
+bumped to **`4.6.12`** (POMs root/parent/baseconfig/certificate-validator/
+icapserver/ui, `eblocker-ui/package.json`/`package-lock.json`,
+`eblocker-lists` dependency on `eblocker-icapserver:4.6.12`). Content:
+boot-time guard `eblocker-developer-guard.service` (`Type=oneshot`,
+`DefaultDependencies=no`, `After=local-fs.target
+systemd-remount-fs.service`, `Before=sysinit.target ssh.service
+ssh.socket`, `WantedBy=sysinit.target`, root outside the icapserver
+sandbox) + `developer_boot_guard`/`developer_shadow_lock`; offline
+`activation.json` verification with packaged root-owned
+`developer-signing-public.pem` and `deviceId` (raw base64url
+`eb1.<payload>.<signature>`, `v=1`, `kid=1`, non-empty `jti`, 64-byte
+Ed25519 via `openssl pkeyutl -verify -rawin`), fail-closed on missing/
+invalid state/key/device id/tools, lockdown removes the root password hash
+from `/etc/shadow` and `/etc/shadow-` (atomic `!`, owner/mode preserved),
+removes root/developer SSH keys/drop-in and stops/disables `ssh.service`/
+`ssh.socket`, valid token leaves root/SSH unchanged; `developer_root_lock`
+now uses `developer_shadow_lock` on deactivation/factory reset; known limit
+boot-time + manual unit start. All 4.6.11 contents (Developer Mode and
+license service PR #58/merge `2fbe6af4`; license-domain redirect PR
+#60/merge `3fd859b0`) retained. Package baselines unchanged: CoreDNS
+`0.9-12`, OpenSSH `1:10.7p2-1+deb12u0.eblocker1` (14 packages), Squid/
+-common `7.8-1+eblocker4`, network-tools `2.4.5`, 29 backports. DE/EN
+release notes (3 highlights) link `v4.6.12` (`v4.6.11...v4.6.12`) and
+retain 4.6.11/.../4.6.1 contents. VM106 live verification of the guard with
+dev build `4.6.11~dev20261231` passed **33/33 PASS, 0 FAIL**
+(install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4,
+active/deactivation 7/7, exact rollback to 4.6.11 5/5). Prep checks: Maven
+`3176 icapserver tests (0 failures/errors, 7 skipped) incl.
+DeveloperBootGuardPackagingTest (4 tests), 86 certificate-validator tests,
+baseconfig 0 tests`, Vitest 695/695 in 52 files, typecheck/five SPAs, Go
+license-server 129 PASS lines/`go vet`, CI release-assets 6/6,
+developer-scripts 35/35, security-hardening 9/9, CoreDNS 4/4, Squid
+boot-race 8/8, QUIC unit 6/6, helpers 8/8 + 8/8, shellcheck 0 warnings,
+config-reference 426 keys, markdown links 0 missing. No new 4.6.12 images,
+no package build and no APT sync in this preparation; the published
+snapshot remains `v4.6.11`. Evidence:
+`/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
 
 For the 4.6.11 preparation (`release/4.6.11`, based on `origin/main`
 `3fd859b0`; PR #58 developer mode merge `2fbe6af4`, PR #60 license-domain

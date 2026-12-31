@@ -16,8 +16,26 @@ depending on external repositories or concurrent work are marked
   policy, tests, EUPL header requirement, docs expectations.
 * [SECURITY.md](../SECURITY.md) — supported versions, private disclosure,
   secrets policy, dependency triage.
-* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **final 4.6.11
-  release entry** (2026-12-31): release `v4.6.11` (annotated tag object
+* [CHANGELOG.md](../CHANGELOG.md) — Keep a Changelog with the **4.6.12
+  preparation entry** (2026-12-31): boot-time Developer Mode guard (PR #62,
+  merge `750bec2c`, commit `3548c364`; `eblocker-developer-guard.service` +
+  `developer_boot_guard`/`developer_shadow_lock`, offline `activation.json`
+  verification with root-owned public key/device id, fail-closed lockdown
+  removing the root hash from `/etc/shadow` and `/etc/shadow-`, root/
+  developer SSH keys/drop-in and SSH stop/disable, active token no-op,
+  VM106 live **33/33 PASS** with exact rollback to 4.6.11), all 4.6.11
+  contents retained (Developer Mode + license service PR #58/merge
+  `2fbe6af4`, license-domain follow-up PR #60/merge `3fd859b0`), project
+  version `4.6.12`, DE/EN release notes 3 highlights link `v4.6.12`, tests
+  (Maven 3176 icapserver incl. `DeveloperBootGuardPackagingTest` 4 tests + 86
+  certificate-validator + baseconfig 0, Vitest 695/695 in 52 files, Go
+  license-server 129 PASS lines, CI developer-scripts 35/35 etc.), **no new
+  4.6.12 images** (latest VM 4.6.4, RPi 4.6.8; manifests/context unchanged),
+  history 4.6.11/…/4.6.1 retained, `[Unreleased]` empty; published snapshot
+  remains `v4.6.11`; evidence
+  `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
+  The historical **final 4.6.11 release entry** (2026-12-31): release
+  `v4.6.11` (annotated tag object
   `494d79df…` → merge `204299e7…`, Release ID `504918617`, 42 assets =
   41 `.deb` + `SHA256SUMS`, 249,332,422 B, notes 29,099 B, `Release packages`
   run `52902391039` success Attempt 1), canonical
@@ -42,10 +60,10 @@ depending on external repositories or concurrent work are marked
   icapserver (7 skipped) + 86 certificate-validator + baseconfig 0, Go
   license-server 129 PASS lines/`go vet`, CI scripts), **no new 4.6.11
   images** (latest VM 4.6.4, RPi 4.6.8; manifests/context unchanged),
-  history 4.6.10/…/4.6.1 retained, `[Unreleased]` carries the merged 4.6.12
-  boot-time Developer-Mode guard (PR #62, merge `750bec2c`, commit
-  `3548c364`; `DeveloperBootGuardPackagingTest` 4 tests, main 3176
-  icapserver tests); evidence
+  history 4.6.10/…/4.6.1 retained; at 4.6.11 finalization main additionally
+  carried the merged 4.6.12 boot-time Developer-Mode guard (PR #62, merge
+  `750bec2c`, commit `3548c364`; now part of the 4.6.12 preparation above);
+  evidence
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
   The historical **final 4.6.10 release entry** (2026-12-30): release `v4.6.10` (annotated tag object
   `186880e9…` → merge `89321ba0…`, parents `4335b3b1` + `35f2b235`;
@@ -191,10 +209,11 @@ depending on external repositories or concurrent work are marked
   config/validation/plugin chain/DNSSEC-AD/cache/Tor-VPN/API/UI), 4.6.10
   security hardening/OpenSSH 10.7p2 verification incl. H1–H3 fix round and
   DNS over TCP/53 client transport/fallback, 4.6.11 Developer Mode and
-  license service architecture/license-domain follow-up, data stores, root
-  scripts via `script_wrapper`, external services/egress,
-  verified-vs-to-verify summary (4.6.11 final VM106 72/72; 4.6.10 VM106
-  285/285 historical).
+  license service architecture/license-domain follow-up, 4.6.12 boot-time
+  Developer-Mode guard (offline verification/lockdown, VM106 live 33/33),
+  data stores, root scripts via `script_wrapper`, external services/egress,
+  verified-vs-to-verify summary (4.6.12 prep guard VM106 33/33; 4.6.11 final
+  VM106 72/72; 4.6.10 VM106 285/285 historical).
 * [DATA_FLOW.md](DATA_FLOW.md) — privacy/egress inventory:
   `my/api.eblocker.org`, `apt.eblocker.org`, `controlbar.eblocker.org`
   fallback, `setup.eblocker.org`, doctor/connection-test probes, OCSP/CRL,
@@ -202,8 +221,9 @@ depending on external repositories or concurrent work are marked
   (ICAP loopback/package updates, no new egress) and DNS over TCP/53 client
   transport, 4.6.11 Developer Mode/license service data flow (activation
   request only new outbound call, no device registry/heartbeat/statistics,
-  token `0600` offline, canonical license URL/temporary `/etc/hosts`), and
-  code-verified vs inferred.
+  token `0600` offline, canonical license URL/temporary `/etc/hosts`),
+  4.6.12 boot-time guard (local-only offline verification, no new egress),
+  and code-verified vs inferred.
 * [RUNBOOK.md](RUNBOOK.md) — services/units/ports, logs and rotation, Redis
   keys/migrations/backups, backup/restore, updates/recovery, factory reset,
   diagnostics contents, Tor/OpenVPN/DNS/Squid/cert-validator
@@ -213,8 +233,8 @@ depending on external repositories or concurrent work are marked
   Squid reload, sysctl, version hiding; 4.6.11 Developer Mode/license
   service diagnostics: healthz/302 admin, firewall 18091, key/admin page,
   device activation `activation.json` `0600`, Developer tabs/web console,
-  default SSH lockdown/sandbox limits; 4.6.12 boot-time guard merged on main
-  under `[Unreleased]`),
+  default SSH lockdown/sandbox limits; 4.6.12 boot-time guard as part of the
+  4.6.12 release preparation, VM106 live 33/33),
   security-sensitive files and permissions.
 * [ON_DEVICE_VERIFICATION.md](ON_DEVICE_VERIFICATION.md) — packaged `.deb`
   install, runtime checks, legacy-JKS upgrade, test-device license activation

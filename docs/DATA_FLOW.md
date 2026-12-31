@@ -155,8 +155,9 @@ registration (`registration.cloud.enabled=true`).
   `InRelease` with `gpgv` via `configure-client.sh` and configure
   `signed-by=/etc/apt/keyrings/eblocker-apt.gpg`; no license client
   certificate is needed. Package metadata control `Version` equals filename
-  version (final 4.6.11 build `4.6.11.20261231043649` and APT snapshot
-  `v4.6.11`; previous 4.6.10 build `4.6.10.20261230164612`) and `publish.sh`
+  version (published snapshot: final 4.6.11 build `4.6.11.20261231043649`
+  and APT snapshot `v4.6.11`; previous 4.6.10 build
+  `4.6.10.20261230164612`; 4.6.12 preparation has no package build) and `publish.sh`
   rejects mismatches. See
   [APT_SERVER.md](APT_SERVER.md). Evidence: `evidence/final-all/`,
   `evidence/apt-server/`.
@@ -610,13 +611,46 @@ unless exported via backup/diagnostics.
   `developer_*` helpers regardless of the Java gate (any `icapd` code
   execution is already equivalent to Developer Mode); a valid token stays
   active until local deactivation/factory reset; lost signing key only
-  affects new tokens. Main additionally carries the merged 4.6.12 boot-time
-  Developer-Mode guard (PR #62, merge `750bec2c`, commit `3548c364`;
-  `DeveloperBootGuardPackagingTest` 4 tests, main 3176 icapserver tests;
-  `[Unreleased]`, live VM106 verification scheduled separately). Operator
+  affects new tokens. At 4.6.11 finalization main additionally carried the
+  merged 4.6.12 boot-time Developer-Mode guard (PR #62, merge `750bec2c`,
+  commit `3548c364`; `DeveloperBootGuardPackagingTest` 4 tests, 3176
+  icapserver tests; now part of the 4.6.12 preparation below with VM106
+  live 33/33). Operator
   follow-ups: key/state backup encrypted root-only under
   `/var/lib/eblocker-license/`. Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
+
+### Developer Mode boot-time guard (4.6.12 preparation) **[verified]**
+
+* **No new egress:** `eblocker-developer-guard.service` runs
+  `/opt/eblocker-icap/scripts/developer_boot_guard` as root on every boot
+  before sysinit/SSH, outside the icapserver sandbox and independent of
+  Java and network. It reads only local files:
+  `/opt/eblocker-icap/developer/activation.json`,
+  `/opt/eblocker-icap/registration/registration.properties` (`deviceId`) and
+  the packaged root-owned
+  `/opt/eblocker-icap/scripts/developer-signing-public.pem`; it honors
+  validated absolute `developer.mode.state.dir` / `registration.properties`
+  overrides. No network, license-service or telemetry call is made.
+* **Verification and fail-closed behavior:** token `eb1.<payload>.<signature>`
+  (raw base64url, `v=1`, `kid=1`, non-empty `jti`, 64-byte Ed25519 via
+  `openssl pkeyutl -verify -rawin`, device id claim equals
+  `registration.properties`, no expiry); missing/unreadable/malformed/
+  invalid state, missing device id/public key, wrong device, bad signature,
+  unknown kid or missing `python3`/`openssl` results in lockdown (bash
+  wrapper still locks down if tools are missing). Lockdown sets the root
+  field in `/etc/shadow` and `/etc/shadow-` to `!` (hash removed, atomic,
+  owner/mode preserved), removes `/root/.ssh/authorized_keys*`, developer
+  SSH drop-in and `/etc/ssh/eblocker-developer/authorized_keys*`, and
+  stops/disables `ssh.service`/`ssh.socket` including enable links; a valid
+  device token changes nothing. Logs contain reason codes only (never token,
+  hashes or keys). Known limit: boot-time/manual unit start; runtime
+  `systemctl start ssh` as root while inactive is corrected at the next boot.
+* **Verification:** live VM106 dev-build check **33/33 PASS, 0 FAIL**
+  (install/reboot 11/11, inactive/tamper 6/6, fail-closed 4/4,
+  active/deactivation 7/7, exact rollback to 4.6.11 5/5). Evidence:
+  `/var/lib/eblocker-vm/evidence/developer-startup-guard/{REPORT.md,vm106/REPORT.md}`
+  and `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`.
 
 ### Security hardening and package updates (4.6.10, historical) **[verified]**
 

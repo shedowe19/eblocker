@@ -2,10 +2,10 @@
 
 ## Supported versions
 
-The current release line in this repository is **4.6.x** (final release
-`v4.6.11`, POM version `4.6.11`; main additionally carries the 4.6.12
-boot-time Developer-Mode guard under `[Unreleased]`; JDK 21 build toolchain,
-Java 17 runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12
+The current release line in this repository is **4.6.x** (published release
+`v4.6.11`; project version `4.6.12` in the 4.6.12 release preparation on
+`release/4.6.12`, adding the boot-time Developer-Mode guard; JDK 21 build
+toolchain, Java 17 runtime bytecode, Node 24 and the modernized Vue 3/Jetty 12
 codebase).
 
 | Version | Supported |
@@ -61,7 +61,7 @@ findings summary (fixed, partially fixed, remaining) and
 Implemented on the modernization branch (verify test/CI/on-device results
 before relying on a release):
 
-* **4.6.11 Developer Mode and license service (PR #58/#60, final release `v4.6.11`):**
+* **4.6.11 Developer Mode and license service (PR #58/#60, published release `v4.6.11`; historical for 4.6.12 preparation):**
   online activation against `tools/license-server` (container
   `eblocker-license-server` on the APT host `10.0.17.83:18091`, state
   `/var/lib/eblocker-license/`, fail-closed `DOCKER-USER` firewall allowing
@@ -118,24 +118,44 @@ before relying on a release):
   services `NRestarts=0`). **No new 4.6.11 VM/RPi images** (latest VM 4.6.4,
   latest RPi 4.6.8; Pi off/not on site). Evidence:
   `/var/lib/eblocker-vm/evidence/4.6.11/{prep,release-apt,vm106-final,docs-final}/REPORT.md`.
-* **4.6.12 boot-time guard (merged on main, `[Unreleased]`, not yet
-  released):** PR #62 (`feat(developer-mode): boot-time root/SSH lockdown
-  guard`, commit `3548c364`, merge `750bec2c`, CI Attempt 1 hit the known
-  `tests/ci/test-squid-boot-race.sh` timing flake, Attempt 2 success) adds
-  `eblocker-developer-guard.service` and the `developer_boot_guard`/
-  `developer_shadow_lock` helpers. On every boot before
-  `ssh.service`/`ssh.socket` (independent of Java/network) the guard verifies
-  `activation.json` offline with the packaged root-owned public key and
-  device id; missing/invalid state or missing `python3`/`openssl` fails
-  closed by removing the root password hash entirely from `/etc/shadow` and
-  `/etc/shadow-`, removing `/root/.ssh/authorized_keys*`, the developer SSH
-  drop-in and `/etc/ssh/eblocker-developer/authorized_keys*`, and
-  stopping/disabling SSH before it starts; valid activation is a no-op.
-  Guarded by `DeveloperBootGuardPackagingTest` (4 tests) and
-  `tests/ci/test-developer-scripts.sh` (main now 3176 icapserver tests).
-  See `docs/DEVELOPER_MODE.md` and `docs/RUNBOOK.md`; live VM106 verification
-  of the guard is scheduled separately and no 4.6.12 version/release/notes
-  change exists yet.
+* **4.6.12 boot-time guard (PR #62, merge `750bec2c`, commit `3548c364`; part
+  of the 4.6.12 release preparation on `release/4.6.12`, not yet released):**
+  adds `eblocker-developer-guard.service` (`Type=oneshot`,
+  `DefaultDependencies=no`, `After=local-fs.target
+  systemd-remount-fs.service`, `Before=sysinit.target ssh.service
+  ssh.socket`, `WantedBy=sysinit.target`, root outside the icapserver
+  sandbox) and the `developer_boot_guard`/`developer_shadow_lock` helpers,
+  enabled by the `eblocker-icapserver` and `eblocker-baseconfig` postinst.
+  On every boot before `ssh.service`/`ssh.socket` (independent of
+  Java/network) the guard verifies `activation.json` offline with the
+  packaged root-owned `/opt/eblocker-icap/scripts/developer-signing-public.pem`
+  and the device id from `registration.properties` (raw base64url
+  `eb1.<payload>.<signature>`, `v=1`, `kid=1`, non-empty `jti`, 64-byte
+  Ed25519 via `openssl pkeyutl -verify -rawin`, device id match); missing,
+  unreadable, malformed or invalid state, missing device id/public key, bad
+  signature, unknown kid or missing `python3`/`openssl` fails closed (bash
+  wrapper still locks down if tools are unavailable). Lockdown sets the root
+  field in `/etc/shadow` and `/etc/shadow-` to `!` via `developer_shadow_lock`
+  (root password hash removed entirely, atomic rewrite, owner/mode
+  preserved, other users untouched), removes `/root/.ssh/authorized_keys*`,
+  the developer SSH drop-in and `/etc/ssh/eblocker-developer/authorized_keys*`,
+  and stops/disables `ssh.service`/`ssh.socket` including enable links;
+  valid activation for the device is a no-op. `developer_root_lock` now uses
+  `developer_shadow_lock` (hash-removing) and
+  `DeveloperPrivilegedService.teardown()` uses it on deactivation/factory
+  reset. Known limit: boot-time and manual unit start; runtime
+  `systemctl start ssh` as root while inactive is corrected only at the next
+  boot. Guarded by `DeveloperBootGuardPackagingTest` (4 tests),
+  `tests/ci/test-developer-scripts.sh` (35/35, incl. missing
+  python3/openssl, tampered/v2/no-jti/wrong-device/unknown-kid cases) and
+  Maven 3176 icapserver tests; live VM106 verification of the dev build
+  `4.6.11~dev20261231` passed **33/33 PASS, 0 FAIL** (install/reboot 11/11,
+  inactive/tamper 6/6, fail-closed 4/4, active/deactivation 7/7, exact
+  rollback to 4.6.11 5/5; no product defects). No new 4.6.12 VM/RPi images
+  (latest VM 4.6.4, latest RPi 4.6.8; Pi off/not on site); published
+  release remains `v4.6.11`. See `docs/DEVELOPER_MODE.md`,
+  `docs/RUNBOOK.md`, `/var/lib/eblocker-vm/evidence/4.6.12/prep/REPORT.md`
+  and `/var/lib/eblocker-vm/evidence/developer-startup-guard/vm106/REPORT.md`.
 * **4.6.10 security hardening (PR #56):** ICAP binds loopback-only
   `127.0.0.1:1344` by default (`icapBindAddress`, configurable; no external
   ICAP clients; Squid/QUIC proxy/TLS forwarder local); systemd hardening for
