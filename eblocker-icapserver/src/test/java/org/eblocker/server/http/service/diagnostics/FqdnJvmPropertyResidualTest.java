@@ -40,10 +40,11 @@ class FqdnJvmPropertyResidualTest {
                 "Loaded: loaded (/lib/systemd/system/icapserver.service; enabled; preset: enabled)",
                 "at java.lang.ProcessImpl", // class token, no method suffix
                 "at io.netty.channel.AbstractChannelHandlerContext",
-                "com.google.common.base.Preconditions",
+                "com.google.common.base.ProcessImpl",
                 "io.netty.allocator.numDirectArenas=8",
                 "log4j2.configurationFile=/opt/eblocker-icap/etc/log4j2.xml",
                 "io.netty.channel.ChannelPipeline.fireChannelRead",
+                "java -D io.netty.allocator.plain=8 -D \"io.netty.allocator.plain2=9\"",
                 "Dec 31 12:00:00 fixture-os-host systemd[1]: Started eBlocker ICAP Server."
         };
         for (String line : cleanLines) {
@@ -92,6 +93,62 @@ class FqdnJvmPropertyResidualTest {
     }
 
     @Test
+    void capitalizedAndMixedCaseRealHostnamesAreStillDetectedRedactedAndVerified() {
+        String[] hosts = {
+                "Evil.Example.Com", "printer.LocalDomain", "host.Network", "host.Lan",
+                "Server.Local", "server.Example", "MyPrinter.Local", "EBMARK-target.Example.Com",
+                "host.LocalDomain", "host.LOCALDOMAIN", "SERVER.EXAMPLE.COM", "HOST.LAN",
+                "SERVER.localdomain", "MyPrinter.local"
+        };
+        String[] contexts = {"connected to %s now", "host=%s", "%s", "-Dhost=%s",
+                "-Dfoo.bar=%s", "/tmp/%s/x", "host %s:443"};
+        for (String host : hosts) {
+            for (String context : contexts) {
+                String line = String.format(context, host);
+                Set<String> findings = IndependentResidualScanner.scanGenerated(line);
+                assertTrue(findings.contains("host"), line + " not detected as host: " + findings);
+                assertFalse(RedactionVerifier.checkGenerated(line.getBytes(StandardCharsets.UTF_8), "TOKEN"),
+                        line + " passed generated verification");
+                RedactionContext ctx = new RedactionContext();
+                String output = new FreeTextRedactor(ctx).redact(line);
+                assertFalse(output.contains(host), host + " leaked in " + output + " (from " + line + ")");
+                assertTrue(IndependentResidualScanner.scan(output, "eblocker-status.log", ctx, true).isEmpty(),
+                        line + " residual after redaction: " + output);
+            }
+        }
+        for (String line : new String[]{
+                "host=Server.Example.Com", "-Dhost=Server.Local", "-Dfoo.bar=server.Local",
+                "-Dhost=Server.Example.Com", "printer.LocalDomain", "Evil.Example.Com",
+                "connected to Server.Local now"}) {
+            assertTrue(IndependentResidualScanner.scanGenerated(line).contains("host"),
+                    line + " not detected");
+            RedactionContext ctx = new RedactionContext();
+            String output = new FreeTextRedactor(ctx).redact(line);
+            assertFalse(output.toLowerCase(java.util.Locale.ROOT).contains("example.com"), output);
+            assertFalse(output.contains("Server.Local"), output);
+            assertFalse(output.contains("server.Local"), output);
+            assertFalse(output.contains("Evil.Example.Com"), output);
+            assertFalse(output.contains("printer.LocalDomain"), output);
+        }
+    }
+
+    @Test
+    void standaloneDashDDoesNotHideRealHostArguments() {
+        for (String line : new String[]{"-D Evil.Example.Com", "-D foo.example.org",
+                "java -D printer.LocalDomain", "-D \"Evil.Example.Com\""}) {
+            assertTrue(IndependentResidualScanner.scanGenerated(line).contains("host"),
+                    line + " not detected as host");
+            RedactionContext ctx = new RedactionContext();
+            String output = new FreeTextRedactor(ctx).redact(line);
+            assertFalse(output.contains("Evil.Example.Com"), output);
+            assertFalse(output.contains("foo.example.org"), output);
+            assertFalse(output.contains("printer.LocalDomain"), output);
+            assertTrue(IndependentResidualScanner.scan(output, "eblocker-status.log", ctx, true).isEmpty(),
+                    line + " residual: " + output);
+        }
+    }
+
+    @Test
     void realisticStatusLogWithJvmCommandLinePassesSupportVerification() throws IOException {
         StringBuilder status = new StringBuilder();
         status.append("#################################\n")
@@ -124,6 +181,9 @@ class FqdnJvmPropertyResidualTest {
                         + "-ca-cert /opt/eblocker-icap/keys/ssl/eblocker.cert -ca-key /opt/eblocker-icap/keys/ssl/eblocker.key\n")
                 .append("Dec 31 12:00:00 fixture-os-host systemd[1]: Started eBlocker ICAP Server.\n")
                 .append("Connected peer EBMARK-target.example and host=server.example.com\n")
+                .append("Connected peer EBMARK-target.Example.Com and printer.LocalDomain and host=Server.Example.Com\n")
+                .append("Connected peer Evil.Example.Com and Server.Local and host.Network and server.Example "
+                        + "and SERVER.EXAMPLE.COM\n")
                 .append("OpenVPN server directory (/etc/openvpn):\n")
                 .append("/etc/openvpn/:\n")
                 .append("/etc/openvpn/client/:\n")
@@ -154,6 +214,14 @@ class FqdnJvmPropertyResidualTest {
         assertFalse(out.contains("evil.example.com"), out);
         assertFalse(out.contains("server.example.com"), out);
         assertFalse(out.contains("EBMARK-target.example"), out);
+        assertFalse(out.contains("EBMARK-target.Example.Com"), out);
+        assertFalse(out.contains("printer.LocalDomain"), out);
+        assertFalse(out.contains("Server.Example.Com"), out);
+        assertFalse(out.contains("Evil.Example.Com"), out);
+        assertFalse(out.contains("Server.Local"), out);
+        assertFalse(out.contains("host.Network"), out);
+        assertFalse(out.contains("server.Example"), out);
+        assertFalse(out.contains("SERVER.EXAMPLE.COM"), out);
         assertFalse(out.contains("lan.example"), out);
         assertTrue(out.contains("icapserver.service"), out);
         assertTrue(out.contains("netty.allocator.numDirectArenas=8"), out);

@@ -608,7 +608,16 @@ final class FreeTextRedactor {
             j--;
         }
         return j >= 1 && text.charAt(j) == 'D' && text.charAt(j - 1) == '-'
-                && isArgBoundary(text, j - 2);
+                && isArgBoundary(text, j - 2) && followedByAssignment(text, end);
+    }
+
+    private static boolean followedByAssignment(String text, int end) {
+        int i = end;
+        while (i < text.length() && (text.charAt(i) == ' ' || text.charAt(i) == '\t'
+                || text.charAt(i) == '\'' || text.charAt(i) == '"')) {
+            i++;
+        }
+        return i < text.length() && text.charAt(i) == '=';
     }
 
     private static boolean isFqdnTokenChar(char c) {
@@ -644,28 +653,45 @@ final class FreeTextRedactor {
         if (!lastLabel.matches(".*[a-z].*") || lastLabel.matches("\\d+") || lastLabel.matches("\\d+[z]")) {
             return false;
         }
-        // Valid TLD/hostname-suffix shape is all-lowercase or all-uppercase.
-        // Mixed-case final labels are camelCase/PascalCase JVM property or
-        // class names ("launchMechanism", "numDirectArenas", "Process").
+        // Reject only camelCase/PascalCase compounds whose uppercase appears
+        // after index 0 (JVM property/class names such as "launchMechanism",
+        // "ProcessImpl", "numDirectArenas"). ALL-CAPS and simple Capitalized
+        // TLD-style labels ("COM", "Com", "Example", "Local", "Network", "Lan")
+        // are real host shapes and must stay detected. Special-use hostname
+        // suffixes with compound spelling ("LocalDomain") are accepted
+        // case-insensitively.
         String rawLastLabel = trimmed.substring(dot + 1);
-        if (isMixedCaseLabel(rawLastLabel)) {
+        if (isInternalCamelCompound(rawLastLabel)
+                && !KNOWN_HOST_SUFFIXES.contains(lastLabel)) {
             return false;
         }
         return !EXCLUDED_EXTENSIONS.contains(lastLabel);
     }
 
-    private static boolean isMixedCaseLabel(String label) {
+    // Special-use/known hostname suffixes that legitimately look like a
+    // camelCase compound when capitalized (checked lowercase).
+    private static final Set<String> KNOWN_HOST_SUFFIXES = new HashSet<>(Arrays.asList(
+            "localdomain"));
+
+    private static boolean isInternalCamelCompound(String label) {
+        if (label == null || label.isEmpty()) {
+            return false;
+        }
         boolean hasUpper = false;
         boolean hasLower = false;
+        boolean upperAfterFirst = false;
         for (int i = 0; i < label.length(); i++) {
             char c = label.charAt(i);
             if (c >= 'A' && c <= 'Z') {
                 hasUpper = true;
+                if (i > 0) {
+                    upperAfterFirst = true;
+                }
             } else if (c >= 'a' && c <= 'z') {
                 hasLower = true;
             }
         }
-        return hasUpper && hasLower;
+        return hasUpper && hasLower && upperAfterFirst;
     }
 
     private String redactFqdns(String text) {
