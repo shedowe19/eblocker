@@ -3679,10 +3679,10 @@
                 },
                 "SUPPORT": {
                     "EXCLUDED_1": "Zugangsdaten, Tokens und Schlüssel (nie enthalten)",
-                    "EXCLUDED_2": "Rohe identifizierbare Werte; Abschnitte mit ausstehender Redaktion werden in diesem Stand zurückgehalten",
-                    "INCLUDED_1": "README, Manifest und die nicht personenbezogenen Dateien network-packet-info.log und netty-pool.txt",
-                    "INCLUDED_2": "Bis die automatische Redaktion verfügbar ist (P2), werden alle weiteren Abschnitte fail-closed zurückgehalten",
-                    "SUMMARY": "Erweiterter Umfang mit fail-closed-Zurückhaltung bis zur automatischen Redaktion; keine Geheimnisse.",
+                    "EXCLUDED_2": "Rohe identifizierbare Werte; Abschnitte, deren Prüfung fehlschlägt, werden fail-closed zurückgehalten",
+                    "INCLUDED_1": "README, Manifest, die nicht personenbezogenen Dateien network-packet-info.log und netty-pool.txt sowie redigierte Status-, Netzwerk-, Geräte-, DNS-, Firewall-, Aufgaben-, Event- und Log-Abschnitte",
+                    "INCLUDED_2": "Konsistente Ersetzungsnamen (device-1, host-1, net-1-host-1, ...) und gekürzte Log-Auszüge mit höchstens 500 Zeilen pro Datei",
+                    "SUMMARY": "Erweiterter Umfang mit konsistenten Pseudonymen, redigierten Abschnitten und gekürzten Log-Auszügen (bis 500 Zeilen pro Datei); keine Geheimnisse.",
                     "TITLE": "Support"
                 }
             },
@@ -3696,11 +3696,15 @@
             },
             "REDACTION_CLASS": {
                 "bssid": "BSSIDs",
+                "client": "Clients",
                 "devid": "Geräte-IDs",
                 "device": "Geräte",
+                "dns": "DNS-Server",
                 "domain": "Domains",
                 "email": "E-Mail-Adressen",
+                "fields_dropped": "Verworfene unbekannte Felder",
                 "file": "Dateien",
+                "gateway": "Gateways",
                 "host": "Hostnamen",
                 "ipv4": "IPv4",
                 "ipv6": "IPv6",
@@ -3722,7 +3726,9 @@
                 "DETAIL_RAW": "Die Detailanalyse enthält rohe lokale Diagnosedaten. Bewahre das Archiv lokal auf und lade es nicht hoch. Zugangsdaten und Schlüssel werden in jedem Profil durch SecretGuard entfernt.",
                 "PENDING_REDACTION": "In diesem Stand werden {count} Abschnitt(e) zurückgehalten, deren automatische Redaktion oder Zusammenfassung aussteht (fail-closed). Siehe zurückgehaltene Einträge im Manifest.",
                 "SECRETS_EXCLUDED": "SecretGuard: {count} Secret-Fundstelle(n) entfernt.",
+                "SUPPORT_INFO": "SUPPORT ersetzt identifizierende Werte durch konsistente Tokens und enthält gekürzte, redigierte Log-Auszüge mit höchstens 500 Zeilen pro Datei. Die Freitext-Redaktion arbeitet heuristisch; prüfe manifest.json vor der Weitergabe.",
                 "UNCLASSIFIED_DETAIL": "Nicht klassifizierte Einträge in der Detailanalyse enthalten: {count}. Prüfe manifest.json vor der Weitergabe.",
+                "VERIFICATION_FAILED": "Die Prüfung nach der Redaktion ist für {count} Abschnitt(e) fehlgeschlagen; sie wurden fail-closed zurückgehalten.",
                 "WITHHELD_SUMMARY": "Zurückgehaltene Einträge: {count} (pending_redaction={pending}, unclassified={unclassified}, key_material={keyMaterial}, withheld={withheld})."
             },
             "SNIPPET_TITLE": {
@@ -3742,6 +3748,7 @@
                 "KEY_MATERIAL": "Schlüsselmaterial (nie enthalten)",
                 "PENDING_REDACTION": "Automatische Redaktion ausstehend (zurückgehalten)",
                 "UNCLASSIFIED": "Nicht klassifizierter Eintrag (zurückgehalten)",
+                "VERIFICATION_FAILED": "Prüfung fehlgeschlagen (fail-closed zurückgehalten)",
                 "WITHHELD": "In diesem Profil nicht enthalten"
             }
         },

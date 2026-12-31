@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Map;
 
 public final class DiagnosticsManifest {
-    public static final int CURRENT_SCHEMA_VERSION = 1;
+    public static final int CURRENT_SCHEMA_VERSION = 2;
 
     private final int schemaVersion;
     private final String reportId;
