@@ -40,6 +40,7 @@ import org.eblocker.server.common.ssl.SslTestUtils;
 import org.eblocker.server.common.transaction.TransactionIdentifier;
 import org.eblocker.server.http.controller.impl.SSLControllerImpl.SslState;
 import org.eblocker.server.http.model.SslWhitelistEntryDto;
+import org.eblocker.server.http.web.exception.BadRequestException;
 import org.eblocker.server.http.web.exception.NotFoundException;
 import org.eblocker.server.http.service.AutoTrustAppService;
 import org.eblocker.server.http.service.DeviceService;
@@ -59,6 +60,8 @@ import org.eblocker.server.http.web.Response;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.security.cert.CertificateEncodingException;
+import java.security.cert.X509Certificate;
+import javax.security.auth.x500.X500Principal;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
@@ -301,22 +304,72 @@ public class SSLControllerImplTest {
         // Response
         Response response = Mockito.mock(Response.class);
         // Actual call to controller
-        boolean exceptionCatched = false;
-        try {
-            controller.markCertificateStatus(request, null);
-            // Exception expected
-            assertTrue(false);
-        } catch (Exception e) {
-            exceptionCatched = true;
-        }
+        Assertions.assertThrows(BadRequestException.class, () -> controller.markCertificateStatus(request, null));
         // Verify
-        assertTrue(exceptionCatched);
         Mockito.verify(request).getAttachment(eq(txIdKey));
         Mockito.verify(request).getHeader(eq("User-Agent"));
         Mockito.verify(request).getHeader(eq("serialNumber"));
         Mockito.verify(sessionStore).getSession(eq(txId));
         Mockito.verify(session).getDeviceId();
         Mockito.verifyNoInteractions(tracker, response);
+    }
+
+    @Test
+    public void testMarkCertificateStatusRejectsInvalidSerialNumbers() {
+        String deviceId = "device:11:22:33:44:55:66";
+        String userAgent = "Mozilla Firefox";
+        for (String serialNumber : Arrays.asList(null, "", "   ", "undefined", "UNDEFINED", "null", "abc", "12x", "-1", "1.5", "0")) {
+            TransactionIdentifier txId = Mockito.mock(TransactionIdentifier.class);
+            Request request = Mockito.mock(Request.class);
+            when(request.getAttachment(eq("transactionIdentifier"))).thenReturn(txId);
+            when(request.getHeader(eq("User-Agent"))).thenReturn(userAgent);
+            when(request.getHeader(eq("serialNumber"))).thenReturn(serialNumber);
+            Session session = Mockito.mock(Session.class);
+            when(session.getDeviceId()).thenReturn(deviceId);
+            when(sessionStore.getSession(any())).thenReturn(session);
+            Response response = Mockito.mock(Response.class);
+
+            Assertions.assertThrows(BadRequestException.class,
+                    () -> controller.markCertificateStatus(request, response),
+                    "serial header: " + serialNumber);
+            Mockito.verifyNoInteractions(tracker, response);
+        }
+    }
+
+    @Test
+    public void testMarkCertificateStatusRejectsMissingDeviceOrUserAgent() {
+        for (String deviceId : Arrays.asList(null, "", "   ")) {
+            TransactionIdentifier txId = Mockito.mock(TransactionIdentifier.class);
+            Request request = Mockito.mock(Request.class);
+            when(request.getAttachment(eq("transactionIdentifier"))).thenReturn(txId);
+            when(request.getHeader(eq("User-Agent"))).thenReturn("Mozilla Firefox");
+            when(request.getHeader(eq("serialNumber"))).thenReturn("42");
+            Session session = Mockito.mock(Session.class);
+            when(session.getDeviceId()).thenReturn(deviceId);
+            when(sessionStore.getSession(any())).thenReturn(session);
+            Response response = Mockito.mock(Response.class);
+
+            Assertions.assertThrows(BadRequestException.class,
+                    () -> controller.markCertificateStatus(request, response),
+                    "device id: " + deviceId);
+            Mockito.verifyNoInteractions(tracker, response);
+        }
+        for (String userAgent : Arrays.asList(null, "", "   ")) {
+            TransactionIdentifier txId = Mockito.mock(TransactionIdentifier.class);
+            Request request = Mockito.mock(Request.class);
+            when(request.getAttachment(eq("transactionIdentifier"))).thenReturn(txId);
+            when(request.getHeader(eq("User-Agent"))).thenReturn(userAgent);
+            when(request.getHeader(eq("serialNumber"))).thenReturn("42");
+            Session session = Mockito.mock(Session.class);
+            when(session.getDeviceId()).thenReturn("device:11:22:33:44:55:66");
+            when(sessionStore.getSession(any())).thenReturn(session);
+            Response response = Mockito.mock(Response.class);
+
+            Assertions.assertThrows(BadRequestException.class,
+                    () -> controller.markCertificateStatus(request, response),
+                    "user agent: " + userAgent);
+            Mockito.verifyNoInteractions(tracker, response);
+        }
     }
 
     @Test
@@ -904,8 +957,112 @@ public class SSLControllerImplTest {
         Mockito.verify(session).getDeviceId();
         Mockito.verify(deviceService).getDeviceById(eq(deviceId));
         assertEquals(deviceSslEnabled, result.getDeviceSslStatus());
-        assertTrue(result.isExecuteSslBackgroundCheck());
+        // No CA certificate is available in this setup, so no background check must be requested.
+        assertFalse(result.isExecuteSslBackgroundCheck());
+        assertFalse(result.isCurrentCertificateAvailable());
+        assertFalse(result.isRenewalCertificateAvailable());
+        Assertions.assertNull(result.getRootCertSerialNumber());
+        Assertions.assertNull(result.getRenewalCertSerialNumber());
+    }
 
-        // Other parts of the tested function are merely calls of functions, not tested here
+    @Test
+    public void testGetSslDashboardStatusWithoutCaSkipsBackgroundCheck() {
+        when(sslService.isSslEnabled()).thenReturn(true);
+        when(sslService.getCa()).thenReturn(null);
+        when(sslService.getRenewalCa()).thenReturn(null);
+        Request request = mockDashboardRequest("device:00:11:22:33:44:55", "Mozilla Firefox");
+        Device device = new Device();
+        device.setSslEnabled(true);
+        when(deviceService.getDeviceById(eq("device:00:11:22:33:44:55"))).thenReturn(device);
+
+        DashboardSslStatus result = controller.getSslDashboardStatus(request, null);
+
+        assertFalse(result.isExecuteSslBackgroundCheck());
+        assertFalse(result.isCurrentCertificateAvailable());
+        assertFalse(result.isRenewalCertificateAvailable());
+        Assertions.assertNull(result.getRootCertSerialNumber());
+        Assertions.assertNull(result.getRenewalCertSerialNumber());
+    }
+
+    @Test
+    public void testGetSslDashboardStatusWithOneCaRunsBackgroundCheck() {
+        when(sslService.isSslEnabled()).thenReturn(true);
+        EblockerCa currentCa = Mockito.mock(EblockerCa.class);
+        when(currentCa.getCertificate()).thenReturn(unitTestCaCertificateAndKey.getCertificate());
+        when(sslService.getCa()).thenReturn(currentCa);
+        when(sslService.getRenewalCa()).thenReturn(null);
+        Request request = mockDashboardRequest("device:00:11:22:33:44:55", "Mozilla Firefox");
+        when(tracker.isCaCertificateInstalled(any(), any())).thenReturn(SslCertificateClientInstallationTracker.Status.NOT_INSTALLED);
+        Device device = new Device();
+        device.setSslEnabled(true);
+        when(deviceService.getDeviceById(eq("device:00:11:22:33:44:55"))).thenReturn(device);
+
+        DashboardSslStatus result = controller.getSslDashboardStatus(request, null);
+
+        assertTrue(result.isExecuteSslBackgroundCheck());
+        assertTrue(result.isCurrentCertificateAvailable());
+        assertFalse(result.isRenewalCertificateAvailable());
+        assertEquals("113402347514200015148051599106157440534", result.getRootCertSerialNumber());
+        Assertions.assertNull(result.getRenewalCertSerialNumber());
+    }
+
+    @Test
+    public void testGetSslDashboardStatusWithTwoCAsRunsBackgroundCheckForBoth() throws Exception {
+        when(sslService.isSslEnabled()).thenReturn(true);
+        EblockerCa currentCa = Mockito.mock(EblockerCa.class);
+        when(currentCa.getCertificate()).thenReturn(unitTestCaCertificateAndKey.getCertificate());
+        X509Certificate renewalCert = Mockito.mock(X509Certificate.class);
+        when(renewalCert.getSubjectDN()).thenReturn(new X500Principal("CN=renewal-ca"));
+        when(renewalCert.getSerialNumber()).thenReturn(new BigInteger("987654321"));
+        when(renewalCert.getNotAfter()).thenReturn(new Date(System.currentTimeMillis() + 86_400_000L));
+        when(renewalCert.getNotBefore()).thenReturn(new Date(System.currentTimeMillis() - 86_400_000L));
+        when(renewalCert.getEncoded()).thenReturn(new byte[]{1, 2, 3});
+        EblockerCa renewalCa = Mockito.mock(EblockerCa.class);
+        when(renewalCa.getCertificate()).thenReturn(renewalCert);
+        when(sslService.getCa()).thenReturn(currentCa);
+        when(sslService.getRenewalCa()).thenReturn(renewalCa);
+        Request request = mockDashboardRequest("device:00:11:22:33:44:55", "Mozilla Firefox");
+        when(tracker.isCaCertificateInstalled(any(), any())).thenReturn(SslCertificateClientInstallationTracker.Status.NOT_INSTALLED);
+        when(tracker.isFutureCaCertificateInstalled(any(), any())).thenReturn(SslCertificateClientInstallationTracker.Status.NOT_INSTALLED);
+        Device device = new Device();
+        device.setSslEnabled(true);
+        when(deviceService.getDeviceById(eq("device:00:11:22:33:44:55"))).thenReturn(device);
+
+        DashboardSslStatus result = controller.getSslDashboardStatus(request, null);
+
+        assertTrue(result.isExecuteSslBackgroundCheck());
+        assertTrue(result.isCurrentCertificateAvailable());
+        assertTrue(result.isRenewalCertificateAvailable());
+        assertEquals("113402347514200015148051599106157440534", result.getRootCertSerialNumber());
+        assertEquals("987654321", result.getRenewalCertSerialNumber());
+    }
+
+    @Test
+    public void testGetSslDashboardStatusWithoutDeviceSkipsBackgroundCheck() {
+        when(sslService.isSslEnabled()).thenReturn(true);
+        EblockerCa currentCa = Mockito.mock(EblockerCa.class);
+        when(currentCa.getCertificate()).thenReturn(unitTestCaCertificateAndKey.getCertificate());
+        when(sslService.getCa()).thenReturn(currentCa);
+        when(sslService.getRenewalCa()).thenReturn(null);
+        Request request = mockDashboardRequest("device:00:11:22:33:44:55", "Mozilla Firefox");
+        when(tracker.isCaCertificateInstalled(any(), any())).thenReturn(SslCertificateClientInstallationTracker.Status.NOT_INSTALLED);
+        when(deviceService.getDeviceById(eq("device:00:11:22:33:44:55"))).thenReturn(null);
+
+        DashboardSslStatus result = controller.getSslDashboardStatus(request, null);
+
+        assertTrue(result.isCurrentCertificateAvailable());
+        assertFalse(result.isExecuteSslBackgroundCheck());
+    }
+
+    private Request mockDashboardRequest(String deviceId, String userAgent) {
+        TransactionIdentifier txId = Mockito.mock(TransactionIdentifier.class);
+        Request request = Mockito.mock(Request.class);
+        when(request.getAttachment(eq("transactionIdentifier"))).thenReturn(txId);
+        Session session = Mockito.mock(Session.class);
+        when(session.getDeviceId()).thenReturn(deviceId);
+        when(session.getUserAgent()).thenReturn(userAgent);
+        when(session.getUserAgentInfo()).thenReturn(UserAgentInfo.OTHER_BROWSER);
+        when(sessionStore.getSession(eq(txId))).thenReturn(session);
+        return request;
     }
 }

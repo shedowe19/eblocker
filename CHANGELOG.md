@@ -11,6 +11,15 @@ The project is licensed under EUPL-1.2 (see `LICENSE.md`).
 
 ## [Unreleased]
 
+- **Dashboard – SSL background check without CA (#86):** the HTTPS card
+  only runs the background certificate test when a device and at least one
+  CA certificate with a valid serial number are available, checks the
+  current and renewal CA separately, and never posts `/ssl/test/undefined`.
+  The dashboard SSL status only sets `executeSslBackgroundCheck` when a CA
+  certificate exists, and `POST /ssl/test/{serialNumber}` now rejects
+  missing, empty, `undefined`, malformed or non-positive serial numbers
+  with HTTP 400 instead of 500. Added controller and dashboard/Vitest
+  regression tests for zero, one and two CAs and invalid serial headers.
 - **Backup/restore and factory-reset follow-ups (PR #77; commits `608afe95`,
   `872d7a89`, `95387612`, `1002630b`, `6f4a8361`, `decb6a9c` and review-fix
   commits):**
