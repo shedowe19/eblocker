@@ -76,10 +76,10 @@ public abstract class FirewallConfigurationBase {
         return Comparator.comparing(OpenVpnClientState::getId, Comparator.nullsFirst(Comparator.naturalOrder()));
     }
 
-    public synchronized void enable(Set<Device> allDevices, Collection<OpenVpnClientState> anonVpnClients,
-                                    boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
-                                    boolean enableOpenVpnServer, boolean enableMalwareSet,
-                                    Supplier<Boolean> applyFirewallRules) throws IOException {
+    public synchronized boolean enable(Set<Device> allDevices, Collection<OpenVpnClientState> anonVpnClients,
+                                       boolean masquerade, boolean enableSSL, boolean enableEblockerDns,
+                                       boolean enableOpenVpnServer, boolean enableMalwareSet,
+                                       Supplier<Boolean> applyFirewallRules) throws IOException {
 
         // Get IP version specific generator
         TableGeneratorBase tableGenerator = getTableGenerator();
@@ -120,10 +120,12 @@ public abstract class FirewallConfigurationBase {
 
         if (applyFirewallRules.get()) {
             activeTables = newTables;
+            return true;
         } else {
             LOG.error("applying firewall rules failed");
             LOG.error("delta rules:\n{}", deltaConfig);
             LOG.error("full rules:\n{}", fullConfig);
+            return false;
         }
     }
     /**

@@ -689,11 +689,18 @@ through trusted support channels.
 * `LITE` requires the OpenVPN Mobile server to be off (409
   `openvpn_server_active`); active VPN Connect profiles only warn. DNS is
   not pushed in Lite.
+* API mode gating: in `AUS` only `status`, `preflight`, `mode` and `reset`
+  are served; endpoint, peers, LAN access, client-config and qrcode return
+  `409 adminconsole.developer.error.wireguardModeInactive` (routing remains
+  404 in Lite/AUS). Enable `LITE` first.
 * Teardown: `POST .../wireguard/reset`, Developer Mode deactivation, factory
   reset or backup restore stop `wg0`, remove
   `/etc/wireguard/wg0.{conf,key,pub,ip6}` and peers/endpoint/mode file and
   refresh IPv4+IPv6 firewall. Exporting a configuration backup does not
-  include WireGuard yet (#94).
+  include WireGuard yet (#94). If firewall apply fails during LITE
+  activation, the transition rolls back (`wg0` stopped, state/mode `AUS`);
+  start/disable failures return safe locale keys `wireguardEnableFailed` /
+  `wireguardDisableFailed`.
 
 ### DNS / CoreDNS
 

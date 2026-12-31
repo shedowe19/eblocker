@@ -75,11 +75,24 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
         });
     }
 
+    private void stubFirewallApplyFromSupplier() throws IOException {
+        Mockito.when(firewallConfiguration.enable(Mockito.anySet(), Mockito.anySet(),
+                Mockito.anyCollection(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any()))
+                .thenAnswer(invocation -> ((Supplier<Boolean>) invocation.getArgument(9)).get());
+        Mockito.when(firewallConfigurationIp6.enable(Mockito.anySet(), Mockito.anySet(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.any()))
+                .thenAnswer(invocation -> ((Supplier<Boolean>) invocation.getArgument(7)).get());
+    }
+
     @Test
     public void testEnableFirewallSuccess() throws IOException, InterruptedException {
+        stubFirewallApplyFromSupplier();
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv4")).thenReturn(0);
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv6")).thenReturn(0);
-        networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), false, false, false, false, false);
+        Assertions.assertTrue(networkServices.enableFirewall(new HashSet<>(), new HashSet<>(),
+                false, false, false, false, false));
         ArgumentCaptor<Supplier<Boolean>> captor = ArgumentCaptor.forClass(Supplier.class);
         Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyCollection(),
                 Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
@@ -91,9 +104,11 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
 
     @Test
     public void testEnableFirewallFailure() throws IOException, InterruptedException {
+        stubFirewallApplyFromSupplier();
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv4")).thenReturn(1);
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv6")).thenReturn(1);
-        networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), false, false, false, false, false);
+        Assertions.assertFalse(networkServices.enableFirewall(new HashSet<>(), new HashSet<>(),
+                false, false, false, false, false));
         ArgumentCaptor<Supplier<Boolean>> captor = ArgumentCaptor.forClass(Supplier.class);
         Mockito.verify(firewallConfiguration).enable(Mockito.anySet(), Mockito.anySet(), Mockito.anyCollection(),
                 Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
@@ -104,7 +119,24 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
     }
 
     @Test
+    public void testEnableFirewallReturnsFalseWhenFirewallWriterThrows() throws IOException, InterruptedException {
+        Mockito.when(firewallConfiguration.enable(Mockito.anySet(), Mockito.anySet(),
+                Mockito.anyCollection(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.any()))
+                .thenThrow(new IOException("write failed"));
+        Mockito.when(firewallConfigurationIp6.enable(Mockito.anySet(), Mockito.anySet(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.any())).thenReturn(true);
+        Assertions.assertFalse(networkServices.enableFirewall(new HashSet<>(), new HashSet<>(),
+                false, false, false, false, false));
+        Mockito.verify(firewallConfigurationIp6).enable(Mockito.anySet(), Mockito.anySet(),
+                Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(), Mockito.anyBoolean(),
+                Mockito.anyBoolean(), Mockito.any());
+    }
+
+    @Test
     public void testEnableFirewallPassesWireGuardPeersAndFlagToIpv4Only() throws IOException, InterruptedException {
+        stubFirewallApplyFromSupplier();
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv4")).thenReturn(0);
         Mockito.when(scriptRunner.runScript(APPLY_FIREWALL_COMMAND, "IPv6")).thenReturn(0);
         org.eblocker.server.common.data.wireguard.WireGuardPeer peer =
@@ -112,8 +144,8 @@ public class NetworkServicesUnixTest { // FIXME: there is also a NetworkServiceU
         peer.setAllowedIp("10.13.13.2/32");
         peer.setAllowLanAccess(true);
         java.util.List<org.eblocker.server.common.data.wireguard.WireGuardPeer> peers = java.util.List.of(peer);
-        networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), peers,
-                false, false, false, false, true, false);
+        Assertions.assertTrue(networkServices.enableFirewall(new HashSet<>(), new HashSet<>(), peers,
+                false, false, false, false, true, false));
 
         ArgumentCaptor<java.util.Collection<org.eblocker.server.common.data.wireguard.WireGuardPeer>> peerCaptor =
                 ArgumentCaptor.forClass(java.util.Collection.class);

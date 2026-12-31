@@ -521,12 +521,26 @@ below is the one used by that UI.
   `@JsonEncrypt`. Server keys/config live root-only in `/etc/wireguard/`.
 * **Gating and teardown:** every route below requires admin-console auth and
   active Developer Mode (`403 adminconsole.developer.error.inactive`
-  otherwise). Boot without an active token, Developer Mode deactivation,
-  factory reset and backup restore (until #94) stop `wg0` and wipe mode
-  file, peers, endpoint and `/etc/wireguard/wg0.{conf,key,pub,ip6}`; backup
-  restore does this after password verification and before providers run.
-  OpenVPN Mobile active blocks `AUS → LITE` with `409` and check results
-  (`openvpn_server_active`); active VPN Connect profiles only warn.
+  otherwise). Developer Mode active state is re-checked inside the service
+  lock before any transition/reset, so a concurrent deactivation wipe cannot
+  be followed by a new LITE start. In mode `AUS`, endpoint (GET/PUT), peers
+  (GET/POST/DELETE), LAN access, client-config and qrcode are **not served**:
+  they return `409 adminconsole.developer.error.wireguardModeInactive` and
+  never call the helper, generate keys/files or mutate persisted state;
+  `status`, `preflight`, `mode`, `reset` remain available, and routing stays
+  `404` unless mode is `FULL` (unreachable in Phase 1). Boot without an
+  active token, Developer Mode deactivation, factory reset and backup restore
+  (until #94) stop `wg0` and wipe mode file, peers, endpoint and
+  `/etc/wireguard/wg0.{conf,key,pub,ip6}`; backup restore does this after
+  password verification and before providers run. OpenVPN Mobile active
+  blocks `AUS → LITE` with `409` and check results (`openvpn_server_active`);
+  active VPN Connect profiles only warn. Firewall apply results now propagate
+  from `FirewallConfigurationBase`/`NetworkServicesUnix` through
+  `NetworkStateMachine.updateFirewall()`; a failed apply aborts/rolls back a
+  LITE transition (and rolls back AUS only to a previously running state).
+  Start/disable failures return HTTP 500 with safe locale keys
+  (`adminconsole.developer.error.wireguardEnableFailed` / `...DisableFailed`)
+  instead of unwrapping to internal cause text.
 * **API under `/api/adminconsole/developer/wireguard`:**
   * `GET /status` → `mode`, `enabled`, `runtime` (`iface`, `service`, `wg`,
     `peers`, `error`, `moduleAvailable`, `toolsAvailable`, secret-free
@@ -548,11 +562,16 @@ below is the one used by that UI.
     missing endpoint, active VPN Connect) require `confirmWarnings=true`.
   * `GET/PUT /endpoint` (`{type,host}`: `FIXED_IP`, `DYN_DNS`,
     `EBLOCKER_DYN_DNS`; IPv4 literal or bare DNS name; port fixed 51820;
-    IPv6 endpoints rejected in Lite).
+    IPv6 endpoints rejected in Lite; endpoint save failure returns 500
+    `adminconsole.developer.error.wireguardEndpointSaveFailed`). Requires
+    `LITE` (or later `FULL`), otherwise `409 wireguardModeInactive`.
   * `GET /peers`, `POST /peers` `{name}` (201), `DELETE /peers/{id}`,
-    `PUT /peers/{id}/lan-access` (boolean body) → secret-free peer views.
+    `PUT /peers/{id}/lan-access` (boolean body) → secret-free peer views;
+    all require `LITE`/`FULL`, otherwise `409 wireguardModeInactive` with no
+    key/file generation.
   * `GET /peers/{id}/client-config` and `/qrcode` (PNG) contain the peer
-    private key; both set `Cache-Control: no-store` (and `Pragma: no-cache`).
+    private key; both require `LITE`/`FULL` (409 `wireguardModeInactive` in
+    `AUS`) and set `Cache-Control: no-store` (and `Pragma: no-cache`).
   * `PUT /peers/{id}/routing` is registered for the Full seam but returns
     `404 wireguardRoutingUnavailable` while mode != `FULL`.
   * `POST /reset` wipes mode/peers/endpoint/keys/conf and refreshes firewall

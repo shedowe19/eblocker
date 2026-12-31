@@ -91,15 +91,22 @@ verify_interface_up() {
     fi
 }
 
+cleanup_failed_start() {
+    "$SYSTEMCTL_COMMAND" stop "$WG_SERVICE" >/dev/null 2>&1 || true
+    rm -f "$WG_CONF"
+}
+
 start_server() {
     ensure_conf
     ensure_wireguard_tools
 
-    "$SYSTEMCTL_COMMAND" start "$WG_SERVICE"
+    if ! "$SYSTEMCTL_COMMAND" start "$WG_SERVICE"; then
+        cleanup_failed_start
+        return 1
+    fi
 
     if ! verify_interface_up; then
-        "$SYSTEMCTL_COMMAND" stop "$WG_SERVICE" >/dev/null 2>&1 || true
-        rm -f "$WG_CONF"
+        cleanup_failed_start
         return 1
     fi
 
@@ -107,15 +114,21 @@ start_server() {
 }
 
 stop_server() {
+    local stop_status=0
+
     if "$SYSTEMCTL_COMMAND" is-active \
         --quiet "$WG_SERVICE" 2>/dev/null
     then
-        "$SYSTEMCTL_COMMAND" stop "$WG_SERVICE"
+        if ! "$SYSTEMCTL_COMMAND" stop "$WG_SERVICE"; then
+            stop_status=1
+        fi
     fi
 
-    # Runtime configuration is removed while AUS/stopped; keys and peers stay
-    # persisted separately until an explicit wipe.
+    # Runtime configuration is always removed while AUS/stopped, even if
+    # systemctl stop failed; keys and peers stay persisted separately until an
+    # explicit wipe.
     rm -f "$WG_CONF"
+    return "$stop_status"
 }
 
 restart_server() {
@@ -125,14 +138,19 @@ restart_server() {
     if "$SYSTEMCTL_COMMAND" is-active \
         --quiet "$WG_SERVICE" 2>/dev/null
     then
-        "$SYSTEMCTL_COMMAND" restart "$WG_SERVICE"
+        if ! "$SYSTEMCTL_COMMAND" restart "$WG_SERVICE"; then
+            cleanup_failed_start
+            return 1
+        fi
     else
-        "$SYSTEMCTL_COMMAND" start "$WG_SERVICE"
+        if ! "$SYSTEMCTL_COMMAND" start "$WG_SERVICE"; then
+            cleanup_failed_start
+            return 1
+        fi
     fi
 
     if ! verify_interface_up; then
-        "$SYSTEMCTL_COMMAND" stop "$WG_SERVICE" >/dev/null 2>&1 || true
-        rm -f "$WG_CONF"
+        cleanup_failed_start
         return 1
     fi
 
@@ -141,17 +159,43 @@ restart_server() {
 
 validate_transfer_file() {
     local file_path="$1"
-    local pattern="$2"
+    local kind="$2"
     local label="$3"
 
     case "$file_path" in
-        $pattern)
+        *..*|*$'\n'*|*$'\r'*)
+            echo "Invalid ${label} transfer path" >&2
+            return 2
+            ;;
+    esac
+
+    local prefix suffix middle
+    case "$kind" in
+        peer)
+            prefix="${WG_TRANSFER_DIR}/eblocker-wireguard-peers-"
+            suffix=".conf"
+            ;;
+        key)
+            prefix="${WG_TRANSFER_DIR}/eblocker-wireguard-server-key-"
+            suffix=".key"
             ;;
         *)
             echo "Invalid ${label} transfer path" >&2
             return 2
             ;;
     esac
+
+    if [[ "$file_path" != "${prefix}"* || "$file_path" != *"${suffix}" ]]; then
+        echo "Invalid ${label} transfer path" >&2
+        return 2
+    fi
+
+    middle="${file_path#"$prefix"}"
+    middle="${middle%"$suffix"}"
+    if [ -z "$middle" ] || [[ "$middle" == *"/"* ]]; then
+        echo "Invalid ${label} transfer path" >&2
+        return 2
+    fi
 
     if [ ! -e "$file_path" ]; then
         echo "${label} transfer file not found" >&2
@@ -206,7 +250,7 @@ apply_peers() {
 
     validate_transfer_file \
         "$PEER_FILE" \
-        "${WG_TRANSFER_DIR}/eblocker-wireguard-peers-*.conf" \
+        "peer" \
         "WireGuard peer config"
 
     validate_peer_content "$PEER_FILE"
@@ -263,7 +307,7 @@ validate_key_transfer_file() {
 
     validate_transfer_file \
         "$KEY_FILE" \
-        "${WG_TRANSFER_DIR}/eblocker-wireguard-server-key-*.key" \
+        "key" \
         "WireGuard key"
 }
 
@@ -327,8 +371,10 @@ import_private_key() {
 }
 
 clear_private_key() {
-    stop_server
+    local stop_status=0
+    stop_server || stop_status=$?
     rm -f "$WG_CONF" "$WG_PRIV" "$WG_PUB" "$WG_IP6"
+    return "$stop_status"
 }
 
 public_key() {

@@ -103,7 +103,15 @@ public class NetworkStateMachine {
         services.updateIp6State();
         services.enableFirewall(shouldMasquerade(currentState), isSSLEnabled(), isOpenVpnServerEnabled(), isWireGuardServerEnabled(), ipSets.isSupportedByOperatingSystem());
 
-        ip6PrefixMonitor.addPrefixChangeListener(this::updateFirewall);
+        ip6PrefixMonitor.addPrefixChangeListener(this::refreshFirewallAfterIp6PrefixChange);
+    }
+
+    private void refreshFirewallAfterIp6PrefixChange() {
+        try {
+            updateFirewall();
+        } catch (RuntimeException e) {
+            log.warn("Could not refresh firewall after IPv6 prefix change: {}", e.getClass().getSimpleName());
+        }
     }
 
     private boolean isSSLEnabled() {
@@ -131,9 +139,18 @@ public class NetworkStateMachine {
         log.debug("SSL state is now {}", sslEnabled);
     }
 
+    /**
+     * Refreshes the IPv4/IPv6 firewall and throws when either firewall
+     * configuration could not be applied. Used by lifecycle services that
+     * must roll back on firewall failure (e.g. WireGuard transitions).
+     */
     public void updateFirewall() {
         NetworkStateId currentState = getCurrentNetworkState().getId();
-        services.enableFirewall(shouldMasquerade(currentState), isSSLEnabled(), isOpenVpnServerEnabled(), isWireGuardServerEnabled(), ipSets.isSupportedByOperatingSystem());
+        boolean applied = services.enableFirewall(shouldMasquerade(currentState), isSSLEnabled(),
+                isOpenVpnServerEnabled(), isWireGuardServerEnabled(), ipSets.isSupportedByOperatingSystem());
+        if (!applied) {
+            throw new IllegalStateException("Could not apply firewall configuration");
+        }
     }
 
     // Masquerading is not a good idea when ARP-spoofing is used (see https://trac.bmb-dev.de/trac/wiki/NetworkConfiguration)

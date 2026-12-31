@@ -64,31 +64,31 @@ public class FirewallConfigurationIp4 extends FirewallConfigurationBase {
         this.restrictionsService = restrictionsService;
     }
 
-    public synchronized void enable(Set<Device> allDevices,
-                                    Collection<OpenVpnClientState> anonVpnClients,
-                                    boolean masquerade,
-                                    boolean enableSSL,
-                                    boolean enableEblockerDns,
-                                    boolean enableOpenVpnServer,
-                                    boolean enableMalwareSet,
-                                    Supplier<Boolean> applyFirewallRules) throws IOException {
-        enable(allDevices, anonVpnClients, Collections.emptyList(), masquerade, enableSSL,
+    public synchronized boolean enable(Set<Device> allDevices,
+                                       Collection<OpenVpnClientState> anonVpnClients,
+                                       boolean masquerade,
+                                       boolean enableSSL,
+                                       boolean enableEblockerDns,
+                                       boolean enableOpenVpnServer,
+                                       boolean enableMalwareSet,
+                                       Supplier<Boolean> applyFirewallRules) throws IOException {
+        return enable(allDevices, anonVpnClients, Collections.emptyList(), masquerade, enableSSL,
                 enableEblockerDns, enableOpenVpnServer, false, enableMalwareSet, applyFirewallRules);
     }
 
-    public synchronized void enable(Set<Device> allDevices,
-                                    Collection<OpenVpnClientState> anonVpnClients,
-                                    Collection<WireGuardPeer> wireGuardPeers,
-                                    boolean masquerade,
-                                    boolean enableSSL,
-                                    boolean enableEblockerDns,
-                                    boolean enableOpenVpnServer,
-                                    boolean enableWireGuardServer,
-                                    boolean enableMalwareSet,
-                                    Supplier<Boolean> applyFirewallRules) throws IOException {
+    public synchronized boolean enable(Set<Device> allDevices,
+                                       Collection<OpenVpnClientState> anonVpnClients,
+                                       Collection<WireGuardPeer> wireGuardPeers,
+                                       boolean masquerade,
+                                       boolean enableSSL,
+                                       boolean enableEblockerDns,
+                                       boolean enableOpenVpnServer,
+                                       boolean enableWireGuardServer,
+                                       boolean enableMalwareSet,
+                                       Supplier<Boolean> applyFirewallRules) throws IOException {
         tableGenerator.setWireGuardServerEnabled(enableWireGuardServer);
         tableGenerator.setWireGuardPeers(wireGuardPeers);
-        super.enable(allDevices, anonVpnClients, masquerade, enableSSL, enableEblockerDns,
+        return super.enable(allDevices, anonVpnClients, masquerade, enableSSL, enableEblockerDns,
                 enableOpenVpnServer, enableMalwareSet, applyFirewallRules);
     }
 
